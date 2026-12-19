@@ -31,6 +31,13 @@ includes disabled agents. The first time an opencode, omp, Hermes Agent or
 Antigravity thread runs on a machine, bb asks that agent whether it supports
 forking and hides Fork if it does not.
 
+Built-in omp can fork through a user message or a reply in a completed turn
+when the agent machine has the original v3 session journal. Editing a user
+message reruns it; editing an answer keeps its role without starting a turn.
+Both edits remove later messages in bb, not files or the old omp journal.
+If the saved message cannot be identified uniquely, bb refuses the operation.
+Use `bb guide threads` for grouped messages and CLI flags.
+
 ACP agents report their own models and may reject unlisted model IDs.
 For `acp-opencode` the list mirrors the OpenCode catalog, so add a model to
 the OpenCode config rather than bb's `customModels`:

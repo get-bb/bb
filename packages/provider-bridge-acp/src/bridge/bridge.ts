@@ -193,6 +193,7 @@ import {
   type AgentModelCatalog,
 } from "./model-catalog.js";
 import { bridgeProxyTools, planBridgeToolListing } from "./deferred-tools.js";
+import { forkOmpJournal } from "./omp-checkpoint.js";
 import {
   ACP_BRIDGE_MCP_SERVER_NAME,
   buildAcpMcpServerConfig,
@@ -2618,6 +2619,7 @@ type AcpSessionStartRequest =
       kind: "fork";
       params: AcpSessionParams;
       sourceProviderThreadId: string;
+      checkpoint?: string | undefined;
     };
 
 function fileCreatedSince(
@@ -2828,6 +2830,7 @@ async function startAgentSession(
     awaitingFirstPrompt: true,
   };
   sessionsByBbThreadId.set(bbThreadId, session);
+  let removeFailedFork: (() => Promise<void>) | undefined;
 
   try {
     const capabilities = await requestAcpInitialize(connection, {
@@ -2869,7 +2872,18 @@ async function startAgentSession(
     let loadedModels: AcpSessionModels | undefined;
     let createdFreshSession = false;
     let forkHandoffProviderThreadId: string | undefined;
-    if (request.kind === "fork") {
+    if (request.kind === "fork" && request.checkpoint !== undefined) {
+      if (!session.supportsLoadSession)
+        throw new Error("OMP cannot restore a checkpoint");
+      const journal = await forkOmpJournal({
+        env: childEnv,
+        cwd: params.cwd,
+        sessionId: request.sourceProviderThreadId,
+        checkpoint: request.checkpoint,
+      });
+      removeFailedFork = journal.remove;
+      forkHandoffProviderThreadId = journal.id;
+    } else if (request.kind === "fork") {
       const source = getSessionByProviderThreadId(
         request.sourceProviderThreadId,
       );
@@ -2954,7 +2968,11 @@ async function startAgentSession(
         rememberGrokContextWindow(session, configState?.models);
         sessionId = resumeProviderThreadId;
       } catch (error) {
-        if (isAcpAuthRequiredResponse(error) || request.kind === "fork") {
+        if (
+          isAcpAuthRequiredResponse(error) ||
+          request.kind === "fork" ||
+          params.dialectId === "omp"
+        ) {
           throw error;
         }
         sessionId = undefined;
@@ -2967,6 +2985,9 @@ async function startAgentSession(
     }
 
     if (sessionId === undefined) {
+      if (request.kind === "resume" && params.dialectId === "omp") {
+        throw new Error("OMP does not support restoring saved sessions");
+      }
       session.loading = false;
       session.loadingSessionId = undefined;
       session.pendingLoadUsageUpdate = undefined;
@@ -3101,6 +3122,7 @@ async function startAgentSession(
     session.deferStartEmit = undefined;
     await connection.kill();
     removeSession(session);
+    await removeFailedFork?.();
     throw withAcpSignInGuidance(error, {
       command: params.agent.command,
       args: params.agent.args,
@@ -4564,7 +4586,7 @@ async function handleRequest(
           threadArchive: false,
           threadRename: false,
           threadGoalClear: false,
-          fork: "tip",
+          fork: "checkpoint",
           approvalEnforcedBy: "runtime",
           grammarVersions: [THREAD_DELTA_GRAMMAR_V3, THREAD_DELTA_GRAMMAR_V3],
           steerMode: "queue",
@@ -4646,7 +4668,8 @@ async function handleRequest(
     case "thread/fork": {
       if (
         request.method === "thread/fork" &&
-        request.params.sourceProviderCheckpointId !== undefined
+        request.params.sourceProviderCheckpointId !== undefined &&
+        decodeDialectId(request.params.options.providerOptions) !== "omp"
       ) {
         sendError(
           request.id,
@@ -4699,6 +4722,7 @@ async function handleRequest(
                 kind: "fork",
                 params: sessionParams,
                 sourceProviderThreadId: request.params.sourceProviderThreadId,
+                checkpoint: request.params.sourceProviderCheckpointId,
               }
             : { kind: "start", params: sessionParams },
       );
@@ -4820,9 +4844,13 @@ async function handleRequest(
       return;
     }
 
-    case "thread/discard":
+    case "thread/discard": {
+      const staged = sessionsByBbThreadId.get(request.params.threadId);
+      if (staged?.providerThreadId === request.params.providerThreadId)
+        await releaseSession(staged);
       sendResult(request.id, { ok: true });
       return;
+    }
 
     case "skills/configure":
       configuredSkillRoots = request.params.roots.map((root) => ({

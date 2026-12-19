@@ -152,13 +152,15 @@ interface SentMessageEditSession {
 function hasTimelineRowId(
   rows: readonly TimelineRow[],
   rowId: string,
+  sequence: number,
 ): boolean {
   return rows.some(
     (row) =>
       row.id === rowId ||
       (row.kind === "turn" &&
-        row.children !== null &&
-        hasTimelineRowId(row.children, rowId)),
+        (row.children === null
+          ? row.sourceSeqStart <= sequence && row.sourceSeqEnd >= sequence
+          : hasTimelineRowId(row.children, rowId, sequence))),
   );
 }
 
@@ -333,13 +335,13 @@ function useSentMessageEditing({
     [canEditSentMessages, threadId],
   );
   const sentMessageEditThreadId = sentMessageEditSession?.threadId ?? null;
-  const sentMessageEditTargetMessageId =
-    sentMessageEditSession?.target.messageId ?? null;
   const sentMessageEditTargetStillPresent =
-    sentMessageEditThreadId === threadId &&
-    sentMessageEditTargetMessageId !== null
-      ? hasTimelineRowId(timelineRows, sentMessageEditTargetMessageId)
-      : true;
+    !activeSentMessageEditSession ||
+    hasTimelineRowId(
+      timelineRows,
+      activeSentMessageEditSession.target.messageId,
+      activeSentMessageEditSession.target.expectedRequestSequence,
+    );
   const shouldDiscardMissingSentMessageEdit =
     sentMessageEditThreadId !== null &&
     sentMessageEditThreadId === threadId &&
@@ -427,6 +429,9 @@ function useSentMessageEditing({
           id: session.threadId,
           operationId: session.operationId,
           expectedRequestSequence: session.target.expectedRequestSequence,
+          ...(session.target.inputGroupIndex === undefined
+            ? {}
+            : { inputGroupIndex: session.target.inputGroupIndex }),
           input: target.input,
           ...(execution
             ? {
@@ -459,25 +464,28 @@ function useSentMessageEditing({
       setSentMessageEditSubmitting,
     ],
   );
-  const activeSentMessageEditTargetMessageId =
-    activeSentMessageEditSession?.target.messageId ?? null;
+  const activeSentMessageEditTarget = activeSentMessageEditSession?.target;
   const inlineMessageEditor = useMemo<
     ThreadTimelineInlineMessageEditor | undefined
   >(
     () =>
-      activeSentMessageEditTargetMessageId !== null
+      activeSentMessageEditTarget
         ? {
-            messageId: activeSentMessageEditTargetMessageId,
+            messageId: activeSentMessageEditTarget.messageId,
+            ...(activeSentMessageEditTarget.assistant
+              ? { assistant: true }
+              : {}),
             onHostElementChange: setSentMessageEditHostElement,
           }
         : undefined,
-    [activeSentMessageEditTargetMessageId],
+    [activeSentMessageEditTarget],
   );
   const sentMessageEdit = useMemo<ThreadDetailSentMessageEdit | undefined>(
     () =>
       activeSentMessageEditSession
         ? {
             draft: activeSentMessageEditSession.draft,
+            assistant: activeSentMessageEditSession.target.assistant === true,
             hostElement: sentMessageEditHostElement,
             isSubmitting: editMessage.isPending,
             operationId: activeSentMessageEditSession.operationId,
@@ -669,6 +677,9 @@ export function ThreadScreen({
           leadingContent={timelineHost.leadingContent}
           instanceMessageActions={timelineHost.instanceMessageActions}
           onEditMessage={handleEditSentMessage}
+          editAnyMessage={
+            thread.providerId === "acp-omp" && thread.canEditMessages
+          }
           inlineMessageEditor={inlineMessageEditor}
           onLoadOlderRows={timeline.loadOlderTimelineRows}
           onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}

@@ -875,7 +875,7 @@ messages until its first value is published there. Thread facts come from
 `experimental_useThread(threadId)` inside `useData`, not from the item input:
 the timeline passes the collected values through their own context, so only a
 changed `useData` value re-renders the message rows, and a registration that
-returns a narrow value (bb's Fork returns a boolean) keeps thread bookkeeping
+returns a narrow value (bb's Fork returns a capability) keeps thread bookkeeping
 updates such as `lastReadAt` from reaching them.
 `experimental_item(input)` is pure and synchronous, called per message while
 rendering; it returns null or an `ExperimentalMessageAction`
@@ -6895,6 +6895,14 @@ A page can be short while `nextCursor` is set, because unparseable rows are
 skipped. The same route backs `bb prompt-history list`.
 
 Before stabilization, audit whether `limit` should be a number only, whether the cursor format needs versioning, whether project or thread filters belong on this call rather than on `projects.promptHistory` and `threads.promptHistory`, and whether skipped rows should fill the page.
+
+## `ThreadChatMessageReference.experimental_inputGroupIndex`
+
+Grouped user messages share one request sequence. Use this zero-based index
+with `experimental_messageSeq` to select a single bubble for an OMP fork
+(`sourceInputGroupIndex`) or edit (`inputGroupIndex`). Ungrouped messages and
+answers omit it. Stabilize together with the message sequence once grouped
+message links can identify the same bubble.
 
 ## `ThreadChatMessageReference.experimental_messageSeq`
 

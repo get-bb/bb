@@ -30,6 +30,7 @@ import {
   resolveSenderThreadId,
 } from "../../context-env.js";
 import {
+  parseInputGroupIndex,
   parseParentNotifications,
   parsePermissionMode,
   parseServiceTier,
@@ -117,6 +118,7 @@ interface ThreadRetryCommandOptions {
 
 interface ThreadEditMessageCommandOptions {
   expectedRequestSequence?: string;
+  inputGroupIndex?: string;
   json?: boolean;
   message?: string;
   messageFile?: string;
@@ -478,7 +480,9 @@ export function registerActionsCommands(
 
   parent
     .command("edit-message [id]")
-    .description("Replace an accepted user message and rerun from that point")
+    .description(
+      "Replace a user message and rerun, or replace an OMP answer and drop later messages",
+    )
     .option("--message <text>", "Replacement message text")
     .option(
       "--message-file <path>",
@@ -488,6 +492,10 @@ export function registerActionsCommands(
     .option(
       "--expected-request-sequence <sequence>",
       "Edit the message at this event sequence (default: the latest editable message)",
+    )
+    .option(
+      "--input-group-index <index>",
+      "Select an OMP message in a grouped request (zero-based)",
     )
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -517,8 +525,13 @@ export function registerActionsCommands(
               "--expected-request-sequence must be a non-negative integer.",
             );
           }
+          const inputGroupIndex = parseInputGroupIndex(
+            opts.inputGroupIndex,
+            expectedRequestSequence,
+          );
           const senderThreadId = resolveSenderThreadId(threadId);
           const result = await sdk.threads.editMessage({
+            ...(inputGroupIndex !== undefined ? { inputGroupIndex } : {}),
             threadId,
             operationId: randomUUID(),
             ...(expectedRequestSequence !== undefined

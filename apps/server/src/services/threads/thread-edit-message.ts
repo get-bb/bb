@@ -8,6 +8,9 @@ import {
   findStoredEventRow,
   getActivePendingInteractionForThread,
   getHighWaterMarks,
+  getStoredTurnStartedSequence,
+  getLatestCompletedThreadContextClearSequence,
+  type DbTransaction,
   getThread,
   hasClaimedQueuedThreadMessages,
   hasRootStoredTurnStarted,
@@ -23,6 +26,8 @@ import {
 } from "@bb/db";
 import {
   threadScope,
+  turnScope,
+  isStandaloneBuiltinClearCommand,
   type PromptInput,
   type Thread,
   type ThreadEvent,
@@ -44,6 +49,8 @@ import {
   parseStoredTurnRequestEvent,
 } from "./thread-events.js";
 import { parseStoredEvent } from "./thread-data.js";
+import { ompMessagePoint } from "./omp-message-point.js";
+import { withThreadContextClearGuard } from "./thread-context-mutation-guard.js";
 import {
   buildExecutionOptions,
   buildThreadStartCommand,
@@ -64,6 +71,8 @@ import {
   requestThreadStopForCurrentState,
   stopThreadForCurrentState,
 } from "./thread-lifecycle.js";
+import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
+import { finishThreadLifecycle } from "./lifecycle/finish.js";
 import { getLeadingAgentOnlyInput } from "./deferred-first-turn-context.js";
 import {
   resolveThreadMessageEditRefusal,
@@ -76,6 +85,9 @@ type ThreadRewindPrepareCommand = Extract<
 >;
 
 interface EditableTurn {
+  assistant?: { itemId: string; text: string; first: number };
+  closeTurn?: boolean;
+  earlierGroups?: PromptInput[][];
   leadingAgentOnlyInput: PromptInput[];
   currentTurnId: string;
   oldMaxSequence: number;
@@ -93,6 +105,7 @@ function requestFingerprint(payload: EditMessageRequest): string {
     .update(
       JSON.stringify({
         expectedRequestSequence: payload.expectedRequestSequence,
+        inputGroupIndex: payload.inputGroupIndex,
         executionInputSources: payload.executionInputSources,
         input: payload.input,
         model: payload.model,
@@ -300,18 +313,128 @@ function resolveEditableTurnCandidate(
   };
 }
 
+function resolveOmpEdit(
+  db: DbQueryConnection,
+  thread: Thread,
+  sequence: number,
+  payload: EditMessageRequest,
+): EditableTurn {
+  const point = ompMessagePoint(db, thread, sequence);
+  const { request, turnId, providerThreadId } = point;
+  const oldMaxSequence = getHighWaterMarks(db, [thread.id])[thread.id] ?? 0;
+  if (
+    wouldRemoveSharedProviderSessionClaim(db, {
+      threadId: thread.id,
+      oldMaxSequence,
+      cutoffSequence: point.first,
+    })
+  ) {
+    conflict("This edit would remove a shared session identity");
+  }
+  const base = {
+    currentTurnId: turnId,
+    oldMaxSequence,
+    requestSequence: sequence,
+    sourceProviderThreadId: providerThreadId,
+  };
+  if (!request) {
+    const [part] = payload.input;
+    if (
+      !point.itemId ||
+      part?.type !== "text" ||
+      !part.text.trim() ||
+      payload.input.length !== 1 ||
+      payload.inputGroupIndex !== undefined ||
+      (payload.senderThreadId && payload.senderThreadId !== thread.id)
+    ) {
+      conflict(
+        "An assistant edit requires a single text replacement from this thread",
+      );
+    }
+    return {
+      ...base,
+      leadingAgentOnlyInput: [],
+      assistant: { itemId: point.itemId, text: part.text, first: point.first },
+      precedingProviderCheckpoint: JSON.stringify({
+        ...point.checkpoint,
+        role: "assistant",
+        action: "replace",
+        text: part.text,
+      }),
+    };
+  }
+  if (
+    request.initiator !== "user" ||
+    request.senderThreadId !== null ||
+    isStandaloneBuiltinClearCommand(payload.input)
+  ) {
+    conflict(
+      "Select an editable user message and enter a replacement, not a context reset",
+    );
+  }
+  const group =
+    payload.inputGroupIndex ??
+    (payload.expectedRequestSequence === undefined && request.inputGroups
+      ? request.inputGroups.length - 1
+      : undefined);
+  if (
+    group === undefined
+      ? request.inputGroups !== undefined
+      : !request.inputGroups?.[group]
+  ) {
+    conflict("Select one message from the group");
+  }
+  const start = getStoredTurnStartedSequence(db, {
+    threadId: thread.id,
+    turnId,
+  });
+  const closeTurn = start !== null && start < sequence;
+  const previous = findLastRootStoredTurnStarted(db, {
+    threadId: thread.id,
+    atOrBeforeSequence: sequence - 1,
+  });
+  const clearedAt = getLatestCompletedThreadContextClearSequence(db, {
+    threadId: thread.id,
+    atOrBeforeSequence: sequence,
+  });
+  const fresh =
+    !previous || (clearedAt !== null && previous.sequence < clearedAt);
+  return {
+    ...base,
+    closeTurn,
+    leadingAgentOnlyInput: getLeadingAgentOnlyInput(
+      request.inputGroups?.[group ?? 0] ?? request.input,
+    ),
+    ...(group !== undefined && group > 0
+      ? { earlierGroups: request.inputGroups!.slice(0, group) }
+      : {}),
+    sourceProviderThreadId: fresh ? null : providerThreadId,
+    precedingProviderCheckpoint: fresh
+      ? null
+      : JSON.stringify({ ...point.checkpoint, action: "before" }),
+  };
+}
+
 function resolveEditableTurn(
   db: DbQueryConnection,
   policyDeps: ThreadMessageEditPolicyDeps,
   thread: Thread,
-  requestSequence?: number,
+  payload: EditMessageRequest,
+  requestSequence = payload.expectedRequestSequence,
 ): EditableTurn {
   const refusal = resolveThreadMessageEditRefusal(policyDeps, thread);
   if (refusal !== null) {
     conflict(refusal);
   }
 
+  if (
+    payload.inputGroupIndex !== undefined &&
+    (thread.providerId !== "acp-omp" || requestSequence === undefined)
+  )
+    conflict("Select an OMP message group");
   if (requestSequence !== undefined) {
+    if (thread.providerId === "acp-omp")
+      return resolveOmpEdit(db, thread, requestSequence, payload);
     const requestRow = findStoredEventRow(db, {
       afterSequence: requestSequence - 1,
       threadId: thread.id,
@@ -328,10 +451,13 @@ function resolveEditableTurn(
     const requestRow = findLatestEditableUserTurnRequestRow(db, {
       beforeSequence,
       threadId: thread.id,
+      includeSteers: thread.providerId === "acp-omp",
     });
     if (requestRow === null) break;
     beforeSequence = requestRow.sequence;
     try {
+      if (thread.providerId === "acp-omp")
+        return resolveOmpEdit(db, thread, requestRow.sequence, payload);
       return resolveEditableTurnCandidate(db, thread, requestRow);
     } catch (error) {
       if (
@@ -467,13 +593,14 @@ export async function editThreadMessage(
     deps.db,
     deps,
     initialThread,
-    args.payload.expectedRequestSequence,
+    args.payload,
   );
   let editableThread = await stopThreadBeforeMessageEdit(deps, {
     environment: args.environment,
     threadId: initialThread.id,
   });
   if (
+    initialThread.providerId === "acp-omp" ||
     listOpenBackgroundTaskItemRowsForThread(deps.db, {
       threadId: initialThread.id,
     }).length > 0
@@ -492,6 +619,7 @@ export async function editThreadMessage(
     deps.db,
     deps,
     editableThread,
+    args.payload,
     initialTarget.requestSequence,
   );
   const readyEnvironment = requireReadyThreadEnvironment(args.environment);
@@ -537,130 +665,220 @@ export async function editThreadMessage(
   }
 
   let requestSequence = target.oldMaxSequence + 2;
-  const discardStagedRewind =
-    stagedProviderThreadId === null || rewindLeaseId === null
-      ? undefined
-      : async () => {
-          try {
-            await runLiveHostCommand(deps, {
-              command: {
-                type: "thread.rewind.discard",
-                environmentId: readyEnvironment.id,
-                threadId: editableThread.id,
-                leaseId: rewindLeaseId,
-              },
-              hostId: readyEnvironment.hostId,
-              timeoutMs: LIVE_DAEMON_COMMAND_TIMEOUT_MS,
-            });
-          } catch (error) {
-            deps.logger.warn(
-              { err: error, threadId: editableThread.id },
-              "Failed to discard staged message-edit rewind",
-            );
-          }
-        };
+  const releaseStage = async () => {
+    if (!rewindLeaseId) return;
+    await runLiveHostCommand(deps, {
+      command: {
+        type: "thread.rewind.discard",
+        environmentId: readyEnvironment.id,
+        threadId: editableThread.id,
+        leaseId: rewindLeaseId,
+      },
+      hostId: readyEnvironment.hostId,
+      timeoutMs: LIVE_DAEMON_COMMAND_TIMEOUT_MS,
+    });
+    rewindLeaseId = null;
+  };
+  const discardStagedRewind = async () => {
+    try {
+      await releaseStage();
+    } catch (error) {
+      deps.logger.warn(
+        { err: error, threadId: editableThread.id },
+        "Failed to discard staged message-edit rewind",
+      );
+    }
+  };
+  const resumePrepared =
+    editableThread.providerId === "acp-omp" && stagedProviderThreadId !== null;
   const {
     operationId: _operationId,
     expectedRequestSequence: _expectedRequestSequence,
+    inputGroupIndex: _inputGroupIndex,
     ...sendPayload
   } = args.payload;
   let cancelledRetries: QueuedThreadMessageRow[] = [];
-  try {
-    await attemptDispatch(deps, {
-      thread: editableThread,
-      payload: {
-        ...sendPayload,
-        input: [...target.leadingAgentOnlyInput, ...sendPayload.input],
-        mode: "start",
-      },
-      source: {
-        kind: "operation",
-        environment: args.environment,
-        beforeAppendInTransaction: ({ tx }) => {
-          if (getActivePendingInteractionForThread(tx, editableThread.id)) {
-            conflict(
-              "Resolve the pending interaction before editing the message",
-            );
-          }
-          if (hasClaimedQueuedThreadMessages(tx, editableThread.id)) {
-            conflict(
-              "Wait for queued messages being sent before editing a message",
-            );
-          }
-          const currentThread = getThread(tx, editableThread.id);
-          if (!currentThread) conflict("Thread not found");
-          if (!isMessageEditThreadQuiescent(currentThread)) {
-            conflict("The thread changed while the edit was being prepared");
-          }
-          const currentTarget = resolveEditableTurn(
-            tx,
-            deps,
-            currentThread,
-            target.requestSequence,
-          );
-          if (
-            currentTarget.oldMaxSequence !== target.oldMaxSequence ||
-            currentTarget.currentTurnId !== target.currentTurnId
-          ) {
-            conflict("The thread changed while the edit was being prepared");
-          }
-          const carriedSettlements = listCarriedBackgroundSettlements(tx, {
-            cutoffSequence: target.requestSequence,
-            environmentId: editableThread.environmentId,
-            oldMaxSequence: target.oldMaxSequence,
-            threadId: editableThread.id,
-          });
-          requestSequence =
-            target.oldMaxSequence + 2 + carriedSettlements.length;
-          appendThreadEventInTransaction(tx, {
-            threadId: editableThread.id,
-            environmentId: editableThread.environmentId,
-            type: "system/operation",
-            scope: threadScope(),
-            data: {
-              operation: "edit_message",
-              status: "completed",
-              message: "Message edited",
-              operationId: args.payload.operationId,
-              metadata: {
-                cutoffSequence: target.requestSequence,
-                oldMaxSequence: target.oldMaxSequence,
-                removedTurnId: target.currentTurnId,
-                replacementProviderThreadId: stagedProviderThreadId,
-                fingerprint,
-                requestSequence,
-              },
-            },
-          });
-          cancelledRetries =
-            deleteQueuedRetriesForThreadEventSuffixInTransaction(tx, {
-              cutoffSequence: target.requestSequence,
-              oldMaxSequence: target.oldMaxSequence,
-              threadId: editableThread.id,
-            });
-          deleteThreadEventSuffixInTransaction(tx, {
-            cutoffSequence: target.requestSequence,
-            oldMaxSequence: target.oldMaxSequence,
-            threadId: editableThread.id,
-          });
-          appendThreadEventsInTransaction(tx, carriedSettlements);
-        },
-        historyReplacement: {
-          forkSourceProviderThreadId: stagedProviderThreadId,
-          ...(discardStagedRewind !== undefined
-            ? { onCommandSettled: discardStagedRewind }
-            : {}),
-        },
-      },
-      queuePayload: { kind: "inline" },
-      pluginSubmission: null,
-      systemNotice: null,
-      origin: null,
-      originPluginId: null,
-      senderUserId: args.senderUserId,
-      startedOnBehalfOf: null,
-      trigger: "user",
+  const rewrite = ({ tx }: { tx: DbTransaction }) => {
+    if (getActivePendingInteractionForThread(tx, editableThread.id)) {
+      conflict("Resolve the pending interaction before editing the message");
+    }
+    if (hasClaimedQueuedThreadMessages(tx, editableThread.id)) {
+      conflict("Wait for queued messages being sent before editing a message");
+    }
+    const currentThread = getThread(tx, editableThread.id);
+    if (!currentThread) conflict("Thread not found");
+    if (
+      !isMessageEditThreadQuiescent(currentThread) ||
+      currentThread.environmentId !== readyEnvironment.id
+    ) {
+      conflict("The thread changed while the edit was being prepared");
+    }
+    const currentTarget = resolveEditableTurn(
+      tx,
+      deps,
+      currentThread,
+      args.payload,
+      target.requestSequence,
+    );
+    if (
+      currentTarget.oldMaxSequence !== target.oldMaxSequence ||
+      currentTarget.currentTurnId !== target.currentTurnId ||
+      currentTarget.sourceProviderThreadId !== target.sourceProviderThreadId ||
+      currentTarget.precedingProviderCheckpoint !==
+        target.precedingProviderCheckpoint
+    ) {
+      conflict("The thread changed while the edit was being prepared");
+    }
+    const cutoffSequence = target.assistant?.first ?? target.requestSequence;
+    const carriedSettlements = listCarriedBackgroundSettlements(tx, {
+      cutoffSequence,
+      environmentId: editableThread.environmentId,
+      oldMaxSequence: target.oldMaxSequence,
+      threadId: editableThread.id,
     });
+    requestSequence =
+      target.oldMaxSequence +
+      2 +
+      carriedSettlements.length +
+      Number(resumePrepared) +
+      Number(target.closeTurn === true);
+    appendThreadEventInTransaction(tx, {
+      threadId: editableThread.id,
+      environmentId: editableThread.environmentId,
+      type: "system/operation",
+      scope: threadScope(),
+      data: {
+        operation: "edit_message",
+        status: "completed",
+        message: "Message edited",
+        operationId: args.payload.operationId,
+        metadata: {
+          cutoffSequence,
+          oldMaxSequence: target.oldMaxSequence,
+          removedTurnId: target.currentTurnId,
+          replacementProviderThreadId: stagedProviderThreadId,
+          fingerprint,
+          requestSequence,
+        },
+      },
+    });
+    cancelledRetries = deleteQueuedRetriesForThreadEventSuffixInTransaction(
+      tx,
+      {
+        cutoffSequence,
+        oldMaxSequence: target.oldMaxSequence,
+        threadId: editableThread.id,
+      },
+    );
+    deleteThreadEventSuffixInTransaction(tx, {
+      cutoffSequence,
+      oldMaxSequence: target.oldMaxSequence,
+      threadId: editableThread.id,
+    });
+    appendThreadEventsInTransaction(tx, carriedSettlements);
+    const common = {
+      threadId: editableThread.id,
+      environmentId: editableThread.environmentId,
+      scope: turnScope(target.currentTurnId),
+    };
+    if (resumePrepared && stagedProviderThreadId) {
+      const providerThreadId = stagedProviderThreadId;
+      if (
+        providerThreadId === target.sourceProviderThreadId ||
+        classifyStoredProviderThreadClaim(tx, {
+          threadId: editableThread.id,
+          providerThreadId,
+        }) !== "unannounced"
+      )
+        conflict("OMP did not return a new session");
+      appendThreadEventInTransaction(tx, {
+        ...common,
+        type: "thread/identity",
+        scope: threadScope(),
+        providerThreadId,
+        data: { providerThreadId },
+      });
+      if (target.assistant) {
+        appendThreadEventInTransaction(tx, {
+          ...common,
+          type: "item/completed",
+          providerThreadId,
+          data: {
+            providerThreadId,
+            item: {
+              type: "agentMessage",
+              id: target.assistant.itemId,
+              text: target.assistant.text,
+            },
+          },
+        });
+      }
+    }
+    if (target.assistant || target.closeTurn) {
+      const providerThreadId = target.assistant
+        ? stagedProviderThreadId
+        : target.sourceProviderThreadId;
+      appendThreadEventInTransaction(tx, {
+        ...common,
+        type: "turn/completed",
+        providerThreadId,
+        data: { providerThreadId, status: "completed" },
+      });
+    }
+  };
+  try {
+    if (resumePrepared) await releaseStage();
+    if (target.assistant) {
+      const outcome = await withThreadContextClearGuard(
+        editableThread.id,
+        async () =>
+          deps.db.transaction(
+            (tx) => {
+              rewrite({ tx });
+              const settled = runThreadLifecycleInTransaction(
+                { db: tx, hub: deps.hub, logger: deps.logger },
+                editableThread.id,
+                { type: "answer.edited" },
+              );
+              if (settled.refusal)
+                conflict("The thread changed during the edit");
+              return settled;
+            },
+            { behavior: "immediate" },
+          ),
+      );
+      await finishThreadLifecycle(deps, outcome);
+    } else {
+      const input = [...target.leadingAgentOnlyInput, ...sendPayload.input];
+      await attemptDispatch(deps, {
+        thread: editableThread,
+        payload: {
+          ...sendPayload,
+          input,
+          ...(target.earlierGroups
+            ? { inputGroups: [...target.earlierGroups, input] }
+            : {}),
+          mode: "start",
+        },
+        source: {
+          kind: "operation",
+          environment: args.environment,
+          beforeAppendInTransaction: rewrite,
+          historyReplacement: {
+            forkSourceProviderThreadId: stagedProviderThreadId,
+            ...(rewindLeaseId ? { onCommandSettled: discardStagedRewind } : {}),
+          },
+        },
+        queuePayload: { kind: "inline" },
+        pluginSubmission: null,
+        systemNotice: null,
+        origin: null,
+        originPluginId: null,
+        senderUserId: args.senderUserId,
+        startedOnBehalfOf: null,
+        trigger: "user",
+      });
+    }
     deps.hub.notifyThread(
       editableThread.id,
       [
@@ -672,7 +890,7 @@ export async function editThreadMessage(
       },
     );
   } catch (error) {
-    await discardStagedRewind?.();
+    await discardStagedRewind();
     const concurrentCommit = findCommittedOperation(deps.db, {
       operationId: args.payload.operationId,
       threadId: editableThread.id,

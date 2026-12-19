@@ -73,7 +73,8 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
     installUrl: "https://github.com/can1357/omp",
     visibility: "installed",
     supportsManualCompaction: true,
-    fork: "tip",
+    dialect: "omp",
+    fork: "checkpoint",
     launch: {
       displayName: "omp",
       command: "omp",

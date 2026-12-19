@@ -303,8 +303,11 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "Timeline snapshot fields are absent on older servers; content metadata and detail continuation inputs only apply to paginated content; older row updates only appear when a latest page omits rows that changed inside its window; a detail item scope is absent when the whole turn is requested, and content stays inline unless deferral is requested.",
+      "Timeline snapshot fields are absent on older servers; only grouped requests carry a bubble index. Content metadata and detail continuation inputs only apply to paginated content; older row updates only appear when a latest page omits rows that changed inside its window; a detail item scope is absent when the whole turn is requested, and content stays inline unless deferral is requested.",
     fields: [
+      "threadTimelineResponseSchema.rows.turnRequest.inputGroupIndex",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.turnRequest.inputGroupIndex",
+      "threadTimelineResponseSchema.pendingSteers.turnRequest.inputGroupIndex",
       "threadTimelineResponseSchema.timelinePage.olderRowUpdates",
       "timelineTurnSummaryDetailsQuerySchema.beforeCursor",
       "timelineTurnSummaryDetailsQuerySchema.deferContent",
@@ -386,6 +389,7 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "forkThreadRequestSchema.originPluginId",
       "forkThreadRequestSchema.permissionMode",
       "forkThreadRequestSchema.sourceSeqEnd",
+      "forkThreadRequestSchema.sourceInputGroupIndex",
       "forkThreadRequestSchema.title",
     ],
   },
@@ -403,6 +407,7 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "createThreadRequestSchema.serviceTier",
       "createThreadRequestSchema.sessionOptions",
       "createThreadRequestSchema.sourceSeqEnd",
+      "createThreadRequestSchema.sourceInputGroupIndex",
       "createThreadRequestSchema.sourceThreadId",
       "createThreadRequestSchema.title",
     ],

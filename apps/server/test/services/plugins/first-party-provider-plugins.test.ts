@@ -65,7 +65,7 @@ const FIRST_PARTY_PROVIDER_DECLARATIONS = [
     displayName: "omp",
     supportsThreadArchive: false,
     supportsThreadRename: false,
-    fork: "tip",
+    fork: "checkpoint",
     supportsManualCompaction: true,
     supportsUsage: false,
     visibility: "installed",

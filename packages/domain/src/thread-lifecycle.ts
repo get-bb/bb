@@ -5,6 +5,7 @@ export type ThreadStatusMove =
   | "run.started"
   | "run.succeeded"
   | "run.failed"
+  | "answer.edited"
   | "stop.requested"
   | "stop.settled";
 
@@ -21,6 +22,7 @@ export const THREAD_LIFECYCLE_EVENT_PREDICATES: Record<
   "run.started": { notArchived: true, notDeleted: true },
   "run.succeeded": {},
   "run.failed": { notDeleted: true },
+  "answer.edited": { notArchived: true, notDeleted: true },
   "stop.requested": {},
   "stop.settled": {},
 };
@@ -64,6 +66,7 @@ export const THREAD_LIFECYCLE: Record<
     "run.failed": "error",
   },
   error: {
+    "answer.edited": "idle",
     "run.preparing": "starting",
     "run.started": "active",
   },

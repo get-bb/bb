@@ -270,7 +270,7 @@
   `"menu"` or `"selection"`; call `confirm()` to show a check mark on an
   inline button (it does nothing from a menu).
   `message` is a narrow stable reference `{ id, threadId, role, text,
-  sourceSeqEnd, experimental_messageSeq, experimental_settled,
+  sourceSeqEnd, experimental_messageSeq, experimental_inputGroupIndex?, experimental_settled,
   experimental_attachments, experimental_imageUrls }` (never an internal
   timeline row): `experimental_messageSeq` is the sequence `?msg=`,
   `sdk.threads.message` and `bb thread log --message` use, `sourceSeqEnd`
@@ -279,8 +279,10 @@
   inline sent-message editor, null when bb would not offer Edit there. bb's
   Fork is `sdk.threads.fork({ sourceThreadId: message.threadId,
   sourceSeqEnd: message.sourceSeqEnd, origin: "app" })` then
-  `navigate.toThread(fork.id)`, offered on assistant messages when
-  `composer` is set and its `useData` value is true. `composer` is
+  `navigate.toThread(fork.id)`, offered on assistant messages when the thread
+  supports forks and has a composer. Built-in omp can also fork at user
+  messages: pass `experimental_messageSeq` as `sourceSeqEnd` and, for a grouped
+  message, `experimental_inputGroupIndex` as `sourceInputGroupIndex`. `composer` is
   the message's thread composer on this surface (or the inline editor of one
   of its queued messages while open), else null; bb's Add to chat is
   `composer.replace((d) => experimental_appendQuoteToDraft(d, text,

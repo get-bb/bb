@@ -985,6 +985,7 @@ export type StoredEventRowMetadata = Omit<StoredEventRow, "data">;
 
 export interface CopyStoredThreadEventsArgs {
   rows: readonly StoredEventRowMetadata[];
+  partialRequest?: { id: string; data: StoredThreadEventDataForType<"client/turn/requested"> } | undefined;
   targetEnvironmentId: string | null;
   targetThreadId: string;
 }
@@ -1106,7 +1107,8 @@ export function copyStoredThreadEventsInTransaction(
     pending = [];
   };
   for (const row of args.rows) {
-    const data = sourceData.get(row.id);
+    const partial = args.partialRequest?.id === row.id && row.type === "client/turn/requested" ? args.partialRequest : undefined;
+    const data = partial ? JSON.stringify(partial.data) : sourceData.get(row.id);
     const values = {
       createdAt: row.createdAt,
       environmentId: args.targetEnvironmentId,
@@ -1121,7 +1123,7 @@ export function copyStoredThreadEventsInTransaction(
       type: row.type,
     };
     let targetEventId: string;
-    if (rewritable.has(row.id) && data !== undefined) {
+    if ((partial || rewritable.has(row.id)) && data !== undefined) {
       flush();
       const insertResult = insertStoredEventRow(db, {
         ...values,
@@ -2675,7 +2677,7 @@ export interface ListStoredItemLifecycleRowsByItemsArgs {
 }
 
 export function listStoredItemLifecycleRowsByItems(
-  db: DbConnection,
+  db: DbQueryConnection,
   args: ListStoredItemLifecycleRowsByItemsArgs,
 ): StoredEventRow[] {
   const items = dedupeScopedItemRefs(args.items);
@@ -4061,7 +4063,7 @@ export function hasTimelineGroupingContextChangesInRange(
 }
 
 export function listStoredEventRowsInSequenceRange(
-  db: DbConnection,
+  db: DbQueryConnection,
   args: {
     afterSequence: number;
     limit: number;
@@ -6200,7 +6202,7 @@ export function findStoredEditMessageOperationRow(
 
 export function findLatestEditableUserTurnRequestRow(
   db: DbQueryConnection,
-  args: { beforeSequence: number | null; threadId: string },
+  args: { beforeSequence: number | null; threadId: string; includeSteers?: boolean },
 ): StoredEventRow | null {
   return (
     db
@@ -6215,7 +6217,7 @@ export function findLatestEditableUserTurnRequestRow(
             : lt(events.sequence, args.beforeSequence),
           sql`json_extract(${events.data}, '$.initiator') = 'user'`,
           sql`json_extract(${events.data}, '$.senderThreadId') IS NULL`,
-          sql`json_extract(${events.data}, '$.target.kind') IN ('new-turn', 'thread-start')`,
+          args.includeSteers ? undefined : sql`json_extract(${events.data}, '$.target.kind') IN ('new-turn', 'thread-start')`,
         ),
       )
       .orderBy(desc(events.sequence))

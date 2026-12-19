@@ -96,6 +96,7 @@ type EventProjectionTurnRequestStatus =
 
 export interface EventProjectionTurnRequest {
   isGrouped: boolean;
+  inputGroupIndex?: number;
   kind: EventProjectionTurnRequestKind;
   status: EventProjectionTurnRequestStatus;
 }

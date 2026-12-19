@@ -338,7 +338,9 @@ function buildClientUserMessage({
     senderThreadId,
     systemMessageKind: decoded.systemMessageKind ?? "unlabeled",
     systemMessageSubject: decoded.systemMessageSubject ?? null,
-    turnRequest,
+    turnRequest: turnRequest.isGrouped
+      ? { ...turnRequest, inputGroupIndex }
+      : turnRequest,
     text: parsedInput.text,
     mentions: parsedInput.mentions,
     attachments: buildAttachments(parsedInput),

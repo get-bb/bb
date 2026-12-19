@@ -106,6 +106,7 @@ export const timelineConversationTurnRequestStatusValues = [
 ] as const;
 export const timelineConversationTurnRequestSchema = z.object({
   isGrouped: z.boolean(),
+  inputGroupIndex: z.number().int().nonnegative().optional(),
   kind: z.enum(timelineConversationTurnRequestKindValues),
   status: z.enum(timelineConversationTurnRequestStatusValues),
 });

@@ -67,6 +67,7 @@ export type RuntimeInterruptionReason =
 export type ThreadLifecycleInput =
   | { type: "provisioning.started" }
   | { type: "provisioning.seeded" }
+  | { type: "answer.edited" }
   | { type: "provisioning.failed" }
   | {
       type: "request.sent";
@@ -898,6 +899,17 @@ export function transitionThreadLifecycle(
   switch (input.type) {
     case "provisioning.started":
       if (!draft.move("run.preparing")) draft.refuse("not-preparable");
+      break;
+    case "answer.edited":
+      if (
+        state.deleted ||
+        state.archived ||
+        (draft.status !== "idle" && !draft.move("answer.edited"))
+      ) {
+        draft.refuse("not-settleable");
+        break;
+      }
+      draft.effect({ kind: "drain-queue", wake: "thread-ready" });
       break;
     case "provisioning.seeded":
       if (!draft.move("run.succeeded")) draft.refuse("not-settleable");

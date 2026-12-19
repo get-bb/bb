@@ -44,6 +44,7 @@ export interface ThreadCreateServiceRequestInput {
   serviceTier?: CreateThreadRequest["serviceTier"];
   sessionOptions?: CreateThreadRequest["sessionOptions"];
   sourceSeqEnd?: CreateThreadRequest["sourceSeqEnd"];
+  sourceInputGroupIndex?: CreateThreadRequest["sourceInputGroupIndex"];
   sourceThreadId?: string;
   startedOnBehalfOf: StartedOnBehalfOf | null;
   title?: string;

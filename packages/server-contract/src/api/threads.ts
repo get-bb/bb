@@ -167,6 +167,7 @@ export const createThreadRequestSchema = z
     pinned: z.boolean().optional(),
     sourceThreadId: z.string().min(1).optional(),
     sourceSeqEnd: z.number().int().nonnegative().optional(),
+    sourceInputGroupIndex: z.number().int().nonnegative().optional(),
     startedOnBehalfOf: startedOnBehalfOfSchema.nullable().default(null),
     originKind: threadOriginKindSchema.nullable().default(null),
     /**
@@ -240,6 +241,7 @@ export const forkThreadRequestSchema = z
   .object({
     sourceThreadId: z.string().min(1),
     sourceSeqEnd: z.number().int().nonnegative().optional(),
+    sourceInputGroupIndex: z.number().int().nonnegative().optional(),
     input: z.array(promptInputSchema).min(1).optional(),
     agentContextSeed: z.array(agentOnlyPromptInputSchema).min(1).optional(),
     title: z.string().min(1).optional(),
@@ -370,6 +372,7 @@ export const editMessageRequestSchema = sendMessageRequestFieldsSchema
   .extend({
     operationId: z.string().min(1),
     expectedRequestSequence: z.number().int().nonnegative().optional(),
+    inputGroupIndex: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type EditMessageRequest = z.infer<typeof editMessageRequestSchema>;

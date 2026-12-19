@@ -76,7 +76,8 @@ Spawning:
     --image <path>                 CLI-local absolute path, file: URL, or uploaded image path
     --origin-kind <kind>           Create a fork thread
     --source-thread <id>           Source thread for a fork
-    --source-seq-end <seq>         Fork after the source turn containing this event sequence
+    --source-seq-end <seq>         Fork through this message (omp) or the turn containing it
+    --input-group-index <index>    Select an omp bubble in a grouped request (zero-based)
 
   Execution defaults resolve from explicit flags, live parent execution, and
   remembered project defaults. With no remembered model, bb uses the explicitly
@@ -165,7 +166,8 @@ Forking:
     --prompt <prompt>              Optional first prompt; omit for an idle fork
     --prompt-file <path>           Read the first prompt from a file; `-` reads stdin
     --lifecycle-owner-thread <id>  Archive/delete with this owner
-    --source-seq-end <seq>         Fork after the source turn containing this event sequence (tip by default)
+    --source-seq-end <seq>         Fork through this message (omp) or the turn containing it (tip by default)
+    --input-group-index <index>    Select an omp bubble in a grouped request (zero-based)
     --environment <id-or-path>     Existing environment ID or unmanaged folder path
     --new-environment <kind>       Create a fresh personal folder or managed worktree
     --base-branch <branch>         Base branch or ref for a new worktree; omit for the project default
@@ -176,8 +178,15 @@ Forking:
     --file <path>                  CLI-local absolute path, file: URL, or uploaded file path
     --image <path>                 CLI-local absolute path, file: URL, or uploaded image path
 
+  For built-in omp with local v3 sessions, --source-seq-end accepts the
+  request or completed answer sequence, including inside a finished turn.
+  The fork includes the selected message, not the later work. If the saved
+  message is missing or ambiguous, bb refuses to guess a checkpoint.
+  In the SDK use sourceSeqEnd and, for an individual grouped bubble,
+  sourceInputGroupIndex. Without an index the whole request is included.
+
   Forks clone the source provider session on the same machine and inherit the
-  source conversation in their timeline. --source-seq-end anchors the fork on
+  source conversation in their timeline. For other providers, --source-seq-end anchors the fork on
   the completed source turn that contains that sequence: the clone and the
   inherited timeline both end with that turn (an anchor on a user message
   branches before it, like editing it). Without it a fork clones the session
@@ -201,9 +210,14 @@ Editing a sent message:
     --self                              Target the current thread (BB_THREAD_ID)
     --expected-request-sequence <seq>   Select the message and reject a stale target
 
-  Without --expected-request-sequence, the latest eligible message is edited.
+  Without --expected-request-sequence, the latest eligible user message is edited.
+  On omp, select a sent request (including a steer) to rerun, or a completed
+  answer to replace its text without sending a prompt. Both remove later
+  messages from this thread without creating a second bb thread. For grouped
+  requests use --input-group-index <zero-based index> with the request sequence.
+  This does not delete the original OMP journal or undo workspace changes.
   Codex, Claude Code, and Pi threads are supported, including failed and
-  incomplete turns; grouped multi-message requests are not editable.
+  incomplete turns; grouped multi-message requests are not editable on those providers.
   `canEditMessages` on `bb thread show --json` reports whether the thread's
   provider and archive state allow edits. The
   original conversation remains unchanged until the provider prepares the

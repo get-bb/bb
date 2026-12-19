@@ -60,6 +60,8 @@ describe("bb thread fork command output", () => {
         "Reply anchor",
         "--source-seq-end",
         "42",
+        "--input-group-index",
+        "0",
         "--permission-mode",
         "accept-edits",
         "--visibility",
@@ -74,6 +76,7 @@ describe("bb thread fork command output", () => {
       json: expect.objectContaining({
         sourceThreadId: "thread-source",
         sourceSeqEnd: 42,
+        sourceInputGroupIndex: 0,
         input: [{ type: "text", text: "Continue here", mentions: [] }],
         agentContextSeed: [
           {

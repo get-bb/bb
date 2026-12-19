@@ -173,6 +173,7 @@ export interface ThreadTimelineRowsProps {
   activeTurnDisplay?: ActiveTurnDisplay;
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
+  editAnyMessage?: boolean;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onTitleAction?: TimelineTitleActionResolver;
@@ -196,6 +197,7 @@ export interface ThreadTimelineRowsProps {
 interface TimelineRendererStaticContextValue {
   getViewRows: GetTimelineViewRows;
   onEditMessage: ThreadTimelineEditMessageHandler | undefined;
+  editAnyMessage: boolean;
   inlineMessageEditor: ThreadTimelineInlineMessageEditor | undefined;
   messageActionSlots: readonly PluginMessageActionSlot[];
   messageMetadata: readonly PluginMessageMetadataSlot[];
@@ -800,7 +802,12 @@ function InlineMessageEditorHost({
 }) {
   const { onHostElementChange } = editor;
   return (
-    <div className="ml-auto w-full max-w-[70%] max-md:max-w-full">
+    <div
+      className={cn(
+        "w-full",
+        !editor.assistant && "ml-auto max-w-[70%] max-md:max-w-full",
+      )}
+    >
       <div ref={onHostElementChange} data-sent-message-inline-editor-host="" />
     </div>
   );
@@ -832,11 +839,15 @@ function buildEditInput(row: TimelineUserConversationRow): PromptInput[] {
   return input;
 }
 
-function isEditableUserMessage(row: TimelineUserConversationRow): boolean {
+function isEditableUserMessage(
+  row: TimelineUserConversationRow,
+  editAnyMessage: boolean,
+): boolean {
   return (
     row.initiator === "user" &&
-    !row.turnRequest.isGrouped &&
-    row.turnRequest.kind === "message" &&
+    (!row.turnRequest.isGrouped ||
+      (editAnyMessage && row.turnRequest.inputGroupIndex !== undefined)) &&
+    (editAnyMessage || row.turnRequest.kind === "message") &&
     row.turnRequest.status === "accepted" &&
     (row.attachments?.imageUrls.length ?? 0) === 0
   );
@@ -852,6 +863,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
   const {
     inlineMessageEditor,
     onEditMessage,
+    editAnyMessage,
     messageActionSlots,
     messageMetadata,
     reportProseSelection,
@@ -881,7 +893,6 @@ const ConversationRowContent = memo(function ConversationRowContent({
     [attachments],
   );
   if (
-    row.role === "user" &&
     inlineMessageEditor !== undefined &&
     inlineMessageEditor.messageId === row.id
   ) {
@@ -894,6 +905,9 @@ const ConversationRowContent = memo(function ConversationRowContent({
     text: row.text,
     sourceSeqEnd: row.sourceSeqEnd,
     experimental_messageSeq: row.messageSeq,
+    ...(row.turnRequest?.inputGroupIndex !== undefined
+      ? { experimental_inputGroupIndex: row.turnRequest.inputGroupIndex }
+      : {}),
     experimental_settled:
       row.role === "user" ? row.turnRequest.status !== "pending" : !streaming,
     experimental_attachments: messageAttachments,
@@ -901,17 +915,32 @@ const ConversationRowContent = memo(function ConversationRowContent({
   };
   const actionTarget: MessageActionTarget = {
     message: messageReference,
-    requestEdit:
-      row.role === "user" &&
-      onEditMessage !== undefined &&
-      isEditableUserMessage(row)
+    requestEdit: !onEditMessage
+      ? null
+      : row.role === "user" && isEditableUserMessage(row, editAnyMessage)
         ? () =>
             onEditMessage({
               messageId: row.id,
-              expectedRequestSequence: row.sourceSeqStart,
+              expectedRequestSequence: editAnyMessage
+                ? row.messageSeq
+                : row.sourceSeqStart,
+              ...(row.turnRequest.inputGroupIndex === undefined
+                ? {}
+                : { inputGroupIndex: row.turnRequest.inputGroupIndex }),
               input: buildEditInput(row),
             })
-        : null,
+        : row.role === "assistant" &&
+            editAnyMessage &&
+            !streaming &&
+            showAssistantMessageActions
+          ? () =>
+              onEditMessage({
+                messageId: row.id,
+                expectedRequestSequence: row.sourceSeqEnd,
+                assistant: true,
+                input: [{ type: "text", text: row.text, mentions: [] }],
+              })
+          : null,
   };
   const actions = {
     slots: messageActionSlots,
@@ -1087,7 +1116,8 @@ function TimelineExpandableBodyContent({
   row,
   showAssistantMessageActions,
 }: TimelineExpandableBodyProps) {
-  const { projectId, resolveImageViewSrc } = useTimelineRendererStaticContext();
+  const { projectId, resolveImageViewSrc, editAnyMessage } =
+    useTimelineRendererStaticContext();
   const workspaceRootPath = useThreadTimelineNavigation()?.workspaceRootPath;
 
   switch (row.kind) {
@@ -1121,7 +1151,8 @@ function TimelineExpandableBodyContent({
           row={row}
           compactActivityIntents={compactActivityIntents}
           showAssistantMessageActions={
-            showAssistantMessageActions && row.status === "pending"
+            showAssistantMessageActions &&
+            (editAnyMessage || row.status === "pending")
           }
         />
       );
@@ -2537,6 +2568,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     () => ({
       getViewRows,
       onEditMessage: props.onEditMessage,
+      editAnyMessage: props.editAnyMessage === true,
       inlineMessageEditor: props.inlineMessageEditor,
       messageActionSlots,
       messageMetadata: messageMetadataSlots,
@@ -2552,6 +2584,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     [
       getViewRows,
       props.onEditMessage,
+      props.editAnyMessage,
       props.inlineMessageEditor,
       messageActionSlots,
       messageMetadataSlots,

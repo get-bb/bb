@@ -19,6 +19,8 @@ export type ThreadTimelineLinkHandler = MarkdownPreviewLinkHandler;
 
 export interface ThreadTimelineEditMessageTarget {
   messageId: string;
+  inputGroupIndex?: number;
+  assistant?: boolean;
   expectedRequestSequence: number;
   input: PromptInput[];
 }
@@ -29,6 +31,7 @@ export type ThreadTimelineEditMessageHandler = (
 
 export interface ThreadTimelineInlineMessageEditor {
   messageId: string;
+  assistant?: boolean;
   onHostElementChange: (element: HTMLDivElement | null) => void;
 }
 

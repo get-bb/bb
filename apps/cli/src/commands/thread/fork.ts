@@ -11,6 +11,7 @@ import {
   addPromptAttachmentOptions,
   preparePromptInputs,
   type PromptAttachmentOptions,
+  parseInputGroupIndex,
   parsePermissionMode,
   PERMISSION_MODE_HELP,
 } from "./helpers.js";
@@ -30,6 +31,7 @@ interface ThreadForkCommandOptions extends PromptAttachmentOptions {
   prompt?: string;
   promptFile?: string;
   sourceSeqEnd?: string;
+  inputGroupIndex?: string;
   title?: string;
   lifecycleOwnerThread?: string;
   visibility?: string;
@@ -92,7 +94,11 @@ export function registerForkCommand(
     )
     .option(
       "--source-seq-end <seq>",
-      "Fork after the source turn containing this event sequence",
+      "Fork through this message (OMP) or the completed turn containing this sequence",
+    )
+    .option(
+      "--input-group-index <index>",
+      "Fork through this zero-based OMP group index with --source-seq-end",
     )
     .option(
       "--environment <id-or-path>",
@@ -131,6 +137,10 @@ export function registerForkCommand(
             inlineLabel: "--prompt <prompt>",
           });
           const sourceSeqEnd = parseSourceSeqEnd(opts.sourceSeqEnd);
+          const sourceInputGroupIndex = parseInputGroupIndex(
+            opts.inputGroupIndex,
+            sourceSeqEnd,
+          );
           const permissionMode = parsePermissionMode(opts.permissionMode);
           const visibility =
             opts.visibility === undefined
@@ -190,6 +200,9 @@ export function registerForkCommand(
               ...(environment === undefined ? {} : { environment }),
               ...(input.length === 0 ? {} : { input }),
               ...(sourceSeqEnd === undefined ? {} : { sourceSeqEnd }),
+              ...(sourceInputGroupIndex === undefined
+                ? {}
+                : { sourceInputGroupIndex }),
               ...(opts.title === undefined ? {} : { title: opts.title }),
               ...(permissionMode === undefined ? {} : { permissionMode }),
               ...(visibility === undefined ? {} : { visibility }),

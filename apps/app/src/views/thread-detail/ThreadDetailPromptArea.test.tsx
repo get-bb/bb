@@ -831,6 +831,37 @@ describe("ThreadDetailPromptArea", () => {
     expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
+  it("warns that replacing an OMP answer discards later messages and does not send a turn", () => {
+    const hostElement = document.createElement("div");
+    hostElement.dataset.sentMessageEditorTestHost = "";
+    document.body.append(hostElement);
+    const onSubmit = vi.fn();
+    renderPromptArea({
+      thread: makeThread({ providerId: "acp-omp" }),
+      sentMessageEdit: {
+        assistant: true,
+        draft: { text: "Revised answer", mentions: [], attachments: [] },
+        hostElement,
+        isSubmitting: false,
+        operationId: "edit-omp-answer",
+        onCancel: vi.fn(),
+        onSubmit,
+        updateDraft: vi.fn(),
+      },
+    });
+    const editor = within(hostElement);
+    expect(
+      editor.getByText("Edit answer · removes later messages"),
+    ).toBeTruthy();
+    fireEvent.click(editor.getByRole("button", { name: "Submit composer" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: [{ type: "text", text: "Revised answer", mentions: [] }],
+      }),
+    );
+    expect(mocks.sendMessageMutateAsync).not.toHaveBeenCalled();
+  });
+
   it("allows a staged sent-message edit while another message is queued", () => {
     mocks.defaultExecutionOptions = {
       model: "gpt-5",

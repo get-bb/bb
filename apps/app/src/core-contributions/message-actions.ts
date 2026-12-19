@@ -73,15 +73,16 @@ function addToChat(
 function useForkable({ threadId }: ExperimentalMessageActionDataInput) {
   const { thread } = useThread(threadId);
   const { providers } = useProviders();
-  return (
-    thread !== null &&
-    thread.environmentId !== null &&
-    thread.archivedAt === null &&
-    providers.some(
-      (provider) =>
-        provider.id === thread.providerId && provider.capabilities.supportsFork,
-    )
+  if (!thread || thread.environmentId === null || thread.archivedAt !== null)
+    return false;
+  const provider = providers.find(
+    (candidate) => candidate.id === thread.providerId,
   );
+  if (!provider?.capabilities.supportsFork) return false;
+  return thread.providerId === "acp-omp" &&
+    provider.capabilities.supportsSessionRewind
+    ? "message"
+    : true;
 }
 
 const forksInFlight = new Set<string>();
@@ -188,7 +189,10 @@ export default definePluginApp((app) => {
     experimental_order: 10,
     experimental_useData: useForkable,
     experimental_item: ({ message, composer, data: forkable, sdk, navigate }) =>
-      message.role !== "assistant" || composer === null || !forkable
+      (message.role !== "assistant" && forkable !== "message") ||
+      composer === null ||
+      !forkable ||
+      (forkable === "message" && !message.experimental_settled)
         ? null
         : {
             label: "Fork into new thread",
@@ -199,7 +203,17 @@ export default definePluginApp((app) => {
               try {
                 const fork = await sdk.threads.fork({
                   sourceThreadId: threadId,
-                  sourceSeqEnd: message.sourceSeqEnd,
+                  sourceSeqEnd:
+                    message.role === "user"
+                      ? message.experimental_messageSeq
+                      : message.sourceSeqEnd,
+                  ...(forkable === "message" &&
+                  message.experimental_inputGroupIndex !== undefined
+                    ? {
+                        sourceInputGroupIndex:
+                          message.experimental_inputGroupIndex,
+                      }
+                    : {}),
                   origin: "app",
                 });
                 navigate.toThread(fork.id);

@@ -145,6 +145,31 @@ describe("fork history copy", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps the selected message, closes its partial turn and drops later work", async () => {
+    const db = createMigratedConnection();
+    try {
+      const { fork, source } = seedSource(db);
+      await copyForkSourceHistory(
+        { db, hub: new NotificationHub() },
+        {
+          fork,
+          sourceThreadId: source.id,
+          historyEndSequence: 9,
+          partialTurnId: "turn-1",
+        },
+      );
+      const rows = listStoredEventRows(db, { threadId: fork.id });
+      expect(rows.at(-2)?.itemId).toBe("message-1");
+      expect(rows.at(-1)).toMatchObject({
+        type: "turn/completed",
+        turnId: "turn-1",
+        providerThreadId: null,
+      });
+      expect(rows.some((row) => row.turnId === "turn-2")).toBe(false);
+    } finally {
+      db.$client.close();
+    }
+  });
   it("copies a long history in slices that let the event loop run", async () => {
     const db = createMigratedConnection();
     const { fork, historyEndSequence, source } = seedSource(db);

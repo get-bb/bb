@@ -59,6 +59,7 @@ export interface ThreadTimelineSurfaceProps {
   loadingContent?: ReactNode;
   leadingContent?: ReactNode;
   onEditMessage?: ThreadTimelineEditMessageHandler;
+  editAnyMessage?: boolean;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onLoadOlderRows?: () => Promise<void> | void;
@@ -152,6 +153,7 @@ export function ThreadTimelineSurface({
   loadingContent,
   leadingContent,
   onEditMessage,
+  editAnyMessage = false,
   inlineMessageEditor,
   instanceMessageActions,
   onLoadOlderRows,
@@ -268,6 +270,7 @@ export function ThreadTimelineSurface({
           <ThreadTimelineRows
             activeTurnDisplay={activeTurnDisplay}
             onEditMessage={onEditMessage}
+            editAnyMessage={editAnyMessage}
             inlineMessageEditor={inlineMessageEditor}
             instanceMessageActions={instanceMessageActions}
             onTitleAction={onTitleAction}

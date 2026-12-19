@@ -3,6 +3,8 @@ import {
   getThread,
   hasLiveChildThread,
   getLatestStoredInputAcceptedProviderThreadId,
+  findLastCompletedRootStoredTurn,
+  listStoredTurnCompletedRowsByTurnIds,
   hasStoredSpawnAgentToolCall,
 } from "@bb/db";
 import {
@@ -380,6 +382,27 @@ export async function buildThreadStartCommand(
   };
 }
 
+function hasProviderHistory(args: PreparedTurnSubmitCommandBuildArgs): boolean {
+  if (
+    getLatestStoredInputAcceptedProviderThreadId(
+      args.deps.db,
+      args.threadId,
+    ) === args.providerThreadId
+  )
+    return true;
+  if (args.runtimeContext.providerId !== "acp-omp") return false;
+  const last = findLastCompletedRootStoredTurn(args.deps.db, {
+    threadId: args.threadId,
+  });
+  return (
+    last !== null &&
+    listStoredTurnCompletedRowsByTurnIds(args.deps.db, {
+      threadId: args.threadId,
+      turnIds: [last.turnId],
+    }).at(-1)?.providerThreadId === args.providerThreadId
+  );
+}
+
 function buildPreparedTurnSubmitCommandPayload(
   args: PreparedTurnSubmitCommandBuildArgs,
 ): PreparedTurnSubmitCommandPayload {
@@ -418,11 +441,7 @@ function buildPreparedTurnSubmitCommandPayload(
       providerId: args.runtimeContext.providerId,
       bridgeLaunch,
       providerThreadId: args.providerThreadId,
-      providerThreadPrompted:
-        getLatestStoredInputAcceptedProviderThreadId(
-          args.deps.db,
-          args.threadId,
-        ) === args.providerThreadId,
+      providerThreadPrompted: hasProviderHistory(args),
       instructions: args.runtimeContext.instructions,
       additionalWorkspaceFolders:
         args.runtimeContext.additionalWorkspaceFolders,

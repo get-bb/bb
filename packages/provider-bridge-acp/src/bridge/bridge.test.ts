@@ -4,11 +4,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import type { ChildProcess } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, normalize } from "node:path";
@@ -842,7 +844,7 @@ describe("acp bridge", () => {
     });
     expect((await waitForResponse(initializeId)).result).toMatchObject({
       protocolVersion: PROVIDER_BRIDGE_PROTOCOL_VERSION,
-      capabilities: { fork: "tip", approvalEnforcedBy: "runtime" },
+      capabilities: { fork: "checkpoint", approvalEnforcedBy: "runtime" },
     });
 
     const modelListId = sendModelList({
@@ -5529,6 +5531,86 @@ describe("acp bridge", () => {
     );
     expect(agentMessageTexts()).toContain("selected-model:fake/strong");
   });
+
+  it.each([false, true])(
+    "restores only the selected OMP prefix and never activates the source (restore fails: %s)",
+    async (fails) => {
+      const requestLog = join(workspaceDir, "omp-fork.jsonl");
+      const sessionId = randomUUID();
+      const dir = join(workspaceDir, "sessions", "project");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `source_${sessionId}.jsonl`);
+      const source = [
+        { type: "session", version: 3, id: sessionId },
+        {
+          type: "message",
+          id: "a",
+          parentId: null,
+          message: { role: "user", content: "question" },
+        },
+        {
+          type: "message",
+          id: "b",
+          parentId: "a",
+          message: { role: "assistant", content: "first" },
+        },
+        {
+          type: "message",
+          id: "c",
+          parentId: "b",
+          message: { role: "assistant", content: "suffix" },
+        },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join("\n");
+      writeFileSync(file, source);
+      const response = await waitForResponse(
+        sendRequest("thread/fork", {
+          threadId: "thread-omp-checkpoint",
+          cwd: workspaceDir,
+          instructionMode: "append",
+          options: executionOptions({
+            providerOptions: launchProviderOptions({
+              dialectId: "omp",
+              envVars: {
+                PI_CODING_AGENT_DIR: workspaceDir,
+                OMP_PROFILE: "default",
+                ...(fails
+                  ? { FAKE_ACP_FAIL_LOAD: "1" }
+                  : { FAKE_ACP_RESUME_SESSION: "1" }),
+                FAKE_ACP_FORK_SESSION: "1",
+                FAKE_ACP_REQUEST_LOG: requestLog,
+              },
+            }),
+          }),
+          sourceProviderThreadId: sessionId,
+          sourceProviderCheckpointId: JSON.stringify({
+            role: "assistant",
+            action: "through",
+            digest: createHash("sha256").update("first").digest("hex"),
+            length: 5,
+            createdAt: 1,
+          }),
+        }),
+      );
+      const calls = loggedAcpRequests(requestLog).filter((r) =>
+        r.method?.startsWith("session/"),
+      );
+      if (fails) {
+        expect(response.error?.message).toMatch(/session\/load failed/u);
+        expect(calls.map((r) => r.method)).toEqual(["session/load"]);
+        expect(readdirSync(dir)).toEqual([`source_${sessionId}.jsonl`]);
+        expect(notifications("thread/identity")).toEqual([]);
+        return;
+      }
+      const targetId = providerThreadIdOf(response);
+      expect(targetId).not.toBe(sessionId);
+      expect(calls).toMatchObject([
+        { method: "session/resume", params: { sessionId: targetId } },
+      ]);
+      expect(readFileSync(file, "utf8")).toBe(source);
+    },
+  );
 
   it("rejects a checkpoint fork before session/fork", async () => {
     const forkLog = join(workspaceDir, "checkpoint-fork-params.json");

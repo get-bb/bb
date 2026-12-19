@@ -2056,6 +2056,93 @@ describe("fork branch point and inherited history", () => {
     }
   });
 
+  it.each([
+    { sequence: 5, role: "assistant", expected: ["Reply only with ok.", "ok"] },
+    {
+      sequence: 6,
+      role: "user",
+      expected: [
+        "Reply only with ok.",
+        "ok",
+        "Reply only with the word second.",
+      ],
+    },
+  ])(
+    "forks OMP through the selected $role message, not the next answer",
+    async ({ sequence, role, expected }) => {
+      await withTestHarness(async (harness) => {
+        const { sourceThread } = seedConversationForkSource(harness, {
+          providerId: "acp-omp",
+          runningThirdTurn: false,
+        });
+        const response = await postFork(harness, {
+          sourceThreadId: sourceThread.id,
+          sourceSeqEnd: sequence,
+        });
+        expect(response.status).toBe(201);
+        const fork = threadResponseSchema.parse(await readJson(response));
+        const start = await waitForForkStart(harness, fork.id);
+        expect(
+          JSON.parse(start.fork?.sourceProviderCheckpointId ?? "null"),
+        ).toMatchObject({ action: "through", role });
+        expect(await readConversationTexts(harness, fork.id)).toEqual(expected);
+        expect(
+          (await readConversationTexts(harness, sourceThread.id)).at(-1),
+        ).toBe("second");
+      });
+    },
+  );
+
+  it("cuts a grouped OMP request in both the inherited transcript and the on-disk image prompt", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedConversationForkSource(harness, {
+        providerId: "acp-omp",
+        runningThirdTurn: false,
+      });
+      const first = [
+        ...textInput("Keep"),
+        { type: "localImage", path: "/tmp/image.png" },
+      ];
+      const second = textInput("Omit");
+      harness.db.$client
+        .prepare(
+          "UPDATE events SET data = json_set(data, '$.input', json(?), '$.inputGroups', json(?)) WHERE thread_id = ? AND sequence = 6",
+        )
+        .run(
+          JSON.stringify([...first, ...textInput("\n\n"), ...second]),
+          JSON.stringify([first, second]),
+          sourceThread.id,
+        );
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+        sourceSeqEnd: 6,
+        sourceInputGroupIndex: 0,
+      });
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      const start = await waitForForkStart(harness, fork.id);
+      expect(
+        JSON.parse(start.fork?.sourceProviderCheckpointId ?? "null"),
+      ).toMatchObject({
+        inputPrefix: { length: 4, images: 1 },
+        onDisk: {
+          inputPrefix: {
+            length: "Keep\n\n[image attachment on disk: /tmp/image.png]".length,
+            images: 0,
+          },
+        },
+      });
+      expect(await readConversationTexts(harness, fork.id)).toEqual([
+        "Reply only with ok.",
+        "ok",
+        "Keep",
+      ]);
+      expect(await readConversationTexts(harness, sourceThread.id)).toContain(
+        "Omit",
+      );
+    });
+  });
+
   const TIP_ONLY_PROVIDER_ID = "acp-opencode";
 
   it("clones the tip of a mid-turn source when the provider cannot branch at a checkpoint", async () => {

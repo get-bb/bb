@@ -206,8 +206,18 @@ describe("user message parsing", () => {
       `${event.threadId}:user-seed:${meta.seq}-1`,
     ]);
     expect(messages.map((message) => message.turnRequest)).toEqual([
-      { isGrouped: true, kind: "message", status: "pending" },
-      { isGrouped: true, kind: "message", status: "pending" },
+      {
+        isGrouped: true,
+        inputGroupIndex: 0,
+        kind: "message",
+        status: "pending",
+      },
+      {
+        isGrouped: true,
+        inputGroupIndex: 1,
+        kind: "message",
+        status: "pending",
+      },
     ]);
   });
 
@@ -251,6 +261,7 @@ describe("user message parsing", () => {
     ).toEqual([
       { id: `${event.threadId}:user-seed:${meta.seq}`, text: "Visible" },
     ]);
+    expect(messages[0]?.turnRequest.inputGroupIndex).toBe(1);
   });
 
   it("populates initiator, senderThreadId, and turnRequest for agent-initiated messages", () => {
@@ -435,12 +446,22 @@ describe("user message parsing", () => {
       {
         id: "thread-1:user-seed:1",
         text: "First grouped steer",
-        turnRequest: { isGrouped: true, kind: "steer", status: "pending" },
+        turnRequest: {
+          isGrouped: true,
+          inputGroupIndex: 0,
+          kind: "steer",
+          status: "pending",
+        },
       },
       {
         id: "thread-1:user-seed:1-1",
         text: "Second grouped steer",
-        turnRequest: { isGrouped: true, kind: "steer", status: "pending" },
+        turnRequest: {
+          isGrouped: true,
+          inputGroupIndex: 1,
+          kind: "steer",
+          status: "pending",
+        },
       },
     ]);
     expect(
@@ -460,13 +481,23 @@ describe("user message parsing", () => {
         id: "thread-1:user-seed:1",
         sourceSeqStart: accepted.meta.seq,
         text: "First grouped steer",
-        turnRequest: { isGrouped: true, kind: "steer", status: "accepted" },
+        turnRequest: {
+          isGrouped: true,
+          inputGroupIndex: 0,
+          kind: "steer",
+          status: "accepted",
+        },
       },
       {
         id: "thread-1:user-seed:1-1",
         sourceSeqStart: accepted.meta.seq,
         text: "Second grouped steer",
-        turnRequest: { isGrouped: true, kind: "steer", status: "accepted" },
+        turnRequest: {
+          isGrouped: true,
+          inputGroupIndex: 1,
+          kind: "steer",
+          status: "accepted",
+        },
       },
     ]);
   });

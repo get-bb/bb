@@ -11,6 +11,7 @@ const allEventTypes: readonly ThreadStatusMove[] = [
   "run.started",
   "run.succeeded",
   "run.failed",
+  "answer.edited",
   "stop.requested",
   "stop.settled",
 ];
@@ -43,6 +44,7 @@ describe("THREAD_LIFECYCLE table", () => {
         "stop.settled": "idle",
       },
       error: {
+        "answer.edited": "idle",
         "run.preparing": "starting",
         "run.started": "active",
       },
@@ -55,6 +57,7 @@ describe("THREAD_LIFECYCLE table", () => {
       "run.started": { notArchived: true, notDeleted: true },
       "run.succeeded": {},
       "run.failed": { notDeleted: true },
+      "answer.edited": { notArchived: true, notDeleted: true },
       "stop.requested": {},
       "stop.settled": {},
     });

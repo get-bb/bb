@@ -32,6 +32,24 @@ export const PARENT_NOTIFICATIONS_HELP =
 export const PLAN_HELP =
   "Send the message as the provider's /plan action so the agent proposes a plan for approval before executing";
 
+export function parseInputGroupIndex(
+  value: string | undefined,
+  sequence: number | undefined,
+) {
+  if (value === undefined) return undefined;
+  const index = Number(value);
+  if (
+    !/^\d+$/u.test(value) ||
+    !Number.isSafeInteger(index) ||
+    sequence === undefined
+  ) {
+    throw new Error(
+      "--input-group-index requires a non-negative index and a message sequence",
+    );
+  }
+  return index;
+}
+
 export function parseParentNotifications(
   value: string | undefined,
 ): ThreadParentNotifications | undefined {

@@ -694,7 +694,24 @@ async function sendThreadMessageWithoutContextClear(
   let target: TurnRequestTarget;
   let command: HostDaemonCommandForType<"thread.start" | "turn.submit">;
   let kind: ThreadTurnRequestKind;
-  if (mode === "start") {
+  if (
+    mode === "start" &&
+    thread.providerId === "acp-omp" &&
+    args.historyReplacement?.forkSourceProviderThreadId
+  ) {
+    target = { kind: "new-turn" };
+    kind = "new-turn";
+    const preparedCommand = await prepareTurnSubmitCommandPayload(deps, {
+      ...commandArgs,
+      providerThreadId: args.historyReplacement.forkSourceProviderThreadId,
+      target: { mode: "start" },
+    });
+    preparedCommand.resumeContext.providerThreadPrompted = true;
+    command = addRequestIdToTurnSubmitCommandPayload({
+      preparedCommand,
+      requestId,
+    });
+  } else if (mode === "start") {
     target = {
       kind:
         args.historyReplacement !== undefined &&

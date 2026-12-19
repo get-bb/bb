@@ -285,7 +285,7 @@ describe("the ACP plugin's capability probe", () => {
     );
 
     await vi.waitFor(() => expect(forkOf(host, "acp-opencode")).toBe("none"));
-    expect(forkOf(host, "acp-omp")).toBe("tip");
+    expect(forkOf(host, "acp-omp")).toBe("checkpoint");
   });
 
   it("offers Antigravity fork until an agy without session/fork runs", async () => {

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { TimelineRow } from "@bb/server-contract";
 import { StoryConversationMessage } from "@/components/thread/timeline/story-message-actions";
 import { ForkableThread } from "@/test/fixtures/forkable-thread";
@@ -313,6 +314,35 @@ export function ActionOverflow() {
         </div>
       </StoryRow>
     </StoryCard>
+  );
+}
+
+export function OmpMessageActions() {
+  const draft = useStoryPromptDraft(MOBILE_REVIEW_THREAD_ID);
+  const [selection, setSelection] = useState("");
+  return (
+    <TimelineStage>
+      <PluginComposerHostProvider value={draft.composerHost}>
+        <ForkableThread
+          thread={makeThreadResponse({
+            id: MOBILE_REVIEW_THREAD_ID,
+            providerId: "acp-omp",
+          })}
+        />
+        <ThreadTimelineRows
+          threadId={MOBILE_REVIEW_THREAD_ID}
+          threadRuntimeDisplayStatus="idle"
+          timelineRows={mobileReviewRows}
+          editAnyMessage
+          onEditMessage={(target) =>
+            setSelection(
+              `${target.assistant ? "Answer" : "Request"} at #${target.expectedRequestSequence}`,
+            )
+          }
+        />
+        <output aria-live="polite">{selection}</output>
+      </PluginComposerHostProvider>
+    </TimelineStage>
   );
 }
 

@@ -13,11 +13,21 @@ import {
   clearThreadForkHistoryCopyMark,
   isThreadCopyingForkHistory,
 } from "@bb/db";
-import type { Thread, ThreadEvent, ThreadEventType } from "@bb/domain";
+import {
+  turnScope,
+  type Thread,
+  type ThreadEvent,
+  type ThreadEventType,
+  type TurnRequestEventData,
+} from "@bb/domain";
+import { ompMessagePoint } from "./omp-message-point.js";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { parseStoredEvent } from "./thread-data.js";
-import { parseStoredTurnRequestEvent } from "./thread-events.js";
+import {
+  appendThreadEventInTransaction,
+  parseStoredTurnRequestEvent,
+} from "./thread-events.js";
 import { resolveTurnProviderCheckpointId } from "./thread-edit-message.js";
 import type { ThreadForkDescriptor } from "./thread-startup-store.js";
 
@@ -25,6 +35,8 @@ export interface ThreadForkPoint {
   descriptor: ThreadForkDescriptor;
   historyEndSequence: number | null;
   sourceThreadId: string;
+  partialTurnId?: string | undefined;
+  partialRequest?: { id: string; data: TurnRequestEventData } | undefined;
 }
 
 function forkPointUnavailable(message: string): never {
@@ -96,8 +108,39 @@ function resolveCheckpointForkDescriptor(args: {
 
 function resolveAnchoredForkPoint(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
-  args: { sourceSeqEnd: number; sourceThread: Thread },
+  args: {
+    sourceSeqEnd: number;
+    sourceThread: Thread;
+    sourceInputGroupIndex?: number | undefined;
+  },
 ): ThreadForkPoint {
+  if (
+    args.sourceThread.providerId === "acp-omp" &&
+    deps.providerRegistry.supportsSessionRewind(args.sourceThread.providerId)
+  ) {
+    const point = ompMessagePoint(
+      deps.db,
+      args.sourceThread,
+      args.sourceSeqEnd,
+      args.sourceInputGroupIndex,
+    );
+    if (!point.completed)
+      forkPointTurnIncomplete("Wait for the selected OMP turn to finish");
+    return {
+      descriptor: {
+        sourceProviderThreadId: point.providerThreadId,
+        sourceProviderCheckpointId: JSON.stringify(point.checkpoint),
+      },
+      sourceThreadId: args.sourceThread.id,
+      historyEndSequence: point.end,
+      partialRequest: point.partialRequest,
+      partialTurnId: point.turnId,
+    };
+  }
+  if (args.sourceInputGroupIndex !== undefined)
+    forkPointUnavailable(
+      "Selecting a message in a group requires OMP checkpoint support",
+    );
   const anchor = findLastRootStoredTurnStarted(deps.db, {
     atOrBeforeSequence: args.sourceSeqEnd,
     threadId: args.sourceThread.id,
@@ -174,11 +217,16 @@ function resolveAnchoredForkPoint(
 
 export function resolveThreadForkPoint(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
-  args: { sourceSeqEnd: number | undefined; sourceThread: Thread },
+  args: {
+    sourceSeqEnd: number | undefined;
+    sourceThread: Thread;
+    sourceInputGroupIndex?: number | undefined;
+  },
 ): ThreadForkPoint | null {
   if (args.sourceSeqEnd !== undefined) {
     return resolveAnchoredForkPoint(deps, {
       sourceSeqEnd: args.sourceSeqEnd,
+      sourceInputGroupIndex: args.sourceInputGroupIndex,
       sourceThread: args.sourceThread,
     });
   }
@@ -288,7 +336,11 @@ async function listForkSourceRowsInPages<TRow extends { sequence: number }>(
 
 async function selectInheritedForkEventRows(
   deps: Pick<AppDeps, "db">,
-  args: { historyEndSequence: number; sourceThreadId: string },
+  args: {
+    historyEndSequence: number;
+    sourceThreadId: string;
+    partialTurnId?: string | undefined;
+  },
 ): Promise<StoredEventRowMetadata[]> {
   const page = (afterSequence: number) => ({
     afterSequence,
@@ -303,6 +355,7 @@ async function selectInheritedForkEventRows(
     }),
   );
   const completedTurnIds = new Set<string>();
+  if (args.partialTurnId) completedTurnIds.add(args.partialTurnId);
   for (const row of rows) {
     if (row.type === "turn/completed" && row.turnId !== null) {
       completedTurnIds.add(row.turnId);
@@ -351,14 +404,14 @@ export async function copyForkSourceHistory(
     fork: Pick<Thread, "environmentId" | "id">;
     historyEndSequence: number;
     sourceThreadId: string;
+    partialTurnId?: string | undefined;
+    partialRequest?: ThreadForkPoint["partialRequest"];
   },
 ): Promise<void> {
-  const rows = (
-    await selectInheritedForkEventRows(deps, {
-      historyEndSequence: args.historyEndSequence,
-      sourceThreadId: args.sourceThreadId,
-    })
-  ).map((row) => ({ ...row, providerThreadId: null }));
+  const rows = (await selectInheritedForkEventRows(deps, args)).map((row) => ({
+    ...row,
+    providerThreadId: null,
+  }));
   if (rows.length === 0) {
     clearThreadForkHistoryCopyMark(deps.db, args.fork.id);
     return;
@@ -391,6 +444,7 @@ export async function copyForkSourceHistory(
           );
           copyStoredThreadEventsInTransaction(tx, {
             rows: batch,
+            partialRequest: args.partialRequest,
             targetEnvironmentId: args.fork.environmentId,
             targetThreadId: args.fork.id,
           });
@@ -400,6 +454,15 @@ export async function copyForkSourceHistory(
           performance.now() - sliceStartedAt < FORK_HISTORY_COPY_SLICE_MS
         );
         if (copied === rows.length) {
+          if (args.partialTurnId) {
+            appendThreadEventInTransaction(tx, {
+              threadId: args.fork.id,
+              environmentId: args.fork.environmentId,
+              type: "turn/completed",
+              scope: turnScope(args.partialTurnId),
+              data: { status: "completed", providerThreadId: null },
+            });
+          }
           clearThreadForkHistoryCopyMark(tx, args.fork.id);
         }
       },

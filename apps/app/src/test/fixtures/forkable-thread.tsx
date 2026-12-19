@@ -21,7 +21,10 @@ export function ForkableThread({
   useState(() => {
     const info = makeProviderInfo({
       id: thread.providerId,
-      capabilities: { supportsFork },
+      capabilities: {
+        supportsFork,
+        supportsSessionRewind: thread.canEditMessages,
+      },
     });
     const entry: SystemProviderCatalogEntry = {
       id: info.id,

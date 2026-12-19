@@ -164,6 +164,8 @@ describe("bb thread action command output", () => {
         "Replacement",
         "--expected-request-sequence",
         "41",
+        "--input-group-index",
+        "1",
         "--json",
       ],
       register,
@@ -171,7 +173,10 @@ describe("bb thread action command output", () => {
 
     expect(submitEdit).toHaveBeenCalledWith({
       param: { id: "thread-edit-self" },
-      json: expect.objectContaining({ expectedRequestSequence: 41 }),
+      json: expect.objectContaining({
+        expectedRequestSequence: 41,
+        inputGroupIndex: 1,
+      }),
     });
     expect(
       JSON.parse(collectLogLines(vi.mocked(console.log)).join("\n")),

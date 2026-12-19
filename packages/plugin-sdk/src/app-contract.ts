@@ -4124,6 +4124,8 @@ export interface ThreadChatMessageReference {
    * which can differ from the acceptance sequence in `sourceSeqEnd`.
    */
   experimental_messageSeq: number;
+  /** Zero-based input index for one bubble in a grouped user request. */
+  experimental_inputGroupIndex?: number;
   /**
    * False while the message can still change: an assistant message that is
    * still streaming, or a user message whose request is still pending (queued
@@ -4239,10 +4241,10 @@ export interface ExperimentalMessageActionItemInput<
 > extends ExperimentalPluginActionContext {
   message: ThreadChatMessageReference;
   /**
-   * Opens bb's inline editor on this user message, as bb's Edit does;
-   * sending the edit rewinds the thread to it. Null unless this is a user
-   * message the user typed, sent on its own (not grouped with others),
-   * accepted, and without remote images, and the thread can be edited now:
+   * Opens bb's inline editor. Editing an accepted user message rewinds and
+   * reruns it. Built-in OMP also accepts grouped messages, steers and settled
+   * answers; editing an answer replaces it without rerunning. Null for remote
+   * image requests or when the thread cannot be edited now. Editing requires:
    * it has a composer here, its provider supports editing, no question or
    * approval is pending, no send is in flight, and no other message is
    * being edited.

@@ -46,6 +46,7 @@ flowchart LR
     active -->|"stop.requested"| stopping
     stopping -->|"stop.settled<br/>run.succeeded"| idle
     stopping -->|"run.failed ⟨notDeleted⟩"| error
+    error -->|"answer.edited ⟨notArchived, notDeleted⟩"| idle
     error -->|"run.preparing ⟨notArchived, notDeleted⟩"| starting
     error -->|"run.started ⟨notArchived, notDeleted⟩"| active
 ```

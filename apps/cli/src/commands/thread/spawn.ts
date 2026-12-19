@@ -26,6 +26,7 @@ import {
 } from "../machine.js";
 import { parseReasoningLevel, prependErrorContext } from "../helpers.js";
 import {
+  parseInputGroupIndex,
   parsePermissionMode,
   addPromptAttachmentOptions,
   preparePromptInputs,
@@ -73,6 +74,7 @@ interface ThreadSpawnCommandOptions extends PromptAttachmentOptions {
   originKind?: string;
   sourceThread?: string;
   sourceSeqEnd?: string;
+  inputGroupIndex?: string;
   visibility?: string;
   parentNotifications?: string;
   sendAt?: string;
@@ -401,7 +403,11 @@ export function registerSpawnCommand(
     .option("--source-thread <id>", "Source thread for a fork")
     .option(
       "--source-seq-end <seq>",
-      "Fork after the source turn containing this event sequence",
+      "Fork through this message (OMP) or the completed turn containing this sequence",
+    )
+    .option(
+      "--input-group-index <index>",
+      "Fork through this zero-based OMP group index with --source-seq-end",
     )
     .action(
       action(async (opts: ThreadSpawnCommandOptions) => {
@@ -566,6 +572,10 @@ export function registerSpawnCommand(
         ) {
           throw new Error("--source-seq-end must be a non-negative integer.");
         }
+        const sourceInputGroupIndex = parseInputGroupIndex(
+          opts.inputGroupIndex,
+          sourceSeqEnd,
+        );
         const sendAt =
           opts.sendAt === undefined ? undefined : parseSendAt(opts.sendAt);
         const providerId = opts.provider?.trim();
@@ -609,6 +619,9 @@ export function registerSpawnCommand(
             ...(opts.pinned ? { pinned: true } : {}),
             ...(opts.sourceThread ? { sourceThreadId: opts.sourceThread } : {}),
             ...(sourceSeqEnd !== undefined ? { sourceSeqEnd } : {}),
+            ...(sourceInputGroupIndex !== undefined
+              ? { sourceInputGroupIndex }
+              : {}),
             ...(sendAt !== undefined ? { sendAt } : {}),
           });
         } catch (err: unknown) {

@@ -464,6 +464,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginMessageActionContext",
           "ExperimentalPluginActionContext",
           "ThreadChatMessageReference",
+          "ThreadChatMessageReference.experimental_inputGroupIndex",
           "BbNavigate.toThread",
           "BbNavigate.experimental_threadHref",
           "PluginMessageActionRegistration.experimental_surfaces",

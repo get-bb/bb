@@ -122,6 +122,7 @@ export async function createThreadForkFromRequest(
       ...(request.sourceSeqEnd === undefined
         ? {}
         : { sourceSeqEnd: request.sourceSeqEnd }),
+      sourceInputGroupIndex: request.sourceInputGroupIndex,
       lifecycleOwnerThreadId: request.lifecycleOwnerThreadId,
       sourceThreadId: sourceThread.id,
       startedOnBehalfOf: isSeedOnlyIdleFork

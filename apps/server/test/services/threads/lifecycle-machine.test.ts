@@ -687,6 +687,7 @@ const STATUS_MOVES: readonly ThreadStatusMove[] = [
   "run.started",
   "run.succeeded",
   "run.failed",
+  "answer.edited",
   "stop.requested",
   "stop.settled",
 ];

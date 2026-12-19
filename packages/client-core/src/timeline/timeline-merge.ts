@@ -147,6 +147,7 @@ function timelineRowIdentitySignature(row: TimelineRow): string {
     row.startedAt,
     row.createdAt,
     turnRequest?.isGrouped,
+    turnRequest?.inputGroupIndex,
     turnRequest?.kind,
     turnRequest?.status,
   ].join("\u001f");

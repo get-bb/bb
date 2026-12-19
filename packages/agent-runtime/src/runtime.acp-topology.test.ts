@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import type { ThreadEvent } from "@bb/domain";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,6 +26,7 @@ import {
   createScriptedEchoLaunch,
   fullRuntimeOptions,
   waitForRuntimeState,
+  waitForThreadTurnCompleted,
   withBridgeLaunch,
 } from "./test/runtime-test-harness.js";
 import type { AgentRuntime } from "./types.js";
@@ -42,6 +52,112 @@ describe("acp process topology", () => {
   afterEach(async () => {
     await Promise.all(runtimes.splice(0).map((runtime) => runtime.shutdown()));
     rmSync(workspaceDir, { recursive: true, force: true });
+  });
+
+  it("adopts the staged OMP answer after releasing the rewind lease, without another fork", async () => {
+    const events: ThreadEvent[] = [];
+    const requestLog = join(workspaceDir, "requests.jsonl");
+    const sessionId = randomUUID();
+    const dir = join(workspaceDir, "sessions", "project");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, `source_${sessionId}.jsonl`),
+      [
+        { type: "session", version: 3, id: sessionId },
+        {
+          type: "message",
+          id: "one",
+          parentId: null,
+          message: { role: "user", content: "question" },
+        },
+        {
+          type: "message",
+          id: "two",
+          parentId: "one",
+          message: { role: "assistant", content: "answer" },
+        },
+      ]
+        .map((row) => JSON.stringify(row))
+        .join("\n"),
+    );
+    const runtime = withBridgeLaunch(
+      createAgentRuntime({
+        workspacePath: workspaceDir,
+        onEvent: (event) => events.push(event),
+        onToolCall: async () => ({ contentItems: [], success: true }),
+      }),
+      createScriptedEchoLaunch({
+        pluginId: "provider-acp",
+        modulePath: acpBridgeModulePath,
+        providerOptions: {
+          acpDialect: "omp",
+          acpLaunchSpec: {
+            displayName: "OMP",
+            command: process.execPath,
+            args: [fakeAgentPath],
+            env: {
+              PI_CODING_AGENT_DIR: workspaceDir,
+              OMP_PROFILE: "default",
+              FAKE_ACP_FORK_SESSION: "1",
+              FAKE_ACP_RESUME_SESSION: "1",
+              FAKE_ACP_REQUEST_LOG: requestLog,
+            },
+          },
+        },
+      }),
+    );
+    runtimes.push(runtime);
+    const context = {
+      environmentId: "env-1",
+      projectId: "proj-1",
+      threadId: "thread-1",
+      providerId: "acp-omp",
+      options: fullRuntimeOptions,
+    };
+    const prepared = await runtime.prepareThreadRewind({
+      ...context,
+      leaseId: "lease-1",
+      sourceProviderThreadId: sessionId,
+      retainThroughProviderCheckpoint: JSON.stringify({
+        action: "replace",
+        role: "assistant",
+        length: 6,
+        digest: createHash("sha256").update("answer").digest("hex"),
+        createdAt: 0,
+        text: "edited",
+      }),
+    });
+    await runtime.discardThreadRewind({ leaseId: "lease-1" });
+    expect(events.some((event) => event.type === "thread/identity")).toBe(
+      false,
+    );
+    await runtime.resumeThread({ ...context, ...prepared });
+    await runtime.runTurn({
+      threadId: context.threadId,
+      options: context.options,
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      clientRequestId: "creq_222222225t",
+      input: [{ type: "text", text: "next", mentions: [] }],
+    });
+    await waitForThreadTurnCompleted({ events, threadId: context.threadId });
+    const calls = readFileSync(requestLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((call) =>
+        [
+          "session/fork",
+          "session/new",
+          "session/resume",
+          "session/prompt",
+        ].includes(call.method),
+      );
+    expect(calls.map((call) => [call.method, call.params.sessionId])).toEqual([
+      ["session/resume", prepared.providerThreadId],
+      ["session/resume", prepared.providerThreadId],
+      ["session/prompt", prepared.providerThreadId],
+    ]);
   });
 
   it("reaps the agent under construction when the runtime times out thread construction", async () => {

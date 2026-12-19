@@ -347,6 +347,74 @@ afterEach(() => {
 });
 
 describe("ThreadTimelineRows actions", () => {
+  it("edits an earlier OMP answer at its completed item, not the turn boundary", () => {
+    const onEditMessage = vi.fn();
+    renderWithRouter(
+      <ThreadTimelineRows
+        editAnyMessage
+        onEditMessage={onEditMessage}
+        threadRuntimeDisplayStatus="idle"
+        timelineRows={[
+          conversationRow({
+            id: "answer",
+            role: "assistant",
+            text: "Before a tool",
+            sourceSeqStart: 4,
+            sourceSeqEnd: 8,
+          }),
+          conversationRow({
+            id: "later",
+            role: "assistant",
+            text: "Later answer",
+            sourceSeqStart: 15,
+            sourceSeqEnd: 19,
+          }),
+        ]}
+      />,
+    );
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Edit message" })[0]!,
+    );
+    expect(onEditMessage).toHaveBeenCalledWith({
+      messageId: "answer",
+      expectedRequestSequence: 8,
+      assistant: true,
+      input: [{ type: "text", text: "Before a tool", mentions: [] }],
+    });
+  });
+
+  it("keeps the selected bubble's index when editing a grouped OMP steer", () => {
+    const onEditMessage = vi.fn();
+    renderWithRouter(
+      <ThreadTimelineRows
+        editAnyMessage
+        onEditMessage={onEditMessage}
+        threadRuntimeDisplayStatus="idle"
+        timelineRows={[
+          conversationRow({
+            role: "user",
+            text: "Second",
+            sourceSeqStart: 11,
+            sourceSeqEnd: 12,
+            turnRequest: {
+              isGrouped: true,
+              inputGroupIndex: 1,
+              kind: "steer",
+              status: "accepted",
+            },
+          }),
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    expect(onEditMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedRequestSequence: 12,
+        inputGroupIndex: 1,
+      }),
+    );
+  });
+
   it("uses inline mobile candidates only for the last assistant message", () => {
     mockSelectionMenuMedia({ isCompactViewport: true, isPointerCoarse: true });
     const { container } = renderWithRouter(
@@ -1411,6 +1479,55 @@ describe("ThreadTimelineRows actions", () => {
     expect(await forkOffered({ environmentId: null })).toBe(false);
     expect(await forkOffered({}, { supportsFork: false })).toBe(false);
     expect(await forkOffered({}, { withComposer: false })).toBe(false);
+  });
+
+  it("offers an OMP user-message fork and targets its request sequence", async () => {
+    const fork = vi
+      .spyOn(sdk.threads, "fork")
+      .mockResolvedValue(makeThreadResponse({ id: "thr_omp_fork" }));
+    renderWithRouter(
+      <PluginActionContextProvider>
+        <PluginComposerHostProvider value={testComposer("thr_omp").host}>
+          <ForkableThread
+            thread={makeThreadResponse({
+              id: "thr_omp",
+              providerId: "acp-omp",
+            })}
+          />
+          <ThreadTimelineRows
+            threadId="thr_omp"
+            timelineRows={[
+              {
+                ...conversationRow({
+                  role: "user",
+                  text: "Here",
+                  sourceSeqEnd: 9,
+                  threadId: "thr_omp",
+                  turnRequest: {
+                    isGrouped: true,
+                    inputGroupIndex: 0,
+                    kind: "steer",
+                    status: "accepted",
+                  },
+                }),
+                messageSeq: 4,
+              },
+            ]}
+            threadRuntimeDisplayStatus="idle"
+          />
+        </PluginComposerHostProvider>
+      </PluginActionContextProvider>,
+    );
+    await act(async () => {});
+    selectMessageMenuItem("Fork into new thread");
+    await waitFor(() =>
+      expect(fork).toHaveBeenCalledWith({
+        sourceThreadId: "thr_omp",
+        sourceSeqEnd: 4,
+        sourceInputGroupIndex: 0,
+        origin: "app",
+      }),
+    );
   });
 
   it("forks through the public fork API once at a time, stays put on failure and opens the fork", async () => {

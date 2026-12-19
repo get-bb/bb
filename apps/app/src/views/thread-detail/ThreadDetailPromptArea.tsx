@@ -177,6 +177,7 @@ const ignorePermissionModeChange = () => {};
 
 export interface ThreadDetailSentMessageEdit {
   draft: PromptDraftState;
+  assistant?: boolean;
   hostElement: HTMLDivElement | null;
   isSubmitting: boolean;
   operationId: string;
@@ -1665,6 +1666,9 @@ export function ThreadDetailPromptArea({
   const canSubmitSentMessageEdit =
     sentMessageEdit !== undefined &&
     sentMessageEditInput.length > 0 &&
+    (!sentMessageEdit.assistant ||
+      (sentMessageEditInput.length === 1 &&
+        sentMessageEditInput[0]?.type === "text")) &&
     submitMode.kind !== "blocked" &&
     !hasPendingInteraction &&
     !shouldHideComposer &&
@@ -2171,7 +2175,13 @@ export function ThreadDetailPromptArea({
     return createPortal(
       <InlineMessageEditorFrame
         cancelLabel="Stop editing sent message"
-        label="Editing message"
+        label={
+          sentMessageEdit.assistant
+            ? "Edit answer · removes later messages"
+            : thread.providerId === "acp-omp"
+              ? "Edit message · removes later messages and reruns"
+              : "Editing message"
+        }
         onCancel={sentMessageEdit.onCancel}
         variant="cap"
       >
@@ -2237,6 +2247,7 @@ export function ThreadDetailPromptArea({
     sentMessageAttachmentError,
     sentMessageComposerTextEffects,
     sentMessageEdit,
+    thread.providerId,
     sentMessageEditSubmitMode,
     sentMessagePluginComposerHost,
     thread.id,

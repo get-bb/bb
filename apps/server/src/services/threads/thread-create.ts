@@ -101,6 +101,7 @@ interface ResolveForkPointArgs {
   originKind: ThreadOriginKind | null;
   providerId: string;
   sourceSeqEnd: number | undefined;
+  sourceInputGroupIndex: number | undefined;
   sourceThread: Thread | null;
 }
 
@@ -182,6 +183,7 @@ function resolveForkPoint(
   }
   return resolveThreadForkPoint(deps, {
     sourceSeqEnd: args.sourceSeqEnd,
+    sourceInputGroupIndex: args.sourceInputGroupIndex,
     sourceThread: args.sourceThread,
   });
 }
@@ -584,6 +586,8 @@ async function createPendingThreadAndAttemptFirstDispatch(
         fork: thread,
         historyEndSequence,
         sourceThreadId: args.fork.sourceThreadId,
+        partialTurnId: args.fork.partialTurnId,
+        partialRequest: args.fork.partialRequest,
       });
     }
     const executionPlanArgs = {
@@ -720,6 +724,16 @@ export async function createThreadFromRequest(
       400,
       "invalid_request",
       "sourceThreadId requires an originKind",
+    );
+  }
+  if (
+    requestInput.sourceInputGroupIndex !== undefined &&
+    requestInput.sourceSeqEnd === undefined
+  ) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      "sourceInputGroupIndex requires sourceSeqEnd",
     );
   }
   if (originKind === null && requestInput.sourceSeqEnd !== undefined) {
@@ -945,6 +959,7 @@ export async function createThreadFromRequest(
     originKind: request.originKind ?? null,
     providerId: request.providerId,
     sourceSeqEnd: request.sourceSeqEnd,
+    sourceInputGroupIndex: request.sourceInputGroupIndex,
     sourceThread,
   });
 

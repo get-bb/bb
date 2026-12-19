@@ -297,6 +297,146 @@ afterEach(() => {
 });
 
 describe("editThreadMessage", () => {
+  it.each(["assistant", "user", "failed", "group", "answer-after-error"])(
+    "rewrites OMP history in place: %s",
+    async (scenario) => {
+      await withTestHarness(async (harness) => {
+        const { environment, thread } = seedEditableThread(harness, {
+          providerId: "acp-omp",
+          firstProviderCheckpoint: null,
+          ...(scenario === "answer-after-error"
+            ? {
+                threadStatus: "error" as const,
+                selectedCompletionStatus: "failed" as const,
+              }
+            : {}),
+        });
+        const group = scenario === "group";
+        const user = scenario === "user" || group;
+        const firstGroup = [
+          { type: "text" as const, text: "Keep", mentions: [] },
+        ];
+        if (group) {
+          seedTurn(harness, {
+            inputGroups: [
+              firstGroup,
+              [{ type: "text", text: "Replace", mentions: [] }],
+              [{ type: "text", text: "Discard", mentions: [] }],
+            ],
+            providerThreadId: "provider-original",
+            requestSequence: 12,
+            text: "Grouped request",
+            threadId: thread.id,
+            turnId: "turn-grouped",
+          });
+        }
+        const original = listEvents(harness.db, { threadId: thread.id });
+        const payload = {
+          operationId: "omp-edit",
+          expectedRequestSequence: group ? 12 : user ? 7 : 5,
+          ...(group ? { inputGroupIndex: 1 } : {}),
+          input: [{ type: "text" as const, text: "Changed", mentions: [] }],
+        };
+        const edit = editThreadMessage(harness.deps, {
+          environment,
+          thread,
+          payload,
+          senderUserId: null,
+        });
+        const stop = await waitForQueuedCommand(
+          harness,
+          (q) => q.command.type === "thread.stop",
+        );
+        await reportQueuedCommandSuccess(harness, stop, {
+          providerCheckpointId: null,
+        });
+        const rewind = await waitForQueuedCommand(
+          harness,
+          (q) => q.command.type === "thread.rewind.prepare",
+        );
+        if (rewind.command.type !== "thread.rewind.prepare")
+          throw new Error("Expected rewind");
+        expect(
+          JSON.parse(rewind.command.retainThroughProviderCheckpoint),
+        ).toMatchObject(
+          user
+            ? { role: "user", action: "before" }
+            : { role: "assistant", action: "replace", text: "Changed" },
+        );
+        if (scenario === "failed") {
+          const failure = expect(edit).rejects.toThrow("Ambiguous entry");
+          await reportQueuedCommandError(harness, rewind, {
+            errorCode: "provider_error",
+            errorMessage: "Ambiguous entry",
+          });
+          await failure;
+          expect(listEvents(harness.db, { threadId: thread.id })).toEqual(
+            original,
+          );
+          return;
+        }
+        await reportQueuedCommandSuccess(harness, rewind, {
+          providerThreadId: "omp-edited",
+        });
+        const release = await waitForQueuedCommand(
+          harness,
+          (q) => q.command.type === "thread.rewind.discard",
+        );
+        await reportQueuedCommandSuccess(harness, release, {});
+        const result = await edit;
+        const history = listEvents(harness.db, { threadId: thread.id });
+        expect(
+          history.find((e) => e.sequence === result.requestSequence)?.type,
+        ).toBe(user ? "client/turn/requested" : "item/completed");
+        expect(
+          history.some((e) =>
+            e.data.includes(group ? "Discard" : "Original last message"),
+          ),
+        ).toBe(false);
+        expect(
+          history.filter((e) => e.type === "thread/identity").at(-1)
+            ?.providerThreadId,
+        ).toBe("omp-edited");
+        if (!user) {
+          expect(getThread(harness.db, thread.id)?.status).toBe("idle");
+          expect(
+            history
+              .filter((e) => e.type === "item/completed")
+              .map((e) => JSON.parse(e.data).item),
+          ).toEqual([
+            { type: "agentMessage", id: "message-turn-first", text: "Changed" },
+          ]);
+          expect(history.at(-1)?.type).toBe("turn/completed");
+          expect(
+            listQueuedThreadCommands(harness, "turn.submit", thread.id),
+          ).toEqual([]);
+        } else {
+          expect(
+            listQueuedThreadCommands(harness, "turn.submit", thread.id),
+          ).toMatchObject([
+            {
+              resumeContext: {
+                providerThreadId: "omp-edited",
+                providerThreadPrompted: true,
+              },
+              ...(group
+                ? { inputGroups: [firstGroup, payload.input] }
+                : { input: payload.input }),
+            },
+          ]);
+        }
+        await expect(
+          editThreadMessage(harness.deps, {
+            environment,
+            thread,
+            payload,
+            senderUserId: null,
+          }),
+        ).resolves.toEqual(result);
+      });
+    },
+  );
+
   it("preserves an agent caller and applies agent permission policy", async () => {
     await withTestHarness(async (harness) => {
       const { environment, thread } = seedEditableThread(harness, {
