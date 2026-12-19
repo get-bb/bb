@@ -23,9 +23,8 @@ import {
 } from "./data.js";
 import { createAutomationId } from "./ids.js";
 import {
-  providerRoutingForEnvironment,
   type ProviderReads,
-  resolvePermissionMode,
+  resolveExecutionPermissionMode,
 } from "./provider-permissions.js";
 import { publishAutomationChange } from "./realtime.js";
 import { isPrintableWorkingDirectoryPath } from "./limits.js";
@@ -678,11 +677,10 @@ export function createAutomationService(args: {
       validateTrigger(payload.trigger, now);
       await assertNotRecursiveCreation(bb, db, payload.createdByThreadId);
       if (payload.execution.mode === "agent") {
-        await resolvePermissionMode(
+        await resolveExecutionPermissionMode(
           args.providers,
-          payload.execution.providerId,
-          payload.execution.permissionMode,
-          providerRoutingForEnvironment(payload.execution.environment),
+          bb.threads,
+          payload.execution,
         );
       }
       const automationId = createAutomationId();
@@ -775,11 +773,10 @@ export function createAutomationService(args: {
       }
       if (input.execution !== undefined) {
         if (input.execution.mode === "agent") {
-          await resolvePermissionMode(
+          await resolveExecutionPermissionMode(
             args.providers,
-            input.execution.providerId,
-            input.execution.permissionMode,
-            providerRoutingForEnvironment(input.execution.environment),
+            bb.threads,
+            input.execution,
           );
         }
         const stored = await resolveStoredExecution({
@@ -808,13 +805,12 @@ export function createAutomationService(args: {
         if (
           input.agent.providerId !== undefined ||
           input.agent.permissionMode !== undefined ||
-          input.agent.target?.type === "environment"
+          input.agent.target !== undefined
         ) {
-          await resolvePermissionMode(
+          await resolveExecutionPermissionMode(
             args.providers,
-            updatedExecution.providerId,
-            updatedExecution.permissionMode,
-            providerRoutingForEnvironment(updatedExecution.environment),
+            bb.threads,
+            updatedExecution,
           );
         }
         patch.execution = updatedExecution;
