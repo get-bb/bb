@@ -308,6 +308,40 @@ describe("ThreadInfo", () => {
     expect(screen.getByRole("link", { name: "Fork work" })).toBeTruthy();
   });
 
+  it("lists a child thread that runs in another project", async () => {
+    await renderInfo(
+      {
+        projectId: PROJECT_ID,
+        sidebarThreads: [
+          makeThreadListEntry({ id: "thr_root", projectId: PROJECT_ID }),
+          makeThreadListEntry({
+            id: "thr_child",
+            projectId: PROJECT_ID,
+            title: "Child here",
+            parentThreadId: "thr_root",
+          }),
+          makeThreadListEntry({
+            id: "thr_elsewhere",
+            projectId: "proj_other",
+            title: "Child elsewhere",
+            parentThreadId: "thr_root",
+          }),
+        ],
+      },
+      "thr_root",
+    );
+
+    const headings = screen
+      .getAllByRole("heading")
+      .map((heading) => heading.textContent);
+    expect(headings).toContain("Child threads2");
+    expect(
+      screen
+        .getByRole("link", { name: "Child elsewhere" })
+        .getAttribute("href"),
+    ).toContain("thr_elsewhere");
+  });
+
   it("offers project threads as parents, threads with children first, never itself or its descendants", async () => {
     await renderInfo(
       {

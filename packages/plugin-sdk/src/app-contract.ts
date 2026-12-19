@@ -7056,7 +7056,11 @@ export interface PluginSdkApp {
     /** Unpinned active roots per page (default 50, max 100); only used when paginating. */
     limit?: number;
     experimental_enabled?: boolean;
-    /** Read only active threads in one project, optionally related to a thread. */
+    /**
+     * Read only active threads in one project, optionally related to a thread.
+     * With `projectId` undefined and `parentThreadId` set, read that thread's
+     * children in every project.
+     */
     experimental_projectFilter?: {
       projectId: string | undefined;
       parentThreadId?: string;

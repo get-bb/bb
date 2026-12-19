@@ -328,21 +328,17 @@ async function listEveryThread(
 
 export function useThreads(filters: UseThreadsFilters, options?: QueryOptions) {
   const { projectId, ...rest } = filters;
-  const enabled = (options?.enabled ?? true) && Boolean(projectId);
+  const scoped = Boolean(projectId) || Boolean(rest.parentThreadId);
+  const enabled = (options?.enabled ?? true) && scoped;
   useThreadListRealtimeSubscription({ enabled });
-  const queryKey =
-    enabled && projectId
-      ? threadListQueryKey({ ...rest, projectId })
-      : disabledThreadListQueryKey(projectId ? { ...rest, projectId } : rest);
+  const listFilters = projectId ? { ...rest, projectId } : rest;
+  const queryKey = enabled
+    ? threadListQueryKey(listFilters)
+    : disabledThreadListQueryKey(listFilters);
 
   return useQuery<ThreadListResponse>({
     queryKey,
-    queryFn: ({ signal }) =>
-      listEveryThread({
-        ...rest,
-        projectId: requireThreadId(projectId ?? "", "useThreads"),
-        signal,
-      }),
+    queryFn: ({ signal }) => listEveryThread({ ...listFilters, signal }),
     enabled,
     staleTime: THREAD_LIST_STALE_TIME_MS,
   });

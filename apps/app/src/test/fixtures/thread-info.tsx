@@ -69,8 +69,10 @@ export function seedThreadInfo(
   queryClient.setQueryData(threadListQueryKey(projectFilter), active);
   for (const { id } of [...active, ...(fixture.fetchedThreads ?? [])]) {
     queryClient.setQueryData(
-      threadListQueryKey({ ...projectFilter, parentThreadId: id }),
-      active.filter((thread) => thread.parentThreadId === id),
+      threadListQueryKey({ archived: false, parentThreadId: id }),
+      fixture.sidebarThreads.filter(
+        (thread) => thread.parentThreadId === id && thread.archivedAt === null,
+      ),
     );
     queryClient.setQueryData(
       threadListQueryKey({ ...projectFilter, sourceThreadId: id }),
