@@ -794,8 +794,10 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
 (permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
-`/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
-`omp`, `fx`, or `antigravity`).
+`/compact` otherwise), `providerUsage`, `fork` (`"none"` or `"tip"`, default
+`"none"`; `"tip"` offers Fork only after bb probes the agent and confirms it
+advertises ACP `session/fork`), and `dialect` (`grok`, `opencode`, `omp`,
+`fx`, or `antigravity`).
 
 `permissionCli` sets the launch flags for each permission mode: `full` for the
 `full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags

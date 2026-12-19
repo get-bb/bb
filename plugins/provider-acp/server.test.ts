@@ -121,6 +121,27 @@ describe("the ACP plugin's registrations", () => {
       ),
     ).toBe(true);
   });
+
+  it("registers a custom agent's declared fork and narrows it when the agent lacks session/fork", async () => {
+    const host = await loadPlugin({
+      customAgents: customAgents({
+        id: "amp",
+        displayName: "Amp",
+        command: "amp",
+        fork: "tip",
+      }),
+      probe: () => ({ reachable: true, fork: false }),
+    });
+
+    expect(forkOf(host, "acp-amp")).toBe("tip");
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-amp"),
+    );
+
+    await vi.waitFor(() => expect(forkOf(host, "acp-amp")).toBe("none"));
+  });
 });
 
 describe("the ACP plugin's registration bookkeeping", () => {

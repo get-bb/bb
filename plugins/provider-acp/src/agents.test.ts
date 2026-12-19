@@ -129,6 +129,7 @@ describe("parseCustomAcpAgents", () => {
       },
     ],
     ["an unknown skill-root shape", { nativeSkillRoots: { argFlag: "-s" } }],
+    ["an unknown fork mode", { fork: "checkpoint" }],
   ])("rejects %s", (_label, extra) => {
     const parsed = parseCustomAcpAgents({
       entries: [{ id: "amp", displayName: "Amp", command: "amp", ...extra }],
@@ -201,6 +202,25 @@ describe("customAcpAgentDefinition", () => {
     });
     expect(definition.supportsManualCompaction).toBe(true);
     expect(definition.fork).toBe("none");
+  });
+
+  it("carries a declared fork capability", () => {
+    const [agent] = parseCustomAcpAgents({
+      entries: [
+        {
+          id: "amp",
+          displayName: "Amp",
+          command: "amp",
+          fork: "tip",
+        },
+      ],
+      reservedProviderIds: reserved,
+    }).agents;
+    if (agent === undefined) throw new Error("expected the agent to parse");
+
+    const definition = customAcpAgentDefinition(agent);
+    expect(definition.fork).toBe("tip");
+    expect(acpProviderDeclaration(definition).capabilities.fork).toBe("tip");
   });
 
   it("gives a registry agent launched with npx its dialect from the registry id", () => {

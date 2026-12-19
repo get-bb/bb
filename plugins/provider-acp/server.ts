@@ -19,12 +19,6 @@ import {
 const CUSTOM_AGENTS_SETTING_DESCRIPTION =
   "A JSON array of ACP agents to add. Each entry needs id, displayName and command; see the guide for the optional fields.";
 
-const PROBEABLE_ACP_AGENTS = new Map(
-  KNOWN_ACP_AGENTS.filter((agent) => (agent.fork ?? "none") !== "none").map(
-    (agent) => [agent.id, agent],
-  ),
-);
-
 const REGISTRY_PROVIDER_IDS_OF_SHIPPED_AGENTS = ["acp-grok-build"];
 
 export default async function acpProvidersPlugin(
@@ -81,11 +75,9 @@ export default async function acpProvidersPlugin(
   function desiredAgents(): AcpAgentDefinition[] {
     const configuredIds = new Set(configuredAgents.map((agent) => agent.id));
     return [
-      ...KNOWN_ACP_AGENTS.filter((agent) => !configuredIds.has(agent.id)).map(
-        (agent) => narrowed.get(agent.id) ?? agent,
-      ),
+      ...KNOWN_ACP_AGENTS.filter((agent) => !configuredIds.has(agent.id)),
       ...configuredAgents,
-    ];
+    ].map((agent) => narrowed.get(agent.id) ?? agent);
   }
 
   function register(declaration: PluginProviderDeclaration): void {
@@ -149,11 +141,10 @@ export default async function acpProvidersPlugin(
   }
 
   async function probeAgent(
-    shipped: AcpAgentDefinition,
+    agent: AcpAgentDefinition,
     hostId: string,
     signal: AbortSignal,
   ): Promise<void> {
-    const agent = narrowed.get(shipped.id) ?? shipped;
     if ((agent.fork ?? "none") === "none") return;
     let probe: AcpAgentProbe;
     try {
@@ -200,11 +191,13 @@ export default async function acpProvidersPlugin(
   const probeAbort = new AbortController();
   const probedAgentIdsByHostId = new Map<string, Set<string>>();
   bb.events.on("thread.active", async ({ thread }) => {
-    const shipped = PROBEABLE_ACP_AGENTS.get(thread.providerId);
+    const agent = desiredAgents().find(
+      (candidate) => candidate.id === thread.providerId,
+    );
     if (
-      shipped === undefined ||
-      thread.environmentId === null ||
-      configuredAgents.some((agent) => agent.id === shipped.id)
+      agent === undefined ||
+      (agent.fork ?? "none") === "none" ||
+      thread.environmentId === null
     ) {
       return;
     }
@@ -221,10 +214,10 @@ export default async function acpProvidersPlugin(
     }
     const probedAgentIds =
       probedAgentIdsByHostId.get(hostId) ?? new Set<string>();
-    if (probeAbort.signal.aborted || probedAgentIds.has(shipped.id)) return;
-    probedAgentIds.add(shipped.id);
+    if (probeAbort.signal.aborted || probedAgentIds.has(agent.id)) return;
+    probedAgentIds.add(agent.id);
     probedAgentIdsByHostId.set(hostId, probedAgentIds);
-    await probeAgent(shipped, hostId, probeAbort.signal);
+    await probeAgent(agent, hostId, probeAbort.signal);
   });
   bb.events.on("experimental_host.deleted", ({ host: deleted }) => {
     probedAgentIdsByHostId.delete(deleted.id);

@@ -307,3 +307,6 @@ restart is needed.
   thread's folder, each a relative path without dot segments.
 - `supportsManualCompaction` (default `false`) shows `/compact` only for agents
   that accept an explicit compaction request.
+- `fork` (`"none"` or `"tip"`, default `"none"`): `"tip"` offers Fork for an
+  agent that advertises ACP `session/fork`. bb probes the agent on the thread's
+  host and hides Fork when the agent does not advertise it.
