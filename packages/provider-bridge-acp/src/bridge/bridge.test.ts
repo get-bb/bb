@@ -8309,7 +8309,8 @@ describe("acp bridge: live session state", () => {
         label: "permission",
         promptText: "permission-then-prompt-error",
         expectedError: "Injected prompt failure after permission request",
-        expectedAgentLog: '{"permissionResult":{"outcome":{"outcome":"cancelled"}}}',
+        expectedAgentLog:
+          '{"permissionResult":{"outcome":{"outcome":"cancelled"}}}',
       },
       {
         label: "elicitation",
