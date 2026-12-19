@@ -341,11 +341,19 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Every mode reads its inputs with node, so check for it before reading the
-# bootstrap bundle: otherwise a missing node surfaces as the usage message.
+if [ -n "$lifecycle_action" ]; then
+  [ -z "$bootstrap_env$requested_host_daemon_port" ] || usage
+  [ "$adopt" = no ] || usage
+elif [ "$adopt" = yes ]; then
+  [ -z "$bootstrap_env$host_id$server_url" ] || usage
+  [ -n "$requested_data_dir" ] || usage
+else
+  [ -n "$bootstrap_env" ] || usage
+  if [ -n "$host_id$server_url" ]; then usage; fi
+fi
 if ! command -v node >/dev/null 2>&1; then
   fail_step "bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested), but node is not on PATH."
-  detail "Version managers such as mise, fnm and nvm often add node to PATH only in interactive shells; add its bin directory to PATH first."
+  detail "Version managers such as mise, fnm and nvm often add node to PATH only in interactive shells; add its bin directory to PATH first." >&2
   exit 1
 fi
 node_version=$(node -p 'process.versions.node')
@@ -361,15 +369,7 @@ if [ "$node_supported" != yes ]; then
   fail_step "Node.js $node_version is too old; bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested)."
   exit 1
 fi
-if [ -n "$lifecycle_action" ]; then
-  [ -z "$bootstrap_env$requested_host_daemon_port" ] || usage
-  [ "$adopt" = no ] || usage
-elif [ "$adopt" = yes ]; then
-  [ -z "$bootstrap_env$host_id$server_url" ] || usage
-  [ -n "$requested_data_dir" ] || usage
-else
-  [ -n "$bootstrap_env" ] || usage
-  if [ -n "$host_id$server_url" ]; then usage; fi
+if [ -z "$lifecycle_action" ] && [ "$adopt" = no ]; then
   host_id=$(node -e '
     const name = process.argv[1];
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)) process.exit(2);

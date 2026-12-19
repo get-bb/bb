@@ -659,21 +659,31 @@ exec '${process.execPath}' "$@"
     expect(existsSync(systemctlLog)).toBe(false);
   });
 
-  it("reports a missing Node.js before reading the bootstrap bundle", () => {
+  function createFixtureWithoutNode(): Fixture {
     const fixture = createFixture();
-    // Only the fixture's bin directory, without node: a Linux runner may have
-    // node in /usr/bin, and a fresh machine's non-interactive shell often has
-    // none (version managers activate it only in interactive shells).
     rmSync(join(fixture.binDir, "node"));
     symlinkSync("/bin/sh", join(fixture.binDir, "sh"));
+    symlinkSync("/bin/cat", join(fixture.binDir, "cat"));
+    return fixture;
+  }
+
+  it("reports a missing Node.js before reading the bootstrap bundle", () => {
+    const fixture = createFixtureWithoutNode();
     const result = runScript(BOOTSTRAP_ARGS, fixture, { PATH: fixture.binDir });
 
     expect(result.status).toBe(1);
-    expect(result.stderr + result.stdout).toContain(
-      "bb-app requires Node.js 22.19 or newer",
-    );
+    expect(result.stderr).toContain("bb-app requires Node.js 22.19 or newer");
+    expect(result.stderr).toContain("Version managers such as mise");
     expect(result.stderr).not.toContain("Usage:");
     expect(existsSync(join(fixture.dataDir, "auth.json"))).toBe(false);
+  });
+
+  it("still reports wrong arguments as usage when Node.js is missing", () => {
+    const fixture = createFixtureWithoutNode();
+    const result = runScript(["--adopt"], fixture, { PATH: fixture.binDir });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Usage: install.sh --bootstrap-env <NAME>");
   });
 
   it("rejects an invalid explicit host-daemon port", () => {
