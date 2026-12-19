@@ -31,7 +31,7 @@ import type {
 import {
   providerRoutingForEnvironment,
   type ProviderReads,
-  resolvePermissionMode,
+  resolveExecutionPermissionMode,
 } from "./provider-permissions.js";
 import {
   AUTOMATION_RUNS_LIMIT_DEFAULT,
@@ -720,6 +720,7 @@ async function buildExecution(
         routing,
       );
     const serviceTier = options["service-tier"];
+    const targetThreadId = options["target-thread"];
     return {
       execution: {
         mode: "agent",
@@ -728,16 +729,21 @@ async function buildExecution(
         model,
         reasoningLevel: options.reasoning ?? "medium",
         ...(serviceTier === undefined ? {} : { serviceTier }),
-        permissionMode: await resolvePermissionMode(
+        permissionMode: await resolveExecutionPermissionMode(
           providers,
-          provider,
-          options["permission-mode"],
-          routing,
+          {
+            get: (threadId) =>
+              bb.threads.get(threadId, { include: "environment" }),
+          },
+          {
+            providerId: provider,
+            permissionMode: options["permission-mode"],
+            environment,
+            ...(targetThreadId ? { targetThreadId } : {}),
+          },
         ),
         environment,
-        ...(options["target-thread"]
-          ? { targetThreadId: options["target-thread"] }
-          : {}),
+        ...(targetThreadId ? { targetThreadId } : {}),
       },
     };
   }

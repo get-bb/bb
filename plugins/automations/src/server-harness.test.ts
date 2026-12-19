@@ -222,7 +222,7 @@ async function bootAutomationsPlugin(
       threads: {
         async get({ threadId }) {
           return {
-            ...makeThreadResponse({ id: threadId }),
+            ...makeThreadResponse({ id: threadId, providerId: "codex" }),
             id: threadId,
             archivedAt: null,
             deletedAt: null,
@@ -1788,6 +1788,50 @@ describe("automations server plugin harness", () => {
         environment: { type: "reuse", environmentId: "env_routed" },
       },
     });
+
+    await harness.dispose();
+  });
+
+  it("validates permission modes against the target thread's routed provider", async () => {
+    const { harness } = await bootAutomationsPlugin(
+      ["accept-edits", "auto", "full"],
+      ["accept-edits", "full"],
+    );
+    harness.sdk.stub("threads.get", async ({ threadId }) => ({
+      ...makeThreadResponse({
+        id: threadId,
+        providerId: "codex",
+        environmentId: "env_routed",
+      }),
+    }));
+    const autoExecution = {
+      ...agentExecution(THREAD_ID),
+      permissionMode: "auto",
+    };
+
+    await expect(
+      harness.callRpc("automations_create", {
+        projectId: PROJECT_ID,
+        name: "Routed target",
+        enabled: true,
+        trigger: oneShotTrigger(),
+        execution: autoExecution,
+        origin: "human",
+      }),
+    ).rejects.toThrow(
+      "Permission mode auto is not supported by provider codex.",
+    );
+
+    const created = await createAgentAutomation(harness);
+    await expect(
+      harness.callRpc("automations_update", {
+        projectId: PROJECT_ID,
+        automationId: created.id,
+        execution: autoExecution,
+      }),
+    ).rejects.toThrow(
+      "Permission mode auto is not supported by provider codex.",
+    );
 
     await harness.dispose();
   });
