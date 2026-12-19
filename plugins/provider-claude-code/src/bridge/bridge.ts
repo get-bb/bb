@@ -133,6 +133,10 @@ import {
   type ToolCallForwarder,
 } from "./tool-proxy-mcp.js";
 import { buildContributedMcpServers } from "./contributed-mcp-servers.js";
+import {
+  rememberMcpServerConnected,
+  wasMcpServerConnected,
+} from "./mcp-sign-in-history.js";
 import { BB_BRIDGE_MCP_SERVER_NAME } from "../tool-classification.js";
 import {
   type ClaudeInteractiveResponse,
@@ -426,6 +430,14 @@ function nextInteractiveRequestId(): string {
 let configuredSkillRoots: { id: string; path: string }[] | null = null;
 let skillPluginsRoot: string | null = null;
 let bridgeTempDir: string | null = null;
+let bridgeDataDir: string | null = null;
+
+function requireBridgeDataDir(): string {
+  if (bridgeDataDir === null) {
+    throw new Error("claude bridge: start() has not set the plugin data dir");
+  }
+  return bridgeDataDir;
+}
 
 function assembleSkillPlugins(
   roots: readonly { id: string; path: string }[],
@@ -1715,9 +1727,11 @@ function announceClaudeMcpSignIns(
       pending = true;
     } else if (server.status === "connected") {
       needingSignIn.delete(server.name);
+      rememberMcpServerConnected(requireBridgeDataDir(), server);
     } else if (
       server.status === "needs-auth" &&
-      !needingSignIn.has(server.name)
+      !needingSignIn.has(server.name) &&
+      wasMcpServerConnected(requireBridgeDataDir(), server)
     ) {
       needingSignIn.add(server.name);
       deltas.push({
@@ -3413,6 +3427,7 @@ export const experimental_providerBridge = experimental_defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeTempDir = context.tempDir;
+    bridgeDataDir = context.dataDir;
   },
   onSigterm: () => {
     shutdownGracefully(
