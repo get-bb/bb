@@ -10,6 +10,7 @@ import type { ExperimentalSidebarNavigationPlacement } from "@get-bb/plugin-sdk"
 import { Button } from "@bb/shared-ui/button";
 import { Popover, PopoverAnchor } from "@bb/shared-ui/popover";
 import { PluginReplacementSlot } from "@/components/plugin/PluginReplacementSlot";
+import type { PluginSlotCrash } from "@/components/plugin/PluginSlotMount";
 import { appToast } from "@/components/ui/app-toast";
 import { schedulePluginFrontendReconcile } from "@/lib/plugin-frontend-lazy";
 import { useSidebar } from "@/components/ui/sidebar.js";
@@ -101,7 +102,7 @@ function NavigationProviderSlot({
   slot: ExperimentalSidebarNavigationSlot;
   original: ReactNode;
   isCompactViewport: boolean;
-  onCrash?: (pluginId: string) => void;
+  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
 }) {
   return (
     <PluginReplacementSlot

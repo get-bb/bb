@@ -201,7 +201,15 @@ describe("experimental_lazy", () => {
       </>,
     );
 
-    await vi.waitFor(() => expect(onCrash).toHaveBeenCalledWith("split"));
+    await vi.waitFor(() =>
+      expect(onCrash).toHaveBeenCalledWith("split", {
+        name: "Error",
+        message: "Failed to fetch dynamically imported module",
+        stack: expect.stringContaining(
+          "Failed to fetch dynamically imported module",
+        ),
+      }),
+    );
     expect(screen.getByText("plugin split crashed")).toBeDefined();
     expect(screen.getByText("sibling")).toBeDefined();
   });

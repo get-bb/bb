@@ -9,8 +9,8 @@ function NotYetLoaded() {
   return null;
 }
 
-function FailedToLoad(): never {
-  throw new Error("lazy component failed to load");
+function FailedToLoad({ error }: { error: unknown }): never {
+  throw error;
 }
 
 export function lazyComponent<T extends ComponentType<any>>(
