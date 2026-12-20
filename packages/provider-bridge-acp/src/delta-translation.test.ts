@@ -613,6 +613,29 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
     };
   }
 
+  it("completes the same root item before ending a standalone compaction", () => {
+    const harness = createHarness();
+    const started = harness
+      .translate(compactionStartedEvent())
+      .find((event) => event.type === "item/started");
+    if (started?.item.type !== "contextCompaction") {
+      throw new Error("Expected a compaction item");
+    }
+
+    const events = harness.translate(
+      compactionCompletedEvent({ status: "completed" }),
+    );
+    expect(events).toMatchObject([
+      {
+        type: "item/completed",
+        scope: started.scope,
+        item: { type: "contextCompaction", id: started.item.id },
+      },
+      { type: "thread/compacted" },
+      { type: "turn/completed", status: "completed" },
+    ]);
+  });
+
   it("completes streamed items before ending a compaction turn", () => {
     const harness = createHarness();
     harness.translate(compactionStartedEvent());
@@ -629,9 +652,11 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
 
     expect(events.map((event) => event.type)).toEqual([
       "item/completed",
+      "item/completed",
       "thread/compacted",
       "turn/completed",
     ]);
+    expect(events[1]).toMatchObject({ item: { type: "contextCompaction" } });
     expect(events[0]).toMatchObject({
       item: { type: "agentMessage", text: "Compacted successfully" },
     });
