@@ -160,6 +160,35 @@ function scan(
 }
 
 describe("listHostSkills", () => {
+  it("checks nested workspace boundaries independently for the same skills directory", async () => {
+    const { cwd } = await makeWorkspaceFixture();
+    const repo = path.join(tempRoot, "repo");
+    const pkg = path.join(repo, "pkg");
+    const shared = path.join(repo, "shared", "deploy");
+    const skills = path.join(pkg, "skills");
+    await writeSkill(path.join(shared, "SKILL.md"), "deploy");
+    await writeSkill(path.join(skills, "review", "SKILL.md"), "review");
+    await symlink(shared, path.join(skills, "deploy"), "dir");
+
+    const narrow = { folderPath: pkg, relativePath: "skills" };
+    const broad = { folderPath: repo, relativePath: "pkg/skills" };
+    for (const additionalSkillRoots of [
+      [narrow, broad],
+      [broad, narrow],
+    ]) {
+      const found = await listSharedSkills({
+        cwd,
+        roots: { user: [], project: [] },
+        additionalSkillRoots,
+      });
+      expect(found.map((skill) => skill.name).sort()).toEqual([
+        "deploy",
+        "review",
+      ]);
+      expect(byName(found, "deploy")?.workspaceFolder).toBe(repo);
+    }
+  });
+
   it("keeps a contributed project skill when a user root links to the same directory", async () => {
     const { cwd, homeDir } = await makeWorkspaceFixture();
     const folderPath = path.join(tempRoot, "worktree");

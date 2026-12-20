@@ -13,7 +13,7 @@ import type {
   DiscoveredSkill,
   HostDaemonOnlineRpcResult,
 } from "@bb/host-daemon-contract";
-import { resolveSkillPath } from "@bb/skill-index";
+import { firstPerIdentity, resolveSkillPath } from "@bb/skill-index";
 import {
   CommandDispatchError,
   type CommandDispatchOptions,
@@ -113,6 +113,14 @@ async function listWorkspaceSkills(
   });
 }
 
+async function projectScanKey(rootPath: string, boundaryPath: string) {
+  const [root, boundary] = await Promise.all([
+    resolveSkillPath(rootPath, null),
+    resolveSkillPath(boundaryPath, null),
+  ]);
+  return root && boundary ? `${boundary}\0${root}` : null;
+}
+
 export async function listSharedSkills(args: {
   cwd: string | null;
   roots: ProviderNativeRoots;
@@ -138,7 +146,7 @@ export async function listSharedSkills(args: {
     const seenProjectRoots = new Set<string | null>();
     if (args.cwd !== null) {
       seenProjectRoots.add(
-        await resolveSkillPath(
+        await projectScanKey(
           path.join(args.cwd, PROJECT_SKILLS_PATH),
           args.cwd,
         ),
@@ -147,7 +155,10 @@ export async function listSharedSkills(args: {
     for (const root of roots) {
       if (root.rootKind === "shared-project" && "rootPath" in root) {
         seenProjectRoots.add(
-          await resolveSkillPath(root.rootPath, root.boundaryPath ?? null),
+          await projectScanKey(
+            root.rootPath,
+            root.boundaryPath ?? root.rootPath,
+          ),
         );
       }
     }
@@ -159,11 +170,15 @@ export async function listSharedSkills(args: {
         );
       }
       const root = projectSkillRoot(folderPath, relativePath, "shared-project");
-      const real = await resolveSkillPath(root.rootPath, folderPath);
-      if (real === null || seenProjectRoots.has(real)) continue;
-      seenProjectRoots.add(real);
+      const key = await projectScanKey(root.rootPath, folderPath);
+      if (key === null || seenProjectRoots.has(key)) continue;
+      seenProjectRoots.add(key);
       roots.push({ ...root, workspaceFolder: folderPath });
     }
+    return firstPerIdentity(
+      await discoverSkills({ roots }),
+      (skill) => `${skill.rootKind}\0${skill.name}\0${skill.realPath}`,
+    );
   }
   return discoverSkills({ roots });
 }
