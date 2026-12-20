@@ -4674,6 +4674,50 @@ describe("acp bridge", () => {
     expect(threadEventsOfType("turn/completed")).toHaveLength(1);
   });
 
+  it("starts a new assistant item after in-prompt acceptance", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "fx",
+      envVars: {
+        FAKE_ACP_STEERING: "fx",
+        FAKE_ACP_AGENT_META: JSON.stringify({ fx: { steering: true } }),
+      },
+    });
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "slow", mentions: [] }],
+      }),
+    );
+    await waitFor(
+      () => (emittedDeltaKinds().includes("item.textDelta") ? true : undefined),
+      "initial assistant text",
+    );
+    const steer = sendTurnRequest("turn/steer", providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: "creq_bcdefghjkm",
+      input: [{ type: "text", text: "blue", mentions: [] }],
+    });
+    expect((await waitForResponse(steer)).error).toBeUndefined();
+    await waitForTurnCompleted();
+    expect(
+      assembleCapturedThreadEvents(output.messages, "acp").flatMap((event) => {
+        if (event.type === "turn/input/accepted")
+          return [event.clientRequestId];
+        if (
+          event.type === "item/completed" &&
+          event.item.type === "agentMessage"
+        ) {
+          return [event.item.text];
+        }
+        return [];
+      }),
+    ).toEqual([
+      CLIENT_REQUEST_ID,
+      "echo:slow",
+      "creq_bcdefghjkm",
+      "steered:blue",
+    ]);
+  });
+
   describe("steering a running command", () => {
     const RUNNING_PROMPT = "run-command:500";
 
