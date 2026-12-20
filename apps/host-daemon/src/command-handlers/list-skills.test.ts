@@ -30,6 +30,7 @@ import {
 import {
   deleteHostSkill,
   listHostSkills,
+  listSharedSkills,
   resolveSkillScanRoots,
   writeHostSkill,
 } from "./list-skills.js";
@@ -159,6 +160,29 @@ function scan(
 }
 
 describe("listHostSkills", () => {
+  it("keeps a contributed project skill when a user root links to the same directory", async () => {
+    const { cwd, homeDir } = await makeWorkspaceFixture();
+    const folderPath = path.join(tempRoot, "worktree");
+    const root = path.join(folderPath, "skills");
+    await writeSkill(path.join(root, "deploy", "SKILL.md"), "deploy");
+    await symlink(root, path.join(homeDir, "alias"), "dir");
+    vi.stubEnv("HOME", homeDir);
+    vi.stubEnv("USERPROFILE", homeDir);
+    try {
+      const skills = await listSharedSkills({
+        cwd,
+        roots: { user: [declared("alias")], project: [] },
+        additionalSkillRoots: [{ folderPath, relativePath: "skills" }],
+      });
+      expect(skills.map((skill) => skill.rootKind)).toEqual([
+        "shared-user",
+        "shared-project",
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("scans each contributed directory once and confines links to its workspace folder", async () => {
     const { cwd } = await makeWorkspaceFixture();
     const folderPath = path.join(tempRoot, "worktree");

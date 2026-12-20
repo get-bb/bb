@@ -135,9 +135,9 @@ export async function listSharedSkills(args: {
     },
   });
   if (args.additionalSkillRoots.length > 0) {
-    const seen = new Set<string | null>();
+    const seenProjectRoots = new Set<string | null>();
     if (args.cwd !== null) {
-      seen.add(
+      seenProjectRoots.add(
         await resolveSkillPath(
           path.join(args.cwd, PROJECT_SKILLS_PATH),
           args.cwd,
@@ -145,8 +145,8 @@ export async function listSharedSkills(args: {
       );
     }
     for (const root of roots) {
-      if ("rootPath" in root) {
-        seen.add(
+      if (root.rootKind === "shared-project" && "rootPath" in root) {
+        seenProjectRoots.add(
           await resolveSkillPath(root.rootPath, root.boundaryPath ?? null),
         );
       }
@@ -160,8 +160,8 @@ export async function listSharedSkills(args: {
       }
       const root = projectSkillRoot(folderPath, relativePath, "shared-project");
       const real = await resolveSkillPath(root.rootPath, folderPath);
-      if (real === null || seen.has(real)) continue;
-      seen.add(real);
+      if (real === null || seenProjectRoots.has(real)) continue;
+      seenProjectRoots.add(real);
       roots.push({ ...root, workspaceFolder: folderPath });
     }
   }
