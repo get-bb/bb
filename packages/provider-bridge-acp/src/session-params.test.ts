@@ -370,7 +370,7 @@ describe("buildAcpSessionParams model selection", () => {
 
 describe("buildAcpSessionParams skill instructions", () => {
   const SKILLS_PREAMBLE =
-    "bb skills are reusable instruction folders. When the current task matches a listed skill description, read that skill's SKILL.md at the absolute path before proceeding; you may read supporting files in the same skill directory that SKILL.md references. If a listed path does not exist, the list is stale and should be ignored.";
+    "bb skills are reusable instruction folders. Each skill lives at <skills root>/<name>/SKILL.md under the Skills root of its group. When the current task matches a listed skill description, read that skill's SKILL.md before proceeding; you may read supporting files in the same skill directory that SKILL.md references. If a listed path does not exist, the list is stale and should be ignored.";
 
   function paramsWithOptions(
     options: Partial<AcpSessionExecutionOptions>,
@@ -421,8 +421,9 @@ describe("buildAcpSessionParams skill instructions", () => {
         SKILLS_PREAMBLE,
         "",
         "Available bb skills:",
-        `- release-notes: Use release-notes when /system_instructions tests run. (SKILL.md: ${path.normalize("/tmp/bb/runtime/global-skills/abc123/skills/release-notes/SKILL.md")})`,
-        `- copywriting: Use when writing customer copy. (SKILL.md: ${path.normalize("/tmp/bb/runtime/global-skills/abc123/skills/copywriting/SKILL.md")})`,
+        `Skills root: ${path.normalize("/tmp/bb/runtime/global-skills/abc123/skills")}`,
+        "- release-notes: Use release-notes when /system_instructions tests run.",
+        "- copywriting: Use when writing customer copy.",
       ].join("\n"),
     });
   });
@@ -449,9 +450,62 @@ describe("buildAcpSessionParams skill instructions", () => {
         SKILLS_PREAMBLE,
         "",
         "Available bb skills:",
-        `- debugging: Use when debugging runtime state. (SKILL.md: ${path.normalize("/tmp/bb/runtime/global-skills/def456/skills/debugging/SKILL.md")})`,
+        `Skills root: ${path.normalize("/tmp/bb/runtime/global-skills/def456/skills")}`,
+        "- debugging: Use when debugging runtime state.",
       ].join("\n"),
     });
+  });
+
+  it("groups skills under each skills root once and skips empty roots", () => {
+    expect(
+      paramsWithOptions({
+        skillRoots: [
+          {
+            id: "global-skills:one",
+            skillDirectoryRootPath: "/tmp/bb/skills-one",
+            skills: [
+              { name: "alpha", description: "Use alpha." },
+              { name: "beta", description: "Use beta." },
+            ],
+          },
+          {
+            id: "empty-root",
+            skillDirectoryRootPath: "/tmp/bb/skills-empty",
+            skills: [],
+          },
+          {
+            id: "global-skills:two",
+            skillDirectoryRootPath: "/tmp/bb/skills-two",
+            skills: [{ name: "gamma", description: "Use gamma." }],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      instructions: [
+        SKILLS_PREAMBLE,
+        "",
+        "Available bb skills:",
+        `Skills root: ${path.normalize("/tmp/bb/skills-one")}`,
+        "- alpha: Use alpha.",
+        "- beta: Use beta.",
+        `Skills root: ${path.normalize("/tmp/bb/skills-two")}`,
+        "- gamma: Use gamma.",
+      ].join("\n"),
+    });
+  });
+
+  it("omits skill instructions when every skill root is empty", () => {
+    expect(
+      paramsWithOptions({
+        skillRoots: [
+          {
+            id: "global-skills:empty",
+            skillDirectoryRootPath: "/tmp/bb/skills-empty",
+            skills: [],
+          },
+        ],
+      }),
+    ).not.toHaveProperty("instructions");
   });
 
   it("omits the instructions key entirely when there is nothing to say", () => {

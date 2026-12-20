@@ -3508,9 +3508,8 @@ describe("acp bridge", () => {
       readFileSync(promptLog, "utf8").trim().split("\n")[0] ?? "null",
     );
     expect(prompt).toContain("Available bb skills:");
-    expect(prompt).toContain(
-      `- deploy: Ship the app. (SKILL.md: ${join("/staged/acp-skills", "deploy", "SKILL.md")})`,
-    );
+    expect(prompt).toContain(`Skills root: ${normalize("/staged/acp-skills")}`);
+    expect(prompt).toContain("- deploy: Ship the app.");
     await waitForResponse(sendRequest("skills/configure", { roots: [] }));
   });
 
