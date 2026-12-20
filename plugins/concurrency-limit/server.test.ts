@@ -10,9 +10,24 @@ import {
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
+import { availableParallelism } from "node:os";
+import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import worker from "./host.js";
 import entry from "./server.js";
 import { testFactory } from "@get-bb/plugin-sdk/next";
 const plugin = testFactory(entry);
+
+it("keeps the existing getCapacity wire contract without retaining the worker", async () => {
+  const host = experimental_createHostEntryHarness(worker);
+  try {
+    expect(await host.experimental_call("getCapacity", null)).toEqual({
+      availableParallelism: availableParallelism(),
+    });
+    expect(host.experimental_getRetainedWorkerLeaseCount()).toBe(0);
+  } finally {
+    await host.experimental_dispose();
+  }
+});
 
 type RunningThread = Awaited<
   ReturnType<BbPluginApi["sdk"]["threads"]["listRunning"]>
@@ -344,7 +359,7 @@ describe("configuration", () => {
     );
 
     changes.emitHostChanges("host-a", ["host-disconnected"]);
-    expect(harness.realtimeSignals).toHaveLength(2);
+    await vi.waitFor(() => expect(harness.realtimeSignals).toHaveLength(2));
 
     service.controller.abort();
     await service.done;

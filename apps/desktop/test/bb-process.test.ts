@@ -311,7 +311,7 @@ process.on("message", (message) => {
     process.send({ channel: "bb-desktop-runtime/ready" });
   }
 });
-process.stdout.write("server healthy\\n");
+process.stdout.write("old\\n".repeat(50)+"server healthy\\n");
 setInterval(() => undefined, 1000);
 `,
     });
@@ -332,6 +332,7 @@ setInterval(() => undefined, 1000);
       ready = true;
     });
     await waitForLog({ process: processEntry, text: "server healthy" });
+    expect(processEntry.logs.text().split("\n")).toHaveLength(20);
     await new Promise<void>((resolvePromise) => {
       setTimeout(resolvePromise, 50);
     });

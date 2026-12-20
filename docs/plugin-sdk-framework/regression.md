@@ -4,6 +4,9 @@ A migration is complete when we can demonstrate preservation of existing
 user-facing behavior, except for explicitly approved changes. Include the
 before/after evidence and any remaining test gaps in the review.
 
+See the [compatibility matrix](compatibility.md) for entry, SDK and artifact
+version boundaries and the proposed release gate.
+
 ## Comparing behavior
 
 From the repo root after installing dependencies, run:
@@ -34,12 +37,51 @@ This tests a migration, not dependency changes or a deployment.
   job IDs, terminal cursors, model routing and rejected cancelled reads.
 - Drafts: ordinary sends, owned and foreign draft submissions, and grouped
   retries with the draft first or later. The V1 server is run as a factory.
+- Push Notifications: compare discovery metadata, the device list, an old
+  keyed read and parent-level edit, inherited results and exact refresh tags.
+- Thread List: rename the installation, migrate stored preferences, edit
+  via the V1 client and CLI, reject a bad update and reset. Compare the
+  full snapshots, event origins and exact invalidations.
+- Project checkout: refuse a busy branch switch, attach a shared checkout,
+  deliver matching worker progress and ignore unrelated and late events.
+- Personal folder: create, refuse removal without a machine, then clean up.
+  Check the host, operation names, path key and owned directory.
+- Docs: verify the exact method, path and token policy of all eight routes,
+  then compare malformed JSON and invalid input responses.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
-  configuration and idle-event rechecks, then release after capacity frees.
-- Storage Retention: delete an archived fixture, defer finalization while
+  configuration readback and legacy notifications, idle-event rechecks, then
+  release after capacity frees.
+- Automations: reject malformed definitions, apply defaults, resolve a
+  target thread, check project isolation, pause and resume a recurring
+  schedule, dispatch once for a repeated idempotency key, settle the
+  fake thread, compare change signals and reload before deleting.
+- Git working tree: compare the 15 published methods, cached and explicit
+  status, branches, patches, merge-base writes and Viewed marks across
+  reload and CLI reads. Git still uses V1 for combined invalidations and
+  demand tracking on patches, branches and Viewed. Their old watches
+  start silently; a state watch sends an extra initial refresh. Assert
+  no frame on acquisition and one combined frame on explicit refresh.
+- GitHub PR Status: compare discovery schemas, batched rows, a saved
+  draft across reload, CLI ready, merge method and refusal handling. Check
+  each action reaches the fake machine once, and none when disconnected.
+- Repository workers: use a disposable Git checkout for clean and edited
+  status, patch contents, conditional snapshots, cancellation and teardown.
+  Compare upstream refs and a batched detached-HEAD/missing-folder lookup
+  without invoking a live GitHub action.
+- Workflows: compare latest and selected runs, trimmed inputs, lists and
+  cross-thread denials. Cancel a queued fixture once, check the exact
+  origin-thread invalidation, repeat the stop, then reload. No worker
+  or child thread starts in this replay.
+- Storage Retention: rename the installation, reject an offline scan,
+  save policy via CLI and a V1 client during a blocked machine read, then
+  compare partial results, machine scope and both change channels.
+  Delete an archived fixture, defer finalization while
   writing one cold copy, roll back a failed activation, then reload and
   restore the exact bytes. The fake host owns a temporary SQLite database
-  and directory. No real threads are touched.
+  and directory. Replay the worker against an isolated trash fixture:
+  reject invalid and cancelled requests, verify successful cleanup, drained
+  leases and unchanged neighboring bytes, then dispose. No real threads
+  are touched.
 
 Add a scenario when migrating a new behavior. Assert the expected outcome
 as well as comparing traces, so two broken implementations cannot silently
@@ -60,14 +102,21 @@ registry or historical checkout is required. Each fixture is a small
 consumer with its original helpers bundled. Its server, app and worker
 run with the current fake host, registration collector and worker harness.
 
-| SDK                     | Contract exercised                                                 |
-| ----------------------- | ------------------------------------------------------------------ |
-| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal    |
-| 0.6.312                 | Separate app and worker builders, old remote namespaces            |
-| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery   |
-| 0.6.321                 | Pre-event server contributions and all six server resource handles |
+| SDK                     | Contract exercised                                                       |
+| ----------------------- | ------------------------------------------------------------------------ |
+| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal          |
+| 0.6.312                 | Separate app and worker builders, old remote namespaces                  |
+| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery         |
+| 0.6.321                 | Pre-event server contributions and all six server resource handles       |
+| 0.6.324                 | Direct host ID, instruction listener, service wire alias, app and worker |
 
-Preview checks also call an archived server through its app projection,
+The [installed RPC test](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+also loads the .304 registrar on a real test server. A V1 caller uses the
+same client before and after reloading the registrar, Concurrency Limit and
+Push Notifications. The check uses the original method names, not aliases
+imported from the current plugins. No external notification account is used.
+
+Multi-runtime preview checks call an archived server through its app projection,
 reject invalid input, retire the reader and dispose both server and worker.
 These are adapter checks, not browser rendering or production daemon tests.
 They cover old consumers on the current runtime, not the opposite direction.
@@ -132,12 +181,28 @@ sizes and export checks run. No report is generated into a shipping package.
   protected entry or evidence file, review the specific move and account for
   it in the comparison with a focused test. Do not disable a whole check.
 
-| SDK .322 entry | Raw bytes | Ceiling | Values |
+| SDK .329 entry | Raw bytes | Ceiling | Values |
 | -------------- | --------: | ------: | -----: |
-| `/next`        |    27,332 |  29,000 |     26 |
-| `/next/app`    |     1,962 |   2,100 |     25 |
+| `/next`        |    27,564 |  29,000 |     26 |
+| `/next/app`    |     3,387 |   3,400 |     46 |
 | `/next/react`  |       974 |   1,050 |      4 |
 | `/next/system` |       259 |     280 |      4 |
+
+The .327 app budget adds 21 named slot targets to the same import path.
+The 1,425 new bytes are string constants and their exports. The collector,
+React wrappers and action projections stay in the host, not in plugin bundles.
+No other entry budget changes.
+
+The .328 source bundle test also measures the full minified browser entry.
+Owner checks for forkable contracts take it from 5,114 to 5,152 gzip bytes
+with the pinned bundler. The test allows 64 more bytes (5,184 total).
+Owner resolution and snapshot tag validation run in the host. No exports,
+React or validator dependencies were added; the raw budgets are unchanged.
+
+The .329 group metadata is resolved in the host. The browser entry remains
+5,152 gzip bytes. Mixed-reader tests check one delivery per matching view
+and no delivery to a loaded sibling group. The fake host records tags
+before notifying listeners; nested composer slots use their parent Context.
 
 The SDK and server suites gate **work**, not wall time:
 

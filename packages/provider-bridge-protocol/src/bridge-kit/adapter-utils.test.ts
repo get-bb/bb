@@ -117,6 +117,24 @@ describe("adapter-utils", () => {
     expect(countChangedLines(diff)).toEqual({ added: 1, removed: 1 });
   });
 
+  it("writes full replacements in order and preserves a single shared line", () => {
+    const before = Array.from({ length: 80 }, (_, i) => "old " + i);
+    const after = Array.from({ length: 80 }, (_, i) => "new " + i);
+    const diff = () => buildEditDiff("a", before.join("\n"), after.join("\n"));
+    expect(diff()).toBe(
+      [
+        "--- a/a",
+        "+++ b/a",
+        ...before.map((line) => "-" + line),
+        ...after.map((line) => "+" + line),
+        "",
+      ].join("\n"),
+    );
+    after[40] = "old 20";
+    expect(countChangedLines(diff())).toEqual({ added: 79, removed: 79 });
+    expect(diff()).not.toContain("old 20");
+  });
+
   it("buildEditDiff normalizes CRLF-only differences", () => {
     expect(
       buildEditDiff("src/app.ts", "alpha\r\nbeta\r\n", "alpha\nbeta\n"),

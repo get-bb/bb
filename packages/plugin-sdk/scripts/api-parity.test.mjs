@@ -68,6 +68,16 @@ it("inventories the full public surface and separates scoped listeners from comm
   ).toEqual([]);
 }, 30000);
 
+it("exposes typed services without a separate RPC namespace on Next", () => {
+  const names = publicSurface().preview.map((row) => row.name);
+  expect(names).toContain("./next#defineService");
+  expect(names).toContain("ctx.provide");
+  expect(names).not.toContain("./next#rpc");
+  expect(
+    names.filter((name) => /^(ctx|appCtx|worker|call)\.rpc(\.|$)/u.test(name)),
+  ).toEqual([]);
+}, 30000);
+
 it("requires a migration decision for every public SDK key and verifies mapped targets and evidence", () => {
   const { issues, rows, preview } = publicSurface();
   expect(issues).toEqual([]);

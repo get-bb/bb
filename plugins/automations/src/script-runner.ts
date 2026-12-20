@@ -11,7 +11,7 @@ import { mkdir, stat } from "node:fs/promises";
 import {
   AUTOMATION_SCRIPT_TIMEOUT_MAX_MS,
   type AutomationScriptInterpreter,
-} from "./rpc-types.js";
+} from "./schemas.js";
 import {
   resolveAutomationScriptPath,
   resolveDefaultInterpreter,

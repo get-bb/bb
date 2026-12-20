@@ -2,13 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   useBbNavigate,
   useBbContext,
-  useRpc,
   useSettings,
 } from "@get-bb/plugin-sdk/app";
-import {
-  notifications,
-  type pushNotificationsRpcContract,
-} from "./contract.js";
+import { notifications } from "./contract.js";
 import {
   clientChannel,
   createClientDelivery,
@@ -28,7 +24,7 @@ import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 function NotificationDelivery() {
   const events = useEntry();
   const navigate = useBbNavigate();
-  const rpc = useRpc<typeof pushNotificationsRpcContract>();
+  const { delivery: client } = events;
   const { values } = useSettings();
   const { threadId } = useBbContext();
   const currentThreadId = useRef(threadId);
@@ -55,9 +51,9 @@ function NotificationDelivery() {
         if (channel !== "mobile" && notificationPermission() !== "granted") {
           return;
         }
-        void rpc.call("presence.touch", { channel }).catch(() => undefined);
+        void client.touch({ channel }).catch(() => undefined);
       }),
-    [rpc],
+    [client],
   );
   useEffect(
     () =>
@@ -79,11 +75,11 @@ function NotificationDelivery() {
             ) {
               return;
             }
-            return rpc.call("notifications.received", { id: payload.id });
+            return client.acknowledge({ id: payload.id });
           })
           .catch(() => undefined);
       }),
-    [events, values, rpc],
+    [events, values, client],
   );
   useEffect(
     () =>
@@ -96,7 +92,7 @@ function NotificationDelivery() {
 }
 
 function NotificationSettings() {
-  const rpc = useRpc<typeof pushNotificationsRpcContract>();
+  const { delivery: client } = useEntry();
   const { values } = useSettings();
   const channel = clientChannel();
   const [permission, setPermission] = useState(notificationPermission);
@@ -139,7 +135,7 @@ function NotificationSettings() {
     setBusy(true);
     setMessage(null);
     try {
-      await rpc.call("notifications.test", { channel });
+      await client.test({ channel });
       setMessage(
         `Test sent to connected ${channel} clients with notification permission.`,
       );

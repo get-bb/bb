@@ -1,21 +1,21 @@
 import { useEffect, useState } from "react";
 import { PluginSlotMount } from "../src/components/plugin/PluginSlotMount";
-import { collectPluginAppRegistrations } from "../src/lib/plugin-app-definition";
+import { collectFixturePlugin } from "../src/test/fixtures/plugin-context";
+import { makePluginRegistrationSet } from "../src/test/fixtures/plugins";
+import {
+  setPluginSlotRegistrations,
+  removePluginSlotRegistrations,
+} from "../src/lib/plugin-slots";
 import type { WorkflowRunView } from "../../../plugins/workflows/src/ui-contract.js";
 
 const workflowAppModule = await import("../../../plugins/workflows/src/app.js");
 const { EmptyOrError, LoadingPreview, WorkflowRunPanelState } =
   workflowAppModule;
-const workflowApp = collectPluginAppRegistrations(workflowAppModule.default);
-const workflowPanel = workflowApp.threadPanelActions.find(
-  (registration) => registration.id === "workflow-run",
-)!;
-
 export default { title: "plugins/Workflows/Workflow panel" };
 
 const STATES = [
   ["Loading", null],
-  ["Initial RPC error", "Could not load this workflow run."],
+  ["Initial read error", "Could not load this workflow run."],
   ["No run", "No workflow runs were found for this thread."],
   ["Invalid parameters", "This workflow panel has invalid run parameters."],
 ] as const;
@@ -61,39 +61,45 @@ const LOADED_RUN: WorkflowRunView = {
 };
 
 function LoadedPanel() {
-  const [ready, setReady] = useState(false);
+  const [panel, setPanel] =
+    useState<
+      ReturnType<typeof collectFixturePlugin>["threadPanelActions"][number]
+    >();
   useEffect(() => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (input, init) => {
-      const url =
-        typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? input.href
-            : input.url;
-      if (url === "/api/v1/plugins/workflows/rpc/workflowRunView") {
-        return new Response(
-          JSON.stringify({ ok: true, result: { run: LOADED_RUN } }),
-          { headers: { "content-type": "application/json" } },
-        );
-      }
-      return originalFetch(input, init);
-    };
-    setReady(true);
+    const owner = new AbortController();
+    const { appContext, threadPanelActions } = collectFixturePlugin(
+      "workflows",
+      workflowAppModule.default,
+      owner.signal,
+      async (_id, method) => {
+        if (method === "workflowRunView") return { run: LOADED_RUN };
+        throw Error("Unexpected workflow method: " + method);
+      },
+    );
+    setPluginSlotRegistrations(
+      "workflows",
+      makePluginRegistrationSet({ appContext, threadPanelActions }),
+    );
+    setPanel(threadPanelActions.find((item) => item.id === "workflow-run"));
     return () => {
-      globalThis.fetch = originalFetch;
+      owner.abort();
+      removePluginSlotRegistrations("workflows");
     };
   }, []);
-  const Panel = workflowPanel.component;
+  const Panel = panel?.component;
   return (
     <div className="h-72 w-full max-w-sm overflow-hidden border border-border-seam">
-      {ready ? (
+      {Panel ? (
         <PluginSlotMount
           pluginId="workflows"
           slotKind="threadPanelActions"
           slotId="workflow-run"
         >
-          <Panel threadId="thr_origin" params={{ runId: LOADED_RUN.id }} />
+          <Panel
+            threadId="thr_origin"
+            environment={null}
+            params={{ runId: LOADED_RUN.id }}
+          />
         </PluginSlotMount>
       ) : null}
     </div>

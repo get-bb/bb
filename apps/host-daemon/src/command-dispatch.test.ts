@@ -248,7 +248,10 @@ function createProviderCliInstallEventStream(
   return new ReadableStream({
     start(controller) {
       for (const event of events) {
-        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        const line = encoder.encode(`${JSON.stringify(event)}\r\n`);
+        controller.enqueue(line.subarray(0, 3));
+        controller.enqueue(line.subarray(3, -1));
+        controller.enqueue(line.subarray(-1));
       }
       controller.close();
     },

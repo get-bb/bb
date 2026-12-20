@@ -1,5 +1,6 @@
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { composerCustomization } from "@get-bb/plugin-sdk/next/app";
 import {
-  definePluginApp,
   type ComposerDraftReplacement,
   type ComposerDraftSnapshot,
 } from "@get-bb/plugin-sdk/app";
@@ -30,16 +31,20 @@ export function withCreatePluginPrompt(
   };
 }
 
-export default definePluginApp((app) => {
-  app.composer.customize({
-    id: "create-plugin",
-    plusMenu: [
-      {
-        id: "plugin",
-        label: "Plugin",
-        icon: "Plug02",
-        run: ({ composer }) => composer.replace(withCreatePluginPrompt),
-      },
-    ],
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(composerCustomization, {
+      id: "create-plugin",
+      plusMenu: [
+        {
+          id: "plugin",
+          label: "Plugin",
+          icon: "Plug02",
+          run: ({ composer }) => composer.replace(withCreatePluginPrompt),
+        },
+      ],
+    });
+  },
 });

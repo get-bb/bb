@@ -82,6 +82,7 @@ export function isMarkdownListLikeLine(line: string): boolean {
 }
 
 export function normalizePromptBlockquoteBoundaries(markdown: string): string {
+  if (!markdown.includes(">")) return markdown;
   const lines = markdown.split("\n");
   if (lines.length < 2) {
     return markdown;

@@ -242,6 +242,10 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/environmentProviders": BbPluginApi["experimental_environments"];
+  readonly "@bb/machineProviders": BbPluginApi["experimental_machines"];
+  readonly "@bb/http": import("./internal/server-services.js").Http;
+  readonly "@bb/server": import("./internal/server-services.js").Server;
   readonly "@bb/realtime": import("./internal/legacy-realtime.js").Realtime;
   readonly "@bb/machineEnvironment": import("./next-system.js").MachineEnvironment;
   readonly "@bb/aiServices": import("./next-system.js").AiServices;
@@ -484,9 +488,12 @@ function defineServer<I extends Imports, P extends Namespaces>(
   options: ServerOptions<I, P>,
 ): Definition {
   if ("remotes" in options) throw Error("Use ctx.remote.connect()");
-  const { inject, services: contracts } = declarations(options.inject, true);
-  const provides: Namespaces = Object.freeze({ ...options.provides });
-  for (const service of Object.values(provides)) ownedKey(service);
+  const { inject, services: contracts } = declarations(
+    options.inject,
+    "server",
+  );
+  const declared: Namespaces = Object.freeze({ ...options.provides });
+  for (const service of Object.values(declared)) ownedKey(service, true);
   return Object.freeze({
     direct: true,
     apiVersion: "context-preview.1",
@@ -496,7 +503,11 @@ function defineServer<I extends Imports, P extends Namespaces>(
       const { signal } = binding;
       const { runtime } = binding;
       if (!runtime?.bindPlugin) throw Error("Requires bb Plugin SDK >=0.6.313");
-      const { hooks, remote } = runtime.bindPlugin(contracts, provides);
+      const {
+        hooks,
+        remote,
+        provides = declared,
+      } = runtime.bindPlugin(contracts, declared);
       const ctx = {
         signal,
         ...serviceAccess(remote),

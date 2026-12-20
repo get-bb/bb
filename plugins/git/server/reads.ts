@@ -2,7 +2,6 @@ import type { Files, Environments, Remote } from "@get-bb/plugin-sdk/next";
 import {
   experimental_BbHttpError,
   experimental_PluginRpcRefusal,
-  type BbPluginApi,
 } from "@get-bb/plugin-sdk";
 import {
   GIT_DIFF_MAX_DIFF_BYTES,
@@ -35,12 +34,10 @@ const READ_CACHE_MAX_ENTRIES = 1_024;
 const HOST_CALL_TIMEOUT_MS = 30_000;
 const LAST_READS_MAX_BYTES = 32 * 1024 * 1024;
 
-type Environment = Awaited<
-  ReturnType<BbPluginApi["sdk"]["environments"]["get"]>
->;
+type Environment = Awaited<ReturnType<Environments["get"]>>;
 
 type EnvironmentRepo = Awaited<
-  ReturnType<BbPluginApi["sdk"]["environments"]["experimental_repos"]>
+  ReturnType<Environments["repos"]>
 >["repos"][number];
 
 interface GitEnvironmentRepos {
@@ -116,11 +113,11 @@ function fileReadFailure(error: unknown): {
 }
 
 export async function requireGitEnvironment(
-  bb: BbPluginApi,
+  { environments }: { environments: Pick<Environments, "get"> },
   environmentId: string,
 ): Promise<Environment> {
   try {
-    return await bb.sdk.environments.get({ environmentId });
+    return await environments.get(environmentId);
   } catch (error) {
     if (error instanceof experimental_BbHttpError && error.status === 404) {
       throw new experimental_PluginRpcRefusal({
@@ -356,7 +353,6 @@ function resolveFileSideRef(query: GitFileSideQuery): string | null {
 }
 
 export function createGitReads(
-  bb: BbPluginApi,
   ctx: { files: Files; environments: Environments; remote: Remote },
   freshness: (environmentId: string, shared: boolean) => GitReadFreshness,
 ): GitReads {
@@ -457,7 +453,7 @@ export function createGitReads(
   async function requireReady(
     environmentId: string,
   ): Promise<ReadyGitEnvironment | null> {
-    const environment = await requireGitEnvironment(bb, environmentId);
+    const environment = await requireGitEnvironment(ctx, environmentId);
     const path = requireWorkspacePath(environment);
     if (!environment.isGitRepo) return null;
     return { environment, hostId: environment.hostId, path };
@@ -466,7 +462,7 @@ export function createGitReads(
   async function requireRepos(
     environmentId: string,
   ): Promise<GitEnvironmentRepos | null> {
-    const environment = await requireGitEnvironment(bb, environmentId);
+    const environment = await requireGitEnvironment(ctx, environmentId);
     requireWorkspacePath(environment);
     const { repos } = await ctx.environments.repos(environmentId);
     return repos.length === 0 ? null : { hostId: environment.hostId, repos };
@@ -895,7 +891,7 @@ export function createGitReads(
       return { outcome: "available", patches };
     },
     async repos(environmentId) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(ctx, environmentId);
       if (environment.status !== "ready" || environment.path === null) {
         return { repos: [] };
       }
@@ -909,7 +905,7 @@ export function createGitReads(
       };
     },
     async fileSide(environmentId, query) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(ctx, environmentId);
       requireWorkspacePath(environment);
       const ready = await requireRepos(environmentId);
       const located =
@@ -969,7 +965,7 @@ export function createGitReads(
       }
     },
     async branches({ environmentId, query, limit, selectedBranch, signal }) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(ctx, environmentId);
       const path = requireWorkspacePath(environment);
       return host.branches(
         {
@@ -982,7 +978,7 @@ export function createGitReads(
       );
     },
     async fetchRemoteBranches(environmentId) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(ctx, environmentId);
       return host.fetchRemoteBranches(
         { path: requireWorkspacePath(environment) },
         route(environment.hostId),

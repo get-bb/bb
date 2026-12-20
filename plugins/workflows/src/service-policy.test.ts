@@ -212,7 +212,11 @@ function setup(
       },
     }),
   )(bb);
+  const refreshes: string[] = [];
   const context = {
+    refresh: (threadId: string) => {
+      refreshes.push(threadId);
+    },
     readDecision: async (threadId: string) => {
       await installed;
       return read(threadId);
@@ -235,6 +239,7 @@ function setup(
 
   return {
     context,
+    refreshes,
     bb,
     db,
     harness,
@@ -1215,9 +1220,7 @@ describe("workflow service policy integration", () => {
     const test = setup();
     harnesses.push(test.harness);
     const invalidationsFor = (threadId: string) =>
-      test.harness.experimental_rpcInvalidations.filter((tags) =>
-        tags?.includes(`runs:${threadId}`),
-      );
+      test.refreshes.filter((id) => id === threadId);
     const run = await test.start(
       source(`return await agent("never");`, "live-run"),
     );
@@ -1240,9 +1243,7 @@ describe("workflow service policy integration", () => {
     const test = setup();
     harnesses.push(test.harness);
     const invalidationCount = () =>
-      test.harness.experimental_rpcInvalidations.filter((tags) =>
-        tags?.includes("runs:origin"),
-      ).length;
+      test.refreshes.filter((id) => id === "origin").length;
     const run = await test.start(
       source(`phase("Review"); return await agent("one");`, "progress-run"),
     );

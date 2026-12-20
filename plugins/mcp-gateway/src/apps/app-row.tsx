@@ -163,6 +163,11 @@ function AppPanel({ app }: { app: AppView }) {
     frame.setAttribute("data-mcp-app", app.appId);
     frame.className = "block h-full w-full border-0 bg-transparent";
     let loads = 0;
+    const token = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    let port: MessagePort | undefined;
     let live = true;
     const waiting = new Set<PendingAsk>();
     const ask = (entry: Ask): Promise<boolean> =>
@@ -179,9 +184,7 @@ function AppPanel({ app }: { app: AppView }) {
       });
     const base = { appId: app.appId };
     const bridge = createAppBridge({
-      send: (message) => {
-        if (live) frame.contentWindow?.postMessage(message, "*");
-      },
+      send: (message) => port?.postMessage(message),
       host: {
         async callTool(name, args) {
           return (
@@ -222,31 +225,45 @@ function AppPanel({ app }: { app: AppView }) {
       toolResult: app.result ?? null,
       cancelled: null,
     });
-    const onMessage = (event: MessageEvent): void => {
-      if (!live || event.source !== frame.contentWindow) return;
-      bridge.receive(event.data);
-    };
-    const onLoad = (): void => {
-      loads += 1;
-      if (loads === 1) return;
+    const close = (navigated: boolean): void => {
+      if (!live) return;
       live = false;
-      window.removeEventListener("message", onMessage);
-      frame.remove();
-      setClosed(true);
-    };
-    window.addEventListener("message", onMessage);
-    frame.addEventListener("load", onLoad);
-    frame.srcdoc = appDocument(app.html, built.policy);
-    place.appendChild(frame);
-    return () => {
-      bridge.teardown("The row was closed");
-      live = false;
-      window.removeEventListener("message", onMessage);
+      window.removeEventListener("message", bindPort);
       frame.removeEventListener("load", onLoad);
+      bridge.teardown(
+        navigated ? "The app navigated away" : "The row was closed",
+      );
+      port?.close();
       frame.remove();
       for (const pending of [...waiting]) pending.resolve(false);
       setAsks([]);
+      if (navigated) setClosed(true);
     };
+    const bindPort = (event: MessageEvent): void => {
+      if (event.source !== frame.contentWindow || event.data !== token) return;
+      const [incoming] = event.ports;
+      if (incoming === undefined) return;
+      window.removeEventListener("message", bindPort);
+      port = incoming;
+      port.onmessage = ({ data }) => {
+        if (data === null) close(true);
+        else bridge.receive(data);
+      };
+    };
+    const onLoad = (): void => {
+      loads += 1;
+      if (loads > 1) close(true);
+    };
+    window.addEventListener("message", bindPort);
+    frame.addEventListener("load", onLoad);
+    frame.srcdoc = appDocument(
+      app.html,
+      built.policy,
+      token,
+      window.location.origin,
+    );
+    place.appendChild(frame);
+    return () => close(false);
   }, [app, built, rpc]);
 
   const answer = (allowed: boolean): void => {

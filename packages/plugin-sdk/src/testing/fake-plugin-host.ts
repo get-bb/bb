@@ -997,13 +997,13 @@ function createFakePluginHostInternal(
     },
     experimental_invalidate(tags) {
       assertLive();
-      for (const listener of invalidationListeners) listener();
       rpcInvalidations.push(rpcInvalidationTags.parse(tags));
+      for (const listener of invalidationListeners) listener();
     },
     experimental_invalidateAll() {
       assertLive();
-      for (const listener of invalidationListeners) listener();
       rpcInvalidations.push(null);
+      for (const listener of invalidationListeners) listener();
     },
     register(contract, handlers, registrationOptions) {
       assertLive();
@@ -1701,7 +1701,17 @@ function createFakePluginHostInternal(
   const hostProducts = createProducts(
     () => sdk,
     threadEventHandlers["experimental_thread.events"],
-    { agents, providers, ui, realtime, experimental_hooks: hooks.api },
+    {
+      agents,
+      providers,
+      ui,
+      realtime,
+      experimental_hooks: hooks.api,
+      experimental_environments,
+      experimental_machines,
+      http,
+      server,
+    },
   );
   Object.defineProperty(bb, testProducts, {
     value: hostProducts.bind(hostLifetime.signal, () => true),

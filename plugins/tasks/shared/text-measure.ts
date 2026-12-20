@@ -14,6 +14,9 @@ function graphemeWidth(grapheme: string): number {
 }
 
 export function truncateToWidth(text: string, maxWidth: number): string {
+  if (maxWidth >= 0 && !/[^\x20-\x7e·]/u.test(text.slice(0, maxWidth + 1))) {
+    return text.slice(0, maxWidth);
+  }
   let width = 0;
   let end = 0;
   for (const segment of graphemeSegmenter.segment(text)) {

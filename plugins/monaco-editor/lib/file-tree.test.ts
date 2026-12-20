@@ -22,6 +22,15 @@ describe("buildTree", () => {
     expect(src.children[0]!.children[0]!.path).toBe("src/lib/util.ts");
   });
 
+  it("preserves listing order for equivalent names within a directory", () => {
+    const files = ["readme", "README", "Readme"];
+    expect(
+      buildTree(files.map((path) => ({ path, kind: "file" }))).map(
+        (entry) => entry.name,
+      ),
+    ).toEqual(files);
+  });
+
   it("synthesises directories that the listing omitted", () => {
     const tree = buildTree([{ path: "a/b/c.ts", kind: "file" }]);
 

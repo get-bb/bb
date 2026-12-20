@@ -11,9 +11,8 @@ import {
   EXPO_PUSH_TOKEN_MAX_LENGTH,
   NOTIFICATION_BODY_MAX_LENGTH,
   NOTIFICATION_TITLE_MAX_LENGTH,
-  pushNotificationsRpcContract,
+  outbound,
   sendNotificationInputSchema,
-  sendNotificationRpcContract,
   type ClientNotification,
   type DeliveryChannel,
   type PushSubscriptionSummary,
@@ -116,13 +115,15 @@ function formatSent(channels: readonly DeliveryChannel[]): string {
   return `Sent to ${channels.join(", ")}`;
 }
 
-export const provides = { delivery: notifications };
+export const provides = { delivery: notifications, outbound };
 export const inject = [
   "background",
   "cli",
   "settings",
   "threads",
-  "legacy",
+  "storage",
+  "logger",
+  "server",
 ] as const;
 
 export function createPushNotificationsApply(
@@ -131,8 +132,6 @@ export function createPushNotificationsApply(
   return async function pushNotificationsPlugin(
     ctx: Context<typeof inject, typeof provides>,
   ): Promise<void> {
-    const bb = ctx.legacy;
-    ctx.provide("delivery", {});
     const settings = ctx.settings.define({
       mobileEnabled: {
         type: "boolean",
@@ -209,17 +208,19 @@ export function createPushNotificationsApply(
         };
       },
       publish: (threadIds) =>
-        bb.rpc.experimental_invalidate(threadIds.map((id) => `thread:${id}`)),
+        delivery.refresh("levels", { keys: [...threadIds] }),
     });
     const presence = createPresence(options.now);
-    const subscriptions = createPushSubscriptionStore(bb, {
+    const subscriptions = createPushSubscriptionStore(ctx, {
       ...(options.now === undefined ? {} : { now: options.now }),
       ...(options.createId === undefined ? {} : { createId: options.createId }),
     });
     const sender = createPushSender({
       notify: (message) => ctx.emit("delivery/received", message),
       dismiss: (message) => ctx.emit("delivery/dismissed", message),
-      bb,
+      storage: ctx.storage,
+      logger: ctx.logger,
+      server: ctx.server,
       threads: ctx.threads,
       subscriptions,
       getDeliverySettings: () => settings.get(),
@@ -282,55 +283,52 @@ export function createPushNotificationsApply(
       return { ok: true as const };
     }
 
-    bb.rpc.register(
-      sendNotificationRpcContract,
-      {
-        "notifications.send": async (input, context) => ({
+    ctx.provide("outbound", {
+      async send(input, call) {
+        return {
           ok: true as const,
-          channels: await sender.send(input, context.experimental_caller),
-        }),
+          channels: await sender.send(
+            input,
+            call.kind === "remote" ? call.caller : { kind: "local" },
+          ),
+        };
       },
-      {
-        experimental_discoverable: true,
-        experimental_description:
-          "Notifications on bb's mobile, web and desktop channels.",
-      },
-    );
-
-    bb.rpc.register(pushNotificationsRpcContract, {
-      "notifications.test": ({ channel }) => sendTest(channel),
-      "notifications.received": ({ id }) => {
+    });
+    const delivery = ctx.provide("delivery", {
+      test: ({ channel }) => sendTest(channel),
+      acknowledge: async ({ id }) => {
         sender.receive(id);
         return { ok: true as const };
       },
-      "presence.touch": ({ channel }) => {
+      touch: async ({ channel }) => {
         presence.touch(channel);
         return { ok: true as const };
       },
-      "pushSubscriptions.list": async () => ({
+      devices: async () => ({
         subscriptions: await subscriptions.listSummaries(),
       }),
-      "pushSubscriptions.add": (input) => subscriptions.add(input),
-      "pushSubscriptions.remove": async ({ id }) => {
+      addDevice: (input) => subscriptions.add(input),
+      removeDevice: async ({ id }) => {
         if (!(await subscriptions.remove(id))) {
           throw new Error(`Push subscription not found: ${id}`);
         }
         return { ok: true as const };
       },
-      "threadNotifications.keyed": async ({ keys }) => {
-        const rows = await preferences.list(keys);
-        return Object.fromEntries(
-          keys.map((key) => [
-            key,
-            rows[key] ?? { own: "inherit" as const, ancestorCap: null },
-          ]),
-        );
+      levels: {
+        read: async ({ keys }) => {
+          const rows = await preferences.list(keys);
+          return Object.fromEntries(
+            keys.map((key) => [
+              key,
+              rows[key] ?? { own: "inherit" as const, ancestorCap: null },
+            ]),
+          );
+        },
       },
-      "threadNotifications.list": async ({ threadIds }) => ({
+      listLevels: async ({ threadIds }) => ({
         threads: await preferences.list(threadIds),
       }),
-      "threadNotifications.set": ({ threadId, level }) =>
-        preferences.set(threadId, level),
+      setLevel: ({ threadId, level }) => preferences.set(threadId, level),
     });
 
     ctx.cli.register(

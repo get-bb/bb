@@ -105,6 +105,8 @@ export function helloResponse(): Response {
 }
 
 const inject = [
+  "http",
+  "server",
   "provider/environment",
   "provider/environmentHealth",
   "legacy",
@@ -146,13 +148,7 @@ export function createAccountPoolPlugin(
       "accounts",
     );
     await moveAccountSecretFiles(
-      path.join(
-        bb.server.experimental_dataDir,
-        "plugins",
-        pluginId,
-        "secrets",
-        "accounts",
-      ),
+      path.join(ctx.server.dataDir, "plugins", pluginId, "secrets", "accounts"),
       secretDir,
     );
     const accounts = new AccountStore(bb.storage.kv, secretDir);
@@ -329,7 +325,7 @@ export function createAccountPoolPlugin(
         [pluginRouteMethod]: createPluginRouteHandler({
           canServe,
           baseUrl: (provider) =>
-            `${bb.server.loopbackBaseUrl}${HUB_BASE_PATH}${PLUGIN_ROUTE_PATH[provider]}`,
+            `${ctx.server.loopbackBaseUrl}${HUB_BASE_PATH}${PLUGIN_ROUTE_PATH[provider]}`,
           tokenFor: (principal) => hubTokens.forHost(principal),
         }),
       },
@@ -511,7 +507,7 @@ export function createAccountPoolPlugin(
       }
     });
     for (const route of ["/v1/messages", "/v1/messages/count_tokens"]) {
-      bb.http.route(
+      ctx.http.route(
         "POST",
         route,
         (context) => hub.handle(context.req.raw, "claude", route),
@@ -524,26 +520,26 @@ export function createAccountPoolPlugin(
       "/v1/images/edits",
       "/v1/alpha/search",
     ]) {
-      bb.http.route(
+      ctx.http.route(
         "POST",
         route,
         (context) => hub.handle(context.req.raw, "codex", route),
         { auth: "none" },
       );
     }
-    bb.http.route(
+    ctx.http.route(
       "GET",
       CLAUDE_MODELS_ROUTE,
       (context) => hub.handle(context.req.raw, "claude", CLAUDE_MODELS_ROUTE),
       { auth: "none" },
     );
-    bb.http.route(
+    ctx.http.route(
       "GET",
       "/v1/models",
       (context) => hub.handle(context.req.raw, "codex", "/v1/models"),
       { auth: "none" },
     );
-    bb.http.route(
+    ctx.http.route(
       "GET",
       AVAILABILITY_PATH,
       async (context) => {
@@ -559,7 +555,7 @@ export function createAccountPoolPlugin(
       },
       { auth: "none" },
     );
-    bb.http.route(
+    ctx.http.route(
       "GET",
       "/retry-availability",
       async (context) => {
@@ -577,7 +573,7 @@ export function createAccountPoolPlugin(
       },
       { auth: "none" },
     );
-    bb.http.route("HEAD", "/api/hello", () => helloResponse(), {
+    ctx.http.route("HEAD", "/api/hello", () => helloResponse(), {
       auth: "none",
     });
     bb.background.service("hub", {

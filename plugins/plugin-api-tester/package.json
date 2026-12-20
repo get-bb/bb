@@ -6,7 +6,7 @@
   "description": "Exercise and inspect bb plugin API surfaces during development.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.4.10"
+    "bbPluginSdk": ">=0.6.314"
   },
   "bb": {
     "name": "Plugin API Tester",

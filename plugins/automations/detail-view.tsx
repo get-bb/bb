@@ -9,7 +9,7 @@ import type {
   AutomationRunResponse,
   AutomationRunStatus,
   AgentExecutionUpdate,
-} from "./src/rpc-types";
+} from "./src/schemas";
 import {
   experimental_PermissionModePicker as PermissionModePicker,
   experimental_ProviderIcon as ProviderIcon,

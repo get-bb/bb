@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import server from "./server.js";
+import {
+  act,
+  waitFor,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
 import {
@@ -18,7 +28,15 @@ import {
   type PreferenceValues,
 } from "./shared/preferences.js";
 
-const app = await loadPluginApp(() => import("./app"));
+let values = defaultPreferences();
+const call = vi.fn(async (_pluginId: string, method: string) => {
+  if (method !== "listPreferences") throw Error(method);
+  return { preferences: values };
+});
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "thread-list",
+  remote: { signal: new AbortController().signal, call },
+});
 const registration = app.threadLists[0];
 if (!registration) throw new Error("thread-list slot not registered");
 
@@ -117,17 +135,12 @@ function renderList(
   preferences: Partial<PreferenceValues>,
   options: RenderSlotOptions = {},
 ) {
+  values = { ...defaultPreferences(), ...preferences };
   return renderSlot(registration, props(), {
     sidebarThreads: {
       projects: PROJECTS,
       sections: SECTIONS,
       threads: THREADS,
-    },
-    rpc: {
-      listPreferences: () => ({
-        preferences: { ...defaultPreferences(), ...preferences },
-      }),
-      setPreference: (input: unknown) => input,
     },
     ...options,
   });
@@ -149,15 +162,114 @@ function threadIds(): string[] {
 
 afterEach(() => {
   cleanup();
+  call.mockClear();
   resetPreferencesSyncForTest();
   setPreferencesMirrorStorageForTest(undefined);
 });
 
 describe("thread-list plugin", () => {
+  it("shares a renamed layout across mounts, follows CLI and V1 changes, then releases it", async () => {
+    const pluginId = "my-sidebar";
+    const owner = new AbortController();
+    const { bb, harness } = createFakePluginHost({ pluginId });
+    const calls: string[] = [];
+    let leases = 0;
+    try {
+      await testFactory(server)(bb);
+      const copy = await loadPluginApp(() => import("./app"), {
+        pluginId,
+        remote: {
+          signal: owner.signal,
+          call(id, method, input) {
+            expect(id).toBe(pluginId);
+            calls.push(method);
+            return harness.callRpc(method, input);
+          },
+          onInvalidate(id, refresh) {
+            expect(id).toBe(pluginId);
+            leases++;
+            const stop = harness.experimental_onRpcInvalidation(() =>
+              refresh(harness.experimental_rpcInvalidations.at(-1) ?? null),
+            );
+            return () => {
+              leases--;
+              stop();
+            };
+          },
+        },
+      });
+      const mount = () =>
+        renderSlot(copy.threadLists[0]!, props(), {
+          pluginId,
+          sidebarThreads: {
+            projects: PROJECTS,
+            sections: SECTIONS,
+            threads: THREADS,
+          },
+        });
+      const first = mount();
+      const second = mount();
+      await waitFor(() =>
+        expect(screen.getAllByTitle("Threads")).toHaveLength(2),
+      );
+      expect(calls).toEqual(["listPreferences"]);
+      expect(leases).toBe(1);
+      first.unmount();
+      await act(async () => {
+        await harness.runCli([
+          "prefs",
+          "set",
+          "organizationMode",
+          "machine",
+          "--json",
+        ]);
+      });
+      await screen.findByTitle("Laptop");
+      await act(async () => {
+        await harness.callRpc("setPreference", {
+          key: "organizationMode",
+          value: "project",
+          origin: "other-window",
+        });
+      });
+      await screen.findByTitle("App");
+      expect(calls).toEqual([
+        "listPreferences",
+        "listPreferences",
+        "listPreferences",
+      ]);
+      await second.emitRealtime("preferences", {
+        key: "organizationMode",
+        value: "chronological",
+        origin: "another-window",
+      });
+      await screen.findByTitle("Threads");
+      expect(sectionHeaders()).toContain("Later");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Collapse Parent thread threads" }),
+      );
+      await waitFor(() =>
+        expect(harness.realtimeSignals.at(-1)?.payload).toMatchObject({
+          key: "collapsedThreads",
+          value: ["thr_parent"],
+          origin: expect.any(String),
+        }),
+      );
+      expect(calls).toContain("setPreference");
+      second.unmount();
+      expect(leases).toBe(0);
+    } finally {
+      owner.abort();
+      await harness.dispose();
+      window.localStorage.removeItem("bb.my-sidebar.preferences.v1");
+    }
+  });
+
   it.each([false, true])(
     "offers Load more in Custom without replacing pinned rows (mobile: %s)",
     async (mobile) => {
       const fetchNextPage = vi.fn(async () => {});
+      values = defaultPreferences();
       const input = props();
       renderSlot(
         registration,
@@ -173,14 +285,6 @@ describe("thread-list plugin", () => {
               isFetchNextPageError: false,
               fetchNextPage,
             },
-          },
-          rpc: {
-            listPreferences: () => ({
-              preferences: {
-                ...defaultPreferences(),
-                organizationMode: "chronological",
-              },
-            }),
           },
         },
       );
@@ -235,10 +339,12 @@ describe("thread-list plugin", () => {
 
   it("renders pinned, custom sections, and loose threads in chronological mode", async () => {
     setPreferencesMirrorStorageForTest(null);
-    const { rpcCalls } = renderList({ organizationMode: "chronological" });
+    renderList({ organizationMode: "chronological" });
 
     await screen.findByText("Pinned thread");
-    expect(rpcCalls.map((call) => call.method)).toEqual(["listPreferences"]);
+    expect(call.mock.calls.map(([id, method]) => [id, method])).toEqual([
+      ["thread-list", "listPreferences"],
+    ]);
     expect(sectionHeaders()).toEqual(["Pinned", "Later", "Review", "Threads"]);
     expect(threadIds()).toEqual([
       "thr_pinned",

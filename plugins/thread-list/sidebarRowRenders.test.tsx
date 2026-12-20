@@ -39,10 +39,6 @@ vi.mock("./app/rows/ThreadRow.js", async (importOriginal) => {
   };
 });
 
-const app = await loadPluginApp(() => import("./app"));
-const registration = app.threadLists[0];
-if (!registration) throw new Error("thread-list slot not registered");
-
 const PERSONAL_PROJECT_ID = "proj_personal";
 
 const THREADS = [
@@ -100,6 +96,17 @@ describe.each<OrganizationMode>(["chronological", "project"])(
   (organizationMode) => {
     it("redraws only the previously and newly selected rows", async () => {
       setPreferencesMirrorStorageForTest(null);
+      const app = await loadPluginApp(() => import("./app"), {
+        pluginId: "thread-list",
+        remote: {
+          signal: new AbortController().signal,
+          call: async () => ({
+            preferences: { ...defaultPreferences(), organizationMode },
+          }),
+        },
+      });
+      const registration = app.threadLists[0];
+      if (!registration) throw new Error("thread-list slot not registered");
       const slot = await act(async () =>
         renderSlot(registration, props("thr_a"), {
           sidebarThreads: {
@@ -113,15 +120,9 @@ describe.each<OrganizationMode>(["chronological", "project"])(
             sections: [],
             threads: THREADS,
           },
-          rpc: {
-            listPreferences: () => ({
-              preferences: { ...defaultPreferences(), organizationMode },
-            }),
-            setPreference: (input: unknown) => input,
-          },
         }),
       );
-      screen.getByText("Thread e");
+      await screen.findByText("Thread e");
       const Component = registration.component;
 
       for (const [from, to] of [

@@ -134,21 +134,24 @@ describe("the document bb hands the frame", () => {
 
   it("puts the policy first, after the doctype, ahead of anything the page wrote", () => {
     const html = "<!DOCTYPE html><html><head><script>1</script></head></html>";
-    const document = appDocument(html, policy);
+    const document = appDocument(html, policy, "token", BB[0]);
     expect(
       document.startsWith(
         '<!DOCTYPE html><meta http-equiv="Content-Security-Policy"',
       ),
     ).toBe(true);
-    expect(document.indexOf("Content-Security-Policy")).toBeLessThan(
-      document.indexOf("<script>"),
-    );
+    const bootstrap = document.indexOf("<script data-token=");
+    expect(document.indexOf("Content-Security-Policy")).toBeLessThan(bootstrap);
+    expect(bootstrap).toBeLessThan(document.indexOf("<script>1</script>"));
   });
 
   it("adds a doctype to a page without one, and escapes the policy as an attribute", () => {
-    const document = appDocument("<p>hi</p>", 'a"b<c>');
-    expect(document).toBe(
-      '<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="a&quot;b&lt;c&gt;"><meta name="referrer" content="no-referrer"><p>hi</p>',
-    );
+    const document = appDocument("<p>hi</p>", 'a"b<c>', "token", BB[0]);
+    expect(
+      document.startsWith(
+        '<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="a&quot;b&lt;c&gt;"><meta name="referrer" content="no-referrer"><script ',
+      ),
+    ).toBe(true);
+    expect(document.endsWith("</script><p>hi</p>")).toBe(true);
   });
 });

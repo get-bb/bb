@@ -9,6 +9,14 @@ import {
   type CommandRegistrar,
 } from "../helpers/command-output-harness.js";
 import { registerTerminalCommands } from "../../commands/terminal.js";
+import { terminalPlainText } from "../../commands/terminal-wait.js";
+
+it("keeps blank lines, strips styling and handles progress overwrites", () => {
+  expect(terminalPlainText("\u001b[32mready\u001b[0m\n\nnext\n")).toBe(
+    "ready\n\nnext\n",
+  );
+  expect(terminalPlainText("old\rnew\r\n\nlast\r")).toBe("new\n\nlast");
+});
 
 function makeSession(overrides: Record<string, unknown> = {}) {
   return {

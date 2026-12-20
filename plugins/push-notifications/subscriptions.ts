@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Context } from "@get-bb/plugin-sdk/next";
 import {
   pushSubscriptionSchema,
   type AddPushSubscriptionInput,
@@ -10,14 +10,19 @@ import {
 const SUBSCRIPTION_KEY_PREFIX = "subscription:";
 
 export interface PushSubscriptionStore {
-  add(input: AddPushSubscriptionInput): Promise<{ id: string; created: boolean }>;
+  add(
+    input: AddPushSubscriptionInput,
+  ): Promise<{ id: string; created: boolean }>;
   list(): Promise<PushSubscription[]>;
   listSummaries(): Promise<PushSubscriptionSummary[]>;
   remove(id: string): Promise<boolean>;
 }
 
 export function createPushSubscriptionStore(
-  bb: BbPluginApi,
+  {
+    storage,
+    logger,
+  }: Pick<Context<["storage", "logger"]>, "storage" | "logger">,
   options: { now?: () => number; createId?: () => string } = {},
 ): PushSubscriptionStore {
   const now = options.now ?? Date.now;
@@ -25,14 +30,14 @@ export function createPushSubscriptionStore(
   let mutationQueue: Promise<void> = Promise.resolve();
 
   async function readAll(): Promise<PushSubscription[]> {
-    const keys = await bb.storage.kv.list(SUBSCRIPTION_KEY_PREFIX);
+    const keys = await storage.kv.list(SUBSCRIPTION_KEY_PREFIX);
     const subscriptions: PushSubscription[] = [];
     for (const key of keys) {
       const parsed = pushSubscriptionSchema.safeParse(
-        await bb.storage.kv.get<unknown>(key),
+        await storage.kv.get<unknown>(key),
       );
       if (!parsed.success) {
-        bb.log.warn(
+        logger.warn(
           `Ignored invalid push subscription row ${key.slice(SUBSCRIPTION_KEY_PREFIX.length)}`,
         );
         continue;
@@ -59,8 +64,7 @@ export function createPushSubscriptionStore(
       return mutate(async () => {
         const subscriptions = await readAll();
         const existing = subscriptions.find(
-          (subscription) =>
-            subscription.expoPushToken === input.expoPushToken,
+          (subscription) => subscription.expoPushToken === input.expoPushToken,
         );
         const timestamp = now();
         if (existing) {
@@ -70,7 +74,7 @@ export function createPushSubscriptionStore(
             platform: input.platform,
             lastSeenAt: Math.max(timestamp, existing.lastSeenAt),
           };
-          await bb.storage.kv.set(
+          await storage.kv.set(
             `${SUBSCRIPTION_KEY_PREFIX}${existing.id}`,
             updated,
           );
@@ -85,7 +89,7 @@ export function createPushSubscriptionStore(
           createdAt: timestamp,
           lastSeenAt: timestamp,
         };
-        await bb.storage.kv.set(`${SUBSCRIPTION_KEY_PREFIX}${id}`, created);
+        await storage.kv.set(`${SUBSCRIPTION_KEY_PREFIX}${id}`, created);
         return { id, created: true };
       });
     },
@@ -107,7 +111,7 @@ export function createPushSubscriptionStore(
           (subscription) => subscription.id === id,
         );
         if (!existing) return false;
-        await bb.storage.kv.delete(`${SUBSCRIPTION_KEY_PREFIX}${id}`);
+        await storage.kv.delete(`${SUBSCRIPTION_KEY_PREFIX}${id}`);
         return true;
       });
     },

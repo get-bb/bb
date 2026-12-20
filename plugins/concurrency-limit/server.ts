@@ -1,12 +1,12 @@
 import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import {
-  defineRpcContract,
   PluginCliError,
   cliCommand,
   defineCli,
   type MessageDispatchHookDecision,
   experimental_sliceUtf16Head as sliceUtf16Head,
 } from "@get-bb/plugin-sdk";
+import { configurationSchema, limits } from "./configuration.js";
 import { z } from "zod";
 import { concurrencyLimitHostContract } from "./contract.js";
 import {
@@ -19,7 +19,6 @@ import {
 
 const CONFIGURATION_KEY = "configuration";
 const CAPACITIES_KEY = "host-capacities";
-const CONFIGURATION_CHANGED_CHANNEL = "configuration-changed";
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
 export const MAX_REASON_LENGTH = 200;
@@ -29,33 +28,6 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-const limitSchema = z.number().int().min(0).max(MAX_LIMIT_VALUE);
-const hostOverrideSchema = z
-  .object({
-    hostId: z.string().min(1).max(256),
-    limit: limitSchema,
-  })
-  .strict();
-const configurationShape = {
-  globalLimit: limitSchema.nullable(),
-  hostOverrides: z.array(hostOverrideSchema).max(256),
-};
-const configurationSchema = z
-  .object(configurationShape)
-  .strict()
-  .superRefine((configuration, context) => {
-    const seen = new Set<string>();
-    for (const override of configuration.hostOverrides) {
-      if (seen.has(override.hostId)) {
-        context.addIssue({
-          code: "custom",
-          message: `Duplicate host override for ${override.hostId}`,
-          path: ["hostOverrides"],
-        });
-      }
-      seen.add(override.hostId);
-    }
-  });
 const capacityRecordSchema = z
   .object({
     hostId: z.string().min(1).max(256),
@@ -63,36 +35,6 @@ const capacityRecordSchema = z
   })
   .strict();
 const capacityRecordsSchema = z.array(capacityRecordSchema).max(256);
-const hostConfigurationSchema = z
-  .object({
-    ...configurationShape,
-    hosts: z.array(
-      z
-        .object({
-          id: z.string().min(1),
-          name: z.string(),
-          status: z.enum(["connected", "disconnected"]),
-          availableParallelism: z.number().int().positive().nullable(),
-          automaticLimit: limitSchema,
-          effectiveLimit: limitSchema,
-          override: limitSchema.nullable(),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
-
-export const concurrencyLimitRpcContract = defineRpcContract({
-  getConfiguration: {
-    input: z.null(),
-    output: hostConfigurationSchema,
-  },
-  setConfiguration: {
-    input: configurationSchema,
-    output: hostConfigurationSchema,
-  },
-});
-
 type Configuration = z.infer<typeof configurationSchema>;
 type CapacityRecord = z.infer<typeof capacityRecordSchema>;
 type RefreshOutcome = "settled" | "retry";
@@ -187,25 +129,26 @@ function formatHostLine(host: {
 }
 
 const inject = [
-  "legacy",
+  "storage",
+  "logger",
+  "cli",
+  "background",
   "hosts",
   "threads",
   "message/beforeDispatch",
 ] as const;
-export default definePlugin({ inject, apply: register });
-async function register(ctx: Context<typeof inject>) {
-  const bb = ctx.legacy;
-  const hostClient = bb.hosts.experimental_client({
-    contract: concurrencyLimitHostContract,
-  });
+const provides = { limits };
+export default definePlugin({ inject, provides, apply: register });
+async function register(ctx: Context<typeof inject, typeof provides>) {
+  const hostClient = ctx.remote.host(concurrencyLimitHostContract);
   const storedConfiguration = configurationSchema.safeParse(
-    await bb.storage.kv.get<unknown>(CONFIGURATION_KEY),
+    await ctx.storage.kv.get<unknown>(CONFIGURATION_KEY),
   );
   let configuration = storedConfiguration.success
     ? normalizeConfiguration(storedConfiguration.data)
     : DEFAULT_CONFIGURATION;
   const storedCapacities = capacityRecordsSchema.safeParse(
-    await bb.storage.kv.get<unknown>(CAPACITIES_KEY),
+    await ctx.storage.kv.get<unknown>(CAPACITIES_KEY),
   );
   const capacities = new Map<string, number>(
     (storedCapacities.success ? storedCapacities.data : []).map((record) => [
@@ -215,7 +158,7 @@ async function register(ctx: Context<typeof inject>) {
   );
 
   async function readConfiguration() {
-    const availableHosts = await bb.sdk.hosts.list();
+    const availableHosts = await ctx.hosts.list();
     return {
       ...configuration,
       hosts: availableHosts.map(({ id, name, status }) => {
@@ -240,9 +183,9 @@ async function register(ctx: Context<typeof inject>) {
 
   async function saveConfiguration(next: Configuration): Promise<void> {
     const normalized = normalizeConfiguration(next);
-    await bb.storage.kv.set(CONFIGURATION_KEY, normalized);
+    await ctx.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
-    bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
+    await configurationChanged();
     await ctx.threads.queue.recheck();
   }
 
@@ -253,12 +196,17 @@ async function register(ctx: Context<typeof inject>) {
         availableParallelism,
       }))
       .sort((left, right) => left.hostId.localeCompare(right.hostId));
-    await bb.storage.kv.set(CAPACITIES_KEY, records);
+    await ctx.storage.kv.set(CAPACITIES_KEY, records);
   }
 
-  bb.rpc.register(concurrencyLimitRpcContract, {
-    getConfiguration: readConfiguration,
-    async setConfiguration(next) {
+  function configurationChanged() {
+    publication.refresh("configuration");
+    return ctx.emit("limits/changed", {});
+  }
+
+  const publication = ctx.provide("limits", {
+    configuration: { read: readConfiguration },
+    async update(next) {
       await saveConfiguration(next);
       return readConfiguration();
     },
@@ -271,7 +219,7 @@ async function register(ctx: Context<typeof inject>) {
     });
   }
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "concurrency-limit",
       summary: "Configure global and per-host thread limits",
@@ -384,7 +332,7 @@ async function register(ctx: Context<typeof inject>) {
     hostIds: ReadonlySet<string>,
   ): Promise<RefreshOutcome> {
     try {
-      const availableHosts = await bb.sdk.hosts.list({ signal });
+      const availableHosts = await ctx.hosts.list({ signal });
       let changed = false;
       if (refreshAll) {
         const availableHostIds = new Set(availableHosts.map((host) => host.id));
@@ -405,7 +353,7 @@ async function register(ctx: Context<typeof inject>) {
       await Promise.all(
         targets.map(async (availableHost) => {
           try {
-            const result = await hostClient.call("getCapacity", null, {
+            const result = await hostClient.getCapacity(null, {
               hostId: availableHost.id,
               signal,
             });
@@ -418,7 +366,7 @@ async function register(ctx: Context<typeof inject>) {
           } catch (error) {
             if (signal.aborted) return;
             retry = true;
-            bb.log.warn(
+            ctx.logger.warn(
               `Could not detect capacity for host ${availableHost.id}: ${errorMessage(error)}`,
             );
           }
@@ -426,13 +374,13 @@ async function register(ctx: Context<typeof inject>) {
       );
       if (changed) {
         await persistCapacities();
-        bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
+        await configurationChanged();
         await ctx.threads.queue.recheck();
       }
       return retry ? "retry" : "settled";
     } catch (error) {
       if (!signal.aborted) {
-        bb.log.warn(
+        ctx.logger.warn(
           `Could not load hosts for capacity detection: ${errorMessage(error)}`,
         );
       }
@@ -469,54 +417,54 @@ async function register(ctx: Context<typeof inject>) {
     });
   }
 
-  bb.background.service("capacity-detector", {
-    async start(signal) {
-      const unsubscribe = ctx.on(
-        "host/changed",
-        (event) => {
-          if (event.type === "reconnected") {
-            requestRefresh();
-            return;
-          }
-          if (
-            !event.changes.some(
-              (change) =>
-                change === "host-connected" || change === "host-disconnected",
-            )
-          )
-            return;
-          bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
-          requestRefresh(event.id);
-        },
-        { signal },
-      );
-      let retryMs = RETRY_MIN_MS;
-      try {
-        while (!signal.aborted) {
-          const refreshAll = refreshAllRequested;
-          const hostIds = new Set(requestedHostIds);
-          refreshAllRequested = false;
-          requestedHostIds.clear();
-          const outcome = await refreshCapacities(signal, refreshAll, hostIds);
-          if (signal.aborted) break;
-          if (refreshAllRequested || requestedHostIds.size > 0) continue;
-          const wakeReason = await waitForRefresh(
-            signal,
-            outcome === "retry" ? retryMs : null,
-          );
-          if (wakeReason === "retry") {
-            refreshAllRequested = true;
-            retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
-          } else if (outcome === "settled") {
-            retryMs = RETRY_MIN_MS;
-          }
+  ctx.background.service("capacity-detector", async ({ signal }) => {
+    const unsubscribe = ctx.on(
+      "host/changed",
+      (event) => {
+        if (event.type === "reconnected") {
+          requestRefresh();
+          return;
         }
-      } finally {
-        unsubscribe();
-        wakeWaiter?.();
-        wakeWaiter = null;
+        if (
+          !event.changes.some(
+            (change) =>
+              change === "host-connected" || change === "host-disconnected",
+          )
+        )
+          return;
+        void configurationChanged().catch((error: unknown) => {
+          if (!signal.aborted) ctx.logger.warn(errorMessage(error));
+        });
+        requestRefresh(event.id);
+      },
+      { signal },
+    );
+    let retryMs = RETRY_MIN_MS;
+    try {
+      while (!signal.aborted) {
+        const refreshAll = refreshAllRequested;
+        const hostIds = new Set(requestedHostIds);
+        refreshAllRequested = false;
+        requestedHostIds.clear();
+        const outcome = await refreshCapacities(signal, refreshAll, hostIds);
+        if (signal.aborted) break;
+        if (refreshAllRequested || requestedHostIds.size > 0) continue;
+        const wakeReason = await waitForRefresh(
+          signal,
+          outcome === "retry" ? retryMs : null,
+        );
+        if (wakeReason === "retry") {
+          refreshAllRequested = true;
+          retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+        } else if (outcome === "settled") {
+          retryMs = RETRY_MIN_MS;
+        }
       }
-    },
+    } finally {
+      unsubscribe();
+      wakeWaiter?.();
+      wakeWaiter = null;
+    }
   });
 
   for (const event of CAPACITY_FREED_EVENTS) {

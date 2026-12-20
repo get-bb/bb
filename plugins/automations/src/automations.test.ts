@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { randomUUID } from "node:crypto";
 import {
   access,
@@ -67,7 +68,7 @@ import {
   automationDetailResponseSchema,
   automationRunListResponseSchema,
   automationRunRpcResponseSchema,
-} from "./rpc-types.js";
+} from "./schemas.js";
 
 const plugin = testFactory(entry);
 
@@ -390,25 +391,17 @@ describe("startup reconciliation", () => {
     const published: unknown[] = [];
     return {
       bb: {
-        sdk: {
-          threads: {
-            get: threads.get,
-            send: async () => {
-              throw new Error("not expected");
-            },
-            spawn: async () => {
-              throw new Error("not expected");
-            },
-            queue: {
-              list: async ({ threadId }: { threadId?: string }) =>
-                threads.queued?.(threadId ?? "") ?? [],
-            },
+        threads: {
+          get: (threadId: string) => threads.get({ threadId }),
+          queue: {
+            list: async ({ threadId }: { threadId: string }) =>
+              threads.queued?.(threadId) ?? [],
           },
         },
-        realtime: {
-          publish: (...args: unknown[]) => void published.push(args),
+        changed: (event: unknown) => {
+          published.push(event);
         },
-        log: {
+        logger: {
           debug: () => undefined,
           error: () => undefined,
           info: () => undefined,
@@ -963,16 +956,25 @@ describe("automation data access", () => {
         },
       };
 
-      await sweepDueAutomations(bb, db, {
-        fallback: async () => {
-          throw new Error("not expected");
+      await sweepDueAutomations(
+        {
+          ...bb.sdk,
+          server: { ...bb.server, dataDir: bb.server.experimental_dataDir },
+          logger: bb.log,
+          changed: () => {},
         },
-        threads: unusedThreads,
-        pluginDataDir: "/tmp",
-        serverHostId: "host_server",
-        scriptRuns: createScriptRunScope(),
-        now: 1000,
-      });
+        db,
+        {
+          fallback: async () => {
+            throw new Error("not expected");
+          },
+          threads: unusedThreads,
+          pluginDataDir: "/tmp",
+          serverHostId: "host_server",
+          scriptRuns: createScriptRunScope(),
+          now: 1000,
+        },
+      );
 
       expect(bb.sdk.hosts.list).toHaveBeenCalledTimes(nextRunAt > 1000 ? 0 : 1);
       expect(getAutomation(db, automation.id)?.runCount).toBe(0);
@@ -1788,9 +1790,15 @@ describe("automation CLI --script-file", () => {
     registerAutomationCli({
       readScript: sdk.files.read,
       providers: sdk.providers,
-      system: sdk.system,
       bb: {
-        sdk: sdk as never,
+        system: sdk.system,
+        hosts: sdk.hosts,
+        threads: { get: (threadId) => sdk.threads.get({ threadId }) },
+        projects: {
+          newThreadExecution: async () => {
+            throw Error("Unexpected selection");
+          },
+        },
         cli: {
           register: (registration) => {
             cli = registration;
@@ -2323,7 +2331,8 @@ describe("script process containment", () => {
     });
     await plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
     try {
-      const automation = automationDetailResponseSchema.parse(
+      const automation = v.parse(
+        automationDetailResponseSchema,
         await host.harness.callRpc("automations_create", {
           projectId: "proj_test",
           name: "Long script",
@@ -2338,7 +2347,8 @@ describe("script process containment", () => {
           origin: "human",
         }),
       );
-      const started = automationRunRpcResponseSchema.parse(
+      const started = v.parse(
+        automationRunRpcResponseSchema,
         await host.harness.callRpc("automations_run", {
           projectId: "proj_test",
           automationId: automation.id,
@@ -2350,7 +2360,8 @@ describe("script process containment", () => {
       const reloaded = await host.harness.reload(
         plugin as unknown as Parameters<typeof host.harness.reload>[0],
       );
-      const { runs } = automationRunListResponseSchema.parse(
+      const { runs } = v.parse(
+        automationRunListResponseSchema,
         await reloaded.harness.callRpc("automations_runs", {
           projectId: "proj_test",
           automationId: automation.id,
@@ -2551,27 +2562,38 @@ describe("script project context", () => {
       },
     };
     try {
-      await executeScriptRun(bb, db, {
-        pluginDataDir,
-        automation,
-        run,
-        execution,
-        onFailure: (error) => {
-          closeAutomationRun(db, {
-            runId: run.id,
-            status: "failed",
-            error: error instanceof Error ? error.message : String(error),
-            now: Date.now(),
-          });
+      await executeScriptRun(
+        {
+          projects: bb.sdk.projects,
+          server: { ...bb.server, dataDir: bb.server.experimental_dataDir },
+          logger: bb.log,
+          changed: () => {},
         },
-        scriptRuns: createScriptRunScope(),
-        resolveWorkingDirectory: createScriptWorkingDirectoryResolver({
-          sdk: bb.sdk,
+        db,
+        {
           pluginDataDir,
-          serverHostId:
-            args.serverHostId === undefined ? "host_server" : args.serverHostId,
-        }),
-      });
+          automation,
+          run,
+          execution,
+          onFailure: (error) => {
+            closeAutomationRun(db, {
+              runId: run.id,
+              status: "failed",
+              error: error instanceof Error ? error.message : String(error),
+              now: Date.now(),
+            });
+          },
+          scriptRuns: createScriptRunScope(),
+          resolveWorkingDirectory: createScriptWorkingDirectoryResolver({
+            projects: bb.sdk.projects,
+            pluginDataDir,
+            serverHostId:
+              args.serverHostId === undefined
+                ? "host_server"
+                : args.serverHostId,
+          }),
+        },
+      );
       const [closed] = listAutomationRuns(db, {
         automationId: automation.id,
         limit: 1,
@@ -2741,7 +2763,7 @@ describe("script project context", () => {
       ],
     }));
     const resolveWorkingDirectory = createScriptWorkingDirectoryResolver({
-      sdk: { projects: { get } },
+      projects: { get },
       pluginDataDir: "/plugin-data",
       serverHostId: "host_server",
     });
@@ -2949,8 +2971,16 @@ describe("legacy import", () => {
       log: { info: () => undefined },
     };
 
-    await ingestLegacyImport({ bb, db, pluginDataDir });
-    await ingestLegacyImport({ bb, db, pluginDataDir });
+    await ingestLegacyImport({
+      bb: { storage: bb.storage, logger: bb.log },
+      db,
+      pluginDataDir,
+    });
+    await ingestLegacyImport({
+      bb: { storage: bb.storage, logger: bb.log },
+      db,
+      pluginDataDir,
+    });
 
     const imported = getAutomation(db, "auto_legacy");
     expect(imported).not.toBeNull();
@@ -3014,7 +3044,11 @@ describe("legacy import", () => {
         };
 
         await expect(
-          ingestLegacyImport({ bb, db, pluginDataDir }),
+          ingestLegacyImport({
+            bb: { storage: bb.storage, logger: bb.log },
+            db,
+            pluginDataDir,
+          }),
           testCase.name,
         ).rejects.toThrow(/does not match/u);
       } finally {
@@ -3074,9 +3108,14 @@ describe("automation CLI agent provider and model defaults", () => {
         throw new Error("Unexpected script read");
       },
       providers: sdk.providers,
-      system: sdk.system,
       bb: {
-        sdk: sdk as never,
+        system: sdk.system,
+        hosts: { list: async () => [] },
+        threads: { get: (threadId) => sdk.threads.get({ threadId }) },
+        projects: {
+          newThreadExecution: (projectId, options) =>
+            sdk.projects.newThreadExecution({ ...options, projectId }),
+        },
         cli: {
           register: (registration) => {
             cli = registration;

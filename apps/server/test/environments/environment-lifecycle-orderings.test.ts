@@ -32,6 +32,7 @@ import type {
   PluginRpcContract,
 } from "@get-bb/plugin-sdk";
 import type { ExperimentalHostEntry } from "@get-bb/plugin-sdk/host";
+import { loadCheckoutPlugin } from "../helpers/checkout-plugin.js";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import {
   experimental_createHostEntryHarness,
@@ -140,11 +141,9 @@ const pluginModuleSchema = z.object({
     (value) => typeof value === "function",
   ),
 });
-const hostModuleSchema = z.object({
-  default: z.custom<
-    ExperimentalHostEntry<PluginRpcContract, ExperimentalHostSignals>
-  >((value) => typeof value === "object" && value !== null),
-});
+const hostFactorySchema = z.custom<
+  () => ExperimentalHostEntry<PluginRpcContract, ExperimentalHostSignals>
+>((value) => typeof value === "function");
 const contractModuleSchema = (name: string) =>
   z
     .object({ [name]: z.custom<PluginRpcContract>() })
@@ -167,11 +166,11 @@ const plugins = [
   {
     pluginId: CHECKOUT_PLUGIN_ID,
     providerId: "project-checkout",
-    server: importPluginFile(CHECKOUT_PLUGIN_ID, "server.ts").then(
-      (module) => pluginModuleSchema.parse(module).default,
-    ),
-    host: importPluginFile(CHECKOUT_PLUGIN_ID, "host.ts").then(
-      (module) => hostModuleSchema.parse(module).default,
+    server: loadCheckoutPlugin(),
+    createHost: importPluginFile(CHECKOUT_PLUGIN_ID, "host.ts").then(
+      (module) =>
+        z.object({ createCheckoutHostEntry: hostFactorySchema }).parse(module)
+          .createCheckoutHostEntry,
     ),
     contract: importPluginFile(CHECKOUT_PLUGIN_ID, "contract.ts").then(
       (module) => contractModuleSchema("checkoutHostContract").parse(module),
@@ -183,8 +182,10 @@ const plugins = [
     server: importPluginFile(WORKTREE_PLUGIN_ID, "server.ts").then(
       (module) => pluginModuleSchema.parse(module).default,
     ),
-    host: importPluginFile(WORKTREE_PLUGIN_ID, "host.ts").then(
-      (module) => hostModuleSchema.parse(module).default,
+    createHost: importPluginFile(WORKTREE_PLUGIN_ID, "host.ts").then(
+      (module) =>
+        z.object({ createWorktreeHostEntry: hostFactorySchema }).parse(module)
+          .createWorktreeHostEntry,
     ),
     contract: importPluginFile(WORKTREE_PLUGIN_ID, "contract.ts").then(
       (module) => contractModuleSchema("worktreeHostContract").parse(module),
@@ -287,7 +288,7 @@ class Machine {
     for (const plugin of plugins) {
       this.hostEntries.set(
         plugin.pluginId,
-        experimental_createHostEntryHarness(await plugin.host, {
+        experimental_createHostEntryHarness((await plugin.createHost)(), {
           experimental_paths: {
             dataDir: join(
               this.hostDataDir,

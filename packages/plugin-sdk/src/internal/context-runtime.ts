@@ -14,13 +14,14 @@ type Products = NonNullable<
 import {
   scoped,
   streamTag,
+  resolveOwners,
   projectService,
   wireName,
   wireInput,
   type ServiceDefinition,
 } from "../service.js";
 import { createWatch, type Watch } from "./stream-owner.js";
-import { readTags } from "./read-tags.js";
+import { checkGroup, readTags } from "./read-tags.js";
 
 import { eventChannel } from "./channels.js";
 type EventKey<K> = K extends `experimental_${infer Name}` ? Name : K;
@@ -119,13 +120,15 @@ export function createContextRuntime(
   return {
     bindPlugin(
       services: Namespaces,
-      provides: Namespaces,
+      declared: Namespaces,
       remotes?: Namespaces,
     ): {
+      provides: Namespaces;
       hooks: ReturnType<typeof pluginEvents>;
       remote: Readonly<ReturnType<typeof createRemote>>;
       clients: Clients<Namespaces>;
     } {
+      const provides = resolveOwners(declared, bb.pluginId);
       for (const bindings of [services, provides]) {
         for (const [alias, service] of Object.entries(bindings)) {
           for (const event of Object.keys(service.options.events ?? {})) {
@@ -141,6 +144,7 @@ export function createContextRuntime(
         }
       }
       return {
+        provides,
         hooks: pluginEvents(
           signal,
           services,
@@ -209,6 +213,7 @@ export function createContextRuntime(
       >();
       for (const [name, member] of Object.entries(service.methods)) {
         if (member.kind !== "remote" || !member.live || !member.state) continue;
+        checkGroup(member);
         const value: unknown = Reflect.get(implementation, name);
         if (!value || typeof value !== "object")
           throw new TypeError("Expected state source: " + name);

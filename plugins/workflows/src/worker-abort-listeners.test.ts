@@ -24,6 +24,7 @@ it("does not retain abort listeners from completed worker polls", async () => {
   const service = createWorkflowService(
     {
       legacy: bb,
+      refresh: () => {},
       pluginId: bb.pluginId,
       readDecision: async () => "absent" as const,
       providers: bb.sdk.providers,
@@ -71,6 +72,7 @@ it("removes the worker abort listener after a run finishes", async () => {
   const service = createWorkflowService(
     {
       legacy: bb,
+      refresh: () => {},
       pluginId: bb.pluginId,
       readDecision: async () => "absent" as const,
       providers: bb.sdk.providers,

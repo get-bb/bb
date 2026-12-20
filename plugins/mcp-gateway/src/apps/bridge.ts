@@ -93,8 +93,7 @@ export function isSafeLink(url: string): boolean {
 export function createAppBridge(options: AppBridgeOptions): AppBridge {
   const now = options.now ?? Date.now;
   const { host } = options;
-  let initialized = false;
-  let delivered = false;
+  let phase: "new" | "initializing" | "ready" = "new";
   let ended = false;
   let windowStart = 0;
   let windowCount = 0;
@@ -111,8 +110,6 @@ export function createAppBridge(options: AppBridgeOptions): AppBridge {
   };
 
   const deliver = (): void => {
-    if (delivered) return;
-    delivered = true;
     notify("ui/notifications/tool-input", { arguments: options.toolInput });
     if (options.cancelled !== null) {
       notify("ui/notifications/tool-cancelled", { reason: options.cancelled });
@@ -150,8 +147,16 @@ export function createAppBridge(options: AppBridgeOptions): AppBridge {
     method: string,
     params: unknown,
   ): void => {
+    if (
+      phase !== "ready" &&
+      (method === "tools/call" || method === "resources/read")
+    ) {
+      fail(id, DENIED, "The app has not initialized");
+      return;
+    }
     switch (method) {
       case "ui/initialize":
+        if (phase === "new") phase = "initializing";
         reply(id, options.initializeResult);
         return;
       case "ping":
@@ -223,7 +228,8 @@ export function createAppBridge(options: AppBridgeOptions): AppBridge {
   const notification = (method: string, params: unknown): void => {
     switch (method) {
       case "ui/notifications/initialized":
-        initialized = true;
+        if (phase !== "initializing") return;
+        phase = "ready";
         deliver();
         return;
       case "ui/notifications/size-changed": {
@@ -243,7 +249,7 @@ export function createAppBridge(options: AppBridgeOptions): AppBridge {
 
   return {
     get initialized() {
-      return initialized;
+      return phase === "ready";
     },
     receive(data) {
       if (ended) return;
@@ -259,7 +265,8 @@ export function createAppBridge(options: AppBridgeOptions): AppBridge {
       else request(id, method, params);
     },
     contextChanged(context) {
-      if (initialized) notify("ui/notifications/host-context-changed", context);
+      if (phase === "ready")
+        notify("ui/notifications/host-context-changed", context);
     },
     teardown(reason) {
       if (ended) return;
