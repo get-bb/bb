@@ -472,6 +472,10 @@ continue to work; neither entry requires the other to migrate.
 
 Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
 
+## Workspace sources (SDK 0.6.330)
+
+Grant agent/workspaceSources in inject. Use ctx.on('agent/workspaceSources', async workspace => ({ skillRoots: workspace.additionalWorkspaceFolders.map(folderPath => ({ folderPath, relativePath: '.agents/skills' })) })) for read-only project skills. Return instructions alongside skillRoots for a session, or null to opt out. Catalog queries have session set to null. bb awaits each plugin for up to 10 seconds and reports failures.
+
 Both callbacks are synchronous. Read settings during activation and keep the local snapshot up to date with `onChange`. Only select skills bundled with your plugin. The session supplies this plugin's metadata, not another plugin's.
 
 ## Typed agent tools (SDK 0.6.283)

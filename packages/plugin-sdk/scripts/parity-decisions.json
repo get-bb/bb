@@ -1828,6 +1828,8 @@
       "type .#ExperimentalVoiceLevels",
       "type .#ExperimentalVoiceRecordingBarProps",
       "type .#ExperimentalWideBlockProps",
+      "type .#ExperimentalWorkspaceSources",
+      "type .#ExperimentalWorkspaceSourcesContext",
       "type .#FollowUpComposerProps",
       "type .#FollowUpRequest",
       "type .#JsonValue",
@@ -3899,6 +3901,7 @@
       "member ./testing#FakePluginLifecycleControls.reload",
       "member ./testing#FakePluginRegistrations.agentConfigurationProvider",
       "member ./testing#FakePluginRegistrations.experimental_mcpServersProvider",
+      "member ./testing#FakePluginRegistrations.experimental_workspaceSourcesProvider",
       "member ./testing#FakePluginRegistrations.instructionProvider",
       "member ./testing#FakeScheduleRecord.fn",
       "member ./testing#FakeSdkHarness.callsTo",
@@ -4117,11 +4120,12 @@
     "availability": "available",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-agents.test.ts"],
-    "note": "Grant agent/configure, agent/instructions and agent/mcpServers individually. Session and call projections use the existing owner registrar. Standard Schema input is validated before tool execution.",
+    "note": "Grant agent/configure, agent/instructions, agent/workspaceSources and agent/mcpServers individually. Session and call projections use the existing owner registrar. Standard Schema input is validated before tool execution.",
     "entries": [
       ["method bb.agents.configure", "ctx.on"],
       ["method bb.agents.contributeInstructions", "ctx.on"],
       ["method bb.agents.experimental_contributeMcpServers", "ctx.on"],
+      ["method bb.agents.experimental_contributeWorkspaceSources", "ctx.on"],
       [
         "method bb.agents.experimental_registerToolSource",
         "ctx.agents.toolSource"
@@ -4130,6 +4134,10 @@
       ["member .#PluginAgents.configure", "ctx.on"],
       ["member .#PluginAgents.contributeInstructions", "ctx.on"],
       ["member .#PluginAgents.experimental_contributeMcpServers", "ctx.on"],
+      [
+        "member .#PluginAgents.experimental_contributeWorkspaceSources",
+        "ctx.on"
+      ],
       [
         "member .#PluginAgents.experimental_registerToolSource",
         "ctx.agents.toolSource"

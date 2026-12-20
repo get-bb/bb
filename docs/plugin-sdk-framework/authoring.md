@@ -357,6 +357,51 @@ from an environment contributor. Register during apply; the returned
 disposer, signal and one-shot option remove the underlying registration.
 Existing V1 and compiled Next contributions keep the same owner slots.
 
+### Workspace instructions and skill roots (experimental, SDK 0.6.330+)
+
+Use one server listener to supply the same project skills to the command
+picker, project skills API, CLI and agent. Set `engines.bbPluginSdk` to `>=0.6.330`.
+
+```ts
+export default definePlugin({
+  inject: ["agent/workspaceSources"],
+  apply(ctx) {
+    ctx.on(
+      "agent/workspaceSources",
+      ({ additionalWorkspaceFolders, session }) => {
+        if (!additionalWorkspaceFolders.length) return null;
+        const skillRoots = additionalWorkspaceFolders.map((folderPath) => ({
+          folderPath,
+          relativePath: ".agents/skills",
+        }));
+        return session
+          ? { skillRoots, instructions: "Run tests in each folder you change." }
+          : { skillRoots };
+      },
+    );
+  },
+});
+```
+
+The listener receives `projectId`, `hostId`, `workspacePath` and
+`additionalWorkspaceFolders` on that host. Before an environment is ready,
+catalogs use the checkout and `environmentId` is null. Ready environments
+use the selected worktrees. A configured folder can be missing on disk.
+Use `ctx.files.onHost(hostId)` with the files grant for asynchronous reads.
+
+For catalog lookups `session` is null. During thread start and turn
+submission it contains `threadId` and `providerId`. Keep the listener
+idempotent and avoid calling the catalog from it. bb awaits each listener
+before assembling provider configuration. A throw, invalid result or
+10-second timeout fails the request with the plugin ID. Return null when
+the plugin has nothing to add. A running provider may keep its original
+configuration until a new session.
+
+Instruction text is attributed to the plugin and limited to 32,768
+characters. Use a supplied folder path and a slash-separated relative
+directory beneath it for each skill root. bb scans these as read-only
+shared project skills using the existing skill priority and provider support.
+
 ## Resource methods (SDK 0.6.324+)
 
 For new Next source, pass the ID to the operation. No lookup or extra

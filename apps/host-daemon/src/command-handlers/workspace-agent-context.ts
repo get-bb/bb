@@ -225,6 +225,7 @@ export async function readWorkspaceAgentContext(
       listSharedSkills({
         cwd: command.rootPath,
         roots: command.sharedSkillRoots,
+        additionalSkillRoots: command.additionalSkillRoots ?? [],
       }),
       Promise.all(command.folderPaths.map(inspectWorkspaceFolder)),
     ]);

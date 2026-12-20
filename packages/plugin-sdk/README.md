@@ -159,6 +159,8 @@ In an app, useObserve(ctx.projects.observe(id)) reads project data from the proj
 
 SDK 0.6.323+: Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
 
+SDK 0.6.330+: Grant agent/workspaceSources in inject. Use ctx.on('agent/workspaceSources', async workspace => ({ skillRoots: workspace.additionalWorkspaceFolders.map(folderPath => ({ folderPath, relativePath: '.agents/skills' })) })) for read-only project skills. Return instructions alongside skillRoots for a session, or null to opt out. Catalog queries have session set to null. bb awaits each plugin for up to 10 seconds and reports failures.
+
 SDK 0.6.283+: Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
 
 SDK 0.6.323+: Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Grant agent/mcpServers and use ctx.on('agent/mcpServers', session => servers). Return null to opt out.

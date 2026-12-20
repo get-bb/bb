@@ -653,6 +653,10 @@ function terminalDataBase64(byteLength: number): string {
 }
 
 const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
+  "hostDaemonCommandSchema.injectedSkillSources.workspaceFolder":
+    "only contributed shared project skills carry the workspace folder that constrained discovery. Ordinary project skills use the main workspace.",
+  "hostDaemonCommandSchema.resumeContext.injectedSkillSources.workspaceFolder":
+    "resumed threads use the same folder boundary as at startup for contributed shared project skills.",
   "hostDaemonCommandSchema.resolution.description":
     "the interaction.resolve command's resolution is the persisted union, so it also admits the plugin_submitted arm and the description a plugin's describeSubmission returned. It never reaches the wire: a plugin interaction is settled in the server against its waiting requestInput promise and never queues a daemon command, so an older daemon never sees the field.",
   "hostDaemonCommandSchema.resolution.description.detail":
@@ -727,6 +731,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a question option carries a description only when its label needs a gloss; absence means the label stands alone.",
   "hostDaemonInteractiveRequestSchema.interaction.payload.questions.shortLabel":
     "a user question omits shortLabel when its prompt is short enough to title the row itself.",
+  "hostDaemonOnlineRpcCommandSchema.additionalSkillRoots":
+    "the server includes additional skill roots only when a plugin contributes them for this workspace. Without them the daemon scans the configured roots alone.",
   "hostDaemonOnlineRpcCommandSchema.provider.declaredRoots.commands.project.skipIfManifest":
     "a provider-native root names a vendor-plugin marker file only when the plugin that knows that vendor layout declares one; absence means every skill-shaped directory under the root is a skill, and core names no vendor path itself.",
   "hostDaemonOnlineRpcCommandSchema.provider.declaredRoots.commands.user.skipIfManifest":
@@ -1201,7 +1207,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(298)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -1521,12 +1528,35 @@ describe("host-daemon command schemas", () => {
         cwd: "/tmp/workspace",
         providers: [],
         sharedRoots: { ...emptyRoots, user: [root(".agents/skills")] },
+        additionalSkillRoots: [
+          { folderPath: "C:\\worktree", relativePath: ".team/skills" },
+        ],
         resolution,
       }),
     ).toMatchObject({
       type: "host.list_skills",
       sharedRoots: { user: [{ path: ".agents/skills" }] },
+      additionalSkillRoots: [
+        { folderPath: "C:\\worktree", relativePath: ".team/skills" },
+      ],
     });
+
+    for (const relativePath of [
+      "",
+      "../skills",
+      "a/../b",
+      "/tmp",
+      "a\\b",
+      "C:skills",
+      "a\0b",
+    ]) {
+      expect(
+        contract.additionalSkillRootSchema.safeParse({
+          folderPath: "/repo",
+          relativePath,
+        }).success,
+      ).toBe(false);
+    }
 
     expect(() =>
       hostDaemonOnlineRpcCommandSchema.parse({

@@ -28,6 +28,11 @@ const rules = [
   ],
   [
     "existing",
+    "agent-workspace-sources",
+    /(?:bb\.agents|PluginAgents)\.experimental_contributeWorkspaceSources/u,
+  ],
+  [
+    "existing",
     "agent-mcp",
     /(?:bb\.agents|PluginAgents)\.experimental_contributeMcpServers|(?:ctx\.agents|Agents)\.mcpServers/u,
   ],

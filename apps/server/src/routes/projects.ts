@@ -887,7 +887,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       return context.json({ commands: [] });
     }
 
-    const workspace = resolveProjectCommandWorkspace(deps, {
+    const workspace = await resolveProjectCommandWorkspace(deps, {
       projectId,
       environmentId: query.environmentId,
       hostId: query.hostId,
@@ -918,6 +918,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
             workspacePath: workspace.cwd,
             includeAgentInstructions: false,
             folderPaths: [],
+            additionalSkillRoots: workspace.additionalSkillRoots,
           });
     const [result, liveCommands, workspaceSkills] = await Promise.all([
       listProviderCommands(),
@@ -956,7 +957,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   };
 
   get(routes.skills, async (context, query) => {
-    const workspace = requireProjectSkillWorkspace(
+    const workspace = await requireProjectSkillWorkspace(
       context.req.param("id"),
       query.environmentId,
     );
@@ -965,7 +966,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   });
 
   del(routes.deleteSkill, async (context, payload) => {
-    const workspace = requireProjectSkillWorkspace(
+    const workspace = await requireProjectSkillWorkspace(
       context.req.param("id"),
       payload.environmentId,
     );
@@ -977,7 +978,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   });
 
   get(routes.skillContent, async (context, query) => {
-    const workspace = requireProjectSkillWorkspace(
+    const workspace = await requireProjectSkillWorkspace(
       context.req.param("id"),
       query.environmentId,
     );
@@ -990,7 +991,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   });
 
   get(routes.skillFiles, async (context, query) => {
-    const workspace = requireProjectSkillWorkspace(
+    const workspace = await requireProjectSkillWorkspace(
       context.req.param("id"),
       query.environmentId,
     );
@@ -1003,7 +1004,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   });
 
   patch(routes.updateSkill, async (context, payload) => {
-    const workspace = requireProjectSkillWorkspace(
+    const workspace = await requireProjectSkillWorkspace(
       context.req.param("id"),
       payload.environmentId,
     );

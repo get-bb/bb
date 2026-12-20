@@ -13,6 +13,12 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import type { Context } from "hono";
+import { z } from "zod";
+import {
+  additionalSkillRootSchema,
+  type AdditionalSkillRoot,
+} from "@bb/host-daemon-contract";
+import { ApiError } from "../../errors.js";
 import {
   CUSTOM_THEME_CSS_MAX_LENGTH,
   deepFreezePluginMetadata,
@@ -34,6 +40,7 @@ import {
   type PluginCliExecutionResult,
   type ExperimentalPluginProviderEnvContext,
   type ExperimentalPluginProviderEnvHealthContext,
+  type ExperimentalWorkspaceSourcesContext,
   type PluginRpcError,
   type ExperimentalPluginRpcCaller,
   type ExperimentalPluginRpcUser,
@@ -44,6 +51,7 @@ import {
   normalizePluginAgentConfiguration,
   normalizePluginMcpServers,
   normalizePluginSourceTools,
+  PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS,
   type NormalizedPluginToolSource,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
@@ -501,6 +509,12 @@ export interface PluginService {
     scope?: "all" | "agent-configuration",
   ): PluginSkillRootContribution[];
   listAgentTools(): PluginAgentToolContribution[];
+  resolveWorkspaceSources(
+    context: ExperimentalWorkspaceSourcesContext,
+  ): Promise<{
+    instructions: PluginResolvedAgentConfiguration["dynamicInstructions"];
+    skillRoots: AdditionalSkillRoot[];
+  }>;
   resolveAgentConfiguration(args: {
     context: Omit<PluginAgentConfigurationContext, "pluginMetadata">;
     skillIdsByPlugin: ReadonlyMap<string, readonly string[]>;
@@ -551,6 +565,17 @@ export interface PluginService {
 }
 
 const DEFAULT_MENTION_SEARCH_TIMEOUT_MS = 2_000;
+
+const workspaceSourcesSchema = z
+  .object({
+    instructions: z
+      .string()
+      .max(PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS)
+      .optional(),
+    skillRoots: z.array(additionalSkillRootSchema).optional(),
+  })
+  .strict()
+  .nullable();
 
 interface PendingMentionSearch {
   index: number;
@@ -2947,6 +2972,58 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         if (outcome.ok && outcome.value !== null) return outcome.value;
       }
       return null;
+    },
+
+    async resolveWorkspaceSources(context) {
+      const instructions: PluginResolvedAgentConfiguration["dynamicInstructions"] =
+        [];
+      const skillRoots: AdditionalSkillRoot[] = [];
+      const folders = new Set([
+        context.workspacePath,
+        ...context.additionalWorkspaceFolders,
+      ]);
+      const contributors = [...loaded.values()]
+        .flatMap((plugin) => {
+          const provider = plugin.handle.workspaceSourcesProvider;
+          return provider
+            ? [{ plugin, provider, pluginId: plugin.pluginId }]
+            : [];
+        })
+        .sort((a, b) => a.pluginId.localeCompare(b.pluginId));
+      for (const { plugin, provider, pluginId } of contributors) {
+        const outcome = await invokeWrapped(
+          plugin,
+          "workspace sources",
+          async () => {
+            const value = await raceTimeout(
+              Promise.resolve(provider(structuredClone(context))),
+              DEFAULT_PLUGIN_HOOK_TIMEOUT_MS,
+              `timed out after ${DEFAULT_PLUGIN_HOOK_TIMEOUT_MS}ms`,
+            );
+            const result = workspaceSourcesSchema.parse(value);
+            for (const root of result?.skillRoots ?? []) {
+              if (!folders.has(root.folderPath)) {
+                throw new Error("Skill root must belong to a workspace folder");
+              }
+            }
+            return result;
+          },
+        );
+        if (!outcome.ok) {
+          throw new ApiError(
+            502,
+            "plugin_workspace_sources_failed",
+            `The "${pluginId}" plugin failed to supply workspace sources: ${outcome.error}`,
+            { details: { pluginId } },
+          );
+        }
+        const result = outcome.value;
+        if (context.session && result?.instructions?.trim()) {
+          instructions.push({ pluginId, text: result.instructions });
+        }
+        if (result?.skillRoots) skillRoots.push(...result.skillRoots);
+      }
+      return { instructions, skillRoots };
     },
 
     listInstructionContributions() {

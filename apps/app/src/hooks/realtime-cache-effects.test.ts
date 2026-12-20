@@ -1383,9 +1383,23 @@ describe("createRealtimeCacheEffects", () => {
     effects.dispose();
   });
 
-  it("refreshes the sidebar threads in an environment when the environment's status changes", () => {
+  it("refreshes the sidebar threads and commands when the environment's status changes", () => {
     vi.useFakeTimers();
     const { effects, queryClient } = createRealtimeEffectsTestContext();
+    const commands = projectCommandsQueryKey(
+      "project-1",
+      "codex",
+      "env_1",
+      null,
+    );
+    const checkout = projectCommandsQueryKey(
+      "project-1",
+      "codex",
+      null,
+      "host-1",
+    );
+    queryClient.setQueryData(commands, { commands: [] });
+    queryClient.setQueryData(checkout, { commands: [] });
     const sidebarNavigationKey = sidebarNavigationQueryKey();
     queryClient.setQueryData<CachedSidebarNavigationFixture>(
       sidebarNavigationKey,
@@ -1413,6 +1427,8 @@ describe("createRealtimeCacheEffects", () => {
     });
     vi.advanceTimersByTime(250);
 
+    expect(queryClient.getQueryState(commands)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(checkout)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(sidebarNavigationKey)?.isInvalidated).toBe(
       true,
     );
@@ -2730,6 +2746,20 @@ describe("createRealtimeCacheEffects", () => {
   it("invalidates project source dependent queries for the changed project", () => {
     const { effects, queryClient } = createRealtimeEffectsTestContext();
     const projectsKey = projectsQueryKey();
+    const commands = projectCommandsQueryKey(
+      "project-1",
+      "codex",
+      null,
+      "host-1",
+    );
+    const otherCommands = projectCommandsQueryKey(
+      "project-2",
+      "codex",
+      null,
+      "host-1",
+    );
+    queryClient.setQueryData(commands, { commands: [] });
+    queryClient.setQueryData(otherCommands, { commands: [] });
     const localPathKey = hostPathExistenceQueryKey("host-1", [
       "/workspace/project",
     ]);
@@ -2775,6 +2805,8 @@ describe("createRealtimeCacheEffects", () => {
       changes: ["project-sources-changed"],
     });
 
+    expect(queryClient.getQueryState(commands)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(otherCommands)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(projectsKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(localPathKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(firstProjectPathsKey)?.isInvalidated).toBe(

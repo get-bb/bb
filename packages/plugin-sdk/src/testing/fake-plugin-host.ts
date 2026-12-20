@@ -316,6 +316,9 @@ export interface FakePluginRegistrations {
   instructionProvider:
     | ((ctx: { threadId: string; projectId: string }) => string | null)
     | null;
+  experimental_workspaceSourcesProvider:
+    | Parameters<PluginAgents["experimental_contributeWorkspaceSources"]>[0]
+    | null;
   /** Provider from experimental_contributeMcpServers, or null when none
    * registered. */
   experimental_mcpServersProvider:
@@ -1906,6 +1909,9 @@ function createFakePluginHostInternal(
       },
       get experimental_mcpServersProvider() {
         return contributions.mcpServersProvider;
+      },
+      get experimental_workspaceSourcesProvider() {
+        return contributions.workspaceSourcesProvider;
       },
       get threadEventHandlers() {
         return {

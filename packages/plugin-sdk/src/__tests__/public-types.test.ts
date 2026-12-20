@@ -77,6 +77,8 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
   "ExperimentalPluginWebSocketContext",
   "ExperimentalPluginWebSocketHandler",
   "ExperimentalPluginWebSocketHandlers",
+  "ExperimentalWorkspaceSources",
+  "ExperimentalWorkspaceSourcesContext",
   "PluginHookHandler",
   "PluginHookName",
   "PluginHookSignatures",

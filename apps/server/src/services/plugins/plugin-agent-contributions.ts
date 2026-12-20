@@ -3,7 +3,10 @@ import type {
   HostDaemonContributedEnvEntry,
   HostDaemonMcpServer,
 } from "@bb/host-daemon-contract";
-import type { ExperimentalPluginProviderEnvContext } from "@get-bb/plugin-sdk";
+import type {
+  ExperimentalPluginProviderEnvContext,
+  ExperimentalWorkspaceSourcesContext,
+} from "@get-bb/plugin-sdk";
 import type {
   PluginAgentConfigurationContext,
   PluginAgentToolContext,
@@ -29,6 +32,7 @@ type PluginAgentContributions = Pick<
     Pick<
       PluginService,
       | "resolveAgentConfiguration"
+      | "resolveWorkspaceSources"
       | "resolveAgentMcpServers"
       | "resolveProviderEnv"
       | "resolveProviderEnvHealth"
@@ -51,6 +55,17 @@ export function getPluginSkillRootContributions(
 
 export function listPluginAgentTools(): PluginAgentToolContribution[] {
   return contributions?.listAgentTools() ?? [];
+}
+
+export async function resolvePluginWorkspaceSources(
+  context: ExperimentalWorkspaceSourcesContext,
+) {
+  return (
+    contributions?.resolveWorkspaceSources?.(context) ?? {
+      instructions: [],
+      skillRoots: [],
+    }
+  );
 }
 
 export async function resolvePluginAgentConfiguration(args: {

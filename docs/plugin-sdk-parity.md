@@ -524,3 +524,14 @@ Retention migrated their decisions but still use legacy elsewhere.
 worker); 11 servers still request legacy. Of 391 runtime paths, 253 are
 available, 11 partial, 123 unmapped and four not applicable. The 264
 test-linked mappings comprise 204 shared and 60 adapters.
+
+## Workspace sources (SDK 0.6.330)
+
+`bb.agents.experimental_contributeWorkspaceSources` and
+`ctx.on("agent/workspaceSources", handler)` share one registration per
+plugin. The event has its own grant. The server awaits contributions for
+session configuration and skill discovery. The existing synchronous
+`agent/instructions` contract is unchanged.
+
+Of 392 runtime paths, 284 are available, 13 partial, 91 unmapped and four
+not applicable. The 297 test-linked mappings comprise 204 shared and 93 adapters.

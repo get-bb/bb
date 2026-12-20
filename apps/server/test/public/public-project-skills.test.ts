@@ -6,9 +6,14 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setExperiments } from "@bb/db";
+import {
+  createProjectSourceFolder,
+  setEnvironmentColumns,
+  setExperiments,
+} from "@bb/db";
 import { defaultExperiments } from "@bb/domain";
 import {
+  commandListResponseSchema,
   registrySkillInstallJobResponseSchema,
   skillContentResponseSchema,
   skillFilesResponseSchema,
@@ -88,6 +93,24 @@ function registerSkillRpc(
             ? "ready"
             : "not_installed",
         );
+      }
+      if (
+        request.command.type === "host.list_commands" ||
+        request.command.type === "provider.list_commands"
+      ) {
+        return { ok: true, result: { commands: [] } };
+      }
+      if (request.command.type === "host.read_workspace_agent_context") {
+        return {
+          ok: true,
+          result: {
+            agentInstructions: null,
+            projectSkills: [],
+            projectSkillsTruncated: false,
+            sharedSkills: args.skillsByProvider?.["bb-shared"] ?? [],
+            folders: [],
+          },
+        };
       }
       if (request.command.type === "host.list_skills") {
         const byProvider = args.skillsByProvider ?? {};
@@ -219,7 +242,10 @@ function skillId(filePath: string): string {
   return `skill_${createHash("sha256").update(filePath).digest("hex")}`;
 }
 
-async function writePluginSkillFixture(rootPath: string): Promise<{
+async function writePluginSkillFixture(
+  rootPath: string,
+  serverSource = "export default function plugin() {}\n",
+): Promise<{
   pluginRootPath: string;
   skillFilePath: string;
 }> {
@@ -240,11 +266,7 @@ async function writePluginSkillFixture(rootPath: string): Promise<{
     }),
     "utf8",
   );
-  await writeFile(
-    join(pluginRootPath, "server.ts"),
-    "export default function plugin() {}\n",
-    "utf8",
-  );
+  await writeFile(join(pluginRootPath, "server.ts"), serverSource, "utf8");
   const skillFilePath = join(skillRootPath, "SKILL.md");
   await writeFile(
     skillFilePath,
@@ -368,6 +390,143 @@ describe("public project skills route", () => {
         );
       },
     );
+  });
+
+  it("uses active plugin roots for commands and skills and drops stale reads after a worktree change", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-worktree-skills",
+      });
+      const { project, source } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/work/web",
+      });
+      createProjectSourceFolder(harness.db, harness.hub, {
+        projectId: project.id,
+        projectSourceId: source.id,
+        path: "/work/api",
+      });
+      const environment = seedEnvironment(harness.deps, {
+        projectId: project.id,
+        hostId: host.id,
+        path: "/tree/web",
+      });
+      const switchFolder = (path: string) =>
+        setEnvironmentColumns(harness.db, environment.id, {
+          additionalPaths: [{ path, replaces: "/work/api" }],
+        });
+      switchFolder("/tree/api");
+      const { pluginRootPath } = await writePluginSkillFixture(
+        harness.config.dataDir,
+        `export default function plugin(bb) {
+          bb.agents.experimental_contributeWorkspaceSources(ctx => {
+            if (ctx.session !== null) return null
+            if (ctx.environmentId === null && ctx.workspacePath !== "/work/web") return null
+            if (ctx.environmentId !== null && (ctx.environmentId !== "${environment.id}" || ctx.workspacePath !== "/tree/web")) return null
+            return {
+              skillRoots: ctx.additionalWorkspaceFolders.flatMap(folderPath =>
+                [".bb/skills", ".agents/skills"].map(relativePath => ({ folderPath, relativePath })))
+            }
+          })
+        }`,
+      );
+      expect(
+        (await harness.pluginService.installPath(pluginRootPath)).status,
+      ).toBe("running");
+      const skill = discovered(
+        "deploy",
+        "shared-project",
+        "/tree/api/.bb/skills/deploy/SKILL.md",
+      );
+      const alias = discovered(
+        "deploy",
+        "shared-project",
+        "/tree/api/.agents/skills/deploy/SKILL.md",
+      );
+      const user = discovered(
+        "deploy",
+        "shared-user",
+        "/home/.agents/skills/deploy/SKILL.md",
+      );
+      const skillsByProvider = {
+        "bb-shared": [
+          { ...user, description: "User deploy" },
+          discovered(
+            "bad_name",
+            "shared-project",
+            "/tree/api/.bb/skills/bad_name/SKILL.md",
+          ),
+          skill,
+          { ...alias, contentSha256: skill.contentSha256 },
+        ],
+      };
+      const stub = registerSkillRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        skillsByProvider,
+      });
+      const url = `/api/v1/projects/${project.id}/skills`;
+      const query = `environmentId=${environment.id}`;
+      const commands = await harness.app.request(
+        `/api/v1/projects/${project.id}/commands?provider=pi&${query}`,
+      );
+      const body = commandListResponseSchema.parse(await readJson(commands));
+      expect(body.commands.filter((cmd) => cmd.name === "deploy")).toEqual([
+        expect.objectContaining({
+          description: skill.description,
+          origin: "project",
+        }),
+      ]);
+      expect(body.commands.map((cmd) => cmd.name)).not.toContain("bad_name");
+      const list = await harness.app.request(`${url}?${query}`);
+      expect(
+        skillListResponseSchema.parse(await readJson(list)).skills,
+      ).toContainEqual(
+        expect.objectContaining({ id: skill.id, manageable: false }),
+      );
+      skillsByProvider["bb-shared"] = [];
+      const removed = await harness.app.request(
+        `${url}/content?${query}&skillId=${skill.id}&path=notes.md`,
+      );
+      expect(removed.status).toBe(404);
+      switchFolder("/other/api");
+      const read = await harness.app.request(
+        `${url}/content?${query}&skillId=${skill.id}&path=SKILL.md`,
+      );
+      expect(read.status).toBe(404);
+      const calls = stub.requests.map(({ command }) => command);
+      const roots = (folderPath: string) => [
+        { folderPath, relativePath: ".bb/skills" },
+        { folderPath, relativePath: ".agents/skills" },
+      ];
+      for (const type of [
+        "host.read_workspace_agent_context",
+        "host.list_skills",
+      ]) {
+        expect(calls.find((command) => command.type === type)).toMatchObject({
+          additionalSkillRoots: roots("/tree/api"),
+        });
+      }
+      expect(
+        calls.filter((command) => command.type === "host.list_skills").at(-1),
+      ).toMatchObject({
+        additionalSkillRoots: roots("/other/api"),
+      });
+      expect(calls.some((command) => command.type === "host.read_file")).toBe(
+        false,
+      );
+      const checkout = await harness.app.request(
+        `/api/v1/projects/${project.id}/commands?provider=pi&hostId=${host.id}`,
+      );
+      expect(checkout.status).toBe(200);
+      expect(stub.requests.map(({ command }) => command)).toContainEqual(
+        expect.objectContaining({
+          type: "host.read_workspace_agent_context",
+          rootPath: "/work/web",
+          additionalSkillRoots: roots("/work/api"),
+        }),
+      );
+    });
   });
 
   it("lists configured shared roots as read-only provider-neutral skills", async () => {

@@ -102,6 +102,7 @@ export async function discoverProviderCommands(args: {
 export type SkillScanRoot = CommandScanRoot & {
   identitySeed: string;
   rootKind: SkillRootKind;
+  workspaceFolder?: string;
 };
 
 export async function discoverSkills(args: {
@@ -125,6 +126,9 @@ export async function discoverSkills(args: {
         realPath: match.realPath,
         contentSha256: match.contentSha256,
         rootKind: root.rootKind,
+        ...(root.workspaceFolder !== undefined
+          ? { workspaceFolder: root.workspaceFolder }
+          : {}),
         linked: match.linked,
       });
     }

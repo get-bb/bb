@@ -1411,6 +1411,88 @@ describe("injected skill staging", () => {
     ).resolves.toContain("name: shared-review");
   });
 
+  it("confines shared project skills to their owning workspace folder", async () => {
+    const dataDir = await makeTempDir();
+    const workspacePath = path.join(dataDir, "frontend");
+    const worktree = path.join(dataDir, "backend");
+    const nested = path.join(worktree, "package");
+    const mainSkill = await writeSkill({
+      rootPath: path.join(workspacePath, "shared"),
+      name: "design",
+    });
+    const mainChild = path.join(workspacePath, "api");
+    const main = path.join(mainChild, "skills", "design");
+    await mkdir(path.dirname(main), { recursive: true });
+    await symlink(mainSkill, main, "dir");
+    const sibling = await writeSkill({
+      rootPath: path.join(worktree, ".bb", "skills"),
+      name: "deploy",
+    });
+    const foreignFolder = path.join(dataDir, "backend-private");
+    const foreign = await writeSkill({
+      rootPath: path.join(foreignFolder, ".bb", "skills"),
+      name: "private",
+    });
+    const misplaced = await writeSkill({
+      rootPath: path.join(worktree, ".bb", "skills"),
+      name: "misplaced",
+    });
+    const escape = path.join(nested, ".agents", "skills", "escape");
+    await mkdir(path.dirname(escape), { recursive: true });
+    await symlink(sibling, escape, "dir");
+    const allowed = path.join(nested, ".agents", "skills", "allowed");
+    await symlink(sibling, allowed, "dir");
+    const crossFolder = path.join(worktree, ".bb", "skills", "cross-folder");
+    await mkdir(crossFolder);
+    await symlink(
+      path.join(main, "SKILL.md"),
+      path.join(crossFolder, "SKILL.md"),
+      "file",
+    );
+
+    const sharedSources = [
+      [main, undefined],
+      [allowed, worktree],
+      [sibling, worktree],
+      [foreign, foreignFolder],
+      [escape, nested],
+      [crossFolder, worktree],
+    ] as const;
+    const staged = await stageInjectedSkillSources({
+      dataDir,
+      workspacePath,
+      additionalWorkspaceFolders: [worktree, nested, mainChild],
+      injectedSkillSources: [
+        createDataDirSource({
+          dataDir,
+          skillName: "misplaced",
+          skillRootPath: misplaced,
+        }),
+        ...sharedSources.map(
+          ([
+            sourceRootPath,
+            workspaceFolder,
+          ]): HostDaemonInjectedSkillSource => ({
+            kind: "host-path",
+            sourceType: "shared-project",
+            ...(workspaceFolder === undefined ? {} : { workspaceFolder }),
+            name: path.basename(sourceRootPath),
+            description: "Shared project skill",
+            sourceRootPath,
+            skillFilePath: path.join(sourceRootPath, "SKILL.md"),
+          }),
+        ),
+      ],
+    });
+
+    const root = requireSkillRoot(staged.skillRoots);
+    expect(root.skills.map((skill) => skill.name)).toEqual([
+      "allowed",
+      "deploy",
+      "design",
+    ]);
+  });
+
   it("changes the catalog hash when skill content changes", async () => {
     const dataDir = await makeTempDir();
     const sourceRootPath = path.join(dataDir, "source-skills");

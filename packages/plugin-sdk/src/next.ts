@@ -4,6 +4,8 @@ export type {
   AgentTool,
   AgentToolSource,
   AgentMcpServer,
+  AgentWorkspaceSources,
+  AgentWorkspaceSourcesContext,
   AgentCall,
   AgentToolResult,
   AgentSession,

@@ -1,3 +1,4 @@
+import type { AdditionalSkillRoot } from "@bb/host-daemon-contract";
 import { DEFAULT_PATH_LIST_EXCLUDE_NAMES } from "../../routes/path-list-policy.js";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
 import type { LoggedWorkSessionDeps } from "../../types.js";
@@ -28,6 +29,7 @@ export async function readWorkspaceAgentContext(
     workspacePath: string;
     includeAgentInstructions: boolean;
     folderPaths: readonly string[];
+    additionalSkillRoots: AdditionalSkillRoot[];
   },
 ): Promise<WorkspaceAgentContext> {
   const result = await callHostRetryableOnlineRpc(deps, {
@@ -38,6 +40,9 @@ export async function readWorkspaceAgentContext(
       rootPath: args.workspacePath,
       includeAgentInstructions: args.includeAgentInstructions,
       folderPaths: [...args.folderPaths],
+      ...(args.additionalSkillRoots.length > 0
+        ? { additionalSkillRoots: args.additionalSkillRoots }
+        : {}),
       projectSkillRead: {
         limit: 1_000,
         maxFileBytes: 10 * 1024 * 1024,

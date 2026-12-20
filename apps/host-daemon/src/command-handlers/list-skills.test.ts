@@ -7,6 +7,7 @@ import {
   rm,
   stat,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -158,6 +159,59 @@ function scan(
 }
 
 describe("listHostSkills", () => {
+  it("scans each contributed directory once and confines links to its workspace folder", async () => {
+    const { cwd } = await makeWorkspaceFixture();
+    const folderPath = path.join(tempRoot, "worktree");
+    const shallow = path.join(folderPath, "skills");
+    const deep = path.join(folderPath, ".team", "common", "skills");
+    const outside = path.join(tempRoot, "private");
+    await writeSkill(path.join(shallow, "review", "SKILL.md"), "review");
+    const inWorktree = path.join(folderPath, "shared-review");
+    await writeSkill(path.join(inWorktree, "SKILL.md"), "review");
+    await mkdir(deep, { recursive: true });
+    await symlink(inWorktree, path.join(deep, "review"), "dir");
+    await writeSkill(path.join(outside, "secret", "SKILL.md"), "secret");
+    await symlink(deep, path.join(folderPath, "alias"), "dir");
+    await symlink(outside, path.join(folderPath, "escape"), "dir");
+    await symlink(
+      path.join(outside, "secret"),
+      path.join(shallow, "secret"),
+      "dir",
+    );
+
+    const list = () =>
+      listHostSkills(
+        {
+          type: "host.list_skills",
+          cwd,
+          providers: [],
+          sharedRoots: { user: [], project: [] },
+          additionalSkillRoots: [
+            "skills",
+            ".team/common/skills",
+            "alias",
+            "escape",
+          ].map((relativePath) => ({ folderPath, relativePath })),
+          resolution: { contributedEnv: [], timeoutMs: 5_000 },
+        },
+        listingOptions(undefined).options,
+        new AbortController().signal,
+      );
+
+    const { sharedSkills } = await list();
+    expect(sharedSkills.map((skill) => skill.filePath)).toEqual([
+      path.join(shallow, "review", "SKILL.md"),
+      path.join(deep, "review", "SKILL.md"),
+    ]);
+    expect(new Set(sharedSkills.map((skill) => skill.id)).size).toBe(2);
+    const linked = path.join(deep, "review");
+    await unlink(linked);
+    await symlink(path.join(outside, "secret"), linked, "dir");
+    expect((await list()).sharedSkills.map((skill) => skill.filePath)).toEqual([
+      path.join(shallow, "review", "SKILL.md"),
+    ]);
+  });
+
   it("lists the bb project root once, the shared roots, and each provider's roots in one call", async () => {
     const fixture = await makeWorkspaceFixture();
     vi.stubEnv("HOME", fixture.homeDir);

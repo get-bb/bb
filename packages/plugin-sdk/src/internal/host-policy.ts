@@ -3753,13 +3753,17 @@ export function createContributionRegistry(assertLive: () => void) {
   const records: import("../decision-events.js").Contributions = {
     agentConfigurationProvider: null,
     instructionProvider: null,
+    workspaceSourcesProvider: null,
     mcpServersProvider: null,
     providerEnvResolvers: new Map(),
     providerEnvHealthResolvers: new Map(),
   };
   const agents: Pick<
     AgentRegistrations,
-    "configure" | "contributeInstructions" | "experimental_contributeMcpServers"
+    | "configure"
+    | "contributeInstructions"
+    | "experimental_contributeWorkspaceSources"
+    | "experimental_contributeMcpServers"
   > = {
     configure(provider) {
       assertLive();
@@ -3784,6 +3788,18 @@ export function createContributionRegistry(assertLive: () => void) {
         );
       }
       records.instructionProvider = provider;
+    },
+    experimental_contributeWorkspaceSources(provider) {
+      assertLive();
+      if (records.workspaceSourcesProvider !== null) {
+        throw new Error("workspace sources are already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "experimental_contributeWorkspaceSources requires a provider function",
+        );
+      }
+      records.workspaceSourcesProvider = provider;
     },
     experimental_contributeMcpServers(provider) {
       assertLive();

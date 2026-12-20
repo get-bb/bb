@@ -159,6 +159,10 @@ Use ctx.projects.list({ includePersonal: true }) and ctx.projects.get(id) for on
 
 Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
 
+## Workspace sources (SDK 0.6.330)
+
+Grant agent/workspaceSources in inject. Use ctx.on('agent/workspaceSources', async workspace => ({ skillRoots: workspace.additionalWorkspaceFolders.map(folderPath => ({ folderPath, relativePath: '.agents/skills' })) })) for read-only project skills. Return instructions alongside skillRoots for a session, or null to opt out. Catalog queries have session set to null. bb awaits each plugin for up to 10 seconds and reports failures.
+
 ## Typed agent tools (SDK 0.6.283)
 
 Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
@@ -1339,6 +1343,17 @@ Docs: `backend-events.md`, `testing.md`.
    need a distinct disposal reason.
 5. Confirm the callback error policy should keep the socket open after an
    isolated message-handler failure.
+
+## `bb.agents.experimental_contributeWorkspaceSources` (`ExperimentalWorkspaceSources`)
+
+One callback per plugin supplies text for a provider session and read-only
+project skill roots for both catalogs and sessions. The Next grant is
+`agent/workspaceSources`. bb awaits the result before assembling the
+configuration. Errors and timeouts fail the request with the plugin ID.
+See [workspace sources](plugin-sdk-framework/authoring.md#workspace-instructions-and-skill-roots-experimental-sdk-06330).
+
+**Audit before stabilizing.** Measure latency on remote hosts and review
+the timeout policy with multiple plugins that read workspace files.
 
 ## `bb.agents.experimental_contributeMcpServers` (`ExperimentalPluginMcpServer`)
 

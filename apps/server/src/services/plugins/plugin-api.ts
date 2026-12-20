@@ -318,6 +318,9 @@ export interface PluginApiHandle {
   >;
   agentConfigurationProvider: PluginAgentConfigurationProvider | null;
   instructionProvider: PluginInstructionProvider | null;
+  workspaceSourcesProvider:
+    | Parameters<PluginAgents["experimental_contributeWorkspaceSources"]>[0]
+    | null;
   mcpServersProvider: PluginMcpServersProvider | null;
   toolSource: NormalizedPluginToolSource | null;
   mentionProviders: PluginMentionProviderRecord[];
@@ -1502,6 +1505,9 @@ export function createPluginApi(options: {
     },
     get instructionProvider() {
       return contributions.instructionProvider;
+    },
+    get workspaceSourcesProvider() {
+      return contributions.workspaceSourcesProvider;
     },
     get mcpServersProvider() {
       return contributions.mcpServersProvider;
