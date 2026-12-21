@@ -1,6 +1,7 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { createHash } from "node:crypto";
 import {
+  copyFile,
   mkdtemp,
   mkdir,
   readFile,
@@ -23,7 +24,7 @@ import {
   getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
-import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { PERSONAL_PROJECT_ID, type JsonValue } from "@bb/domain";
 import type { Logger } from "@bb/logger";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
@@ -44,6 +45,8 @@ import {
   waitForQueuedCommand,
 } from "../../helpers/commands.js";
 import { PluginHostArtifactRegistry } from "../../../src/services/plugins/plugin-host-artifact-registry.js";
+import { NotificationHub } from "../../../src/ws/hub.js";
+import { createMockHubSocket } from "../../helpers/mock-hub-socket.js";
 import { startTestServer, testLogger } from "../../helpers/test-app.js";
 import { installDefaultEnvironmentProviders } from "../../helpers/environment-provider.js";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
@@ -54,13 +57,21 @@ const logger = testLogger as unknown as Logger;
 
 async function writePlugin(
   dir: string,
-  options: { name: string; serverSource: string; hostSource?: string },
+  options: {
+    name: string;
+    serverSource: string;
+    hostSource?: string;
+    sdkVersion?: string;
+  },
 ): Promise<string> {
   const rootDir = join(dir, options.name);
   await mkdir(rootDir, { recursive: true });
   await writeFile(
     join(rootDir, "package.json"),
     JSON.stringify({
+      ...(options.sdkVersion
+        ? { engines: { bbPluginSdk: options.sdkVersion } }
+        : {}),
       name: options.name,
       version: "0.1.0",
       bb: {
@@ -125,7 +136,12 @@ describe("plugin bb.sdk bind gate", () => {
   let pluginHostArtifacts: PluginHostArtifactRegistry;
   let appUrl: string | null;
   const notifyPluginSignal = vi.fn(() => 0);
-  const onWatchedTargets = vi.fn(() => () => {});
+  const requestQueueDrain = vi.fn<() => void>();
+  const notifyPluginChanged =
+    vi.fn<PluginServiceDeps["hub"]["notifyPluginChanged"]>();
+  const onWatchedTargets = vi.fn<PluginServiceDeps["hub"]["onWatchedTargets"]>(
+    () => () => {},
+  );
   const sharedPorts = {
     declareSharedPorts: vi.fn(),
     validateSharedPortDeclaration: vi.fn(
@@ -187,6 +203,8 @@ describe("plugin bb.sdk bind gate", () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-sdk-test-"));
     notifyPluginSignal.mockClear();
+    notifyPluginChanged.mockClear();
+    requestQueueDrain.mockClear();
     onWatchedTargets.mockClear();
     sharedPorts.declareSharedPorts.mockClear();
     sharedPorts.validateSharedPortDeclaration.mockClear();
@@ -202,11 +220,12 @@ describe("plugin bb.sdk bind gate", () => {
       telemetry: createNoopTelemetryService(),
       db,
       pluginHostArtifacts,
+      requestQueueDrain,
       sharedPorts,
       ensureSharedPortTunnel,
       hub: {
         getDaemonSessionIdForHost: () => null,
-        notifyPluginChanged: () => {},
+        notifyPluginChanged,
         onWatchedTargets,
         notifyPluginSignal,
         notifySystem: () => {},
@@ -277,6 +296,67 @@ describe("plugin bb.sdk bind gate", () => {
       vi.unstubAllGlobals();
     });
 
+    it("publishes only committed hook decisions and revokes stale rechecks", async () => {
+      const save = vi.fn<(wake: () => Promise<void>) => void>();
+      vi.stubGlobal("__bbSave", save);
+      const body = (action: string, extra = "") =>
+        next(
+          `
+        ctx.on("thread/beforePurge",({threadId})=>{
+          trace.push(threadId+":"+ctx.pluginId);
+          return {action:"${action}"};
+        });
+        const wake=()=>ctx.threads.queue.recheck();
+        globalThis.__bbSave(wake);
+        ${extra}
+      `,
+          '["threads","thread/beforePurge"]',
+        );
+      await install(
+        "earlier",
+        `export default bb=>{
+        bb.experimental_hooks.on("thread.delete_finalize",()=>({action:"proceed"}));
+      }`,
+      );
+      await install("gate", body("wait"));
+      const list = () => service.hooks.listHooks("thread.delete_finalize");
+      const ask = async () => {
+        const records = list();
+        expect(records.map((r) => r.pluginId)).toEqual(["earlier", "gate"]);
+        const record = records[1]!;
+        return service.hooks.invokeHook(record, "finalize", async () =>
+          record.handler({ threadId: "thread", projectId: "project" }),
+        );
+      };
+      expect(await ask()).toEqual({ ok: true, value: { action: "wait" } });
+      const wake = save.mock.calls[0]![0];
+      const old = list()[1]!.handler;
+      const reload = async (source: string) => {
+        await writeFile(join(workDir, "bb-plugin-gate", "server.ts"), source);
+        return service.reload("gate");
+      };
+      expect(await reload(body("proceed", "await wake()"))).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("not active"),
+      });
+      await expect(save.mock.calls[1]![0]()).rejects.toThrow();
+      expect(requestQueueDrain).not.toHaveBeenCalled();
+      expect(await ask()).toEqual({ ok: true, value: { action: "wait" } });
+      await wake();
+      expect(requestQueueDrain).toHaveBeenCalledOnce();
+      expect(await reload(body("proceed"))).toMatchObject({ ok: true });
+      await expect(wake()).rejects.toThrow();
+      expect(() => old({ threadId: "stale", projectId: "project" })).toThrow();
+      expect(await ask()).toEqual({ ok: true, value: { action: "proceed" } });
+      expect(trace).toEqual(["thread:gate", "thread:gate", "thread:gate"]);
+      const latest = save.mock.calls[2]![0];
+      await latest();
+      await service.setEnabled("gate", false);
+      await expect(latest()).rejects.toThrow();
+      expect(requestQueueDrain).toHaveBeenCalledTimes(2);
+      expect(list().map((r) => r.pluginId)).toEqual(["earlier"]);
+    });
+
     it("runs Context install hooks only after a fresh install, in order with V1 handlers", async () => {
       const source = next(
         `
@@ -314,10 +394,10 @@ describe("plugin bb.sdk bind gate", () => {
           "guide",
           next(
             `
-        ctx.agent.configure(({project})=>({instructions:project.name}));
-        ctx.agent.instructions(()=> "Guide");
+        ctx.on("agent/configure",({project})=>({instructions:project.name}));
+        ctx.on("agent/instructions",()=> "Guide");
       `,
-            '{agent:"@bb/agents"}',
+            '{"agent/configure":"@bb/agent/configure","agent/instructions":"@bb/agent/instructions"}',
           ),
         ),
       ).toMatchObject({ status: "running" });
@@ -381,7 +461,7 @@ describe("plugin bb.sdk bind gate", () => {
           "models",
           next(
             `
-        ctx.provide("models:catalog",{async read(){return ctx.providers.byId("codex").models({environmentId:"env",selectedModel:"saved"})}});
+        ctx.provide("models:catalog",{async read(){return ctx.providers.models("codex",{environmentId:"env",selectedModel:"saved"})}});
       `,
             '{providers:"@bb/providers"}',
           ),
@@ -411,6 +491,34 @@ describe("plugin bb.sdk bind gate", () => {
       expect(new Set(requests).size).toBe(1);
       expect(requests[0]).toContain("selectedModel=saved");
     });
+    it("keeps server information live without reading the loopback address at activation", async () => {
+      let read: () => {
+        appUrl: string | null;
+        loopbackBaseUrl: string;
+      } = () => {
+        throw Error("Missing service");
+      };
+      vi.stubGlobal("__captureServerInfo", (getter: typeof read) => {
+        read = getter;
+      });
+      expect(
+        await install(
+          "server-info",
+          next(
+            "globalThis.__captureServerInfo(()=>({appUrl:ctx.server.appUrl,loopbackBaseUrl:ctx.server.loopbackBaseUrl}));",
+            '["server"]',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      expect(read).toThrow(/not available until the server is listening/);
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      expect(read()).toEqual({ appUrl, loopbackBaseUrl: "http://127.0.0.1:9" });
+      appUrl = null;
+      expect(read().appUrl).toBeNull();
+      await service.setEnabled("server-info", false);
+      expect(read).toThrow();
+    });
+
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
@@ -451,8 +559,7 @@ describe("plugin bb.sdk bind gate", () => {
       ).toMatchObject({ status: "running" });
       if (!bound) throw new Error("Resources not available");
       expect(bound).not.toHaveProperty("legacy");
-      const host = bound.hosts.byId("host_test");
-      await expect(host.get()).rejects.toThrow(
+      await expect(bound.hosts.get("host_test")).rejects.toThrow(
         /not available until the server is listening/,
       );
       service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
@@ -476,12 +583,13 @@ describe("plugin bb.sdk bind gate", () => {
       await expect(bound.environments.create(create)).rejects.toThrow();
       expect(requests[2]).toEqual(requests[3]);
       expect(JSON.stringify(requests[2])).toContain("plugin:resources");
-      const project = bound.projects.byId(PERSONAL_PROJECT_ID);
       await stable.projects.branches({
         hostId: "host_test",
         projectId: PERSONAL_PROJECT_ID,
       });
-      await project.branches({ hostId: "host_test" });
+      await bound.projects.branches(PERSONAL_PROJECT_ID, {
+        hostId: "host_test",
+      });
       expect(requests[4]).toEqual(requests[5]);
       const fs = bound.files.onHost("host_test");
       const read = { path: "/repo/a", rootPath: "/repo", ref: "HEAD" };
@@ -490,13 +598,12 @@ describe("plugin bb.sdk bind gate", () => {
       ).rejects.toThrow();
       await expect(fs.read(read)).rejects.toThrow();
       expect(requests[6]).toEqual(requests[7]);
-      const terminal = bound.terminals.byId("term_1");
       await stable.terminals.output({
         terminalId: "term_1",
         sinceSeq: 42,
         limitChunks: 8,
       });
-      await terminal.output({ sinceSeq: 42, limitChunks: 8 });
+      await bound.terminals.output("term_1", { sinceSeq: 42, limitChunks: 8 });
       expect(requests[8]).toEqual(requests[9]);
       await stable.system.config();
       await bound.system.config();
@@ -518,10 +625,10 @@ describe("plugin bb.sdk bind gate", () => {
       expect(requests).toHaveLength(18);
       expect(requests[1]).toEqual(requests[0]);
       await service.setEnabled("resources", false);
-      await expect(host.get()).rejects.toThrow();
-      await expect(project.get()).rejects.toThrow();
+      await expect(bound.hosts.get("host_test")).rejects.toThrow();
+      await expect(bound.projects.get(PERSONAL_PROJECT_ID)).rejects.toThrow();
       await expect(fs.read(read)).rejects.toThrow();
-      await expect(terminal.restart()).rejects.toThrow();
+      await expect(bound.terminals.restart("term_1")).rejects.toThrow();
       await expect(bound.system.config()).rejects.toThrow();
       await expect(bound.edit.reload()).rejects.toThrow();
       expect(requests).toHaveLength(18);
@@ -548,6 +655,7 @@ describe("plugin bb.sdk bind gate", () => {
         ),
       ).toMatchObject({ status: "running" });
       if (!work) throw new Error("not bound");
+      expect(work).not.toHaveProperty("byId");
       const api = work;
       expect(
         service.list().find((p) => p.id === "retry-service")?.context,
@@ -594,7 +702,6 @@ describe("plugin bb.sdk bind gate", () => {
         environment: { type: "project-default" as const },
         prompt: "work",
       };
-      const ref = api.byId(threadId);
       await stable.spawn(spawn);
       await stable.fork({ sourceThreadId: threadId });
       await stable.get({ threadId });
@@ -610,14 +717,14 @@ describe("plugin bb.sdk bind gate", () => {
       await stable.experimental_listDescendants({ threadIds: [threadId] });
       const expected = requests.splice(0);
       expect((await api.spawn(spawn)).id).toBe("created");
-      expect((await ref.fork()).initial.id).toBe("created");
-      await ref.get();
-      await ref.send("work");
-      await ref.metadata.update({ set: { flag: true } });
-      await ref.queue.list();
-      await ref.interactions.list();
-      await ref.events.list({ order: "asc", limit: 10 });
-      await ref.relationships.descendants();
+      expect((await api.fork(threadId)).initial.id).toBe("created");
+      await api.get(threadId);
+      await api.send(threadId, "work");
+      await api.metadata.update(threadId, { set: { flag: true } });
+      await api.queue.list(threadId);
+      await api.interactions.list(threadId);
+      await api.events.list(threadId, { order: "asc", limit: 10 });
+      await api.relationships.descendants(threadId);
       expect(requests).toEqual(expected);
       expect(requests[3]).toEqual([
         expect.any(String),
@@ -629,7 +736,7 @@ describe("plugin bb.sdk bind gate", () => {
       await expect(api.retry(threadId)).rejects.toMatchObject({
         name: "AbortError",
       });
-      await expect(ref.send("late")).rejects.toMatchObject({
+      await expect(api.send(threadId, "late")).rejects.toMatchObject({
         name: "AbortError",
       });
       expect(requests).toHaveLength(0);
@@ -857,6 +964,213 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual(["11", "21", "22", "23"]);
     });
 
+    it("tracks only committed optional services without remounting or requiring the parent", async () => {
+      const contract = `
+        import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
+        const text={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const notices=defineService("source:notices",{read:local()},{events:{changed:text}});
+        const trace=globalThis.__bbContextTrace;
+      `;
+      const source = (version: string) =>
+        contract +
+        `
+        export default definePlugin({inject:["cli"],provides:{notices},apply(ctx){
+          ctx.provide("notices",{async read(){return "${version}"}});
+          ctx.cli.register({name:"send",summary:"Send",async run(){
+            await ctx.emit("notices/changed","sent");
+            return {exitCode:0,stdout:"ok"};
+          }});
+          if("${version}"==="bad")throw Error("rollback");
+        }});
+      `;
+      const save = vi.fn();
+      vi.stubGlobal("__bbSave", save);
+      await install(
+        "observer",
+        contract +
+          `
+        export default definePlugin({apply(ctx){
+          trace.push("parent");
+          const stop=ctx.inject([notices],child=>{
+            trace.push("start");
+            globalThis.__bbSave(child.notices.read);
+            child.on("notices/changed",async value=>trace.push(value+":"+await child.notices.read()));
+            child.once("notices/changed",()=>trace.push("once"));
+            return ()=>trace.push("stop:"+child.signal.aborted);
+          });
+          globalThis.__bbSave(stop);
+        }});
+      `,
+      );
+      const parent = requireApi(service, "observer");
+      expect(trace).toEqual(["parent"]);
+      await install("source", source("one"));
+      const send = () => service.runCliCommand("source", ["send"], {});
+      const reload = async (version: string) => {
+        await writeFile(
+          join(workDir, "bb-plugin-source", "server.ts"),
+          source(version),
+        );
+        return service.reload("source");
+      };
+      const read = save.mock.calls[1][0];
+      expect(await read()).toBe("one");
+      await send();
+      expect(await reload("bad")).toMatchObject({ ok: false });
+      await send();
+      expect(trace).toEqual([
+        "parent",
+        "start",
+        "sent:one",
+        "once",
+        "sent:one",
+      ]);
+      expect(await reload("two")).toMatchObject({ ok: true });
+      await expect(read()).rejects.toThrow();
+      await send();
+      await service.setEnabled("source", false);
+      expect(requireApi(service, "observer")).toBe(parent);
+      await service.setEnabled("source", true);
+      expect(trace.slice(5)).toEqual([
+        "stop:true",
+        "start",
+        "sent:two",
+        "once",
+        "stop:true",
+        "start",
+      ]);
+      save.mock.calls[0][0]();
+      await send();
+      await reload("three");
+      expect(trace.slice(11)).toEqual(["stop:true"]);
+      await service.reload("observer");
+      await service.setEnabled("observer", false);
+      await send();
+      expect(trace.slice(12)).toEqual(["parent", "start", "stop:true"]);
+    });
+
+    it("retains exactly one optional binding through repeated reload, rollback and withdrawal", async () => {
+      const contract = `
+        import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const jobs=defineService("source:jobs",{read:local()},{events:{notice:schema}});
+        const hooks=globalThis.__bbStress;
+      `;
+      const source = (version: number) =>
+        contract +
+        `
+        export default definePlugin({provides:{jobs},apply(ctx){
+          ctx.effect(()=>hooks.start("provider",ctx.signal));
+          ctx.provide(jobs,{async read(wait){if(wait)await wait;return ${version}}});
+          if(${version}<0)throw Error("rejected draft");
+          hooks.send=()=>ctx.emit("jobs/notice",${version});
+        }});
+      `;
+      type Read = (wait?: Promise<void>) => Promise<number>;
+      const active = new Map<AbortSignal, string>();
+      const violations: string[] = [];
+      const saved: Read[] = [];
+      const notices: number[] = [];
+      let unblock: (() => void) | undefined;
+      const hooks = {
+        start(kind: string, signal: AbortSignal) {
+          if (active.has(signal) || signal.aborted)
+            violations.push("duplicate start");
+          active.set(signal, kind);
+          return () => {
+            if (kind === "child") unblock?.();
+            if (!signal.aborted || !active.delete(signal))
+              violations.push("bad teardown");
+          };
+        },
+        save: (read: Read) => saved.push(read),
+        notice: (value: number) => notices.push(value),
+        send: async () => {
+          throw Error("no live source");
+        },
+      };
+      vi.stubGlobal("__bbStress", hooks);
+      await install(
+        "observer",
+        contract +
+          `
+        export default definePlugin({apply(ctx){
+          ctx.effect(()=>hooks.start("observer",ctx.signal));
+          ctx.inject([jobs],child=>{
+            hooks.save(child.jobs.read);
+            child.on("jobs/notice",value=>{hooks.notice(value)});
+            return hooks.start("child",child.signal);
+          });
+        }});
+      `,
+      );
+      let current = 1;
+      await install("source", source(current));
+      const file = join(workDir, "bb-plugin-source", "server.ts");
+      let seed = 0x821;
+      const choices = ["replace", "rollback", "withdraw", "consumer"] as const;
+      for (let round = 0; round < 6; round++) {
+        const actions = [...choices];
+        while (actions.length) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          const action = actions.splice((seed >>> 16) % actions.length, 1)[0]!;
+          const label = round + ":" + action;
+          const count = saved.length;
+          const read = saved.at(-1)!;
+          const previousSend = hooks.send;
+          const gate = createDeferredPromise<void>();
+          unblock = () => gate.resolve();
+          const pending = read(gate.promise).catch(() => "retired");
+          try {
+            if (action === "withdraw" || action === "consumer") {
+              const id = action === "withdraw" ? "source" : "observer";
+              await service.setEnabled(id, false);
+              expect([...active.values()], label).toEqual([
+                id === "source" ? "observer" : "provider",
+              ]);
+              await service.setEnabled(id, true);
+            } else {
+              const version = action === "rollback" ? -1 : current + 1;
+              await writeFile(file, source(version));
+              expect(await service.reload("source"), label).toMatchObject({
+                ok: version > 0,
+              });
+              if (version > 0) current = version;
+              else await writeFile(file, source(current));
+            }
+          } finally {
+            gate.resolve();
+            unblock = undefined;
+          }
+          if (action === "rollback") {
+            await expect(pending).resolves.toBe(current);
+            expect(saved, label).toHaveLength(count);
+            expect(hooks.send).toBe(previousSend);
+          } else {
+            expect(await pending, label).toBe("retired");
+            await expect(read()).rejects.toThrow();
+            expect(saved, label).toHaveLength(count + 1);
+          }
+          expect([...active.values()].sort(), label).toEqual([
+            "child",
+            "observer",
+            "provider",
+          ]);
+          expect(await saved.at(-1)!(), label).toBe(current);
+          await hooks.send();
+          expect(notices.splice(0), label).toEqual([current]);
+          expect(violations, label).toEqual([]);
+        }
+      }
+      await service.setEnabled("observer", false);
+      await hooks.send();
+      expect(notices).toEqual([]);
+      await service.setEnabled("source", false);
+      for (const read of saved) await expect(read()).rejects.toThrow();
+      expect(active.size).toBe(0);
+      expect(violations).toEqual([]);
+    }, 30_000);
+
     it("routes declared plugin notices only to the committed reader and drops its previous generation", async () => {
       const contract = `
         import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
@@ -911,6 +1225,109 @@ describe("plugin bb.sdk bind gate", () => {
         "once:two",
         "two:two",
       ]);
+    });
+
+    it("sends one change for exact reads and legacy aliases and ignores a released watch", async () => {
+      const save = vi.fn<(refresh: () => void) => void>();
+      vi.stubGlobal("__bbSave", save);
+      await install(
+        "catalog",
+        `
+        import {definePlugin,defineService,state} from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const catalog=defineService("catalog:data",{rows:state({method:"rows",input:schema,output:schema})});
+        export default definePlugin({apply(ctx){
+          ctx.provide(catalog,{rows:{read:async()=>1,watch({refresh}){globalThis.__bbSave(refresh)}}});
+        }});
+      `,
+      );
+      const notify = onWatchedTargets.mock.calls[0]![1];
+      const target = {
+        kind: "plugin-read",
+        pluginId: "catalog",
+        method: "rows",
+        read: { input: "one" },
+      } as const;
+      notifyPluginChanged.mockClear();
+      notify({ started: [target], stopped: [] });
+      await vi.waitFor(() =>
+        expect(notifyPluginChanged).toHaveBeenCalledExactlyOnceWith("catalog", [
+          expect.stringMatching(/^read:rows:/),
+        ]),
+      );
+      const refresh = save.mock.calls[0]![0];
+      const tag = notifyPluginChanged.mock.calls[0]![1]![0];
+      notifyPluginChanged.mockClear();
+      const rpc = requireApi(service, "catalog").rpc;
+      refresh();
+      rpc.experimental_invalidate(["legacy", "other"]);
+      rpc.experimental_invalidate(["legacy"]);
+      await vi.waitFor(() =>
+        expect(notifyPluginChanged).toHaveBeenCalledExactlyOnceWith("catalog", [
+          "legacy",
+          "other",
+          tag,
+        ]),
+      );
+      notifyPluginChanged.mockClear();
+      notify({ started: [], stopped: [target] });
+      refresh();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(notifyPluginChanged).not.toHaveBeenCalled();
+      rpc.experimental_invalidate(["legacy"]);
+      rpc.experimental_invalidateAll();
+      await vi.waitFor(() =>
+        expect(notifyPluginChanged).toHaveBeenCalledExactlyOnceWith(
+          "catalog",
+          null,
+        ),
+      );
+    });
+
+    it("sends one frame per subscribed client per refresh burst across reconnects", async () => {
+      const save = vi.fn<(refresh: () => void) => void>();
+      vi.stubGlobal("__bbSave", save);
+      await install(
+        "source",
+        `
+        import {definePlugin,defineService,state} from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const jobs=defineService("source:jobs",{rows:state({input:schema,output:schema})});
+        export default definePlugin({apply(ctx){
+          const view=ctx.provide(jobs,{rows:{read:async()=>1}});
+          globalThis.__bbSave(()=>view.refresh("rows","selected"));
+        }});
+      `,
+      );
+      const refresh = save.mock.calls[0]![0];
+      const hub = new NotificationHub();
+      notifyPluginChanged.mockImplementation((id, tags) =>
+        hub.notifyPluginChanged(id, tags),
+      );
+      const clients = Array.from({ length: 8 }, () => createMockHubSocket());
+      const target = { kind: "plugin", pluginId: "source" } as const;
+      for (const socket of clients) hub.subscribe(socket, target);
+      try {
+        for (const socket of clients) {
+          hub.unregisterClient(socket);
+          for (let n = 0; n < 64; n++) refresh();
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          for (const client of clients) {
+            const frames = client.messages.splice(0);
+            expect(frames).toHaveLength(client === socket ? 0 : 1);
+            if (client !== socket)
+              expect(JSON.parse(frames[0]!)).toMatchObject({
+                entity: "plugin",
+                pluginId: "source",
+                tags: [expect.stringMatching(/^read:jobs.rows:/)],
+              });
+          }
+          hub.subscribe(socket, target);
+        }
+      } finally {
+        for (const socket of clients) hub.unregisterClient(socket);
+        notifyPluginChanged.mockReset();
+      }
     });
 
     it("does not expose staged watches, signals or exclusive services from a dependent", async () => {
@@ -1132,7 +1549,7 @@ describe("plugin bb.sdk bind gate", () => {
       expect(service.getApi("observer")).toBeDefined();
     });
 
-    it("uses one provider for local injection and remote aliases, with RPC ownership and rollback", async () => {
+    it("uses one service for local injection and explicit RPC, preserving caller and rollback", async () => {
       const server = await startTestServer();
       const plugins = server.pluginService;
       const declaration = `
@@ -1165,10 +1582,11 @@ describe("plugin bb.sdk bind gate", () => {
           serverSource:
             declaration +
             `
-          export default definePlugin({inject:{docs,bb:legacy},remotes:{records:docs},apply(ctx){
+          export default definePlugin({inject:{docs,bb:legacy},apply(ctx){
+            const records=ctx.remote.connect(docs);
             ctx.bb.rpc.register({both:{input:schema,output:schema}},{
               async both(){
-                return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.records.read("b")];
+                return [await ctx.docs.secret(),await ctx.docs.read("a"),await records.read("b")];
               }
             });
           }});
@@ -1248,6 +1666,57 @@ describe("plugin bb.sdk bind gate", () => {
         await source("automations/src/provider-retry-contract.ts"),
       ).toEqual(await source("provider-retry/src/service-contract.ts"));
     });
+
+    it("profiles installed Provider Retry and keeps a single endpoint after reloads", async () => {
+      const id = "provider-retry";
+      const start = performance.now();
+      const plugin = await service.installOfficialPlugin(id);
+      const installMs = performance.now() - start;
+      expect(plugin.status).toBe("running");
+      const heap = async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        globalThis.gc?.();
+        return process.memoryUsage().heapUsed;
+      };
+      const reload = async () => {
+        const previous = requireApi(service, id);
+        const t = performance.now();
+        const result = await service.reload(id);
+        const duration = performance.now() - t;
+        expect(result).toMatchObject({ ok: true });
+        expect(requireApi(service, id) === previous).toBe(false);
+        expect(
+          service.discoverRpc({ pluginId: id }).map((row) => row.method),
+        ).toEqual(["decision.get"]);
+        return duration;
+      };
+      const firstReloadMs = await reload();
+      const before = await heap();
+      const reloads: number[] = [];
+      for (let round = 0; round < 12; round++) reloads.push(await reload());
+      const after = await heap();
+      const idleStart = performance.now();
+      const cpu = process.cpuUsage();
+      await new Promise<void>((resolve) => setTimeout(resolve, 200));
+      const { user, system } = process.cpuUsage(cpu);
+      const idleMs = performance.now() - idleStart;
+      reloads.sort((a, b) => a - b);
+      console.log(
+        "Provider Retry profile",
+        JSON.stringify({
+          installMs,
+          firstReloadMs,
+          warmReloads: reloads.length,
+          medianReloadMs: (reloads[5]! + reloads[6]!) / 2,
+          forcedGc: typeof globalThis.gc === "function",
+          maxReloadMs: reloads.at(-1),
+          heapBeforeBytes: before,
+          heapAfterBytes: after,
+          idleMs,
+          idleCpuMs: (user + system) / 1000,
+        }),
+      );
+    }, 30_000);
 
     it("serves the same stored Provider Retry decision through Context, the legacy RPC and CLI", async () => {
       const id = "provider-retry";
@@ -2118,6 +2587,75 @@ describe("plugin bb.sdk against a running server", () => {
       await server.pluginService.stop();
       await rm(workDir, { recursive: true, force: true });
       await server.close();
+    }
+  });
+
+  it("keeps V1 calls to archived RPC and migrated services working across reload", async () => {
+    const server = await startTestServer({ seedFirstPartyProviders: false });
+    const workDir = await mkdtemp(join(tmpdir(), "bb-plugin-v1-interop-"));
+    const plugins = server.pluginService;
+    try {
+      plugins.bindSdk({ baseUrl: server.baseUrl });
+      const archive = await writePlugin(workDir, {
+        name: "bb-plugin-archive",
+        sdkVersion: "0.6.304",
+        serverSource:
+          'import { activate } from "./archive.mjs"; export default (bb) => activate(bb, () => {});',
+      });
+      await copyFile(
+        new URL(
+          "../../../../../packages/plugin-sdk/scripts/regression/archive/0.6.304.bundle",
+          import.meta.url,
+        ),
+        join(archive, "archive.mjs"),
+      );
+      const client = await writePlugin(workDir, {
+        name: "bb-plugin-caller",
+        sdkVersion: "0.6.304",
+        serverSource: "export default function plugin() {}",
+      });
+      for (const path of [archive, client]) {
+        expect(await plugins.installPath(path)).toMatchObject({
+          status: "running",
+        });
+      }
+      const limits = await plugins.installOfficialPlugin("concurrency-limit");
+      const push = await plugins.installOfficialPlugin("push-notifications");
+      const rpc = requireApi(plugins, "caller").sdk.plugins;
+      const call = (pluginId: string, method: string, input: JsonValue) =>
+        rpc.callRpc({ pluginId, method, input, outputSchema: z.unknown() });
+      const exercise = async (globalLimit: number) => {
+        expect(await call("archive", "echo", "from V1")).toBe("from V1");
+        await expect(call("archive", "echo", 123)).rejects.toMatchObject({
+          code: "invalid_input",
+        });
+        const settings = { globalLimit, hostOverrides: [] };
+        expect(
+          await call(limits.id, "setConfiguration", settings),
+        ).toMatchObject(settings);
+        expect(await call(limits.id, "getConfiguration", null)).toMatchObject(
+          settings,
+        );
+        expect(await call(push.id, "pushSubscriptions.list", {})).toEqual({
+          subscriptions: [],
+        });
+        const published = await rpc.experimental_discoverRpc({
+          method: "notifications.send",
+        });
+        expect(published.map((owner) => owner.pluginId)).toEqual([push.id]);
+        expect(
+          await call(push.id, "notifications.send", { title: "Local test" }),
+        ).toMatchObject({ ok: true, channels: expect.any(Array) });
+      };
+      await exercise(2);
+      for (const id of ["archive", limits.id, push.id]) {
+        expect(await plugins.reload(id)).toMatchObject({ ok: true });
+      }
+      await exercise(3);
+    } finally {
+      await plugins.stop();
+      await server.close();
+      await rm(workDir, { recursive: true, force: true });
     }
   });
 

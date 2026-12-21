@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readTag } from "../../internal/read-tags.js";
 import { memo, useState } from "react";
 import {
   act,
@@ -329,6 +330,63 @@ it(
     }
   },
 );
+it("targets ordinary and keyed V1 hooks by the same exact identity as a state watch", async () => {
+  const queryClient = new QueryClient();
+  const contract = defineRpcContract({
+    rows: {
+      input: z.object({ keys: z.array(z.string()) }),
+      output: z.record(z.string(), z.number()),
+      keyTags: () => ["shared"],
+    },
+    value: { input: z.string(), output: z.string(), tags: () => ["shared"] },
+  });
+  const call = vi.fn(async (_id: string, method: string, input: unknown) => {
+    if (method === "value") return input;
+    return Object.fromEntries(
+      (input as { keys: string[] }).keys.map((k) => [k, 1]),
+    );
+  });
+  const host = {
+    queryClient,
+    pluginId: "owner",
+    subscribe: () => () => {},
+    call,
+  };
+  const hooks = createRpcQueryHooks(() => host);
+  const observer = renderHook(() => [
+    hooks.experimental_useRpcQuery({ contract, method: "value", input: "x" })
+      .data,
+    hooks.experimental_useRpcQuery({ contract, method: "value", input: "y" })
+      .data,
+    hooks.experimental_useRpcKeyedQuery({
+      contract,
+      method: "rows",
+      keys: ["a", "b"],
+    }).data,
+  ]);
+  try {
+    await waitFor(() =>
+      expect(observer.result.current).toEqual(["x", "y", { a: 1, b: 1 }]),
+    );
+    call.mockClear();
+    await act(() =>
+      invalidateTags(queryClient, pluginTagScope("owner"), [
+        readTag("value", "x"),
+        readTag("rows", "b"),
+      ]),
+    );
+    expect(call.mock.calls.map(([, method, input]) => [method, input])).toEqual(
+      [
+        ["value", "x"],
+        ["rows", { keys: ["b"] }],
+      ],
+    );
+  } finally {
+    observer.unmount();
+    queryClient.clear();
+  }
+});
+
 it("retains plain and keyed watched reads until their consumers disable them", async () => {
   const client = new QueryClient();
   const releases: ReturnType<typeof vi.fn>[] = [];

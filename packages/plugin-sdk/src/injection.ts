@@ -20,7 +20,11 @@ export const cli = "@bb/cli";
 export const slots = "@bb/slots";
 export const paths = "@bb/paths";
 
-import type { ServiceDefinition, Namespaces } from "./service.js";
+import {
+  ownedKey,
+  type ServiceDefinition,
+  type Namespaces,
+} from "./service.js";
 type Short<K> = K extends `@bb/${infer N}` ? N : never;
 export type Grants<K extends string, S = never> =
   | readonly (Short<K> | S)[]
@@ -46,19 +50,28 @@ export function declarations(
   input?:
     | readonly (string | ServiceDefinition)[]
     | Readonly<Record<string, string | ServiceDefinition>>,
+  scope?: "server" | "app",
 ) {
   const inject: Record<string, string> = Object.create(null);
   const services: Record<string, ServiceDefinition> = Object.create(null);
   for (const [key, value] of Object.entries(input ?? {})) {
     const list = Array.isArray(input);
     const id =
-      typeof value === "string" ? (list ? "@bb/" + value : value) : value.key;
+      typeof value === "string"
+        ? list
+          ? "@bb/" + value
+          : value
+        : ownedKey(value, scope === "app");
     const alias = list
       ? typeof value === "string"
         ? value
         : id.slice(id.indexOf(":") + 1)
       : key;
-    if (!alias || alias.includes("/") || Object.hasOwn(inject, alias))
+    if (
+      !alias ||
+      (alias.includes("/") && scope !== "server") ||
+      Object.hasOwn(inject, alias)
+    )
       throw Error("Invalid injection: " + alias);
     inject[alias] = id;
     if (typeof value !== "string") services[alias] = value;
@@ -88,7 +101,7 @@ export function bind<
   skip?: string,
 ): T & Bound<I, S> {
   for (const [alias, key] of Object.entries(inject)) {
-    if (key === skip && skip !== undefined) continue;
+    if (alias.includes("/") || key === skip) continue;
     if (!alias.trim() || alias === "then" || alias in ctx)
       throw new Error("Reserved Context alias: " + alias);
     const value: unknown = Object.hasOwn(services, key)

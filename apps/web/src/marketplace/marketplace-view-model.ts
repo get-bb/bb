@@ -146,10 +146,10 @@ export function filterMarketplaceCategory(
   });
 }
 
+const ENTRY_NAMES = new Intl.Collator("en", { sensitivity: "base" });
+
 function compareNames(a: MarketplaceV2Entry, b: MarketplaceV2Entry): number {
-  return a.displayName.localeCompare(b.displayName, "en", {
-    sensitivity: "base",
-  });
+  return ENTRY_NAMES.compare(a.displayName, b.displayName);
 }
 
 export function sortMarketplaceEntries(
@@ -309,6 +309,8 @@ export function moreInMarketplaceCategory(
   return sortMarketplaceEntries(categoryEntries, "most-installed", stats);
 }
 
+const INSTALL_COUNT = new Intl.NumberFormat("en-US", { notation: "compact" });
+
 export function formatInstalls(value: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact" }).format(value);
+  return INSTALL_COUNT.format(value);
 }

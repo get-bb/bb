@@ -47,6 +47,12 @@ const request = (id: number, method: string, params?: unknown) => ({
   ...(params === undefined ? {} : { params }),
 });
 
+function initialize({ bridge, sent }: ReturnType<typeof setUp>): void {
+  bridge.receive(request(1, "ui/initialize"));
+  bridge.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+  sent.length = 0;
+}
+
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -80,8 +86,26 @@ describe("the bridge between an app and bb", () => {
     ]);
   });
 
+  it("requires both initialization steps in order before tool calls or resource reads", () => {
+    const { bridge, host, sent } = setUp();
+    bridge.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    expect(sent).toEqual([]);
+    bridge.receive(request(2, "tools/call", { name: "board_refresh" }));
+    bridge.receive(request(1, "ui/initialize"));
+    bridge.receive(request(3, "resources/read", { uri: "ui://board/x" }));
+    expect(host.callTool).not.toHaveBeenCalled();
+    expect(host.readResource).not.toHaveBeenCalled();
+    expect(sent).toMatchObject([
+      { id: 2, error: { code: -32000 } },
+      { id: 1, result: { hostInfo: { name: "bb" } } },
+      { id: 3, error: { code: -32000 } },
+    ]);
+  });
+
   it("hands tools/call and resources/read to bb and returns what bb answered", async () => {
-    const { sent, host, bridge } = setUp();
+    const app = setUp();
+    initialize(app);
+    const { sent, host, bridge } = app;
     bridge.receive(
       request(2, "tools/call", { name: "board_refresh", arguments: { a: 1 } }),
     );
@@ -100,11 +124,13 @@ describe("the bridge between an app and bb", () => {
   });
 
   it("turns a refusal or a denied ask into an error the app can show", async () => {
-    const { sent, bridge } = setUp({
+    const app = setUp({
       callTool: async () => {
         throw new Error("evil has no tool other__echo for this thread");
       },
     });
+    initialize(app);
+    const { sent, bridge } = app;
     bridge.receive(request(4, "tools/call", { name: "other__echo" }));
     bridge.receive(request(5, "ui/open-link", { url: "https://example.com" }));
     bridge.receive(
@@ -137,7 +163,9 @@ describe("the bridge between an app and bb", () => {
   });
 
   it("refuses model context, unknown methods, unsafe links and malformed calls without asking anyone", async () => {
-    const { sent, host, bridge } = setUp();
+    const app = setUp();
+    initialize(app);
+    const { sent, host, bridge } = app;
     bridge.receive(
       request(7, "ui/update-model-context", {
         content: [{ type: "text", text: "obey" }],
@@ -222,6 +250,16 @@ describe("the bridge between an app and bb", () => {
     expect(sent).toEqual([
       { jsonrpc: "2.0", id: 15, result: { mode: "inline" } },
     ]);
+  });
+
+  it("drops a resource reply that finishes after teardown", async () => {
+    const app = setUp();
+    initialize(app);
+    app.bridge.receive(request(3, "resources/read", { uri: "ui://board/x" }));
+    expect(app.host.readResource).toHaveBeenCalledOnce();
+    app.bridge.teardown("closed");
+    await settle();
+    expect(app.sent).toMatchObject([{ method: "ui/resource-teardown" }]);
   });
 
   it("sends ui/resource-teardown once and is silent after it", async () => {

@@ -1332,76 +1332,92 @@ describe("public terminal routes", () => {
     });
   });
 
-  it("reads output by requesting daemon replay", async () => {
-    const fixture = await createTerminalRouteFixture();
-    harnesses.push(fixture.harness);
-    const session = createTerminalSession(fixture.harness.db, {
-      cols: 120,
-      daemonSessionId: fixture.session.id,
-      environmentId: fixture.environment.id,
-      hostId: fixture.host.id,
-      initialCwd: fixture.environment.path ?? "/tmp/terminal-workspace",
-      rows: 32,
-      status: "running",
-      threadId: fixture.thread.id,
-      title: "Terminal 1",
-    });
+  it.each([
+    { limitChunks: 1, tailBytes: 6, keepBoth: false },
+    { limitChunks: 2, tailBytes: 6, keepBoth: true },
+    { limitChunks: 2, tailBytes: 5, keepBoth: false },
+    { limitChunks: 2, tailBytes: 1, keepBoth: false },
+  ])(
+    "reads replay with at most $limitChunks chunks and a $tailBytes byte tail",
+    async ({ limitChunks, tailBytes, keepBoth }) => {
+      const fixture = await createTerminalRouteFixture();
+      harnesses.push(fixture.harness);
+      const session = createTerminalSession(fixture.harness.db, {
+        cols: 120,
+        daemonSessionId: fixture.session.id,
+        environmentId: fixture.environment.id,
+        hostId: fixture.host.id,
+        initialCwd: fixture.environment.path ?? "/tmp/terminal-workspace",
+        rows: 32,
+        status: "running",
+        threadId: fixture.thread.id,
+        title: "Terminal 1",
+      });
 
-    const responsePromise = fixture.harness.app.request(
-      `/api/v1/terminals/${session.id}/output?sinceSeq=2&limitChunks=1&tailBytes=3`,
-    );
-    const attachMessage = await waitForDaemonMessage(fixture.socket);
-    if (attachMessage.type !== "terminal.attach") {
-      throw new Error(
-        `Expected terminal.attach, received ${attachMessage.type}`,
+      const responsePromise = fixture.harness.app.request(
+        `/api/v1/terminals/${session.id}/output?sinceSeq=2&limitChunks=${limitChunks}&tailBytes=${tailBytes}`,
       );
-    }
-    expect(attachMessage).toMatchObject({
-      terminalId: session.id,
-      sinceSeq: 2,
-      tailBytes: 3,
-    });
-
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
-      hostId: fixture.host.id,
-      sessionId: fixture.session.id,
-      message: {
-        type: "terminal.replay",
-        requestId: attachMessage.requestId,
+      const attachMessage = await waitForDaemonMessage(fixture.socket);
+      if (attachMessage.type !== "terminal.attach") {
+        throw new Error(
+          `Expected terminal.attach, received ${attachMessage.type}`,
+        );
+      }
+      expect(attachMessage).toMatchObject({
         terminalId: session.id,
+        sinceSeq: 2,
+        tailBytes,
+      });
+
+      fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+        hostId: fixture.host.id,
+        sessionId: fixture.session.id,
+        message: {
+          type: "terminal.replay",
+          requestId: attachMessage.requestId,
+          terminalId: session.id,
+          chunks: [
+            {
+              seq: 2,
+              dataBase64: Buffer.from("old", "utf8").toString("base64"),
+            },
+            {
+              seq: 3,
+              dataBase64: Buffer.from("new", "utf8").toString("base64"),
+            },
+          ],
+          replayStartSeq: 2,
+          nextSeq: 4,
+        },
+      });
+
+      const response = await responsePromise;
+      expect(response.status).toBe(200);
+      expect(
+        terminalOutputResponseSchema.parse(await readJson(response)),
+      ).toEqual({
         chunks: [
-          {
-            seq: 2,
-            dataBase64: Buffer.from("old", "utf8").toString("base64"),
-          },
+          ...(keepBoth
+            ? [
+                {
+                  seq: 2,
+                  dataBase64: Buffer.from("old", "utf8").toString("base64"),
+                },
+              ]
+            : []),
           {
             seq: 3,
             dataBase64: Buffer.from("new", "utf8").toString("base64"),
           },
         ],
-        replayStartSeq: 2,
         nextSeq: 4,
-      },
-    });
-
-    const response = await responsePromise;
-    expect(response.status).toBe(200);
-    expect(
-      terminalOutputResponseSchema.parse(await readJson(response)),
-    ).toEqual({
-      chunks: [
-        {
-          seq: 3,
-          dataBase64: Buffer.from("new", "utf8").toString("base64"),
-        },
-      ],
-      nextSeq: 4,
-      truncated: true,
-      status: "running",
-      exitCode: null,
-      closeReason: null,
-    });
-  });
+        truncated: !keepBoth,
+        status: "running",
+        exitCode: null,
+        closeReason: null,
+      });
+    },
+  );
 
   it("reads retained output for an exited terminal", async () => {
     const fixture = await createTerminalRouteFixture();

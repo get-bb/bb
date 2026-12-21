@@ -1,7 +1,8 @@
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { navigation } from "@get-bb/plugin-sdk/next/app";
 import { PluginBrandIcon } from "@/components/ui/plugin-icon";
 import { useCallback, useEffect, useState } from "react";
 import {
-  definePluginApp,
   useBbNavigate,
   useSdk,
   type PluginBrowserBbSdk,
@@ -119,12 +120,16 @@ function PluginApiMapPage({ subPath }: { subPath: string }) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.navPanel({
-    id: "plugin-api",
-    title: "Plugin Guide",
-    icon: "plugin-api-docs/guide",
-    path: "plugin-api",
-    component: PluginApiMapPage,
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(navigation, {
+      id: "plugin-api",
+      title: "Plugin Guide",
+      icon: "plugin-api-docs/guide",
+      path: "plugin-api",
+      component: PluginApiMapPage,
+    });
+  },
 });

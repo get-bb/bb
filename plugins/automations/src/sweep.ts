@@ -1,4 +1,3 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   claimAutomationScheduledRun,
@@ -44,7 +43,7 @@ const hostListSchema = z.array(
 type SweepApi = AgentRunApi &
   ScriptRunApi &
   RetryHandoffApi & {
-    sdk: { hosts: { list(): Promise<unknown> } };
+    hosts: { list(): Promise<unknown> };
   };
 
 function buildScheduleFailureHandler(
@@ -64,7 +63,7 @@ function buildScheduleFailureHandler(
 }
 
 async function readFailedRunHandoff(
-  bb: RetryHandoffApi & Pick<BbPluginApi, "log">,
+  bb: RetryHandoffApi & Pick<AgentRunApi, "logger">,
   db: Db,
   args: {
     automation: AutomationRow;
@@ -96,7 +95,7 @@ async function readFailedRunHandoff(
       now: args.now,
     });
   } catch (error) {
-    bb.log.warn(
+    bb.logger.warn(
       `Could not read the retry state of failed automation run ${latestRun.id} in thread ${latestRun.threadId}: ${errorMessage(error)}`,
     );
     handoff =
@@ -143,7 +142,7 @@ async function processDueAutomation(
             timezone: trigger.timezone,
           });
   } catch (error) {
-    bb.log.error(
+    bb.logger.error(
       `Skipping due automation ${args.automation.id} with invalid stored configuration: ${errorMessage(error)}`,
     );
     return;
@@ -197,7 +196,7 @@ async function processDueAutomation(
       resolveWorkingDirectory: args.resolveWorkingDirectory,
       scriptRuns: args.scriptRuns,
     }).catch((error: unknown) => {
-      bb.log.error(
+      bb.logger.error(
         `Detached script automation ${args.automation.id} failed unexpectedly: ${errorMessage(error)}`,
       );
     });
@@ -205,16 +204,16 @@ async function processDueAutomation(
 }
 
 async function hasConnectedHost(
-  bb: Pick<BbPluginApi, "log"> & {
-    sdk: { hosts: { list(): Promise<unknown> } };
+  bb: Pick<AgentRunApi, "logger"> & {
+    hosts: { list(): Promise<unknown> };
   },
 ): Promise<boolean> {
   try {
     return hostListSchema
-      .parse(await bb.sdk.hosts.list())
+      .parse(await bb.hosts.list())
       .some((host) => host.status === "connected");
   } catch (error) {
-    bb.log.warn(
+    bb.logger.warn(
       `Failed to list hosts for automation sweep: ${errorMessage(error)}`,
     );
     return false;
@@ -239,7 +238,7 @@ export async function sweepDueAutomations(
   if (due.length === 0) return;
   const agentHostsAvailable = await hasConnectedHost(bb);
   const resolveWorkingDirectory = createScriptWorkingDirectoryResolver({
-    sdk: bb.sdk,
+    projects: bb.projects,
     pluginDataDir: args.pluginDataDir,
     serverHostId: args.serverHostId,
   });
@@ -257,7 +256,7 @@ export async function sweepDueAutomations(
         scriptRuns: args.scriptRuns,
       });
     } catch (error) {
-      bb.log.error(
+      bb.logger.error(
         `Failed to process due automation ${automation.id}: ${errorMessage(error)}`,
       );
     }

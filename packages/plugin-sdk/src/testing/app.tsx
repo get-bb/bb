@@ -928,6 +928,13 @@ export interface TestConversationOutlines {
 const NO_OUTLINE_ITEMS: readonly ExperimentalConversationOutlineItem[] =
   Object.freeze([]);
 
+const emptyThreads = {
+  observe: () => ({
+    getSnapshot: () => NOT_FOUND_THREAD,
+    subscribe: () => () => {},
+  }),
+  byId: (id: string) => ({ id, observe: emptyThreads.observe }),
+};
 const NOT_FOUND_THREAD: ExperimentalThreadState = Object.freeze({
   status: "notFound",
   thread: null,
@@ -2662,6 +2669,25 @@ export async function loadPluginApp(
     for (const receive of listeners)
       receive({ pluginId: appId, channel, payload });
   };
+  const topics = new Map<string, { refs: number; stop: () => void }>();
+  function subscribe(id: string) {
+    let topic = topics.get(id);
+    if (!topic) {
+      const stop =
+        remote?.onInvalidate?.(id, (tags) => {
+          void invalidateTags(queryClient, pluginTagScope(id), tags);
+        }) ?? (() => {});
+      topic = { refs: 0, stop };
+      topics.set(id, topic);
+    }
+    topic.refs++;
+    return () => {
+      if (--topic.refs === 0) {
+        topics.delete(id);
+        topic.stop();
+      }
+    };
+  }
   const clients = createClientRegistry().stage(
     appId,
     lifetime,
@@ -2673,25 +2699,14 @@ export async function loadPluginApp(
           queryClient,
           call: (id, method, input, request) =>
             remote.call(id, method, input, request ?? signal),
-          subscribe: (id) =>
-            remote.onInvalidate?.(id, (tags) => {
-              void invalidateTags(queryClient, pluginTagScope(id), tags);
-            }) ?? (() => {}),
+          subscribe,
         },
         read,
         signal,
         publish,
       );
     },
-    options.threads ?? {
-      byId(id) {
-        const source = {
-          getSnapshot: () => NOT_FOUND_THREAD,
-          subscribe: () => () => {},
-        };
-        return { id, observe: () => source };
-      },
-    },
+    options.threads ?? emptyThreads,
     {
       "@bb/realtime": appRealtime(appId, lifetime, (receive) => {
         listeners.add(receive);
@@ -2737,12 +2752,17 @@ export async function loadPluginApp(
         },
       },
     );
-    if (appContext)
-      for (const items of Object.values(collected))
+    if (appContext) {
+      const nested = collected.composerCustomizations.flatMap((item) => [
+        ...(item.banners ?? []),
+        ...(item.actions ?? []),
+      ]);
+      for (const items of [...Object.values(collected), nested])
         for (const registration of items) {
           appContexts.set(registration, appContext);
           signalSinks.set(registration, send);
         }
+    }
     clients.commit();
   } finally {
     loadingWithServers = false;

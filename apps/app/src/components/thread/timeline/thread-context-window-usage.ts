@@ -19,17 +19,28 @@ export function formatCompactTokenCount(value: number): string {
   return TOKEN_COMPACT_FORMATTER.format(safeValue).toLowerCase();
 }
 
+const costFormatters = new Map<
+  number,
+  { currency: string; formatter: Intl.NumberFormat }
+>();
+
 export function formatUsageCost(cost: {
   amount: number;
   currency: string;
 }): string {
   try {
-    return new Intl.NumberFormat(undefined, {
+    const precision = cost.amount < 1 ? 4 : 2;
+    const cached = costFormatters.get(precision);
+    if (cached?.currency === cost.currency)
+      return cached.formatter.format(cost.amount);
+    const formatter = new Intl.NumberFormat(undefined, {
       style: "currency",
       currency: cost.currency,
       minimumFractionDigits: 2,
-      maximumFractionDigits: cost.amount < 1 ? 4 : 2,
-    }).format(cost.amount);
+      maximumFractionDigits: precision,
+    });
+    costFormatters.set(precision, { currency: cost.currency, formatter });
+    return formatter.format(cost.amount);
   } catch {
     return `${cost.amount} ${cost.currency}`;
   }

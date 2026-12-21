@@ -6,6 +6,7 @@ import {
 } from "./marketplace-v2.fixture.js";
 import {
   filterMarketplaceCategory,
+  formatInstalls,
   filterMarketplaceEntries,
   marketplaceAuthorEntries,
   marketplaceCategoryOptions,
@@ -17,6 +18,28 @@ import {
 } from "./marketplace-view-model.js";
 
 describe("public marketplace view model", () => {
+  it("keeps accent and case ties stable without install counts", () => {
+    const first = MARKETPLACE_V2_FIXTURE.plugins[0];
+    if (first === undefined) throw new Error("The fixture needs a plugin");
+    const entries = ["Zulu", "Éclair", "beta", "eclair"].map((displayName) => ({
+      ...first,
+      displayName,
+    }));
+    expect(
+      sortMarketplaceEntries(entries, "most-installed", null).map(
+        (entry) => entry.displayName,
+      ),
+    ).toEqual(["beta", "Éclair", "eclair", "Zulu"]);
+  });
+
+  it("formats both small and compact install counts", () => {
+    expect([75, 1250, 3000000].map(formatInstalls)).toEqual([
+      "75",
+      "1.3K",
+      "3M",
+    ]);
+  });
+
   it("orders collections, document categories, and More plugins", () => {
     const shelves = marketplaceShelves(MARKETPLACE_V2_FIXTURE);
     expect(shelves.map((shelf) => shelf.label)).toEqual([

@@ -2,7 +2,7 @@ import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
-import { automationRpcContract, createRpcHandlers } from "./rpc.js";
+import { automations, type AutomationChange } from "./contract.js";
 import {
   errorMessage,
   reconcileRunningAutomationRuns,
@@ -19,20 +19,39 @@ export default definePlugin({
     "files",
     "system",
     "background",
-    "legacy",
+    "server",
+    "hosts",
+    "cli",
     "logger",
     "storage",
     "threads",
     "projects",
     "providers",
   ],
+  provides: { automations },
   async apply(ctx) {
-    const bb = ctx.legacy;
-    const fallback = remoteRetryDecision(ctx.remote);
+    const bb = {
+      pluginId: ctx.pluginId,
+      logger: ctx.logger,
+      hosts: ctx.hosts,
+      threads: ctx.threads,
+      projects: ctx.projects,
+      server: ctx.server,
+      changed(event: AutomationChange) {
+        if (ctx.signal.aborted) return;
+        void ctx.emit("automations/changed", event).catch((error: unknown) => {
+          if (!ctx.signal.aborted)
+            ctx.logger.warn(
+              "Could not publish automation change: " + errorMessage(error),
+            );
+        });
+      },
+    };
+    const fallback = remoteRetryDecision(ctx);
     const db = ctx.storage.database();
     ctx.storage.migrate(db, migrations);
     const pluginDataDir = pluginDataDirFromDb(db);
-    await ingestLegacyImport({ bb, db, pluginDataDir });
+    await ingestLegacyImport({ bb: ctx, db, pluginDataDir });
     const scriptRuns = createScriptRunScope();
     ctx.effect(() => () => scriptRuns.stop());
 
@@ -47,10 +66,15 @@ export default definePlugin({
       scriptRuns,
     });
 
-    bb.rpc.register(automationRpcContract, createRpcHandlers(service));
+    ctx.provide("automations", {
+      ...service,
+      list: async (input) => service.list(input),
+      pause: async (input) => service.pause(input),
+      resume: async (input) => service.resume(input),
+      runs: async (input) => service.runs(input),
+    });
     registerAutomationCli({
-      system: ctx.system,
-      bb,
+      bb: ctx,
       service,
       providers: ctx.providers,
       readScript: ({ hostId, path }) =>

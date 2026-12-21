@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Give every thread without a project its own personal folder on the machine",
   "engines": {
-    "bb": ">=0.0"
+    "bb": ">=0.0",
+    "bbPluginSdk": ">=0.6.326"
   },
   "bb": {
     "name": "Personal folder",

@@ -7,6 +7,7 @@ import { createProvider } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
+import { opencodeProvider } from "@earendil-works/pi-ai/providers/opencode";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEchoModels } from "./echo-model.js";
 import { createAgentModels } from "./models.js";
@@ -32,6 +33,7 @@ describe("the models bb harness offers", () => {
       anthropicProvider(),
       openaiCodexProvider(),
       openaiProvider(),
+      opencodeProvider(),
     ];
     return createAgentModels({
       echo: createEchoModels().models,
@@ -87,6 +89,29 @@ describe("the models bb harness offers", () => {
     expect(
       haiku?.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
     ).toEqual(["none", "low", "medium", "high"]);
+  });
+
+  it("identifies which sign-in offers each copy of Claude Opus", async () => {
+    await store.put("anthropic", { type: "api_key", key: "sk-test" });
+    await store.put("opencode", { type: "api_key", key: "sk-test" });
+    const { models, selectedOnlyModels } = agentModels().listCatalog();
+    const opus = [...models, ...selectedOnlyModels].filter(
+      (model) => model.displayName === "Claude Opus 5.5",
+    );
+    expect(opus).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "anthropic/claude-opus-5-5",
+          routeProviderId: "anthropic",
+          routeProviderLabel: "Anthropic",
+        }),
+        expect.objectContaining({
+          id: "opencode/claude-opus-5-5",
+          routeProviderId: "opencode",
+          routeProviderLabel: "OpenCode Zen",
+        }),
+      ]),
+    );
   });
 
   it("offers Astra with the reasoning levels supported by OpenAI", async () => {

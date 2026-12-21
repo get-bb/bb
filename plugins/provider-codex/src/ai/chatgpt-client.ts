@@ -598,10 +598,12 @@ async function readResponseTextFromSse(
         throw codexResponseTooLargeError();
       }
 
-      buffer += decoder.decode(chunk.value, { stream: true });
+      const text = decoder.decode(chunk.value, { stream: true });
+      buffer += text;
       if (buffer.length > args.maxEventChars) {
         throw codexResponseTooLargeError();
       }
+      if (!text.includes("\n")) continue;
 
       let index = buffer.indexOf("\n\n");
       while (index !== -1) {

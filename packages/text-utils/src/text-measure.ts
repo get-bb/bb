@@ -1,5 +1,7 @@
 const WORD_SEGMENTER_LOCALE = "en";
 
+const NON_PRINTABLE_ASCII = /[^\x20-\x7e]/u;
+
 const WIDE_SCRIPT_PATTERN =
   /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Script=Yi}⺀-〾㈀-㏿︰-﹯！-｠￠-￦]/u;
 
@@ -33,17 +35,30 @@ function graphemeWidth(grapheme: string): number {
   return WIDE_SCRIPT_PATTERN.test(grapheme) ? 2 : 1;
 }
 
-export function countWords(text: string): number {
+export function truncateWithEllipsis(
+  text: string,
+  maxWidth: number,
+  ellipsis: "..." | "…" = "...",
+): string {
+  const prefix = truncateToWidth(text, maxWidth);
+  if (prefix === text) return text;
+  return truncateToWidth(prefix, maxWidth - ellipsis.length) + ellipsis;
+}
+
+export function countWords(text: string, options?: { limit: number }): number {
+  if (options !== undefined && options.limit <= 0) return 0;
   let count = 0;
   for (const segment of words(text)) {
     if (segment.isWordLike) {
       count += 1;
+      if (count === options?.limit) break;
     }
   }
   return count;
 }
 
 export function displayWidth(text: string): number {
+  if (!NON_PRINTABLE_ASCII.test(text)) return text.length;
   let width = 0;
   for (const segment of graphemes(text)) {
     width += graphemeWidth(segment.segment);
@@ -52,6 +67,9 @@ export function displayWidth(text: string): number {
 }
 
 export function truncateToWidth(text: string, maxWidth: number): string {
+  if (maxWidth >= 0 && !NON_PRINTABLE_ASCII.test(text.slice(0, maxWidth + 1))) {
+    return text.slice(0, maxWidth);
+  }
   let width = 0;
   let end = 0;
   for (const segment of graphemes(text)) {
@@ -69,9 +87,8 @@ export function truncateToWidthAtWordBoundary(
   text: string,
   maxWidth: number,
 ): string {
-  if (displayWidth(text) <= maxWidth) {
-    return text;
-  }
+  const prefix = truncateToWidth(text, maxWidth);
+  if (prefix === text) return text;
 
   let end = 0;
   for (const segment of words(text)) {
@@ -79,11 +96,11 @@ export function truncateToWidthAtWordBoundary(
       continue;
     }
     const candidateEnd = segment.index + segment.segment.length;
-    if (displayWidth(text.slice(0, candidateEnd)) > maxWidth) {
+    if (candidateEnd > prefix.length) {
       break;
     }
     end = candidateEnd;
   }
 
-  return end > 0 ? text.slice(0, end) : truncateToWidth(text, maxWidth);
+  return end > 0 ? text.slice(0, end) : prefix;
 }

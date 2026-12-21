@@ -17,7 +17,6 @@ import type {
   AppHosts,
   AppProjects,
   AppEnvironments,
-  AppResource,
   Observable,
   ResourceSnapshot,
 } from "@get-bb/plugin-sdk/next";
@@ -61,10 +60,15 @@ function resources<D extends object, T extends object, K extends QueryKey>(
   select: (data: D, id: string) => T | undefined,
 ) {
   const observe = observations(client, signal, select);
+  function read(id: string) {
+    checkId(id);
+    return observe(id, options(id), target(id));
+  }
   return {
-    byId(id: string): AppResource<T> {
+    observe: read,
+    byId(id: string) {
       checkId(id);
-      return { id, observe: () => observe(id, options(id), target(id)) };
+      return { id, observe: () => read(id) };
     },
   };
 }
@@ -191,42 +195,53 @@ function providerResources(
     signal,
     (data: Awaited<ReturnType<typeof sdk.system.usageLimits>>) => data,
   );
-  return {
+  const providers: AppProviders = {
     observe: () =>
       directory("directory", systemProviderCatalogQueryOptions(), system),
-    byId(id) {
+    models(id, route) {
+      checkId(id);
+      return models(
+        id,
+        liveSystemExecutionOptionsQueryOptions({ ...route, providerId: id }),
+        system,
+      );
+    },
+    state(id, route) {
+      checkId(id);
+      return state(id, systemProviderStatesQueryOptions(route));
+    },
+    usage(id, { hostId }: { hostId?: string } = {}) {
+      checkId(id);
+      return usage(
+        id,
+        queryOptions({
+          queryKey: ["system-provider-usage", id, hostId ?? null],
+          queryFn: ({ signal }) =>
+            sdk.system.usageLimits({ providerId: id, hostId, signal }),
+          staleTime: 60000,
+        }),
+      );
+    },
+  };
+  const compatible = {
+    ...providers,
+    byId(id: string) {
       checkId(id);
       return {
         id,
-        models: (route) => ({
-          observe: () =>
-            models(
-              id,
-              liveSystemExecutionOptionsQueryOptions({
-                ...route,
-                providerId: id,
-              }),
-              system,
-            ),
+        models: (route?: Parameters<AppProviders["models"]>[1]) => ({
+          observe: () => providers.models(id, route),
         }),
-        state: (route) => ({
-          observe: () => state(id, systemProviderStatesQueryOptions(route)),
+        state: (route?: Parameters<AppProviders["state"]>[1]) => ({
+          observe: () => providers.state(id, route),
         }),
-        usage: ({ hostId }: { hostId?: string } = {}) => ({
-          observe: () =>
-            usage(
-              id,
-              queryOptions({
-                queryKey: ["system-provider-usage", id, hostId ?? null],
-                queryFn: ({ signal }) =>
-                  sdk.system.usageLimits({ providerId: id, hostId, signal }),
-                staleTime: 60000,
-              }),
-            ),
+        usage: (route?: Parameters<AppProviders["usage"]>[1]) => ({
+          observe: () => providers.usage(id, route),
         }),
       };
     },
   };
+  return compatible;
 }
 
 function directory<D extends object, K extends QueryKey>(
@@ -240,6 +255,19 @@ function directory<D extends object, K extends QueryKey>(
 }
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
+  const list = directory(client, signal, hosts, { kind: "host-list" });
+  const detail = resources(
+    client,
+    signal,
+    () => hosts,
+    () => ({ kind: "host-list" }),
+    (rows, id) => rows.find((host) => host.id === id),
+  );
+  function observeHosts(): ReturnType<typeof list.observe>;
+  function observeHosts(id: string): ReturnType<typeof detail.observe>;
+  function observeHosts(id?: string) {
+    return id === undefined ? list.observe() : detail.observe(id);
+  }
   return {
     "@bb/preferences": directory(client, signal, uiPreferencesQueryOptions(), {
       kind: "system",
@@ -270,14 +298,8 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
       (env) => env,
     ) satisfies AppEnvironments,
     "@bb/hosts": {
-      ...directory(client, signal, hosts, { kind: "host-list" }),
-      ...resources(
-        client,
-        signal,
-        () => hosts,
-        () => ({ kind: "host-list" }),
-        (hosts, id) => hosts.find((host) => host.id === id),
-      ),
+      ...detail,
+      observe: observeHosts,
     } satisfies AppHosts,
   };
 }
@@ -339,36 +361,42 @@ function terminalResources(
 ): AppTerminals {
   type Session = Awaited<ReturnType<typeof sdk.terminals.get>>;
   const observe = observations(client, signal, (data: Session) => data);
-  return {
-    byId(terminalId) {
+  const sessions: AppTerminals = {
+    observe(terminalId) {
       checkId(terminalId);
       const key = terminalSessionQueryKey(terminalId);
-      return {
-        id: terminalId,
-        observe: () =>
-          observe(terminalId, {
-            queryKey: key,
-            queryFn: async ({ signal }) => {
-              const session = await sdk.terminals.get({ terminalId, signal });
-              return newestSession(client.getQueryData<Session>(key), session);
-            },
-            retry: false,
-            refetchInterval: 5000,
-          }),
-        async output(options) {
-          const scope = options?.signal
-            ? AbortSignal.any([options.signal, signal])
-            : signal;
-          scope.throwIfAborted();
-          return sdk.terminals.output({
-            ...options,
-            terminalId,
-            signal: scope,
-          });
+      return observe(terminalId, {
+        queryKey: key,
+        queryFn: async ({ signal }) => {
+          const session = await sdk.terminals.get({ terminalId, signal });
+          return newestSession(client.getQueryData<Session>(key), session);
         },
+        retry: false,
+        refetchInterval: 5000,
+      });
+    },
+    async output(terminalId, options) {
+      checkId(terminalId);
+      const scope = options?.signal
+        ? AbortSignal.any([options.signal, signal])
+        : signal;
+      scope.throwIfAborted();
+      return sdk.terminals.output({ ...options, terminalId, signal: scope });
+    },
+  };
+  const compatible = {
+    ...sessions,
+    byId(id: string) {
+      checkId(id);
+      return {
+        id,
+        observe: () => sessions.observe(id),
+        output: (opts?: Parameters<AppTerminals["output"]>[1]) =>
+          sessions.output(id, opts),
       };
     },
   };
+  return compatible;
 }
 function sidebarService(client: QueryClient, signal: AbortSignal): AppSidebar {
   const observe = observations(

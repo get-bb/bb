@@ -36,6 +36,10 @@ import {
   normalizeSpec,
 } from "./stdio/spec.js";
 
+const connectionNameCollator = new Intl.Collator(undefined, {
+  sensitivity: "base",
+});
+
 export const signInSummarySchema = z.strictObject({
   issuer: z.string(),
   scope: z.string().nullable(),
@@ -449,7 +453,7 @@ export function createConnectionService(
         .list()
         .sort(
           (a, b) =>
-            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+            connectionNameCollator.compare(a.name, b.name) ||
             a.slug.localeCompare(b.slug),
         );
       return ordered.flatMap((connection) => {

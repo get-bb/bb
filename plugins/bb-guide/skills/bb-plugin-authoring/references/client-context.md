@@ -5,6 +5,14 @@ Import from `@get-bb/plugin-sdk/next`.
 A state member returns the **latest snapshot** in an app store. On the server
 it is a one-shot read. For individual occurrences declare service events.
 
+## Core registrations
+
+SDK 0.6.328+: For a plugin and its own app, defineService(":layout", methods) takes the installed plugin ID. Declare provides: { layout } and ctx.provide("layout", implementation) on the server; inject: [layout] in the app. Use an explicit owner for other consumers. A state member can declare legacyTag to keep one old whole-snapshot refresh name; new members need no tag. SDK 0.6.329+: For V1 readers grouped by a required string ID, declare legacyGroup: { name: "runs", by: "threadId" } on each matching state member. Calling refresh("active", { threadId }) preserves the runs:ID group across those views. Pass the canonical ID. Omit migration aliases for new services.
+
+SDK 0.6.327+: Import targets such as sidebarNavigation, composerRenderer, browserToolbarAction, environmentProviderInputs and messageAction from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(target, registration). Keep page.onMessage scoped to its tab and onChange scoped to its form. Message and new-thread actions receive a panel, not the V1 SDK.
+
+Use Original in sidebar navigation, page in the browser toolbar (nullable), scrollElement in the thread list and fullFileContents in a diff renderer. A composerRenderer replaces the composer view; composer is a separate service. Keep useData, item, selectionItem and run on a message action rather than emitting a global event.
+
 ## Palette commands and thread actions (SDK 0.6.314)
 
 Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.
@@ -80,22 +88,22 @@ A `waterfall` listener accepts one `next` callback returning the same type
 as the listener. Call it at most once. These hooks are private to one
 entry generation; none of their control flow crosses a transport.
 
-## hosts (SDK 0.6.279+)
+## hosts (SDK 0.6.324+)
 
-In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
+In an app, useObserve(ctx.hosts.observe(id)) reads a host from the live host list. Only ready snapshots have non-null data.
 
-## environments (SDK 0.6.280+)
+## environments (SDK 0.6.324+)
 
-In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
+In an app, useObserve(ctx.environments.observe(id)) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
 
-## projects (SDK 0.6.281+)
+## projects (SDK 0.6.324+)
 
-In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project.
+In an app, useObserve(ctx.projects.observe(id)) reads project data from the project list, including the personal project.
 
-## Observable thread handles (SDK 0.6.277+)
+## Observable thread methods (SDK 0.6.324+)
 
 Inject `threads` on the app entry. The read-only app service is not the
-server command API. A handle is synchronous, does not fetch in render,
+server command API. The observe(id) call is synchronous, does not fetch in render,
 and returns an observable of the latest sidebar or detail state.
 
 ```tsx
@@ -120,9 +128,7 @@ export default app;
 
 function Watch({ subPath }: { subPath: string }) {
   const ctx = usePluginContext<typeof app>();
-  const state = useObserve(
-    subPath ? ctx.work.byId(subPath).observe() : undefined,
-  );
+  const state = useObserve(subPath ? ctx.work.observe(subPath) : undefined);
   if (!state) return <span>Select a thread</span>;
   if (state.status !== "ready") return <span>{state.status}</span>;
   return <span>{state.thread.title ?? state.thread.id}</span>;
@@ -288,9 +294,9 @@ To test, use `loadPluginApp(entry, { pluginId, remote })` from
 Send the server's tags to that listener, or null for all reads. The test
 collector commits after synchronous setup; it does not mount effects.
 
-## Observable app providers (SDK 0.6.287)
+## Observable app providers (SDK 0.6.324)
 
-Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or observe models, state and usage via ctx.providers.byId(id). Snapshots are read-only; provider mutations and registration are server-only.
+Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or use useObserve(ctx.providers.models(id, route)) and similarly state and usage. Snapshots are read-only; provider mutations and registration are server-only.
 
 Pass `provider.models({environmentId}).observe()` to `useObserve` from `/next/react`. The directory includes disabled providers with known metadata. Use server `providers.list` for routed availability. Health can be `notFound` and usage is a cached read, not a live metering feed.
 
@@ -320,9 +326,9 @@ Register the shared contract with ctx.slots.register(question, { component: Card
 
 The fallback can cancel an invalid card. A submission validates against the output schema before forwarding the original JSON. Continue using the same id for existing cards.
 
-## Terminal observation (SDK 0.6.297)
+## Terminal observation (SDK 0.6.324)
 
-Inject terminals from /next in an app. useObserve(ctx.terminals.byId(id).observe()) reads session metadata, not the PTY stream. Use output({ sinceSeq, limitChunks }) explicitly for bounded replay. App handles cannot send input, resize, restart or close a session.
+Inject terminals from /next in an app. useObserve(ctx.terminals.observe(id)) reads session metadata, not the PTY stream. Use output(id, { sinceSeq, limitChunks }) explicitly for bounded replay. App entries cannot send input, resize, restart or close a session.
 
 Active observers share core session updates. A foreground metadata refresh every five seconds covers external changes, including sessions without a thread. There is no background output capture. Use useObserve from /next/react for React.
 

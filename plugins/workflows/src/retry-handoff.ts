@@ -1,4 +1,5 @@
 import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { defineService, remote, type Context } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 
 export const RETRY_DECISION_WAIT_MS = 60_000;
@@ -13,7 +14,6 @@ export type RetryHandoffApi = {
       queue: Pick<Sdk["threads"]["queue"], "list">;
       events: Pick<Sdk["threads"]["events"], "list">;
     };
-    plugins: Pick<Sdk["plugins"], "experimental_discoverRpc" | "callRpc">;
   };
 };
 
@@ -50,26 +50,49 @@ function isThreadGoneError(error: unknown): boolean {
   return error instanceof experimental_BbHttpError && error.status === 404;
 }
 
-async function readProviderRetryDecision(
-  bb: RetryHandoffApi,
+const decisionRead = {
+  method: PROVIDER_RETRY_DECISION_METHOD,
+  input: z.object({ threadId: z.string().min(1) }),
+  output: providerRetryDecisionSchema,
+} as const;
+const decisions = defineService(`${PROVIDER_RETRY_PLUGIN_ID}:decisions`, {
+  read: remote(decisionRead),
+});
+export type ReadDecision = (
   threadId: string,
-): Promise<z.infer<typeof providerRetryDecisionSchema> | "absent"> {
-  const sources = await bb.sdk.plugins.experimental_discoverRpc({
-    pluginId: PROVIDER_RETRY_PLUGIN_ID,
-    method: PROVIDER_RETRY_DECISION_METHOD,
+) => Promise<z.infer<typeof providerRetryDecisionSchema> | "absent">;
+
+export function followRetryDecisions(
+  ctx: Pick<Context, "inject" | "discover">,
+): ReadDecision {
+  let local: ReadDecision | undefined;
+  ctx.inject([decisions], (child) => {
+    local = async (threadId) =>
+      providerRetryDecisionSchema.parse(
+        await child.decisions.read(
+          { threadId },
+          { signal: AbortSignal.timeout(5_000) },
+        ),
+      );
+    return () => {
+      local = undefined;
+    };
   });
-  if (sources.length === 0) return "absent";
-  return bb.sdk.plugins.callRpc({
-    pluginId: PROVIDER_RETRY_PLUGIN_ID,
-    method: PROVIDER_RETRY_DECISION_METHOD,
-    input: { threadId },
-    outputSchema: providerRetryDecisionSchema,
-    signal: AbortSignal.timeout(5_000),
-  });
+  return async (threadId) => {
+    if (local) return local(threadId);
+    const sources = await ctx.discover(decisions);
+    const source = sources.find(
+      (item) => item.pluginId === PROVIDER_RETRY_PLUGIN_ID,
+    );
+    return source
+      ? source.read({ threadId }, { signal: AbortSignal.timeout(5_000) })
+      : "absent";
+  };
 }
 
 export async function readRetryHandoff(
   bb: RetryHandoffApi,
+  readDecision: ReadDecision,
   args: { threadId: string; failedAt: number; now: number },
 ): Promise<RetryHandoff> {
   const { threadId } = args;
@@ -83,7 +106,7 @@ export async function readRetryHandoff(
   if (thread.archivedAt !== null || thread.deletedAt !== null) {
     return { kind: "re-run" };
   }
-  const decision = await readProviderRetryDecision(bb, threadId);
+  const decision = await readDecision(threadId);
   const queued = (await bb.sdk.threads.queue.list({ threadId })).find(
     (row) => row.payload.kind === "retry",
   );

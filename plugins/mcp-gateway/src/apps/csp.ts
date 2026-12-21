@@ -127,8 +127,39 @@ function attribute(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
-export function appDocument(html: string, policy: string): string {
-  const head = `<meta http-equiv="Content-Security-Policy" content="${attribute(policy)}"><meta name="referrer" content="no-referrer">`;
+const BOOTSTRAP = `(() => {
+  const script = document.currentScript;
+  const { token, origin } = script.dataset;
+  script.remove();
+  const { port1, port2 } = new MessageChannel();
+  window.parent.postMessage(token, origin, [port2]);
+
+  const host = {
+    postMessage(data, target) {
+      if (data?.jsonrpc !== "2.0") return;
+      const to = typeof target === "string" ? target : target?.targetOrigin;
+      if (to === "*" || to === origin) port1.postMessage(data);
+    }
+  };
+  Object.defineProperty(window, "parent", { value: host });
+  port1.onmessage = ({ data }) => {
+    const event = new MessageEvent("message", { data, origin });
+    Object.defineProperty(event, "source", { value: host });
+    window.dispatchEvent(event);
+  };
+  window.addEventListener("pagehide", () => {
+    port1.postMessage(null);
+    port1.close();
+  }, { once: true });
+})();`;
+
+export function appDocument(
+  html: string,
+  policy: string,
+  token: string,
+  origin: string,
+): string {
+  const head = `<meta http-equiv="Content-Security-Policy" content="${attribute(policy)}"><meta name="referrer" content="no-referrer"><script data-token="${attribute(token)}" data-origin="${attribute(origin)}">${BOOTSTRAP}</script>`;
   const doctype = DOCTYPE.exec(html);
   if (doctype === null) return `<!DOCTYPE html>${head}${html}`;
   return `${doctype[0]}${head}${html.slice(doctype[0].length)}`;

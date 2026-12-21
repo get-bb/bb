@@ -22,7 +22,13 @@ it("does not retain abort listeners from completed worker polls", async () => {
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
   const service = createWorkflowService(
-    { legacy: bb, pluginId: bb.pluginId, providers: bb.sdk.providers },
+    {
+      legacy: bb,
+      refresh: () => {},
+      pluginId: bb.pluginId,
+      readDecision: async () => "absent" as const,
+      providers: bb.sdk.providers,
+    },
     db,
   );
   const controller = new AbortController();
@@ -64,7 +70,13 @@ it("removes the worker abort listener after a run finishes", async () => {
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
   const service = createWorkflowService(
-    { legacy: bb, pluginId: bb.pluginId, providers: bb.sdk.providers },
+    {
+      legacy: bb,
+      refresh: () => {},
+      pluginId: bb.pluginId,
+      readDecision: async () => "absent" as const,
+      providers: bb.sdk.providers,
+    },
     db,
   );
   const run = await service.start({

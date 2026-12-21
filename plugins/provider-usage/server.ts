@@ -4,6 +4,7 @@ import {
   remote,
   type Context,
   type Providers,
+  type ServiceClient,
 } from "@get-bb/plugin-sdk/next";
 import {
   normalizeUsageMeasurement,
@@ -188,19 +189,19 @@ function providerUsagePlugin(
   const keyOf = (pluginId: string, resourceId: string) =>
     JSON.stringify([pluginId, resourceId]);
   const fetchResource = async (
-    pluginId: string,
+    source: ServiceClient<typeof usageSource> & { pluginId: string },
     resourceId: string,
     force: boolean,
   ): Promise<UsageMeasurement> => {
+    const { pluginId } = source;
     const key = keyOf(pluginId, resourceId);
     const running = pending.get(key);
     if (running) {
       if (!force || running.force) return running.promise;
       await running.promise.catch(() => undefined);
-      return fetchResource(pluginId, resourceId, force);
+      return fetchResource(source, resourceId, force);
     }
-    const promise = ctx.remote
-      .connect(pluginId, usageSource)
+    const promise = source
       .getResource(
         { resourceId, refresh: force },
         { signal: AbortSignal.timeout(45_000) },
@@ -230,7 +231,7 @@ function providerUsagePlugin(
       ctx.hosts
         .list({ signal })
         .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
-      ctx.remote.discover(usageSource, "listResources", { signal }),
+      ctx.discover(usageSource, { by: "listResources", signal }),
       ctx.providers.catalog().catch(() => []),
       ctx.system.config({ signal }).catch(() => null),
     ]);
@@ -247,9 +248,9 @@ function providerUsagePlugin(
         Number(b.id === config?.primaryHostId) -
         Number(a.id === config?.primaryHostId),
     );
+    const byId = new Map(sources.map((source) => [source.pluginId, source]));
     for (const id of inventories.keys())
-      if (!sources.some((source) => source.pluginId === id))
-        inventories.delete(id);
+      if (!byId.has(id)) inventories.delete(id);
     for (let offset = 0; offset < sources.length; offset += 3) {
       await Promise.all(
         sources.slice(offset, offset + 3).map(async (source) => {
@@ -289,8 +290,10 @@ function providerUsagePlugin(
         measurements.delete(key);
         failures.delete(key);
       }
-    const selected = [...inventories.values()].flatMap((source) =>
-      source.resources
+    const selected = [...inventories.values()].flatMap((inventory) => {
+      const source = byId.get(inventory.pluginId);
+      if (!source) return [];
+      return inventory.resources
         .filter((resource) => {
           const machineId =
             resource.scope.kind === "shared"
@@ -309,8 +312,8 @@ function providerUsagePlugin(
               ))
           );
         })
-        .map((resource) => ({ source, resource })),
-    );
+        .map((resource) => ({ source, resource }));
+    });
     for (let offset = 0; offset < selected.length; offset += 3) {
       await Promise.all(
         selected.slice(offset, offset + 3).map(async ({ source, resource }) => {
@@ -324,7 +327,7 @@ function providerUsagePlugin(
           )
             return;
           try {
-            await fetchResource(source.pluginId, resource.id, request.force);
+            await fetchResource(source, resource.id, request.force);
           } catch {
             failures.set(key, "Usage could not be refreshed.");
           }
@@ -352,8 +355,7 @@ function providerUsagePlugin(
           id: `source:${source.pluginId}`,
           displayName:
             source.label ??
-            sources.find((item) => item.pluginId === source.pluginId)
-              ?.displayName ??
+            byId.get(source.pluginId)?.displayName ??
             source.pluginId,
           status: "connected",
           providers: [],

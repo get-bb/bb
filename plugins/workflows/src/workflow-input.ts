@@ -15,7 +15,7 @@ interface PreparedWorkflowSource extends ResolvedWorkflowSource {
 }
 
 export type ProviderReads = Pick<
-  import("@get-bb/plugin-sdk/next").Providers,
+  BbPluginApi["sdk"]["providers"],
   "list" | "models"
 >;
 export async function prepareWorkflowSource(

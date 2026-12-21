@@ -1,4 +1,5 @@
-import { definePluginApp } from "@get-bb/plugin-sdk/app";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { navigation } from "@get-bb/plugin-sdk/next/app";
 
 function PluginApiTesterPanel() {
   return (
@@ -18,12 +19,16 @@ function PluginApiTesterPanel() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.navPanel({
-    id: "plugin-api-tester",
-    title: "Plugin API Tester",
-    icon: "Beaker",
-    path: "plugin-api-tester",
-    component: PluginApiTesterPanel,
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(navigation, {
+      id: "plugin-api-tester",
+      title: "Plugin API Tester",
+      icon: "Beaker",
+      path: "plugin-api-tester",
+      component: PluginApiTesterPanel,
+    });
+  },
 });

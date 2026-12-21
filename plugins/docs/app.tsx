@@ -1768,6 +1768,11 @@ function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
   );
 }
 
+const entryNameCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 function orderEntries(
   entries: VaultEntry[],
   entryOrder: readonly string[],
@@ -1794,12 +1799,9 @@ function orderEntries(
           if (leftOrder !== rightOrder) return leftOrder - rightOrder;
         }
       }
-      const leftName = left.path.split("/").at(-1) ?? left.path;
-      const rightName = right.path.split("/").at(-1) ?? right.path;
-      return leftName.localeCompare(rightName, undefined, {
-        numeric: true,
-        sensitivity: "base",
-      });
+      const leftName = left.path.slice(left.path.lastIndexOf("/") + 1);
+      const rightName = right.path.slice(right.path.lastIndexOf("/") + 1);
+      return entryNameCollator.compare(leftName, rightName);
     });
   }
   const ordered: VaultEntry[] = [];

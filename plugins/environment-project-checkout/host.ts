@@ -1,13 +1,14 @@
-import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createHostProgress } from "bb-environment-provider-host/progress";
 import { checkoutHostContract, checkoutHostSignals } from "./contract.js";
 import { attachCheckout, inspectCheckout } from "./host/checkout.js";
 
 export function createCheckoutHostEntry() {
-  return experimental_defineHostEntry({
+  return definePlugin({
+    runtime: "host",
     contract: checkoutHostContract,
-    experimental_signals: checkoutHostSignals,
-    handlers: {
+    signals: checkoutHostSignals,
+    apply: () => ({
       async attach(input, context) {
         try {
           const attached = await attachCheckout({
@@ -15,8 +16,7 @@ export function createCheckoutHostEntry() {
             branch: input.branch,
             onProgress: createHostProgress({
               operationId: input.operationId,
-              emit: (payload) =>
-                context.experimental_emitSignal("progress", payload),
+              emit: (payload) => context.emitSignal("progress", payload),
             }),
             signal: context.signal,
           });
@@ -32,7 +32,7 @@ export function createCheckoutHostEntry() {
       async inspectCheckout(input) {
         return await inspectCheckout({ path: input.path });
       },
-    },
+    }),
   });
 }
 

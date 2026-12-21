@@ -5,13 +5,13 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import type { SidebarNavigationProps } from "@get-bb/plugin-sdk/next/app";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import {
   experimental_SidebarNavigationIcon as SidebarNavigationIcon,
   experimental_useSidebarNavigation,
   experimental_useSidebarNavigationSplit,
   type ExperimentalSidebarNavigationItem,
-  type ExperimentalSidebarNavigationProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
@@ -231,9 +231,7 @@ function useScrollOverflow(itemCount: number) {
   return [ref, overflow] as const;
 }
 
-export function TopList({
-  isCompactViewport,
-}: ExperimentalSidebarNavigationProps) {
+export function TopList({ isCompactViewport }: SidebarNavigationProps) {
   const { items } = experimental_useSidebarNavigation();
   const visible = items.filter((item) => item.isVisible);
   const hidden = items.filter((item) => !item.isVisible);

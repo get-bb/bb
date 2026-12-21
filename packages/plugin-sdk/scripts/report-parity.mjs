@@ -1,9 +1,11 @@
 import { parseArgs } from "node:util";
 import { inventory } from "./api-parity.mjs";
+import { dispatchInventory } from "./dispatch-inventory.mjs";
 
 const { values } = parseArgs({
   options: {
     json: { type: "boolean" },
+    dispatch: { type: "boolean" },
     check: { type: "boolean" },
     prefix: { type: "string" },
     help: { type: "boolean" },
@@ -11,11 +13,14 @@ const { values } = parseArgs({
 });
 if (values.help) {
   console.log(
-    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check]\nCheck validates all decisions without scanning plugin consumers.",
+    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check] [--dispatch]\nCheck validates parity without scanning plugin consumers. Dispatch emits the Cordis candidate inventory as JSON.",
   );
   process.exit(0);
 }
-const { rows, issues, preview } = inventory({ adoption: !values.check });
+const { rows, issues, preview } = inventory({
+  adoption: !values.check,
+  dispatch: values.dispatch,
+});
 const match = ({ name }) => !values.prefix || name.startsWith(values.prefix);
 const selected = rows.filter(match);
 const runtime = selected.filter(
@@ -45,9 +50,27 @@ const summary = {
         }),
   },
 };
-if (!selected.length && values.prefix && !(values.json && preview.some(match)))
+if (
+  !selected.length &&
+  values.prefix &&
+  !((values.json || values.dispatch) && preview.some(match))
+)
   issues.push("No matching API: " + values.prefix);
-if (values.json) {
+if (values.dispatch) {
+  const apis = dispatchInventory({ rows, preview }).filter(match);
+  console.log(
+    JSON.stringify(
+      {
+        summary: counts(apis, "status"),
+        issues,
+        adoptionScanned: !values.check,
+        apis,
+      },
+      null,
+      2,
+    ),
+  );
+} else if (values.json) {
   console.log(
     JSON.stringify(
       {

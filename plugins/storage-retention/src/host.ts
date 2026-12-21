@@ -1,7 +1,5 @@
-import {
-  experimental_defineHostEntry,
-  experimental_killProcessesWithCwdUnder,
-} from "@get-bb/plugin-sdk/host";
+import { definePlugin, type HostHandlers } from "@get-bb/plugin-sdk/next";
+import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -35,14 +33,23 @@ function assertStorageEntry(rootPath: string, name: string) {
     throw new Error("Invalid storage entry");
 }
 
-export default experimental_defineHostEntry({
-  contract: hostStorageContract,
-  handlers: {
+export function createStorageHostEntry() {
+  return definePlugin({
+    runtime: "host",
+    contract: hostStorageContract,
+    apply: storageHandlers,
+  });
+}
+
+export default createStorageHostEntry();
+
+function storageHandlers(): HostHandlers<typeof hostStorageContract> {
+  return {
     inspectDeveloperEntries: (input, context) =>
       inspectDeveloperEntries(input, context.signal),
     removeDeveloperEntries: (input, context) =>
       removeDeveloperEntries(input, context.signal, () =>
-        context.experimental_retainWorker(),
+        context.retainWorker(),
       ),
     homeDirectory: () => os.homedir(),
     listGitWorktrees: (input, context) =>
@@ -186,7 +193,7 @@ export default experimental_defineHostEntry({
         }
       } finally {
         if (trashes.length > 0) {
-          const lease = context.experimental_retainWorker();
+          const lease = context.retainWorker();
           void (async () => {
             try {
               for (const trash of trashes)
@@ -201,5 +208,5 @@ export default experimental_defineHostEntry({
       }
       return { removed };
     },
-  },
-});
+  };
+}

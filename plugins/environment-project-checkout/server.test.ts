@@ -9,6 +9,7 @@ import {
 } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
 import { PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import plugin from "./server.js";
 
 type Environment =
@@ -80,7 +81,7 @@ async function validateWith(args: {
       },
     },
   });
-  await plugin(bb);
+  await testFactory(plugin)(bb);
   const provider = harness.registrations.environmentProviders.get(
     PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
   );
@@ -282,7 +283,7 @@ it.each([false, true])(
       sdk: { environments: { list: () => [] }, threads: { list: () => [] } },
     });
     try {
-      await plugin(bb);
+      await testFactory(plugin)(bb);
       const provider = harness.registrations.environmentProviders.get(
         PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
       );
@@ -329,7 +330,7 @@ describe("checkout provider location", () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "environment-project-checkout",
     });
-    await plugin(bb);
+    await testFactory(plugin)(bb);
     const provider = harness.registrations.environmentProviders.get(
       PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
     );
@@ -374,7 +375,7 @@ describe("checkout provider merge base", () => {
         sdk: { environments: { list: () => [] }, threads: { list: () => [] } },
       });
       try {
-        await plugin(bb);
+        await testFactory(plugin)(bb);
         const provider = harness.registrations.environmentProviders.get(
           PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
         );
@@ -432,7 +433,7 @@ describe("restoring a destroyed checkout environment", () => {
       sdk: { environments: { list: () => [] }, threads: { list: () => [] } },
     });
     try {
-      await plugin(bb);
+      await testFactory(plugin)(bb);
       const provider = harness.registrations.environmentProviders.get(
         PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
       );

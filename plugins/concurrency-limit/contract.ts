@@ -1,7 +1,6 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
-export const concurrencyLimitHostContract = defineRpcContract({
+export const concurrencyLimitHostContract = {
   getCapacity: {
     input: z.null(),
     output: z
@@ -10,4 +9,4 @@ export const concurrencyLimitHostContract = defineRpcContract({
       })
       .strict(),
   },
-});
+};

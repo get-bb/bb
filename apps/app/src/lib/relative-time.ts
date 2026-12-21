@@ -1,3 +1,5 @@
+import { formatClockTime, formatMonthDay } from "@bb/shared-ui/lib/date-format";
+
 interface FormatRelativeTimeArgs {
   timestamp: number;
   now: number;
@@ -32,10 +34,7 @@ export function formatRelativeTime({
   if (diffMs < 5 * WEEK_MS) {
     return `${Math.floor(diffMs / WEEK_MS)}w ago`;
   }
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  return formatMonthDay(new Date(timestamp));
 }
 
 interface FormatScheduledTimeArgs {
@@ -48,10 +47,7 @@ export function formatScheduledTime({
   now,
 }: FormatScheduledTimeArgs): string {
   const target = new Date(timestamp);
-  const clock = target.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const clock = formatClockTime(target);
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
   const startOfTarget = new Date(timestamp);
@@ -65,9 +61,6 @@ export function formatScheduledTime({
   if (daysAhead === 1) {
     return `Tomorrow ${clock}`;
   }
-  const date = target.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  const date = formatMonthDay(target);
   return `${date} ${clock}`;
 }

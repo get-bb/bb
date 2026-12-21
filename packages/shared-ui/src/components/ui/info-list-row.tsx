@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "./hover-reveal";
+import { formatMonthDay } from "../../lib/date-format";
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 import { TruncateStart } from "./truncate-start";
@@ -48,10 +49,7 @@ export function formatCompactRelativeTime({
   if (diffMs < 5 * WEEK_MS) {
     return `${Math.floor(diffMs / WEEK_MS)}w`;
   }
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  return formatMonthDay(new Date(timestamp));
 }
 
 export type InfoListRowTarget =

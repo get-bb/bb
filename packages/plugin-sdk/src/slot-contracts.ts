@@ -1,5 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
 import type {
+  PluginMessageActionRegistration,
+  ExperimentalMessageActionItemInput,
+  ExperimentalMessageActionSelectionInput,
+  ExperimentalMessageAction,
+  PluginMessageActionContext,
+  PluginNewThreadPanelActionContext,
   PluginComposerApi,
   ExperimentalSidebarFooterDisclosureRegistration,
   ExperimentalSidebarFooterDisclosureProps,
@@ -22,6 +28,28 @@ import type {
   PluginThreadAction,
   ExperimentalThreadRowMetadataRegistration,
 } from "@get-bb/plugin-sdk";
+
+export const browserToolbarAction = "@bb/browserToolbarAction";
+export const composerRenderer = "@bb/composerRenderer";
+export const diffRenderer = "@bb/diffRenderer";
+export const environmentProviderInputs = "@bb/environmentProviderInputs";
+export const icon = "@bb/icon";
+export const machineProviderInputs = "@bb/machineProviderInputs";
+export const messageAction = "@bb/messageAction";
+export const messageMetadata = "@bb/messageMetadata";
+export const newThreadPanelAction = "@bb/newThreadPanelAction";
+export const providerIcon = "@bb/providerIcon";
+export const sidebarNavigation = "@bb/sidebarNavigation";
+export const sourceCodeRenderer = "@bb/sourceCodeRenderer";
+export const threadContextCardRow = "@bb/threadContextCardRow";
+export const threadContextCardSection = "@bb/threadContextCardSection";
+export const threadContextSegment = "@bb/threadContextSegment";
+export const threadHeaderRow = "@bb/threadHeaderRow";
+export const threadHeaderTitle = "@bb/threadHeaderTitle";
+export const threadList = "@bb/threadList";
+export const threadRail = "@bb/threadRail";
+export const threadRailOutline = "@bb/threadRailOutline";
+export const timelineRenderer = "@bb/timelineRenderer";
 
 export const sidebarFooter = "@bb/sidebarFooter";
 export const sidebar = "@bb/sidebar";
@@ -143,7 +171,79 @@ export type SidebarFooterAction = Omit<
     >,
   ): void | Promise<void>;
 };
+type Registration<K extends keyof Native> = Parameters<Native[K]>[0];
+type ComponentPropsOf<T> = T extends { component: ComponentType<infer Props> }
+  ? Plain<Props>
+  : never;
+type View<K extends keyof Native> = Omit<Registration<K>, "component"> & {
+  component: ComponentType<ComponentPropsOf<Registration<K>>>;
+};
+export type SidebarNavigationProps = ComponentPropsOf<
+  Registration<"experimental_sidebarNavigation">
+>;
+export type BrowserToolbarActionProps = ComponentPropsOf<
+  Registration<"experimental_browserToolbarAction">
+>;
+export type DiffRendererProps = ComponentPropsOf<
+  Registration<"experimental_diffRenderer">
+>;
+export type ThreadListProps = ComponentPropsOf<
+  Registration<"experimental_threadList">
+>;
+export type NewThreadPanelActionRegistration = Omit<
+  Registration<"experimental_newThreadPanelAction">,
+  "run"
+> & {
+  run?(
+    input: Pick<PluginNewThreadPanelActionContext, "projectId" | "panel">,
+  ): void | Promise<void>;
+};
+export type MessageActionRegistration<Data = undefined> = Omit<
+  Plain<PluginMessageActionRegistration<Data>>,
+  "item" | "selectionItem" | "run"
+> & {
+  item?(
+    input: Pick<
+      ExperimentalMessageActionItemInput<Data>,
+      "panel" | "message" | "data" | "requestEdit"
+    >,
+  ): ExperimentalMessageAction | null;
+  selectionItem?(
+    input: Pick<
+      ExperimentalMessageActionSelectionInput<Data>,
+      "panel" | "message" | "data" | "requestEdit" | "selection"
+    >,
+  ): ExperimentalMessageAction | null;
+  run?(
+    input: Pick<
+      PluginMessageActionContext,
+      "panel" | "threadId" | "message" | "selectedText"
+    > & { composer: ComposerTarget | null },
+  ): void | Promise<void>;
+};
+
 interface Builtins {
+  [browserToolbarAction]: View<"experimental_browserToolbarAction">;
+  [composerRenderer]: Registration<"experimental_composer">;
+  [diffRenderer]: View<"experimental_diffRenderer">;
+  [environmentProviderInputs]: Registration<"experimental_environmentProviderInputs">;
+  [icon]: Parameters<PluginAppBuilder["experimental_icons"]["register"]>[0];
+  [machineProviderInputs]: Registration<"experimental_machineProviderInputs">;
+  [messageMetadata]: Registration<"experimental_messageMetadata">;
+  [newThreadPanelAction]: NewThreadPanelActionRegistration;
+  [providerIcon]: Registration<"experimental_providerIcon">;
+  [sidebarNavigation]: View<"experimental_sidebarNavigation">;
+  [sourceCodeRenderer]: Registration<"experimental_sourceCodeRenderer">;
+  [threadContextCardRow]: Registration<"experimental_threadContextCardRow">;
+  [threadContextCardSection]: Registration<"experimental_threadContextCardSection">;
+  [threadContextSegment]: Registration<"experimental_threadContextSegment">;
+  [threadHeaderRow]: Registration<"experimental_threadHeaderRow">;
+  [threadHeaderTitle]: Registration<"experimental_threadHeaderTitle">;
+  [threadList]: View<"experimental_threadList">;
+  [threadRail]: Registration<"experimental_threadRail">;
+  [threadRailOutline]: Registration<"experimental_threadRailOutline">;
+  [timelineRenderer]: Registration<"experimental_timelineRenderer">;
+
   [composerCustomization]: ComposerCustomization;
   [composerCommand]: ComposerCommandRegistration;
   [sidebarFooter]: SidebarFooterAction;
@@ -225,6 +325,10 @@ export interface AppSlots {
   register<K extends keyof Builtins>(
     target: K,
     registration: Builtins[NoInfer<K>],
+  ): void;
+  register<Data = undefined>(
+    target: typeof messageAction,
+    registration: MessageActionRegistration<Data>,
   ): void;
   register<Data = undefined>(
     target: typeof threadAction,

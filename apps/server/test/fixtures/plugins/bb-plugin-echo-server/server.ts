@@ -368,6 +368,8 @@ function createBridge(
           : { sessionOptions: sessionOptions as never }),
         id,
         displayName: `Echo ${id}`,
+        routeProviderId: "echo-route",
+        routeProviderLabel: "Echo Route",
         description: `The echo agent as ${id}`,
         supportedReasoningEfforts: [
           { reasoningEffort: "medium", description: "Speak" },

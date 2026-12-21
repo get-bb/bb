@@ -12,6 +12,7 @@ import type {
   ProviderOptionDescriptor,
 } from "@bb/domain";
 import type {
+  experimental_PluginServerBridgeModel as PluginServerBridgeModel,
   PluginProviderDeclaration,
   PluginProviderOptionDescriptor,
   PluginProviderOptionsContext,
@@ -92,18 +93,6 @@ function projectExtensionKinds(
   return kinds;
 }
 
-interface DeclaredProviderModel {
-  id: string;
-  displayName: string;
-  description: string;
-  supportedReasoningEfforts: readonly {
-    reasoningEffort: string;
-    description: string;
-  }[];
-  defaultReasoningEffort: string;
-  isDefault: boolean;
-}
-
 export function projectFallbackModels(
   declaration: PluginProviderDeclaration,
 ): AvailableModel[] {
@@ -111,12 +100,16 @@ export function projectFallbackModels(
 }
 
 export function projectDeclaredModels(
-  declared: readonly DeclaredProviderModel[],
+  declared: readonly PluginServerBridgeModel[],
 ): AvailableModel[] {
   return declared.map((model) => ({
     id: model.id,
     model: model.id,
     displayName: model.displayName,
+    ...(model.routeProviderId && {
+      routeProviderId: model.routeProviderId,
+      routeProviderLabel: model.routeProviderLabel,
+    }),
     description: model.description,
     reasoningDiscovery: "known",
     supportedReasoningEfforts: model.supportedReasoningEfforts.map(

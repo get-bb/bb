@@ -1,12 +1,13 @@
 import { availableParallelism } from "node:os";
-import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { concurrencyLimitHostContract } from "./contract.js";
 
-export default experimental_defineHostEntry({
+export default definePlugin({
+  runtime: "host",
   contract: concurrencyLimitHostContract,
-  handlers: {
+  apply: () => ({
     getCapacity() {
       return { availableParallelism: availableParallelism() };
     },
-  },
+  }),
 });

@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { basename, extname, join, resolve, relative } from "node:path";
 import { AUTOMATION_SCRIPT_FILE_MAX_LENGTH } from "./limits.js";
-import type { AutomationScriptInterpreter } from "./rpc-types.js";
+import type { AutomationScriptInterpreter } from "./schemas.js";
 
 const SCRIPT_DIR_NAME = "scripts";
 const DEFAULT_SCRIPT_FILE_NAME = "script.sh";

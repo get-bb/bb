@@ -1,16 +1,6 @@
-import {
-  definePlugin,
-  type Context,
-  type Preferences,
-} from "@get-bb/plugin-sdk/next";
-import {
-  cliCommand,
-  defineCli,
-  defineRpcContract,
-  PluginCliError,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
-import { z } from "zod";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import { cliCommand, defineCli, PluginCliError } from "@get-bb/plugin-sdk";
+import { layout } from "./shared/layout.js";
 import {
   defaultPreferences,
   describePreference,
@@ -19,7 +9,6 @@ import {
   parsePreferenceValue,
   parseStoredPreferenceValue,
   PREFERENCE_KEYS,
-  PREFERENCES_CHANGED_CHANNEL,
   preferenceDefinitions,
   type PreferenceKey,
   type PreferenceValue,
@@ -29,55 +18,30 @@ import {
 const PREFERENCE_KV_PREFIX = "preference:";
 const MIGRATION_KV_KEY = "migration:ui-preferences:v1";
 
-const preferenceKeySchema = z.enum(
-  PREFERENCE_KEYS as [PreferenceKey, ...PreferenceKey[]],
-);
-
-const preferenceValuesSchema = z.object(
-  Object.fromEntries(
-    PREFERENCE_KEYS.map((key) => [key, preferenceDefinitions[key].schema]),
-  ) as {
-    [Key in PreferenceKey]: (typeof preferenceDefinitions)[Key]["schema"];
-  },
-);
-
-const PREFERENCES_TAG = "preferences";
-
-export const threadListRpcContract = defineRpcContract({
-  listPreferences: {
-    tags: () => [PREFERENCES_TAG],
-    input: z.null(),
-    output: z.object({ preferences: preferenceValuesSchema }).strict(),
-  },
-  setPreference: {
-    input: z
-      .object({
-        key: preferenceKeySchema,
-        value: z.unknown(),
-        origin: z.string().min(1).optional(),
-      })
-      .strict(),
-    output: z.object({ key: preferenceKeySchema, value: z.unknown() }).strict(),
-  },
-  resetPreference: {
-    input: z.object({ key: preferenceKeySchema }).strict(),
-    output: z.object({ key: preferenceKeySchema, value: z.unknown() }).strict(),
-  },
-});
-
+const inject = ["cli", "storage", "logger", "preferences"] as const;
+const provides = { layout };
+type Server = Context<typeof inject, typeof provides>;
 function kvKey(key: PreferenceKey): string {
   return `${PREFERENCE_KV_PREFIX}${key}`;
 }
 
-export function createPreferenceStore(bb: BbPluginApi) {
+function createPreferenceStore(ctx: Server) {
+  async function changed(
+    key: PreferenceKey,
+    value: unknown,
+    origin: string | null,
+  ) {
+    await ctx.emit("layout/changed", { key, value, origin });
+    publication.refresh("current");
+  }
   async function read<Key extends PreferenceKey>(
     key: Key,
   ): Promise<PreferenceValue<Key>> {
-    const stored = await bb.storage.kv.get<unknown>(kvKey(key));
+    const stored = await ctx.storage.kv.get<unknown>(kvKey(key));
     if (stored === undefined) return getPreferenceDefault(key);
     const parsed = parseStoredPreferenceValue(key, stored);
     if (parsed.success) return parsed.value;
-    bb.log.warn(
+    ctx.logger.warn(
       `stored preference ${key} is invalid (${parsed.message}); using the default`,
     );
     return getPreferenceDefault(key);
@@ -102,31 +66,30 @@ export function createPreferenceStore(bb: BbPluginApi) {
     if (!parsed.success) {
       throw new PreferenceValidationError(key, parsed.message);
     }
-    await bb.storage.kv.set(kvKey(key), parsed.value);
-    bb.realtime.publish(PREFERENCES_CHANGED_CHANNEL, {
-      key,
-      value: parsed.value,
-      origin,
-    });
-    bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
+    await ctx.storage.kv.set(kvKey(key), parsed.value);
+    await changed(key, parsed.value, origin);
     return parsed.value;
   }
 
   async function reset<Key extends PreferenceKey>(
     key: Key,
   ): Promise<PreferenceValue<Key>> {
-    await bb.storage.kv.delete(kvKey(key));
+    await ctx.storage.kv.delete(kvKey(key));
     const value = getPreferenceDefault(key);
-    bb.realtime.publish(PREFERENCES_CHANGED_CHANNEL, {
-      key,
-      value,
-      origin: null,
-    });
-    bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
+    await changed(key, value, null);
     return value;
   }
 
-  return { read, readAll, write, reset };
+  const publication = ctx.provide("layout", {
+    current: { read: async () => ({ preferences: await readAll() }) },
+    async set({ key, value, origin }) {
+      return { key, value: await write(key, value, origin ?? null) };
+    },
+    async reset({ key }) {
+      return { key, value: await reset(key) };
+    },
+  });
+  return { read, readAll, write, reset, publication };
 }
 
 export class PreferenceValidationError extends Error {
@@ -139,30 +102,27 @@ export class PreferenceValidationError extends Error {
   }
 }
 
-export async function migrateFromUiPreferences(
-  bb: BbPluginApi,
-  source: Pick<Preferences, "list">,
-): Promise<{ migrated: PreferenceKey[] }> {
-  const done = await bb.storage.kv.get<boolean>(MIGRATION_KV_KEY);
-  if (done === true) return { migrated: [] };
+async function migrateFromUiPreferences(ctx: Server): Promise<PreferenceKey[]> {
+  const done = await ctx.storage.kv.get<boolean>(MIGRATION_KV_KEY);
+  if (done === true) return [];
   const migrated: PreferenceKey[] = [];
   let entries: Record<string, { value: unknown } | undefined>;
   try {
-    const response = await source.list();
+    const response = await ctx.preferences.list();
     entries = response.preferences as Record<
       string,
       { value: unknown } | undefined
     >;
   } catch (error) {
-    bb.log.warn(
+    ctx.logger.warn(
       `could not read bb's sidebar preferences to migrate them: ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
-    return { migrated };
+    return migrated;
   }
   for (const key of PREFERENCE_KEYS) {
-    const existing = await bb.storage.kv.get<unknown>(kvKey(key));
+    const existing = await ctx.storage.kv.get<unknown>(kvKey(key));
     if (existing !== undefined) continue;
     const legacyKey = preferenceDefinitions[key].legacyKey;
     if (legacyKey === null) continue;
@@ -175,12 +135,11 @@ export async function migrateFromUiPreferences(
     ) {
       continue;
     }
-    await bb.storage.kv.set(kvKey(key), parsed.value);
+    await ctx.storage.kv.set(kvKey(key), parsed.value);
     migrated.push(key);
   }
-  await bb.storage.kv.set(MIGRATION_KV_KEY, true);
-  if (migrated.length > 0) bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
-  return { migrated };
+  await ctx.storage.kv.set(MIGRATION_KV_KEY, true);
+  return migrated;
 }
 
 function parseCliValue(raw: string): unknown {
@@ -204,31 +163,12 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-const inject = ["cli", "legacy", "preferences"] as const;
-export default definePlugin({ inject, apply: threadListPlugin });
-async function threadListPlugin({
-  legacy: bb,
-  cli,
-  pluginId,
-  preferences: source,
-}: Context<typeof inject>) {
-  const store = createPreferenceStore(bb);
-
-  bb.rpc.register(threadListRpcContract, {
-    async listPreferences() {
-      return { preferences: await store.readAll() };
-    },
-    async setPreference({ key, value, origin }) {
-      return { key, value: await store.write(key, value, origin ?? null) };
-    },
-    async resetPreference({ key }) {
-      return { key, value: await store.reset(key) };
-    },
-  });
-
-  cli.register(
+export default definePlugin({ inject, provides, apply: threadListPlugin });
+async function threadListPlugin(ctx: Server) {
+  const store = createPreferenceStore(ctx);
+  ctx.cli.register(
     defineCli({
-      name: pluginId,
+      name: ctx.pluginId,
       summary:
         "Inspect and change the sidebar thread list's layout preferences",
       description:
@@ -326,9 +266,10 @@ async function threadListPlugin({
     }),
   );
 
-  const { migrated } = await migrateFromUiPreferences(bb, source);
+  const migrated = await migrateFromUiPreferences(ctx);
   if (migrated.length > 0) {
-    bb.log.info(
+    store.publication.refresh("current");
+    ctx.logger.info(
       `migrated sidebar preferences from bb settings: ${migrated.join(", ")}`,
     );
   }

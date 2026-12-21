@@ -450,6 +450,41 @@ describe("message.dispatch hook composition", () => {
     });
   });
 
+  it("skips a listener detached by an earlier decision in the same pass", async () => {
+    await withTestHarness(async (harness) => {
+      const registry = emptyRegistry();
+      let detached = false;
+      registry["message.dispatch"].push(
+        {
+          pluginId: "first",
+          handler: async () => {
+            await Promise.resolve();
+            detached = true;
+            return { action: "wait", reason: "first" };
+          },
+        },
+        {
+          pluginId: "second",
+          detached: () => detached,
+          handler: () => ({ action: "reject", message: "detached" }),
+        },
+      );
+      installHooks(registry);
+      const { host, project } = seedDispatchFixture(
+        harness,
+        "host-hook-detached",
+      );
+      const thread = await createHookedThread(harness, {
+        hostId: host.id,
+        projectId: project.id,
+      });
+      expect(onlyQueuedRow(harness, thread.id).waitingOn).toMatchObject({
+        pluginId: "first",
+        reason: "first",
+      });
+    });
+  });
+
   it("names every waiter on the reason when a pass collects several", async () => {
     await withTestHarness(async (harness) => {
       const registry = emptyRegistry();

@@ -48,7 +48,6 @@ import type {
   PluginCliContext,
   PluginCliResult,
   PluginEnvironments,
-  PluginHooks,
   PluginHookHandler,
   PluginHookName,
   PluginEvents,
@@ -106,8 +105,7 @@ import {
   runPluginStorageMigrations,
   isStandardSchema,
   aiServiceAlreadyRegisteredMessage,
-  pluginHookAlreadyRegisteredMessage,
-  storePluginHook,
+  createPluginHooks,
   createBackgroundRegistrar,
   createProducts,
   validatePluginEnvironmentProviderDeclaration,
@@ -117,7 +115,7 @@ import {
   providerDeclarationIconRefusal,
   providerIconRefusalMessage,
   undeclaredIconProblem,
-  validateProviderEnvContribution,
+  createContributionRegistry,
   validateSettingsUpdate,
   validatePluginAiServiceDeclaration,
   validatePluginProviderDeclaration,
@@ -291,7 +289,8 @@ export interface PluginApiHandle {
    * `threads.fork` call may have created until that call has returned to it.
    */
   threadEventGate: ThreadEventGate;
-  /** Hook handlers recorded by `bb.experimental_hooks.on`. */
+  /** Shared decision slots for V1 and Context entries. */
+  contributions: ReturnType<typeof createContributionRegistry>["records"];
   hooks: PluginHookRecords;
   environmentCompositions: Map<string, NormalizedPluginEnvironmentComposition>;
   environmentProviders: Map<string, NormalizedPluginEnvironmentProvider>;
@@ -707,10 +706,6 @@ export function createPluginApi(options: {
     "experimental_thread.settled": [],
     "thread.unarchived": [],
   };
-  const hooks: PluginHookRecords = {
-    "message.dispatch": null,
-    "thread.delete_finalize": null,
-  };
   const environmentCompositions = new Map<
     string,
     NormalizedPluginEnvironmentComposition
@@ -1029,54 +1024,13 @@ export function createPluginApi(options: {
     isActivated: () => activated,
     disposeHooks,
   });
-  const providerEnvResolvers = new Map<string, PluginProviderEnvResolver>();
-  const providerEnvHealthResolvers = new Map<
-    string,
-    PluginProviderEnvHealthResolver
-  >();
-  let agentConfigurationProvider: PluginAgentConfigurationProvider | null =
-    null;
-  let instructionProvider: PluginInstructionProvider | null = null;
-  let mcpServersProvider: PluginMcpServersProvider | null = null;
+  const registry = createContributionRegistry(assertLive);
+  const { records: contributions } = registry;
+  const { providerEnvResolvers, providerEnvHealthResolvers } = contributions;
   let toolSource: NormalizedPluginToolSource | null = null;
 
   const agents: PluginAgents = {
-    configure(provider) {
-      assertLive();
-      if (agentConfigurationProvider !== null) {
-        throw new Error("agent configuration is already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "configure requires a provider function (context) => ({ tools, skills, instructions? })",
-        );
-      }
-      agentConfigurationProvider = provider;
-    },
-    contributeInstructions(provider) {
-      assertLive();
-      if (instructionProvider !== null) {
-        throw new Error("agent instructions are already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "contributeInstructions requires a provider function (ctx) => string | null",
-        );
-      }
-      instructionProvider = provider;
-    },
-    experimental_contributeMcpServers(provider) {
-      assertLive();
-      if (mcpServersProvider !== null) {
-        throw new Error("agent MCP servers are already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
-        );
-      }
-      mcpServersProvider = provider;
-    },
+    ...registry.agents,
     experimental_registerToolSource(source) {
       assertLive();
       if (toolSource !== null) {
@@ -1301,50 +1255,12 @@ export function createPluginApi(options: {
     },
   };
 
-  const experimental_hooks: PluginHooks = {
-    on(hook, handler) {
-      assertLive();
-      if (hooks[hook] !== null) {
-        // Two handlers from one plugin for one hook would make the order
-        // within the plugin invisible. Say so at registration rather than
-        // silently keeping one.
-        throw new Error(pluginHookAlreadyRegisteredMessage(hook));
-      }
-      storePluginHook(hooks, hook, handler);
-    },
-    async recheck(hook) {
-      assertLive();
-      // `thread.delete_finalize` is asked again on every purge pass, so only
-      // `message.dispatch` has a re-attempt to schedule. Resolves on
-      // SCHEDULING. The walk runs on a later macrotask, and the caller is not
-      // the one it reports to — a failed re-attempt lands on the row it
-      // failed, like every other background drain.
-      if (hook === "message.dispatch") requestQueueDrain();
-    },
-  };
-
+  const hooks = createPluginHooks(assertLive, (hook) => {
+    if (hook === "message.dispatch") requestQueueDrain();
+  });
   const providers: PluginProviders = {
     register: providerRegistrations.register,
-    experimental_contributeEnv(providerId, resolve) {
-      assertLive();
-      validateProviderEnvContribution(
-        "provider environment contribution",
-        providerId,
-        resolve,
-        providerEnvResolvers,
-      );
-      providerEnvResolvers.set(providerId, resolve);
-    },
-    experimental_contributeEnvHealth(providerId, resolve) {
-      assertLive();
-      validateProviderEnvContribution(
-        "provider environment health contribution",
-        providerId,
-        resolve,
-        providerEnvHealthResolvers,
-      );
-      providerEnvHealthResolvers.set(providerId, resolve);
-    },
+    ...registry.providers,
   };
 
   const experimental_environments: PluginEnvironments = {
@@ -1514,7 +1430,7 @@ export function createPluginApi(options: {
     providers,
     ui,
     events,
-    experimental_hooks,
+    experimental_hooks: hooks.api,
     experimental_environments,
     experimental_machines,
     experimental_serverAccess,
@@ -1543,7 +1459,17 @@ export function createPluginApi(options: {
     products: createProducts(
       callerProducts,
       threadEventHandlers["experimental_thread.events"],
-      { agents, providers, ui, realtime },
+      {
+        agents,
+        providers,
+        ui,
+        realtime,
+        experimental_hooks: hooks.api,
+        experimental_environments,
+        experimental_machines,
+        http,
+        server,
+      },
     ).bind,
     disposeHooks,
     installHandlers,
@@ -1552,7 +1478,8 @@ export function createPluginApi(options: {
     experimentsRead,
     threadEventHandlers,
     threadEventGate,
-    hooks,
+    contributions,
+    hooks: hooks.records,
     environmentCompositions,
     environmentProviders,
     machineProviders,
@@ -1571,13 +1498,13 @@ export function createPluginApi(options: {
     providerEnvResolvers,
     providerEnvHealthResolvers,
     get agentConfigurationProvider() {
-      return agentConfigurationProvider;
+      return contributions.agentConfigurationProvider;
     },
     get instructionProvider() {
-      return instructionProvider;
+      return contributions.instructionProvider;
     },
     get mcpServersProvider() {
-      return mcpServersProvider;
+      return contributions.mcpServersProvider;
     },
     get toolSource() {
       return toolSource;

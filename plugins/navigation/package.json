@@ -6,7 +6,7 @@
   "description": "bb's sidebar navigation: the Rail and Top list layouts for New thread, Plugins, Skills, Automations, and plugin panels.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.53"
+    "bbPluginSdk": ">=0.6.327"
   },
   "bb": {
     "name": "Navigation",

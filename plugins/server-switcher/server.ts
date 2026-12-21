@@ -1,3 +1,3 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 
-export default function serverSwitcher(_bb: BbPluginApi) {}
+export default definePlugin({ apply() {} });

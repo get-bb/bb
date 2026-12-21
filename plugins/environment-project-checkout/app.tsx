@@ -1,3 +1,5 @@
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { environmentProviderInputs } from "@get-bb/plugin-sdk/next/app";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   BRANCH_PICKER_CONTENT_CLASS_NAME,
@@ -23,7 +25,6 @@ import {
 import { blurActiveKeyboardInputWithin } from "@bb/shared-ui/overlay-trigger";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
 import {
-  definePluginApp,
   experimental_useBranches,
   experimental_useCheckoutState,
   type CheckoutState,
@@ -630,9 +631,13 @@ function CheckoutInputsControl({
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_environmentProviderInputs({
-    environmentProviderId: PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
-    component: CheckoutInputsControl,
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(environmentProviderInputs, {
+      environmentProviderId: PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
+      component: CheckoutInputsControl,
+    });
+  },
 });

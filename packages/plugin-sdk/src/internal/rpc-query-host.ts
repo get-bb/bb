@@ -32,7 +32,7 @@ import {
   jsonValueSchema,
   type JsonValue,
 } from "@bb/domain";
-import { readTags, streamKeys } from "./read-tags.js";
+import { readTag, readTags, streamKeys } from "./read-tags.js";
 import { rpcResponseTags } from "./rpc-tags.js";
 import { z } from "zod";
 import type {
@@ -221,12 +221,17 @@ function readOptions(
   contract: PluginRpcContract,
   method: string,
   input: JsonValue,
+  keyed = false,
 ) {
+  const inputTags = keyed
+    ? streamKeys(input).map((key) => readTag(method, key))
+    : [readTag(method, input)];
   const queryKey = rpcQueryKey(pluginId, method, input);
   return {
     queryKey,
     ...taggedQueryOptions(host.queryClient, queryKey, {
       scope: pluginTagScope(pluginId),
+      inputTags,
       tagsOf,
     }),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
@@ -247,17 +252,24 @@ export async function watchRpcStream(
   const fail = (error: PluginRpcError): never => {
     throw new experimental_PluginRpcCallError(error);
   };
-  await validateRpcValue(schema.input, input, "input", fail);
+  const parsed = await validateRpcValue(schema.input, input, "input", fail);
   if (signal.aborted) return;
   const scoped = {
     ...schema,
     tags: (i: unknown, o: unknown) => [
       ...(schema.tags?.(i, o) ?? []),
-      ...readTags(method, read, input),
+      ...readTags(method, read, read.legacyGroup ? parsed : input),
     ],
   };
   const observer = new QueryObserver(host.queryClient, {
-    ...readOptions(host, pluginId, { [method]: scoped }, method, input),
+    ...readOptions(
+      host,
+      pluginId,
+      { [method]: scoped },
+      method,
+      input,
+      read.keyed,
+    ),
     refetchOnMount: "always",
   });
   let revision = 0;
@@ -437,6 +449,15 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
           return {
             ...response,
             result: jsonRecordSchema.parse(response.result),
+            keyTags: Object.fromEntries(
+              keys.map((key) => [
+                key,
+                [
+                  ...(response.keyTags[key] ?? []),
+                  readTag(options.method, key),
+                ],
+              ]),
+            ),
           };
         },
       });

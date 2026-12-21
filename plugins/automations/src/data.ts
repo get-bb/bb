@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import type Database from "better-sqlite3";
 import { createAutomationId, createAutomationRunId } from "./ids.js";
 import {
@@ -17,7 +18,7 @@ import {
   type AutomationRunStatus,
   type AutomationRunTrigger,
   type AutomationTrigger,
-} from "./rpc-types.js";
+} from "./schemas.js";
 
 const AUTOMATION_COLUMNS = `id, project_id AS projectId, target_thread_id AS targetThreadId,
   name, enabled, trigger_type AS triggerType,
@@ -267,7 +268,7 @@ function serializeTrigger(trigger: AutomationTrigger): string {
 }
 
 function serializeExecution(execution: AutomationExecution): string {
-  return JSON.stringify(automationExecutionSchema.parse(execution));
+  return JSON.stringify(v.parse(automationExecutionSchema, execution));
 }
 
 function resolveAutomationUpdate(
@@ -296,19 +297,19 @@ function resolveAutomationUpdate(
 export function parseAutomationTrigger(
   triggerConfig: string,
 ): AutomationTrigger {
-  return automationTriggerSchema.parse(JSON.parse(triggerConfig));
+  return v.parse(automationTriggerSchema, JSON.parse(triggerConfig));
 }
 
 export function parseAutomationExecution(
   execution: string,
 ): AutomationExecution {
-  return persistedAutomationExecutionSchema.parse(JSON.parse(execution));
+  return v.parse(persistedAutomationExecutionSchema, JSON.parse(execution));
 }
 
 function parseRepairableAutomationExecution(
   execution: string,
 ): AutomationExecution {
-  return repairableAutomationExecutionSchema.parse(JSON.parse(execution));
+  return v.parse(repairableAutomationExecutionSchema, JSON.parse(execution));
 }
 
 function automationResponseValue(
@@ -383,21 +384,23 @@ export function decodeAutomationRow(row: AutomationRow): DecodedAutomationRow {
     );
   }
 
-  const canonical = automationResponseSchema.safeParse(value);
+  const canonical = v.safeParse(automationResponseSchema, value);
   if (canonical.success) {
-    return { automation: canonical.data };
+    return { automation: canonical.output };
   }
-  const missingPrompt =
-    legacyEmptyPromptAutomationResponseSchema.safeParse(value);
+  const missingPrompt = v.safeParse(
+    legacyEmptyPromptAutomationResponseSchema,
+    value,
+  );
   return missingPrompt.success
     ? {
         automation: {
-          ...missingPrompt.data,
+          ...missingPrompt.output,
           problem: "missing-agent-prompt",
         },
-        error: canonical.error,
+        error: new v.ValiError(canonical.issues),
       }
-    : invalidAutomationRow(row, canonical.error);
+    : invalidAutomationRow(row, new v.ValiError(canonical.issues));
 }
 
 export function toAutomationResponse(row: AutomationRow): AutomationResponse {
@@ -409,7 +412,7 @@ export function toAutomationResponse(row: AutomationRow): AutomationResponse {
 export function toAutomationRunResponse(
   row: AutomationRunRow,
 ): AutomationRunResponse {
-  return automationRunResponseSchema.parse({
+  return v.parse(automationRunResponseSchema, {
     id: row.id,
     automationId: row.automationId,
     runMode: row.runMode,

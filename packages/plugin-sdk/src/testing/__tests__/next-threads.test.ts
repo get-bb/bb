@@ -121,12 +121,12 @@ it("cancels queue reads with either signal and skips pre-cancelled requests", as
   expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
 });
 
-it("binds without I/O, keeps creation snapshots separate and dispatches text and structured input once", async () => {
+it("keeps creation snapshots separate and dispatches text and structured input once", async () => {
   const { api, harness } = await mount("dispatch");
   const { sdk } = harness;
-  const ref = api.byId("source");
-  expect(() => api.byId(" ")).toThrow(/thread id/u);
-  expect(ref.id).toBe("source");
+
+  expect(api).not.toHaveProperty("byId");
+  await expect(api.get(" ")).rejects.toThrow(/resource id/u);
   expect(sdk.calls).toEqual([]);
   const initial = makeThreadResponse({ id: "created" });
   sdk.stub("threads.spawn", async () => initial);
@@ -142,7 +142,8 @@ it("binds without I/O, keeps creation snapshots separate and dispatches text and
     environment: { type: "project-default" },
     prompt: "start",
   });
-  const child = await ref.fork({ title: "fork" });
+  const child = await api.fork("source", { title: "fork" });
+  expect(Object.keys(created).sort()).toEqual(["id", "initial"]);
   expect([created.id, child.id]).toEqual(["created", "child"]);
   expect(sdk.calls).toHaveLength(2);
   expect(sdk.callsTo("threads.spawn")[0]?.[0]).toMatchObject({
@@ -154,8 +155,8 @@ it("binds without I/O, keeps creation snapshots separate and dispatches text and
     originPluginId: "dispatch",
     title: "fork",
   });
-  const { get, send } = created;
-  expect(await get({ include: "environment" })).toMatchObject({
+  const { get, send } = api;
+  expect(await get(created.id, { include: "environment" })).toMatchObject({
     title: "Current",
   });
   expect(created.initial).toBe(initial);
@@ -163,9 +164,9 @@ it("binds without I/O, keeps creation snapshots separate and dispatches text and
     threadId: "created",
     include: "environment",
   });
-  expect(await send("hello")).toMatchObject({ delivery: "queued" });
+  expect(await send(created.id, "hello")).toMatchObject({ delivery: "queued" });
   const parts = [{ type: "text" as const, text: "follow up", mentions: [] }];
-  await child.send(parts, { mode: "steer-if-active" });
+  await api.send(child.id, parts, { mode: "steer-if-active" });
   expect(sdk.callsTo("threads.send")).toEqual([
     [
       {
@@ -176,16 +177,18 @@ it("binds without I/O, keeps creation snapshots separate and dispatches text and
     ],
     [{ threadId: "child", input: parts, mode: "steer-if-active" }],
   ]);
-  expect(await child.output()).toBe("done");
+  expect(await api.output(child.id)).toBe("done");
   await harness.dispose();
-  await expect(send("late")).rejects.toMatchObject({ name: "AbortError" });
+  await expect(send(created.id, "late")).rejects.toMatchObject({
+    name: "AbortError",
+  });
   expect(sdk.callsTo("threads.send")).toHaveLength(2);
 });
 
-it("binds row, interaction and metadata commands to the handle, preserving optimistic checks", async () => {
+it("binds row, interaction and metadata commands to the thread, preserving optimistic checks", async () => {
   const { api, harness } = await mount("owner");
   const { sdk } = harness;
-  const thread = api.byId("bound");
+
   for (const name of [
     "queuedMessages.list",
     "queuedMessages.create",
@@ -205,15 +208,15 @@ it("binds row, interaction and metadata commands to the handle, preserving optim
     expectedUpdatedAt: 5,
     sendAt: null,
   };
-  await thread.queue.list();
-  await thread.queue.add("later");
-  await thread.queue.update("r", stale);
-  await thread.queue.send("r", "steer");
-  await thread.queue.cancel("r");
-  await thread.interactions.respond("ask", { answer: true });
-  await thread.metadata.update({ set: { level: "all" } });
-  await thread.relationships.ancestors();
-  await thread.retry({ turnRequestId: "failed" });
+  await api.queue.list("bound");
+  await api.queue.add("bound", "later");
+  await api.queue.update("bound", "r", stale);
+  await api.queue.send("bound", "r", "steer");
+  await api.queue.cancel("bound", "r");
+  await api.interactions.respond("bound", "ask", { answer: true });
+  await api.metadata.update("bound", { set: { level: "all" } });
+  await api.relationships.ancestors("bound");
+  await api.retry("bound", { turnRequestId: "failed" });
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { threadId: "bound" },
     {
@@ -234,7 +237,7 @@ it("binds row, interaction and metadata commands to the handle, preserving optim
 it("replays events, tolerates a wakeup during a read and releases subscriptions on return", async () => {
   const { api, harness } = await mount("watch");
   const { sdk } = harness;
-  const stream = api.byId("a").events.follow({ afterSeq: 2 });
+  const stream = api.events.follow("a", { afterSeq: 2 });
   const iterator = stream[Symbol.asyncIterator]();
   const handlers = () =>
     harness.registrations.threadEventHandlers["experimental_thread.events"];
@@ -280,11 +283,11 @@ it("replays events, tolerates a wakeup during a read and releases subscriptions 
 it("stops pending followers on caller cancellation and unload without polling", async () => {
   const { api, harness } = await mount("watch");
   harness.sdk.stub("threads.events.list", async () => []);
-  const ref = api.byId("t");
+
   const controller = new AbortController();
   const next = (signal?: AbortSignal) =>
-    ref.events
-      .follow(signal ? { signal } : {})
+    api.events
+      .follow("t", signal ? { signal } : {})
       [Symbol.asyncIterator]()
       .next();
   const first = expect(next(controller.signal)).rejects.toMatchObject({
@@ -304,7 +307,7 @@ it("stops pending followers on caller cancellation and unload without polling", 
 it("does not lose the thread scope for state, timeline, storage or environment reads", async () => {
   const { api, harness } = await mount("reader");
   const { sdk } = harness;
-  const ref = api.byId("t");
+
   for (const name of [
     "wait",
     "events.wait",
@@ -320,17 +323,20 @@ it("does not lose the thread scope for state, timeline, storage or environment r
   ]) {
     sdk.stub("threads." + name, async () => null);
   }
-  await ref.wait({ status: "idle", timeoutMs: 300 });
-  await ref.events.wait("client/turn/requested", { afterSeq: 10, waitMs: 20 });
-  await ref.timeline.list({ afterTag: "tag" });
-  await ref.messages.get(1, { before: 2 });
-  await ref.storage.files({ limit: 10 });
-  await ref.environments.attach("env");
-  await ref.tasks.stop("task");
-  await ref.relationships.descendants({ includeArchived: true });
-  await ref.export();
-  await ref.archive();
-  await ref.metadata.get();
+  await api.wait("t", { status: "idle", timeoutMs: 300 });
+  await api.events.wait("t", "client/turn/requested", {
+    afterSeq: 10,
+    waitMs: 20,
+  });
+  await api.timeline.list("t", { afterTag: "tag" });
+  await api.messages.get("t", 1, { before: 2 });
+  await api.storage.files("t", { limit: 10 });
+  await api.environments.attach("t", "env");
+  await api.tasks.stop("t", "task");
+  await api.relationships.descendants("t", { includeArchived: true });
+  await api.export("t");
+  await api.archive("t");
+  await api.metadata.get("t");
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { threadId: "t", status: "idle", timeoutMs: 300 },
     { threadId: "t", type: "client/turn/requested", afterSeq: 10, waitMs: 20 },
@@ -347,7 +353,7 @@ it("does not lose the thread scope for state, timeline, storage or environment r
   const controller = new AbortController();
   controller.abort();
   await expect(
-    ref.wait({ status: "idle", signal: controller.signal }),
+    api.wait("t", { status: "idle", signal: controller.signal }),
   ).rejects.toMatchObject({ name: "AbortError" });
   expect(sdk.calls).toHaveLength(11);
   await harness.dispose();

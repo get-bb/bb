@@ -20,7 +20,7 @@ For aliases, use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
 
 For `ctx.pluginId` and `plugin/install`, require SDK 0.6.318+.
-See backend-ui-lifecycle.md for an example.
+See backend-ui-lifecycle.md for install and SDK 0.6.322+ decision examples.
 
 For a separate server entry function use
 `const inject = ["legacy", "logger"] as const` and type its parameter as
@@ -100,55 +100,49 @@ For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
 
-### Thread handles
+### Thread methods
 
-SDK 0.6.276 adds synchronous handles to the injected `threads` service.
-Bind without fetching. Use handlers or workers to make requests once
-the server is listening. Pass a `Thread` to a helper instead of the whole
-Context. A handle is tied to this generation; persist IDs, not handles.
+SDK 0.6.324+: inject `threads` and pass the thread ID first. Persist the ID
+rather than the service. The service belongs to this plugin generation.
 
 ```ts
-import type { Thread, Threads } from "@get-bb/plugin-sdk/next";
+import type { Threads } from "@get-bb/plugin-sdk/next";
 
 async function dispatch(threads: Threads, id: string, signal: AbortSignal) {
-  const thread = threads.byId(id);
-  const info = await thread.get({ signal });
+  const info = await threads.get(id, { signal });
   if (info.archivedAt !== null) return;
-  await thread.send("Please continue", { mode: "steer-if-active" });
-  await thread.wait({ status: "idle", timeoutMs: 60_000, signal });
-  return thread.output({ signal });
+  await threads.send(id, "Please continue", { mode: "steer-if-active" });
+  await threads.wait(id, { status: "idle", timeoutMs: 60_000, signal });
+  return threads.output(id, { signal });
 }
 
-async function follow(thread: Thread, afterSeq: number, signal: AbortSignal) {
-  for await (const event of thread.events.follow({ afterSeq, signal })) {
+async function follow(
+  threads: Threads,
+  id: string,
+  afterSeq: number,
+  signal: AbortSignal,
+) {
+  for await (const event of threads.events.follow(id, { afterSeq, signal })) {
     console.log(event.seq, event.type);
   }
 }
 ```
 
-- Collection: `list({ limit })`, `listRunning()`, `search(query)`, `count()`,
-  `resolveMentions`, `import`, `metadata.list({ threadIds })` and batched
-  `relationships.ancestors`, `descendants` and `cascade`. `threads.spawn(options)`
-  and `thread.fork(options?)` return a `CreatedThread` with `initial`, the
-  creation response. A later `get()` reads current state.
-- Commands: `send(input, options?)` accepts text or structured parts
-  (`ThreadInput`). `SendOptions.mode` defaults to auto. Check delivery;
-  waiting for idle alone does not prove a queued message was processed.
-  `retry(options?)`, `stop()`, `update(patch)`, `archive()`, `pin()`,
-  `markRead()` and their inverses act on one ID. Archive already includes
-  the SDK's cascade behavior. Deletion requires explicit child confirmation.
-- `messages.get(seq)` reads history; `messages.edit(operationId, input)`
-  uses an operation ID, not an event sequence. `output()` returns text or null.
-  Use `timeline.list()`, `outline()` and `turnSummary(options)` for display rows.
-- `thread.queue.list()` reads one thread's queue. Use `add(input)`,
-  `update(id, patch)` with expectedUpdatedAt, `send(id)`, `cancel(id)` and
-  edit holds. Interactions use `interactions.respond(id, value)` or
-  `resolve(id, resolution)`. Metadata defaults to the caller's plugin ID.
-  See also `storage`, `environments`, `relationships` and provider `tasks`.
+- Collections use list, search, count, metadata.list and batch relationships.
+  `threads.spawn(options)` and `threads.fork(id, options)` return `{ id, initial }`.
+- `threads.send(id, input, options?)` takes text or structured parts. The default
+  is auto. Waiting for idle alone does not prove a queued send was processed.
+- `threads.messages.get(id, seq)` reads history. Edit uses an operation ID,
+  not a sequence. Archive includes cascade behavior. Deletion requires
+  explicit child confirmation.
+- `threads.queue.list(id)` reads the thread queue; `threads.queue.list(filters)`
+  reads the workspace queue. Use `threads.queue.update(id, rowId, patch)` with
+  expectedUpdatedAt or `threads.queue.send(id, rowId)`. Interactions take the
+  thread ID first too. Metadata defaults to the caller's plugin ID.
 - `events.follow` reads ascending pages, then waits for append notifications.
   Save the last processed sequence for resume. Stop by breaking the loop,
   aborting the signal or unloading. Cancellation rejects pending reads;
-  submitted commands are not reversed. Use `events.wait(type, options?)`
+  submitted commands are not reversed. Use `threads.events.wait(id, type, options?)`
   for one long poll and `ctx.on` for system lifecycle events.
 
 ## Threads and queued messages
@@ -210,7 +204,7 @@ export async function manageRetry(
   Both accept a full row or a `QueueTarget` with just `{ threadId, id }`.
 
 A queue can change between listing and acting. Handle a rejected command;
-do not automatically replay it. A retired `Threads` handle rejects new
+do not automatically replay it. A retired `Threads` service rejects new
 operations. Cancellation does not undo submitted commands. Inject `legacy`
 separately if you need other SDK methods.
 
@@ -315,15 +309,15 @@ export default definePlugin({
 });
 ```
 
-A server plugin that needs local access can declare `inject: { notes }`
-then call `ctx.notes.reset()`. Optional consumers use `ctx.get(notes)` at
-the point of use. These use the normal Context dependency graph. The
-service key is owner-qualified and the only binding identity across bundles.
+SDK 0.6.320+: For state use `watch({input, refresh, signal})` (keyed: `key` instead).
+Subscribe synchronously; return cleanup. `refresh()` rereads this input or key.
+`ctx.get(notes)` is one lookup. SDK 0.6.319+: `ctx.inject([notes], child => { ... })` follows
+local providers. Synchronous setup can return cleanup. The child gets only
+declared services, on/once and signal. The parent stays up. Call the returned stop to detach.
 
-An app declares `inject: { notes }`. A server can explicitly select RPC
-with `remotes: { notes }` instead of creating a local dependency. Both
-use `ctx.notes`. Use an alias to avoid collisions. The client
-gets only `count` and `read`; no transport setup or discovery is needed.
+Use `inject: { notes }` for a required local service on the server and
+for its projected methods in the app. Both use `ctx.notes`. Alias to avoid
+collisions. The app gets only `count` and `read`; no discovery is needed.
 
 ```ts
 import { definePlugin } from "@get-bb/plugin-sdk/next";
@@ -357,7 +351,7 @@ export default definePlugin({
   For null inputs call with no args or pass null before `{ signal }`.
   Handlers receive validated input and a `ServiceCall`; narrow with
   `call.kind === "remote"` to read the host's caller and user.
-- Remote aliases are scoped clients, not required local graph edges.
+- RPC clients are scoped to the entry, not required local graph edges.
   Unavailable providers fail at call time. Retained clients stop working
   when the consumer unloads. In an app, call from a component or effect,
   not during collection. Pass a narrower signal for component cleanup.
@@ -371,22 +365,22 @@ export default definePlugin({
 
 ### Typed remote calls
 
-With SDK `>=0.6.264`, use `defineRemote` from `@get-bb/plugin-sdk/next` on
-an ordinary `defineRpcContract`. Keep the schemas in an independent module
-with no plugin entry or host imports. Map convenient names to **existing**
-wire names. The same contract still works with legacy `bb.rpc.register`.
+SDK `>=0.6.321`: use `defineService` for local injection and explicit RPC.
+For unknown providers, omit the owner. This makes a discovery-only
+contract. Default wire names here are `provider-usage.v1.listResources`
+and `provider-usage.v1.getResource`. Set `method` to override one.
 
 ```ts
-import { defineRemote, type Context } from "@get-bb/plugin-sdk/next";
-import { usageSourceRpcContract } from "./usage-source-contract.js";
+import { defineService, remote, type Context } from "@get-bb/plugin-sdk/next";
+import { list, get } from "./schemas.js";
 
-const usage = defineRemote(usageSourceRpcContract, {
-  listResources: "provider-usage.v1.listResources",
-  getResource: "provider-usage.v1.getResource",
+const usage = defineService("provider-usage.v1", {
+  listResources: remote(list),
+  getResource: remote(get),
 });
 
-async function list(ctx: Context, signal: AbortSignal) {
-  const sources = await ctx.remote.discover(usage, "listResources", { signal });
+async function inventories(ctx: Context, signal: AbortSignal) {
+  const sources = await ctx.discover(usage, { by: "listResources", signal });
   return Promise.allSettled(
     sources.map(async (source) => ({
       id: source.pluginId,
@@ -397,11 +391,12 @@ async function list(ctx: Context, signal: AbortSignal) {
 }
 ```
 
-For a known id, `ctx.remote.connect(pluginId, usage).getResource(input, { signal })`
-doesn't need discovery. Discovery lists only plugins publishing the requested
-method. It doesn't pin a provider or guarantee its other methods. Handle
-individual failures and rediscover on refresh. Neither operation exposes a
-local service. Only explicit RPC registration publishes a handler. The names
+With one projected method, use `ctx.discover(service)`. Discovery matches
+that wire name across owners (including V1) and exposes no local methods.
+Call follow-ups on the same client. Other methods can fail; handle
+individual failures and rediscover on refresh. For a known owner,
+`ctx.remote.connect(notes).read(input, { signal })` skips discovery.
+It does not add a local dependency. No automatic RPC fallback.
 `pluginId`, `displayName` and `then` are reserved on clients.
 
 Calls use the entry's existing SDK and caller identity. Pass JSON input (null
@@ -410,10 +405,8 @@ the schema's transformed value. It validates the response against its own
 schema. A caller signal cancels one operation; disposal cancels all of them.
 There are no implicit retries or provider selection.
 
-For reactive app reads, spread the descriptor into the existing query hook,
-e.g. `experimental_useRpcKeyedQuery({ ...gitRemote.status, pluginId, keys })`.
-This preserves the original contract, tags, watches and shared keyed cache.
-The descriptor does not require a server Context on either side.
+For existing V1 app hooks pass `{ contract, method, pluginId, keys }`
+directly to `experimental_useRpcKeyedQuery`. Use state for new observed reads.
 
 ## Host Context preview
 
@@ -475,9 +468,9 @@ both cancel calls. `then`, `onSignal` and `onWorkerExit` are reserved on
 this client. Existing host clients, handlers and the host test harness
 continue to work; neither entry requires the other to migrate.
 
-## Agent configuration (SDK 0.6.282)
+## Agent configuration (SDK 0.6.323)
 
-Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
+Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
 
 Both callbacks are synchronous. Read settings during activation and keep the local snapshot up to date with `onChange`. Only select skills bundled with your plugin. The session supplies this plugin's metadata, not another plugin's.
 
@@ -494,6 +487,6 @@ ctx.agents.tool({
 });
 ```
 
-## Dynamic agent tools and MCP (SDK 0.6.284)
+## Dynamic agent tools and MCP (SDK 0.6.323)
 
-Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Use ctx.agents.mcpServers(session => servers) for MCP contributions. Return null to opt out.
+Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Grant agent/mcpServers and use ctx.on('agent/mcpServers', session => servers). Return null to opt out.

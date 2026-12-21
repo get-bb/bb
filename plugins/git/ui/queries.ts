@@ -13,7 +13,7 @@ import {
   createGitWorkspacesHook,
   type GitStatusKeyedQuery,
 } from "../status-state.js";
-import { gitRemote, gitRpcContract } from "../rpc-contract.js";
+import { gitRpcContract } from "../rpc-contract.js";
 import {
   GIT_SHOW_CHANGES_SETTING,
   GIT_SHOW_COMMIT_BUTTON_SETTING,
@@ -21,7 +21,7 @@ import {
 } from "../contract.js";
 
 const useGitStatusQuery: GitStatusKeyedQuery = (args) =>
-  useRpcKeyedQuery({ ...gitRemote.status, ...args });
+  useRpcKeyedQuery({ contract: gitRpcContract, method: "status", ...args });
 
 export const useGitStatus = createGitStatusHook(useGitStatusQuery);
 
@@ -65,7 +65,7 @@ export function useEnvironmentDetails(
 ): GitEnvironmentDetails | null {
   const ctx = useWorkspace();
   const current = useObserve(
-    environmentId ? ctx.environments.byId(environmentId).observe() : undefined,
+    environmentId ? ctx.environments.observe(environmentId) : undefined,
   )?.data;
   return current?.path == null
     ? null

@@ -6,12 +6,18 @@ import {
 } from "./next-system.js";
 import type { Sidebar, Dialogs } from "../sidebar.js";
 import { publisher } from "./channels.js";
-import { listen, resourceId, scopedRequest } from "./resources.js";
+import {
+  legacyHandles,
+  listen,
+  resourceId,
+  scopedRequest,
+} from "./resources.js";
 import { mentionService, interactionService } from "./interactions.js";
 import { preferenceService, systemService } from "./system.js";
 import { terminalService } from "./terminals.js";
 import { fileService } from "./files.js";
 import { workspaceService } from "./workspace.js";
+import { httpService, serverService } from "./server-services.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
 import type {
@@ -21,7 +27,9 @@ import type {
 } from "@get-bb/plugin-sdk";
 import type {
   CreatedThread,
-  Thread,
+  ThreadOperations,
+  QueueTarget,
+  QueueSendMode,
   ThreadInput,
   Threads,
 } from "../threads.js";
@@ -61,7 +69,7 @@ function follow(
   threadId: string,
   lifetime: AbortSignal,
   options?: Read & { afterSeq?: number },
-): ReturnType<Thread["events"]["follow"]> {
+): ReturnType<Threads["events"]["follow"]> {
   return {
     [Symbol.asyncIterator]() {
       const done = new AbortController();
@@ -129,10 +137,25 @@ function follow(
 export function createProducts(
   sdk: () => PluginBbSdk,
   handlers: Handlers,
-  registrars: Pick<BbPluginApi, "agents" | "providers" | "ui" | "realtime">,
+  registrars: Pick<
+    BbPluginApi,
+    | "agents"
+    | "providers"
+    | "ui"
+    | "realtime"
+    | "experimental_hooks"
+    | "experimental_environments"
+    | "experimental_machines"
+    | "http"
+    | "server"
+  >,
 ) {
   const resolve = () => sdk().threads;
-  function scope(lifetime: AbortSignal): Threads {
+  function scope(
+    lifetime: AbortSignal,
+    current: () => boolean,
+    direct: boolean,
+  ): Threads {
     function api() {
       lifetime.throwIfAborted();
       return resolve();
@@ -140,299 +163,367 @@ export function createProducts(
     function read<T extends Read | undefined>(options: T) {
       return { ...options, signal: scoped(lifetime, options) };
     }
-    const queue: Threads["queue"] = {
-      async list(options) {
-        return api().queue.list(read(options));
+    function created(initial: CreatedThread["initial"]): CreatedThread {
+      lifetime.throwIfAborted();
+      return direct
+        ? { id: resourceId(initial.id), initial }
+        : { ...methods.byId(initial.id), initial };
+    }
+    function request<T extends Read | undefined>(threadId: string, options: T) {
+      return { ...read(options), threadId: resourceId(threadId) };
+    }
+    function target(threadId: string, queuedMessageId: string) {
+      return { threadId: resourceId(threadId), queuedMessageId };
+    }
+    async function sendQueued(
+      row: string | QueueTarget,
+      idOrMode?: string,
+      mode: QueueSendMode = "auto",
+    ) {
+      if (typeof row === "string") {
+        if (typeof idOrMode !== "string")
+          throw TypeError("Expected a queued message id");
+        return api().queuedMessages.send({ ...target(row, idOrMode), mode });
+      }
+      return api().queuedMessages.send({
+        ...target(row.threadId, row.id),
+        mode: (idOrMode as QueueSendMode | undefined) ?? "auto",
+      });
+    }
+    async function cancelQueued(row: string | QueueTarget, id?: string) {
+      if (typeof row === "string") {
+        if (typeof id !== "string")
+          throw TypeError("Expected a queued message id");
+        return api().queuedMessages.delete(target(row, id));
+      }
+      return api().queuedMessages.delete(target(row.threadId, row.id));
+    }
+    const operations: ThreadOperations = {
+      async get(threadId, options) {
+        return api().get(request(threadId, options));
       },
-      async send({ threadId, id }, mode = "auto") {
-        return api().queuedMessages.send({
-          threadId,
-          queuedMessageId: id,
-          mode,
+      async update(threadId, patch) {
+        return api().update({ ...patch, threadId: resourceId(threadId) });
+      },
+      async fork(threadId, options) {
+        return created(
+          await api().fork({
+            ...options,
+            sourceThreadId: resourceId(threadId),
+          }),
+        );
+      },
+      async delete(threadId, options) {
+        return api().delete({ ...options, threadId: resourceId(threadId) });
+      },
+      async send(threadId, input, options) {
+        return api().send({
+          ...options,
+          threadId: resourceId(threadId),
+          input: parts(input),
+          mode: options?.mode ?? "auto",
         });
       },
-      async cancel({ threadId, id }) {
-        return api().queuedMessages.delete({ threadId, queuedMessageId: id });
+      async stop(threadId, options) {
+        return api().stop(request(threadId, options));
+      },
+      async retry(threadId, options) {
+        return api().retry({ ...options, threadId: resourceId(threadId) });
+      },
+      async wait(threadId, options) {
+        return api().wait(request(threadId, options));
+      },
+      async output(threadId, options) {
+        return (await api().output(request(threadId, options))).output;
+      },
+      async archive(threadId, options) {
+        return api().archive(request(threadId, options));
+      },
+      async unarchive(threadId, options) {
+        return api().unarchive(request(threadId, options));
+      },
+      async pin(threadId, options) {
+        return api().pin(request(threadId, options));
+      },
+      async unpin(threadId, options) {
+        return api().unpin(request(threadId, options));
+      },
+      async reorderPinned(threadId, options) {
+        return api().reorderPinned({
+          ...options,
+          threadId: resourceId(threadId),
+        });
+      },
+      async markRead(threadId, options) {
+        return api().markRead(request(threadId, options));
+      },
+      async markUnread(threadId, options) {
+        return api().markUnread(request(threadId, options));
+      },
+      async compact(threadId, options) {
+        return api().compact(request(threadId, options));
+      },
+      async clearContext(threadId, options) {
+        return api().clearContext(request(threadId, options));
+      },
+      async clearGoal(threadId, options) {
+        return api().clearGoal(request(threadId, options));
+      },
+      async cancelPlan(threadId, options) {
+        return api().cancelPlan(request(threadId, options));
+      },
+      async context(threadId, options) {
+        return api().context(request(threadId, options));
+      },
+      async headState(threadId, options) {
+        return api().experimental_headState(request(threadId, options));
+      },
+      async regenerateTitle(threadId, options) {
+        return api().experimental_regenerateTitle(request(threadId, options));
+      },
+      async export(threadId, options) {
+        return api().experimental_export(request(threadId, options));
+      },
+      async defaultExecutionOptions(threadId, options) {
+        return api().defaultExecutionOptions(request(threadId, options));
+      },
+      async promptHistory(threadId, options) {
+        return api().promptHistory(request(threadId, options));
+      },
+      messages: {
+        async get(threadId, seq, options) {
+          return api().message({ ...request(threadId, options), seq });
+        },
+        async edit(threadId, operationId, input, options) {
+          return api().editMessage({
+            ...options,
+            threadId: resourceId(threadId),
+            operationId,
+            input: parts(input),
+          });
+        },
+      },
+      metadata: {
+        async get(threadId, options) {
+          return api().getPluginMetadata(request(threadId, options));
+        },
+        async update(threadId, patch) {
+          return api().updatePluginMetadata(request(threadId, patch));
+        },
+      },
+      queue: {
+        async list(threadId, options) {
+          return api().queuedMessages.list(request(threadId, options));
+        },
+        async add(threadId, input, options) {
+          return api().queuedMessages.create({
+            ...options,
+            threadId: resourceId(threadId),
+            input: parts(input),
+          });
+        },
+        async update(threadId, id, patch) {
+          return api().queuedMessages.update({
+            ...patch,
+            ...target(threadId, id),
+          });
+        },
+        send: (threadId, id, mode) => sendQueued(threadId, id, mode),
+        cancel: (threadId, id) => cancelQueued(threadId, id),
+        async holdForEdit(threadId, id) {
+          return api().queuedMessages.experimental_holdForEdit(
+            target(threadId, id),
+          );
+        },
+        async releaseEditHold(threadId, id) {
+          return api().queuedMessages.experimental_releaseEditHold(
+            target(threadId, id),
+          );
+        },
+        async reorder(threadId, id, options) {
+          return api().queuedMessages.reorder({
+            ...options,
+            ...target(threadId, id),
+          });
+        },
+        async setGroupBoundary(threadId, options) {
+          return api().queuedMessages.setGroupBoundary({
+            ...options,
+            threadId: resourceId(threadId),
+          });
+        },
+      },
+      interactions: {
+        async list(threadId, options) {
+          return api().interactions.list(request(threadId, options));
+        },
+        async get(threadId, interactionId, options) {
+          return api().interactions.get({
+            ...request(threadId, options),
+            interactionId,
+          });
+        },
+        async respond(threadId, interactionId, value) {
+          return api().interactions.respond({
+            threadId: resourceId(threadId),
+            interactionId,
+            value,
+          });
+        },
+        async resolve(threadId, interactionId, resolution) {
+          return api().interactions.resolve({
+            threadId: resourceId(threadId),
+            interactionId,
+            resolution,
+          });
+        },
+        async cancel(threadId, interactionId) {
+          return api().interactions.cancel({
+            threadId: resourceId(threadId),
+            interactionId,
+          });
+        },
+      },
+      events: {
+        async list(threadId, options) {
+          return api().events.list(request(threadId, options));
+        },
+        async wait(threadId, type, options) {
+          return api().events.wait({
+            ...request(threadId, options),
+            type,
+            waitMs: options?.waitMs ?? 30000,
+          });
+        },
+        follow: (threadId, options) =>
+          follow(api, handlers, resourceId(threadId), lifetime, options),
+      },
+      timeline: {
+        async list(threadId, options) {
+          return api().timeline(request(threadId, options));
+        },
+        async outline(threadId, options) {
+          return api().conversationOutline(request(threadId, options));
+        },
+        async turnSummary(threadId, options) {
+          return api().timelineTurnSummaryDetails(request(threadId, options));
+        },
+      },
+      storage: {
+        async location(threadId, options) {
+          return api().storageLocation(request(threadId, options));
+        },
+        async files(threadId, options) {
+          return api().storageFiles(request(threadId, options));
+        },
+        async paths(threadId, options) {
+          return api().storagePaths(request(threadId, options));
+        },
+      },
+      tasks: {
+        async list(threadId, options) {
+          return api().experimental_backgroundTasks.list(
+            request(threadId, options),
+          );
+        },
+        async stop(threadId, itemId) {
+          return api().experimental_backgroundTasks.stop({
+            threadId: resourceId(threadId),
+            itemId,
+          });
+        },
+      },
+      environments: {
+        async list(threadId, options) {
+          return api().experimental_environments.list(
+            request(threadId, options),
+          );
+        },
+        async attach(threadId, environmentId) {
+          return api().experimental_environments.attach({
+            threadId: resourceId(threadId),
+            environmentId,
+          });
+        },
+        async detach(threadId, environmentId) {
+          return api().experimental_environments.detach({
+            threadId: resourceId(threadId),
+            environmentId,
+          });
+        },
+        async restore(threadId, options) {
+          return api().restoreEnvironment(request(threadId, options));
+        },
+      },
+      relationships: {
+        async childSummary(threadId, options) {
+          return api().childSummary(request(threadId, options));
+        },
+        ancestors: (threadId, options) =>
+          api().experimental_listAncestors({
+            ...read(options),
+            threadIds: [resourceId(threadId)],
+          }),
+        descendants: (threadId, options) =>
+          api().experimental_listDescendants({
+            ...read(options),
+            threadIds: [resourceId(threadId)],
+          }),
       },
     };
-    const relationships: Threads["relationships"] = {
-      async ancestors(options) {
-        return api().experimental_listAncestors(read(options));
+    const methods = legacyHandles(operations);
+    function listQueue(
+      id: string,
+      options?: Read,
+    ): ReturnType<Api["queuedMessages"]["list"]>;
+    function listQueue(
+      options?: Parameters<Api["queue"]["list"]>[0],
+    ): ReturnType<Api["queue"]["list"]>;
+    async function listQueue(
+      target?: string | Parameters<Api["queue"]["list"]>[0],
+      options?: Read,
+    ) {
+      return typeof target === "string"
+        ? operations.queue.list(target, options)
+        : api().queue.list(read(target));
+    }
+    const queue: Threads["queue"] = {
+      ...operations.queue,
+      async recheck() {
+        lifetime.throwIfAborted();
+        if (!current()) throw Error("Queue owner is not active");
+        await registrars.experimental_hooks.recheck("message.dispatch");
       },
-      async descendants(options) {
-        return api().experimental_listDescendants(read(options));
+      list: listQueue,
+      send: sendQueued,
+      cancel: cancelQueued,
+    };
+    const relationships: Threads["relationships"] = {
+      ...operations.relationships,
+      async ancestors(
+        target: string | Parameters<Api["experimental_listAncestors"]>[0],
+        options?: Read,
+      ) {
+        return typeof target === "string"
+          ? operations.relationships.ancestors(target, options)
+          : api().experimental_listAncestors(read(target));
+      },
+      async descendants(
+        target: string | Parameters<Api["experimental_listDescendants"]>[0],
+        options?: Parameters<
+          ThreadOperations["relationships"]["descendants"]
+        >[1],
+      ) {
+        return typeof target === "string"
+          ? operations.relationships.descendants(target, options)
+          : api().experimental_listDescendants(read(target));
       },
       async cascade(options) {
         return api().experimental_listCascade(read(options));
       },
     };
-    async function retry(
-      threadId: string,
-      options?: Parameters<Thread["retry"]>[0],
-    ) {
-      return api().retry({ ...options, threadId });
-    }
-    function created(initial: CreatedThread["initial"]): CreatedThread {
-      lifetime.throwIfAborted();
-      return { ...byId(initial.id), initial };
-    }
-    function byId(threadId: string): Thread {
-      if (typeof threadId !== "string" || !threadId.trim())
-        throw new TypeError("Expected a thread id");
-      function request<T extends Read | undefined>(options: T) {
-        return { ...read(options), threadId };
-      }
-      const target = (queuedMessageId: string) => ({
-        threadId,
-        queuedMessageId,
-      });
-      return {
-        id: threadId,
-        async get(options) {
-          return api().get(request(options));
-        },
-        async update(patch) {
-          return api().update({ ...patch, threadId });
-        },
-        async fork(options) {
-          return created(
-            await api().fork({ ...options, sourceThreadId: threadId }),
-          );
-        },
-        async delete(options) {
-          return api().delete({ ...options, threadId });
-        },
-        async send(input, options) {
-          return api().send({
-            ...options,
-            threadId,
-            input: parts(input),
-            mode: options?.mode ?? "auto",
-          });
-        },
-        async stop(options) {
-          return api().stop(request(options));
-        },
-        retry: (options) => retry(threadId, options),
-        async wait(options) {
-          return api().wait(request(options));
-        },
-        async output(options) {
-          return (await api().output(request(options))).output;
-        },
-        async archive(options) {
-          return api().archive(request(options));
-        },
-        async unarchive(options) {
-          return api().unarchive(request(options));
-        },
-        async pin(options) {
-          return api().pin(request(options));
-        },
-        async unpin(options) {
-          return api().unpin(request(options));
-        },
-        async reorderPinned(options) {
-          return api().reorderPinned({ ...options, threadId });
-        },
-        async markRead(options) {
-          return api().markRead(request(options));
-        },
-        async markUnread(options) {
-          return api().markUnread(request(options));
-        },
-        async compact(options) {
-          return api().compact(request(options));
-        },
-        async clearContext(options) {
-          return api().clearContext(request(options));
-        },
-        async clearGoal(options) {
-          return api().clearGoal(request(options));
-        },
-        async cancelPlan(options) {
-          return api().cancelPlan(request(options));
-        },
-        async context(options) {
-          return api().context(request(options));
-        },
-        async headState(options) {
-          return api().experimental_headState(request(options));
-        },
-        async regenerateTitle(options) {
-          return api().experimental_regenerateTitle(request(options));
-        },
-        async export(options) {
-          return api().experimental_export(request(options));
-        },
-        async defaultExecutionOptions(options) {
-          return api().defaultExecutionOptions(request(options));
-        },
-        async promptHistory(options) {
-          return api().promptHistory(request(options));
-        },
-        messages: {
-          async get(seq, options) {
-            return api().message({ ...request(options), seq });
-          },
-          async edit(operationId, input, options) {
-            return api().editMessage({
-              ...options,
-              threadId,
-              operationId,
-              input: parts(input),
-            });
-          },
-        },
-        metadata: {
-          async get(options) {
-            return api().getPluginMetadata(request(options));
-          },
-          async update(patch) {
-            return api().updatePluginMetadata(request(patch));
-          },
-        },
-        queue: {
-          async list(options) {
-            return api().queuedMessages.list(request(options));
-          },
-          async add(input, options) {
-            return api().queuedMessages.create({
-              ...options,
-              threadId,
-              input: parts(input),
-            });
-          },
-          async update(id, patch) {
-            return api().queuedMessages.update({ ...patch, ...target(id) });
-          },
-          send: (id, mode) => queue.send({ threadId, id }, mode),
-          cancel: (id) => queue.cancel({ threadId, id }),
-          async holdForEdit(id) {
-            return api().queuedMessages.experimental_holdForEdit(target(id));
-          },
-          async releaseEditHold(id) {
-            return api().queuedMessages.experimental_releaseEditHold(
-              target(id),
-            );
-          },
-          async reorder(id, options) {
-            return api().queuedMessages.reorder({ ...options, ...target(id) });
-          },
-          async setGroupBoundary(options) {
-            return api().queuedMessages.setGroupBoundary({
-              ...options,
-              threadId,
-            });
-          },
-        },
-        interactions: {
-          async list(options) {
-            return api().interactions.list(request(options));
-          },
-          async get(interactionId, options) {
-            return api().interactions.get({
-              ...request(options),
-              interactionId,
-            });
-          },
-          async respond(interactionId, value) {
-            return api().interactions.respond({
-              threadId,
-              interactionId,
-              value,
-            });
-          },
-          async resolve(interactionId, resolution) {
-            return api().interactions.resolve({
-              threadId,
-              interactionId,
-              resolution,
-            });
-          },
-          async cancel(interactionId) {
-            return api().interactions.cancel({ threadId, interactionId });
-          },
-        },
-        events: {
-          async list(options) {
-            return api().events.list(request(options));
-          },
-          async wait(type, options) {
-            return api().events.wait({
-              ...request(options),
-              type,
-              waitMs: options?.waitMs ?? 30000,
-            });
-          },
-          follow: (options) =>
-            follow(api, handlers, threadId, lifetime, options),
-        },
-        timeline: {
-          async list(options) {
-            return api().timeline(request(options));
-          },
-          async outline(options) {
-            return api().conversationOutline(request(options));
-          },
-          async turnSummary(options) {
-            return api().timelineTurnSummaryDetails(request(options));
-          },
-        },
-        storage: {
-          async location(options) {
-            return api().storageLocation(request(options));
-          },
-          async files(options) {
-            return api().storageFiles(request(options));
-          },
-          async paths(options) {
-            return api().storagePaths(request(options));
-          },
-        },
-        tasks: {
-          async list(options) {
-            return api().experimental_backgroundTasks.list(request(options));
-          },
-          async stop(itemId) {
-            return api().experimental_backgroundTasks.stop({
-              threadId,
-              itemId,
-            });
-          },
-        },
-        environments: {
-          async list(options) {
-            return api().experimental_environments.list(request(options));
-          },
-          async attach(environmentId) {
-            return api().experimental_environments.attach({
-              threadId,
-              environmentId,
-            });
-          },
-          async detach(environmentId) {
-            return api().experimental_environments.detach({
-              threadId,
-              environmentId,
-            });
-          },
-          async restore(options) {
-            return api().restoreEnvironment(request(options));
-          },
-        },
-        relationships: {
-          async childSummary(options) {
-            return api().childSummary(request(options));
-          },
-          ancestors: (options) =>
-            relationships.ancestors({ ...options, threadIds: [threadId] }),
-          descendants: (options) =>
-            relationships.descendants({ ...options, threadIds: [threadId] }),
-        },
-      };
-    }
     return {
+      ...(direct ? operations : methods),
       onChange(listener, options) {
         return listen(lifetime, options, listener, (callback) =>
           sdk().subscribe({
@@ -444,7 +535,6 @@ export function createProducts(
           }),
         );
       },
-      byId,
       async spawn(options) {
         return created(await api().spawn(options));
       },
@@ -467,18 +557,53 @@ export function createProducts(
         return api().experimental_import(read(options));
       },
       metadata: {
+        ...operations.metadata,
         async list(options) {
           return api().experimental_listPluginMetadata(read(options));
         },
       },
       relationships,
-      retry,
       queue,
     };
   }
   return {
-    bind(signal: AbortSignal) {
+    bind(signal: AbortSignal, current: () => boolean, direct = false) {
       return {
+        "@bb/environmentProviders": {
+          register(declaration) {
+            signal.throwIfAborted();
+            registrars.experimental_environments.register(declaration);
+          },
+          async recheck() {
+            signal.throwIfAborted();
+            await registrars.experimental_environments.recheck();
+          },
+        } satisfies BbPluginApi["experimental_environments"],
+        "@bb/machineProviders": {
+          register(declaration) {
+            signal.throwIfAborted();
+            registrars.experimental_machines.register(declaration);
+          },
+          async getResource(hostId) {
+            signal.throwIfAborted();
+            const resource = await registrars.experimental_machines.getResource(
+              resourceId(hostId),
+            );
+            signal.throwIfAborted();
+            return resource;
+          },
+          async bootstrap(request) {
+            const lifetime = scoped(signal, request);
+            const result = await registrars.experimental_machines.bootstrap({
+              ...request,
+              signal: lifetime,
+            });
+            lifetime.throwIfAborted();
+            return result;
+          },
+        } satisfies BbPluginApi["experimental_machines"],
+        "@bb/http": httpService(registrars.http, signal),
+        "@bb/server": serverService(registrars.server, signal),
         "@bb/realtime": {
           publish: publisher(registrars.realtime, signal),
           onConnection(listener, options) {
@@ -511,15 +636,15 @@ export function createProducts(
         "@bb/aiServices": aiServiceClient(sdk, signal),
         "@bb/machineEnvironment": machineEnvironmentService(sdk, signal),
         [system]: systemService(sdk, signal),
-        [terminals]: terminalService(sdk, signal),
+        [terminals]: terminalService(sdk, signal, direct),
         [files]: fileService(sdk, signal),
         [workspace]: workspaceService(sdk, signal),
-        [providers]: providerService(registrars.providers, sdk, signal),
-        [agents]: agentService(registrars.agents, signal),
-        [threads]: scope(signal),
-        [environments]: environmentResources(sdk, signal),
-        [projects]: projectResources(sdk, signal),
-        [hosts]: hostResources(sdk, signal),
+        [providers]: providerService(registrars.providers, sdk, signal, direct),
+        [agents]: agentService(registrars.agents, signal, direct),
+        [threads]: scope(signal, current, direct),
+        [environments]: environmentResources(sdk, signal, direct),
+        [projects]: projectResources(sdk, signal, direct),
+        [hosts]: hostResources(sdk, signal, direct),
       };
     },
   };

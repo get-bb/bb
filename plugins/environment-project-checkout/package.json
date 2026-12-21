@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Run a thread in the project's own checkout on an enrolled machine, on the branch you choose",
   "engines": {
-    "bb": ">=0.0"
+    "bb": ">=0.0",
+    "bbPluginSdk": ">=0.6.327"
   },
   "bb": {
     "name": "Project checkout",

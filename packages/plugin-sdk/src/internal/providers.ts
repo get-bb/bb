@@ -1,17 +1,18 @@
 import type { PluginProviders } from "@get-bb/plugin-sdk";
-import type { Providers } from "../providers.js";
+import type { Providers, ProviderModelsOptions } from "../providers.js";
 import { resourceId, scopedRequest, type ResolveSdk } from "./resources.js";
 export function providerService(
   registrar: PluginProviders,
   resolve: ResolveSdk,
   signal: AbortSignal,
+  direct: boolean,
 ): Providers {
   const read = scopedRequest(signal);
   function sdk() {
     signal.throwIfAborted();
     return resolve();
   }
-  return {
+  const directory: Providers = {
     register(declaration) {
       signal.throwIfAborted();
       const {
@@ -59,44 +60,74 @@ export function providerService(
     async list(options) {
       return sdk().providers.list(read(options));
     },
-    async models(options) {
-      return sdk().providers.models(read(options));
+    async models(
+      target?: string | Parameters<Providers["models"]>[0],
+      options?: ProviderModelsOptions,
+    ) {
+      return sdk().providers.models(
+        typeof target === "string"
+          ? { ...read(options), providerId: resourceId(target) }
+          : read(target),
+      );
     },
     async states(options) {
       return sdk().system.providerStates(read(options));
     },
-    async usage(options) {
-      return sdk().system.usageLimits(read(options));
+    async usage(
+      target?: string | Parameters<Providers["usage"]>[0],
+      options?: Parameters<Providers["usage"]>[0],
+    ) {
+      return sdk().system.usageLimits(
+        typeof target === "string"
+          ? { ...read(options), providerId: resourceId(target) }
+          : read(target),
+      );
     },
-    byId(id) {
+    async state(id, options) {
+      const providerId = resourceId(id);
+      const { providers } = await sdk().system.providerStates({
+        ...read(options),
+        providerId,
+      });
+      return providers.find((row) => row.providerId === providerId) ?? null;
+    },
+    async setEnabled(id, enabled) {
+      return sdk().providers.setEnabled({
+        providerId: resourceId(id),
+        enabled,
+      });
+    },
+  };
+  if (direct) return directory;
+  const compatible = {
+    ...directory,
+    byId(id: string) {
       const providerId = resourceId(id);
       return {
         id,
-        contributeEnv(resolve) {
+        models: (options?: ProviderModelsOptions) =>
+          directory.models(id, options),
+        state: (options?: Parameters<Providers["state"]>[1]) =>
+          directory.state(id, options),
+        usage: (options?: Parameters<Providers["usage"]>[0]) =>
+          directory.usage(id, options),
+        setEnabled: (enabled: boolean) => directory.setEnabled(id, enabled),
+        contributeEnv(
+          resolve: Parameters<PluginProviders["experimental_contributeEnv"]>[1],
+        ) {
           signal.throwIfAborted();
           registrar.experimental_contributeEnv(providerId, resolve);
         },
-        contributeEnvHealth(resolve) {
+        contributeEnvHealth(
+          resolve: Parameters<
+            PluginProviders["experimental_contributeEnvHealth"]
+          >[1],
+        ) {
           signal.throwIfAborted();
           registrar.experimental_contributeEnvHealth(providerId, resolve);
-        },
-        async models(options) {
-          return sdk().providers.models({ ...read(options), providerId });
-        },
-        async state(options) {
-          const { providers } = await sdk().system.providerStates({
-            ...read(options),
-            providerId,
-          });
-          return providers.find((row) => row.providerId === providerId) ?? null;
-        },
-        async usage(options) {
-          return sdk().system.usageLimits({ ...read(options), providerId });
-        },
-        async setEnabled(enabled) {
-          return sdk().providers.setEnabled({ providerId, enabled });
         },
       };
     },
   };
+  return compatible;
 }

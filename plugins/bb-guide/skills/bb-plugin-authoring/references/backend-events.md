@@ -127,7 +127,7 @@ Provider success does not guarantee the path was deleted. Delivery is
 ephemeral, so reconcile external state on startup, reconnect, and
 periodically.
 
-### bb.experimental_hooks — the dispatch checkpoint
+### bb.experimental_hooks — the dispatch checkpoint (Next: see backend-ui-lifecycle.md)
 
 **Hooks are questions core asks.** Core stops, hands your handler a context, and
 acts on what you return. `"thread.delete_finalize"` is in backend-sdk.md; this

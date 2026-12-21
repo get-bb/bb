@@ -173,8 +173,19 @@ it("selects app checks without provisioning unrelated Windows or package smoke j
   expect(plan.foundation).toBe(false);
   expect(plan.queryFunctions).toBe(false);
   expect(plan.forks).toBe(false);
+  expect(plan.pluginRegression).toBe(false);
   expect(plan.staticFilters).toContain("--filter=@bb/app");
   expect(plan.staticFilters).not.toContain("@bb/text-utils");
+}, 30_000);
+
+it("selects behavior comparisons for plugin changes and full CI", () => {
+  expect(
+    fixture().plan("plugins/server-only/src/index.ts").pluginRegression,
+  ).toBe(true);
+  expect(
+    fixture().plan("packages/text-utils/src/index.ts", { full: true })
+      .pluginRegression,
+  ).toBe(true);
 }, 30_000);
 
 it("omits mobile installs only when the selected tests do not include mobile", () => {

@@ -33,12 +33,17 @@ const sdk = vi.hoisted(() => ({
   readKeys: [] as string[][],
   openUrl: vi.fn((_url: string) => true),
   mutate: vi.fn(async () => ({ message: "Merged" })),
-  isPending: false,
 }));
 
 vi.mock("@get-bb/plugin-sdk/next/react", () => ({
   usePluginContext: () => ({
-    threads: { byId: (id: string) => ({ observe: () => id }) },
+    status: {
+      refresh: sdk.mutate,
+      markReady: sdk.mutate,
+      markDraft: sdk.mutate,
+      merge: sdk.mutate,
+    },
+    threads: { observe: (id: string) => id },
   }),
   useObserve: (id?: string) =>
     id
@@ -58,10 +63,6 @@ vi.mock("@get-bb/plugin-sdk/app", () => {
       if (query.enabled !== false) sdk.readKeys.push(query.keys);
       return { data: sdk.rows, error: null, refetch: async () => {} };
     },
-    experimental_useRpcMutation: () => ({
-      mutate: sdk.mutate,
-      isPending: sdk.isPending,
-    }),
     useBbNavigate: () => ({ openUrl: sdk.openUrl }),
     useSettings: () => ({ values: sdk.settings, isLoading: false }),
     experimental_copyToClipboard: async () => true,
@@ -196,7 +197,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   sdk.rows = {};
   sdk.settings = { showPullRequest: true };
-  sdk.isPending = false;
   sdk.workEnvironmentIds = [];
   sdk.tags = {};
   sdk.environmentReads = [];
