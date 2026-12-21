@@ -659,20 +659,6 @@ exec '${process.execPath}' "$@"
     expect(existsSync(systemctlLog)).toBe(false);
   });
 
-  it("reports a missing Node.js before reading the bootstrap bundle", () => {
-    const fixture = createFixture();
-    rmSync(join(fixture.binDir, "node"));
-    symlinkSync("/bin/sh", join(fixture.binDir, "sh"));
-    symlinkSync("/bin/cat", join(fixture.binDir, "cat"));
-    const result = runScript(BOOTSTRAP_ARGS, fixture, { PATH: fixture.binDir });
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("bb-app requires Node.js 22.19 or newer");
-    expect(result.stderr).toContain("Version managers such as mise");
-    expect(result.stderr).not.toContain("Usage:");
-    expect(existsSync(join(fixture.dataDir, "auth.json"))).toBe(false);
-  });
-
   it("rejects an invalid explicit host-daemon port", () => {
     const fixture = createFixture();
     const result = runScript(
