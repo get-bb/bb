@@ -428,6 +428,19 @@ exec '${process.execPath}' "$@"
     },
   );
 
+  it("reports missing Node before reading the bootstrap bundle", () => {
+    const fixture = createFixture();
+    rmSync(join(fixture.binDir, "node"));
+    symlinkSync("/bin/sh", join(fixture.binDir, "sh"));
+    symlinkSync("/bin/cat", join(fixture.binDir, "cat"));
+
+    const result = runScript(BOOTSTRAP_ARGS, fixture, { PATH: fixture.binDir });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("node is not on PATH");
+    expect(result.stderr).not.toContain("Usage:");
+  });
+
   it("rejects missing required flags with usage", () => {
     const fixture = createFixture();
     const result = runScript(["--host-id", "host-only"], fixture);
