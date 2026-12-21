@@ -73,7 +73,7 @@ function ensureDevOverridePair(mode: BbRuntimeMode): void {
   }
 }
 
-export function resolveServerDataDir(mode: BbRuntimeMode): string {
+function resolveServerDataDir(mode: BbRuntimeMode): string {
   return resolveRuntimeDataDir({
     env: process.env,
     homeDir: homedir(),
