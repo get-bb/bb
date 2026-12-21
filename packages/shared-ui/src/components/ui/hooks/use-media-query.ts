@@ -29,11 +29,13 @@ function createMediaQueryRef(query: string): MediaQueryRef | null {
       listeners.add(notify);
       if (wasEmpty) {
         mql.addEventListener("change", onChange);
+        window.addEventListener("resize", onChange);
       }
       return () => {
         listeners.delete(notify);
         if (listeners.size === 0) {
           mql.removeEventListener("change", onChange);
+          window.removeEventListener("resize", onChange);
           mediaQueryCache.delete(query);
         }
       };
