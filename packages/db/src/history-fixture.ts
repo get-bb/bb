@@ -963,7 +963,7 @@ export function buildHistoryFixture(
       attempt: 2,
       reason: "Rate limited",
     },
-    requestAuth: { kind: "server" },
+    requestAuth: { kind: "local" },
   });
   const queued = createQueuedThreadMessage(db, noopNotifier, {
     senderUserId: null,

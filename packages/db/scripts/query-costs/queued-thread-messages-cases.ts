@@ -136,13 +136,16 @@ function groupQueueHead(db: DbConnection, fixture: HistoryFixture): string[] {
   if (boundary === undefined) {
     throw new Error("Expected queued rows to group");
   }
-  setQueuedThreadMessageGroupBoundary({
+  const result = setQueuedThreadMessageGroupBoundary({
     db,
     notifier: noopNotifier,
     threadId: fixture.threadId,
     expectedGroupedPrefixQueuedMessageIds: prefix,
     groupBoundaryQueuedMessageId: boundary,
   });
+  if (result.kind !== "updated") {
+    throw new Error(`Expected a new queue group, received ${result.kind}`);
+  }
   return prefix;
 }
 
