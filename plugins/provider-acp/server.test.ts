@@ -353,14 +353,41 @@ describe("the ACP plugin's capability probe", () => {
     );
   });
 
-  it("does not probe a shipped agent a configured agent overrides", async () => {
+  it("keeps fork on a configured agent that replaces a shipped one and advertises it", async () => {
+    const probed: string[] = [];
     const host = await loadPlugin({
       customAgents: customAgents({
         id: "opencode",
         displayName: "My opencode",
         command: "/opt/opencode",
       }),
-      probe: () => ({ reachable: true, fork: false }),
+      probe: (command) => {
+        probed.push(command);
+        return { reachable: true, fork: true };
+      },
+    });
+    expect(forkOf(host, "acp-opencode")).toBe("tip");
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+
+    await vi.waitFor(() => expect(probed).toEqual(["/opt/opencode"]));
+    expect(forkOf(host, "acp-opencode")).toBe("tip");
+  });
+
+  it("narrows a replacement whose own command does not advertise fork", async () => {
+    const host = await loadPlugin({
+      customAgents: customAgents({
+        id: "opencode",
+        displayName: "My opencode",
+        command: "/opt/opencode",
+      }),
+      probe: (command) => ({
+        reachable: true,
+        fork: command !== "/opt/opencode",
+      }),
     });
 
     await host.harness.emitThreadEvent(
@@ -368,7 +395,65 @@ describe("the ACP plugin's capability probe", () => {
       activeThread("acp-opencode"),
     );
 
+    await vi.waitFor(() => expect(forkOf(host, "acp-opencode")).toBe("none"));
+    expect(forkOf(host, "acp-omp")).toBe("tip");
+  });
+
+  it("probes a replacement again after its command changes", async () => {
+    const probed: string[] = [];
+    const host = await loadPlugin({
+      customAgents: customAgents({
+        id: "opencode",
+        displayName: "My opencode",
+        command: "/opt/old-opencode",
+      }),
+      probe: (command) => {
+        probed.push(command);
+        return { reachable: true, fork: command !== "/opt/old-opencode" };
+      },
+    });
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+    await vi.waitFor(() => expect(forkOf(host, "acp-opencode")).toBe("none"));
+
+    await host.harness.setSettings({
+      customAgents: customAgents({
+        id: "opencode",
+        displayName: "My opencode",
+        command: "/opt/new-opencode",
+      }),
+    });
+    await vi.waitFor(() => expect(forkOf(host, "acp-opencode")).toBe("tip"));
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+
+    await vi.waitFor(() =>
+      expect(probed).toEqual(["/opt/old-opencode", "/opt/new-opencode"]),
+    );
+    expect(forkOf(host, "acp-opencode")).toBe("tip");
+  });
+
+  it("does not probe a configured agent that replaces no shipped one", async () => {
+    const host = await loadPlugin({
+      customAgents: customAgents({
+        id: "amp",
+        displayName: "Amp",
+        command: "amp",
+      }),
+      probe: () => ({ reachable: true, fork: true }),
+    });
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-amp"),
+    );
+
     expect(host.harness.experimental_hostRpcCalls).toEqual([]);
+    expect(forkOf(host, "acp-amp")).toBe("none");
   });
 
   it("skips a thread without an environment", async () => {

@@ -102,7 +102,7 @@ export function customAcpAgentDefinition(
       ? { modelCatalogScope: "workspace" as const }
       : {}),
     visibility: "always",
-    fork: "none",
+    fork: shipped?.fork ?? "none",
     supportsManualCompaction: agent.supportsManualCompaction,
   };
 }

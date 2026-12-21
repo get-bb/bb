@@ -29,7 +29,8 @@ on Settings → Providers. Restore it with `bb provider enable acp-opencode`.
 This leaves other ACP agents and the host CLI intact. `bb provider list --all`
 includes disabled agents. The first time an opencode, omp, Hermes Agent or
 Antigravity thread runs on a machine, bb asks that agent whether it supports
-forking and hides Fork if it does not.
+forking and hides Fork if it does not. A custom agent that replaces one of them
+is asked the same way.
 
 ACP agents report their own models and may reject unlisted model IDs.
 For `acp-opencode` the list mirrors the OpenCode catalog, so add a model to
@@ -283,7 +284,9 @@ restart is needed.
 - Required: `id` (lowercase letters, digits, and dashes; permanent),
   `displayName`, and `command`. The provider id is `acp-<id>`. `grok` is
   reserved; an entry with id `opencode`, `omp`, `hermes-agent`,
-  `antigravity`, or `fx` replaces the shipped agent.
+  `antigravity`, or `fx` replaces the shipped agent and keeps its Fork
+  support, checked against the entry's own command the first time its thread
+  runs on a machine.
 - Launch: `args`, `env`, and `cwd`.
 - `modelCli` for CLI model listing and selection, `reasoningCli` for
   launch-time reasoning flags, `nativeReasoning` for ACP

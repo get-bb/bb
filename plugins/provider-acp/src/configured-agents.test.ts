@@ -127,6 +127,26 @@ describe("a configured entry that replaces a shipped agent", () => {
     );
   });
 
+  it("inherits the shipped agent's fork support", () => {
+    const opencode = onlyAgent(
+      replacing({
+        id: "opencode",
+        displayName: "opencode (wrapped)",
+        command: "/opt/opencode-wrapper",
+        args: ["acp"],
+        dialect: "opencode",
+      }),
+    );
+    const fx = onlyAgent(
+      replacing({ id: "fx", displayName: "fx", command: "/opt/fx" }),
+    );
+
+    expect(opencode.fork).toBe(shipped("acp-opencode").fork);
+    expect(acpProviderDeclaration(opencode).capabilities.fork).toBe("tip");
+    expect(fx.fork).toBe("none");
+    expect(onlyAgent(replacing(amp("Amp", "amp"))).fork).toBe("none");
+  });
+
   it("keeps the entry's own roots over the shipped ones and still resolves", () => {
     const agent = onlyAgent(
       replacing({

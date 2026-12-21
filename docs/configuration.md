@@ -788,7 +788,9 @@ a thread has used it. `grok` is reserved; an entry with an id bb lists only
 where the agent is installed (`opencode`, `omp`, `hermes-agent`,
 `antigravity`, `fx`)
 replaces the shipped agent and keeps its `nativeSkillRoots` unless it sets its
-own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
+own. It also keeps the shipped agent's Fork support; the first time its thread
+runs on a machine, bb asks the entry's own command whether it supports forking
+and hides Fork if it does not. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
 selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (ACP `session/set_config_option` reasoning), `nativeSkillRoots`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
