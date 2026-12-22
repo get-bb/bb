@@ -143,7 +143,7 @@ function isWorkspaceWriteSession(params: WorkspaceWriteSandboxArgs): boolean {
 
 export function buildWorkspaceWriteSandbox(
   params: WorkspaceWriteSandboxArgs,
-): Options["sandbox"] | undefined {
+): SdkSessionOptions["sandbox"] {
   if (!params.sandboxEnabled || !isWorkspaceWriteSession(params)) {
     return undefined;
   }
