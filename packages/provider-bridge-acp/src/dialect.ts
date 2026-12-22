@@ -207,26 +207,6 @@ const grokModelMetaSchema = z
   })
   .passthrough();
 
-const grokPromptMetaSchema = z
-  .object({
-    inputTokens: z.number().int().nonnegative().optional(),
-    totalTokens: z.number().int().nonnegative().optional(),
-    usage: z
-      .object({
-        inputTokens: z.number().int().nonnegative().optional(),
-        totalTokens: z.number().int().nonnegative().optional(),
-      })
-      .passthrough()
-      .optional(),
-  })
-  .passthrough();
-
-const grokPromptResultSchema = z
-  .object({
-    _meta: grokPromptMetaSchema.optional(),
-  })
-  .passthrough();
-
 const grokSessionModelSchema = z
   .object({
     modelId: z.string(),
@@ -262,22 +242,6 @@ export function grokContextWindowSizeFromSessionModels(
     }
   }
   return undefined;
-}
-
-export function grokContextUsageFromPromptResult(
-  result: unknown,
-): { used: number } | undefined {
-  const parsed = grokPromptResultSchema.safeParse(result);
-  if (!parsed.success) {
-    return undefined;
-  }
-  const meta = parsed.data._meta;
-  const used =
-    meta?.usage?.inputTokens ??
-    meta?.inputTokens ??
-    meta?.usage?.totalTokens ??
-    meta?.totalTokens;
-  return used === undefined ? undefined : { used };
 }
 
 const grokReasoningEffortSchema = z

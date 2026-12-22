@@ -198,6 +198,7 @@ const modelConfig = process.env.FAKE_ACP_MODEL_CONFIG === "1";
 const modelsField = process.env.FAKE_ACP_MODELS_FIELD === "1";
 const thoughtLevelConfig = process.env.FAKE_ACP_THOUGHT_LEVEL_CONFIG === "1";
 const grokContext = process.env.FAKE_ACP_GROK_CONTEXT === "1";
+const grokSessionInfo = process.env.FAKE_ACP_GROK_SESSION_INFO === "1";
 const promptUsage = process.env.FAKE_ACP_PROMPT_USAGE === "1";
 const unmappedReasoningConfig =
   process.env.FAKE_ACP_UNMAPPED_REASONING_CONFIG === "1";
@@ -314,6 +315,7 @@ const fakeModels = [
 ];
 
 let activePromptId = null;
+let grokContextUsed = 0;
 let permissionRequestCount = 0;
 let stuckAfterCancel = false;
 let nextAgentRequestId = 1000;
@@ -1261,6 +1263,7 @@ async function handlePrompt(message) {
 
   if (activePromptId === message.id) {
     activePromptId = null;
+    grokContextUsed = text === "/compact" ? 2_904 : 7_504;
     const scriptedStopReason = /stop-reason:([a-z_]+)/.exec(text)?.[1];
     const stopReason =
       text === "/compact"
@@ -1736,6 +1739,26 @@ async function handleMessage(message) {
         return;
       }
       await handlePrompt(message);
+      return;
+    case "_x.ai/session/info":
+      if (!grokSessionInfo) {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32601, message: "Method not found" },
+        });
+        return;
+      }
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          result: {
+            sessionId: message.params?.sessionId,
+            context: { used: grokContextUsed, total: 500_000 },
+          },
+        },
+      });
       return;
     case "_x.ai/interject":
       notifyUpdate(messageChunk(`steered:${message.params?.text}`));

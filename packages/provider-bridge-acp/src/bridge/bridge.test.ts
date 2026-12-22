@@ -421,17 +421,24 @@ function deltaKindsOf(message: BridgeJsonRpcOutputMessage): string[] {
 
 function contextWindowDeltasFor(
   threadId: string,
-): { used?: unknown; size?: unknown }[] {
+): { used?: unknown; size?: unknown; estimated?: unknown }[] {
   return messagesForThread(threadId).flatMap((message) => {
     if (message.method !== THREAD_DELTA_NOTIFICATION_METHOD) {
       return [];
     }
     const params = message.params as
-      | { deltas?: { kind?: string; used?: unknown; size?: unknown }[] }
+      | {
+          deltas?: {
+            kind?: string;
+            used?: unknown;
+            size?: unknown;
+            estimated?: unknown;
+          }[];
+        }
       | undefined;
     return (params?.deltas ?? [])
       .filter((delta) => delta.kind === "contextWindow")
-      .map((delta) => ({ used: delta.used, size: delta.size }));
+      .map(({ used, size, estimated }) => ({ used, size, estimated }));
   });
 }
 
@@ -5694,15 +5701,38 @@ describe("acp bridge", () => {
     expect(forkResets[0]).toBeGreaterThan(forkIdentities[0] ?? Infinity);
   });
 
-  it("surfaces Grok context window size and prompt usage from session _meta", async () => {
+  it("reads Grok context from session info after a prompt and after compaction", async () => {
+    const { bbThreadId, providerThreadId } = await startThread({
+      dialectId: "grok",
+      envVars: {
+        FAKE_ACP_GROK_CONTEXT: "1",
+        FAKE_ACP_GROK_SESSION_INFO: "1",
+        FAKE_ACP_COMPACT_UPDATE_STATUS: "completed",
+      },
+    });
+
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hello", mentions: [] }],
+    });
+    await waitForTurnCompleted();
+
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: compactCommandInput(),
+    });
+    await waitForTurnCompleted(1);
+
+    expect(contextWindowDeltasFor(bbThreadId)).toEqual([
+      { used: 0, size: 500_000, estimated: true },
+      { used: 7_504, size: 500_000, estimated: true },
+      { used: 2_904, size: 500_000, estimated: true },
+    ]);
+  });
+
+  it("leaves Grok context unknown when session info is unavailable, while recording token usage", async () => {
     const { bbThreadId, providerThreadId } = await startThread({
       dialectId: "grok",
       envVars: { FAKE_ACP_GROK_CONTEXT: "1" },
     });
-
-    expect(contextWindowDeltasFor(bbThreadId)).toEqual([
-      { used: 0, size: 500_000 },
-    ]);
 
     sendTurnRequest("turn/start", providerThreadId, {
       input: [{ type: "text", text: "hello", mentions: [] }],
@@ -5710,8 +5740,31 @@ describe("acp bridge", () => {
     await waitForTurnCompleted();
 
     expect(contextWindowDeltasFor(bbThreadId)).toEqual([
-      { used: 0, size: 500_000 },
-      { used: 17_504, size: 500_000 },
+      { used: null, size: 500_000, estimated: false },
+      { used: null, size: 500_000, estimated: false },
+    ]);
+    expect(usageDeltasFor(bbThreadId)).toMatchObject([
+      { last: { totalTokens: 17_531 }, modelContextWindow: 500_000 },
+    ]);
+  });
+
+  it("keeps the standard ACP context update when Grok reports one", async () => {
+    const { bbThreadId, providerThreadId } = await startThread({
+      dialectId: "grok",
+      envVars: {
+        FAKE_ACP_GROK_CONTEXT: "1",
+        FAKE_ACP_GROK_SESSION_INFO: "1",
+      },
+    });
+
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "end-silently", mentions: [] }],
+    });
+    await waitForTurnCompleted();
+
+    expect(contextWindowDeltasFor(bbThreadId)).toEqual([
+      { used: 0, size: 500_000, estimated: true },
+      { used: 100, size: 1_000, estimated: false },
     ]);
   });
 
@@ -5987,7 +6040,7 @@ describe("acp bridge", () => {
     expect(kinds).not.toContain("item.textDelta");
     expect(kinds).not.toContain("turn.open");
     expect(contextWindowDeltasFor(bbThreadId)).toEqual([
-      { used: 12_345, size: 200_000 },
+      { used: 12_345, size: 200_000, estimated: false },
     ]);
   });
 
@@ -6027,7 +6080,7 @@ describe("acp bridge", () => {
     expect(identityIndex).toBeGreaterThan(-1);
     expect(firstDeltaIndex).toBeGreaterThan(identityIndex);
     expect(contextWindowDeltasFor(forkThreadId)).toEqual([
-      { used: 12_345, size: 200_000 },
+      { used: 12_345, size: 200_000, estimated: false },
     ]);
   });
 

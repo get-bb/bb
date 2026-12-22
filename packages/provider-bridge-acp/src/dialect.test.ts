@@ -5,7 +5,6 @@ import {
   GROK_ACP_DIALECT,
   OMP_ACP_DIALECT,
   OPENCODE_ACP_DIALECT,
-  grokContextUsageFromPromptResult,
   grokContextWindowSizeFromSessionModels,
   registerAcpDialect,
   resolveAcpDialect,
@@ -408,28 +407,6 @@ describe("grok session context _meta", () => {
     expect(grokContextWindowSizeFromSessionModels(undefined)).toBeUndefined();
     expect(
       grokContextWindowSizeFromSessionModels({ availableModels: [] }),
-    ).toBeUndefined();
-  });
-
-  it("prefers prompt usage inputTokens for the occupied window", () => {
-    expect(
-      grokContextUsageFromPromptResult({
-        stopReason: "end_turn",
-        _meta: {
-          totalTokens: 17_538,
-          inputTokens: 17_504,
-          usage: { inputTokens: 17_504, totalTokens: 17_531 },
-        },
-      }),
-    ).toEqual({ used: 17_504 });
-    expect(
-      grokContextUsageFromPromptResult({
-        stopReason: "end_turn",
-        _meta: { totalTokens: 12 },
-      }),
-    ).toEqual({ used: 12 });
-    expect(
-      grokContextUsageFromPromptResult({ stopReason: "end_turn" }),
     ).toBeUndefined();
   });
 });

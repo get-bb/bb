@@ -82,7 +82,6 @@ import {
 } from "../delta-translation.js";
 import {
   compactionOutcomeForEndTurn,
-  grokContextUsageFromPromptResult,
   grokContextWindowSizeFromSessionModels,
   resolveAcpDialect,
   type AcpDialect,
@@ -342,6 +341,7 @@ const ACP_LOST_SESSION_MESSAGE =
 const ACP_SESSION_SETUP_TIMEOUT_MS = 300_000;
 const ACP_SESSION_CONFIG_TIMEOUT_MS = 60_000;
 const ACP_AUTHENTICATE_TIMEOUT_MS = 120_000;
+const GROK_SESSION_INFO_TIMEOUT_MS = 2_000;
 
 interface BridgeNotification {
   jsonrpc: "2.0";
@@ -438,22 +438,45 @@ function rememberGrokContextWindow(
   }
 }
 
-function emitGrokContextWindow(session: AcpThreadSession, used: number): void {
+const grokSessionInfoResultSchema = z.object({
+  result: z.object({
+    context: z.object({
+      used: z.number().int().nonnegative(),
+      total: z.number().int().positive(),
+    }),
+  }),
+});
+
+async function refreshGrokContextWindow(
+  session: AcpThreadSession,
+): Promise<void> {
+  if (session.dialect.id !== "grok" || session.model.snapshot().usage) {
+    return;
+  }
+  const info = session.stopping
+    ? undefined
+    : await session.connection
+        .request({
+          method: "_x.ai/session/info",
+          params: { sessionId: session.providerThreadId },
+          resultSchema: grokSessionInfoResultSchema,
+          timeoutMs: GROK_SESSION_INFO_TIMEOUT_MS,
+        })
+        .catch(() => undefined);
   if (
-    session.dialect.id !== "grok" ||
-    session.grokContextWindowSize === undefined
+    sessionsByBbThreadId.get(session.bbThreadId) !== session ||
+    session.model.snapshot().usage
   ) {
     return;
   }
-  const cost = session.model.snapshot().usage?.cost ?? undefined;
+  const context = session.stopping ? undefined : info?.result.context;
   sendThreadDeltas(session.bbThreadId, [
     {
       kind: "contextWindow",
-      used,
-      size: session.grokContextWindowSize,
-      estimated: false,
+      used: context?.used ?? null,
+      size: context?.total ?? session.grokContextWindowSize ?? null,
+      estimated: context !== undefined,
       attach: "open",
-      ...(cost === undefined ? {} : { cost }),
     },
   ]);
 }
@@ -2867,7 +2890,6 @@ async function startAgentSession(
     let sessionId: string | undefined;
     let loadedConfigOptions: readonly AcpConfigOption[] | undefined;
     let loadedModels: AcpSessionModels | undefined;
-    let createdFreshSession = false;
     let forkHandoffProviderThreadId: string | undefined;
     if (request.kind === "fork") {
       const source = getSessionByProviderThreadId(
@@ -2988,7 +3010,6 @@ async function startAgentSession(
         session.pendingInstructions = undefined;
       }
       sessionId = newSession.sessionId;
-      createdFreshSession = true;
       rememberGrokContextWindow(session, newSession.models);
       session.nativeConfig = {
         configOptions: newSession.configOptions,
@@ -3072,9 +3093,6 @@ async function startAgentSession(
       sendThreadDeltas(bbThreadId, [{ kind: "session.reset" }]);
     }
     publishSessionSnapshot(session);
-    if (createdFreshSession) {
-      emitGrokContextWindow(session, 0);
-    }
     session.deferStartEmit = undefined;
     for (const deferred of deferredEmits) {
       if (
@@ -3094,6 +3112,7 @@ async function startAgentSession(
       }
     }
     deferredEmits.length = 0;
+    await refreshGrokContextWindow(session);
     unrestoredThreads.delete(bbThreadId);
     return session;
   } catch (error) {
@@ -3740,10 +3759,7 @@ function runTurn(
             const result = await promptResult;
             stopReason = result.stopReason;
             emitPromptTokenUsage(session, result);
-            const grokUsage = grokContextUsageFromPromptResult(result);
-            if (grokUsage !== undefined) {
-              emitGrokContextWindow(session, grokUsage.used);
-            }
+            await refreshGrokContextWindow(session);
             break;
           } catch (error) {
             if (
@@ -4078,12 +4094,9 @@ function startCompaction(
   acceptTurnInput(session, pending);
 
   session.turnSettled = promptResult
-    .then((result) => {
+    .then(async (result) => {
       emitPromptTokenUsage(session, result);
-      const grokUsage = grokContextUsageFromPromptResult(result);
-      if (grokUsage !== undefined) {
-        emitGrokContextWindow(session, grokUsage.used);
-      }
+      await refreshGrokContextWindow(session);
       finish(
         result.stopReason === "end_turn"
           ? (session.compactionUpdateOutcome ??
