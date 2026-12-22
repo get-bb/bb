@@ -513,24 +513,22 @@ describe("TasksEditor component", () => {
         onEditorReady={(ready) => (editor = ready)}
       />,
     );
-    const { handlePaste, handleDrop } = editor!.options.editorProps;
+    const { handleDrop } = editor!.options.editorProps;
     const file = new File(["png"], "shot.png", { type: "image/png" });
 
     const pasteEvent = {
       clipboardData: { files: [file] },
     } as unknown as ClipboardEvent;
-    expect(
-      handlePaste!.call(editor!.view, editor!.view, pasteEvent, null as never),
-    ).toBe(true);
+    expect(editor!.view.pasteText("", pasteEvent)).toBe(true);
     expect(onAttachFiles).toHaveBeenCalledWith([file]);
     expect(onUploadImage).not.toHaveBeenCalled();
 
     const textPaste = {
-      clipboardData: { files: [] },
+      clipboardData: { files: [], getData: () => "" },
     } as unknown as ClipboardEvent;
-    expect(
-      handlePaste!.call(editor!.view, editor!.view, textPaste, null as never),
-    ).toBe(false);
+    expect(editor!.view.pasteText("hello", textPaste)).toBe(true);
+    expect(editor!.getText()).toContain("hello");
+    expect(onAttachFiles).toHaveBeenCalledTimes(1);
 
     const preventDefault = vi.fn();
     const dropEvent = {
