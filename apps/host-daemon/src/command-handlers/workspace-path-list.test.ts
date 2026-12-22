@@ -31,6 +31,16 @@ function listingArgs(root: string) {
   };
 }
 
+function failDirectoryRead(directory: string, code: string) {
+  const readDirectory = fs.readdir;
+  return vi.spyOn(fs, "readdir").mockImplementation(async (...args) => {
+    if (args[0] === directory) {
+      throw Object.assign(new Error("read failed"), { code });
+    }
+    return readDirectory(...args);
+  });
+}
+
 async function paths(root: string) {
   return (await listWorkspacePaths(listingArgs(root)))
     .map((entry) => entry.path)
@@ -46,6 +56,52 @@ afterEach(async () => {
 });
 
 describe("workspace path discovery", () => {
+  it.each(["EPERM", "EACCES"])(
+    "keeps searchable siblings when reading a subdirectory fails with %s",
+    async (code) => {
+      const root = await fs.realpath(await createRoot());
+      await write(root, "blocked/target.txt");
+      await write(root, "readable/target.txt");
+      const readdir = failDirectoryRead(path.join(root, "blocked"), code);
+      try {
+        const result = await listHostPaths(
+          {
+            type: "host.list_paths",
+            rootPaths: [root],
+            followRootSymlink: false,
+            includeFiles: true,
+            includeDirectories: false,
+            includeHidden: true,
+            respectGitIgnore: false,
+            excludeNames: [],
+            query: "target.txt",
+            limit: 10,
+          },
+          new AbortController().signal,
+        );
+        expect(result.paths.map((entry) => entry.path)).toEqual([
+          "readable/target.txt",
+        ]);
+      } finally {
+        readdir.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ["", "EACCES"],
+    ["nested", "EIO"],
+  ])("propagates errors reading %j with %s", async (directory, code) => {
+    const root = await createRoot();
+    await write(root, "nested/file.txt");
+    const readdir = failDirectoryRead(path.join(root, directory), code);
+    try {
+      await expect(paths(root)).rejects.toMatchObject({ code });
+    } finally {
+      readdir.mockRestore();
+    }
+  });
+
   it("includes tracked and non-ignored untracked files while pruning Git-ignored trees", async () => {
     const fileNameBreak = process.platform === "win32" ? " " : "\n";
     const root = await createRoot();
