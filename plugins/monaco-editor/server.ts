@@ -2,6 +2,7 @@ import path from "node:path";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  experimental_BbHttpError as BbHttpError,
   experimental_joinHostPath as joinHostPath,
   experimental_getHostPathDirname as getHostPathDirname,
   experimental_getHostPathBasename as getHostPathBasename,
@@ -222,6 +223,32 @@ export default async function plugin(bb: BbPluginApi) {
     };
   }
 
+  async function withFileRoot<T>(
+    source: z.infer<typeof sourceSchema>,
+    target: Awaited<ReturnType<typeof resolveTarget>>,
+    run: (rootPath: string) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run(target.rootPath);
+    } catch (error) {
+      if (
+        source.kind !== "host" ||
+        !target.hostId ||
+        !(error instanceof BbHttpError) ||
+        error.code !== "invalid_path"
+      ) {
+        throw error;
+      }
+
+      const { directory } = await bb.sdk.hosts.directory({
+        hostId: target.hostId,
+        path: target.rootPath,
+      });
+      if (directory === target.rootPath) throw error;
+      return run(directory);
+    }
+  }
+
   function relativeTo(root: string, target: string): string {
     const relative = getRelativeHostPath({
       rootPath: root,
@@ -237,7 +264,9 @@ export default async function plugin(bb: BbPluginApi) {
 
     async read({ path: filePath, source }) {
       const target = await resolveTarget(source, filePath);
-      const file = await bb.sdk.files.read(target);
+      const file = await withFileRoot(source, target, (rootPath) =>
+        bb.sdk.files.read({ ...target, rootPath }),
+      );
 
       if (file.contentEncoding !== "utf8") {
         return {
@@ -262,14 +291,16 @@ export default async function plugin(bb: BbPluginApi) {
 
     async tree({ path: filePath, source }) {
       const target = await resolveTarget(source, filePath);
-      const result = await bb.sdk.files.listPaths({
-        path: target.rootPath,
-        includeFiles: true,
-        includeDirectories: true,
-        includeHidden: true,
-        limit: MAX_TREE_ENTRIES,
-        ...(target.hostId !== undefined ? { hostId: target.hostId } : {}),
-      });
+      const result = await withFileRoot(source, target, (rootPath) =>
+        bb.sdk.files.listPaths({
+          path: rootPath,
+          includeFiles: true,
+          includeDirectories: true,
+          includeHidden: true,
+          limit: MAX_TREE_ENTRIES,
+          ...(target.hostId !== undefined ? { hostId: target.hostId } : {}),
+        }),
+      );
       return {
         root: target.rootPath,
         entries: result.paths.map((entry) => ({
@@ -282,12 +313,15 @@ export default async function plugin(bb: BbPluginApi) {
 
     async write({ path: filePath, source, content, expectedSha256 }) {
       const target = await resolveTarget(source, filePath);
-      const result = await bb.sdk.files.write({
-        ...target,
-        content,
-        contentEncoding: "utf8",
-        expectedSha256,
-      });
+      const result = await withFileRoot(source, target, (rootPath) =>
+        bb.sdk.files.write({
+          ...target,
+          rootPath,
+          content,
+          contentEncoding: "utf8",
+          expectedSha256,
+        }),
+      );
       if (result.outcome === "written")
         bb.internal_DO_NOT_USE_recordPluginUse();
       return result.outcome === "written"
