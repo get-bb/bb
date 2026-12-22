@@ -1897,6 +1897,41 @@ describe("ComposerBox programmatic submit", () => {
 });
 
 describe("ComposerBox submit shortcuts", () => {
+  it.each([
+    { isRunning: false, value: "" },
+    { isRunning: false, value: "x" },
+    { isRunning: true, value: "" },
+    { isRunning: true, value: "x" },
+  ])(
+    "reserves the desktop split button footprint (running: $isRunning, draft: '$value')",
+    ({ isRunning, value }) => {
+      setPluginSlotRegistrations(
+        "extra",
+        pluginRegistrationSet([
+          {
+            id: "extra",
+            sendMenu: [{ id: "extra", label: "Extra", run: vi.fn() }],
+          },
+        ]),
+      );
+      renderPromptBox(value, {
+        compact: false,
+        props: {
+          voice: createVoiceConfig(),
+          submission: { isRunning, onStop: vi.fn() },
+        },
+      });
+
+      const voice = screen.getByRole("button", { name: "Start voice input" });
+      const action = screen.getByRole("button", {
+        name: isRunning && !value ? "Stop run" : "Submit (Enter)",
+      });
+      const group = action.closest("[data-promptbox-submit-group]");
+      expect(group?.parentElement?.contains(voice)).toBe(true);
+      expect(group?.classList).toContain("min-w-15");
+    },
+  );
+
   it("continues to submit unmodified Enter on a fine-pointer device", () => {
     const restoreMatchMedia = mockPointerCoarse(false);
     try {
