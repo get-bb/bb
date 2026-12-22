@@ -108,7 +108,11 @@ export function ComposerSendMenu({
       )}
     >
       {children}
-      <DropdownMenu open={open && canSubmit} onOpenChange={handleOpenChange}>
+      <DropdownMenu
+        modal={false}
+        open={open && canSubmit}
+        onOpenChange={handleOpenChange}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
