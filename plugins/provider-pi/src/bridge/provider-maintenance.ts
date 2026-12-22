@@ -1,5 +1,5 @@
 import { experimental_execHostFile } from "@get-bb/plugin-sdk/process";
-import { open, realpath } from "node:fs/promises";
+import { open, readFile, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   type ProviderInstallationStatus,
   experimental_commandOutput as commandOutput,
   experimental_compareVersions as compareVersions,
+  experimental_fetchReleaseChecksum as fetchReleaseChecksum,
   experimental_formatCommand as formatCommand,
   experimental_installationVerification as installationVerification,
   experimental_npmGlobalInstallCommand as npmGlobalInstallCommand,
@@ -17,14 +18,20 @@ import {
   experimental_npmLatestVersion as npmLatestVersion,
   experimental_probeNpmGlobalPackage as probeNpmGlobalPackage,
   experimental_resolveExecutablePath as resolveExecutablePath,
+  experimental_resolveStandaloneExecutable as resolveStandaloneExecutable,
+  experimental_standaloneUpdateCommand as standaloneUpdateCommand,
+  experimental_standaloneUpdateDisplayCommand as standaloneUpdateDisplayCommand,
   experimental_versionFrom as versionFrom,
 } from "@get-bb/plugin-sdk/provider-bridge";
+import { z } from "zod";
 import { resolvePiManagedInstallRoot } from "./pi-managed-install.js";
 import { resolvePiLaunch } from "./rpc-child.js";
 
 const execFileAsync = experimental_execHostFile;
 export const PI_MINIMUM_SUPPORTED_VERSION = "0.84.3";
 export const PI_NPM_PACKAGE = "@earendil-works/pi-coding-agent";
+const PI_RELEASES_URL =
+  "https://github.com/earendil-works/pi/releases/download";
 const VERSION_PROBE_TIMEOUT_MS = 15_000;
 const INSTALL_GATE_TTL_MS = 30_000;
 
@@ -144,6 +151,56 @@ function isPiManagedInstall(executablePath: string | null): boolean {
   );
 }
 
+const piPackageSchema = z.object({ name: z.literal(PI_NPM_PACKAGE) });
+
+async function piStandaloneUpdate(
+  executablePath: string | null,
+  version: string | null,
+) {
+  if (version === null) return null;
+  const executable = await resolveStandaloneExecutable(executablePath, "pi");
+  if (executable === null) return null;
+  try {
+    piPackageSchema.parse(
+      JSON.parse(
+        await readFile(
+          path.join(path.dirname(executable), "package.json"),
+          "utf8",
+        ),
+      ),
+    );
+  } catch {
+    return null;
+  }
+  const asset = `pi-${process.platform}-${process.arch}.tar.gz`;
+  const releaseUrl = `${PI_RELEASES_URL}/v${version}`;
+  return {
+    asset,
+    checksumsUrl: `${releaseUrl}/SHA256SUMS`,
+    source: {
+      url: `${releaseUrl}/${asset}`,
+      version,
+      layout: { kind: "directory" as const, executable, root: "pi" },
+    },
+  };
+}
+
+async function resolvePiStandaloneUpdate(
+  action: "install" | "update",
+  status: Pick<
+    ProviderInstallationStatus,
+    "executablePath" | "installSource" | "latestVersion"
+  >,
+  env: NodeJS.ProcessEnv,
+) {
+  return action === "update" &&
+    status.installSource === "external" &&
+    !isPiManagedInstall(status.executablePath) &&
+    !(await isBunManagedPi(status.executablePath, env))
+    ? piStandaloneUpdate(status.executablePath, status.latestVersion)
+    : null;
+}
+
 async function piInstallationCommand(
   action: "install" | "update",
   executablePath: string | null,
@@ -236,20 +293,31 @@ export async function getPiProviderInstallationStatus(
     executablePath: resolvedExecutable,
     npmBin: npmGlobal.npmBin,
   });
+  const standaloneUpdate =
+    actionKind === null || !checkUpdates
+      ? null
+      : await resolvePiStandaloneUpdate(
+          actionKind,
+          { executablePath: resolvedExecutable, installSource, latestVersion },
+          env,
+        );
   const installAction: ProviderInstallationStatus["installAction"] =
     actionKind === null || !checkUpdates
       ? null
       : {
           kind: actionKind,
           label: actionKind === "install" ? "Install" : "Update",
-          command: (
-            await piInstallationCommand(
-              actionKind,
-              resolvedExecutable,
-              installSource,
-              env,
-            )
-          ).displayCommand,
+          command:
+            standaloneUpdate !== null
+              ? standaloneUpdateDisplayCommand(standaloneUpdate.source)
+              : (
+                  await piInstallationCommand(
+                    actionKind,
+                    resolvedExecutable,
+                    installSource,
+                    env,
+                  )
+                ).displayCommand,
         };
 
   return {
@@ -278,6 +346,21 @@ export async function getPiProviderInstallationRun(
       available: false,
       message: `Pi ${action} is no longer available on this host.`,
     };
+  }
+  const standaloneUpdate = await resolvePiStandaloneUpdate(action, status, env);
+  if (standaloneUpdate !== null) {
+    const { asset, checksumsUrl, source } = standaloneUpdate;
+    const sha256 = await fetchReleaseChecksum(checksumsUrl, asset);
+    return sha256 === null
+      ? {
+          available: false,
+          message: `Could not read the published checksum for Pi ${source.version} (${asset}). Check this machine's network and try again.`,
+        }
+      : {
+          available: true,
+          command: standaloneUpdateCommand({ ...source, sha256 }),
+          verification: installationVerification(status, action),
+        };
   }
   return {
     available: true,

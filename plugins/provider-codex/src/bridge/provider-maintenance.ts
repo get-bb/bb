@@ -1,5 +1,8 @@
+import { readFile, readlink } from "node:fs/promises";
+import path from "node:path";
 import {
   type ProviderHealthResult,
+  type ProviderInstallationCommand,
   type ProviderInstallationRunResult,
   type ProviderInstallationStatus,
   type ProviderUsage,
@@ -8,6 +11,7 @@ import {
   experimental_clampPercent as clampPercent,
   experimental_commandOutput as commandOutput,
   experimental_compareVersions as compareVersions,
+  experimental_fetchReleaseChecksum as fetchReleaseChecksum,
   experimental_formatCommand as formatCommand,
   experimental_installationVerification as installationVerification,
   experimental_npmGlobalInstallCommand as npmGlobalInstallCommand,
@@ -16,6 +20,9 @@ import {
   experimental_probeNpmGlobalPackage as probeNpmGlobalPackage,
   experimental_readCliVersion as readCliVersion,
   experimental_resolveExecutablePath as resolveExecutablePath,
+  experimental_resolveStandaloneExecutable as resolveStandaloneExecutable,
+  experimental_standaloneUpdateCommand as standaloneUpdateCommand,
+  experimental_standaloneUpdateDisplayCommand as standaloneUpdateDisplayCommand,
   experimental_versionFrom as versionFrom,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { z } from "zod";
@@ -30,6 +37,7 @@ const CODEX_REWIND_MINIMUM_SUPPORTED_VERSION = "0.143.0";
 const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 const USAGE_FETCH_TIMEOUT_MS = 15_000;
 const CODEX_NPM_PACKAGE = "@openai/codex";
+const CODEX_RELEASES_URL = "https://releases.openai.com/codex/releases";
 
 function fetchCodexUsage(headers: Headers): Promise<Response> {
   return fetchChatGpt({
@@ -84,6 +92,68 @@ function codexUpdateCommand(): {
   };
 }
 
+const codexPackageSchema = z.object({
+  layoutVersion: z.literal(1),
+  target: z.string().regex(/^[a-z0-9_-]+$/u),
+  variant: z.literal("codex"),
+  entrypoint: z.literal("bin/codex"),
+});
+
+async function codexStandaloneUpdate(
+  status: Pick<
+    ProviderInstallationStatus,
+    "executablePath" | "installSource" | "latestVersion"
+  >,
+) {
+  const { executablePath, latestVersion } = status;
+  if (
+    status.installSource !== "external" ||
+    executablePath === null ||
+    latestVersion === null
+  ) {
+    return null;
+  }
+  const executable = await resolveStandaloneExecutable(executablePath, "codex");
+  if (executable === null || executable.includes("/packages/standalone/")) {
+    return null;
+  }
+  try {
+    const link = path.resolve(
+      path.dirname(executablePath),
+      await readlink(executablePath),
+    );
+    if (link !== executable) return null;
+    const packageDirectory = path.dirname(path.dirname(executable));
+    const { entrypoint, target } = codexPackageSchema.parse(
+      JSON.parse(
+        await readFile(
+          path.join(packageDirectory, "codex-package.json"),
+          "utf8",
+        ),
+      ),
+    );
+    const asset = `codex-package-${target}.tar.gz`;
+    const releaseUrl = `${CODEX_RELEASES_URL}/${latestVersion}`;
+    return {
+      asset,
+      checksumsUrl: `${releaseUrl}/codex-package_SHA256SUMS`,
+      source: {
+        url: `${releaseUrl}/${asset}`,
+        version: latestVersion,
+        layout: {
+          kind: "releases" as const,
+          link: executablePath,
+          releasesDirectory: path.dirname(packageDirectory),
+          releaseName: `rust-v${latestVersion}-${target}`,
+          entrypoint,
+        },
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getCodexProviderInstallationStatus(
   env: NodeJS.ProcessEnv,
   requirement: "thread_rewind" | undefined,
@@ -117,16 +187,25 @@ export async function getCodexProviderInstallationStatus(
     : needsUpdate || versionUnsupported
       ? "update"
       : null;
+  const installSource = npmGlobalInstallSource({
+    installed,
+    executablePath: resolvedExecutable,
+    npmBin: npmGlobal.npmBin,
+  });
+  const standaloneUpdate =
+    actionKind === "update" && checkUpdates
+      ? await codexStandaloneUpdate({
+          executablePath: resolvedExecutable,
+          installSource,
+          latestVersion,
+        })
+      : null;
 
   return {
     executableName: "codex",
     executablePath: resolvedExecutable,
     installed,
-    installSource: npmGlobalInstallSource({
-      installed,
-      executablePath: resolvedExecutable,
-      npmBin: npmGlobal.npmBin,
-    }),
+    installSource,
     currentVersion,
     latestVersion,
     minimumSupportedVersion,
@@ -141,7 +220,9 @@ export async function getCodexProviderInstallationStatus(
             command:
               actionKind === "install"
                 ? npmGlobalInstallCommand(CODEX_NPM_PACKAGE).displayCommand
-                : codexUpdateCommand().displayCommand,
+                : standaloneUpdate !== null
+                  ? standaloneUpdateDisplayCommand(standaloneUpdate.source)
+                  : codexUpdateCommand().displayCommand,
           },
     needsUpdate,
     versionUnsupported,
@@ -153,7 +234,30 @@ export async function getCodexProviderInstallationRun(
   action: "install" | "update",
 ): Promise<ProviderInstallationRunResult> {
   const status = await getCodexProviderInstallationStatus(env, undefined, true);
-  return buildCodexProviderInstallationRun(status, action);
+  const standaloneUpdate =
+    action === "update" && status.installAction?.kind === "update"
+      ? await codexStandaloneUpdate(status)
+      : null;
+  if (standaloneUpdate === null) {
+    return buildCodexProviderInstallationRun(status, action);
+  }
+  const { asset, checksumsUrl, source } = standaloneUpdate;
+  const sha256 = await fetchReleaseChecksum(checksumsUrl, asset);
+  if (sha256 === null) {
+    return {
+      available: false,
+      message: `Could not read the published checksum for Codex ${source.version} (${asset}). Check this machine's network and try again.`,
+    };
+  }
+  const command: ProviderInstallationCommand = standaloneUpdateCommand({
+    ...source,
+    sha256,
+  });
+  return {
+    available: true,
+    command,
+    verification: installationVerification(status, action),
+  };
 }
 
 function buildCodexProviderInstallationRun(

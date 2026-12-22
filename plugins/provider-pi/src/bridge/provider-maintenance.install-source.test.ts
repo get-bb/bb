@@ -159,6 +159,33 @@ describe("Pi provider update command by install source", () => {
     expect(await offeredUpdate()).toMatchObject(selfUpdate);
   });
 
+  itOnPosix("replaces a standalone release that pi cannot update", async () => {
+    const root = await realpath(
+      await mkdtemp(path.join(os.tmpdir(), "bb-pi-standalone-")),
+    );
+    temporaryDirectories.push(root);
+    const executable = path.join(root, "pi");
+    await Promise.all([
+      writeFile(executable, Buffer.from("7f454c46", "hex")),
+      writeFile(
+        path.join(root, "package.json"),
+        JSON.stringify({ name: "@earendil-works/pi-coding-agent" }),
+      ),
+    ]);
+    probeState.executablePath = executable;
+    probeState.npmBin = path.join(root, "npm");
+    const sha = "a".repeat(64);
+    const asset = `pi-${process.platform}-${process.arch}.tar.gz`;
+    vi.stubGlobal("fetch", async () => new Response(`${sha}  ${asset}\n`));
+
+    const { action, command } = await offeredUpdate();
+    vi.unstubAllGlobals();
+    expect(action?.command).toContain(`/v1.5.0/${asset}`);
+    expect(command?.args).toEqual(
+      expect.arrayContaining([sha, "1.5.0", "directory", executable]),
+    );
+  });
+
   it("points an unsupported managed install at pi update", async () => {
     const install = await managedInstall();
     probeState.executablePath = install.launcher;

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   type ProviderHealthResult,
+  type ProviderInstallationCommand,
   type ProviderInstallationRunResult,
   type ProviderInstallationStatus,
   type ProviderUsage,
@@ -20,9 +21,13 @@ import {
   experimental_probeNpmGlobalPackage as probeNpmGlobalPackage,
   experimental_readCliVersion as readCliVersion,
   experimental_resolveExecutablePath as resolveExecutablePath,
+  experimental_resolveStandaloneExecutable as resolveStandaloneExecutable,
+  experimental_standaloneUpdateCommand as standaloneUpdateCommand,
+  experimental_standaloneUpdateDisplayCommand as standaloneUpdateDisplayCommand,
   experimental_versionFrom as versionFrom,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { z } from "zod";
+import { miseInstallCommand, resolveMiseInstall } from "./mise-install.js";
 import {
   probeClaudeInitialization,
   probeClaudeUsage,
@@ -172,6 +177,56 @@ async function nativeClaudeReleaseVersion(
   }
 }
 
+async function claudeReleasePlatform(): Promise<string> {
+  const platform = `${process.platform}-${process.arch}`;
+  if (process.platform !== "linux") return platform;
+  const muslArch = process.arch === "arm64" ? "aarch64" : "x86_64";
+  const musl = await fs
+    .access(`/lib/libc.musl-${muslArch}.so.1`)
+    .then(() => true)
+    .catch(() => false);
+  return musl ? `${platform}-musl` : platform;
+}
+
+const claudeReleaseManifestSchema = z.object({
+  platforms: z.record(
+    z.string(),
+    z.object({ checksum: z.string().regex(/^[0-9a-f]{64}$/u) }),
+  ),
+});
+
+async function claudeReleaseChecksum(
+  version: string,
+  platform: string,
+): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `${CLAUDE_NATIVE_RELEASES_URL}/${version}/manifest.json`,
+      { signal: AbortSignal.timeout(CLAUDE_NATIVE_RELEASES_TIMEOUT_MS) },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const manifest = claudeReleaseManifestSchema.parse(await response.json());
+    return manifest.platforms[platform]?.checksum ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function claudeStandaloneSource(executable: string, version: string) {
+  const platform = await claudeReleasePlatform();
+  return {
+    platform,
+    source: {
+      url: `${CLAUDE_NATIVE_RELEASES_URL}/${version}/${platform}/claude`,
+      version,
+      layout: { kind: "binary" as const, executable },
+    },
+  };
+}
+
 async function npmClaudeChannelVersion(
   channel: ClaudeUpdateChannel,
   env: NodeJS.ProcessEnv,
@@ -212,26 +267,55 @@ export async function getClaudeProviderInstallationStatus(
   const nativeInstall =
     installSource === "external" &&
     isDefaultNativeClaudePath(resolvedExecutable);
+  const standaloneExecutable =
+    checkUpdates && installSource === "external" && !nativeInstall
+      ? await resolveStandaloneExecutable(resolvedExecutable, "claude")
+      : null;
   const latestVersion =
     channel === null || !installed
       ? null
-      : nativeInstall
+      : nativeInstall || standaloneExecutable !== null
         ? await nativeClaudeReleaseVersion(channel)
         : await npmClaudeChannelVersion(channel, env);
   const needsUpdate =
     currentVersion !== null &&
     latestVersion !== null &&
     compareVersions(latestVersion, currentVersion) > 0;
-  const canRunUpdate = installSource === "npmGlobal" || nativeInstall;
+  const miseInstall =
+    needsUpdate && installSource === "external" && !nativeInstall
+      ? await resolveMiseInstall({
+          executablePath: resolvedExecutable,
+          name: "claude",
+          currentVersion,
+          targetVersion: latestVersion,
+          env,
+        })
+      : null;
+  const updateCommand = !needsUpdate
+    ? null
+    : installSource === "npmGlobal" || nativeInstall
+      ? formatCommand(command, ["update"])
+      : miseInstall !== null
+        ? miseInstallCommand(miseInstall).displayCommand
+        : standaloneExecutable !== null
+          ? standaloneUpdateDisplayCommand(
+              (
+                await claudeStandaloneSource(
+                  standaloneExecutable,
+                  latestVersion,
+                )
+              ).source,
+            )
+          : null;
   const actionKind = !installed
     ? "install"
-    : needsUpdate && canRunUpdate
+    : updateCommand !== null
       ? "update"
       : null;
   const displayCommand =
     actionKind === "install"
       ? claudeInstallerCommand().displayCommand
-      : formatCommand(command, ["update"]);
+      : updateCommand;
   return {
     executableName: command,
     executablePath: resolvedExecutable,
@@ -243,7 +327,7 @@ export async function getClaudeProviderInstallationStatus(
     npmPackageName: CLAUDE_NPM_PACKAGE,
     npmGlobalPackageVersion: npmGlobal.npmGlobalPackageVersion,
     installAction:
-      actionKind === null
+      actionKind === null || displayCommand === null
         ? null
         : {
             kind: actionKind,
@@ -260,7 +344,67 @@ export async function getClaudeProviderInstallationRun(
   action: "install" | "update",
 ): Promise<ProviderInstallationRunResult> {
   const status = await getClaudeProviderInstallationStatus(env, true);
+  if (action === "update" && status.installAction?.kind === "update") {
+    const update = await claudeExternalUpdateCommand(env, status);
+    if (update !== null) {
+      return update.kind === "unavailable"
+        ? { available: false, message: update.message }
+        : {
+            available: true,
+            command: update.command,
+            verification: installationVerification(status, action),
+          };
+    }
+  }
   return buildClaudeProviderInstallationRun(status, action);
+}
+
+async function claudeExternalUpdateCommand(
+  env: NodeJS.ProcessEnv,
+  status: ProviderInstallationStatus,
+): Promise<
+  | { kind: "command"; command: ProviderInstallationCommand }
+  | { kind: "unavailable"; message: string }
+  | null
+> {
+  const { currentVersion, executablePath, latestVersion } = status;
+  if (
+    status.installSource !== "external" ||
+    isDefaultNativeClaudePath(executablePath) ||
+    currentVersion === null ||
+    latestVersion === null
+  ) {
+    return null;
+  }
+  const miseInstall = await resolveMiseInstall({
+    executablePath,
+    name: "claude",
+    currentVersion,
+    targetVersion: latestVersion,
+    env,
+  });
+  if (miseInstall !== null) {
+    return { kind: "command", command: miseInstallCommand(miseInstall) };
+  }
+  const executable = await resolveStandaloneExecutable(
+    executablePath,
+    "claude",
+  );
+  if (executable === null) return null;
+  const { platform, source } = await claudeStandaloneSource(
+    executable,
+    latestVersion,
+  );
+  const sha256 = await claudeReleaseChecksum(latestVersion, platform);
+  return sha256 === null
+    ? {
+        kind: "unavailable",
+        message: `Could not read the published checksum for Claude Code ${latestVersion} (${platform}). Check this machine's network and try again.`,
+      }
+    : {
+        kind: "command",
+        command: standaloneUpdateCommand({ ...source, sha256 }),
+      };
 }
 
 function buildClaudeProviderInstallationRun(

@@ -1114,6 +1114,7 @@ function itemIsStartable(
 const UPDATER_NAMES: Record<string, string> = {
   brew: "Homebrew",
   bun: "Bun",
+  curl: "Official download",
   mise: "mise",
   npm: "npm",
   pnpm: "pnpm",

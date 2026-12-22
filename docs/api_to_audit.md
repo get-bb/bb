@@ -2796,7 +2796,7 @@ bridges need to say about a rejection (installation was deliberately left to
 runtime should bound the `rateLimited` ladder from the hint rather than from
 a constant.
 
-## Provider maintenance toolkit (`experimental_resolveExecutablePath`, `experimental_readCliVersion`, `experimental_commandOutput`, `experimental_versionFrom`, `experimental_compareVersions`, `experimental_formatCommand`, `experimental_npmCommand`, `experimental_npmGlobalInstallCommand`, `experimental_npmLatestVersion`, `experimental_probeNpmGlobalPackage`, `experimental_npmGlobalInstallSource`, `experimental_installationVerification`, `experimental_downloadedInstallerCommand`, `experimental_clampPercent`) (`@get-bb/plugin-sdk/provider-bridge`)
+## Provider maintenance toolkit (`experimental_resolveExecutablePath`, `experimental_readCliVersion`, `experimental_commandOutput`, `experimental_versionFrom`, `experimental_compareVersions`, `experimental_formatCommand`, `experimental_npmCommand`, `experimental_npmGlobalInstallCommand`, `experimental_npmLatestVersion`, `experimental_probeNpmGlobalPackage`, `experimental_npmGlobalInstallSource`, `experimental_installationVerification`, `experimental_downloadedInstallerCommand`, `experimental_fetchReleaseChecksum`, `experimental_resolveStandaloneExecutable`, `experimental_standaloneUpdateCommand`, `experimental_standaloneUpdateDisplayCommand`, `experimental_clampPercent`) (`@get-bb/plugin-sdk/provider-bridge`)
 
 These are the host-local probes and install commands behind a bridge's
 `provider/health`, `provider/usage` and `provider/installation/*` answers for
@@ -2823,6 +2823,12 @@ a user-installed CLI.
   a vendor script from a temp file and, given `powershellUrl` on Windows,
   returns `irm <url> | iex`; `npmCommand`; `formatCommand`; and
   `clampPercent`.
+- Standalone builds: `resolveStandaloneExecutable` returns the real path of a
+  vendor binary that no package manager owns, or null (always null on
+  Windows). `standaloneUpdateCommand` downloads a release, checks its SHA-256
+  and `--version`, and swaps it in, using `sudo -n` only when the location is
+  not writable. `fetchReleaseChecksum` reads a `SHA256SUMS` file, and
+  `standaloneUpdateDisplayCommand` is the readable form for status.
 
 **Audit before stabilizing.**
 

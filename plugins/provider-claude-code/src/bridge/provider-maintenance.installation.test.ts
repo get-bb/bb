@@ -33,6 +33,7 @@ vi.mock("@get-bb/plugin-sdk/provider-bridge", async (importOriginal) => ({
 
 import {
   __testing,
+  getClaudeProviderInstallationRun,
   getClaudeProviderInstallationStatus,
 } from "./provider-maintenance.js";
 
@@ -102,6 +103,49 @@ describe("Claude Code installation status", () => {
       installAction: { kind: "update" },
     });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "replaces a standalone binary with the published build",
+    async () => {
+      state.executablePath = path.join(await fs.realpath(configDir), "claude");
+      await fs.writeFile(state.executablePath, Buffer.from("7f454c46", "hex"));
+      const checksum = "c".repeat(64);
+      const build = { checksum };
+      const target = `${process.platform}-${process.arch}`;
+      vi.stubGlobal("fetch", async (url: string) =>
+        url.endsWith("/manifest.json")
+          ? Response.json({
+              platforms: { [target]: build, [`${target}-musl`]: build },
+            })
+          : new Response("2.1.285"),
+      );
+      const run = await getClaudeProviderInstallationRun(env(), "update");
+      expect(run).toMatchObject({
+        available: true,
+        command: {
+          args: expect.arrayContaining([
+            checksum,
+            "2.1.285",
+            "binary",
+            state.executablePath,
+          ]),
+        },
+        verification: { kind: "version_at_least", version: "2.1.285" },
+      });
+
+      vi.stubGlobal("fetch", async (url: string) =>
+        url.endsWith("/manifest.json")
+          ? new Response("", { status: 503 })
+          : new Response("2.1.285"),
+      );
+      expect(
+        await getClaudeProviderInstallationRun(env(), "update"),
+      ).toMatchObject({
+        available: false,
+        message: expect.stringContaining("published checksum"),
+      });
+    },
+  );
 
   it("follows the stable channel configured in Claude settings", async () => {
     await writeSettings({ autoUpdatesChannel: "stable" });
