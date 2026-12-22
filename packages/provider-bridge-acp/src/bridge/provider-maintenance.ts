@@ -19,6 +19,7 @@ import {
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { z } from "zod";
 import { readOpenCodeGoUsage } from "./opencode-usage.js";
+import { withAntigravityLogin } from "./antigravity-login.js";
 import { readAntigravityUsage } from "./antigravity-usage.js";
 
 const GROK_CLI_TIMEOUT_MS = 15_000;
@@ -245,7 +246,14 @@ export async function getAcpProviderUsage(args: {
   ) {
     return { supported: true, usage: { status: "not_installed" } };
   }
-  return readUsage({ command: args.command, env: args.env });
+  return readUsage({
+    command: args.command,
+    env: await withAntigravityLogin({
+      dialectId: args.dialectId,
+      command: args.command,
+      env: args.env,
+    }),
+  });
 }
 
 async function runGrokJson(
