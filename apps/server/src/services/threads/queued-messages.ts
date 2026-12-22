@@ -28,6 +28,7 @@ import type {
   QueuedMessageWaitingOn,
   Thread,
   ThreadQueuedMessage,
+  RequestAuth,
 } from "@bb/domain";
 import type {
   CreateQueuedMessageRequest,
@@ -160,6 +161,7 @@ export function createAutomaticQueuedMessageGroupEligibility(
 export interface CreateQueuedMessageForThreadArgs {
   payload: CreateQueuedMessageRequest;
   senderUserId: string | null;
+  requestAuth: RequestAuth;
   thread: Thread;
 }
 
@@ -222,6 +224,7 @@ export async function createQueuedMessageForThread(
           content: input,
           senderThreadId,
           senderUserId: args.senderUserId,
+          requestAuth: args.requestAuth,
           model: execution.model,
           reasoningLevel: execution.reasoningLevel,
           permissionMode: execution.permissionMode,
@@ -536,6 +539,7 @@ async function sendClaimedQueuedMessageForThread(
     origin: lead.origin,
     originPluginId: lead.originPluginId,
     senderUserId: lead.senderUserId,
+    requestAuth: lead.requestAuth,
     startedOnBehalfOf: storedQueuedThreadMessageRequestedBy(lead),
     trigger: "auto-dispatch",
   });

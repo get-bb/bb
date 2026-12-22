@@ -102,6 +102,7 @@ function startThread(
 ) {
   return createThreadFromRequest(harness.deps, {
     createdByUserId: getOwnerUserId(harness.db),
+    requestAuth: { kind: "local" },
     environment: {
       type: "provider",
       environmentProviderId: PROVIDER_ID,
@@ -312,6 +313,7 @@ describe("environment path claim release", () => {
         }));
         const request = createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: { type: "reuse", environmentId: shared.id },
           input: textInput("reuse the workspace"),
           origin: "app",
@@ -580,6 +582,7 @@ function createCheckoutThread(
 ) {
   return createThreadFromRequest(harness.deps, {
     createdByUserId: getOwnerUserId(harness.db),
+    requestAuth: { kind: "local" },
     environment: {
       type: "host",
       hostId: args.hostId,

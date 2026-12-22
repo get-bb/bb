@@ -117,6 +117,7 @@ describe("child outcome reconciliation", () => {
       const fixture = seedFamily(harness, "late-acceptance");
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment: fixture.environment,
         payload: {

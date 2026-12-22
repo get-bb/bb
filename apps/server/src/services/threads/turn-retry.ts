@@ -5,7 +5,11 @@ import {
   updateQueuedThreadMessage,
   type QueuedThreadMessageRow,
 } from "@bb/db";
-import { permissionModeSchema } from "@bb/domain";
+import {
+  permissionModeSchema,
+  SERVER_REQUEST_AUTH,
+  type RequestAuth,
+} from "@bb/domain";
 import type {
   ClientTurnRequestId,
   PermissionMode,
@@ -178,9 +182,15 @@ const CONTINUE_ACCEPTED_TURN_TEXT = "Please continue.";
 function retryInput(
   deps: Pick<TurnRetryDeps, "db">,
   args: { continuation: string; threadId: string; failed: FailedTurnRecord },
-): { input: PromptInput[]; inputGroups?: PromptInput[][] } {
+): {
+  input: PromptInput[];
+  inputGroups?: PromptInput[][];
+  requestAuth: RequestAuth | null;
+} {
   if (wasFailedTurnInputAccepted(deps.db, args)) {
     return {
+      // bb writes the continuation itself.
+      requestAuth: SERVER_REQUEST_AUTH,
       input: [
         {
           type: "text",
@@ -197,6 +207,9 @@ function retryInput(
   });
   const groups = args.failed.request.inputGroups;
   return {
+    // The replayed text is the original sender's; a request recorded before
+    // bb kept authors has none.
+    requestAuth: args.failed.request.requestAuth ?? null,
     input: args.failed.request.input.map(agentOnly),
     ...(groups === undefined
       ? {}
@@ -377,13 +390,18 @@ async function dispatchRetry(
   retriesInFlight.add(inFlightKey);
   try {
     const attempt = chain.attemptNumber + 1;
+    const { requestAuth, ...replayInput } = retryInput(deps, {
+      continuation,
+      threadId: thread.id,
+      failed,
+    });
     const outcome = await attemptDispatch(deps, {
       thread,
       payload: {
         // A retry never steers: it re-runs a turn, so a thread that is busy
         // again is something to wait behind rather than to interrupt.
         mode: "queue-if-active",
-        ...retryInput(deps, { continuation, threadId: thread.id, failed }),
+        ...replayInput,
         ...retryExecution(failed),
         ...(request.sendAt === null ? {} : { sendAt: request.sendAt }),
       },
@@ -400,6 +418,7 @@ async function dispatchRetry(
       origin: null,
       originPluginId: null,
       senderUserId: failed.request.senderUserId ?? null,
+      requestAuth,
       startedOnBehalfOf: null,
       trigger: "user",
     });

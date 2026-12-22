@@ -29,6 +29,7 @@ import {
 } from "@bb/domain";
 import { randomBytes } from "node:crypto";
 import type {
+  RequestAuth,
   ClientTurnRequestId,
   ClientTurnLifecycleEventData,
   PromptInput,
@@ -88,6 +89,11 @@ interface ClientTurnRequestedEventArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  /**
+   * How the request that supplied `input` was authenticated. Null only for a
+   * queued row written before bb kept it.
+   */
+  requestAuth: RequestAuth | null;
   requestMethod: "thread/start" | "turn/start";
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -216,6 +222,7 @@ function buildClientTurnRequestedEventData(
     ...(args.originPluginId !== null
       ? { originPluginId: args.originPluginId }
       : {}),
+    ...(args.requestAuth !== null ? { requestAuth: args.requestAuth } : {}),
     ...(args.systemMessageKind !== undefined
       ? { systemMessageKind: args.systemMessageKind }
       : {}),

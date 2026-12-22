@@ -26,7 +26,7 @@ import {
   type ThreadTurnInitiator,
   type TurnRequestTarget,
 } from "@bb/domain";
-import type { StartedOnBehalfOf } from "@bb/domain";
+import type { StartedOnBehalfOf, RequestAuth } from "@bb/domain";
 import type { AppDeps } from "../../types.js";
 import { requestQueuedMessageDispatch } from "./queued-message-dispatch.js";
 import {
@@ -71,6 +71,7 @@ interface RequestThreadProvisionArgs {
   input: PromptInput[];
   originPluginId: string | null;
   providerInput?: PromptInput[];
+  requestAuth: RequestAuth | null;
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
   startedOnBehalfOf: StartedOnBehalfOf | null;
@@ -86,6 +87,7 @@ interface RequestThreadTargetReprovisionArgs {
   inputGroups?: PromptInput[][];
   initiator: ThreadTurnInitiator;
   originPluginId: string | null;
+  requestAuth: RequestAuth | null;
   retryOf?: TurnRequestRetryMarker;
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -320,6 +322,7 @@ export function requestThreadProvision(
       execution: args.execution,
       initiator,
       originPluginId: args.originPluginId,
+      requestAuth: args.requestAuth,
       senderThreadId,
       senderUserId: args.senderUserId,
       requestMethod: "thread/start",
@@ -470,6 +473,7 @@ function appendReprovisionTurnRequest(
             execution: args.execution,
             initiator: args.initiator,
             originPluginId: args.originPluginId,
+            requestAuth: args.requestAuth,
             senderThreadId: args.senderThreadId,
             senderUserId: args.senderUserId,
             systemMessageKind: args.systemMessageKind,

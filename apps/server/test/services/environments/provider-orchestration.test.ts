@@ -736,6 +736,7 @@ describe("core environment orchestration", () => {
           await expect(
             createThreadFromRequest(harness.deps, {
               createdByUserId: getOwnerUserId(harness.db),
+              requestAuth: { kind: "local" },
               environment: { type: "reuse", environmentId: target.id },
               input: [{ type: "text", text: "Start", mentions: [] }],
               origin: "app",

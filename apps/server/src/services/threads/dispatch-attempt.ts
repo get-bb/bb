@@ -28,6 +28,7 @@ import {
   type QueuedMessageDeliveryMode,
   type QueuedMessageSystemNotice,
   type QueuedMessageWaitingOn,
+  type RequestAuth,
   type ResolvedThreadExecutionOptions,
   startedOnBehalfOfSchema,
   type StartedOnBehalfOf,
@@ -278,6 +279,11 @@ export interface DispatchAttemptArgs {
   origin: ThreadCreateOrigin | null;
   originPluginId: string | null;
   senderUserId: string | null;
+  /**
+   * How the request that supplied this text was authenticated. Null only on
+   * a drain of a row queued before bb kept it.
+   */
+  requestAuth: RequestAuth | null;
   startedOnBehalfOf: StartedOnBehalfOf | null;
   /** Execution defaults resolved by creation, which the thread row lacks. */
   executionDefaults?: Parameters<typeof buildExecutionOptions>[2];
@@ -356,6 +362,7 @@ async function runOperationDispatch(
   const messageSequence = await sendThreadMessage(deps, {
     environment: source.environment,
     originPluginId: args.originPluginId,
+    requestAuth: args.requestAuth,
     payload: args.payload,
     senderUserId: args.senderUserId,
     thread: args.thread,
@@ -496,6 +503,7 @@ async function runDispatchAttempt(
     origin: args.origin,
     originPluginId: args.originPluginId,
     senderUserId: args.senderUserId,
+    requestAuth: args.requestAuth,
     requestedBy: args.startedOnBehalfOf,
     payload: args.queuePayload,
     systemNotice,
@@ -683,7 +691,10 @@ async function runDispatchAttempt(
     }
 
     if (payload.compactFirst === true) {
-      await compactThreadContext(deps, thread, args.senderUserId);
+      await compactThreadContext(deps, thread, {
+        requestAuth: args.requestAuth,
+        senderUserId: args.senderUserId,
+      });
       const { compactFirst: _compacted, ...request } = payload;
       payload = request;
       args = { ...args, payload };
@@ -700,6 +711,7 @@ async function runDispatchAttempt(
         author,
         claimed,
         originPluginId: args.originPluginId,
+        requestAuth: args.requestAuth,
         payload:
           senderThreadId === null
             ? resolvedPayload
@@ -811,6 +823,7 @@ async function runDispatchAttempt(
     try {
       messageSequence = sendServerPlacedThreadMessage(deps, {
         author,
+        requestAuth: args.requestAuth,
         beforeAppendInTransaction: ({ tx }) => {
           if (getThread(tx, thread.id)?.status !== thread.status) {
             throw new DispatchThreadStatusChangedError();
@@ -885,6 +898,7 @@ async function runDispatchAttempt(
       originPluginId: args.originPluginId,
       payload: resolvedPayload,
       senderUserId: args.senderUserId,
+      requestAuth: args.requestAuth,
       thread,
       trigger: args.trigger,
       ...(systemNotice !== null ? { systemNotice } : {}),
@@ -994,6 +1008,7 @@ interface AdmitPendingThreadArgs {
   claimed: ClaimedQueuedThreadMessageRow[] | null;
   originPluginId: string | null;
   payload: SendMessageRequest & { inputGroups?: PromptInput[][] };
+  requestAuth: RequestAuth | null;
   respectManualStopPause: boolean;
   retryOf: TurnRequestRetryMarker | undefined;
   senderUserId: string | null;
@@ -1085,6 +1100,7 @@ async function admitPendingThread(
         if (starting === null) throw new PendingThreadAdmissionLost();
         const { messageSequence } = requestThreadProvision(deps, {
           author: args.author,
+          requestAuth: args.requestAuth,
           thread: starting,
           environmentIntent: startContext.environmentIntent,
           execution,
@@ -1184,16 +1200,23 @@ export function assertThreadCanCompact(
   }
 }
 
+/** Who asked for a compaction, recorded on its `/compact` message. */
+interface CompactRequester {
+  requestAuth: RequestAuth | null;
+  senderUserId: string | null;
+}
+
 export async function compactThreadContext(
   deps: LoggedPendingInteractionWorkSessionDeps,
   thread: Thread,
-  senderUserId: string | null,
+  { requestAuth, senderUserId }: CompactRequester,
 ): Promise<void> {
   assertThreadCanCompact(deps, thread);
   if (isServerPlacedProvider(deps, thread.providerId)) {
     const input = createStandaloneBuiltinCompactCommandInput();
     sendServerPlacedThreadMessage(deps, {
       author: { initiator: "user", senderThreadId: null },
+      requestAuth,
       beforeAppendInTransaction: ({ tx }) => {
         if (getThread(tx, thread.id)?.status !== thread.status) {
           throw new ApiError(
@@ -1227,6 +1250,7 @@ export async function compactThreadContext(
     origin: null,
     originPluginId: null,
     senderUserId,
+    requestAuth,
     startedOnBehalfOf: null,
     trigger: "user",
   });

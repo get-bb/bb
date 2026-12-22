@@ -40,6 +40,7 @@ describe("plugin-held first messages on archived threads", () => {
       try {
         const thread = await createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: {
             type: "host",
             hostId: host.id,

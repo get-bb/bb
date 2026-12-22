@@ -122,6 +122,7 @@ async function sendTurnThatNeverStarts(
 ): Promise<void> {
   await acceptThreadSendRequest(harness.deps, {
     senderUserId: null,
+    requestAuth: { kind: "local" },
     thread: fixture.thread,
     payload: { input: textInput(text), mode: "auto" },
   });
@@ -218,6 +219,7 @@ describe("turn start deadline", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread: getThread(harness.db, fixture.thread.id)!,
         payload: { input: textInput("try again"), mode: "auto" },
       });

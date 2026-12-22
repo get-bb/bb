@@ -12,6 +12,7 @@ import type {
   QueuedMessageState,
   QueuedMessageSystemNotice,
   QueuedMessageWaitingOn,
+  RequestAuth,
   StartedOnBehalfOf,
   StartedOnBehalfOfInitiator,
   ThreadQueuedMessage,
@@ -39,6 +40,7 @@ interface StoredQueuedThreadMessageRow {
   sendAt: number | null;
   serviceTier: string;
   senderThreadId: string | null;
+  requestAuth: RequestAuth | null;
   state: QueuedMessageState;
   requestedByInitiator: StartedOnBehalfOfInitiator | null;
   requestedByThreadId: string | null;
@@ -195,6 +197,7 @@ export function toThreadQueuedMessage(
     originPluginId: row.originPluginId,
     initiator: author.initiator,
     senderThreadId: author.senderThreadId,
+    requestAuth: row.requestAuth,
     threadId: row.threadId,
     content: parseStoredQueuedThreadMessageContent(row),
     model: row.model,

@@ -1,11 +1,12 @@
 import { createQueuedThreadMessageInTransaction, getThread } from "@bb/db";
-import type {
-  PromptInput,
-  PromptMentionResource,
-  PromptTextMention,
-  SystemMessageKind,
-  Thread,
-  SystemMessageSubject,
+import {
+  SERVER_REQUEST_AUTH,
+  type PromptInput,
+  type PromptMentionResource,
+  type PromptTextMention,
+  type SystemMessageKind,
+  type Thread,
+  type SystemMessageSubject,
 } from "@bb/domain";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { buildExecutionOptions } from "./thread-commands.js";
@@ -183,6 +184,7 @@ async function insertParentSystemMessage(
         content: args.input,
         senderThreadId: null,
         senderUserId: null,
+        requestAuth: SERVER_REQUEST_AUTH,
         model: execution.model,
         reasoningLevel: execution.reasoningLevel,
         permissionMode: execution.permissionMode,

@@ -717,7 +717,7 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
 
 Deeper fields are named only. The whole shape: `references/full/threads.send.md`.
 
-Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok: true; delivery: "queued"; queuedMessage: { id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; initiator: "user" | "agent" | "system"; senderThreadId: string | null; threadId: string; con…`
+Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok: true; delivery: "queued"; queuedMessage: { id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; initiator: "user" | "agent" | "system"; senderThreadId: string | null; requestAuth: { kind: …`
 
 ## threads.sidebarPage
 

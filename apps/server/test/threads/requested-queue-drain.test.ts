@@ -213,6 +213,7 @@ describe("the requested queue drain", () => {
       });
       createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: textInput(
           "Child was interrupted because its host connection was lost.",
@@ -289,6 +290,7 @@ describe("the requested queue drain", () => {
       });
       const system = createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: textInput("System notice"),
         model: "gpt-5",
@@ -404,6 +406,7 @@ describe("the requested queue drain", () => {
       });
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("plugin-held lead"), mode: "auto" },
         thread,
       });
@@ -676,6 +679,7 @@ describe("the requested queue drain", () => {
       });
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("after this turn"),
           mode: "queue-if-active",
@@ -721,6 +725,7 @@ describe("the requested queue drain", () => {
       });
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("held work"), mode: "auto" },
         thread,
       });
@@ -757,6 +762,7 @@ describe("the requested queue drain", () => {
       }).thread;
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("first in"), mode: "auto" },
         thread: first,
       });
@@ -766,6 +772,7 @@ describe("the requested queue drain", () => {
       }).thread;
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("second in"), mode: "auto" },
         thread: second,
       });
@@ -841,6 +848,7 @@ describe("requesting a drain", () => {
       });
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("held work"), mode: "auto" },
         thread,
       });

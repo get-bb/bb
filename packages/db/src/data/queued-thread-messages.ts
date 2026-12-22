@@ -33,6 +33,7 @@ import {
   queuedMessageWaitingOnSchema,
 } from "@bb/domain";
 import type {
+  RequestAuth,
   QueuedMessageDeliveryMode,
   QueuedMessageLifecycleEventType,
   QueuedMessageLifecycleFrom,
@@ -87,6 +88,11 @@ export interface CreateQueuedThreadMessageInput {
    * a thread-start has a requester and no message sender.
    */
   requestedBy?: StartedOnBehalfOf | null;
+  /**
+   * How the request that supplied `content` was authenticated. Null only when
+   * a re-queue carries text from a row queued before bb kept it.
+   */
+  requestAuth: RequestAuth | null;
   model: string;
   reasoningLevel: string;
   permissionMode: PermissionMode;
@@ -125,8 +131,14 @@ export interface QueuedThreadMessageExecution {
   serviceTier: string;
 }
 
+/** New text for a queued row, and how the request that wrote it was authenticated. */
+export interface QueuedThreadMessageContentEdit {
+  input: PromptInput[];
+  requestAuth: RequestAuth;
+}
+
 export interface UpdateQueuedThreadMessageInput {
-  content: PromptInput[] | null;
+  content: QueuedThreadMessageContentEdit | null;
   execution: QueuedThreadMessageExecution | null;
   reschedule: { sendAt: number | null } | null;
   expectedUpdatedAt: number;
@@ -413,6 +425,7 @@ export type UpdateQueuedThreadMessageResult =
   | { kind: "not_found" }
   | { kind: "claimed" }
   | { kind: "stale" }
+  | QueuedThreadMessageGroupBoundaryInvalidSender
   | QueuedThreadMessageGroupBoundaryInvalidExecutionOptions;
 
 export interface QueuedThreadMessageEditHoldArgs {
@@ -549,6 +562,22 @@ function stringArraysEqual(
   );
 }
 
+/**
+ * One dispatch records one `requestAuth`, so rows whose text came from
+ * differently authenticated requests never group.
+ */
+function sameRequestAuth(
+  left: RequestAuth | null,
+  right: RequestAuth | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  return requestAuthKey(left) === requestAuthKey(right);
+}
+
+function requestAuthKey(auth: RequestAuth): string {
+  return JSON.stringify(auth, Object.keys(auth).sort());
+}
+
 function queuedMessageGroupingEnvelopeMatches(
   firstQueuedMessage: QueuedThreadMessageRow | null,
   queuedMessage: QueuedThreadMessageRow,
@@ -557,6 +586,7 @@ function queuedMessageGroupingEnvelopeMatches(
     firstQueuedMessage !== null &&
     queuedMessage.senderThreadId === firstQueuedMessage.senderThreadId &&
     queuedMessage.senderUserId === firstQueuedMessage.senderUserId &&
+    sameRequestAuth(queuedMessage.requestAuth, firstQueuedMessage.requestAuth) &&
     queuedMessage.model === firstQueuedMessage.model &&
     queuedMessage.reasoningLevel === firstQueuedMessage.reasoningLevel &&
     queuedMessage.permissionMode === firstQueuedMessage.permissionMode &&
@@ -775,7 +805,11 @@ function applyQueuedThreadMessageGroupBoundary(
     const hasMixedSender = groupedMessages.some(
       (queuedMessage) =>
         queuedMessage.senderThreadId !== firstQueuedMessage?.senderThreadId ||
-        queuedMessage.senderUserId !== firstQueuedMessage?.senderUserId,
+        queuedMessage.senderUserId !== firstQueuedMessage?.senderUserId ||
+        !sameRequestAuth(
+          queuedMessage.requestAuth,
+          firstQueuedMessage?.requestAuth ?? null,
+        ),
     );
     if (hasMixedSender) {
       return { kind: "invalid_sender" };
@@ -918,6 +952,7 @@ export function createQueuedThreadMessageInTransaction(
       originPluginId: input.originPluginId ?? null,
       requestedByInitiator: input.requestedBy?.initiator ?? null,
       requestedByThreadId: input.requestedBy?.senderThreadId ?? null,
+      requestAuth: input.requestAuth,
       model: input.model,
       reasoningLevel: input.reasoningLevel,
       permissionMode: input.permissionMode,
@@ -1043,15 +1078,16 @@ export function createQueuedThreadMessage(
   return row;
 }
 
-function executionFitsQueuedMessageGroup(
+function updateFitsQueuedMessageGroup(
   tx: DbTransaction,
   row: QueuedThreadMessageRow,
-  execution: QueuedThreadMessageExecution,
+  patch: Partial<Pick<QueuedThreadMessageRow, "requestAuth">> &
+    Partial<QueuedThreadMessageExecution>,
 ): boolean {
   const group = partitionQueuedMessageGroups(
     listQueuedThreadMessages(tx, row.threadId),
   ).find((members) => members.some((member) => member.id === row.id));
-  const updated = { ...row, ...execution };
+  const updated = { ...row, ...patch };
   return (group ?? []).every(
     (member) =>
       member.id === row.id ||
@@ -1122,20 +1158,33 @@ export function updateQueuedThreadMessage(
 
       if (
         input.execution !== null &&
-        !executionFitsQueuedMessageGroup(tx, existing, input.execution)
+        !updateFitsQueuedMessageGroup(tx, existing, input.execution)
       ) {
         return { kind: "invalid_execution_options" };
+      }
+      if (
+        input.content !== null &&
+        !updateFitsQueuedMessageGroup(tx, existing, {
+          ...(input.execution ?? {}),
+          requestAuth: input.content.requestAuth,
+        })
+      ) {
+        return { kind: "invalid_sender" };
       }
       const now = Date.now();
       const contentPatch =
         input.content === null
           ? {}
-          : { content: JSON.stringify(input.content), editHeldUntil: null };
+          : {
+              content: JSON.stringify(input.content.input),
+              requestAuth: input.content.requestAuth,
+              editHeldUntil: null,
+            };
       if (input.content !== null) {
         acquireProjectAttachmentOwnership(
           tx,
           input.threadId,
-          projectAttachmentPaths(input.content),
+          projectAttachmentPaths(input.content.input),
         );
       }
       const transition =

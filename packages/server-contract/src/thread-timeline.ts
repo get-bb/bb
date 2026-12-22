@@ -7,6 +7,7 @@ import {
   pendingInteractionUserAnswerSchema,
   pendingInteractionUserQuestionQuestionSchema,
   promptTextMentionSchema,
+  requestAuthSchema,
   systemMessageKindSchema,
   systemMessageSubjectSchema,
   threadEventItemPresentationSchema,
@@ -125,6 +126,12 @@ export const timelineUserConversationRowSchema =
     role: z.literal("user"),
     initiator: threadTurnInitiatorSchema,
     senderThreadId: z.string().nullable(),
+    /**
+     * How the request that supplied this text was authenticated, set by the
+     * server. Null for text bb did not receive through a request it
+     * recorded, such as provider-reported input and older messages.
+     */
+    requestAuth: requestAuthSchema.nullable(),
     systemMessageKind: systemMessageKindSchema,
     systemMessageSubject: systemMessageSubjectSchema.nullable(),
     turnRequest: timelineConversationTurnRequestSchema,

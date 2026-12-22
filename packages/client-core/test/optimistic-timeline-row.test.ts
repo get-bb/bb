@@ -22,6 +22,7 @@ function userRow(id: string, text: string): TimelineRow {
     attachments: null,
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: { isGrouped: false, kind: "steer", status: "pending" },

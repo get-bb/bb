@@ -20,6 +20,7 @@ function retryRow(
     originPluginId: null,
     initiator: "system",
     senderThreadId: null,
+    requestAuth: null,
     threadId: "thread-wait-retry",
     content: [{ type: "text", text: "Do the thing", mentions: [] }],
     model: "gpt-5",

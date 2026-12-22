@@ -52,6 +52,7 @@ function userRow(args: TimelineTestRowArgs): TimelineUserConversationRow {
     role: "user",
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     text: args.id,

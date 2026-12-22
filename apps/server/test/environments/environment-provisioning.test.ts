@@ -46,6 +46,7 @@ describe("environment reprovisioning", () => {
       try {
         await createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           startedOnBehalfOf: null,
           environment: {
             type: "host",
