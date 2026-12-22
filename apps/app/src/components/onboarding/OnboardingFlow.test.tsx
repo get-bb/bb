@@ -214,7 +214,7 @@ function stubViewport(viewport: Viewport): void {
     .spyOn(window, "matchMedia")
     .mockImplementation((query: string) => ({
       matches:
-        (viewport !== "desktop" && query === "(max-width: 767px)") ||
+        (viewport !== "desktop" && query === "(width < 48rem)") ||
         (viewport === "phone" &&
           query === "(max-width: 640px) and (pointer: coarse)"),
       media: query,

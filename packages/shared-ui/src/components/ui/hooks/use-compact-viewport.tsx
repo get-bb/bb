@@ -7,7 +7,7 @@ import {
 
 import { useMediaQuery } from "./use-media-query.js";
 
-export const COMPACT_VIEWPORT_QUERY = "(max-width: 767px)";
+export const COMPACT_VIEWPORT_QUERY = "(width < 48rem)";
 
 const CompactViewportOverrideContext = createContext<boolean | null>(null);
 
