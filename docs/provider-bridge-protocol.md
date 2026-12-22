@@ -640,7 +640,8 @@ content.
    unless they went in as the agent's system prompt. An absent value comes
    from a runtime that predates the field and is treated as `true`.
 4. Fork: absent `sourceProviderCheckpointId` means fork at the tip. A
-   `fork: "tip"` bridge rejects checkpoint forks with
+   `fork: "tip"` bridge, or a `fork: "checkpoint"` bridge whose agent cannot
+   fork at a checkpoint, rejects checkpoint forks with
    `FORK_CHECKPOINT_UNSUPPORTED` rather than cloning history the bb timeline
    does not show.
 5. Open work is what the timeline says it is. A `backgroundTask` item and a

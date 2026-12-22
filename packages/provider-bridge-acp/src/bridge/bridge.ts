@@ -171,7 +171,7 @@ import {
   createAcpSessionModel,
   type AcpSessionModel,
 } from "../session/session-model.js";
-import { isJsonObject } from "../session/decode.js";
+import { isJsonObject, readString } from "../session/decode.js";
 import {
   isUserSelectableSessionOption,
   toThreadProviderCommandsState,
@@ -283,6 +283,7 @@ interface AcpThreadSession {
   deferStartEmit: AcpDeferredStartEmitter | undefined;
   awaitingFirstPrompt: boolean;
   turnOutputCount: number;
+  providerCheckpointId: string | undefined;
 }
 
 type AcpDeferredStartEmitter = (
@@ -1650,6 +1651,15 @@ class AcpAuthRequiredError extends BridgeRecoveryError {
   }
 }
 
+class AcpForkCheckpointUnsupportedError extends Error {
+  readonly code = BRIDGE_JSON_RPC_ERRORS.FORK_CHECKPOINT_UNSUPPORTED;
+
+  constructor() {
+    super("This ACP agent cannot fork at a checkpoint; only tip forks work");
+    this.name = "AcpForkCheckpointUnsupportedError";
+  }
+}
+
 class AcpModelListAuthRequiredError extends AcpAuthRequiredError {
   constructor() {
     super(AUTH_REQUIRED_MODEL_LIST_ERROR_MESSAGE);
@@ -2618,6 +2628,7 @@ type AcpSessionStartRequest =
       kind: "fork";
       params: AcpSessionParams;
       sourceProviderThreadId: string;
+      sourceProviderCheckpointId: string | undefined;
     };
 
 function fileCreatedSince(
@@ -2788,6 +2799,7 @@ async function startAgentSession(
     agentTurnQuietTimer: undefined,
     agentUpdateCount: 0,
     turnOutputCount: 0,
+    providerCheckpointId: undefined,
     publishedThreadState: new Map(),
     capabilities: undefined,
     supportsImageInput: false,
@@ -2882,6 +2894,15 @@ async function startAgentSession(
         (capabilities.session.resume || supportsLoadSession)
           ? source
           : undefined;
+      const { sourceProviderCheckpointId } = request;
+      if (
+        sourceProviderCheckpointId !== undefined &&
+        dialect.checkpointFork?.supported(
+          handoffSource?.capabilities ?? capabilities,
+        ) !== true
+      ) {
+        throw new AcpForkCheckpointUnsupportedError();
+      }
       const forkedSession = await (
         handoffSource?.connection ?? connection
       ).request({
@@ -2891,6 +2912,9 @@ async function startAgentSession(
           cwd: params.cwd,
           mcpServers: handoffSource === undefined ? mcpServers : [],
           ...additionalSessionDirectories(params, capabilities),
+          ...(sourceProviderCheckpointId === undefined
+            ? {}
+            : dialect.checkpointFork?.params(sourceProviderCheckpointId)),
         },
         resultSchema: acpSessionForkResultSchema,
         timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
@@ -3240,6 +3264,7 @@ function finishAgentTurn(
   emitForSession(session, ACP_TURN_COMPLETED_METHOD, {
     threadId: session.bbThreadId,
     stopReason,
+    providerCheckpointId: session.providerCheckpointId,
   });
 }
 
@@ -3608,6 +3633,7 @@ function finishTurn(
   emitForSession(session, ACP_TURN_COMPLETED_METHOD, {
     threadId: session.bbThreadId,
     stopReason,
+    providerCheckpointId: session.providerCheckpointId,
   });
 }
 
@@ -3724,6 +3750,7 @@ function runTurn(
           session.promptRequestPending = true;
           session.steerCancelHeld = false;
           session.promptOptions = pending.options;
+          session.providerCheckpointId = undefined;
           const promptResult = session.connection.request({
             method: "session/prompt",
             params: { sessionId: session.providerThreadId, prompt },
@@ -4016,6 +4043,9 @@ async function rebuildAgentSession(
     replacement.sessionGrants.add(grant);
   }
   replacement.promptUsageTotal = session.promptUsageTotal;
+  if (replacement.providerThreadId === previousProviderThreadId) {
+    replacement.providerCheckpointId = session.providerCheckpointId;
+  }
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: session.bbThreadId,
     providerThreadId: replacement.providerThreadId,
@@ -4117,6 +4147,7 @@ function finishCompaction(
   }
   emitForSession(session, ACP_COMPACTION_COMPLETED_METHOD, {
     threadId: session.bbThreadId,
+    providerCheckpointId: session.providerCheckpointId,
     ...outcome,
   });
   setActivePromptKind(session, null);
@@ -4293,6 +4324,15 @@ function applyLiveSessionUpdate(
   update: AcpSessionUpdate | AcpCompactionUpdate,
   rawUpdate: unknown,
 ): void {
+  if (
+    (update.sessionUpdate === "agent_message_chunk" ||
+      update.sessionUpdate === "agent_thought_chunk") &&
+    session.capabilities !== undefined &&
+    session.dialect.checkpointFork?.supported(session.capabilities) === true
+  ) {
+    session.providerCheckpointId =
+      readString(update, "messageId") || session.providerCheckpointId;
+  }
   const parsedCompaction = acpCompactionUpdateSchema.safeParse(update);
   if (session.activePromptKind === "compaction") {
     if (parsedCompaction.success) {
@@ -4564,7 +4604,7 @@ async function handleRequest(
           threadArchive: false,
           threadRename: false,
           threadGoalClear: false,
-          fork: "tip",
+          fork: "checkpoint",
           approvalEnforcedBy: "runtime",
           grammarVersions: [THREAD_DELTA_GRAMMAR_V3, THREAD_DELTA_GRAMMAR_V3],
           steerMode: "queue",
@@ -4644,17 +4684,6 @@ async function handleRequest(
     case "thread/start":
     case "thread/resume":
     case "thread/fork": {
-      if (
-        request.method === "thread/fork" &&
-        request.params.sourceProviderCheckpointId !== undefined
-      ) {
-        sendError(
-          request.id,
-          BRIDGE_JSON_RPC_ERRORS.FORK_CHECKPOINT_UNSUPPORTED,
-          "ACP session/fork cannot fork at a checkpoint; only tip forks are supported",
-        );
-        return;
-      }
       const params = request.params;
       const launchSpec = decodeLaunchSpec(params.options.providerOptions);
       if (launchSpec === null) {
@@ -4665,6 +4694,15 @@ async function handleRequest(
         );
         return;
       }
+      const dialectId = decodeDialectId(params.options.providerOptions);
+      if (
+        request.method === "thread/fork" &&
+        request.params.sourceProviderCheckpointId !== undefined &&
+        resolveAcpDialect({ dialectId, command: launchSpec.command })
+          .checkpointFork === undefined
+      ) {
+        throw new AcpForkCheckpointUnsupportedError();
+      }
       const sessionParams = buildAcpSessionParams({
         additionalDirectories: decodeAdditionalDirectories(
           params.options.providerOptions,
@@ -4672,7 +4710,7 @@ async function handleRequest(
         additionalWorkspaceWriteRoots: decodeAdditionalWorkspaceWriteRoots(
           params.options.providerOptions,
         ),
-        dialectId: decodeDialectId(params.options.providerOptions),
+        dialectId,
         cwd: params.cwd,
         dynamicTools: params.dynamicTools,
         mcpServers: params.mcpServers,
@@ -4699,6 +4737,8 @@ async function handleRequest(
                 kind: "fork",
                 params: sessionParams,
                 sourceProviderThreadId: request.params.sourceProviderThreadId,
+                sourceProviderCheckpointId:
+                  request.params.sourceProviderCheckpointId,
               }
             : { kind: "start", params: sessionParams },
       );

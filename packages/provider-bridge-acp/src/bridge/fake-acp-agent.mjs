@@ -14,6 +14,8 @@
  * - FAKE_ACP_FORK_LOG        → write the session/fork params as JSON
  * - FAKE_ACP_FORK_REUSE_SOURCE_ID=1
  *                            → return the source session id from session/fork
+ * - FAKE_ACP_MESSAGE_IDS=1   → stamp message chunks "step-<n>" and replay one
+ *                              chunk stamped "replayed-step" on session/load
  * - FAKE_ACP_USAGE_ON_LOAD=1 → report context usage during session/load
  * - FAKE_ACP_USAGE_SESSION_ID
  *                            → override the usage notification session id
@@ -192,6 +194,8 @@ const forkReuseSourceId = process.env.FAKE_ACP_FORK_REUSE_SOURCE_ID === "1";
 const forkIdOnly = process.env.FAKE_ACP_FORK_ID_ONLY === "1";
 const resumeIdOnly = process.env.FAKE_ACP_RESUME_ID_ONLY === "1";
 let forkSerial = 0;
+const messageIds = process.env.FAKE_ACP_MESSAGE_IDS === "1";
+let messageSerial = 0;
 const usageOnLoad = process.env.FAKE_ACP_USAGE_ON_LOAD === "1";
 const usageSessionId = process.env.FAKE_ACP_USAGE_SESSION_ID;
 const modelConfig = process.env.FAKE_ACP_MODEL_CONFIG === "1";
@@ -407,6 +411,7 @@ function notifyUpdate(update, targetSessionId = activeSessionId) {
 function messageChunk(text) {
   return {
     sessionUpdate: "agent_message_chunk",
+    ...(messageIds ? { messageId: `step-${++messageSerial}` } : {}),
     content: { type: "text", text },
   };
 }
@@ -1490,6 +1495,12 @@ async function handleMessage(message) {
       }
       if (loadSession) {
         captureMcpServers(message);
+        if (messageIds) {
+          notifyUpdate(
+            { ...messageChunk("replayed"), messageId: "replayed-step" },
+            message.params?.sessionId,
+          );
+        }
         if (usageOnLoad) {
           notifyUpdate(
             { sessionUpdate: "usage_update", used: 24_000, size: 128_000 },

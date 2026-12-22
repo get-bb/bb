@@ -2,7 +2,9 @@ import type { AvailableModel } from "@bb/domain";
 import type { DeltaItemShape } from "@bb/provider-bridge-protocol";
 import { basename } from "node:path";
 import {
+  compareVersions,
   presentationTitle,
+  versionFrom,
   withTitle,
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { z } from "zod";
@@ -83,6 +85,10 @@ export interface AcpDialect {
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
   steering?(capabilities: AcpAgentCapabilities): AcpSessionSteering | undefined;
+  readonly checkpointFork?: {
+    supported(capabilities: AcpAgentCapabilities): boolean;
+    params(checkpointId: string): Record<string, unknown>;
+  };
 }
 
 export interface AcpNativeQuestion {
@@ -785,6 +791,8 @@ const antigravitySystemPromptAppendSchema = z.object({
   }),
 });
 
+const ANTIGRAVITY_CHECKPOINT_FORK_VERSION = "1.5.28";
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
   deferBridgeTools: true,
@@ -792,6 +800,18 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }
       : undefined,
+  checkpointFork: {
+    supported: (capabilities) => {
+      const version = versionFrom(capabilities.agentInfo?.version ?? null);
+      return (
+        version !== null &&
+        compareVersions(version, ANTIGRAVITY_CHECKPOINT_FORK_VERSION) >= 0
+      );
+    },
+    params: (messageId) => ({
+      _meta: { jetbrains: { air: { fork: { messageId } } } },
+    }),
+  },
 };
 
 const BUILT_IN_DIALECTS: readonly AcpDialect[] = [

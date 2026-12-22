@@ -68,6 +68,12 @@
  * then lists only always-listed tools plus `bb_search_tools` and
  * `bb_call_tool`, and every other bb tool stays callable through the latter.
  *
+ * `checkpointFork` is for an agent that puts a `messageId` on its message and
+ * thought chunks and can fork a session after the turn holding that message.
+ * `supported` decides from the `initialize` capabilities, and `params` returns
+ * the extra `session/fork` params. It takes effect only when the registration
+ * declares `fork: "checkpoint"`.
+ *
  * The registration then names it: `acpDialect: "amp"`. A built-in id cannot
  * be replaced, and an id nothing registered falls back to the generic
  * dialect. The registry is one per host artifact, and a dialect's hooks are

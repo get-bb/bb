@@ -120,11 +120,12 @@ export const acpTurnCompletedNotificationParamsSchema = z
   .object({
     threadId: z.string().min(1),
     stopReason: acpStopReasonSchema,
+    providerCheckpointId: z.string().min(1).optional(),
   })
   .passthrough();
 
-export const acpCompactionCompletedNotificationParamsSchema =
-  z.discriminatedUnion("status", [
+export const acpCompactionCompletedNotificationParamsSchema = z
+  .discriminatedUnion("status", [
     z
       .object({
         threadId: z.string().min(1),
@@ -151,7 +152,8 @@ export const acpCompactionCompletedNotificationParamsSchema =
         error: z.string().min(1),
       })
       .passthrough(),
-  ]);
+  ])
+  .and(z.object({ providerCheckpointId: z.string().min(1).optional() }));
 
 export const acpUpdateNotificationParamsSchema = z
   .object({

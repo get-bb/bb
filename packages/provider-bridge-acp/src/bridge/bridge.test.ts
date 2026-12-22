@@ -842,7 +842,7 @@ describe("acp bridge", () => {
     });
     expect((await waitForResponse(initializeId)).result).toMatchObject({
       protocolVersion: PROVIDER_BRIDGE_PROTOCOL_VERSION,
-      capabilities: { fork: "tip", approvalEnforcedBy: "runtime" },
+      capabilities: { fork: "checkpoint", approvalEnforcedBy: "runtime" },
     });
 
     const modelListId = sendModelList({
@@ -5548,9 +5548,263 @@ describe("acp bridge", () => {
     });
 
     const response = await waitForResponse(forkId);
-    expect(response.error?.message).toMatch(/cannot fork at a checkpoint/u);
+    expect(response.error?.code).toBe(
+      BRIDGE_JSON_RPC_ERRORS.FORK_CHECKPOINT_UNSUPPORTED,
+    );
     expect(existsSync(forkLog)).toBe(false);
     expect(notifications("thread/identity")).toEqual([]);
+  });
+
+  function antigravityEnv(
+    envVars: Record<string, string> = {},
+  ): Record<string, string> {
+    return {
+      FAKE_ACP_AGENT_VERSION: "1.5.28",
+      FAKE_ACP_MESSAGE_IDS: "1",
+      FAKE_ACP_FORK_SESSION: "1",
+      ...envVars,
+    };
+  }
+
+  function sendCheckpointFork(
+    envVars: Record<string, string>,
+    sourceProviderThreadId: string,
+  ): number {
+    return sendRequest("thread/fork", {
+      threadId: "thread-checkpoint-fork",
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: launchProviderOptions({
+          dialectId: "antigravity",
+          envVars,
+        }),
+      }),
+      sourceProviderThreadId,
+      sourceProviderCheckpointId: "step-3",
+    });
+  }
+
+  const STEP_3_FORK_META = {
+    jetbrains: { air: { fork: { messageId: "step-3" } } },
+  };
+
+  it("forks an Antigravity session at the message a checkpoint names", async () => {
+    const requestLog = join(workspaceDir, "requests.jsonl");
+    const forkId = sendCheckpointFork(
+      antigravityEnv({ FAKE_ACP_REQUEST_LOG: requestLog }),
+      "source-session",
+    );
+
+    expect((await waitForResponse(forkId)).error).toBeUndefined();
+    const forks = loggedAcpRequests(requestLog).filter(
+      (request) => request.method === "session/fork",
+    );
+    expect(forks).toHaveLength(1);
+    expect(forks[0]?.params?.sessionId).toBe("source-session");
+    expect(forks[0]?.params?._meta).toEqual(STEP_3_FORK_META);
+  });
+
+  it("forks a live Antigravity session at a checkpoint through its own process", async () => {
+    const sourceLog = join(workspaceDir, "source.jsonl");
+    const targetLog = join(workspaceDir, "target.jsonl");
+    const handoffEnv = antigravityEnv({
+      FAKE_ACP_RESUME_SESSION: "1",
+      FAKE_ACP_CLOSE_SESSION: "1",
+    });
+    const source = await startThread({
+      dialectId: "antigravity",
+      envVars: { ...handoffEnv, FAKE_ACP_REQUEST_LOG: sourceLog },
+    });
+    const forkId = sendCheckpointFork(
+      { ...handoffEnv, FAKE_ACP_REQUEST_LOG: targetLog },
+      source.providerThreadId,
+    );
+
+    expect((await waitForResponse(forkId)).error).toBeUndefined();
+    const forks = loggedAcpRequests(sourceLog).filter(
+      (request) => request.method === "session/fork",
+    );
+    expect(forks).toHaveLength(1);
+    expect(forks[0]?.params?._meta).toEqual(STEP_3_FORK_META);
+    const targetMethods = loggedAcpRequests(targetLog).map(
+      (request) => request.method,
+    );
+    expect(targetMethods).toContain("session/resume");
+    expect(targetMethods).not.toContain("session/fork");
+  });
+
+  it("refuses a checkpoint fork when the live source runs an older agy", async () => {
+    const sourceLog = join(workspaceDir, "source.jsonl");
+    const handoffEnv = antigravityEnv({
+      FAKE_ACP_RESUME_SESSION: "1",
+      FAKE_ACP_CLOSE_SESSION: "1",
+      FAKE_ACP_REQUEST_LOG: sourceLog,
+    });
+    const source = await startThread({
+      dialectId: "antigravity",
+      envVars: { ...handoffEnv, FAKE_ACP_AGENT_VERSION: "1.5.27" },
+    });
+    const forkId = sendCheckpointFork(handoffEnv, source.providerThreadId);
+
+    expect((await waitForResponse(forkId)).error?.code).toBe(
+      BRIDGE_JSON_RPC_ERRORS.FORK_CHECKPOINT_UNSUPPORTED,
+    );
+    expect(
+      loggedAcpRequests(sourceLog).map((request) => request.method),
+    ).not.toContain("session/fork");
+  });
+
+  it.each([
+    ["an agy too old for it", "1.5.27"],
+    ["an agy that reports no version", ""],
+    ["an agy whose version cannot be read", "nightly"],
+  ])("refuses a checkpoint fork on %s", async (_name, version) => {
+    const requestLog = join(workspaceDir, "requests.jsonl");
+    const readyFile = join(workspaceDir, "ready");
+    const forkId = sendCheckpointFork(
+      antigravityEnv({
+        FAKE_ACP_AGENT_VERSION: version,
+        FAKE_ACP_REQUEST_LOG: requestLog,
+        FAKE_ACP_READY_FILE: readyFile,
+      }),
+      "source-session",
+    );
+
+    expect((await waitForResponse(forkId)).error?.code).toBe(
+      BRIDGE_JSON_RPC_ERRORS.FORK_CHECKPOINT_UNSUPPORTED,
+    );
+    const methods = loggedAcpRequests(requestLog).map(
+      (request) => request.method,
+    );
+    expect(methods).toContain("initialize");
+    expect(methods).not.toContain("session/fork");
+    expect(notifications("thread/identity")).toEqual([]);
+    await waitForAgentExit(readyFile);
+    const turnId = sendRequest("turn/start", {
+      threadId: "thread-checkpoint-fork",
+      providerThreadId: "source-session",
+      clientRequestId: CLIENT_REQUEST_ID,
+      input: [{ type: "text", text: "hello", mentions: [] }],
+      options: executionOptions({}),
+    });
+    expect((await waitForResponse(turnId)).error?.message).toBe(
+      "No active ACP session",
+    );
+  });
+
+  function turnCheckpoints(): unknown[] {
+    return threadEventsOfType("turn/completed").map(
+      (event) => event.providerCheckpointId,
+    );
+  }
+
+  async function compact(
+    providerThreadId: string,
+    options = executionOptions({}),
+  ): Promise<void> {
+    const completed = turnCheckpoints().length;
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: compactCommandInput(),
+      options,
+    });
+    await waitForTurnCompleted(completed);
+  }
+
+  it("records each Antigravity turn's last message as its checkpoint, and repeats it for a compaction", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: antigravityEnv(),
+    });
+    const options = executionOptions({});
+
+    await completeTurnWith(providerThreadId, "first", options);
+    await completeTurnWith(providerThreadId, "second", options);
+    await compact(providerThreadId);
+
+    expect(turnCheckpoints()).toEqual(["step-1", "step-2", "step-2"]);
+  });
+
+  it("records the checkpoint of an interrupted Antigravity turn", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: antigravityEnv(),
+    });
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "slow", mentions: [] }],
+    });
+    await waitFor(
+      () => agentMessageTexts().at(0),
+      "the reply before the interruption",
+    );
+    await stopThread(providerThreadId);
+
+    expect(await waitForTurnCompleted()).toMatchObject({
+      status: "interrupted",
+      providerCheckpointId: "step-1",
+    });
+  });
+
+  it("records no checkpoint when a steer sent as its own prompt gets no reply", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: antigravityEnv(),
+    });
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "slow", mentions: [] }],
+    });
+    await waitFor(() => agentMessageTexts().at(0), "the first prompt's reply");
+    sendTurnRequest("turn/steer", providerThreadId, {
+      expectedTurnId: "turn-1",
+      input: [{ type: "text", text: "end-silently", mentions: [] }],
+      interrupt: false,
+    });
+    await waitForTurnCompleted();
+    await compact(providerThreadId);
+
+    expect(turnCheckpoints()).toEqual([undefined, undefined]);
+  });
+
+  it("records no checkpoint from an agy that cannot fork at one", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: antigravityEnv({ FAKE_ACP_AGENT_VERSION: "1.5.27" }),
+    });
+    await completeTurnWith(providerThreadId, "first", executionOptions({}));
+
+    expect(turnCheckpoints()).toEqual([undefined]);
+  });
+
+  it("keeps the checkpoint across a session rebuild but never takes one from replayed history", async () => {
+    const envVars = antigravityEnv({ FAKE_ACP_LOAD_SESSION: "1" });
+    const { bbThreadId, providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars,
+    });
+    await completeTurnWith(providerThreadId, "first", executionOptions({}));
+    await compact(
+      providerThreadId,
+      executionOptions({ envVars: { ...envVars, CHANGED: "1" } }),
+    );
+    expect(notifications("session/replaced")).toHaveLength(1);
+    await stopThread(providerThreadId);
+
+    const resumeId = sendRequest("thread/resume", {
+      threadId: bbThreadId,
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: launchProviderOptions({
+          dialectId: "antigravity",
+          envVars,
+        }),
+      }),
+      providerThreadId,
+    });
+    expect((await waitForResponse(resumeId)).error).toBeUndefined();
+    await compact(providerThreadId);
+
+    expect(turnCheckpoints()).toEqual(["step-1", "step-1", undefined]);
   });
 
   it("rejects a fork result that reuses the source session id", async () => {
