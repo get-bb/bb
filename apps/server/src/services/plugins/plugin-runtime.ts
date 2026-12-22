@@ -497,7 +497,11 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   >();
   const baseStatuses = new Map<
     string,
-    { status: PluginRuntimeStatus; detail: string | null }
+    {
+      status: PluginRuntimeStatus;
+      detail: string | null;
+      invocationFailure?: { label: string; detail: string };
+    }
   >();
   const devBuildProblems = new Map<
     string,
@@ -525,11 +529,19 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const rpcCallers = createPluginRpcCallerRegistry();
   let loadHold: PluginLoadHold | null = null;
 
-  function publishStatus(
-    id: string,
-    status: PluginRuntimeStatus,
-    detail: string | null,
-  ): void {
+  function publishStatus(id: string): void {
+    const base = baseStatuses.get(id);
+    if (base === undefined) return;
+    const { status } = base;
+    const buildProblems = devBuildProblems.get(id);
+    const detail =
+      [
+        base.invocationFailure?.detail ?? base.detail,
+        buildProblems?.frontend,
+        buildProblems?.host,
+      ]
+        .filter((part): part is string => part !== null && part !== undefined)
+        .join("; ") || null;
     statuses.set(id, { status, detail });
     for (const listener of statusListeners.get(id) ?? []) {
       listener(status, detail);
@@ -542,14 +554,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     detail: string | null = null,
   ): void {
     baseStatuses.set(id, { status, detail });
-    const buildProblems = devBuildProblems.get(id);
-    publishStatus(
-      id,
-      status,
-      [detail, buildProblems?.frontend, buildProblems?.host]
-        .filter((part): part is string => part !== null && part !== undefined)
-        .join("; ") || null,
-    );
+    publishStatus(id);
   }
 
   function getStatus(row: Pick<InstalledPluginRow, "id" | "enabled">): {
@@ -578,8 +583,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     }
     if (Object.keys(problems).length === 0) devBuildProblems.delete(id);
     else devBuildProblems.set(id, problems);
-    const base = baseStatuses.get(id);
-    if (base !== undefined) setStatus(id, base.status, base.detail);
+    publishStatus(id);
   }
 
   function statsFor(id: string): PluginHandlerStats {
@@ -1048,6 +1052,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         : linkCallSignal(callerSignal, lifetime);
     const signal = call.signal;
     const stats = statsFor(id);
+    const failureAtStart = baseStatuses.get(id)?.invocationFailure;
     const startedAt = performance.now();
     const execution = pluginCodeContext.run(id, () =>
       runEventLoopWork(`plugin:${id} ${label}`, () => run(signal)),
@@ -1076,20 +1081,27 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       released.addEventListener("abort", releaseCaller, { once: true });
     });
     try {
-      return {
-        ok: true,
-        value: await Promise.race([execution, callerReleased]),
-      };
+      const value = await Promise.race([execution, callerReleased]);
+      if (failureAtStart?.label === label && loaded.get(id) === instance) {
+        const base = baseStatuses.get(id);
+        if (base?.invocationFailure === failureAtStart) {
+          delete base.invocationFailure;
+          publishStatus(id);
+        }
+      }
+      return { ok: true, value };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       stats.errorCount += 1;
       if (!reportStaleError(error)) {
         pluginLog.warn(id, `${label} failed: ${message}`, error);
-        if (
-          loaded.get(id) === instance &&
-          statuses.get(id)?.status === "running"
-        ) {
-          setStatus(id, "running", `${label} failed: ${message}`);
+        const base = baseStatuses.get(id);
+        if (loaded.get(id) === instance && base?.status === "running") {
+          base.invocationFailure = {
+            label,
+            detail: `${label} failed: ${message}`,
+          };
+          publishStatus(id);
         }
       }
       return { ok: false, error: message, cause: error };
