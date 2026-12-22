@@ -5765,6 +5765,64 @@ describe("acp bridge", () => {
     expect(turnCheckpoints()).toEqual([undefined, undefined]);
   });
 
+  it("records no checkpoint for an agent turn that sent no message", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: antigravityEnv(),
+    });
+    await completeTurnWith(
+      providerThreadId,
+      "then-unprompted-open-tool",
+      executionOptions({}),
+    );
+    await waitFor(
+      () => threadEventsOfType("turn/started").at(1),
+      "the agent's own turn",
+    );
+    await stopThread(providerThreadId);
+    await waitForTurnCompleted(1);
+
+    expect(turnCheckpoints()).toEqual(["step-1", undefined]);
+  });
+
+  it("records an agent turn's own last message as its checkpoint", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: antigravityEnv(),
+    });
+    await completeTurnWith(
+      providerThreadId,
+      "then-unprompted-stream",
+      executionOptions({}),
+    );
+    await waitFor(
+      () => agentMessageTexts().find((text) => text === " unprompted two"),
+      "the agent turn's last message",
+    );
+    await stopThread(providerThreadId);
+    await waitForTurnCompleted(1);
+
+    expect(turnCheckpoints()).toEqual(["step-1", "step-3"]);
+  });
+
+  it("stops the agent of a discarded fork", async () => {
+    const readyFile = join(workspaceDir, "ready");
+    const forkId = sendCheckpointFork(
+      antigravityEnv({ FAKE_ACP_READY_FILE: readyFile }),
+      "source-session",
+    );
+    const { providerThreadId } = (await waitForResponse(forkId)).result as {
+      providerThreadId: string;
+    };
+    const discardId = sendRequest("thread/discard", {
+      threadId: "thread-checkpoint-fork",
+      providerThreadId,
+    });
+
+    expect((await waitForResponse(discardId)).error).toBeUndefined();
+    await waitForAgentExit(readyFile);
+  });
+
   it("records no checkpoint from an agy that cannot fork at one", async () => {
     const { providerThreadId } = await startThread({
       dialectId: "antigravity",

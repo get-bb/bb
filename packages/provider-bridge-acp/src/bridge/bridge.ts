@@ -3245,6 +3245,7 @@ function armAgentTurnQuietTimer(session: AcpThreadSession): void {
 }
 
 function openAgentTurn(session: AcpThreadSession): void {
+  session.providerCheckpointId = undefined;
   setActivePromptKind(session, "agent");
   emitForSession(session, ACP_TURN_STARTED_METHOD, {
     threadId: session.bbThreadId,
@@ -3446,6 +3447,16 @@ function emitSessionUpdate(
     openAgentTurn(session);
   } else if (session.activePromptKind === "agent") {
     armAgentTurnQuietTimer(session);
+  }
+  if (
+    isJsonObject(update) &&
+    (update["sessionUpdate"] === "agent_message_chunk" ||
+      update["sessionUpdate"] === "agent_thought_chunk") &&
+    session.capabilities !== undefined &&
+    session.dialect.checkpointFork?.supported(session.capabilities) === true
+  ) {
+    session.providerCheckpointId =
+      readString(update, "messageId") || session.providerCheckpointId;
   }
   emitForSession(session, ACP_UPDATE_METHOD, {
     threadId: session.bbThreadId,
@@ -4324,15 +4335,6 @@ function applyLiveSessionUpdate(
   update: AcpSessionUpdate | AcpCompactionUpdate,
   rawUpdate: unknown,
 ): void {
-  if (
-    (update.sessionUpdate === "agent_message_chunk" ||
-      update.sessionUpdate === "agent_thought_chunk") &&
-    session.capabilities !== undefined &&
-    session.dialect.checkpointFork?.supported(session.capabilities) === true
-  ) {
-    session.providerCheckpointId =
-      readString(update, "messageId") || session.providerCheckpointId;
-  }
   const parsedCompaction = acpCompactionUpdateSchema.safeParse(update);
   if (session.activePromptKind === "compaction") {
     if (parsedCompaction.success) {
@@ -4860,9 +4862,15 @@ async function handleRequest(
       return;
     }
 
-    case "thread/discard":
+    case "thread/discard": {
+      unrestoredThreads.delete(request.params.threadId);
+      const session = sessionsByBbThreadId.get(request.params.threadId);
+      if (session) {
+        await releaseSession(session);
+      }
       sendResult(request.id, { ok: true });
       return;
+    }
 
     case "skills/configure":
       configuredSkillRoots = request.params.roots.map((root) => ({
