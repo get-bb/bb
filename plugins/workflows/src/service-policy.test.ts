@@ -1188,6 +1188,48 @@ describe("workflow service policy integration", () => {
     await worker;
   });
 
+  it("does not restart a stopped nested agent for repairs after its VM exits", async () => {
+    const test = setup();
+    harnesses.push(test.harness);
+    const child = source(
+      `return await Promise.race([
+      agent("slow", { outputSchema: { type: "number" } }),
+      agent("fast"),
+    ]);`,
+      "race",
+    );
+    const run = await test.start(
+      source(`
+      const winner = await workflow({ script: ${JSON.stringify(child)} });
+      return [winner, await agent("continue")];
+    `),
+    );
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() => expect(test.childCount()).toBe(2));
+      test.service.onThreadIdle("child-2", "winner");
+      await eventually(() => expect(test.childCount()).toBe(3));
+      expect(test.harness.sdk.callsTo("threads.stop")).toContainEqual([
+        { threadId: "child-1" },
+      ]);
+
+      test.service.onThreadIdle("child-1", null);
+      expect(test.harness.sdk.callsTo("threads.send")).toHaveLength(0);
+      expect(getCall(test.db, run.id, 0)?.status).toBe("cancelled");
+      test.service.onThreadIdle("child-3", "finished");
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id)).toMatchObject({
+          status: "succeeded",
+          resultJson: '["winner","finished"]',
+        }),
+      );
+    } finally {
+      controller.abort();
+      await worker;
+    }
+  });
+
   it("cancels an executing nested child with its parent run", async () => {
     const test = setup();
     harnesses.push(test.harness);
@@ -2394,6 +2436,118 @@ describe("workflow service policy integration", () => {
       expect(getRunRequired(test.db, run.id).status).toBe("cancelled");
     } finally {
       release();
+      controller.abort();
+      await worker;
+    }
+  });
+
+  it("keeps a retryable spawn queued until its replacement succeeds", async () => {
+    const test = setup();
+    harnesses.push(test.harness);
+    let attempts = 0;
+    test.harness.sdk.stub("threads.spawn", async () => {
+      if (++attempts === 1) throw new Error("HTTP 503: Service unavailable");
+      return { id: "replacement" } as never;
+    });
+    const run = await test.start(source(`return await agent("inspect");`));
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() =>
+        expect(getCall(test.db, run.id, 0)).toMatchObject({
+          status: "queued",
+          providerRetryAttempts: 1,
+          finishedAt: null,
+        }),
+      );
+      await eventually(() =>
+        expect(getCall(test.db, run.id, 0)?.childThreadId).toBe("replacement"),
+      );
+      test.service.onThreadIdle("replacement", "done");
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id).resultJson).toBe('"done"'),
+      );
+      expect(getCall(test.db, run.id, 0)).toMatchObject({
+        status: "succeeded",
+        providerRetryAttempts: 1,
+        error: null,
+      });
+    } finally {
+      controller.abort();
+      await worker;
+    }
+  });
+
+  it("ignores a rejected correction from a worker replaced by retry", async () => {
+    const test = setup();
+    harnesses.push(test.harness);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    test.harness.sdk.stub("threads.send", async ({ threadId }) => {
+      if (threadId === "child-1") {
+        await gate;
+        throw new Error("old worker stopped");
+      }
+      return { ok: true };
+    });
+    const run = await test.start(
+      source(
+        `return await agent("inspect", { outputSchema: { type: "number" } });`,
+      ),
+    );
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() => expect(test.childCount()).toBe(1));
+      test.service.onThreadIdle("child-1", null);
+      expect(test.harness.sdk.callsTo("threads.send")).toHaveLength(1);
+      test.service.onThreadFailed("child-1", "HTTP 503: Service unavailable");
+      await eventually(() => expect(test.childCount()).toBe(2));
+      test.service.onThreadIdle("child-2", null);
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(getCall(test.db, run.id, 0)).toMatchObject({
+        status: "running",
+        childThreadId: "child-2",
+      });
+      expect(test.harness.sdk.callsTo("threads.send")).toHaveLength(2);
+      test.service.onThreadIdle("child-2", "42");
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id).resultJson).toBe("42"),
+      );
+    } finally {
+      release();
+      controller.abort();
+      await worker;
+    }
+  });
+
+  it("retains the failed call and its cause when parallel absorbs a spawn error", async () => {
+    const test = setup();
+    harnesses.push(test.harness);
+    test.harness.sdk.stub("threads.spawn", async () => {
+      throw new Error("Environment no longer exists");
+    });
+    const run = await test.start(
+      source(`return await parallel([() => agent("inspect")]);`),
+    );
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id)).toMatchObject({
+          status: "succeeded",
+          resultJson: "[null]",
+        }),
+      );
+      expect(getCall(test.db, run.id, 0)).toMatchObject({
+        status: "failed",
+        error: "Environment no longer exists",
+        childThreadId: null,
+      });
+    } finally {
       controller.abort();
       await worker;
     }

@@ -762,28 +762,31 @@ export function incrementRepairAttempts(db: Db, callId: string): number | null {
   return row.repairAttempts;
 }
 
+export type WorkflowCallOutcome =
+  | { status: "succeeded"; result: JsonValue }
+  | { status: "failed" | "cancelled"; error: string };
+
 export function settleCall(
   db: Db,
-  args: {
-    id: string;
-    status: Extract<WorkflowCallStatus, "succeeded" | "failed" | "cancelled">;
-    result: JsonValue | null;
-    error: string | null;
-  },
-): void {
-  statement(
+  call: Pick<WorkflowCallRow, "id" | "childThreadId">,
+  outcome: WorkflowCallOutcome,
+): boolean {
+  const changed = statement(
     db,
     `UPDATE workflow_calls SET status = @status,
        result_json = COALESCE(result_json, @resultJson), error = @error,
-       finished_at = @now WHERE id = @id AND status IN ('queued', 'running')`,
+       finished_at = @now WHERE id = @id AND status IN ('queued', 'running')
+       AND child_thread_id IS @childThreadId`,
   ).run({
-    id: args.id,
-    status: args.status,
+    id: call.id,
+    childThreadId: call.childThreadId,
+    status: outcome.status,
     resultJson:
-      args.status === "succeeded" ? JSON.stringify(args.result) : null,
-    error: args.error,
+      outcome.status === "succeeded" ? JSON.stringify(outcome.result) : null,
+    error: outcome.status === "succeeded" ? null : outcome.error,
     now: Date.now(),
-  });
+  }).changes;
+  return changed === 1;
 }
 
 function equalJsonValues(left: JsonValue, right: JsonValue): boolean {
