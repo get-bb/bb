@@ -379,7 +379,7 @@ describe.skipIf(process.platform === "win32")(
       const [commandRow, script] = tools(thread.id);
       expect(script).toMatchObject({ tool: "codemode", status: "failed" });
       expect(String(script?.error)).toContain(
-        "Script timed out: its deadline passed while it was interrupted.",
+        "Script timed out: its deadline passed while it was not running.",
       );
       expect(String(script?.error)).toContain("A script is stopped after");
       expect(commandRow).toMatchObject({
