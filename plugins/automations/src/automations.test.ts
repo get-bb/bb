@@ -253,7 +253,7 @@ function createAutomationServiceBb() {
       },
       threads: {
         get: async ({ threadId }: { threadId: string }) =>
-          makeThreadResponse({ id: threadId }),
+          makeThreadResponse({ id: threadId, providerId: "codex" }),
         send: async () => {
           throw new Error("not expected");
         },
@@ -3083,12 +3083,26 @@ describe("automation CLI agent provider and model defaults", () => {
           return resolve(args);
         },
       },
+      threads: {
+        ...serviceBb.sdk.threads,
+        get: async ({ threadId }: { threadId: string }) =>
+          makeThreadResponse({
+            id: threadId,
+            providerId: "remote",
+            environmentId: "env_worker",
+          }),
+      },
       providers: {
-        list: async () =>
-          ["claude-code", "codex"].map((id) => ({
+        list: async (route?: { environmentId?: string }) =>
+          ["claude-code", "codex", "remote"].map((id) => ({
             id,
             available: true,
-            capabilities: { permissionModes: ["accept-edits", "auto", "full"] },
+            capabilities: {
+              permissionModes:
+                route?.environmentId === "env_worker" && id === "remote"
+                  ? ["accept-edits", "full"]
+                  : ["accept-edits", "auto", "full"],
+            },
           })) as never,
       },
     };
@@ -3125,6 +3139,7 @@ describe("automation CLI agent provider and model defaults", () => {
     const registered = cli;
     return {
       lookups,
+      cli: registered,
       async create(flags: string[], ctx: { threadId?: string } = {}) {
         const result = await registered.run(
           [
@@ -3150,6 +3165,58 @@ describe("automation CLI agent provider and model defaults", () => {
       },
     };
   }
+
+  async function setupRoutedThread() {
+    const fixture = await setup(async () => ({
+      providerId: "codex",
+      model: "gpt-5",
+    }));
+    onTestFinished(fixture.cleanup);
+    return fixture;
+  }
+
+  it("uses the destination capabilities for the mode of a routed thread", async () => {
+    const fixture = await setupRoutedThread();
+    const result = await fixture.create(["--target-thread", "thr_worker"]);
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout!).execution).toMatchObject({
+      targetThreadId: "thr_worker",
+      permissionMode: "full",
+    });
+  });
+
+  it("checks explicit modes on a routed thread", async () => {
+    const fixture = await setupRoutedThread();
+    await expect(
+      fixture.create([
+        "--target-thread",
+        "thr_worker",
+        "--permission-mode",
+        "auto",
+      ]),
+    ).rejects.toThrow(/auto .*not supported by provider remote/);
+  });
+
+  it("checks a preserved mode before moving an automation to a routed thread", async () => {
+    const fixture = await setupRoutedThread();
+    const result = await fixture.create([]);
+    const { id, execution } = JSON.parse(result.stdout!);
+    expect(execution.permissionMode).toBe("auto");
+    await expect(
+      fixture.cli.run(
+        [
+          "update",
+          id,
+          "--project",
+          "proj_test",
+          "--target-thread",
+          "thr_worker",
+          "--json",
+        ],
+        {},
+      ),
+    ).rejects.toThrow(/auto .*not supported by provider remote/);
+  });
 
   it("resolves omitted provider and model on the server with the calling thread as the parent", async () => {
     const t = await setup(async () => ({
