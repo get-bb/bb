@@ -64,6 +64,7 @@
   // The route answers 404 until the bucket exists, so this binding can land
   // before the bucket is provisioned.
   "r2_buckets": [
+    { "binding": "MODEL_CATALOG", "bucket_name": "bb-models-staging" },
     {
       "binding": "MARKETPLACE",
       "bucket_name": "bb-marketplace-staging",
@@ -128,6 +129,7 @@
         ],
       },
       "r2_buckets": [
+        { "binding": "MODEL_CATALOG", "bucket_name": "bb-models" },
         {
           "binding": "MARKETPLACE",
           "bucket_name": "bb-marketplace",

@@ -20,6 +20,8 @@ import {
   type Rest,
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
+import { followCatalog, liveCatalog } from "./src/remote-catalog.js";
+import { SIGN_INS_TAG } from "./src/sign-ins/contract.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
@@ -75,7 +77,9 @@ export default function plugin(bb: BbPluginApi): void {
         : `${message}: ${detail instanceof Error ? detail.message : String(detail)}`,
     );
   };
+  const catalog = liveCatalog();
   const signIns = createSignIns({
+    wrapProvider: catalog.wrap,
     directory: bb.storage.experimental_directory(),
     agentName: "bb",
     log,
@@ -289,11 +293,24 @@ export default function plugin(bb: BbPluginApi): void {
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
-  signIns.store.onChange(() => {
+  const refreshModels = () => {
     for (const refresh of pickers) {
       refresh();
     }
-  });
+  };
+  signIns.store.onChange(refreshModels);
+  const remote =
+    process.env.BB_HARNESS_REMOTE_MODELS === "0" || process.env.VITEST
+      ? undefined
+      : followCatalog({
+          directory: bb.storage.experimental_directory(),
+          log,
+          publish(value) {
+            catalog.replace(value);
+            refreshModels();
+            bb.rpc.experimental_invalidate([SIGN_INS_TAG]);
+          },
+        });
   bb.events.on("thread.deleted", async ({ thread }) => {
     if (thread.providerId !== providerDeclaration.id) {
       return;
@@ -444,6 +461,7 @@ export default function plugin(bb: BbPluginApi): void {
     },
   });
   bb.onDispose(() => {
+    remote?.dispose();
     machineTools.dispose();
     signIns.dispose();
     registered.dispose();
