@@ -144,6 +144,7 @@ function project(projectId = PROJECT_ID) {
     kind: "standard" as const,
     name: "Test Project",
     gitRemoteUrl: null,
+    folderContextSources: [],
     createdAt: 1,
     updatedAt: 1,
     deletedAt: null,

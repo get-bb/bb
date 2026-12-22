@@ -1,7 +1,11 @@
 import {
+  type ProjectRow,
   getProjectSourceByHost,
   getProjectSourceOnPersistentHost,
 } from "@bb/db";
+import type { AdditionalSkillRoot } from "@bb/host-daemon-contract";
+import { listEnvironmentExtraFolderPaths } from "../environments/environment-workspace-folders.js";
+import { additionalSkillRoots } from "../skills/shared-skills.js";
 import type { ProjectWorkspaceRoutingQuery } from "@bb/server-contract";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
@@ -109,62 +113,62 @@ export function resolveProjectWorkspaceTarget(
   );
 }
 
-export interface ProjectCommandWorkspace {
-  hostId: string;
-  cwd: string | null;
-}
-
-export function resolveProjectCommandWorkspace(
-  deps: Pick<AppDeps, "config" | "db" | "hub">,
-  args: ResolveProjectWorkspaceArgs,
-): ProjectCommandWorkspace {
-  if (args.environmentId !== undefined) {
-    const environment = requireProjectEnvironment(deps, {
-      environmentId: args.environmentId,
-      projectId: args.projectId,
-      ready: false,
-    });
-    assertUsableHostId(deps, { hostId: environment.hostId });
-    if (environment.status === "ready" && environment.path !== null) {
-      return { hostId: environment.hostId, cwd: environment.path };
-    }
-    return {
-      hostId: environment.hostId,
-      cwd:
-        resolveProjectSourceOnHost(deps, {
-          hostId: environment.hostId,
-          projectId: args.projectId,
-        })?.path ?? null,
-    };
-  }
-
-  const hostId = args.hostId ?? requirePrimaryHostId(deps);
-  assertUsableHostId(deps, { hostId });
-  return {
-    hostId,
-    cwd:
-      resolveProjectSourceOnHost(deps, {
-        hostId,
-        projectId: args.projectId,
-      })?.path ?? null,
-  };
+interface ResolveSkillWorkspaceArgs extends ProjectWorkspaceRoutingQuery {
+  project: Pick<ProjectRow, "id" | "folderContextSources">;
 }
 
 export interface ProjectSkillWorkspace {
   hostId: string | null;
   cwd: string | null;
+  additionalSkillRoots: AdditionalSkillRoot[];
+}
+
+export function resolveProjectCommandWorkspace(
+  deps: Pick<AppDeps, "config" | "db" | "hub">,
+  args: ResolveSkillWorkspaceArgs,
+): ProjectSkillWorkspace & { hostId: string } {
+  const { id: projectId, folderContextSources } = args.project;
+  const environment =
+    args.environmentId === undefined
+      ? null
+      : requireProjectEnvironment(deps, {
+          environmentId: args.environmentId,
+          projectId,
+          ready: false,
+        });
+  const hostId =
+    environment?.hostId ?? args.hostId ?? requirePrimaryHostId(deps);
+  assertUsableHostId(deps, { hostId });
+  const ready = environment?.status === "ready" && environment.path !== null;
+  const cwd = ready
+    ? environment.path
+    : (projectCheckoutPathOnHost(deps, projectId, hostId) ?? null);
+  const folders =
+    cwd && folderContextSources.length > 0
+      ? listEnvironmentExtraFolderPaths(deps.db, {
+          additionalPaths: ready ? environment.additionalPaths : [],
+          hostId,
+          mainPath: cwd,
+          projectId,
+        })
+      : [];
+  return {
+    hostId,
+    cwd,
+    additionalSkillRoots: additionalSkillRoots(folderContextSources, folders),
+  };
 }
 
 export function resolveProjectSkillWorkspace(
   deps: Pick<AppDeps, "config" | "db" | "hub">,
-  args: ResolveProjectWorkspaceArgs,
+  args: ResolveSkillWorkspaceArgs,
 ): ProjectSkillWorkspace {
   if (
     args.environmentId === undefined &&
     args.hostId === undefined &&
     resolvePrimaryHostId(deps) === null
   ) {
-    return { hostId: null, cwd: null };
+    return { hostId: null, cwd: null, additionalSkillRoots: [] };
   }
   return resolveProjectCommandWorkspace(deps, args);
 }

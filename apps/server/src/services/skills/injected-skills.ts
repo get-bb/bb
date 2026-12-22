@@ -24,7 +24,7 @@ import { REGISTRY_SKILL_PROVENANCE_FILE_NAME } from "./registry-skill-provenance
 
 const SKILL_NAME_PATTERN = /^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
 
-const skillFrontmatterSchema = z
+export const skillFrontmatterSchema = z
   .object({
     name: z
       .string()

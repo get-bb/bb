@@ -878,8 +878,31 @@ provider-backed thread's system prompt when a provider session starts:
 
 When both exist, the data-dir file comes first. An empty or whitespace-only
 file is treated as absent. bb injects these itself, so they apply to every
-provider; provider-native files such as a repo-root `AGENTS.md` or `CLAUDE.md`
-remain separate. See `bb guide agent-configuration`.
+provider. Providers can also discover their own files such as `AGENTS.md`
+or `CLAUDE.md`.
+
+### Optional folder context
+
+In **Settings → Projects → your project → Folder context**, select any combination
+of sources for new sessions on every machine. The list starts empty.
+
+| Source                         | Where bb looks                             |
+| ------------------------------ | ------------------------------------------ |
+| `AGENTS.md`, `.bb/AGENTS.md`   | Each additional folder                     |
+| `DESIGN.md`                    | The main folder and each additional folder |
+| `.bb/skills`, `.agents/skills` | Each additional folder                     |
+
+bb reads from each folder's active worktree when present. Folders without
+Git work too. Each instruction block names its file and the
+folder it applies to. bb does not search parent or child folders for instructions.
+bb still loads `.bb/AGENTS.md` and `.bb/skills` from the main folder. Providers
+still discover their own instructions and skills.
+
+To replace the full list, run
+`bb project update <id> --folder-context-sources AGENTS.md DESIGN.md .agents/skills`.
+To clear it, run `bb project update <id> --clear-folder-context-sources`.
+The SDK's `projects.update` accepts the same list as `folderContextSources`
+and an empty array to clear it.
 
 ## Skills
 
@@ -915,6 +938,12 @@ skill collection: `{"user": [...], "project": [...]}` relative paths, resolved
 from the home directory and the thread's folder. bb indexes them read-only and
 injects selected skills into every provider; bb user and project skills win on
 a name collision. Apply edits with `npx bb-app config refresh`.
+
+bb registers skills from [additional folders](#optional-folder-context) as
+read-only shared project skills. For a given skill name, the main folder's
+`.bb/skills` and existing shared project skills take priority. Then the first
+additional folder containing that skill wins. Within each folder `.bb/skills`
+takes precedence over `.agents/skills` regardless of selection order.
 
 bb also indexes each provider's native skill roots for that provider's `/`
 menu, the Skills page, and `bb skill list`. The shipped provider plugins

@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `folder_context_sources` text DEFAULT '[]' NOT NULL;

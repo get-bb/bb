@@ -56,6 +56,44 @@ function seedFolderProject(harness: TestAppHarness) {
 }
 
 describe("project source folders", () => {
+  it("defaults to no folder sources, rejects unknown or repeated sources and preserves the selection on rename", async () => {
+    await withTestHarness(async (harness) => {
+      const { project } = seedFolderProject(harness);
+      const url = `/api/v1/projects/${project.id}`;
+      const update = async (body: Record<string, unknown>) =>
+        harness.app.request(url, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      expect(await readJson(await harness.app.request(url))).toMatchObject({
+        folderContextSources: [],
+      });
+      for (const folderContextSources of [
+        ["../secrets"],
+        ["AGENTS.md", "AGENTS.md"],
+      ]) {
+        expect((await update({ folderContextSources })).status).toBe(400);
+      }
+      expect(
+        (
+          await update({
+            folderContextSources: ["AGENTS.md", "DESIGN.md", ".agents/skills"],
+          })
+        ).status,
+      ).toBe(200);
+      expect(await readJson(await update({ name: "Renamed" }))).toMatchObject({
+        folderContextSources: ["AGENTS.md", "DESIGN.md", ".agents/skills"],
+      });
+      expect(
+        await readJson(await update({ folderContextSources: [] })),
+      ).toMatchObject({
+        name: "Renamed",
+        folderContextSources: [],
+      });
+    });
+  });
+
   it("adds, lists and removes folders in order", async () => {
     await withTestHarness(async (harness) => {
       const { addFolder, foldersUrl, host, project } =

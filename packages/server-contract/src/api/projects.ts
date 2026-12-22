@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   FILE_LIST_QUERY_MAX_LENGTH,
+  folderContextSourceSchema,
   getProjectPathValidationMessage,
   normalizeProjectPathInput,
   projectExecutionDefaultsSchema,
@@ -262,13 +263,23 @@ export type PromptHistoryResponse = z.infer<typeof promptHistoryResponseSchema>;
 
 export type ProjectAttachmentUploadForm = Record<"file", Blob>;
 
+const folderContextSourcesSchema = z
+  .array(folderContextSourceSchema)
+  .max(folderContextSourceSchema.options.length)
+  .refine(
+    (sources) => new Set(sources).size === sources.length,
+    "Duplicate folder context source",
+  );
+
 export const updateProjectRequestSchema = z
   .object({
     name: z.string().min(1),
+    folderContextSources: folderContextSourcesSchema,
   })
   .partial()
   .refine(
-    (value) => value.name !== undefined,
+    (value) =>
+      value.name !== undefined || value.folderContextSources !== undefined,
     "At least one field must be provided",
   );
 export type UpdateProjectRequest = z.infer<typeof updateProjectRequestSchema>;
@@ -455,6 +466,7 @@ export const updateSkillRequestSchema = z
 export type UpdateSkillRequest = z.infer<typeof updateSkillRequestSchema>;
 
 export const projectResponseSchema = projectSchema.extend({
+  folderContextSources: folderContextSourcesSchema,
   sources: z.array(projectSourceSchema),
 });
 export type ProjectResponse = z.infer<typeof projectResponseSchema>;

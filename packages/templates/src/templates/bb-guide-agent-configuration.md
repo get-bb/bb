@@ -25,10 +25,27 @@ Folder instructions (.bb/AGENTS.md):
   <dataDir>/AGENTS.md instructions, when a provider session starts. Track it with
   git so fresh managed worktrees include it.
 
-  Only the plural AGENTS.md is read, only from the exact data-dir and
-  folder-root .bb/ locations above (bb does not walk parent directories), and
-  an empty file is ignored. This is bb's own provider-agnostic instruction
-  injection, separate from provider-native instruction files. Codex reads a
+Optional folder context:
+
+  Choose any of these sources under Folder context in project settings. The list
+  starts empty and applies to new sessions on every machine.
+
+    AGENTS.md       Instructions from each additional folder.
+    .bb/AGENTS.md   bb instructions from each additional folder.
+    DESIGN.md       Design guidance from the main and additional folders.
+    .bb/skills      Skills from each additional folder.
+    .agents/skills  Skills from each additional folder.
+
+  Replace the list or clear it:
+
+    bb project update <id> --folder-context-sources AGENTS.md DESIGN.md .bb/skills
+    bb project update <id> --clear-folder-context-sources
+
+  bb uses each folder's active worktree when present. Folders without Git
+  work too. Each instruction block names its file and the folder it applies to.
+  bb skips empty files and does not search parent or child folders for instructions.
+
+  Providers still discover their own instruction files. Codex reads a
   repo-root AGENTS.md. Claude Code 2.1.277 and later also reads AGENTS.md when
   no project or ancestor CLAUDE.md or CLAUDE.local.md takes precedence. Older
   Claude Code versions and sessions without its built-in AGENTS.md support
@@ -42,14 +59,20 @@ Skills (.bb/skills/):
   with `name` (lowercase, hyphenated, matching the directory) and `description`,
   followed by the instruction body.
 
-  bb resolves skills from three sources, in increasing precedence:
+  bb resolves skills in increasing precedence:
 
     plugin     Skills from enabled plugins, including the bundled BB guide.
     user       <dataDir>/skills (e.g. ~/.bb/skills).
-    project    <folder>/.bb/skills.
+    project    Shared project skills, then the main folder's .bb/skills.
 
   A project skill overrides a user or plugin skill with the same name. Two
   skills with the same name within one source collide and are both dropped.
+
+  bb registers skills from additional folders as read-only shared project
+  skills. The main folder's .bb/skills and existing shared project skills
+  take precedence. Among additional folders, the first one containing a skill
+  wins. Within one folder .bb/skills wins over .agents/skills regardless of
+  the order in which you selected the sources.
 
   User skill roots, directories, and SKILL.md entries may be symlinks. Project
   skill and command links must stay within the folder or repository boundary.

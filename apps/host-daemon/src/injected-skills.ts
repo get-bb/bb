@@ -54,6 +54,7 @@ export interface InjectedSkillsLogger {
 }
 
 interface StageInjectedSkillSourcesArgs {
+  additionalWorkspaceFolders?: readonly string[];
   workspacePath: string | null;
   dataDir: string;
   injectedSkillSources: readonly HostDaemonInjectedSkillSource[];
@@ -1391,6 +1392,15 @@ async function collectInjectedSkillTrees(
   sortedSources: readonly HostDaemonInjectedSkillSource[],
   onStoredTreePull: () => void,
 ): Promise<CollectedSkillTree[]> {
+  const sharedProjectFoldersByDepth =
+    args.workspacePath === null
+      ? []
+      : [args.workspacePath, ...(args.additionalWorkspaceFolders ?? [])]
+          .filter((folder) => path.isAbsolute(folder))
+          .sort(
+            (left, right) =>
+              path.resolve(right).length - path.resolve(left).length,
+          );
   const collected = await Promise.all(
     sortedSources.map(async (source): Promise<CollectedSkillTree | null> => {
       if (source.kind === "tree") {
@@ -1418,13 +1428,19 @@ async function collectInjectedSkillTrees(
         }
       }
       try {
-        const project =
-          source.sourceType === "project" ||
-          source.sourceType === "shared-project";
-        if (project && args.workspacePath === null)
-          throw new Error("Project skill staging requires a folder");
+        let boundaryPath: string | null = null;
+        if (source.sourceType !== "shared-user") {
+          boundaryPath =
+            source.sourceType === "project"
+              ? args.workspacePath
+              : (sharedProjectFoldersByDepth.find((folder) =>
+                  isPathWithinDirectory(folder, source.sourceRootPath),
+                ) ?? null);
+          if (boundaryPath === null)
+            throw new Error("Project skill is outside the workspace folders");
+        }
         return await collectSkillTree({
-          boundaryPath: project ? args.workspacePath : null,
+          boundaryPath,
           source,
           sourceRootPath: source.sourceRootPath,
           skillFilePath: source.skillFilePath,

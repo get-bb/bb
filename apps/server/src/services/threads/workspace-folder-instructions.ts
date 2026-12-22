@@ -1,9 +1,11 @@
 import { isHostPathWithin } from "@bb/domain";
+import type { WorkspaceFolderStatus } from "@bb/host-daemon-contract";
 
-export interface WorkspaceFolderStatus {
-  exists: boolean;
-  isGitRepo: boolean;
-  path: string;
+export function folderInstructionHeader(
+  folderPath: string,
+  relativePath: string,
+): string {
+  return `The following instructions from ${relativePath} apply only within ${folderPath}:`;
 }
 
 function describeFolder(folder: WorkspaceFolderStatus): string {

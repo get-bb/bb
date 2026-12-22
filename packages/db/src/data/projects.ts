@@ -9,7 +9,7 @@ import {
   isNull,
   placeholder,
 } from "drizzle-orm";
-import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { PERSONAL_PROJECT_ID, type FolderContextSource } from "@bb/domain";
 import type {
   DbConnection,
   DbQueryConnection,
@@ -276,6 +276,7 @@ export function ensurePersonalProject(db: DbConnection) {
 
 export interface UpdateProjectInput {
   name?: string;
+  folderContextSources?: FolderContextSource[];
 }
 
 export function setProjectGitRemoteUrlIfMissing(

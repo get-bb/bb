@@ -31,6 +31,9 @@ A project maps to a code repository. All threads belong to a project.
     Accepts proj_personal to inspect Personal.
   bb project update <id>                  Update a project
     --name <name>                         New name
+    --folder-context-sources <sources...> Replace the project's list of optional
+                                          instruction files and skill directories
+    --clear-folder-context-sources        Reset the list to empty (default)
 
   bb project delete <id>                  Delete project and all threads
     --yes                                 Skip confirmation
@@ -118,6 +121,14 @@ Folders:
   Folders are extra existing directories, outside a machine's checkout, that
   every thread of the project on that machine can read and write: sibling
   repositories, shared data, or a docs checkout.
+
+  To include AGENTS.md and .agents/skills from extra folders in new sessions
+  on every machine, run:
+
+    bb project update <id> --folder-context-sources AGENTS.md .agents/skills
+
+  Pass the full list each time. See `bb guide agent-configuration` for the
+  available sources, folder scope and skill precedence.
 
   bb project folder list <projectId>      List the main folder, then the
                                           extra folders (--json: extra

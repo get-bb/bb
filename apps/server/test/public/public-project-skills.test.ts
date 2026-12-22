@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setExperiments } from "@bb/db";
+import { setExperiments, updateProject, setEnvironmentColumns } from "@bb/db";
 import { defaultExperiments } from "@bb/domain";
 import {
   registrySkillInstallJobResponseSchema,
@@ -1233,6 +1233,88 @@ describe("public project skills route", () => {
     });
   });
 
+  it("refreshes the skill index when project sources or active worktrees change", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-folder-skills",
+      });
+      seedPrimaryHost(harness.deps, host.id);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/work/web",
+      });
+      const environment = seedEnvironment(harness.deps, {
+        projectId: project.id,
+        hostId: host.id,
+        path: "/work/web",
+      });
+      const skill = discovered(
+        "deploy",
+        "shared-project",
+        "/tree/api/.bb/skills/deploy/SKILL.md",
+      );
+      const alias = discovered(
+        "deploy",
+        "shared-project",
+        "/tree/api/.agents/skills/deploy/SKILL.md",
+      );
+      const skillsByProvider = {
+        "bb-shared": [skill, { ...alias, contentSha256: skill.contentSha256 }],
+      };
+      const stub = registerSkillRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        skillsByProvider,
+      });
+      const url = `/api/v1/projects/${project.id}/skills`;
+      const openOldSkill = () =>
+        harness.app.request(
+          `${url}/content?environmentId=${environment.id}&skillId=${skill.id}&path=SKILL.md`,
+        );
+      const switchFolder = (path: string) =>
+        setEnvironmentColumns(harness.db, environment.id, {
+          additionalPaths: [{ path, replaces: "/work/api" }],
+        });
+      switchFolder("/tree/api");
+      updateProject(harness.db, harness.hub, project.id, {
+        folderContextSources: [".agents/skills", ".bb/skills"],
+      });
+      const list = await harness.app.request(
+        `${url}?environmentId=${environment.id}`,
+      );
+      expect(
+        skillListResponseSchema.parse(await readJson(list)).skills,
+      ).toContainEqual(
+        expect.objectContaining({ id: skill.id, manageable: false }),
+      );
+      skillsByProvider["bb-shared"] = [];
+      switchFolder("/other/api");
+      expect((await openOldSkill()).status).toBe(404);
+      switchFolder("/tree/api");
+      updateProject(harness.db, harness.hub, project.id, {
+        folderContextSources: [],
+      });
+      expect((await openOldSkill()).status).toBe(404);
+      const roots = stub.requests.flatMap(({ command }) =>
+        command.type === "host.list_skills"
+          ? [command.additionalSkillRoots]
+          : [],
+      );
+      expect(roots[0]).toEqual([
+        { folderPath: "/tree/api", relativePath: ".bb/skills" },
+        { folderPath: "/tree/api", relativePath: ".agents/skills" },
+      ]);
+      expect(roots).toContainEqual([
+        { folderPath: "/other/api", relativePath: ".bb/skills" },
+        { folderPath: "/other/api", relativePath: ".agents/skills" },
+      ]);
+      expect(roots.at(-1)).toEqual([]);
+      expect(
+        stub.requests.some(({ command }) => command.type === "host.read_file"),
+      ).toBe(false);
+    });
+  });
+
   it("opens a listed skill with one host read, and re-lists only for a skill the last listing did not have", async () => {
     await withTestHarness(async (harness) => {
       const { host, session } = seedHostSession(harness.deps, {
@@ -1442,6 +1524,7 @@ describe("public project skills route", () => {
       expect(command).toEqual({
         type: "host.list_skills",
         cwd: "/tmp/skills-env",
+        additionalSkillRoots: [],
         providers: expect.any(Array),
         sharedRoots: { user: [], project: [] },
         resolution: { contributedEnv: [], timeoutMs: expect.any(Number) },

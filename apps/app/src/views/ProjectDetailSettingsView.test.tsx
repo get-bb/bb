@@ -7,13 +7,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { Host } from "@bb/domain";
+import { defaultExperiments, type Host } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
+import { compactSidebarPagesQueryKey } from "@/hooks/queries/query-keys";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
+import { makeProjectResponse } from "@/test/fixtures/projects";
 import { SETTINGS_PROJECT_ROUTE_PATH } from "@/lib/route-paths";
 import { ProjectDetailSettingsView } from "./ProjectDetailSettingsView";
 
@@ -87,6 +89,7 @@ function stubSidebarBootstrapFetch(
                 id: projectId,
                 kind: "standard",
                 name: "bb",
+                folderContextSources: [],
                 gitRemoteUrl: "git@github.com:get-bb/bb.git",
                 createdAt: NOW - 86_400_000,
                 updatedAt: NOW,
@@ -108,6 +111,7 @@ function stubSidebarBootstrapFetch(
               id: "proj_personal",
               kind: "personal",
               name: "Personal",
+              folderContextSources: [],
               gitRemoteUrl: null,
               createdAt: NOW,
               updatedAt: NOW,
@@ -126,8 +130,8 @@ function stubSidebarBootstrapFetch(
 }
 
 function renderView(projectId = "proj_bb") {
-  const { wrapper } = createQueryClientTestHarness();
-  return render(
+  const { wrapper, queryClient } = createQueryClientTestHarness();
+  render(
     <MemoryRouter initialEntries={[`/settings/projects/${projectId}`]}>
       <Routes>
         <Route
@@ -139,6 +143,7 @@ function renderView(projectId = "proj_bb") {
     </MemoryRouter>,
     { wrapper },
   );
+  return queryClient;
 }
 
 beforeEach(() => {
@@ -167,6 +172,52 @@ afterEach(() => {
 });
 
 describe("ProjectDetailSettingsView", () => {
+  it("keeps independent folder choices while the compact sidebar refreshes", async () => {
+    stubSidebarBootstrapFetch([]);
+    vi.mocked(sdk.system.config).mockResolvedValue(
+      makeSystemConfig({
+        experiments: { ...defaultExperiments, sidebarPagination: true },
+      }),
+    );
+    vi.mocked(sdk.projects.update).mockImplementation(
+      async ({ projectId, folderContextSources = [] }) =>
+        makeProjectResponse({ id: projectId, folderContextSources }),
+    );
+    const queryClient = renderView();
+    const pagesKey = compactSidebarPagesQueryKey();
+    const pages = {
+      pages: [{ threads: [], nextCursor: null, startCursor: "next" }],
+      pageParams: [null],
+    };
+    queryClient.setQueryData(pagesKey, pages);
+    const instructions = await screen.findByRole("switch", {
+      name: "AGENTS.md",
+      checked: false,
+    });
+    const skills = screen.getByRole("switch", {
+      name: ".agents/skills",
+      checked: false,
+    });
+    vi.mocked(fetch).mockImplementation(() => new Promise<Response>(() => {}));
+
+    fireEvent.click(instructions);
+    await screen.findByRole("switch", { name: "AGENTS.md", checked: true });
+    fireEvent.click(skills);
+    await screen.findByRole("switch", {
+      name: ".agents/skills",
+      checked: true,
+    });
+    expect(instructions.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(instructions);
+    await screen.findByRole("switch", { name: "AGENTS.md", checked: false });
+    expect(sdk.projects.update).toHaveBeenLastCalledWith({
+      projectId: "proj_bb",
+      folderContextSources: [".agents/skills"],
+    });
+    expect(queryClient.getQueryData(pagesKey)).toEqual(pages);
+    expect(queryClient.getQueryState(pagesKey)?.isInvalidated).toBe(true);
+  });
+
   it("distinguishes a failed defaults load from an empty one", async () => {
     stubSidebarBootstrapFetch([
       { hostId: "host_primary", path: "/Users/me/bb" },

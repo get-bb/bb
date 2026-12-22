@@ -3,6 +3,7 @@ import {
   type ProviderNativeRoots,
 } from "@bb/domain";
 import type {
+  AdditionalSkillRoot,
   HostDaemonOnlineRpcResult,
   HostNativeRootResolution,
   HostNativeRootScan,
@@ -154,6 +155,7 @@ export async function listNativeRootSkills(
   args: {
     registrations: readonly ProviderRegistration[];
     sharedRoots: ProviderNativeRoots;
+    additionalSkillRoots: AdditionalSkillRoot[];
     hostId: string;
     cwd: string | null;
   },
@@ -175,6 +177,7 @@ export async function listNativeRootSkills(
       cwd: args.cwd,
       providers,
       sharedRoots: args.sharedRoots,
+      additionalSkillRoots: args.additionalSkillRoots,
       resolution,
     },
   });
