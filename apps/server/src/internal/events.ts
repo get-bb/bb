@@ -56,7 +56,10 @@ import {
   runThreadLifecycleTransaction,
   type ThreadLifecycleOutcome,
 } from "../services/threads/lifecycle/run.js";
-import { finishThreadLifecycle } from "../services/threads/lifecycle/finish.js";
+import {
+  finishThreadLifecycle,
+  finishThreadLifecycleInBackground,
+} from "../services/threads/lifecycle/finish.js";
 import { deferAfterResponse } from "../services/lib/response-deferral.js";
 import { runtimeErrorLogFields } from "../services/lib/error-log-fields.js";
 import { dropSettledThreadSessionOptionSelections } from "../services/threads/thread-session-options.js";
@@ -343,6 +346,13 @@ async function applyEventEffects(
           turnId,
           now: Date.now(),
         });
+        const retryingServerStop =
+          hostId === null &&
+          outcome.effects.some((effect) => effect.kind === "send-stop");
+        if (retryingServerStop) {
+          finishThreadLifecycleInBackground(deps, outcome);
+          continue;
+        }
         await finishLifecycleFromEvents(deps, outcome, followUps);
         continue;
       }
