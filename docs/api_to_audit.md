@@ -2054,8 +2054,9 @@ commands and session options as bb thread state, elicitation forms as
 question cards, sign-in guidance from advertised auth methods). It launches
 the agent named by `providerOptions.acpLaunchSpec` with the dialect named by
 `acpDialect` in bridge options. `experimental_probeAcpAgent` asks an installed
-agent for its `agentCapabilities`, and `experimental_acpAgentProbeSchema`
-validates the answer across a host RPC boundary.
+agent whether it can fork a session (`fork`) and fork it at an earlier message
+(`checkpointFork`, decided by the dialect the command resolves to), and
+`experimental_acpAgentProbeSchema` validates the answer across a host RPC boundary.
 `experimental_acpLaunchSpecSchema` / `AcpLaunchSpec` is the launch spec the
 bridge parses.
 

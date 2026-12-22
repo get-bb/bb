@@ -162,7 +162,7 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
     dialect: "antigravity",
     providerUsage: true,
     supportsManualCompaction: true,
-    fork: "tip",
+    fork: "checkpoint",
     reasoningLevels: ["low", "medium", "high", "xhigh"],
     launch: {
       displayName: "Antigravity",

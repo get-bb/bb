@@ -14,11 +14,20 @@ export function applyAcpAgentProbe(
     return null;
   }
   const declaredFork = agent.fork ?? "none";
-  if (declaredFork === "none" || probe.fork) {
+  if (declaredFork === "none") {
     return null;
   }
-  return {
-    agent: { ...agent, fork: "none" },
-    reason: `the agent does not advertise session/fork, but bb declared fork "${declaredFork}"`,
-  };
+  if (!probe.fork) {
+    return {
+      agent: { ...agent, fork: "none" },
+      reason: `the agent does not advertise session/fork, but bb declared fork "${declaredFork}"`,
+    };
+  }
+  if (declaredFork === "checkpoint" && !probe.checkpointFork) {
+    return {
+      agent: { ...agent, fork: "tip" },
+      reason: "the agent can fork only at the end of a session",
+    };
+  }
+  return null;
 }

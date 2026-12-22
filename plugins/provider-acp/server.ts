@@ -172,7 +172,10 @@ export default async function acpProvidersPlugin(
       );
       return;
     }
-    const applied = applyAcpAgentProbe(agent, probe);
+    const applied = applyAcpAgentProbe(
+      narrowed.get(shipped.id) ?? shipped,
+      probe,
+    );
     if (applied === null) {
       return;
     }

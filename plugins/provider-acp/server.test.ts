@@ -257,7 +257,7 @@ describe("the ACP plugin's capability probe", () => {
     const host = await loadPlugin({
       probe: (command) => {
         probed.push(command);
-        return { reachable: true, fork: true };
+        return { reachable: true, fork: true, checkpointFork: false };
       },
     });
 
@@ -275,7 +275,11 @@ describe("the ACP plugin's capability probe", () => {
 
   it("narrows a declared fork the agent does not advertise", async () => {
     const host = await loadPlugin({
-      probe: () => ({ reachable: true, fork: false }),
+      probe: () => ({
+        reachable: true,
+        fork: false,
+        checkpointFork: false,
+      }),
     });
     expect(forkOf(host, "acp-opencode")).toBe("tip");
 
@@ -288,25 +292,59 @@ describe("the ACP plugin's capability probe", () => {
     expect(forkOf(host, "acp-omp")).toBe("tip");
   });
 
-  it("offers Antigravity fork until an agy without session/fork runs", async () => {
-    const probed: string[] = [];
+  it.each([
+    { fork: true, checkpointFork: true, narrowed: "checkpoint" },
+    { fork: true, checkpointFork: false, narrowed: "tip" },
+    { fork: false, checkpointFork: false, narrowed: "none" },
+  ])(
+    "narrows Antigravity's checkpoint fork to $narrowed",
+    async ({ fork, checkpointFork, narrowed }) => {
+      const probed: string[] = [];
+      const host = await loadPlugin({
+        probe: (command) => {
+          probed.push(command);
+          return { reachable: true, fork, checkpointFork };
+        },
+      });
+      expect(forkOf(host, "acp-antigravity")).toBe("checkpoint");
+
+      await host.harness.emitThreadEvent(
+        "thread.active",
+        activeThread("acp-antigravity"),
+      );
+
+      await vi.waitFor(() =>
+        expect(forkOf(host, "acp-antigravity")).toBe(narrowed),
+      );
+      expect(probed).toEqual(["agy"]);
+    },
+  );
+
+  it("keeps the narrowest answer when two hosts' probes overlap", async () => {
+    const answers: ((probe: unknown) => void)[] = [];
     const host = await loadPlugin({
-      probe: (command) => {
-        probed.push(command);
-        return { reachable: true, fork: false };
-      },
+      probe: () => new Promise((resolve) => answers.push(resolve)),
     });
-    expect(forkOf(host, "acp-antigravity")).toBe("tip");
+    const emitOn = (hostId: string) => {
+      host.harness.sdk.stub("environments.get", () =>
+        Promise.resolve({ hostId }),
+      );
+      return host.harness.emitThreadEvent(
+        "thread.active",
+        activeThread("acp-antigravity"),
+      );
+    };
+    const first = emitOn("host_1");
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    const second = emitOn("host_2");
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
 
-    await host.harness.emitThreadEvent(
-      "thread.active",
-      activeThread("acp-antigravity"),
-    );
+    answers[0]?.({ reachable: true, fork: false, checkpointFork: false });
+    await first;
+    answers[1]?.({ reachable: true, fork: true, checkpointFork: false });
+    await second;
 
-    await vi.waitFor(() =>
-      expect(forkOf(host, "acp-antigravity")).toBe("none"),
-    );
-    expect(probed).toEqual(["agy"]);
+    expect(forkOf(host, "acp-antigravity")).toBe("none");
   });
 
   it("probes an agent once per host however often its threads run", async () => {
@@ -360,7 +398,11 @@ describe("the ACP plugin's capability probe", () => {
         displayName: "My opencode",
         command: "/opt/opencode",
       }),
-      probe: () => ({ reachable: true, fork: false }),
+      probe: () => ({
+        reachable: true,
+        fork: false,
+        checkpointFork: false,
+      }),
     });
 
     await host.harness.emitThreadEvent(
@@ -373,7 +415,11 @@ describe("the ACP plugin's capability probe", () => {
 
   it("skips a thread without an environment", async () => {
     const host = await loadPlugin({
-      probe: () => ({ reachable: true, fork: false }),
+      probe: () => ({
+        reachable: true,
+        fork: false,
+        checkpointFork: false,
+      }),
     });
 
     await host.harness.emitThreadEvent(

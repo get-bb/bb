@@ -202,8 +202,11 @@ Editing a sent message:
     --expected-request-sequence <seq>   Select the message and reject a stale target
 
   Without --expected-request-sequence, the latest eligible message is edited.
-  Codex, Claude Code, and Pi threads are supported, including failed and
-  incomplete turns; grouped multi-message requests are not editable.
+  Codex, Claude Code, Pi, and Antigravity (`agy` 1.5.28 or newer) threads are
+  supported, including failed and incomplete turns; grouped multi-message
+  requests are not editable. On Antigravity, the turn before the message must
+  have ended with a reply bb recorded a checkpoint for, so messages after older
+  turns are not editable.
   `canEditMessages` on `bb thread show --json` reports whether the thread's
   provider and archive state allow edits. The
   original conversation remains unchanged until the provider prepares the

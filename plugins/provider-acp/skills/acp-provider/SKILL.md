@@ -29,7 +29,9 @@ on Settings → Providers. Restore it with `bb provider enable acp-opencode`.
 This leaves other ACP agents and the host CLI intact. `bb provider list --all`
 includes disabled agents. The first time an opencode, omp, Hermes Agent or
 Antigravity thread runs on a machine, bb asks that agent whether it supports
-forking and hides Fork if it does not.
+forking and hides Fork if it does not. Editing a sent message and forking from
+an earlier message work on Antigravity with `agy` 1.5.28 or newer; an older
+`agy` can fork only from the latest message.
 
 ACP agents report their own models and may reject unlisted model IDs.
 For `acp-opencode` the list mirrors the OpenCode catalog, so add a model to
