@@ -5,6 +5,23 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 
+vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@get-bb/plugin-sdk/app")>()),
+  experimental_useThread: (threadId: string) => ({
+    thread: {
+      providerId: threadId === "thr_src" ? "capable" : "limited",
+      environmentId: "env_1",
+      archivedAt: null,
+    },
+  }),
+  experimental_useProviders: () => ({
+    providers: [
+      { id: "capable", capabilities: { supportsFork: true } },
+      { id: "limited", capabilities: { supportsFork: false } },
+    ],
+  }),
+}));
+
 const app = await loadPluginApp(() => import("./app"));
 const { parsePanelParams } = await import("./app");
 
@@ -44,13 +61,16 @@ const message = {
   experimental_imageUrls: [],
 };
 
-function itemInput(panel: ReturnType<typeof panelStub>) {
+function itemInput(
+  panel: ReturnType<typeof panelStub>,
+  threadId = message.threadId,
+) {
   return {
     ...experimental_makeActionContext({ panel }),
     composer: null,
-    message,
+    message: { ...message, threadId },
     requestEdit: null,
-    data: undefined,
+    data: app.messageActions[0]!.experimental_useData?.({ threadId }),
   };
 }
 
@@ -86,6 +106,30 @@ describe("parsePanelParams", () => {
     expect(parsePanelParams({ threadId: "thr_fork" })).toBeNull();
   });
 });
+
+it.each([
+  { threadId: "thr_src", supportsFork: true },
+  { threadId: "thr_limited", supportsFork: false },
+])(
+  "offers side chat only when the source provider supports forks ($threadId)",
+  ({ threadId, supportsFork }) => {
+    const action = app.messageActions[0]!;
+    const input = itemInput(panelStub(), threadId);
+    const selection = { text: "part", markdown: "part" };
+    const tab = app.tabs[0]!;
+    expect({
+      message: action.experimental_item!(input) !== null,
+      selection:
+        action.experimental_selectionItem!({ ...input, selection }) !== null,
+      tab:
+        tab.useVisible?.({ threadId, environment: null, subPath: "" }) ?? true,
+    }).toEqual({
+      message: supportsFork,
+      selection: supportsFork,
+      tab: supportsFork,
+    });
+  },
+);
 
 describe("reply-in-side-chat message action", () => {
   it("creates the fork then opens the panel tab pointing at it", async () => {

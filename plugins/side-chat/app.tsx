@@ -3,10 +3,13 @@ import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
 import {
   definePluginApp,
+  experimental_useProviders as useProviders,
+  experimental_useThread as useThread,
   Markdown,
   ThreadChat,
   useSdk,
   type ExperimentalMessageAction,
+  type ExperimentalMessageActionDataInput,
   type ExperimentalMessageActionItemInput,
   type ExperimentalThreadTabActionContext,
   type ExperimentalPanelController,
@@ -128,11 +131,25 @@ function openSideChat(args: OpenSideChatArgs): Promise<void> {
   return run;
 }
 
+function useForkable({ threadId }: ExperimentalMessageActionDataInput) {
+  const { thread } = useThread(threadId);
+  const { providers } = useProviders();
+  return (
+    thread !== null &&
+    thread.environmentId !== null &&
+    thread.archivedAt === null &&
+    providers.some(
+      (provider) =>
+        provider.id === thread.providerId && provider.capabilities.supportsFork,
+    )
+  );
+}
+
 function replyInSideChat(
-  input: ExperimentalMessageActionItemInput<undefined>,
+  input: ExperimentalMessageActionItemInput<boolean>,
   anchorText: string,
 ): ExperimentalMessageAction | null {
-  if (input.message.role !== "assistant") return null;
+  if (!input.data || input.message.role !== "assistant") return null;
   return {
     label: "Reply in side chat",
     run: () =>
@@ -308,6 +325,7 @@ export default definePluginApp((app) => {
     title: "Reply in side chat",
     icon: "SideChat",
     experimental_surfaces: ["thread-view"],
+    experimental_useData: useForkable,
     experimental_item: (input) => replyInSideChat(input, input.message.text),
     experimental_selectionItem: (input) =>
       replyInSideChat(input, input.selection.text),
@@ -319,6 +337,7 @@ export default definePluginApp((app) => {
     title: "Start side chat",
     icon: "SideChat",
     component: SideChatPanel,
+    useVisible: useForkable,
     layout: "flush",
     async run(context: ExperimentalThreadTabActionContext) {
       await openSideChat({
