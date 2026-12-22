@@ -1073,6 +1073,10 @@ function dirtyEnvironmentRecordQueries(
 function dirtyEnvironmentWorkspaceStateQueries(
   context: EnvironmentRealtimeDirtyContext,
 ): void {
+  void context.queryClient.invalidateQueries({
+    queryKey: allProjectCommandsQueryKeyPrefix(),
+    predicate: ({ queryKey }) => queryKey[3] === context.environmentId,
+  });
   for (const queryKey of getEnvironmentWorkspaceStateInvalidationQueryKeys(
     context,
   )) {

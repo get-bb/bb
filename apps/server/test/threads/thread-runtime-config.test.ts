@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createProjectSource,
   createProjectSourceFolder,
@@ -1211,6 +1211,20 @@ describe("thread runtime config", () => {
       });
       seedPrimaryHost(harness.deps, host.id);
       const workspacePath = "/worktrees/thr-1/app";
+      const skillRoot = {
+        folderPath: "/worktrees/thr-1/api",
+        relativePath: ".agents/skills",
+      };
+      const skillFilePath =
+        "/worktrees/thr-1/api/.agents/skills/migrate/SKILL.md";
+      const resolveSources = vi
+        .spyOn(harness.pluginService, "resolveWorkspaceSources")
+        .mockResolvedValue({
+          instructions: [
+            { pluginId: "workspace", text: "Use the API worktree." },
+          ],
+          skillRoots: [skillRoot],
+        });
       const responder = registerHostRpcResponder(harness, {
         hostId: host.id,
         sessionId: session.id,
@@ -1238,7 +1252,19 @@ describe("thread runtime config", () => {
               agentInstructions: null,
               projectSkills: [],
               projectSkillsTruncated: false,
-              sharedSkills: [],
+              sharedSkills: [
+                {
+                  id: `skill_${"b".repeat(64)}`,
+                  name: "migrate",
+                  description: "Run API migrations.",
+                  filePath: skillFilePath,
+                  rootKind: "shared-project",
+                  workspaceFolder: skillRoot.folderPath,
+                  realPath: skillFilePath,
+                  contentSha256: "a".repeat(64),
+                  linked: false,
+                },
+              ],
               folders: command.folderPaths.map((folderPath) => ({
                 path: folderPath,
                 exists: true,
@@ -1279,9 +1305,29 @@ describe("thread runtime config", () => {
         { thread, environment, model: "test-model" },
       );
 
+      expect(resolveSources).toHaveBeenCalledWith({
+        projectId: project.id,
+        hostId: host.id,
+        environmentId: environment.id,
+        workspacePath,
+        additionalWorkspaceFolders: ["/work/web", "/worktrees/thr-1/api"],
+        session: { threadId: thread.id, providerId: thread.providerId },
+      });
+      expect(runtimeConfig.instructions).toContain(
+        'BB plugin "workspace":\n\nUse the API worktree.',
+      );
+      expect(runtimeConfig.injectedSkillSources).toContainEqual(
+        expect.objectContaining({
+          sourceType: "shared-project",
+          name: "migrate",
+          workspaceFolder: skillRoot.folderPath,
+          skillFilePath,
+        }),
+      );
       expect(responder.requests.map(({ command }) => command)).toEqual([
         expect.objectContaining({
           type: "host.read_workspace_agent_context",
+          additionalSkillRoots: [skillRoot],
           folderPaths: [workspacePath, "/work/web", "/worktrees/thr-1/api"],
         }),
         expect.objectContaining({

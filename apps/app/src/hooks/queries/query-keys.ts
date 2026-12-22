@@ -846,6 +846,10 @@ export function allProjectCommandsQueryKeyPrefix(): AllProjectCommandsQueryKeyPr
   return [PROJECT_COMMANDS_QUERY_KEY];
 }
 
+export function projectCommandsQueryKeyPrefix(projectId: string) {
+  return [PROJECT_COMMANDS_QUERY_KEY, projectId] as const;
+}
+
 export function threadStorageFilesQueryKey(
   threadId: string,
   options: ThreadStorageFileListOptions = DEFAULT_THREAD_STORAGE_FILE_LIST_OPTIONS,

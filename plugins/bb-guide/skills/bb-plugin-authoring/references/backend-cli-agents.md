@@ -268,6 +268,37 @@ data-dir user instructions, then folder instructions. Tool snippets above
 `configure` result is truncated to 32768 characters, and a throwing
 `contributeInstructions` is logged and contributes nothing.
 
+#### Workspace sources (experimental, SDK 0.6.330+)
+
+Register `bb.agents.experimental_contributeWorkspaceSources` once to add
+instructions and read-only project skill directories. The Next entry uses
+`ctx.on("agent/workspaceSources", handler)` with the same callback.
+
+```ts
+bb.agents.experimental_contributeWorkspaceSources(
+  ({ additionalWorkspaceFolders, session }) => {
+    if (!additionalWorkspaceFolders.length) return null;
+    const skillRoots = additionalWorkspaceFolders.map((folderPath) => ({
+      folderPath,
+      relativePath: ".agents/skills",
+    }));
+    return session
+      ? { skillRoots, instructions: "Test each changed project." }
+      : { skillRoots };
+  },
+);
+```
+
+The callback can be async. Use `hostId` with `bb.sdk.files.read` to read
+instructions from a trusted folder. Use the supplied `workspacePath` or one
+of the additional paths as `folderPath`. They reflect the selected worktrees.
+The command picker and Skills queries use `session: null` and fall back to
+the project checkout before the environment is ready. Avoid querying those
+catalogs inside the callback. On thread start and turn submission, `session`
+has the thread and provider IDs. bb waits for each plugin and reports
+invalid results, exceptions and timeouts (10 seconds). Limit instructions
+to 32,768 characters. Return null to opt out.
+
 #### MCP servers for agent sessions (experimental)
 
 A plugin that serves MCP over HTTP, or knows of a server that does, can add it

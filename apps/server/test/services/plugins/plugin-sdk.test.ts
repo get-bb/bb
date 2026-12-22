@@ -388,6 +388,87 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual([...expected, ...expected]);
     });
 
+    const workspace = {
+      projectId: "project",
+      hostId: "host",
+      environmentId: "env",
+      workspacePath: "/app",
+      additionalWorkspaceFolders: ["/api"],
+      session: { threadId: "thread", providerId: "codex" },
+    };
+
+    async function installWorkspaceProvider(body: string) {
+      const source = next(
+        `ctx.on("agent/workspaceSources", async (workspace) => { ${body} });`,
+        '["agent/workspaceSources"]',
+      );
+      expect((await install("workspace", source)).status).toBe("running");
+    }
+
+    it("awaits workspace sources and keeps instructions out of catalog lookups", async () => {
+      await installWorkspaceProvider(`
+        if (workspace.projectId === "other") return null;
+        const folderPath = await Promise.resolve(workspace.additionalWorkspaceFolders[0]);
+        return { instructions: "Use " + folderPath, skillRoots: [{ folderPath, relativePath: ".agents/skills" }] };
+      `);
+      const skillRoots = [
+        { folderPath: "/api", relativePath: ".agents/skills" },
+      ];
+      expect(await service.resolveWorkspaceSources(workspace)).toEqual({
+        instructions: [{ pluginId: "workspace", text: "Use /api" }],
+        skillRoots,
+      });
+      expect(
+        await service.resolveWorkspaceSources({ ...workspace, session: null }),
+      ).toEqual({
+        instructions: [],
+        skillRoots,
+      });
+      expect(
+        await service.resolveWorkspaceSources({
+          ...workspace,
+          projectId: "other",
+        }),
+      ).toEqual({
+        instructions: [],
+        skillRoots: [],
+      });
+    });
+
+    it.each([
+      'throw new Error("unavailable");',
+      'return { skillRoots: [{ folderPath: "/outside", relativePath: "skills" }] };',
+      'return { skillRoots: [{ folderPath: "/api", relativePath: "../skills" }] };',
+      'return { instructions: "x".repeat(32769) };',
+    ])(
+      "fails the request for a broken workspace provider (%s)",
+      async (body) => {
+        await installWorkspaceProvider(body);
+        await expect(
+          service.resolveWorkspaceSources(workspace),
+        ).rejects.toMatchObject({
+          body: {
+            code: "plugin_workspace_sources_failed",
+            details: { pluginId: "workspace" },
+          },
+        });
+      },
+    );
+
+    it("bounds the wait for workspace sources", async () => {
+      await installWorkspaceProvider("return new Promise(() => {});");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const rejection = expect(
+          service.resolveWorkspaceSources(workspace),
+        ).rejects.toThrow("timed out");
+        await vi.advanceTimersByTimeAsync(10001);
+        await rejection;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("keeps agent selection and instructions on the owning plugin generation", async () => {
       expect(
         await install(

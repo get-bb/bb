@@ -4,6 +4,8 @@ import type {
   PluginAgents,
   ExperimentalPluginToolSource,
   ExperimentalPluginMcpServer,
+  ExperimentalWorkspaceSources,
+  ExperimentalWorkspaceSourcesContext,
   PluginAgentToolContext,
   PluginAgentToolResult,
   PluginAgentToolRegistrationBase,
@@ -27,6 +29,8 @@ export interface AgentTool<T> extends Omit<
 }
 export type AgentToolSource = ExperimentalPluginToolSource;
 export type AgentMcpServer = ExperimentalPluginMcpServer;
+export type AgentWorkspaceSources = ExperimentalWorkspaceSources;
+export type AgentWorkspaceSourcesContext = ExperimentalWorkspaceSourcesContext;
 export interface Agents {
   toolSource(source: AgentToolSource): void;
   tool<T>(definition: AgentTool<T>): void;

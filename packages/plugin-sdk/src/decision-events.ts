@@ -19,6 +19,9 @@ export interface Contributions {
   instructionProvider:
     | Parameters<PluginAgents["contributeInstructions"]>[0]
     | null;
+  workspaceSourcesProvider:
+    | Parameters<PluginAgents["experimental_contributeWorkspaceSources"]>[0]
+    | null;
   mcpServersProvider:
     | Parameters<PluginAgents["experimental_contributeMcpServers"]>[0]
     | null;
@@ -33,6 +36,9 @@ type Dispatch = Omit<MessageDispatchHookContext, "experimental_submission"> & {
 export interface DecisionEvents {
   "agent/configure": (session: AgentSession) => AgentConfiguration;
   "agent/instructions": NonNullable<Contributions["instructionProvider"]>;
+  "agent/workspaceSources": NonNullable<
+    Contributions["workspaceSourcesProvider"]
+  >;
   "agent/mcpServers": NonNullable<Contributions["mcpServersProvider"]>;
   "provider/environment": ProviderEnv;
   "provider/environmentHealth": ProviderHealth;
@@ -45,6 +51,7 @@ export type DecisionGrant = `@bb/${keyof DecisionEvents}`;
 export const decisionEvents = {
   "agent/configure": "agentConfigurationProvider",
   "agent/instructions": "instructionProvider",
+  "agent/workspaceSources": "workspaceSourcesProvider",
   "agent/mcpServers": "mcpServersProvider",
   "provider/environment": "providerEnvResolvers",
   "provider/environmentHealth": "providerEnvHealthResolvers",
@@ -117,6 +124,15 @@ export function listenDecision(
       records.instructionProvider = null;
     });
   }
+  if (name === "agent/workspaceSources") {
+    const select = handler as DecisionEvents[typeof name];
+    bb.agents.experimental_contributeWorkspaceSources((context) =>
+      decide(() => select(context)),
+    );
+    return detach(() => {
+      records.workspaceSourcesProvider = null;
+    });
+  }
   if (name === "agent/mcpServers") {
     const select = handler as DecisionEvents[typeof name];
     bb.agents.experimental_contributeMcpServers((session) =>
@@ -151,7 +167,7 @@ export function listenDecision(
     return detach(() => records[decisionEvents[name]].delete(providerId));
   }
   const hook = decisionEvents[name];
-  function decide<T extends object>(run: () => T | Promise<T>) {
+  function decide<T extends object | null>(run: () => T | Promise<T>) {
     const answer = ask(run);
     if (answer && typeof answer === "object" && "then" in answer)
       return Promise.resolve(answer).then((value) => {

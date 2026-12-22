@@ -54,6 +54,7 @@ export interface InjectedSkillsLogger {
 }
 
 interface StageInjectedSkillSourcesArgs {
+  additionalWorkspaceFolders?: readonly string[];
   workspacePath: string | null;
   dataDir: string;
   injectedSkillSources: readonly HostDaemonInjectedSkillSource[];
@@ -1418,13 +1419,27 @@ async function collectInjectedSkillTrees(
         }
       }
       try {
-        const project =
-          source.sourceType === "project" ||
-          source.sourceType === "shared-project";
-        if (project && args.workspacePath === null)
+        let boundaryPath =
+          source.sourceType === "shared-user" ? null : args.workspacePath;
+        if (source.sourceType !== "shared-user" && boundaryPath === null)
           throw new Error("Project skill staging requires a folder");
+        if (
+          source.kind === "host-path" &&
+          source.workspaceFolder !== undefined
+        ) {
+          const folder = source.workspaceFolder;
+          if (
+            source.sourceType !== "shared-project" ||
+            (folder !== args.workspacePath &&
+              !args.additionalWorkspaceFolders?.includes(folder)) ||
+            !isPathWithinDirectory(folder, source.sourceRootPath)
+          ) {
+            throw new Error("Skill source is outside its workspace folder");
+          }
+          boundaryPath = folder;
+        }
         return await collectSkillTree({
-          boundaryPath: project ? args.workspacePath : null,
+          boundaryPath,
           source,
           sourceRootPath: source.sourceRootPath,
           skillFilePath: source.skillFilePath,

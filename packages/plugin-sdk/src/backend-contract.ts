@@ -1983,6 +1983,25 @@ export interface PluginProviderDeclaration {
   ) => Readonly<Record<string, JsonValue>>;
 }
 
+/** Workspace paths on the selected host, including any resolved worktrees. */
+export interface ExperimentalWorkspaceSourcesContext {
+  projectId: string;
+  hostId: string;
+  /** Null when browsing a project before picking an environment. */
+  environmentId: string | null;
+  workspacePath: string;
+  additionalWorkspaceFolders: readonly string[];
+  /** Null for skill discovery outside a provider session. */
+  session: { threadId: string; providerId: string } | null;
+}
+
+export interface ExperimentalWorkspaceSources {
+  /** Up to 32,768 characters. Only used when session is present. */
+  instructions?: string;
+  /** Each root is relative to the workspace or one of its additional folders. */
+  skillRoots?: readonly { folderPath: string; relativePath: string }[];
+}
+
 export interface PluginAgents {
   /**
    * Select this plugin's statically registered tools and manifest skills for
@@ -2053,6 +2072,21 @@ export interface PluginAgents {
    */
   contributeInstructions(
     provider: (ctx: { threadId: string; projectId: string }) => string | null,
+  ): void;
+  /**
+   * Supply instructions and skill directories for the resolved workspace.
+   * bb awaits this provider during session configuration and skill discovery.
+   * Return null to skip a workspace. An invalid response, a thrown error or
+   * a timeout aborts the resolution.
+   * Register at most once per factory execution.
+   */
+  experimental_contributeWorkspaceSources(
+    provider: (
+      context: ExperimentalWorkspaceSourcesContext,
+    ) =>
+      | ExperimentalWorkspaceSources
+      | null
+      | Promise<ExperimentalWorkspaceSources | null>,
   ): void;
   /**
    * Add HTTP MCP servers to agent sessions. The callback gets the context

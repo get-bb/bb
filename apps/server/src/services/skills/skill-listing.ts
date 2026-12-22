@@ -340,6 +340,7 @@ async function buildProjectSkillIndex(
     listNativeRootSkills(deps, {
       registrations: skillProviders,
       sharedRoots: sharedSkillNativeRoots(deps),
+      additionalSkillRoots: args.workspace.additionalSkillRoots,
       hostId,
       cwd: args.workspace.cwd,
     }),
@@ -384,7 +385,11 @@ async function buildProjectSkillIndex(
         Number(left.provider !== null) - Number(right.provider !== null) ||
         Number(left.scope.endsWith("project")) -
           Number(right.scope.endsWith("project")) ||
-        compareSkillRegistrations(left, right),
+        (args.workspace.additionalSkillRoots.length > 0 &&
+        left.scope === "shared-project" &&
+        right.scope === "shared-project"
+          ? 0
+          : compareSkillRegistrations(left, right)),
     )
     .map((skill) => ({
       ...skill,
@@ -435,6 +440,7 @@ function projectSkillIndex(
     JSON.stringify([
       args.workspace.hostId,
       args.workspace.cwd,
+      args.workspace.additionalSkillRoots,
       deps.providerRegistry.getRegistrationRevision(),
     ]),
     () => buildProjectSkillIndex(deps, { workspace: args.workspace }),
@@ -579,7 +585,9 @@ async function resolveProjectSkill(
     (
       await projectSkillIndex(deps, { workspace: args.workspace, refresh })
     ).registrations.find((skill) => skill.id === args.skillId);
-  const refresh = args.freshness === "current";
+  const refresh =
+    args.freshness === "current" ||
+    args.workspace.additionalSkillRoots.length > 0;
   const match =
     (await find(refresh)) ?? (refresh ? undefined : await find(true));
   if (!match) {

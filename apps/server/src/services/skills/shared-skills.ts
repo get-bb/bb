@@ -3,7 +3,10 @@ import {
   providerNativeRootsAreEmpty,
   type ProviderNativeRoots,
 } from "@bb/domain";
-import type { DiscoveredSkill } from "@bb/host-daemon-contract";
+import {
+  type DiscoveredSkill,
+  hostDaemonInjectedSkillSourceBaseSchema,
+} from "@bb/host-daemon-contract";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { hostPathDirname } from "../lib/host-path.js";
 import { listNativeRootSkills } from "../providers/native-roots.js";
@@ -27,12 +30,16 @@ function toSharedSkill(
   if (sourceType !== "shared-user" && sourceType !== "shared-project") {
     return null;
   }
-  if (skill.description === null) {
+  const metadata = hostDaemonInjectedSkillSourceBaseSchema.safeParse({
+    name: skill.name,
+    description: skill.description,
+  });
+  if (!metadata.success) {
     deps.logger.warn(
       {
         filePath: skill.filePath,
         name: skill.name,
-        reason: "Shared skill description is missing",
+        reason: metadata.error.message,
       },
       "Skipping invalid shared skill",
     );
@@ -42,15 +49,16 @@ function toSharedSkill(
     runtimeSource: {
       kind: "host-path",
       sourceType,
-      name: skill.name,
-      description: skill.description,
+      ...metadata.data,
+      ...(skill.workspaceFolder === undefined
+        ? {}
+        : { workspaceFolder: skill.workspaceFolder }),
       sourceRootPath: hostPathDirname(skill.filePath),
       skillFilePath: skill.filePath,
     },
     summary: {
       id: skill.id,
-      name: skill.name,
-      description: skill.description,
+      ...metadata.data,
       provider: null,
       scope: sourceType,
       pluginId: null,
@@ -78,6 +86,7 @@ export async function resolveSharedSkills(
   const result = await listNativeRootSkills(deps, {
     registrations: [],
     sharedRoots: roots,
+    additionalSkillRoots: [],
     hostId: args.hostId,
     cwd: args.cwd,
   });
@@ -90,12 +99,13 @@ export function toResolvedSharedSkills(
 ): ResolvedSharedSkills {
   const resolved: Array<NonNullable<ReturnType<typeof toSharedSkill>>> = [];
   const summaries: SkillRegistration[] = [];
-  const names = new Set<string>();
+  const scopedNames = new Set<string>();
   for (const skill of skills) {
     const entry = toSharedSkill(deps, skill);
     if (entry === null) continue;
     summaries.push(entry.summary);
-    if (names.has(entry.runtimeSource.name)) {
+    const key = `${entry.runtimeSource.sourceType}\0${entry.runtimeSource.name}`;
+    if (scopedNames.has(key)) {
       deps.logger.debug(
         {
           filePath: entry.summary.filePath,
@@ -105,7 +115,7 @@ export function toResolvedSharedSkills(
       );
       continue;
     }
-    names.add(entry.runtimeSource.name);
+    scopedNames.add(key);
     resolved.push(entry);
   }
   return {

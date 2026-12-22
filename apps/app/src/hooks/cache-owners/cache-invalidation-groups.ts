@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { getCachedProjectThreadListInvalidationQueryKeys } from "./query-cache";
 import {
+  allProjectCommandsQueryKeyPrefix,
   allProjectPathsQueryKeyPrefix,
   allProjectSourceBranchesQueryKeyPrefix,
   allProjectSourceFoldersQueryKeyPrefix,
@@ -11,6 +12,7 @@ import {
   allThreadTimelineQueryKeyPrefix,
   allThreadTimelineTurnSummaryDetailsQueryKeyPrefix,
   hostPathExistenceQueryKeyPrefix,
+  projectCommandsQueryKeyPrefix,
   projectPathsQueryKeyPrefix,
   projectPromptHistoryQueryKey,
   projectPromptHistoryQueryKeyPrefix,
@@ -69,6 +71,7 @@ export function getProjectSourceDependentInvalidationQueryKeys({
   if (!projectId) {
     return [
       ...sharedKeys,
+      allProjectCommandsQueryKeyPrefix(),
       allProjectPathsQueryKeyPrefix(),
       allProjectSourceBranchesQueryKeyPrefix(),
       allProjectSourceFoldersQueryKeyPrefix(),
@@ -76,6 +79,7 @@ export function getProjectSourceDependentInvalidationQueryKeys({
   }
   return [
     ...sharedKeys,
+    projectCommandsQueryKeyPrefix(projectId),
     projectPathsQueryKeyPrefix(projectId),
     projectSourceBranchesQueryKeyPrefix(projectId),
     projectSourceFoldersQueryKeyPrefix(projectId),

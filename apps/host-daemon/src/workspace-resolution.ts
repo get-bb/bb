@@ -1,42 +1,21 @@
-import type {
-  HostDaemonInjectedSkillSource,
-  WorkspaceContext,
-} from "@bb/host-daemon-contract";
 import type { RuntimeEntry, RuntimeManager } from "./runtime-manager.js";
 import {
   ExpectedCommandDispatchError,
   requireWorkspaceEnvironment,
+  type WorkspaceEnvironmentArgs,
 } from "./command-dispatch-support.js";
-import {
-  workspaceResolutionFailureFromError,
-} from "bb-environment-provider-host/workspace-git";
+import { workspaceResolutionFailureFromError } from "bb-environment-provider-host/workspace-git";
 
-interface ResolveWorkspaceForCommandArgs {
-  environmentId: string;
-  injectedSkillSources?: readonly HostDaemonInjectedSkillSource[];
+interface ResolveWorkspaceForCommandArgs extends WorkspaceEnvironmentArgs {
   requireGit?: boolean;
   runtimeManager: RuntimeManager;
-  targetThreadId?: string;
-  workspaceContext: WorkspaceContext;
 }
 
 export async function requireResolvedWorkspaceForCommand(
   args: ResolveWorkspaceForCommandArgs,
 ): Promise<RuntimeEntry> {
   try {
-    const entry = await requireWorkspaceEnvironment(
-      {
-        environmentId: args.environmentId,
-        ...(args.injectedSkillSources !== undefined
-          ? { injectedSkillSources: args.injectedSkillSources }
-          : {}),
-        ...(args.targetThreadId !== undefined
-          ? { targetThreadId: args.targetThreadId }
-          : {}),
-        workspaceContext: args.workspaceContext,
-      },
-      args.runtimeManager,
-    );
+    const entry = await requireWorkspaceEnvironment(args, args.runtimeManager);
     if (args.requireGit === true && !entry.workspace.isGitRepo) {
       const workspace = await args.runtimeManager.refreshEnvironmentWorkspace({
         environmentId: args.environmentId,

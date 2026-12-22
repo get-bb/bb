@@ -1,3 +1,4 @@
+import { createDeferredPromise } from "@bb/test-helpers";
 import * as v from "valibot";
 import { expect, it } from "vitest";
 import { definePlugin, testFactory } from "../../next.js";
@@ -18,6 +19,9 @@ it("uses the owner registration, permits partial selections and rejects stale re
       apply(ctx) {
         expect(ctx).not.toHaveProperty("agents");
         expect(ctx).not.toHaveProperty("legacy");
+        expect(() =>
+          Reflect.apply(ctx.on, ctx, ["agent/workspaceSources", () => null]),
+        ).toThrow(/Missing event dependency/);
         late = () => ctx.on("agent/configure", () => ({}));
         ctx.on("agent/configure", ({ environment }) =>
           environment ? { skills: ["notes"] } : {},
@@ -50,6 +54,51 @@ it("uses the owner registration, permits partial selections and rejects stale re
   ).toMatchObject({ tools: [], skills: [] });
   await harness.dispose();
   expect(late).toThrow();
+});
+
+it("awaits workspace sources and rejects results from a retired owner", async () => {
+  const { bb, harness } = createFakePluginHost();
+  const held = createDeferredPromise<void>();
+  await testFactory(
+    definePlugin({
+      inject: ["agent/workspaceSources"],
+      apply(ctx) {
+        ctx.on("agent/workspaceSources", async ({ session, workspacePath }) => {
+          if (session) await held.promise;
+          return {
+            skillRoots: [
+              { folderPath: workspacePath, relativePath: ".agents/skills" },
+            ],
+          };
+        });
+      },
+    }),
+  )(bb);
+  expect(() =>
+    bb.agents.experimental_contributeWorkspaceSources(() => null),
+  ).toThrow("already registered");
+  const ask = harness.registrations.experimental_workspaceSourcesProvider!;
+  const workspace = {
+    hostId: "host",
+    projectId: "project",
+    environmentId: null,
+    workspacePath: "/repo",
+    additionalWorkspaceFolders: [],
+  };
+  await expect(ask({ ...workspace, session: null })).resolves.toEqual({
+    skillRoots: [{ folderPath: "/repo", relativePath: ".agents/skills" }],
+  });
+  const pending = ask({
+    ...workspace,
+    environmentId: "env",
+    session: { threadId: "thread", providerId: "provider" },
+  });
+  await harness.dispose();
+  expect(
+    harness.registrations.experimental_workspaceSourcesProvider,
+  ).toBeNull();
+  held.resolve();
+  await expect(pending).rejects.toThrow();
 });
 
 it("exports the input shape, validates defaults and cancels calls by invocation and generation", async () => {

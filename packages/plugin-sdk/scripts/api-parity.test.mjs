@@ -31,6 +31,7 @@ it("inventories the full public surface and separates scoped listeners from comm
       "agent-configuration",
       "agent-instructions",
       "agent-mcp",
+      "agent-workspace-sources",
       "provider-environment",
       "provider-health",
     ]),
@@ -367,7 +368,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
         row.name,
       ),
   );
-  expect(methods).toHaveLength(15);
+  expect(methods).toHaveLength(16);
   for (const row of methods) {
     expect(row.targetDeclared, row.key).toBe(true);
     expect(row.availability, row.key).toBe("available");
@@ -375,7 +376,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       row.name.startsWith("bb.sdk.") ? "shared" : "adapter",
     );
     if (
-      /^bb\.(agents\.(configure|contributeInstructions|experimental_contributeMcpServers)|providers\.experimental_contributeEnv(Health)?)$/u.test(
+      /^bb\.(agents\.(configure|contributeInstructions|experimental_contributeMcpServers|experimental_contributeWorkspaceSources)|providers\.experimental_contributeEnv(Health)?)$/u.test(
         row.name,
       )
     ) {

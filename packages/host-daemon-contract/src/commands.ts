@@ -22,6 +22,8 @@ import {
   jsonObjectSchema,
   jsonValueSchema,
   providerNativeRootsSchema,
+  getRelativeHostPathSegments,
+  isAbsoluteHostPath,
   FILE_LIST_EXCLUDE_NAME_MAX_LENGTH,
   FILE_LIST_EXCLUDE_NAMES_MAX,
   FILE_LIST_LIMIT_MAX,
@@ -115,7 +117,11 @@ const hostDaemonThreadTargetSchema = z
   })
   .strict();
 
-const hostDaemonInjectedSkillSourceBaseSchema = z
+const skillWorkspaceFolderSchema = z
+  .string()
+  .refine((path) => isAbsoluteHostPath(path) && !path.includes("\0"));
+
+export const hostDaemonInjectedSkillSourceBaseSchema = z
   .object({
     name: z.string().max(64).regex(INJECTED_SKILL_NAME_PATTERN),
     description: z.string().min(1).max(1024),
@@ -145,6 +151,7 @@ export const hostDaemonInjectedSkillSourceSchema = z.discriminatedUnion(
       .extend({
         kind: z.literal("host-path"),
         sourceType: z.enum(["shared-user", "shared-project"]),
+        workspaceFolder: skillWorkspaceFolderSchema.optional(),
         sourceRootPath: z.string().min(1),
         skillFilePath: z.string().min(1),
       })
@@ -846,9 +853,24 @@ const discoveredSkillSchema = z.object({
   realPath: z.string(),
   contentSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   rootKind: skillRootKindSchema,
+  workspaceFolder: skillWorkspaceFolderSchema.optional(),
   linked: z.boolean(),
 });
 export type DiscoveredSkill = z.infer<typeof discoveredSkillSchema>;
+
+export const additionalSkillRootSchema = z
+  .object({
+    folderPath: skillWorkspaceFolderSchema,
+    relativePath: z
+      .string()
+      .refine(
+        (path) =>
+          getRelativeHostPathSegments(path) !== null &&
+          !/^[a-zA-Z]:/u.test(path),
+      ),
+  })
+  .strict();
+export type AdditionalSkillRoot = z.infer<typeof additionalSkillRootSchema>;
 
 const hostListSkillsCommandSchema = z
   .object({
@@ -856,6 +878,7 @@ const hostListSkillsCommandSchema = z
     cwd: z.string().min(1).nullable(),
     providers: z.array(hostNativeRootScanSchema),
     sharedRoots: providerNativeRootsSchema,
+    additionalSkillRoots: z.array(additionalSkillRootSchema).optional(),
     resolution: hostNativeRootResolutionSchema,
   })
   .strict();
@@ -875,6 +898,7 @@ const hostReadWorkspaceAgentContextCommandSchema = z
       .strict(),
     rootPath: z.string().min(1),
     sharedSkillRoots: providerNativeRootsSchema,
+    additionalSkillRoots: z.array(additionalSkillRootSchema).optional(),
   })
   .strict();
 

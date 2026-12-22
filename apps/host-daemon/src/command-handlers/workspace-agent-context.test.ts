@@ -163,8 +163,19 @@ describe("readWorkspaceAgentContext", () => {
     });
   });
 
-  it("lists shared skills from the configured roots relative to the workspace", async () => {
+  it("lists configured shared skills before skills from a contributed worktree", async () => {
     const root = await makeWorkspace();
+    const worktree = await makeWorkspace();
+    await writeFile(
+      path.join(root, ".bb", "skills", "primary", "SKILL.md"),
+      skillMarkdown("primary"),
+    );
+    for (const dir of [".bb", ".agents"]) {
+      await writeFile(
+        path.join(worktree, dir, "skills", "lint", "SKILL.md"),
+        skillMarkdown("lint"),
+      );
+    }
     await writeFile(
       path.join(root, ".shared-skills", "lint", "SKILL.md"),
       skillMarkdown("lint"),
@@ -177,6 +188,12 @@ describe("readWorkspaceAgentContext", () => {
       sharedSkillRoots: normalizeProviderNativeRoots({
         project: [".shared-skills"],
       }),
+      additionalSkillRoots: [
+        { folderPath: root, relativePath: ".bb/skills" },
+        { folderPath: root, relativePath: ".shared-skills" },
+        { folderPath: worktree, relativePath: ".bb/skills" },
+        { folderPath: worktree, relativePath: ".agents/skills" },
+      ],
     });
 
     expect(context.sharedSkills).toEqual([
@@ -185,6 +202,14 @@ describe("readWorkspaceAgentContext", () => {
         rootKind: "shared-project",
         filePath: path.join(root, ".shared-skills", "lint", "SKILL.md"),
       }),
+      ...[".bb", ".agents"].map((dir) =>
+        expect.objectContaining({
+          name: "lint",
+          rootKind: "shared-project",
+          workspaceFolder: worktree,
+          filePath: path.join(worktree, dir, "skills", "lint", "SKILL.md"),
+        }),
+      ),
     ]);
   });
 

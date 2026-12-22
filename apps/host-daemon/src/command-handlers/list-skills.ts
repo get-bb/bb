@@ -9,9 +9,11 @@ import {
   type ProviderNativeRoots,
 } from "@bb/domain";
 import type {
+  AdditionalSkillRoot,
   DiscoveredSkill,
   HostDaemonOnlineRpcResult,
 } from "@bb/host-daemon-contract";
+import { firstPerIdentity, resolveSkillPath } from "@bb/skill-index";
 import {
   CommandDispatchError,
   type CommandDispatchOptions,
@@ -34,18 +36,25 @@ import { resolveNativeRootSet } from "./native-root-resolution.js";
 type SkillRootResolution = DeclaredScanRootResolution;
 
 const SHARED_SKILLS_PROVIDER_ID = "bb-shared";
+const PROJECT_SKILLS_PATH = ".bb/skills";
 
-function createBbSkillScanRoot(rootPath: string): SkillScanRoot {
+function projectSkillRoot(
+  boundaryPath: string,
+  relativePath: string,
+  rootKind: "bb-project" | "shared-project",
+) {
+  const rootPath = path.join(boundaryPath, relativePath);
   return {
     rootPath,
-    boundaryPath: path.dirname(path.dirname(rootPath)),
+    boundaryPath,
     shape: "skill",
     namePrefix: "",
     source: "skill",
     origin: "project",
-    identitySeed: "bb-project",
-    rootKind: "bb-project",
-  };
+    identitySeed:
+      rootKind === "bb-project" ? rootKind : `shared-project:${rootPath}`,
+    rootKind,
+  } satisfies SkillScanRoot;
 }
 
 function classifySkillRoot(
@@ -100,15 +109,27 @@ async function listWorkspaceSkills(
     return [];
   }
   return discoverSkills({
-    roots: [createBbSkillScanRoot(path.join(cwd, ".bb", "skills"))],
+    roots: [projectSkillRoot(cwd, PROJECT_SKILLS_PATH, "bb-project")],
   });
+}
+
+async function projectScanKey(rootPath: string, boundaryPath: string) {
+  const [root, boundary] = await Promise.all([
+    resolveSkillPath(rootPath, null),
+    resolveSkillPath(boundaryPath, null),
+  ]);
+  return root && boundary ? `${boundary}\0${root}` : null;
 }
 
 export async function listSharedSkills(args: {
   cwd: string | null;
   roots: ProviderNativeRoots;
+  additionalSkillRoots: readonly AdditionalSkillRoot[];
 }): Promise<DiscoveredSkill[]> {
-  if (providerNativeRootsAreEmpty(args.roots)) {
+  if (
+    providerNativeRootsAreEmpty(args.roots) &&
+    args.additionalSkillRoots.length === 0
+  ) {
     return [];
   }
   const roots = await resolveSkillScanRoots({
@@ -121,6 +142,44 @@ export async function listSharedSkills(args: {
       resolved: EMPTY_PROVIDER_RESOLVED_NATIVE_ROOTS,
     },
   });
+  if (args.additionalSkillRoots.length > 0) {
+    const seenProjectRoots = new Set<string | null>();
+    if (args.cwd !== null) {
+      seenProjectRoots.add(
+        await projectScanKey(
+          path.join(args.cwd, PROJECT_SKILLS_PATH),
+          args.cwd,
+        ),
+      );
+    }
+    for (const root of roots) {
+      if (root.rootKind === "shared-project" && "rootPath" in root) {
+        seenProjectRoots.add(
+          await projectScanKey(
+            root.rootPath,
+            root.boundaryPath ?? root.rootPath,
+          ),
+        );
+      }
+    }
+    for (const { folderPath, relativePath } of args.additionalSkillRoots) {
+      if (!path.isAbsolute(folderPath)) {
+        throw new CommandDispatchError(
+          "invalid_path",
+          "Skill folder must be absolute",
+        );
+      }
+      const root = projectSkillRoot(folderPath, relativePath, "shared-project");
+      const key = await projectScanKey(root.rootPath, folderPath);
+      if (key === null || seenProjectRoots.has(key)) continue;
+      seenProjectRoots.add(key);
+      roots.push({ ...root, workspaceFolder: folderPath });
+    }
+    return firstPerIdentity(
+      await discoverSkills({ roots }),
+      (skill) => `${skill.rootKind}\0${skill.name}\0${skill.realPath}`,
+    );
+  }
   return discoverSkills({ roots });
 }
 
@@ -136,7 +195,11 @@ export async function listHostSkills(
   const homeDir = os.homedir();
   const [workspaceSkills, sharedSkills, providers] = await Promise.all([
     listWorkspaceSkills(cwd),
-    listSharedSkills({ cwd, roots: command.sharedRoots }),
+    listSharedSkills({
+      cwd,
+      roots: command.sharedRoots,
+      additionalSkillRoots: command.additionalSkillRoots ?? [],
+    }),
     Promise.all(
       command.providers.map(async (provider) => ({
         providerId: provider.providerId,

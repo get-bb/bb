@@ -30,6 +30,7 @@ import {
   resolvePluginAgentConfiguration,
   resolvePluginMcpServers,
   resolvePluginProviderEnv,
+  resolvePluginWorkspaceSources,
 } from "../plugins/plugin-agent-contributions.js";
 import { resolveSkillCatalog } from "../skills/skill-catalog.js";
 import { discoverPluginSkillIds } from "../skills/injected-skills.js";
@@ -277,7 +278,16 @@ export async function resolveThreadRuntimeCommandConfig(
     mainPath: workspacePath,
     projectId: project.id,
   });
+  const sources = await resolvePluginWorkspaceSources({
+    projectId: project.id,
+    hostId: args.environment.hostId,
+    environmentId: environment.id,
+    workspacePath,
+    additionalWorkspaceFolders: candidateFolders,
+    session: { threadId: args.thread.id, providerId: args.thread.providerId },
+  });
   const workspaceAgentContext = await readWorkspaceAgentContext(deps, {
+    additionalSkillRoots: sources.skillRoots,
     includeAgentInstructions: true,
     hostId: args.environment.hostId,
     workspacePath,
@@ -429,7 +439,10 @@ export async function resolveThreadRuntimeCommandConfig(
       text,
     );
   }
-  for (const contribution of conditionalConfiguration.dynamicInstructions) {
+  for (const contribution of [
+    ...conditionalConfiguration.dynamicInstructions,
+    ...sources.instructions,
+  ]) {
     instructionSections.push(
       `The following dynamic instructions come from the BB plugin "${contribution.pluginId}":`,
       contribution.text,
