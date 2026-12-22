@@ -1,11 +1,9 @@
 import {
   moveQueuedThreadMessageToFrontInTransaction,
-  clearQueuedThreadMessageWaitingOn,
   createQueuedThreadMessageInTransaction,
   getThread,
   requeueClaimedQueuedThreadMessages,
   type ClaimedQueuedThreadMessageRow,
-  type DbConnection,
   type DbNotifier,
   type DbQueryConnection,
   type QueuedThreadMessageRow,
@@ -207,18 +205,4 @@ export function settleQueueRowDispatched(args: SettleQueueRowArgs): void {
   for (const row of args.rows) {
     emitPluginMessageDispatched(toThreadQueuedMessage(row));
   }
-}
-
-/**
- * Drops a row's wait so the next drain re-attempts it. The row stays exactly
- * where it is in the queue; only its eligibility changes.
- */
-export function clearQueuedMessageWait(
-  deps: { db: DbConnection; hub: DbNotifier },
-  args: { queuedMessageId: string; threadId: string },
-): QueuedThreadMessageRow | null {
-  return clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, {
-    id: args.queuedMessageId,
-    threadId: args.threadId,
-  });
 }

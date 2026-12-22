@@ -3,12 +3,14 @@ import { isMachineWaitingForExecution } from "../machines/lifecycle.js";
 import { isServerMoveFrozen } from "../server-move/freeze-state.js";
 import { waitForMachineMaintenance } from "../machines/provider-orchestration.js";
 import {
+  clearQueuedThreadMessageWaitingOn,
   getQueuedThreadMessage,
   getThread,
   listDueScheduledQueuedThreadMessages,
   listIdleThreadsWithQueuedMessages,
   listReadySystemNoticesOnBusyThreads,
   listQueuedThreadMessagePluginWaitRefs,
+  type QueuedThreadMessagePluginWaitRef,
   listQueuedThreadMessagesByWaitHolder,
   listQueuedThreadMessagesWaitingOnKind,
   listRetryableFailedQueuedThreadMessages,
@@ -30,7 +32,6 @@ import {
   isPluginDispatchRequeuedRecently,
 } from "./dispatch-hooks.js";
 import { recordQueuedMessageDrainFailure } from "./queue-drain-failure.js";
-import { clearQueuedMessageWait } from "./queue-waits.js";
 import { defineItemSweep, type ItemSweep } from "../system/item-sweep.js";
 import {
   createAutomaticQueuedMessageGroupEligibility,
@@ -83,13 +84,11 @@ function clearThreadQueueWaitsOfKind(
   args: { threadId: string; kind: QueuedMessageWaitingOnKind },
 ): number {
   const rows = listQueuedThreadMessagesWaitingOnKind(deps.db, args);
+  let cleared = 0;
   for (const row of rows) {
-    clearQueuedMessageWait(deps, {
-      queuedMessageId: row.id,
-      threadId: args.threadId,
-    });
+    if (clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, row)) cleared++;
   }
-  return rows.length;
+  return cleared;
 }
 
 function prepareQueuedMessageDispatchWake(
@@ -392,10 +391,7 @@ async function runTurnStartedDispatch(
     threadId,
   });
   for (const row of provisioningRows) {
-    clearQueuedMessageWait(deps, {
-      queuedMessageId: row.id,
-      threadId,
-    });
+    clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, row);
   }
   const rows = [...turnStartingRows, ...provisioningRows].sort(
     (left, right) => {
@@ -426,10 +422,7 @@ async function runWorkspaceReadyDispatch(
     threadId,
   });
   for (const row of rows) {
-    clearQueuedMessageWait(deps, {
-      queuedMessageId: row.id,
-      threadId,
-    });
+    clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, row);
   }
   for (const row of rows) {
     await attemptAutomaticQueuedMessage(deps, row, {
@@ -562,14 +555,11 @@ async function runPluginUnregisteredDispatch(
     `${QUEUED_MESSAGE_PLUGIN_WAIT_HOLDER_PREFIX}${pluginId}` as const;
   const threadIds = new Set<string>();
   for (const row of listQueuedThreadMessagesByWaitHolder(deps.db, holder)) {
+    if (!clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, row)) continue;
     deps.logger.info(
       { queuedMessageId: row.id, pluginId, threadId: row.threadId },
       "Clearing a queue wait: its holding plugin was unregistered",
     );
-    clearQueuedMessageWait(deps, {
-      queuedMessageId: row.id,
-      threadId: row.threadId,
-    });
     threadIds.add(row.threadId);
   }
   await runThreadReadyDispatches(deps, threadIds);
@@ -697,7 +687,7 @@ export function orphanedPluginWaitSweep(
     list: () => {
       const rowsByThread = new Map<
         string,
-        Array<{ id: string; pluginId: string }>
+        Array<QueuedThreadMessagePluginWaitRef & { pluginId: string }>
       >();
       for (const row of listQueuedThreadMessagePluginWaitRefs(deps.db)) {
         const pluginId = row.waitHolder.slice(
@@ -705,14 +695,19 @@ export function orphanedPluginWaitSweep(
         );
         if (plugins.isPluginExpectedToRun(pluginId)) continue;
         const rows = rowsByThread.get(row.threadId) ?? [];
-        rows.push({ id: row.id, pluginId });
+        rows.push({ ...row, pluginId });
         rowsByThread.set(row.threadId, rows);
       }
       return [...rowsByThread].map(([threadId, rows]) => ({ rows, threadId }));
     },
     key: (item) => item.threadId,
     process: async (item) => {
+      let released = false;
       for (const row of item.rows) {
+        if (plugins.isPluginExpectedToRun(row.pluginId)) continue;
+        if (!clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, row))
+          continue;
+        released = true;
         deps.logger.info(
           {
             queuedMessageId: row.id,
@@ -721,12 +716,8 @@ export function orphanedPluginWaitSweep(
           },
           "Clearing a queue wait: its holding plugin is not going to run",
         );
-        clearQueuedMessageWait(deps, {
-          queuedMessageId: row.id,
-          threadId: item.threadId,
-        });
       }
-      await runThreadReadyDispatch(deps, item.threadId);
+      if (released) await runThreadReadyDispatch(deps, item.threadId);
     },
   });
 }

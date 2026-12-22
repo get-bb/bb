@@ -140,7 +140,7 @@ describe("queued message waits", () => {
   it("refuses to write or clear a wait on a claimed row", () => {
     const { db, thread } = setup();
     const row = queue(db, thread.id);
-    setQueuedThreadMessageWaitingOn(db, noopNotifier, {
+    const waiting = setQueuedThreadMessageWaitingOn(db, noopNotifier, {
       id: row.id,
       threadId: thread.id,
       waitingOn: { kind: "provisioning" },
@@ -160,10 +160,7 @@ describe("queued message waits", () => {
       }),
     ).toBeNull();
     expect(
-      clearQueuedThreadMessageWaitingOn(db, noopNotifier, {
-        id: row.id,
-        threadId: thread.id,
-      }),
+      clearQueuedThreadMessageWaitingOn(db, noopNotifier, waiting!),
     ).toBeNull();
 
     // The claimed row keeps the wait it was waiting on: neither call touched it.
@@ -192,17 +189,18 @@ describe("queued message waits", () => {
   it("clears a wait back to an ordinary queued row", () => {
     const { db, thread } = setup();
     const row = queue(db, thread.id);
-    setQueuedThreadMessageWaitingOn(db, noopNotifier, {
+    const waiting = setQueuedThreadMessageWaitingOn(db, noopNotifier, {
       id: row.id,
       threadId: thread.id,
       waitingOn: { kind: "time" },
       sendAt: 9_000,
     });
 
-    const cleared = clearQueuedThreadMessageWaitingOn(db, noopNotifier, {
-      id: row.id,
-      threadId: thread.id,
-    });
+    const cleared = clearQueuedThreadMessageWaitingOn(
+      db,
+      noopNotifier,
+      waiting!,
+    );
     expect(cleared?.state).toBe("queued");
     expect(cleared?.waitingOn).toBeNull();
     expect(cleared?.waitHolder).toBeNull();
