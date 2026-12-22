@@ -62,6 +62,7 @@ interface ChildThreadTurnStatusBatchLine {
 
 interface RenderChildThreadTurnStatusBatchTextArgs {
   lines: ChildThreadTurnStatusBatchLine[];
+  hasEarlierMessages: boolean;
 }
 
 interface FormatChildThreadTurnStatusLineArgs {
@@ -70,6 +71,7 @@ interface FormatChildThreadTurnStatusLineArgs {
 
 interface BuildChildThreadTurnStatusBatchInputArgs {
   items: ChildThreadTurnNotificationBatchItem[];
+  hasEarlierMessages?: boolean;
 }
 
 interface BuildChildThreadNeedsAttentionInputArgs {
@@ -278,9 +280,9 @@ function buildChildThreadBatchStatusLineSegments(
 function getChildThreadCompletionOutput(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: QueueChildThreadTurnNotificationArgs,
-): string | null {
+): { output: string | null; hasEarlierMessages: boolean } {
   if (args.turnStatus !== "completed" || args.turnId === null) {
-    return null;
+    return { output: null, hasEarlierMessages: false };
   }
   return getTurnFinalOutput(deps.db, {
     threadId: args.childThread.id,
@@ -321,9 +323,15 @@ function buildChildThreadTurnStatusBatchSegments(
   args: RenderChildThreadTurnStatusBatchTextArgs,
 ): ParentSystemInputSegment[] {
   if (args.lines.length === 1 && args.lines[0]) {
-    return buildSingleChildThreadTurnStatusSegments({
-      line: args.lines[0],
-    });
+    const line = args.lines[0];
+    const segments = buildSingleChildThreadTurnStatusSegments({ line });
+    if (args.hasEarlierMessages) {
+      segments.push({
+        kind: "text",
+        text: `\n\nEarlier messages are not shown. Read them with \`bb thread log ${line.item.childThread.id}\`.`,
+      });
+    }
+    return segments;
   }
 
   const segments: ParentSystemInputSegment[] = [];
@@ -336,6 +344,15 @@ function buildChildThreadTurnStatusBatchSegments(
     segments.push({
       kind: "text",
       text: `\n\n${CHILD_THREAD_BATCH_RUNNING_WORKFLOW_GUIDANCE}`,
+    });
+  }
+  if (
+    args.hasEarlierMessages ||
+    args.lines.some(({ item }) => item.terminalOutput !== null)
+  ) {
+    segments.push({
+      kind: "text",
+      text: "\n\nReports are not shown in this summary. Read each child's messages with `bb thread log <thread-id>`.",
     });
   }
   return segments;
@@ -402,7 +419,10 @@ export function buildChildThreadTurnStatusBatchInput(
   return buildParentSystemInputFromTemplateSlot({
     renderedText,
     slot: CHILD_THREAD_OUTCOME_BATCH_UPDATES_SLOT,
-    segments: buildChildThreadTurnStatusBatchSegments({ lines }),
+    segments: buildChildThreadTurnStatusBatchSegments({
+      lines,
+      hasEarlierMessages: args.hasEarlierMessages ?? false,
+    }),
   });
 }
 
@@ -483,10 +503,14 @@ async function queueChildThreadTurnNotificationBatchItem(
     return;
   }
   const failureReason = getChildThreadFailureReason(deps, args);
+  const { output, hasEarlierMessages } = getChildThreadCompletionOutput(
+    deps,
+    args,
+  );
   const item: ChildThreadTurnNotificationBatchItem = {
     activeWorkflowCount: getChildThreadActiveWorkflowCount(deps, args),
     childThread: args.childThread,
-    terminalOutput: getChildThreadCompletionOutput(deps, args),
+    terminalOutput: output,
     turnStatus: args.turnStatus,
     ...(args.failureContext ? { failureContext: args.failureContext } : {}),
     ...(failureReason === null ? {} : { failureReason }),
@@ -509,7 +533,12 @@ async function queueChildThreadTurnNotificationBatchItem(
         );
         const taxonomy = childThreadTurnStatusBatchTaxonomy(items);
         return {
-          input: buildChildThreadTurnStatusBatchInput({ items }),
+          input: buildChildThreadTurnStatusBatchInput({
+            items,
+            hasEarlierMessages:
+              hasEarlierMessages ||
+              previous?.some((entry) => entry.terminalOutput !== null),
+          }),
           notice: {
             kind: taxonomy.systemMessageKind,
             subject: taxonomy.systemMessageSubject,
