@@ -3,10 +3,12 @@ import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
 import {
   definePluginApp,
+  experimental_useThread as useThread,
   Markdown,
   ThreadChat,
   useSdk,
   type ExperimentalMessageAction,
+  type ExperimentalMessageActionDataInput,
   type ExperimentalMessageActionItemInput,
   type ExperimentalThreadTabActionContext,
   type ExperimentalPanelController,
@@ -128,11 +130,15 @@ function openSideChat(args: OpenSideChatArgs): Promise<void> {
   return run;
 }
 
+function useLiveSource({ threadId }: ExperimentalMessageActionDataInput) {
+  return useThread(threadId).thread?.archivedAt === null;
+}
+
 function replyInSideChat(
-  input: ExperimentalMessageActionItemInput<undefined>,
+  input: ExperimentalMessageActionItemInput<boolean>,
   anchorText: string,
 ): ExperimentalMessageAction | null {
-  if (input.message.role !== "assistant") return null;
+  if (input.message.role !== "assistant" || !input.data) return null;
   return {
     label: "Reply in side chat",
     run: () =>
@@ -308,6 +314,7 @@ export default definePluginApp((app) => {
     title: "Reply in side chat",
     icon: "SideChat",
     experimental_surfaces: ["thread-view"],
+    experimental_useData: useLiveSource,
     experimental_item: (input) => replyInSideChat(input, input.message.text),
     experimental_selectionItem: (input) =>
       replyInSideChat(input, input.selection.text),
