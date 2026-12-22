@@ -139,27 +139,25 @@ function resolveAnchoredForkPoint(
     threadId: args.sourceThread.id,
   });
   const anchorIsTip = latestRootTurn?.turnId === anchor.turnId;
-  if (
-    !deps.providerRegistry.supportsSessionRewind(args.sourceThread.providerId)
-  ) {
-    if (!anchorIsTip) {
-      forkPointUnavailable(
-        `Provider ${args.sourceThread.providerId} can only fork at the end of a session, not from an earlier point in it`,
-      );
-    }
-    return {
-      descriptor: {
-        sourceProviderThreadId: completion.event.providerThreadId,
-      },
-      historyEndSequence: completion.sequence,
-      sourceThreadId: args.sourceThread.id,
-    };
+  const supportsRewind = deps.providerRegistry.supportsSessionRewind(
+    args.sourceThread.providerId,
+  );
+  if (!supportsRewind && !anchorIsTip) {
+    forkPointUnavailable(
+      `Provider ${args.sourceThread.providerId} can only fork at the end of a session, not from an earlier point in it`,
+    );
   }
-  const descriptor = resolveCheckpointForkDescriptor({
-    completion,
-    providerId: args.sourceThread.providerId,
-    turnId: anchor.turnId,
-  });
+  const descriptor =
+    (supportsRewind
+      ? resolveCheckpointForkDescriptor({
+          completion,
+          providerId: args.sourceThread.providerId,
+          turnId: anchor.turnId,
+        })
+      : null) ??
+    (anchorIsTip
+      ? { sourceProviderThreadId: completion.event.providerThreadId }
+      : null);
   if (descriptor === null) {
     forkPointUnavailable(
       `Cannot fork at sequence ${args.sourceSeqEnd}: the turn containing it recorded no provider checkpoint`,

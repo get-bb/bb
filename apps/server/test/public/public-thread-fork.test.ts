@@ -1484,7 +1484,11 @@ function seedHistoryUserRequest(
 
 function seedConversationForkSource(
   harness: TestAppHarness,
-  args: { providerId?: string; runningThirdTurn?: boolean } = {},
+  args: {
+    providerId?: string;
+    recordCheckpoints?: boolean;
+    runningThirdTurn?: boolean;
+  } = {},
 ) {
   const { host } = seedHostSession(harness.deps);
   const { project } = seedProjectWithSource(harness.deps, {
@@ -1552,7 +1556,9 @@ function seedConversationForkSource(
     data: {
       providerThreadId: HISTORY_PROVIDER_THREAD_ID,
       status: "completed",
-      providerCheckpointId: "checkpoint-after-turn-1",
+      ...(args.recordCheckpoints === false
+        ? {}
+        : { providerCheckpointId: "checkpoint-after-turn-1" }),
     },
   });
   seedTurnStarted(harness.deps, { ...base, sequence: 8, turnId: "turn-2" });
@@ -1584,7 +1590,9 @@ function seedConversationForkSource(
     data: {
       providerThreadId: HISTORY_PROVIDER_THREAD_ID,
       status: "completed",
-      providerCheckpointId: "checkpoint-after-turn-2",
+      ...(args.recordCheckpoints === false
+        ? {}
+        : { providerCheckpointId: "checkpoint-after-turn-2" }),
     },
   });
   if (args.runningThirdTurn === false) {
@@ -2118,4 +2126,37 @@ describe("fork branch point and inherited history", () => {
       ]);
     });
   });
+
+  it.each(["codex", "claude-code", "pi", "acp-antigravity"])(
+    "forks a %s thread without checkpoints at its latest turn but not earlier",
+    async (providerId) => {
+      await withTestHarness({}, async (harness) => {
+        const { sourceThread } = seedConversationForkSource(harness, {
+          providerId,
+          recordCheckpoints: false,
+          runningThirdTurn: false,
+        });
+
+        const earlier = await postFork(harness, {
+          sourceThreadId: sourceThread.id,
+          sourceSeqEnd: 5,
+        });
+        expect(earlier.status).toBe(400);
+        expect(await readJson(earlier)).toMatchObject({
+          code: "fork_source_session_unavailable",
+        });
+
+        const tip = await postFork(harness, {
+          sourceThreadId: sourceThread.id,
+          sourceSeqEnd: 10,
+        });
+        expect(tip.status).toBe(201);
+        const fork = threadResponseSchema.parse(await readJson(tip));
+        const start = await waitForForkStart(harness, fork.id);
+        expect(start.fork).toEqual({
+          sourceProviderThreadId: HISTORY_PROVIDER_THREAD_ID,
+        });
+      });
+    },
+  );
 });
