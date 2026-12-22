@@ -8,6 +8,7 @@ on:
       - ".github/workflows/deploy-web.yml"
       - "apps/web/**"
       - "packages/connect-db/**"
+      - "packages/model-catalog/**"
       - "packages/connect-db-pg/**"
       - "packages/domain/src/plugin-install-badge.ts"
       - "packages/shared-ui/src/**"

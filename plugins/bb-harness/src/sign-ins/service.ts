@@ -42,6 +42,7 @@ export interface SignInsArgs {
   directory: string;
   agentName: string;
   log: (message: string, detail?: unknown) => void;
+  wrapProvider?: (provider: Provider) => Provider;
   standInUrl?: string | undefined;
   accountPool?: AccountPool | undefined;
 }
@@ -52,14 +53,15 @@ export function createSignIns(args: SignInsArgs): SignIns {
     log: args.log,
   });
   const standInUrl = args.standInUrl ?? process.env[STAND_IN_ENV];
+  const wrap = args.wrapProvider ?? ((provider: Provider) => provider);
   const offered: Provider[] = [
     ...(standInUrl === undefined || standInUrl === ""
       ? []
       : standInProviders(standInUrl)),
     ...(args.accountPool === undefined
       ? []
-      : accountPoolProviders(args.accountPool.ask)),
-    ...modelProviders(),
+      : accountPoolProviders(args.accountPool.ask).map(wrap)),
+    ...modelProviders().map(wrap),
   ];
   const providers = (): readonly Provider[] => offered;
   const pooled = new Set<string>(ACCOUNT_POOL_PROVIDERS);

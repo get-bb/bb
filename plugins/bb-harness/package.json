@@ -30,6 +30,7 @@
     "generate:sdk": "node scripts/generate-sdk-catalog.mjs"
   },
   "dependencies": {
+    "@bb/model-catalog": "workspace:*",
     "@bb/shared-ui": "workspace:*",
     "@earendil-works/chord": "1.11.0",
     "@earendil-works/pi-ai": "1.11.0",
