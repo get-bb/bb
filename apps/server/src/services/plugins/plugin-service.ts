@@ -706,7 +706,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     if (handlers.length === 0) return;
     const run = (async () => {
       for (const handler of handlers) {
-        await invokeWrapped(plugin, "install handler", () => handler());
+        await invokeWrapped(
+          plugin,
+          "install handler",
+          () => handler(),
+          undefined,
+          handler,
+        );
       }
     })();
     if (!(await settledWithin(run, installHandlerTimeoutMs))) {
@@ -2274,8 +2280,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         `host worker on ${args.authenticatedHostId} stopped unexpectedly: ${args.reason}`,
       );
       for (const handler of [...plugin.handle.hostWorkerExitHandlers]) {
-        void invokeWrapped(plugin, "host worker exit", async () =>
-          handler({ hostId: args.authenticatedHostId }),
+        void invokeWrapped(
+          plugin,
+          "host worker exit",
+          async () => handler({ hostId: args.authenticatedHostId }),
+          undefined,
+          handler,
         );
       }
     },
@@ -2308,22 +2318,28 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         (subscription) => subscription.signal === args.signal,
       );
       for (const subscription of subscriptions) {
-        void invokeWrapped(plugin, `host signal ${args.signal}`, async () => {
-          const result = await subscription.payloadSchema["~standard"].validate(
-            args.payload,
-          );
-          if (result.issues !== undefined) {
-            throw new Error(
-              `host signal payload validation failed: ${result.issues
-                .map((issue) => issue.message)
-                .join("; ")}`,
-            );
-          }
-          await subscription.handler({
-            hostId: args.authenticatedHostId,
-            payload: result.value,
-          });
-        });
+        void invokeWrapped(
+          plugin,
+          `host signal ${args.signal}`,
+          async () => {
+            const result = await subscription.payloadSchema[
+              "~standard"
+            ].validate(args.payload);
+            if (result.issues !== undefined) {
+              throw new Error(
+                `host signal payload validation failed: ${result.issues
+                  .map((issue) => issue.message)
+                  .join("; ")}`,
+              );
+            }
+            await subscription.handler({
+              hostId: args.authenticatedHostId,
+              payload: result.value,
+            });
+          },
+          undefined,
+          subscription,
+        );
       }
     },
 

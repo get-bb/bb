@@ -244,6 +244,61 @@ describe("plugin CLI commands (bb.cli.register + endpoints + skill + logs)", () 
     expect(stats?.errorCount).toBe(1);
   });
 
+  it("drops a failed call from the status once that same call succeeds", async () => {
+    const toolSource = `bb.agents.registerTool({
+      name: "shared_tool",
+      description: "Registered twice",
+      parameters: { type: "object" },
+      execute: () => "",
+    });`;
+    await harness.pluginService.installPath(
+      await writePlugin(join(harness.config.dataDir, "fixtures"), {
+        name: "bb-plugin-tool-owner",
+        serverSource: `export default function plugin(bb: any) { ${toolSource} }`,
+      }),
+    );
+    await harness.pluginService.installPath(
+      await writePlugin(join(harness.config.dataDir, "fixtures"), {
+        name: "bb-plugin-flaky",
+        serverSource: `export default function plugin(bb: any) {
+          const schema = { "~standard": { version: 1, vendor: "test", validate(value: unknown) { return { value }; } } };
+          ${toolSource}
+          bb.rpc.register({ ping: { input: schema, output: schema } }, { ping: () => "pong" });
+          bb.cli.register({
+            name: "flaky",
+            summary: "Fails on request",
+            run(argv: string[]) {
+              if (argv[0] === "throw") throw new Error("kaboom");
+              return { exitCode: 0 };
+            },
+          });
+        }`,
+      }),
+    );
+    const listed = () =>
+      harness.pluginService.list().find((plugin) => plugin.id === "flaky");
+    const loadProblem = listed()?.statusDetail;
+    expect(loadProblem).toContain("already registered");
+
+    await runCli(harness, "flaky", { argv: ["throw"] });
+    expect(listed()?.statusDetail).toBe("cli flaky failed: kaboom");
+
+    const ping = await harness.app.request(
+      `${BASE}/api/v1/plugins/flaky/rpc/ping`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "null",
+      },
+    );
+    expect(ping.status).toBe(200);
+    expect(listed()?.statusDetail).toBe("cli flaky failed: kaboom");
+
+    await runCli(harness, "flaky", { argv: [] });
+    expect(listed()?.statusDetail).toBe(loadProblem);
+    expect(listed()?.handlerStats.errorCount).toBe(1);
+  });
+
   it("rejects malformed request bodies", async () => {
     const response = await runCli(harness, "acme", { argv: "not-an-array" });
     expect(response.status).toBe(400);

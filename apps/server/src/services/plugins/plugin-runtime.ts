@@ -520,6 +520,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const needsConfiguration = new Map<string, string>();
   const registrationProblems = new Map<string, string>();
   const handlerStats = new Map<string, PluginHandlerStats>();
+  const lastCallFailures = new Map<
+    string,
+    { callback: unknown; detail: string; previousDetail: string | null }
+  >();
   let boundSdk: BbSdk | undefined;
   let boundLoopbackBaseUrl: string | undefined;
   const rpcCallers = createPluginRpcCallerRegistry();
@@ -1029,6 +1033,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     label: string,
     run: (signal: AbortSignal) => T | Promise<T>,
     callerSignal?: AbortSignal,
+    callback: unknown = label,
   ): Promise<PluginInvocationOutcome<T>> {
     const id = instance.pluginId;
     const released = instance.released.signal;
@@ -1076,10 +1081,19 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       released.addEventListener("abort", releaseCaller, { once: true });
     });
     try {
-      return {
-        ok: true,
-        value: await Promise.race([execution, callerReleased]),
-      };
+      const value = await Promise.race([execution, callerReleased]);
+      const failure = lastCallFailures.get(id);
+      const status = baseStatuses.get(id);
+      if (
+        failure !== undefined &&
+        failure.callback === callback &&
+        loaded.get(id) === instance &&
+        status?.status === "running" &&
+        status.detail === failure.detail
+      ) {
+        setStatus(id, "running", failure.previousDetail);
+      }
+      return { ok: true, value };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       stats.errorCount += 1;
@@ -1089,7 +1103,16 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           loaded.get(id) === instance &&
           statuses.get(id)?.status === "running"
         ) {
-          setStatus(id, "running", `${label} failed: ${message}`);
+          const detail = `${label} failed: ${message}`;
+          const failure = lastCallFailures.get(id);
+          const current = baseStatuses.get(id)?.detail ?? null;
+          lastCallFailures.set(id, {
+            callback,
+            detail,
+            previousDetail:
+              failure?.detail === current ? failure.previousDetail : current,
+          });
+          setStatus(id, "running", detail);
         }
       }
       return { ok: false, error: message, cause: error };
@@ -1197,8 +1220,12 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         plugin.handle.threadEventGate.deliver(subject, () => {
           if (loaded.get(plugin.pluginId) !== plugin) return;
           for (const handler of [...plugin.handle.threadEventHandlers[event]]) {
-            void invokeWrapped(plugin, `${event} handler`, () =>
-              handler(delivered),
+            void invokeWrapped(
+              plugin,
+              `${event} handler`,
+              () => handler(delivered),
+              undefined,
+              handler,
             );
           }
         });
