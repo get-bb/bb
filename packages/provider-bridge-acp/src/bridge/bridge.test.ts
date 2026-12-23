@@ -4514,7 +4514,7 @@ describe("acp bridge", () => {
       });
       expect(notifications("error").at(-1)?.params).toMatchObject({
         message:
-          "Internal error: 'NoneType' object has no attribute 'startswith'",
+          "Internal error: 'NoneType' object has no attribute 'startswith' (ACP agent internal error -32603). Check for partial changes before retrying the turn.",
       });
       expect(agentMessageTexts()).not.toContain("echo:steered");
       expect(
@@ -7249,6 +7249,30 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
     expect(agentMessageTexts()).toEqual(["echo:after compaction"]);
     expect(agent.launchCount()).toBe(2);
     expect(notifications("session/replaced")).toHaveLength(1);
+  });
+
+  it("attributes internal prompt errors to the ACP agent and keeps the details", async () => {
+    const agent = lostSessionAgentEnv({
+      code: -32603,
+      message: "Internal error: history write failed",
+      data: { operation: "append" },
+    });
+    const { providerThreadId } = await startThread({ envVars: agent.envVars });
+
+    const status = await turnStatus(providerThreadId, [
+      { type: "text", text: "first", mentions: [] },
+    ]);
+    expect(status).toBe("failed");
+    const detail = threadEventsOfType("provider/error")[0]?.["detail"];
+    expect(detail).toContain(
+      'Internal error: history write failed: {"operation":"append"}',
+    );
+    expect(detail).toContain("ACP agent");
+    expect(detail).toContain("-32603");
+    expect(detail).toMatch(/retry/i);
+    expect(notifications("error").at(-1)?.params).toMatchObject({
+      message: detail,
+    });
   });
 
   it("keeps the session when a prompt fails for another reason", async () => {

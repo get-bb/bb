@@ -3637,6 +3637,19 @@ function isSessionBusyError(error: unknown): boolean {
   );
 }
 
+const ACP_INTERNAL_ERROR_CODE = -32603;
+
+function promptFailureMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (
+    !(error instanceof AcpAgentResponseError) ||
+    error.code !== ACP_INTERNAL_ERROR_CODE
+  ) {
+    return message;
+  }
+  return `${message} (ACP agent internal error ${error.code}). Check for partial changes before retrying the turn.`;
+}
+
 async function waitForAgentQuiet(session: AcpThreadSession): Promise<boolean> {
   for (let waits = 0; waits < SESSION_BUSY_MAX_WAITS; waits += 1) {
     const updatesBefore = session.agentUpdateCount;
@@ -3774,8 +3787,7 @@ function runTurn(
         );
         session.cancelRequested = false;
         if (!session.stopping) {
-          const message =
-            error instanceof Error ? error.message : String(error);
+          const message = promptFailureMessage(error);
           if (!session.connection.exited) {
             emitSessionError(session, message);
           } else if (session.activePromptKind === "turn") {
