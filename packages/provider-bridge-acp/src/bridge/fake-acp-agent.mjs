@@ -92,6 +92,7 @@
  *                            → spawn a descendant that ignores SIGTERM, so
  *                              process-tree cleanup outlasts the agent's exit,
  *                              and run this source in it (a test lifeline)
+ * - FAKE_ACP_READ_PATH       → target path for the "read-file" prompt
  * - FAKE_ACP_WRITE_PATH      → target path for the "write-file" prompt
  * - FAKE_ACP_LAUNCH_LOG      → append one line per process launch (used to
  *                              count model-discovery spawns in cache/TTL tests)
@@ -961,6 +962,16 @@ async function handlePrompt(message) {
       messageChunk(JSON.stringify({ wrote, args: process.argv.slice(2) })),
     );
     if (text.includes("hold")) return;
+  } else if (text.includes("read-file")) {
+    try {
+      const result = await requestClient("fs/read_text_file", {
+        sessionId: activeSessionId,
+        path: process.env.FAKE_ACP_READ_PATH,
+      });
+      notifyUpdate(messageChunk(result.content));
+    } catch (error) {
+      notifyUpdate(messageChunk(`read error: ${error.cause?.code}`));
+    }
   } else if (text.includes("write-file")) {
     try {
       const result = await requestClient("fs/write_text_file", {
@@ -1820,7 +1831,11 @@ rl.on("line", (line) => {
     if (pending) {
       pendingClientRequests.delete(message.id);
       if (message.error) {
-        pending.reject(new Error(message.error.message ?? "client error"));
+        pending.reject(
+          new Error(message.error.message ?? "client error", {
+            cause: message.error,
+          }),
+        );
       } else {
         pending.resolve(message.result);
       }
