@@ -39,6 +39,7 @@ import {
 import type {
   ThreadTimelineEditMessageHandler,
   ThreadTimelineInlineMessageEditor,
+  ThreadTimelinePendingSteerActions,
   ThreadTimelineUnreadDividerPlacement,
 } from "./types.js";
 
@@ -60,6 +61,7 @@ export interface ThreadTimelineSurfaceProps {
   leadingContent?: ReactNode;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
+  pendingSteerActions?: ThreadTimelinePendingSteerActions;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onLoadOlderRows?: () => Promise<void> | void;
   onPinnedToLatestRows?: () => void;
@@ -153,6 +155,7 @@ export function ThreadTimelineSurface({
   leadingContent,
   onEditMessage,
   inlineMessageEditor,
+  pendingSteerActions,
   instanceMessageActions,
   onLoadOlderRows,
   onPinnedToLatestRows,
@@ -269,6 +272,7 @@ export function ThreadTimelineSurface({
             activeTurnDisplay={activeTurnDisplay}
             onEditMessage={onEditMessage}
             inlineMessageEditor={inlineMessageEditor}
+            pendingSteerActions={pendingSteerActions}
             instanceMessageActions={instanceMessageActions}
             onTitleAction={onTitleAction}
             projectId={projectId}

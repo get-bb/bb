@@ -20,11 +20,13 @@ import {
   threadTabsResponseSchema,
 } from "@bb/server-contract";
 import type {
+  CancelPendingSteerResponse,
   CreateQueuedMessageRequest,
   CreateThreadRequest,
   QueuedMessageListQuery,
   EditMessageRequest,
   EditMessageResponse,
+  EditPendingSteerRequest,
   ForkThreadRequest,
   DeleteThreadRequest,
   PromptHistoryResponse,
@@ -809,6 +811,20 @@ export interface ThreadsArea {
   ): Promise<ThreadDefaultExecutionOptionsResult>;
   delete(args: ThreadDeleteArgs): Promise<ThreadDeleteResult>;
   editMessage(args: ThreadEditMessageArgs): Promise<ThreadEditMessageResult>;
+  cancelPendingSteer(args: {
+    threadId: string;
+    requestSequence: number;
+  }): Promise<CancelPendingSteerResponse>;
+  editPendingSteer(
+    args: {
+      threadId: string;
+      requestSequence: number;
+    } & EditPendingSteerRequest,
+  ): Promise<SendMessageResponse>;
+  forcePendingSteer(args: {
+    threadId: string;
+    requestSequence: number;
+  }): Promise<SendMessageResponse>;
   events: ThreadEventsArea;
   fork(args: ThreadForkArgs): Promise<ThreadForkResult>;
   get(args: ThreadGetArgs): Promise<ThreadGetResult>;
@@ -1658,6 +1674,44 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         transport.api.v1.threads[":id"]["edit-message"].$post({
           param: { id: threadId },
           json,
+        }),
+      );
+    },
+    async cancelPendingSteer(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"]["pending-steers"][
+          ":requestSequence"
+        ].cancel.$post({
+          param: {
+            id: input.threadId,
+            requestSequence: String(input.requestSequence),
+          },
+        }),
+      );
+    },
+    async editPendingSteer(input) {
+      const { threadId, requestSequence, ...json } = input;
+      return transport.readJson(
+        transport.api.v1.threads[":id"]["pending-steers"][
+          ":requestSequence"
+        ].edit.$post({
+          param: {
+            id: threadId,
+            requestSequence: String(requestSequence),
+          },
+          json,
+        }),
+      );
+    },
+    async forcePendingSteer(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"]["pending-steers"][
+          ":requestSequence"
+        ].force.$post({
+          param: {
+            id: input.threadId,
+            requestSequence: String(input.requestSequence),
+          },
         }),
       );
     },

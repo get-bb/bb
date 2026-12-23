@@ -12,6 +12,7 @@ import { registerPaneCommand } from "./pane.js";
 import { registerOrganizationCommands } from "./organization.js";
 import { registerShowCommand } from "./show.js";
 import { registerSpawnCommand } from "./spawn.js";
+import { registerSteerCommands } from "./steer.js";
 import { registerForkCommand } from "./fork.js";
 import { registerTransferCommands } from "./transfer.js";
 import { registerWaitCommand } from "./wait.js";
@@ -34,6 +35,7 @@ export function registerThreadCommands(
   registerPaneCommand(thread, getUrl);
   registerOrganizationCommands(thread, getUrl);
   registerActionsCommands(thread, getUrl);
+  registerSteerCommands(thread, getUrl);
   registerInteractionCommands(thread, getUrl);
   registerBackgroundTaskCommands(thread, getUrl);
   registerThreadEnvironmentCommands(thread, getUrl);

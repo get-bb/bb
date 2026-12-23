@@ -14,6 +14,7 @@ import type {
 import type { PromptTextMention } from "@bb/domain";
 import { fileNameFromPath } from "@bb/thread-view";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { Icon } from "@bb/shared-ui/icon";
 import {
   AUTHORED_MARKDOWN_THREAD_MENTIONS,
   MarkdownPreview,
@@ -90,11 +91,19 @@ interface ConversationMessageContentBaseProps {
   timestamp: number;
 }
 
+interface PendingSteerRowActions {
+  onForce: () => void;
+  onEdit: () => void;
+  onCancel: () => void;
+  busy: boolean;
+}
+
 interface ConversationMessageContentUserProps extends ConversationMessageContentBaseProps {
   role: "user";
   mobileActionDisplay?: "inline" | "overflow";
   initiator: TimelineUserConversationRow["initiator"];
   mentions: readonly PromptTextMention[];
+  pendingSteerActions?: PendingSteerRowActions;
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
@@ -139,6 +148,7 @@ interface UserConversationMessageProps {
   initiator: TimelineUserConversationRow["initiator"];
   mentions: readonly PromptTextMention[];
   mobileActionDisplay: "inline" | "overflow";
+  pendingSteerActions?: PendingSteerRowActions;
   projectId?: string;
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
@@ -312,6 +322,7 @@ function UserConversationMessage({
   initiator,
   mentions,
   mobileActionDisplay,
+  pendingSteerActions,
   projectId,
   resolveMentionLink,
   onTitleAction,
@@ -406,6 +417,48 @@ function UserConversationMessage({
               turnRequest={turnRequest}
               icon="ArrowTurnForward"
             />
+            {turnRequest.kind === "steer" &&
+            turnRequest.status === "pending" &&
+            pendingSteerActions !== undefined ? (
+              <div
+                className="flex items-center gap-1"
+                data-pending-steer-actions=""
+              >
+                <button
+                  type="button"
+                  disabled={pendingSteerActions.busy}
+                  onClick={pendingSteerActions.onForce}
+                  title="Interrupt current work and send now"
+                  aria-label="Force steer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Icon name="Zap" className="size-3" aria-hidden="true" />
+                  <span>Force</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={pendingSteerActions.busy}
+                  onClick={pendingSteerActions.onEdit}
+                  title="Edit pending steer"
+                  aria-label="Edit pending steer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Icon name="Edit" className="size-3" aria-hidden="true" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={pendingSteerActions.busy}
+                  onClick={pendingSteerActions.onCancel}
+                  title="Cancel steer and return to input"
+                  aria-label="Cancel pending steer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Icon name="X" className="size-3" aria-hidden="true" />
+                  <span>Cancel</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div className="flex w-fit max-w-full flex-col items-end">
@@ -573,6 +626,7 @@ export function ConversationMessageContent(
         initiator={props.initiator}
         mentions={props.mentions}
         mobileActionDisplay={props.mobileActionDisplay ?? "overflow"}
+        pendingSteerActions={props.pendingSteerActions}
         projectId={projectId}
         resolveMentionLink={props.resolveMentionLink}
         onTitleAction={props.onTitleAction}

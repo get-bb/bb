@@ -383,6 +383,26 @@ export const editMessageResponseSchema = z
   .strict();
 export type EditMessageResponse = z.infer<typeof editMessageResponseSchema>;
 
+export const cancelPendingSteerResponseSchema = z
+  .object({
+    ok: z.literal(true),
+    requestId: clientTurnRequestIdSchema,
+    input: z.array(promptInputSchema),
+  })
+  .strict();
+export type CancelPendingSteerResponse = z.infer<
+  typeof cancelPendingSteerResponseSchema
+>;
+
+export const editPendingSteerRequestSchema = z
+  .object({
+    input: z.array(promptInputSchema).min(1),
+  })
+  .strict();
+export type EditPendingSteerRequest = z.infer<
+  typeof editPendingSteerRequestSchema
+>;
+
 /**
  * The reason a retry carries when the caller names none. Filled here at the
  * boundary so the queued row, its card and `bb thread queue list` all read the

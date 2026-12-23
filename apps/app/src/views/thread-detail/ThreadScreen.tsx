@@ -84,7 +84,10 @@ import {
   type ChildThreadPendingAttentionSource,
 } from "@/hooks/queries/child-thread-pending-interactions";
 import {
+  useCancelPendingSteer,
+  useEditPendingSteer,
   useEditThreadMessage,
+  useForcePendingSteer,
   useRetryThreadTurn,
   useSendThreadMessage,
 } from "@/hooks/mutations/thread-runtime-mutations";
@@ -142,6 +145,7 @@ interface ThreadScreenProps {
 }
 
 interface SentMessageEditSession {
+  kind: "sent-message" | "pending-steer";
   draft: PromptDraftState;
   operationId: string;
   submitting: boolean;
@@ -300,12 +304,14 @@ function unsavedSentMessageEditDraft(
 
 function useSentMessageEditing({
   canStartEdit,
+  canEditPendingSteer,
   projectId,
   threadId,
   timelineLoading,
   timelineRows,
-}: UseSentMessageEditingArgs) {
+}: UseSentMessageEditingArgs & { canEditPendingSteer: boolean }) {
   const editMessage = useEditThreadMessage();
+  const editPendingSteer = useEditPendingSteer();
   const [sentMessageEditSession, setSentMessageEditSession] =
     useState<SentMessageEditSession | null>(null);
   const [sentMessageEditHostElement, setSentMessageEditHostElement] =
@@ -315,7 +321,10 @@ function useSentMessageEditing({
       ? sentMessageEditSession
       : null;
   const canEditSentMessages =
-    canStartEdit && sentMessageEditSession === null && !editMessage.isPending;
+    canStartEdit &&
+    sentMessageEditSession === null &&
+    !editMessage.isPending &&
+    !editPendingSteer.isPending;
   const handleEditSentMessage = useCallback<ThreadTimelineEditMessageHandler>(
     (target: ThreadTimelineEditMessageTarget) => {
       if (!canEditSentMessages) {
@@ -323,6 +332,7 @@ function useSentMessageEditing({
       }
       setSentMessageEditHostElement(null);
       setSentMessageEditSession({
+        kind: "sent-message",
         draft: promptInputToDraft(target.input),
         operationId: nanoid(),
         submitting: false,
@@ -331,6 +341,34 @@ function useSentMessageEditing({
       });
     },
     [canEditSentMessages, threadId],
+  );
+  const handleEditPendingSteer = useCallback<ThreadTimelineEditMessageHandler>(
+    (target: ThreadTimelineEditMessageTarget) => {
+      if (
+        !canEditPendingSteer ||
+        sentMessageEditSession !== null ||
+        editMessage.isPending ||
+        editPendingSteer.isPending
+      ) {
+        return;
+      }
+      setSentMessageEditHostElement(null);
+      setSentMessageEditSession({
+        kind: "pending-steer",
+        draft: promptInputToDraft(target.input),
+        operationId: nanoid(),
+        submitting: false,
+        target,
+        threadId,
+      });
+    },
+    [
+      canEditPendingSteer,
+      editMessage.isPending,
+      editPendingSteer.isPending,
+      sentMessageEditSession,
+      threadId,
+    ],
   );
   const sentMessageEditThreadId = sentMessageEditSession?.threadId ?? null;
   const sentMessageEditTargetMessageId =
@@ -422,6 +460,25 @@ function useSentMessageEditing({
       const session = activeSentMessageEditSession;
       const execution = target.execution;
       setSentMessageEditSubmitting(session.operationId, true);
+      if (session.kind === "pending-steer") {
+        void editPendingSteer
+          .mutateAsync({
+            threadId: session.threadId,
+            requestSequence: session.target.expectedRequestSequence,
+            input: target.input,
+          })
+          .then(() => {
+            closeSentMessageEdit(session.operationId);
+          })
+          .catch((error) => {
+            setSentMessageEditSubmitting(session.operationId, false);
+            showMutationErrorToast({
+              error,
+              fallbackMessage: "Failed to edit pending steer",
+            });
+          });
+        return;
+      }
       void editMessage
         .mutateAsync({
           id: session.threadId,
@@ -456,6 +513,7 @@ function useSentMessageEditing({
       activeSentMessageEditSession,
       closeSentMessageEdit,
       editMessage,
+      editPendingSteer,
       setSentMessageEditSubmitting,
     ],
   );
@@ -479,7 +537,7 @@ function useSentMessageEditing({
         ? {
             draft: activeSentMessageEditSession.draft,
             hostElement: sentMessageEditHostElement,
-            isSubmitting: editMessage.isPending,
+            isSubmitting: editMessage.isPending || editPendingSteer.isPending,
             operationId: activeSentMessageEditSession.operationId,
             onCancel: cancelSentMessageEdit,
             onSubmit: submitSentMessageEdit,
@@ -490,6 +548,7 @@ function useSentMessageEditing({
       activeSentMessageEditSession,
       cancelSentMessageEdit,
       editMessage.isPending,
+      editPendingSteer.isPending,
       sentMessageEditHostElement,
       submitSentMessageEdit,
       updateSentMessageEditDraft,
@@ -499,6 +558,7 @@ function useSentMessageEditing({
     handleEditSentMessage: canEditSentMessages
       ? handleEditSentMessage
       : undefined,
+    handleEditPendingSteer,
     inlineMessageEditor,
     sentMessageEdit,
   };
@@ -625,19 +685,90 @@ export function ThreadScreen({
       : null;
   const isThreadTimelinePending = timelineLoading && timelineRows.length === 0;
 
-  const { handleEditSentMessage, inlineMessageEditor, sentMessageEdit } =
-    useSentMessageEditing({
-      canStartEdit:
-        composer !== null &&
-        thread.canEditMessages &&
-        !hasPendingInteraction &&
-        !sendMessage.isPending &&
-        !isThreadTimelinePending,
-      projectId: thread.projectId,
-      threadId: thread.id,
-      timelineLoading,
-      timelineRows,
-    });
+  const {
+    handleEditSentMessage,
+    handleEditPendingSteer,
+    inlineMessageEditor,
+    sentMessageEdit,
+  } = useSentMessageEditing({
+    canStartEdit:
+      composer !== null &&
+      thread.canEditMessages &&
+      !hasPendingInteraction &&
+      !sendMessage.isPending &&
+      !isThreadTimelinePending,
+    canEditPendingSteer:
+      composer !== null && !hasPendingInteraction && !isThreadTimelinePending,
+    projectId: thread.projectId,
+    threadId: thread.id,
+    timelineLoading,
+    timelineRows,
+  });
+
+  const cancelPendingSteer = useCancelPendingSteer();
+  const forcePendingSteer = useForcePendingSteer();
+  const [busyPendingSteerSequence, setBusyPendingSteerSequence] = useState<
+    number | null
+  >(null);
+  const handleCancelPendingSteer = useCallback(
+    (requestSequence: number) => {
+      if (busyPendingSteerSequence !== null) {
+        return;
+      }
+      setBusyPendingSteerSequence(requestSequence);
+      void cancelPendingSteer
+        .mutateAsync({ threadId: thread.id, requestSequence })
+        .then((result) => {
+          getPromptDraftAccessor({
+            kind: "thread",
+            projectId: thread.projectId,
+            threadId: thread.id,
+          }).restoreUnsent(promptInputToDraft(result.input));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          setBusyPendingSteerSequence((current) =>
+            current === requestSequence ? null : current,
+          );
+        });
+    },
+    [busyPendingSteerSequence, cancelPendingSteer, thread.id, thread.projectId],
+  );
+  const handleForcePendingSteer = useCallback(
+    (requestSequence: number) => {
+      if (busyPendingSteerSequence !== null) {
+        return;
+      }
+      setBusyPendingSteerSequence(requestSequence);
+      void forcePendingSteer
+        .mutateAsync({ threadId: thread.id, requestSequence })
+        .catch(() => undefined)
+        .finally(() => {
+          setBusyPendingSteerSequence((current) =>
+            current === requestSequence ? null : current,
+          );
+        });
+    },
+    [busyPendingSteerSequence, forcePendingSteer, thread.id],
+  );
+  const pendingSteerActions = useMemo(
+    () =>
+      composer !== null
+        ? {
+            onForce: handleForcePendingSteer,
+            onEdit: handleEditPendingSteer,
+            onCancel: handleCancelPendingSteer,
+            busyRequestSequence: busyPendingSteerSequence,
+          }
+        : undefined,
+    [
+      busyPendingSteerSequence,
+      composer,
+      handleCancelPendingSteer,
+      handleEditPendingSteer,
+      handleForcePendingSteer,
+    ],
+  );
 
   const steerActiveThreadOnEnter = useSteerActiveThreadOnEnter();
   const isPanelPresentation = presentation.kind !== "page";
@@ -670,6 +801,7 @@ export function ThreadScreen({
           instanceMessageActions={timelineHost.instanceMessageActions}
           onEditMessage={handleEditSentMessage}
           inlineMessageEditor={inlineMessageEditor}
+          pendingSteerActions={pendingSteerActions}
           onLoadOlderRows={timeline.loadOlderTimelineRows}
           onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}
           onTitleAction={timelineHost.onTitleAction ?? undefined}

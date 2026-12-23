@@ -32,6 +32,13 @@ export interface ThreadTimelineInlineMessageEditor {
   onHostElementChange: (element: HTMLDivElement | null) => void;
 }
 
+export interface ThreadTimelinePendingSteerActions {
+  onForce: (requestSequence: number) => void;
+  onEdit: (target: ThreadTimelineEditMessageTarget) => void;
+  onCancel: (requestSequence: number) => void;
+  busyRequestSequence: number | null;
+}
+
 export type ThreadTimelineAddToChatHandler = (
   text: string,
   attachments?: readonly PromptDraftAttachment[],

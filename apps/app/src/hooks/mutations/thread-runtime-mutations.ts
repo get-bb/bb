@@ -5,7 +5,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { ThreadQueuedMessage } from "@bb/domain";
+import type { PromptInput, ThreadQueuedMessage } from "@bb/domain";
 import type {
   SendQueuedMessageMode,
   SendQueuedMessageResponse,
@@ -236,6 +236,45 @@ export function editThreadMessageMutationOptions(queryClient: QueryClient) {
 export function useEditThreadMessage() {
   const queryClient = useQueryClient();
   return useMutation(editThreadMessageMutationOptions(queryClient));
+}
+
+export function useCancelPendingSteer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorMessage: "Failed to cancel pending steer." },
+    mutationFn: (args: { threadId: string; requestSequence: number }) =>
+      sdk.threads.cancelPendingSteer(args),
+    onSuccess: (_result, { threadId }) => {
+      invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
+    },
+  });
+}
+
+export function useEditPendingSteer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorMessage: "Failed to edit pending steer." },
+    mutationFn: (args: {
+      threadId: string;
+      requestSequence: number;
+      input: PromptInput[];
+    }) => sdk.threads.editPendingSteer(args),
+    onSuccess: (_result, { threadId }) => {
+      invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
+    },
+  });
+}
+
+export function useForcePendingSteer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorMessage: "Failed to force-send pending steer." },
+    mutationFn: (args: { threadId: string; requestSequence: number }) =>
+      sdk.threads.forcePendingSteer(args),
+    onSuccess: (_result, { threadId }) => {
+      invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
+    },
+  });
 }
 
 export function useUpdateThreadQueuedMessage() {

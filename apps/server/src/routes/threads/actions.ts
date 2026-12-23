@@ -72,6 +72,12 @@ import {
 } from "../../services/threads/thread-send.js";
 import { acceptThreadSendRequest } from "../../services/threads/thread-send-request.js";
 import { editThreadMessage } from "../../services/threads/thread-edit-message.js";
+import {
+  cancelPendingSteer,
+  editPendingSteer,
+  forcePendingSteer,
+  parsePendingSteerRequestSequenceParam,
+} from "../../services/threads/pending-steers.js";
 import { clearThreadContextOnRequest } from "../../services/threads/thread-context-clear.js";
 import {
   buildExecutionOptions,
@@ -286,6 +292,54 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       payload,
       senderUserId: getRequestUser(context),
       thread,
+    });
+    return context.json(result);
+  });
+
+  post(routes.cancelPendingSteer, (context) => {
+    const thread = requirePublicThread(deps.db, context.req.param("id"));
+    ensureThreadIsWritable(thread);
+    const requestSequence = parsePendingSteerRequestSequenceParam(
+      context.req.param("requestSequence"),
+    );
+    return context.json(
+      cancelPendingSteer(deps, {
+        thread,
+        requestSequence,
+      }),
+    );
+  });
+
+  post(routes.editPendingSteer, async (context, payload) => {
+    const thread = requirePublicThread(deps.db, context.req.param("id"));
+    ensureThreadIsWritable(thread);
+    const requestSequence = parsePendingSteerRequestSequenceParam(
+      context.req.param("requestSequence"),
+    );
+    const result = await editPendingSteer(deps, {
+      thread,
+      requestSequence,
+      input: payload.input,
+      senderUserId: getRequestUser(context),
+    });
+    return context.json(result);
+  });
+
+  post(routes.forcePendingSteer, async (context) => {
+    const thread = requirePublicThread(deps.db, context.req.param("id"));
+    ensureThreadIsWritable(thread);
+    const requestSequence = parsePendingSteerRequestSequenceParam(
+      context.req.param("requestSequence"),
+    );
+    const environment =
+      thread.environmentId === null
+        ? null
+        : (getEnvironment(deps.db, thread.environmentId) ?? null);
+    const result = await forcePendingSteer(deps, {
+      thread,
+      environment,
+      requestSequence,
+      senderUserId: getRequestUser(context),
     });
     return context.json(result);
   });

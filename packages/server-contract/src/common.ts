@@ -7,6 +7,9 @@ export type PathProjectId = { param: { id: string } };
 export type PathThreadAndQueuedMessage = {
   param: { id: string; queuedMessageId: string };
 };
+export type PathThreadAndPendingSteer = {
+  param: { id: string; requestSequence: string };
+};
 export type PathIdAndJobId = {
   param: { id: string; jobId: string };
 };

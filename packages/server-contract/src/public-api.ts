@@ -98,6 +98,7 @@ import type {
   PathIdHostAndFilePath,
   PathIdRefAndFilePath,
   PathThreadAndQueuedMessage,
+  PathThreadAndPendingSteer,
   PathTerminal,
 } from "./common.js";
 import {
@@ -115,8 +116,10 @@ import {
   type CreateQueuedMessageRequest,
   type CreateThreadSectionRequest,
   type CreateThreadRequest,
+  type CancelPendingSteerResponse,
   type EditMessageRequest,
   type EditMessageResponse,
+  type EditPendingSteerRequest,
   type ForkThreadRequest,
   type RestartTerminalRequest,
   type DeleteThreadSectionRequest,
@@ -378,6 +381,7 @@ import {
   retryTurnRequestSchema,
   sendMessageRequestSchema,
   editMessageRequestSchema,
+  editPendingSteerRequestSchema,
   setQueuedMessageGroupBoundaryRequestSchema,
   sendQueuedMessageRequestSchema,
   systemExecutionOptionsQuerySchema,
@@ -1697,6 +1701,26 @@ export const publicApiRoutes = {
         editMessageRequestSchema,
       ),
       response: jsonResponse<EditMessageResponse>(),
+    }),
+    cancelPendingSteer: defineRoute({
+      path: "/threads/:id/pending-steers/:requestSequence/cancel",
+      method: "post",
+      request: noRequest<PathThreadAndPendingSteer>(),
+      response: jsonResponse<CancelPendingSteerResponse>(),
+    }),
+    editPendingSteer: defineRoute({
+      path: "/threads/:id/pending-steers/:requestSequence/edit",
+      method: "post",
+      request: jsonRequest<PathThreadAndPendingSteer, EditPendingSteerRequest>(
+        editPendingSteerRequestSchema,
+      ),
+      response: jsonResponse<SendMessageResponse>(),
+    }),
+    forcePendingSteer: defineRoute({
+      path: "/threads/:id/pending-steers/:requestSequence/force",
+      method: "post",
+      request: noRequest<PathThreadAndPendingSteer>(),
+      response: jsonResponse<SendMessageResponse>(),
     }),
     /**
      * Retry a failed turn: re-submit it by reference, as an ordinary dispatch

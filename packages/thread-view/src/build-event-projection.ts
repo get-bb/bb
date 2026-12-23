@@ -2,6 +2,7 @@ import type { ThreadEvent } from "@bb/domain";
 import {
   isBackgroundAgentTaskType,
   isBackgroundCommandTaskType,
+  isSilentTurnRequestRejectionReason,
   LOCAL_WORKFLOW_TASK_TYPE,
   requireThreadEventScopeTurnId,
 } from "@bb/domain";
@@ -649,6 +650,9 @@ function foldProjectionEvent(
   }
 
   if (decoded.type === "client/turn/rejected") {
+    if (isSilentTurnRequestRejectionReason(decoded.reason)) {
+      return;
+    }
     const clientRequest = clientRequestById.get(decoded.requestId);
     if (clientRequest && rejectedClientRequestIds.has(decoded.requestId)) {
       for (const rejectedMessage of parseRejectedUsersFromClientRequest({

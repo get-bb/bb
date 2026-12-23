@@ -23,11 +23,19 @@ export const EMPTY_ACCEPTED_CLIENT_REQUEST_CONTEXT: AcceptedClientRequestContext
     rejectedClientRequestEvents: [],
   };
 
+export interface RejectedClientRequest {
+  meta: EventMeta;
+  reason: string;
+}
+
 export function buildRejectedClientRequestById(
   context: AcceptedClientRequestContext,
   events: readonly ThreadEventWithMetaLike[],
-): Map<ClientTurnRequestId, EventMeta> {
-  const rejectedRequestById = new Map<ClientTurnRequestId, EventMeta>();
+): Map<ClientTurnRequestId, RejectedClientRequest> {
+  const rejectedRequestById = new Map<
+    ClientTurnRequestId,
+    RejectedClientRequest
+  >();
   for (const { event, meta } of [
     ...events,
     ...context.rejectedClientRequestEvents,
@@ -36,7 +44,10 @@ export function buildRejectedClientRequestById(
       event.type === "client/turn/rejected" &&
       !rejectedRequestById.has(event.requestId)
     ) {
-      rejectedRequestById.set(event.requestId, meta);
+      rejectedRequestById.set(event.requestId, {
+        meta,
+        reason: event.reason,
+      });
     }
   }
   return rejectedRequestById;

@@ -222,6 +222,15 @@ Editing a sent message:
   shared with another thread. Use bb thread clear <id> to start a new session
   while keeping the history and its ownership evidence.
 
+Managing pending steer messages:
+
+  bb thread steer force <requestSequence> [id]   Interrupt the running turn and send the pending steer immediately
+  bb thread steer edit <requestSequence> [id] --message "Replacement text"
+                                                 Replace a pending steer with updated text
+  bb thread steer cancel <requestSequence> [id]  Cancel a pending steer and return its original input
+    --self                                       Target the current thread (BB_THREAD_ID)
+    --json                                       Print machine-readable JSON output
+
 Lifecycle ownership:
   spawn and fork accept --lifecycle-owner-thread <id> (SDK
   lifecycleOwnerThreadId, also returned in thread responses, null if

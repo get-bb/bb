@@ -113,6 +113,20 @@ export function refineTurnRequestRetryMarker(
   }
 }
 
+export const STEER_CANCELED_REJECTION_REASON = "steer_canceled";
+export const STEER_EDITED_REJECTION_REASON = "steer_edited";
+export const STEER_FORCE_SENT_REJECTION_REASON = "steer_force_sent";
+
+const SILENT_TURN_REQUEST_REJECTION_REASONS = new Set<string>([
+  STEER_CANCELED_REJECTION_REASON,
+  STEER_EDITED_REJECTION_REASON,
+  STEER_FORCE_SENT_REJECTION_REASON,
+]);
+
+export function isSilentTurnRequestRejectionReason(reason: string): boolean {
+  return SILENT_TURN_REQUEST_REJECTION_REASONS.has(reason);
+}
+
 export const turnRequestRejectedEventDataSchema = z.object({
   requestId: clientTurnRequestIdSchema,
   reason: z.string().min(1),

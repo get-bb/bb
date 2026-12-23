@@ -60,6 +60,7 @@ import type {
   ThreadTimelineInlineMessageEditor,
   ThreadTimelineImageViewSrcResolver,
   ThreadTimelineMessageAction,
+  ThreadTimelinePendingSteerActions,
   ThreadTimelineUnreadDividerPlacement,
   UserAttachmentImageSrcResolver,
 } from "./types.js";
@@ -174,6 +175,7 @@ export interface ThreadTimelineRowsProps {
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
+  pendingSteerActions?: ThreadTimelinePendingSteerActions;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onTitleAction?: TimelineTitleActionResolver;
   projectId?: string;
@@ -197,6 +199,7 @@ interface TimelineRendererStaticContextValue {
   getViewRows: GetTimelineViewRows;
   onEditMessage: ThreadTimelineEditMessageHandler | undefined;
   inlineMessageEditor: ThreadTimelineInlineMessageEditor | undefined;
+  pendingSteerActions: ThreadTimelinePendingSteerActions | undefined;
   messageActionSlots: readonly PluginMessageActionSlot[];
   messageMetadata: readonly PluginMessageMetadataSlot[];
   reportProseSelection:
@@ -852,6 +855,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
   const {
     inlineMessageEditor,
     onEditMessage,
+    pendingSteerActions,
     messageActionSlots,
     messageMetadata,
     reportProseSelection,
@@ -939,6 +943,27 @@ const ConversationRowContent = memo(function ConversationRowContent({
           initiator={row.initiator}
           mentions={row.mentions}
           mobileActionDisplay={mobileActionDisplay}
+          pendingSteerActions={
+            row.turnRequest.kind === "steer" &&
+            row.turnRequest.status === "pending" &&
+            pendingSteerActions !== undefined
+              ? {
+                  onForce: () =>
+                    pendingSteerActions.onForce(row.sourceSeqStart),
+                  onEdit: () =>
+                    pendingSteerActions.onEdit({
+                      messageId: row.id,
+                      expectedRequestSequence: row.sourceSeqStart,
+                      input: buildEditInput(row),
+                    }),
+                  onCancel: () =>
+                    pendingSteerActions.onCancel(row.sourceSeqStart),
+                  busy:
+                    pendingSteerActions.busyRequestSequence ===
+                    row.sourceSeqStart,
+                }
+              : undefined
+          }
           projectId={projectId}
           resolveMentionLink={resolveMentionLink}
           resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
@@ -2538,6 +2563,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       getViewRows,
       onEditMessage: props.onEditMessage,
       inlineMessageEditor: props.inlineMessageEditor,
+      pendingSteerActions: props.pendingSteerActions,
       messageActionSlots,
       messageMetadata: messageMetadataSlots,
       reportProseSelection,
@@ -2553,6 +2579,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       getViewRows,
       props.onEditMessage,
       props.inlineMessageEditor,
+      props.pendingSteerActions,
       messageActionSlots,
       messageMetadataSlots,
       reportProseSelection,
