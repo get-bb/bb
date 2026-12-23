@@ -510,6 +510,7 @@ function loggedPrompts(path: string): string[] {
 interface LoggedAcpRequest {
   method?: string;
   params?: Record<string, unknown>;
+  permissionResult?: string;
 }
 
 function loggedAcpRequests(path: string): LoggedAcpRequest[] {
@@ -8117,6 +8118,72 @@ describe("acp bridge: live session state", () => {
     expect(threadStates("bb/session-options").at(-1)).toMatchObject({
       options: [{ id: "approach", value: "build" }, { id: "web" }],
     });
+  });
+
+  it("rejects concurrent turn/start while session options are being applied asynchronously", async () => {
+    const { providerThreadId } = await startThread({
+      envVars: {
+        FAKE_ACP_SESSION_OPTIONS: "1",
+        FAKE_ACP_SET_CONFIG_DELAY_MS: "200",
+      },
+    });
+    const turnOptions = {
+      ...executionOptions({}),
+      sessionOptions: { approach: "plan" },
+    };
+    const completedBefore = threadEventsOfType("turn/completed").length;
+    const firstId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "first", mentions: [] }],
+      options: turnOptions,
+    });
+    const secondId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "second", mentions: [] }],
+      options: turnOptions,
+    });
+
+    expect((await waitForResponse(secondId)).error?.message).toBe(
+      "A turn is already active",
+    );
+    expect((await waitForResponse(firstId)).error).toBeUndefined();
+    await waitForTurnCompleted(completedBefore);
+  });
+
+  it("cancels the agent's pending permission when the prompt fails after it was forwarded", async () => {
+    const requestLog = join(workspaceDir, "permission-fail.log");
+    const { bbThreadId, providerThreadId } = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+      envVars: {
+        FAKE_ACP_REQUEST_LOG: requestLog,
+      },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      options: executionOptions({ permissionMode: "accept-edits" }),
+      input: [{ type: "text", text: "permission-then-fail", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+
+    const forwarded = await waitFor(
+      () =>
+        output.messages.find(
+          (message) =>
+            message.method === "interaction/request" &&
+            message.id !== undefined,
+        ),
+      "forwarded permission request",
+    );
+    expect(forwarded.params).toMatchObject({ threadId: bbThreadId });
+
+    await waitFor(
+      () =>
+        loggedAcpRequests(requestLog).some(
+          (entry) => entry.permissionResult === "cancelled",
+        )
+          ? true
+          : undefined,
+      "the agent's cancelled permission outcome",
+    );
+    expect(agentMessageTexts()).toContain("permission:cancelled");
   });
 
   it("spells out bb skill commands the agent did not advertise, wherever they appear, so the agent does not swallow them as unknown commands", async () => {

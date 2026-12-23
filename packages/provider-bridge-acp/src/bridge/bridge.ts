@@ -254,6 +254,7 @@ interface AcpThreadSession {
   policy: AcpSessionPolicy;
   pendingInstructions: string | undefined;
   activePromptKind: "turn" | "compaction" | "agent" | null;
+  turnAdmissionReserved: boolean;
   compactionAgentMessage: string;
   compactionUpdateOutcome: AcpCompactionUpdateOutcome | undefined;
   openAgentCompactionIds: Set<string>;
@@ -2798,6 +2799,7 @@ async function startAgentSession(
     },
     pendingInstructions: params.instructions,
     activePromptKind: null,
+    turnAdmissionReserved: false,
     compactionAgentMessage: "",
     compactionUpdateOutcome: undefined,
     openAgentCompactionIds: new Set(),
@@ -3767,6 +3769,10 @@ function runTurn(
           : null;
         scheduleRebuildIfSessionLost(session, error);
         session.promptRequestPending = false;
+        cancelPendingPermissions(session);
+        for (const controller of session.pendingToolCalls) {
+          controller.abort();
+        }
         dropTurnInput(pending, "ACP turn failed before the prompt was sent");
         dropQueuedTurnInputs(
           session,
@@ -4724,27 +4730,35 @@ async function handleRequest(
           agentTurnHasOpenWork(session) ? "cancelled" : "end_turn",
         );
       }
-      if (session.activePromptKind !== null) {
+      if (session.activePromptKind !== null || session.turnAdmissionReserved) {
         sendError(request.id, -32000, "A turn is already active");
         return;
       }
-      const reconciled = reconcileExecutionSettings(
-        session,
-        params.options,
-        "turn",
-      );
-      session = reconciled instanceof Promise ? await reconciled : reconciled;
-      if (params.options.sessionOptions !== undefined) {
-        try {
-          await applySessionOptionSelections(
-            session,
-            params.options.sessionOptions,
-          );
-        } catch (error) {
-          scheduleRebuildIfSessionLost(session, error);
-          throw error;
+      session.turnAdmissionReserved = true;
+      try {
+        const reconciled = reconcileExecutionSettings(
+          session,
+          params.options,
+          "turn",
+        );
+        session = reconciled instanceof Promise ? await reconciled : reconciled;
+        session.turnAdmissionReserved = true;
+        if (params.options.sessionOptions !== undefined) {
+          try {
+            await applySessionOptionSelections(
+              session,
+              params.options.sessionOptions,
+            );
+          } catch (error) {
+            scheduleRebuildIfSessionLost(session, error);
+            throw error;
+          }
         }
+      } catch (error) {
+        session.turnAdmissionReserved = false;
+        throw error;
       }
+      session.turnAdmissionReserved = false;
       const pending: AcpPendingTurnInput = {
         clientRequestId: params.clientRequestId,
         accepted: false,

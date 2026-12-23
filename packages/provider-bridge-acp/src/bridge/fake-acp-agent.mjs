@@ -63,6 +63,9 @@
  *                            → exit with this code when session/new arrives
  * - FAKE_ACP_SESSION_NEW_DELAY_MS=<ms>
  *                            → answer session/new only after this delay
+ * - FAKE_ACP_SET_CONFIG_DELAY_MS=<ms>
+ *                            → answer session/set_config_option (except the
+ *                              model option) only after this delay
  * - FAKE_ACP_LATE_MODEL      → add this model this long after session/new
  *   FAKE_ACP_LATE_MODEL_DELAY_MS=<ms>
  *                              in place of the second model; announce the
@@ -164,6 +167,8 @@
  *                                → ask permission to edit one file
  * - "request-permission-reject-only"
  *                                → ask permission offering only reject options
+ * - "permission-then-fail"       → ask permission, then reject the pending
+ *                                prompt with -32000 while it is unanswered
  */
 
 import { spawn } from "node:child_process";
@@ -947,6 +952,49 @@ async function handlePrompt(message) {
     }
     logPermissionResult(outcome);
     notifyUpdate(messageChunk(`permission:${outcome}`));
+  } else if (text.includes("permission-then-fail")) {
+    permissionRequestCount += 1;
+    const toolCallId = `perm-tool-${permissionRequestCount}`;
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId,
+      title: "Run rm",
+      kind: "execute",
+      status: "pending",
+      rawInput: { command: "rm -rf /tmp/scratch" },
+    });
+    requestClient("session/request_permission", {
+      sessionId: activeSessionId,
+      toolCall: {
+        toolCallId,
+        title: "Run rm",
+        kind: "execute",
+        rawInput: { command: "rm -rf /tmp/scratch" },
+      },
+      options: [
+        { optionId: "yes", name: "Allow", kind: "allow_once" },
+        { optionId: "no", name: "Deny", kind: "reject_once" },
+      ],
+    })
+      .then((result) => {
+        const outcome =
+          result?.outcome?.outcome === "selected"
+            ? result.outcome.optionId
+            : "cancelled";
+        logPermissionResult(outcome);
+        notifyUpdate(messageChunk(`permission:${outcome}`));
+      })
+      .catch(() => {
+        logPermissionResult("error");
+      });
+    await sleep(100);
+    activePromptId = null;
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: { code: -32000, message: "Fake prompt failure after permission" },
+    });
+    return;
   } else if (text.includes("permission-probe")) {
     let wrote = false;
     try {
@@ -1587,6 +1635,12 @@ async function handleMessage(message) {
     case "session/set_config_option": {
       const configId = message.params?.configId;
       const value = message.params?.value;
+      const setConfigDelayMs = Number(
+        process.env.FAKE_ACP_SET_CONFIG_DELAY_MS ?? "0",
+      );
+      if (setConfigDelayMs > 0 && configId !== "model") {
+        await sleep(setConfigDelayMs);
+      }
       if (configId === "model") {
         if (setConfigModelError || value === setConfigModelErrorValue) {
           send({
