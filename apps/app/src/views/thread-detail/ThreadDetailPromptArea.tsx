@@ -1288,16 +1288,26 @@ export function ThreadDetailPromptArea({
     [normalPluginComposerHost],
   );
 
-  const canSubmitModifierShortcut =
-    !shouldHideComposer &&
-    canSubmitFollowUpShortcut({
-      hasPromptDraftInput,
+  const canSubmitModifierShortcut = useCallback(
+    (hasInput: boolean) =>
+      !shouldHideComposer &&
+      canSubmitFollowUpShortcut({
+        hasPromptDraftInput: hasInput,
+        isFollowUpSubmitting,
+        isQueueMutationPending,
+        queuedMessageCount: queuedMessages.length,
+        runtimeDisplayStatus,
+        submitModeKind: submitMode.kind,
+      }),
+    [
+      shouldHideComposer,
       isFollowUpSubmitting,
       isQueueMutationPending,
-      queuedMessageCount: queuedMessages.length,
+      queuedMessages.length,
       runtimeDisplayStatus,
-      submitModeKind: submitMode.kind,
-    });
+      submitMode.kind,
+    ],
+  );
   const followUpExecutionSelection = useMemo<FollowUpExecutionSelection>(() => {
     if (!hasConcreteDefaultExecutionOptions) {
       return null;
@@ -1483,15 +1493,14 @@ export function ThreadDetailPromptArea({
   );
   const handleModifierSubmit = useCallback(
     async ({ sendAt, pluginSubmission }: ComposerSubmitExtras = {}) => {
-      if (!canSubmitModifierShortcut) {
+      const submittedDraft = promptDraft.getCurrent();
+      const submittedInput = promptDraftToInput(submittedDraft);
+      if (!canSubmitModifierShortcut(submittedInput.length > 0)) {
         throw new Error("There is nothing to send right now.");
       }
-
-      const submittedDraft = promptDraft.getCurrent();
       if (startHandoffFromCommand(submittedDraft)) {
         return;
       }
-      const submittedInput = promptDraftToInput(submittedDraft);
       const shortcutRequest = buildFollowUpShortcutRequest({
         execution: followUpExecutionSelection,
         input: submittedInput,
@@ -1636,13 +1645,15 @@ export function ThreadDetailPromptArea({
         : {}),
       compactPromptPlaceholder,
       promptPlaceholder,
-      canModifierSubmit: canSubmitModifierShortcut,
+      canModifierSubmit: canSubmitModifierShortcut(hasPromptDraftInput),
+      canModifierSubmitForDraft: canSubmitModifierShortcut,
       steerActiveThreadOnEnter,
       submitMode,
       threadRuntimeDisplayStatus: runtimeDisplayStatus,
     }),
     [
       canSubmitModifierShortcut,
+      hasPromptDraftInput,
       compactPromptPlaceholder,
       handleModifierSubmit,
       handleSend,
