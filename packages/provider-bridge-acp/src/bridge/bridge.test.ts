@@ -4045,6 +4045,37 @@ describe("acp bridge", () => {
     );
   });
 
+  it.each([
+    ["returns file contents", "existing", "read:hello"],
+    [
+      "maps a missing file to ACP resource-not-found",
+      "missing",
+      "read-error:-32002",
+    ],
+    [
+      "keeps non-ENOENT failures as internal errors",
+      "directory",
+      "read-error:-32603",
+    ],
+  ])("%s", async (_name, kind, expected) => {
+    const targetPath = join(workspaceDir, `${kind}.md`);
+    if (kind === "existing") {
+      writeFileSync(targetPath, "hello");
+    } else if (kind === "directory") {
+      mkdirSync(targetPath);
+    }
+    const { providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_READ_PATH: targetPath },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "read-file", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    await waitForTurnCompleted();
+
+    expect(agentMessageTexts()).toContain(expected);
+  });
+
   it.each(
     permissionChangeCases(["accept-edits", "full"]).flatMap((scenario) =>
       [false, true].flatMap((cli) =>

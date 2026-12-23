@@ -93,6 +93,7 @@
  *                              process-tree cleanup outlasts the agent's exit,
  *                              and run this source in it (a test lifeline)
  * - FAKE_ACP_WRITE_PATH      → target path for the "write-file" prompt
+ * - FAKE_ACP_READ_PATH       → target path for the "read-file" prompt
  * - FAKE_ACP_LAUNCH_LOG      → append one line per process launch (used to
  *                              count model-discovery spawns in cache/TTL tests)
  * - FAKE_ACP_PROMPT_LOG      → append one JSON-encoded prompt text per request
@@ -166,6 +167,7 @@
  *                                → ask permission offering only reject options
  */
 
+import { RequestError } from "@agentclientprotocol/sdk";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import {
@@ -961,6 +963,20 @@ async function handlePrompt(message) {
       messageChunk(JSON.stringify({ wrote, args: process.argv.slice(2) })),
     );
     if (text.includes("hold")) return;
+  } else if (text.includes("read-file")) {
+    try {
+      const result = await requestClient("fs/read_text_file", {
+        sessionId: activeSessionId,
+        path: process.env.FAKE_ACP_READ_PATH,
+      });
+      notifyUpdate(messageChunk(`read:${result.content}`));
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? error.code
+          : "unknown";
+      notifyUpdate(messageChunk(`read-error:${String(code)}`));
+    }
   } else if (text.includes("write-file")) {
     try {
       const result = await requestClient("fs/write_text_file", {
@@ -1820,7 +1836,13 @@ rl.on("line", (line) => {
     if (pending) {
       pendingClientRequests.delete(message.id);
       if (message.error) {
-        pending.reject(new Error(message.error.message ?? "client error"));
+        pending.reject(
+          new RequestError(
+            message.error.code,
+            message.error.message ?? "client error",
+            message.error.data,
+          ),
+        );
       } else {
         pending.resolve(message.result);
       }
