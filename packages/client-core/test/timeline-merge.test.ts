@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyThreadTimelineDelta } from "@bb/server-contract";
 import { OPTIMISTIC_TIMELINE_ROW_ID_PREFIX } from "../src/timeline/optimistic-timeline-row.js";
 import type {
@@ -1033,6 +1033,79 @@ describe("snapshot content pagination", () => {
       "assistant",
     ]);
     expect(rows[2]).toBe(user);
+  });
+
+  it("reconciles copied and edited rows without serializing either version", () => {
+    const turn = turnSummaryRow({
+      id: "build",
+      sequence: 8,
+      children: [commandRow({ id: "compile", sequence: 8 })],
+    });
+    const copy = structuredClone(turn);
+    const check = commandRow({ id: "check", sequence: 9 });
+    const edit = { ...check, output: "passed" };
+    const inputs = [turn, copy, check, edit];
+    const encode = vi.spyOn(JSON, "stringify");
+    try {
+      const { rows } = mergeIntoScrolledBackView({
+        loadedRows: [userRow({ id: "start", sequence: 7 }), turn, check],
+        latestRows: [copy, edit],
+        windowStart: 8,
+      });
+      const serialized = encode.mock.calls.map(([value]) =>
+        inputs.indexOf(value),
+      );
+      expect(rows[1]).toBe(turn);
+      expect(rows[2]).toBe(edit);
+      expect(serialized.filter((index) => index !== -1)).toEqual([]);
+    } finally {
+      encode.mockRestore();
+    }
+  });
+
+  it("stops comparing an edited command before reading its output", () => {
+    const original = commandRow({ id: "build", sequence: 1 });
+    let reads = 0;
+    const updated = {
+      ...original,
+      command: "pnpm build",
+      get output() {
+        reads++;
+        return "";
+      },
+    };
+    const { rows } = mergeIntoScrolledBackView({
+      loadedRows: [original],
+      latestRows: [updated],
+      windowStart: 0,
+    });
+    expect(rows[0]).toBe(updated);
+    expect(reads).toBe(0);
+  });
+
+  it("ignores omitted optional fields but detects new nested data", () => {
+    const child = commandRow({ id: "compile", sequence: 4 });
+    const turn = turnSummaryRow({
+      id: "build",
+      sequence: 4,
+      children: [child],
+    });
+    const refresh = (next: TimelineCommandWorkRow) =>
+      mergeIntoScrolledBackView({
+        loadedRows: [turn],
+        latestRows: [{ ...turn, children: [next] }],
+        windowStart: 0,
+      }).rows[0];
+    expect(refresh({ ...child, outputPreview: undefined })).toBe(turn);
+    expect(
+      refresh({
+        ...child,
+        outputPreview: {
+          experimental_fullOutputAvailability: "available",
+          totalChars: 0,
+        },
+      }),
+    ).not.toBe(turn);
   });
 
   it("replaces changed content even when row identity and sequence are unchanged", () => {
