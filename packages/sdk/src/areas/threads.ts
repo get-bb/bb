@@ -366,6 +366,11 @@ export interface ThreadEditMessageArgs extends EditMessageRequest {
   threadId: string;
 }
 
+export interface ThreadPendingSteerTargetArgs {
+  threadId: string;
+  requestSequence: number;
+}
+
 export interface ThreadRetryArgs {
   threadId: string;
   /**
@@ -811,20 +816,15 @@ export interface ThreadsArea {
   ): Promise<ThreadDefaultExecutionOptionsResult>;
   delete(args: ThreadDeleteArgs): Promise<ThreadDeleteResult>;
   editMessage(args: ThreadEditMessageArgs): Promise<ThreadEditMessageResult>;
-  cancelPendingSteer(args: {
-    threadId: string;
-    requestSequence: number;
-  }): Promise<CancelPendingSteerResponse>;
+  cancelPendingSteer(
+    args: ThreadPendingSteerTargetArgs,
+  ): Promise<CancelPendingSteerResponse>;
   editPendingSteer(
-    args: {
-      threadId: string;
-      requestSequence: number;
-    } & EditPendingSteerRequest,
+    args: ThreadPendingSteerTargetArgs & EditPendingSteerRequest,
   ): Promise<SendMessageResponse>;
-  forcePendingSteer(args: {
-    threadId: string;
-    requestSequence: number;
-  }): Promise<SendMessageResponse>;
+  forcePendingSteer(
+    args: ThreadPendingSteerTargetArgs,
+  ): Promise<SendMessageResponse>;
   events: ThreadEventsArea;
   fork(args: ThreadForkArgs): Promise<ThreadForkResult>;
   get(args: ThreadGetArgs): Promise<ThreadGetResult>;

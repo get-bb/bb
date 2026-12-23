@@ -227,9 +227,13 @@ Managing pending steer messages:
   bb thread steer force <requestSequence> [id]   Interrupt the running turn and send the pending steer immediately
   bb thread steer edit <requestSequence> [id] --message "Replacement text"
                                                  Replace a pending steer with updated text
-  bb thread steer cancel <requestSequence> [id]  Cancel a pending steer and return its original input
+  bb thread steer cancel <requestSequence> [id] --json
+                                                 Cancel a pending steer and print its original input as JSON
     --self                                       Target the current thread (BB_THREAD_ID)
     --json                                       Print machine-readable JSON output
+
+  `requestSequence` is the `seq` of the pending `client/turn/requested` event
+  from `bb thread log <id> --json`.
 
 Lifecycle ownership:
   spawn and fork accept --lifecycle-owner-thread <id> (SDK

@@ -946,16 +946,24 @@ const ConversationRowContent = memo(function ConversationRowContent({
           pendingSteerActions={
             row.turnRequest.kind === "steer" &&
             row.turnRequest.status === "pending" &&
+            row.sourceSeqStart > 0 &&
+            !isOptimisticTimelineRowId(row.id) &&
             pendingSteerActions !== undefined
               ? {
                   onForce: () =>
                     pendingSteerActions.onForce(row.sourceSeqStart),
-                  onEdit: () =>
-                    pendingSteerActions.onEdit({
-                      messageId: row.id,
-                      expectedRequestSequence: row.sourceSeqStart,
-                      input: buildEditInput(row),
-                    }),
+                  ...(row.initiator === "user" &&
+                  !row.turnRequest.isGrouped &&
+                  (row.attachments?.imageUrls.length ?? 0) === 0
+                    ? {
+                        onEdit: () =>
+                          pendingSteerActions.onEdit({
+                            messageId: row.id,
+                            expectedRequestSequence: row.sourceSeqStart,
+                            input: buildEditInput(row),
+                          }),
+                      }
+                    : {}),
                   onCancel: () =>
                     pendingSteerActions.onCancel(row.sourceSeqStart),
                   busy:

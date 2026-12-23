@@ -394,10 +394,8 @@ export type CancelPendingSteerResponse = z.infer<
   typeof cancelPendingSteerResponseSchema
 >;
 
-export const editPendingSteerRequestSchema = z
-  .object({
-    input: z.array(promptInputSchema).min(1),
-  })
+export const editPendingSteerRequestSchema = sendMessageRequestFieldsSchema
+  .pick({ input: true })
   .strict();
 export type EditPendingSteerRequest = z.infer<
   typeof editPendingSteerRequestSchema

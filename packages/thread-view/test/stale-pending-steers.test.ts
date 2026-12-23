@@ -3,6 +3,7 @@ import {
   STEER_CANCELED_REJECTION_REASON,
   STEER_EDITED_REJECTION_REASON,
   STEER_FORCE_SENT_REJECTION_REASON,
+  THREAD_CONTEXT_CLEAR_OPERATION,
   threadScope,
   turnScope,
 } from "@bb/domain";
@@ -162,6 +163,79 @@ describe("stale and silently rejected pending steers", () => {
     );
 
     expect(pending.map((message) => message.text)).toEqual(["live root steer"]);
+  });
+
+  it("retires unresolved steers after a completed context clear operation", () => {
+    const events: ThreadEventWithMeta[] = [
+      turnStarted(1, "turn-1"),
+      steerRequested(2, "creq_1111111111", "turn-1", "before clear"),
+      {
+        event: {
+          type: "system/operation",
+          threadId: "thr_1",
+          scope: threadScope(),
+          operationId: "op_1",
+          operation: THREAD_CONTEXT_CLEAR_OPERATION,
+          status: "completed",
+          message: "Cleared context",
+        },
+        meta: { id: "evt_3", seq: 3, createdAt: 3000 },
+      },
+    ];
+
+    const pending = buildPendingSteerMessagesFromEvents(
+      EMPTY_ACCEPTED_CLIENT_REQUEST_CONTEXT,
+      events,
+      { threadName: "Test thread", threadStatus: "active" },
+    );
+
+    expect(pending).toEqual([]);
+  });
+
+  it("does not treat a steer accepted after turn/completed as pending or failed", () => {
+    const events: ThreadEventWithMeta[] = [
+      turnStarted(1, "turn-1"),
+      steerRequested(2, "creq_1111111111", "turn-1", "late accepted steer"),
+      turnCompleted(3, "turn-1"),
+      turnStarted(4, "turn-2"),
+      {
+        event: {
+          type: "turn/input/accepted",
+          threadId: "thr_1",
+          providerThreadId: "pthr_1",
+          scope: turnScope("turn-2"),
+          clientRequestId: "creq_1111111111",
+        },
+        meta: { id: "evt_5", seq: 5, createdAt: 5000 },
+      },
+    ];
+
+    const timeline = buildThreadTimelineFromEvents({
+      acceptedClientRequestContext: EMPTY_ACCEPTED_CLIENT_REQUEST_CONTEXT,
+      contextWindowEvents: [],
+      events,
+      options: {
+        completedTurnDisplay: "flat",
+        includeDiagnosticOperations: false,
+        includeNestedRows: true,
+        isLatestPage: true,
+        omitSettledDelegationChildRows: false,
+        providerId: "antigravity-plus",
+        summarizeShellCommands: false,
+        threadName: "Test thread",
+        threadStatus: "active",
+        workspaceRoot: null,
+      },
+    });
+
+    expect(timeline.pendingSteers).toEqual([]);
+    const rejectedUserRows = timeline.rows.filter(
+      (row) =>
+        row.kind === "conversation" &&
+        row.role === "user" &&
+        row.turnRequest.status === "rejected",
+    );
+    expect(rejectedUserRows).toEqual([]);
   });
 
   it("hides canceled, edited, and force-sent steers without showing Steer failed", () => {

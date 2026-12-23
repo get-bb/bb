@@ -1,4 +1,8 @@
 import {
+  getTurnRequestSteerTargetTurnId,
+  STEER_CANCELED_REJECTION_REASON,
+  STEER_EDITED_REJECTION_REASON,
+  STEER_FORCE_SENT_REJECTION_REASON,
   type PromptInput,
   type PromptTextMention,
   type ThreadEvent,
@@ -202,24 +206,17 @@ interface ResolveTurnRequestKindArgs {
   decoded: ClientTurnRequestedEvent;
 }
 
-function expectedSteerTurnId(decoded: ClientTurnRequestedEvent): string | null {
-  switch (decoded.target.kind) {
-    case "auto":
-    case "steer":
-      return decoded.target.expectedTurnId;
-    case "thread-start":
-    case "new-turn":
-      return null;
-    default:
-      return assertNever(decoded.target);
-  }
-}
+const SILENT_TURN_REQUEST_REJECTION_REASONS = new Set<string>([
+  STEER_CANCELED_REJECTION_REASON,
+  STEER_EDITED_REJECTION_REASON,
+  STEER_FORCE_SENT_REJECTION_REASON,
+]);
 
 function resolveTurnRequestKind({
   acceptedClientRequest,
   decoded,
 }: ResolveTurnRequestKindArgs): EventProjectionTurnRequestKind {
-  const expectedTurnId = expectedSteerTurnId(decoded);
+  const expectedTurnId = getTurnRequestSteerTargetTurnId(decoded.target);
   if (expectedTurnId === null) {
     return "message";
   }
@@ -458,10 +455,16 @@ export function parseAcceptedSteersFromClientRequest(
 }
 
 export function parseRejectedUsersFromClientRequest(
-  args: ParseRejectedUsersFromClientRequestArgs,
+  args: ParseRejectedUsersFromClientRequestArgs & { reason?: string },
 ): EventProjectionUserMessage[] {
-  const { decoded, meta, options, requestMeta } = args;
+  const { decoded, meta, options, reason, requestMeta } = args;
   if (decoded.type !== "client/turn/requested") {
+    return [];
+  }
+  if (
+    reason !== undefined &&
+    SILENT_TURN_REQUEST_REJECTION_REASONS.has(reason)
+  ) {
     return [];
   }
   if (!shouldRenderClientRequestedInput(options?.threadStatus)) {

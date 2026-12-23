@@ -38,6 +38,10 @@ import type {} from "./types.js";
 import { turnRequestLabel } from "@bb/client-core";
 import { TurnRequestLabel } from "./TurnRequestLabel.js";
 import {
+  PendingSteerActionButtons,
+  type PendingSteerRowActions,
+} from "./ConversationMessageContent.js";
+import {
   formatShortMessageTime,
   MessageTime,
 } from "@bb/shared-ui/message-time";
@@ -62,6 +66,7 @@ interface GeneratedConversationMessageProps {
   attachmentItems: ConversationAttachmentItems;
   automationLink: AutomationLink | null;
   mentions: readonly PromptTextMention[];
+  pendingSteerActions?: PendingSteerRowActions;
   projectId?: string;
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
@@ -515,6 +520,7 @@ export const GeneratedConversationMessage = memo(
     attachmentItems,
     automationLink,
     mentions,
+    pendingSteerActions,
     projectId,
     resolveMentionLink,
     onTitleAction,
@@ -706,6 +712,9 @@ export const GeneratedConversationMessage = memo(
             {bodyRequestLabel ? (
               <div className="mt-1 flex items-center justify-start gap-2">
                 <TurnRequestLabel turnRequest={turnRequest} />
+                {pendingSteerActions !== undefined ? (
+                  <PendingSteerActionButtons actions={pendingSteerActions} />
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -723,6 +732,7 @@ export const GeneratedConversationMessage = memo(
         sourceKind,
         suppressGeneratedAgentImages,
         bodyRequestLabel,
+        pendingSteerActions,
         turnRequest,
       ],
     );

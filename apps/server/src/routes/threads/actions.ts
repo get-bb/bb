@@ -76,7 +76,6 @@ import {
   cancelPendingSteer,
   editPendingSteer,
   forcePendingSteer,
-  parsePendingSteerRequestSequenceParam,
 } from "../../services/threads/pending-steers.js";
 import { clearThreadContextOnRequest } from "../../services/threads/thread-context-clear.js";
 import {
@@ -296,50 +295,60 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     return context.json(result);
   });
 
-  post(routes.cancelPendingSteer, (context) => {
+  const resolvePendingSteerTarget = (context: {
+    req: { param(name: string): string };
+  }) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadIsWritable(thread);
-    const requestSequence = parsePendingSteerRequestSequenceParam(
-      context.req.param("requestSequence"),
-    );
-    return context.json(
-      cancelPendingSteer(deps, {
-        thread,
-        requestSequence,
-      }),
-    );
+    const raw = context.req.param("requestSequence");
+    const requestSequence = Number.parseInt(raw, 10);
+    if (!/^\d+$/u.test(raw) || !Number.isSafeInteger(requestSequence)) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        "Pending steer requestSequence must be a non-negative integer",
+      );
+    }
+    return { thread, requestSequence };
+  };
+
+  post(routes.cancelPendingSteer, (context) => {
+    const target = resolvePendingSteerTarget(context);
+    return context.json(cancelPendingSteer(deps, target));
   });
 
   post(routes.editPendingSteer, async (context, payload) => {
-    const thread = requirePublicThread(deps.db, context.req.param("id"));
-    ensureThreadIsWritable(thread);
-    const requestSequence = parsePendingSteerRequestSequenceParam(
-      context.req.param("requestSequence"),
+    const target = resolvePendingSteerTarget(context);
+    const caller = attributeToVerifiedCaller(
+      deps.logger,
+      getRequestSource(context),
+      { senderThreadId: undefined, originPluginId: undefined },
     );
     const result = await editPendingSteer(deps, {
-      thread,
-      requestSequence,
+      ...target,
       input: payload.input,
       senderUserId: getRequestUser(context),
+      caller,
     });
     return context.json(result);
   });
 
   post(routes.forcePendingSteer, async (context) => {
-    const thread = requirePublicThread(deps.db, context.req.param("id"));
-    ensureThreadIsWritable(thread);
-    const requestSequence = parsePendingSteerRequestSequenceParam(
-      context.req.param("requestSequence"),
+    const target = resolvePendingSteerTarget(context);
+    const caller = attributeToVerifiedCaller(
+      deps.logger,
+      getRequestSource(context),
+      { senderThreadId: undefined, originPluginId: undefined },
     );
     const environment =
-      thread.environmentId === null
+      target.thread.environmentId === null
         ? null
-        : (getEnvironment(deps.db, thread.environmentId) ?? null);
+        : (getEnvironment(deps.db, target.thread.environmentId) ?? null);
     const result = await forcePendingSteer(deps, {
-      thread,
+      ...target,
       environment,
-      requestSequence,
       senderUserId: getRequestUser(context),
+      caller,
     });
     return context.json(result);
   });

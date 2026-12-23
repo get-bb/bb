@@ -238,43 +238,60 @@ export function useEditThreadMessage() {
   return useMutation(editThreadMessageMutationOptions(queryClient));
 }
 
-export function useCancelPendingSteer() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorMessage: "Failed to cancel pending steer." },
-    mutationFn: (args: { threadId: string; requestSequence: number }) =>
-      sdk.threads.cancelPendingSteer(args),
+function pendingSteerMutationOptions<
+  TVariables extends { threadId: string },
+  TResult,
+>(
+  queryClient: QueryClient,
+  errorMessage: string,
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+) {
+  return mutationOptions({
+    meta: { errorMessage },
+    mutationFn,
     onSuccess: (_result, { threadId }) => {
       invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
     },
   });
+}
+
+export function useCancelPendingSteer() {
+  const queryClient = useQueryClient();
+  return useMutation(
+    pendingSteerMutationOptions(
+      queryClient,
+      "Failed to cancel pending steer.",
+      (args: { threadId: string; requestSequence: number }) =>
+        sdk.threads.cancelPendingSteer(args),
+    ),
+  );
 }
 
 export function useEditPendingSteer() {
   const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorMessage: "Failed to edit pending steer." },
-    mutationFn: (args: {
-      threadId: string;
-      requestSequence: number;
-      input: PromptInput[];
-    }) => sdk.threads.editPendingSteer(args),
-    onSuccess: (_result, { threadId }) => {
-      invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
-    },
-  });
+  return useMutation(
+    pendingSteerMutationOptions(
+      queryClient,
+      "Failed to edit pending steer.",
+      (args: {
+        threadId: string;
+        requestSequence: number;
+        input: PromptInput[];
+      }) => sdk.threads.editPendingSteer(args),
+    ),
+  );
 }
 
 export function useForcePendingSteer() {
   const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorMessage: "Failed to force-send pending steer." },
-    mutationFn: (args: { threadId: string; requestSequence: number }) =>
-      sdk.threads.forcePendingSteer(args),
-    onSuccess: (_result, { threadId }) => {
-      invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
-    },
-  });
+  return useMutation(
+    pendingSteerMutationOptions(
+      queryClient,
+      "Failed to force-send pending steer.",
+      (args: { threadId: string; requestSequence: number }) =>
+        sdk.threads.forcePendingSteer(args),
+    ),
+  );
 }
 
 export function useUpdateThreadQueuedMessage() {
