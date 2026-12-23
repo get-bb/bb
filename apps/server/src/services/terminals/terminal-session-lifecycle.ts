@@ -45,6 +45,7 @@ import {
 import {
   threadEnvironmentUnavailableDetails,
   throwThreadEnvironmentUnavailable,
+  throwThreadNotWritable,
 } from "../lib/lifecycle-api-errors.js";
 import { requireWorkspaceCommandTarget } from "../environments/workspace-command-target.js";
 import {
@@ -702,10 +703,18 @@ export class TerminalSessionLifecycle {
     });
   }
 
+  private requireTerminalThread(threadId: string) {
+    const thread = requirePublicThread(this.options.db, threadId);
+    if (thread.archivedAt !== null) {
+      throwThreadNotWritable(thread, "archived", "Thread is archived");
+    }
+    return thread;
+  }
+
   private countExistingSessionsForTarget(target: TerminalCreateTarget): number {
     switch (target.kind) {
       case "thread": {
-        const thread = requirePublicThread(this.options.db, target.threadId);
+        const thread = this.requireTerminalThread(target.threadId);
         return countTerminalSessions(this.options.db, {
           scope: { kind: "thread", threadId: thread.id },
           visible: false,
@@ -730,7 +739,7 @@ export class TerminalSessionLifecycle {
   private resolveThreadTerminalCreateTarget(
     target: Extract<TerminalCreateTarget, { kind: "thread" }>,
   ): TerminalLaunchTarget {
-    const thread = requirePublicThread(this.options.db, target.threadId);
+    const thread = this.requireTerminalThread(target.threadId);
     const workEnvironmentIds =
       listWorkEnvironmentIdsByThreadIds(this.options.db, {
         threadIds: [thread.id],

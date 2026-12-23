@@ -1,6 +1,7 @@
 import { replaceMachineEnvironment } from "../../src/services/machines/environment-settings.js";
 import * as gitCredentials from "../../src/services/machines/git-credentials.js";
 import {
+  archiveThread,
   createTerminalSession,
   environments,
   getAppSettings,
@@ -1081,6 +1082,39 @@ describe("public terminal routes", () => {
       status: "running",
       title: "zsh",
     });
+  });
+
+  it("refuses to open a terminal for an archived thread", async () => {
+    const fixture = await createTerminalRouteFixture();
+    harnesses.push(fixture.harness);
+    archiveThread(
+      fixture.harness.db,
+      fixture.harness.deps.hub,
+      fixture.thread.id,
+    );
+
+    const response = await fixture.harness.app.request("/api/v1/terminals", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        cols: 100,
+        rows: 30,
+        target: { kind: "thread", threadId: fixture.thread.id },
+      }),
+    });
+
+    expect(response.status).toBe(409);
+    expect(apiErrorSchema.parse(await readJson(response))).toMatchObject({
+      code: "thread_not_writable",
+    });
+    expect(
+      readDaemonOperationMessages(fixture.socket).filter(
+        (message) => message.type === "terminal.open",
+      ),
+    ).toEqual([]);
+    expect(
+      listTerminalSessionsByThread(fixture.harness.db, fixture.thread.id),
+    ).toEqual([]);
   });
 
   it("opens a terminal under the ID the client chose", async () => {
