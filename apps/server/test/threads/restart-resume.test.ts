@@ -978,6 +978,35 @@ describe("resuming threads after a restart", () => {
       );
     });
   });
+
+  it("keeps a route back to the parent's task in an interrupted-children notice", async () => {
+    await withTestHarness(async (harness) => {
+      expect(getAppSettings(harness.db).resumeThreadsAfterRestart).toBe(false);
+      const fixture = seedHostWithProject(harness);
+      const task = "Compare the counts in the two catalogues";
+      const { thread } = seedRunningThread(harness, fixture, { text: task });
+      for (const text of ["Count red items", "Count blue items"]) {
+        seedRunningThread(harness, fixture, {
+          parentThreadId: thread.id,
+          text,
+        });
+      }
+
+      await restartDaemon(harness, fixture);
+      await vi.waitFor(
+        () => expect(turnRequests(harness, thread.id)).toHaveLength(2),
+        { timeout: 6_000 },
+      );
+
+      const [original, update] = turnRequests(harness, thread.id);
+      expect(JSON.stringify(original?.input)).toContain(task);
+      expect(update?.initiator).toBe("system");
+      expect(update?.systemMessageKind).toBe("child-outcome-batch");
+      const noticeText = requestTexts(harness, thread.id)[1] ?? "";
+      expect(noticeText.match(/host daemon restarted/g)).toHaveLength(2);
+      expect(noticeText).toContain("bb thread log --self");
+    });
+  });
 });
 
 describe("holding sends while bb restarts to update", () => {

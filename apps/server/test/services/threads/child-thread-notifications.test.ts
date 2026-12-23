@@ -182,6 +182,45 @@ describe("child thread notifications", () => {
     );
   });
 
+  it("points a parent interrupted by a restart at its own thread log", () => {
+    const message = renderBatchMessage({
+      items: [
+        {
+          activeWorkflowCount: 0,
+          childThread: testThread({ id: "thr_child_one", title: "First" }),
+          terminalOutput: null,
+          turnStatus: "interrupted",
+          interruption: { reason: "host-daemon-restarted" },
+        },
+        {
+          activeWorkflowCount: 0,
+          childThread: testThread({ id: "thr_child_two", title: "Second" }),
+          terminalOutput: null,
+          turnStatus: "interrupted",
+          interruption: { reason: "host-daemon-restarted" },
+        },
+      ],
+    });
+
+    expect(message).toContain("bb thread log --self");
+  });
+
+  it("does not point at the thread log after a manual stop", () => {
+    const message = renderBatchMessage({
+      items: [
+        {
+          activeWorkflowCount: 0,
+          childThread: testThread({ id: "thr_child", title: "Fix checkout" }),
+          terminalOutput: null,
+          turnStatus: "interrupted",
+          interruption: { reason: "manual-stop" },
+        },
+      ],
+    });
+
+    expect(message).not.toContain("bb thread log --self");
+  });
+
   it("renders multiple child outcomes as status-only bullet lines", () => {
     const message = renderBatchMessage({
       items: [

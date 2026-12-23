@@ -107,6 +107,23 @@ const CHILD_THREAD_RUNNING_WORKFLOW_GUIDANCE =
   "A workflow it started is still running, so this output is not its final result. The thread will report again when the workflow finishes.";
 const CHILD_THREAD_BATCH_RUNNING_WORKFLOW_GUIDANCE =
   "Threads with a workflow still running have not finished; they will report again when their workflow does.";
+const CHILD_THREAD_RESTART_RECOVERY_GUIDANCE =
+  "If your own work was interrupted by the same restart, run `bb thread log --self` to recover your assignment and progress before deciding what remains.";
+
+function interruptionCutParentWork(
+  interruption: ChildThreadOutcome["interruption"],
+): boolean {
+  if (!interruption) {
+    return false;
+  }
+  if (interruption.cause === "host-connection-lost") {
+    return true;
+  }
+  return (
+    interruption.reason === "host-daemon-restarted" ||
+    interruption.reason === "server-restarted"
+  );
+}
 
 function childThreadTurnStatusLabel(
   item: ChildThreadTurnNotificationBatchItem,
@@ -320,19 +337,33 @@ function getChildThreadActiveWorkflowCount(
 function buildChildThreadTurnStatusBatchSegments(
   args: RenderChildThreadTurnStatusBatchTextArgs,
 ): ParentSystemInputSegment[] {
-  if (args.lines.length === 1 && args.lines[0]) {
-    return buildSingleChildThreadTurnStatusSegments({
-      line: args.lines[0],
+  const segments =
+    args.lines.length === 1 && args.lines[0]
+      ? buildSingleChildThreadTurnStatusSegments({
+          line: args.lines[0],
+        })
+      : buildMultipleChildThreadTurnStatusSegments(args.lines);
+  if (
+    args.lines.some((line) => interruptionCutParentWork(line.item.interruption))
+  ) {
+    segments.push({
+      kind: "text",
+      text: `\n\n${CHILD_THREAD_RESTART_RECOVERY_GUIDANCE}`,
     });
   }
+  return segments;
+}
 
+function buildMultipleChildThreadTurnStatusSegments(
+  lines: ChildThreadTurnStatusBatchLine[],
+): ParentSystemInputSegment[] {
   const segments: ParentSystemInputSegment[] = [];
   segments.push({ kind: "text", text: "Child thread updates:" });
-  args.lines.forEach((line, index) => {
+  lines.forEach((line, index) => {
     segments.push({ kind: "text", text: index === 0 ? "\n\n- " : "\n- " });
     segments.push(...buildChildThreadBatchStatusLineSegments({ line }));
   });
-  if (args.lines.some((line) => line.item.activeWorkflowCount > 0)) {
+  if (lines.some((line) => line.item.activeWorkflowCount > 0)) {
     segments.push({
       kind: "text",
       text: `\n\n${CHILD_THREAD_BATCH_RUNNING_WORKFLOW_GUIDANCE}`,
