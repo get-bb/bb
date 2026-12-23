@@ -65,10 +65,54 @@ async function readGitTopLevel(folderPath: string): Promise<string | null> {
     : null;
 }
 
-async function listChildDirectories(directoryPath: string): Promise<string[]> {
-  let names: string[];
+const MAX_ACTIVE_LISTINGS = 2;
+const LISTING_TIMEOUT_MS = 3_000;
+const pendingListings = new Map<string, Promise<string[] | null>>();
+const queuedListings = new Set<() => void>();
+let activeListings = 0;
+
+function readDirectory(directoryPath: string): Promise<string[] | null> {
+  const pending = pendingListings.get(directoryPath);
+  if (pending !== undefined) return pending;
+
+  const listing = new Promise<string[] | null>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (queuedListings.delete(start)) pendingListings.delete(directoryPath);
+      resolve(null);
+    }, LISTING_TIMEOUT_MS);
+    timer.unref();
+
+    function start(): void {
+      activeListings++;
+      void fs
+        .readdir(directoryPath)
+        .then(resolve, reject)
+        .finally(() => {
+          clearTimeout(timer);
+          pendingListings.delete(directoryPath);
+          activeListings--;
+          const next = queuedListings.values().next().value;
+          if (next !== undefined) {
+            queuedListings.delete(next);
+            next();
+          }
+        });
+    }
+
+    if (activeListings < MAX_ACTIVE_LISTINGS) start();
+    else queuedListings.add(start);
+  });
+  pendingListings.set(directoryPath, listing);
+  return listing;
+}
+
+async function listChildDirectories(
+  directoryPath: string,
+): Promise<string[] | null> {
+  let names: string[] | null;
   try {
-    names = await fs.readdir(directoryPath);
+    names = await readDirectory(directoryPath);
+    if (names === null) return null;
   } catch (error) {
     if (isMissingError(error) || isFsErrorWithCode(error, "EACCES")) {
       return [];
@@ -103,7 +147,9 @@ async function findReposInside(args: {
   for (let depth = 1; depth <= args.maxDepth && level.length > 0; depth += 1) {
     const next: string[] = [];
     for (const directory of level) {
-      for (const child of await listChildDirectories(directory)) {
+      const children = await listChildDirectories(directory);
+      if (children === null) return { repos, truncated: true };
+      for (const child of children) {
         const realPath = await fs.realpath(child);
         if (visited.has(realPath)) continue;
         visited.add(realPath);

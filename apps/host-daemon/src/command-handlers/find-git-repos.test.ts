@@ -6,9 +6,12 @@ import {
   rmSync,
   symlinkSync,
 } from "node:fs";
+import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setTimeout as delay } from "node:timers/promises";
+import { createDeferredPromise } from "@bb/test-helpers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findGitRepos } from "./find-git-repos.js";
 
 let root: string;
@@ -40,6 +43,83 @@ afterEach(() => {
 });
 
 describe("findGitRepos", () => {
+  it("returns partial results without starting more reads of a stalled directory", async () => {
+    const repo = path.join(root, "api");
+    const blocked = path.join(root, "group");
+    initRepo(repo);
+    initRepo(path.join(blocked, "web"));
+    const resume = createDeferredPromise<void>();
+    const read = fs.readdir;
+    let starts = 0;
+    const spy = vi
+      .spyOn(fs, "readdir")
+      .mockImplementation(async (dir, options) => {
+        if (dir === blocked) {
+          starts++;
+          await resume.promise;
+        }
+        return read(dir, options);
+      });
+    const scans = Promise.all(Array.from({ length: 4 }, () => find([root])));
+    try {
+      const result = await Promise.race([
+        scans,
+        delay(5000, null, { ref: false }),
+      ]);
+      expect(starts).toBe(1);
+      expect(result).not.toBeNull();
+      for (const scan of result ?? []) {
+        expect(scan.folders[0]).toMatchObject({
+          repos: found(repo),
+          truncated: true,
+        });
+      }
+      expect((await find([root])).folders[0]?.truncated).toBe(true);
+      expect(starts).toBe(1);
+    } finally {
+      resume.resolve();
+      await scans;
+      spy.mockRestore();
+    }
+    await vi.waitFor(async () => {
+      expect((await find([root])).folders[0]).toMatchObject({
+        repos: found(repo, path.join(blocked, "web")),
+        truncated: false,
+      });
+    });
+  });
+
+  it("leaves workers free across different folders without dropping queued listings", async () => {
+    const folders = ["one", "two", "three", "four"].map((name) =>
+      path.join(root, name),
+    );
+    for (const folder of folders) initRepo(path.join(folder, "api"));
+    const read = fs.readdir;
+    let active = 0;
+    let peak = 0;
+    const spy = vi
+      .spyOn(fs, "readdir")
+      .mockImplementation(async (dir, options) => {
+        active++;
+        peak = Math.max(peak, active);
+        try {
+          await delay(100);
+          return await read(dir, options);
+        } finally {
+          active--;
+        }
+      });
+    try {
+      const result = await find(folders);
+      expect(peak).toBeLessThan(4);
+      expect(result.folders.map((folder) => folder.repos)).toEqual(
+        folders.map((folder) => found(path.join(folder, "api"))),
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("finds repos inside a plain folder, stops at each repo and skips hidden and dependency folders", async () => {
     initRepo(path.join(root, "api"));
     initRepo(path.join(root, "api", "packages", "nested"));
