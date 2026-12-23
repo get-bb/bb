@@ -1,6 +1,7 @@
 import {
   findLastRootStoredTurnStarted,
   findStoredEventRow,
+  getLatestCompletedThreadContextClearSequence,
   getThread,
   hasStoredTurnCompleted,
   listStoredEventRowsInSequenceRange,
@@ -13,7 +14,6 @@ import {
   STEER_CANCELED_REJECTION_REASON,
   STEER_EDITED_REJECTION_REASON,
   STEER_FORCE_SENT_REJECTION_REASON,
-  THREAD_CONTEXT_CLEAR_OPERATION,
   threadScope,
   type ClientTurnRequestId,
   type Environment,
@@ -43,9 +43,32 @@ interface ResolvedPendingSteer {
   senderThreadId: string | null;
 }
 
-interface PendingSteerCallerAttribution {
+export interface PendingSteerCallerAttribution {
   originPluginId: string | undefined;
   senderThreadId: string | undefined;
+}
+
+const pendingSteerOperationsInFlight = new Set<string>();
+
+async function withPendingSteerLock<T>(
+  threadId: string,
+  requestSequence: number,
+  run: () => Promise<T>,
+): Promise<T> {
+  const key = `${threadId}:${requestSequence}`;
+  if (pendingSteerOperationsInFlight.has(key)) {
+    throw new ApiError(
+      409,
+      "invalid_request",
+      "Pending steer operation is already in progress",
+    );
+  }
+  pendingSteerOperationsInFlight.add(key);
+  try {
+    return await run();
+  } finally {
+    pendingSteerOperationsInFlight.delete(key);
+  }
 }
 
 function toUserVisiblePromptInput(
@@ -54,40 +77,10 @@ function toUserVisiblePromptInput(
   return input.filter((part) => part.visibility !== "agent-only");
 }
 
-function findCompletedContextClearAfter(
+function loadPendingSteerRequest(
   deps: Pick<LoggedPendingInteractionWorkSessionDeps, "db">,
-  args: { threadId: string; afterSequence: number },
-): boolean {
-  let cursor = args.afterSequence;
-  for (;;) {
-    const row = findStoredEventRow(deps.db, {
-      threadId: args.threadId,
-      type: "system/operation",
-      afterSequence: cursor,
-    });
-    if (row === null) {
-      return false;
-    }
-    const decoded = parseStoredEvent(row);
-    if (
-      decoded?.type === "system/operation" &&
-      decoded.operation === THREAD_CONTEXT_CLEAR_OPERATION &&
-      decoded.status === "completed"
-    ) {
-      return true;
-    }
-    cursor = row.sequence;
-  }
-}
-
-function resolvePendingSteer(
-  deps: Pick<LoggedPendingInteractionWorkSessionDeps, "db">,
-  args: {
-    threadId: string;
-    requestSequence: number;
-    allowAlreadyCanceled?: boolean;
-  },
-): ResolvedPendingSteer & { alreadyCanceled: boolean } {
+  args: { threadId: string; requestSequence: number },
+): ResolvedPendingSteer & { expectedTurnId: string } {
   const [row] = listStoredEventRowsInSequenceRange(deps.db, {
     threadId: args.threadId,
     afterSequence: args.requestSequence - 1,
@@ -108,9 +101,50 @@ function resolvePendingSteer(
       "Message is not a pending steer",
     );
   }
+  return {
+    requestId: decoded.requestId,
+    input: decoded.input,
+    execution: decoded.execution,
+    senderThreadId: decoded.senderThreadId,
+    expectedTurnId,
+  };
+}
+
+function findAlreadyCanceledPendingSteer(
+  deps: Pick<LoggedPendingInteractionWorkSessionDeps, "db">,
+  args: { threadId: string; requestSequence: number },
+): CancelPendingSteerResponse | null {
+  const request = loadPendingSteerRequest(deps, args);
+  const rejected = listStoredTurnRejectedRowsByClientRequestIds(deps.db, {
+    threadId: args.threadId,
+    clientRequestIds: [request.requestId],
+    afterSequence: args.requestSequence,
+  });
+  if (rejected.length === 0) {
+    return null;
+  }
+  const firstRejected = parseStoredEvent(rejected[0]!);
+  if (
+    firstRejected?.type === "client/turn/rejected" &&
+    firstRejected.reason === STEER_CANCELED_REJECTION_REASON
+  ) {
+    return {
+      ok: true,
+      requestId: request.requestId,
+      input: toUserVisiblePromptInput(request.input),
+    };
+  }
+  return null;
+}
+
+function resolvePendingSteer(
+  deps: Pick<LoggedPendingInteractionWorkSessionDeps, "db">,
+  args: { threadId: string; requestSequence: number },
+): ResolvedPendingSteer {
+  const request = loadPendingSteerRequest(deps, args);
   const accepted = listStoredTurnInputAcceptedRowsByClientRequestIds(deps.db, {
     threadId: args.threadId,
-    clientRequestIds: [decoded.requestId],
+    clientRequestIds: [request.requestId],
     afterSequence: args.requestSequence,
   });
   if (accepted.length > 0) {
@@ -122,25 +156,10 @@ function resolvePendingSteer(
   }
   const rejected = listStoredTurnRejectedRowsByClientRequestIds(deps.db, {
     threadId: args.threadId,
-    clientRequestIds: [decoded.requestId],
+    clientRequestIds: [request.requestId],
     afterSequence: args.requestSequence,
   });
   if (rejected.length > 0) {
-    if (args.allowAlreadyCanceled) {
-      const firstRejected = parseStoredEvent(rejected[0]!);
-      if (
-        firstRejected?.type === "client/turn/rejected" &&
-        firstRejected.reason === STEER_CANCELED_REJECTION_REASON
-      ) {
-        return {
-          requestId: decoded.requestId,
-          input: decoded.input,
-          execution: decoded.execution,
-          senderThreadId: decoded.senderThreadId,
-          alreadyCanceled: true,
-        };
-      }
-    }
     throw new ApiError(
       409,
       "invalid_request",
@@ -158,18 +177,20 @@ function resolvePendingSteer(
   const supersededByLaterTurn =
     lastRootTurn !== null &&
     lastRootTurn.sequence > args.requestSequence &&
-    lastRootTurn.turnId !== expectedTurnId;
+    lastRootTurn.turnId !== request.expectedTurnId;
+  const latestContextClearSeq = getLatestCompletedThreadContextClearSequence(
+    deps.db,
+    { threadId: args.threadId },
+  );
   if (
     interruptedAfter !== null ||
     supersededByLaterTurn ||
     hasStoredTurnCompleted(deps.db, {
       threadId: args.threadId,
-      turnId: expectedTurnId,
+      turnId: request.expectedTurnId,
     }) ||
-    findCompletedContextClearAfter(deps, {
-      threadId: args.threadId,
-      afterSequence: args.requestSequence,
-    })
+    (latestContextClearSeq !== null &&
+      latestContextClearSeq > args.requestSequence)
   ) {
     throw new ApiError(
       409,
@@ -178,11 +199,10 @@ function resolvePendingSteer(
     );
   }
   return {
-    requestId: decoded.requestId,
-    input: decoded.input,
-    execution: decoded.execution,
-    senderThreadId: decoded.senderThreadId,
-    alreadyCanceled: false,
+    requestId: request.requestId,
+    input: request.input,
+    execution: request.execution,
+    senderThreadId: request.senderThreadId,
   };
 }
 
@@ -219,7 +239,7 @@ function buildReplacementSendPayload(args: {
       ? permissionModeInputSchema.safeParse(args.execution.permissionMode)
       : null;
   const senderThreadId =
-    args.senderThreadId ?? args.caller.senderThreadId ?? undefined;
+    args.caller.senderThreadId ?? args.senderThreadId ?? undefined;
   return {
     input: args.input,
     mode: args.mode,
@@ -244,19 +264,23 @@ export function cancelPendingSteer(
   deps: Pick<LoggedPendingInteractionWorkSessionDeps, "db" | "hub">,
   args: { thread: Thread; requestSequence: number },
 ): CancelPendingSteerResponse {
+  const alreadyCanceled = findAlreadyCanceledPendingSteer(deps, {
+    threadId: args.thread.id,
+    requestSequence: args.requestSequence,
+  });
+  if (alreadyCanceled !== null) {
+    return alreadyCanceled;
+  }
   const pending = resolvePendingSteer(deps, {
     threadId: args.thread.id,
     requestSequence: args.requestSequence,
-    allowAlreadyCanceled: true,
   });
-  if (!pending.alreadyCanceled) {
-    retirePendingSteer(deps, {
-      threadId: args.thread.id,
-      requestId: pending.requestId,
-      reason: STEER_CANCELED_REJECTION_REASON,
-      message: "Canceled pending steer",
-    });
-  }
+  retirePendingSteer(deps, {
+    threadId: args.thread.id,
+    requestId: pending.requestId,
+    reason: STEER_CANCELED_REJECTION_REASON,
+    message: "Canceled pending steer",
+  });
   return {
     ok: true,
     requestId: pending.requestId,
@@ -274,29 +298,35 @@ export async function editPendingSteer(
     caller: PendingSteerCallerAttribution;
   },
 ): Promise<SendMessageResponse> {
-  const pending = resolvePendingSteer(deps, {
-    threadId: args.thread.id,
-    requestSequence: args.requestSequence,
-  });
-  const freshThread = getThread(deps.db, args.thread.id) ?? args.thread;
-  const response = await acceptThreadSendRequest(deps, {
-    thread: freshThread,
-    senderUserId: args.senderUserId,
-    payload: buildReplacementSendPayload({
-      input: args.input,
-      mode: "steer-if-active",
-      execution: pending.execution,
-      senderThreadId: pending.senderThreadId,
-      caller: args.caller,
-    }),
-  });
-  retirePendingSteer(deps, {
-    threadId: args.thread.id,
-    requestId: pending.requestId,
-    reason: STEER_EDITED_REJECTION_REASON,
-    message: "Edited pending steer",
-  });
-  return response;
+  return withPendingSteerLock(
+    args.thread.id,
+    args.requestSequence,
+    async () => {
+      const pending = resolvePendingSteer(deps, {
+        threadId: args.thread.id,
+        requestSequence: args.requestSequence,
+      });
+      const freshThread = getThread(deps.db, args.thread.id) ?? args.thread;
+      const response = await acceptThreadSendRequest(deps, {
+        thread: freshThread,
+        senderUserId: args.senderUserId,
+        payload: buildReplacementSendPayload({
+          input: args.input,
+          mode: "steer-if-active",
+          execution: pending.execution,
+          senderThreadId: pending.senderThreadId,
+          caller: args.caller,
+        }),
+      });
+      retirePendingSteer(deps, {
+        threadId: args.thread.id,
+        requestId: pending.requestId,
+        reason: STEER_EDITED_REJECTION_REASON,
+        message: "Edited pending steer",
+      });
+      return response;
+    },
+  );
 }
 
 export async function forcePendingSteer(
@@ -309,33 +339,40 @@ export async function forcePendingSteer(
     caller: PendingSteerCallerAttribution;
   },
 ): Promise<SendMessageResponse> {
-  const pending = resolvePendingSteer(deps, {
-    threadId: args.thread.id,
-    requestSequence: args.requestSequence,
-  });
-  const visibleInput = toUserVisiblePromptInput(pending.input);
-  await stopThreadForCurrentState(deps, args.thread, args.environment, {
-    requireStopped: true,
-  });
-  retirePendingSteer(deps, {
-    threadId: args.thread.id,
-    requestId: pending.requestId,
-    reason: STEER_FORCE_SENT_REJECTION_REASON,
-    message: "Force-sent pending steer",
-  });
-  const freshThread = getThread(deps.db, args.thread.id);
-  if (freshThread === null) {
-    throw new ApiError(404, "not_found", "Thread not found");
-  }
-  return acceptThreadSendRequest(deps, {
-    thread: freshThread,
-    senderUserId: args.senderUserId,
-    payload: buildReplacementSendPayload({
-      input: visibleInput.length > 0 ? visibleInput : pending.input,
-      mode: "queue-if-active",
-      execution: pending.execution,
-      senderThreadId: pending.senderThreadId,
-      caller: args.caller,
-    }),
-  });
+  return withPendingSteerLock(
+    args.thread.id,
+    args.requestSequence,
+    async () => {
+      const pending = resolvePendingSteer(deps, {
+        threadId: args.thread.id,
+        requestSequence: args.requestSequence,
+      });
+      const visibleInput = toUserVisiblePromptInput(pending.input);
+      await stopThreadForCurrentState(deps, args.thread, args.environment, {
+        requireStopped: true,
+      });
+      const freshThread = getThread(deps.db, args.thread.id);
+      if (freshThread === null) {
+        throw new ApiError(404, "not_found", "Thread not found");
+      }
+      const response = await acceptThreadSendRequest(deps, {
+        thread: freshThread,
+        senderUserId: args.senderUserId,
+        payload: buildReplacementSendPayload({
+          input: visibleInput.length > 0 ? visibleInput : pending.input,
+          mode: "queue-if-active",
+          execution: pending.execution,
+          senderThreadId: pending.senderThreadId,
+          caller: args.caller,
+        }),
+      });
+      retirePendingSteer(deps, {
+        threadId: args.thread.id,
+        requestId: pending.requestId,
+        reason: STEER_FORCE_SENT_REJECTION_REASON,
+        message: "Force-sent pending steer",
+      });
+      return response;
+    },
+  );
 }

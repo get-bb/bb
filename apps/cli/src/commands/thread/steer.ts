@@ -1,7 +1,8 @@
 import { Command } from "commander";
-import type {
-  CancelPendingSteerResponse,
-  SendMessageResponse,
+import {
+  parsePendingSteerRequestSequence,
+  type CancelPendingSteerResponse,
+  type SendMessageResponse,
 } from "@bb/server-contract";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
@@ -18,9 +19,9 @@ interface ThreadSteerEditOptions extends ThreadSteerBaseOptions {
   message: string;
 }
 
-function parseRequestSequence(raw: string): number {
-  const value = Number.parseInt(raw, 10);
-  if (!/^\d+$/u.test(raw) || !Number.isSafeInteger(value)) {
+function requireRequestSequence(raw: string): number {
+  const value = parsePendingSteerRequestSequence(raw);
+  if (value === null) {
     throw new Error("requestSequence must be a non-negative integer");
   }
   return value;
@@ -59,7 +60,7 @@ function registerSteerSubcommand<TOptions extends ThreadSteerBaseOptions>(
       action(
         async (rawSequence: string, id: string | undefined, opts: TOptions) => {
           const threadId = requireThreadIdOrSelf(id, opts);
-          const requestSequence = parseRequestSequence(rawSequence);
+          const requestSequence = requireRequestSequence(rawSequence);
           const result = await spec.run(createCliBbSdk(getUrl()), {
             threadId,
             requestSequence,

@@ -1004,17 +1004,9 @@ export function buildPendingSteerMessagesFromEvents(
   >();
   const staleSteerRequestIds = new Set<string>();
   const unresolvedTargetById = new Map<string, string>();
-  const endedTurnRequestIds = new Set<string>();
   const unresolvedSteerRequestOrder: string[] = [];
   let explicitRejectionNeedsCompanionError = false;
-  const retireAll = (includeRunning: boolean): void => {
-    for (const requestId of endedTurnRequestIds) {
-      staleSteerRequestIds.add(requestId);
-    }
-    endedTurnRequestIds.clear();
-    if (!includeRunning) {
-      return;
-    }
+  const retireAllUnresolvedSteers = (): void => {
     for (const requestId of unresolvedTargetById.keys()) {
       staleSteerRequestIds.add(requestId);
     }
@@ -1022,7 +1014,6 @@ export function buildPendingSteerMessagesFromEvents(
   };
   for (const { event, meta } of orderedEvents) {
     if (event.type === "client/turn/requested") {
-      retireAll(false);
       const expectedTurnId = getTurnRequestSteerTargetTurnId(event.target);
       if (expectedTurnId !== null) {
         unresolvedTargetById.set(event.requestId, expectedTurnId);
@@ -1033,18 +1024,16 @@ export function buildPendingSteerMessagesFromEvents(
     }
     if (event.type === "turn/input/accepted") {
       unresolvedTargetById.delete(event.clientRequestId);
-      endedTurnRequestIds.delete(event.clientRequestId);
       explicitRejectionNeedsCompanionError = false;
       continue;
     }
     if (event.type === "client/turn/rejected") {
       unresolvedTargetById.delete(event.requestId);
-      endedTurnRequestIds.delete(event.requestId);
       explicitRejectionNeedsCompanionError = true;
       continue;
     }
     if (event.type === "system/thread/interrupted") {
-      retireAll(true);
+      retireAllUnresolvedSteers();
       explicitRejectionNeedsCompanionError = false;
       continue;
     }
@@ -1052,7 +1041,7 @@ export function buildPendingSteerMessagesFromEvents(
       const turnId = requireThreadEventScopeTurnId(event);
       for (const [requestId, expectedTurnId] of unresolvedTargetById) {
         if (expectedTurnId !== turnId) continue;
-        endedTurnRequestIds.add(requestId);
+        staleSteerRequestIds.add(requestId);
         unresolvedTargetById.delete(requestId);
       }
       explicitRejectionNeedsCompanionError = false;
@@ -1060,7 +1049,6 @@ export function buildPendingSteerMessagesFromEvents(
     }
     if (event.type === "turn/started" && !event.parentToolCallId) {
       const turnId = requireThreadEventScopeTurnId(event);
-      retireAll(false);
       for (const [requestId, expectedTurnId] of unresolvedTargetById) {
         if (expectedTurnId === turnId) continue;
         staleSteerRequestIds.add(requestId);
@@ -1074,7 +1062,7 @@ export function buildPendingSteerMessagesFromEvents(
       event.operation === THREAD_CONTEXT_CLEAR_OPERATION &&
       event.status === "completed"
     ) {
-      retireAll(true);
+      retireAllUnresolvedSteers();
       explicitRejectionNeedsCompanionError = false;
       continue;
     }

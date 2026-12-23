@@ -153,16 +153,22 @@ interface SentMessageEditSession {
   threadId: string;
 }
 
-function hasTimelineRowId(
+function hasEditableTimelineRow(
   rows: readonly TimelineRow[],
   rowId: string,
+  requirePendingSteer: boolean,
 ): boolean {
   return rows.some(
     (row) =>
-      row.id === rowId ||
+      (row.id === rowId &&
+        (!requirePendingSteer ||
+          (row.kind === "conversation" &&
+            row.role === "user" &&
+            row.turnRequest.kind === "steer" &&
+            row.turnRequest.status === "pending"))) ||
       (row.kind === "turn" &&
         row.children !== null &&
-        hasTimelineRowId(row.children, rowId)),
+        hasEditableTimelineRow(row.children, rowId, requirePendingSteer)),
   );
 }
 
@@ -367,7 +373,11 @@ function useSentMessageEditing({
   const sentMessageEditTargetStillPresent =
     sentMessageEditThreadId === threadId &&
     sentMessageEditTargetMessageId !== null
-      ? hasTimelineRowId(timelineRows, sentMessageEditTargetMessageId)
+      ? hasEditableTimelineRow(
+          timelineRows,
+          sentMessageEditTargetMessageId,
+          sentMessageEditSession?.kind === "pending-steer",
+        )
       : true;
   const shouldDiscardMissingSentMessageEdit =
     sentMessageEditThreadId !== null &&
@@ -545,7 +555,9 @@ function useSentMessageEditing({
     handleEditSentMessage: canEditSentMessages
       ? handleEditSentMessage
       : undefined,
-    handleEditPendingSteer,
+    handleEditPendingSteer: canEditPendingSteers
+      ? handleEditPendingSteer
+      : undefined,
     inlineMessageEditor,
     sentMessageEdit,
   };
@@ -558,12 +570,12 @@ function usePendingSteerActions({
   threadId,
 }: {
   enabled: boolean;
-  onEdit: ThreadTimelineEditMessageHandler;
+  onEdit: ThreadTimelineEditMessageHandler | undefined;
   projectId: string;
   threadId: string;
 }) {
-  const cancelPendingSteer = useCancelPendingSteer();
-  const forcePendingSteer = useForcePendingSteer();
+  const { mutateAsync: cancelPendingSteerAsync } = useCancelPendingSteer();
+  const { mutateAsync: forcePendingSteerAsync } = useForcePendingSteer();
   const [busyRequestSequence, setBusyRequestSequence] = useState<number | null>(
     null,
   );
@@ -592,7 +604,7 @@ function usePendingSteerActions({
     (requestSequence: number) => {
       runExclusive(
         requestSequence,
-        () => cancelPendingSteer.mutateAsync({ threadId, requestSequence }),
+        () => cancelPendingSteerAsync({ threadId, requestSequence }),
         (result) => {
           getPromptDraftAccessor({
             kind: "thread",
@@ -602,22 +614,22 @@ function usePendingSteerActions({
         },
       );
     },
-    [cancelPendingSteer, projectId, runExclusive, threadId],
+    [cancelPendingSteerAsync, projectId, runExclusive, threadId],
   );
   const onForce = useCallback(
     (requestSequence: number) => {
       runExclusive(requestSequence, () =>
-        forcePendingSteer.mutateAsync({ threadId, requestSequence }),
+        forcePendingSteerAsync({ threadId, requestSequence }),
       );
     },
-    [forcePendingSteer, runExclusive, threadId],
+    [forcePendingSteerAsync, runExclusive, threadId],
   );
   return useMemo(
     () =>
       enabled
         ? {
             onForce,
-            onEdit,
+            ...(onEdit !== undefined ? { onEdit } : {}),
             onCancel,
             busyRequestSequence,
           }

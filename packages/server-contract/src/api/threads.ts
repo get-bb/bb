@@ -383,6 +383,14 @@ export const editMessageResponseSchema = z
   .strict();
 export type EditMessageResponse = z.infer<typeof editMessageResponseSchema>;
 
+export function parsePendingSteerRequestSequence(raw: string): number | null {
+  const value = Number.parseInt(raw, 10);
+  if (!/^\d+$/u.test(raw) || !Number.isSafeInteger(value)) {
+    return null;
+  }
+  return value;
+}
+
 export const cancelPendingSteerResponseSchema = z
   .object({
     ok: z.literal(true),

@@ -128,7 +128,7 @@ describe("stale and silently rejected pending steers", () => {
       turnStarted(1, "turn-1"),
       steerRequested(2, "creq_1111111111", "turn-1", "missed steer"),
       turnCompleted(3, "turn-1"),
-      turnStarted(4, "turn-2"),
+      steerRequested(4, "creq_2222222222", "turn-2", "still active steer"),
     ];
 
     const pending = buildPendingSteerMessagesFromEvents(
@@ -137,7 +137,9 @@ describe("stale and silently rejected pending steers", () => {
       { threadName: "Test thread", threadStatus: "active" },
     );
 
-    expect(pending).toEqual([]);
+    expect(pending.map((message) => message.text)).toEqual([
+      "still active steer",
+    ]);
   });
 
   it("keeps a live root steer pending when a nested delegated turn starts", () => {
@@ -207,6 +209,16 @@ describe("stale and silently rejected pending steers", () => {
           clientRequestId: "creq_1111111111",
         },
         meta: { id: "evt_5", seq: 5, createdAt: 5000 },
+      },
+      {
+        event: {
+          type: "system/error",
+          threadId: "thr_1",
+          scope: threadScope(),
+          code: "thread_command_failed",
+          message: "late command error",
+        },
+        meta: { id: "evt_6", seq: 6, createdAt: 6000 },
       },
     ];
 

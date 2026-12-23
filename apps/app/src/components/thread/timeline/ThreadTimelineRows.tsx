@@ -68,6 +68,7 @@ import {
   buildAddToChatAttachments,
   ConversationMessageContent,
 } from "./ConversationMessageContent.js";
+import type { PendingSteerRowActions } from "./PendingSteerActionButtons.js";
 import { buildAttachmentItems } from "./ConversationAttachments.js";
 import { TimelineSelectionMenu } from "./TimelineSelectionMenu.js";
 import {
@@ -845,6 +846,45 @@ function isEditableUserMessage(row: TimelineUserConversationRow): boolean {
   );
 }
 
+function canEditPendingSteer(row: TimelineUserConversationRow): boolean {
+  return (
+    row.initiator === "user" &&
+    !row.turnRequest.isGrouped &&
+    (row.attachments?.imageUrls.length ?? 0) === 0
+  );
+}
+
+function buildPendingSteerRowActions(
+  row: TimelineUserConversationRow,
+  pendingSteerActions: ThreadTimelinePendingSteerActions | undefined,
+): PendingSteerRowActions | undefined {
+  if (
+    pendingSteerActions === undefined ||
+    row.turnRequest.kind !== "steer" ||
+    row.turnRequest.status !== "pending" ||
+    row.sourceSeqStart <= 0 ||
+    isOptimisticTimelineRowId(row.id)
+  ) {
+    return undefined;
+  }
+  const onEdit = pendingSteerActions.onEdit;
+  return {
+    onForce: () => pendingSteerActions.onForce(row.sourceSeqStart),
+    ...(onEdit !== undefined && canEditPendingSteer(row)
+      ? {
+          onEdit: () =>
+            onEdit({
+              messageId: row.id,
+              expectedRequestSequence: row.sourceSeqStart,
+              input: buildEditInput(row),
+            }),
+        }
+      : {}),
+    onCancel: () => pendingSteerActions.onCancel(row.sourceSeqStart),
+    busy: pendingSteerActions.busyRequestSequence === row.sourceSeqStart,
+  };
+}
+
 const ConversationRowContent = memo(function ConversationRowContent({
   row,
   showAssistantMessageActions,
@@ -943,35 +983,10 @@ const ConversationRowContent = memo(function ConversationRowContent({
           initiator={row.initiator}
           mentions={row.mentions}
           mobileActionDisplay={mobileActionDisplay}
-          pendingSteerActions={
-            row.turnRequest.kind === "steer" &&
-            row.turnRequest.status === "pending" &&
-            row.sourceSeqStart > 0 &&
-            !isOptimisticTimelineRowId(row.id) &&
-            pendingSteerActions !== undefined
-              ? {
-                  onForce: () =>
-                    pendingSteerActions.onForce(row.sourceSeqStart),
-                  ...(row.initiator === "user" &&
-                  !row.turnRequest.isGrouped &&
-                  (row.attachments?.imageUrls.length ?? 0) === 0
-                    ? {
-                        onEdit: () =>
-                          pendingSteerActions.onEdit({
-                            messageId: row.id,
-                            expectedRequestSequence: row.sourceSeqStart,
-                            input: buildEditInput(row),
-                          }),
-                      }
-                    : {}),
-                  onCancel: () =>
-                    pendingSteerActions.onCancel(row.sourceSeqStart),
-                  busy:
-                    pendingSteerActions.busyRequestSequence ===
-                    row.sourceSeqStart,
-                }
-              : undefined
-          }
+          pendingSteerActions={buildPendingSteerRowActions(
+            row,
+            pendingSteerActions,
+          )}
           projectId={projectId}
           resolveMentionLink={resolveMentionLink}
           resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}

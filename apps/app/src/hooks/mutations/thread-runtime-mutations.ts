@@ -5,7 +5,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { PromptInput, ThreadQueuedMessage } from "@bb/domain";
+import type { ThreadQueuedMessage } from "@bb/domain";
 import type {
   SendQueuedMessageMode,
   SendQueuedMessageResponse,
@@ -261,8 +261,7 @@ export function useCancelPendingSteer() {
     pendingSteerMutationOptions(
       queryClient,
       "Failed to cancel pending steer.",
-      (args: { threadId: string; requestSequence: number }) =>
-        sdk.threads.cancelPendingSteer(args),
+      sdk.threads.cancelPendingSteer,
     ),
   );
 }
@@ -273,11 +272,7 @@ export function useEditPendingSteer() {
     pendingSteerMutationOptions(
       queryClient,
       "Failed to edit pending steer.",
-      (args: {
-        threadId: string;
-        requestSequence: number;
-        input: PromptInput[];
-      }) => sdk.threads.editPendingSteer(args),
+      sdk.threads.editPendingSteer,
     ),
   );
 }
@@ -288,8 +283,7 @@ export function useForcePendingSteer() {
     pendingSteerMutationOptions(
       queryClient,
       "Failed to force-send pending steer.",
-      (args: { threadId: string; requestSequence: number }) =>
-        sdk.threads.forcePendingSteer(args),
+      sdk.threads.forcePendingSteer,
     ),
   );
 }

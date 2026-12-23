@@ -40,7 +40,7 @@ import { TurnRequestLabel } from "./TurnRequestLabel.js";
 import {
   PendingSteerActionButtons,
   type PendingSteerRowActions,
-} from "./ConversationMessageContent.js";
+} from "./PendingSteerActionButtons.js";
 import {
   formatShortMessageTime,
   MessageTime,
@@ -455,9 +455,12 @@ function stopRowToggleKey(event: KeyboardEvent<HTMLAnchorElement>): void {
 
 function GeneratedAutomationTitle({
   automationLink,
+  pendingSteerActions,
   requestLabel,
   timestamp,
-}: GeneratedAutomationTitleProps) {
+}: GeneratedAutomationTitleProps & {
+  pendingSteerActions?: PendingSteerRowActions;
+}) {
   const [now] = useState(() => new Date());
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap text-sm leading-5">
@@ -487,6 +490,9 @@ function GeneratedAutomationTitle({
       {requestLabel === null ? null : (
         <span className="shrink-0">{requestLabel}</span>
       )}
+      {requestLabel !== null && pendingSteerActions !== undefined ? (
+        <PendingSteerActionButtons actions={pendingSteerActions} />
+      ) : null}
     </span>
   );
 }
@@ -586,6 +592,7 @@ export const GeneratedConversationMessage = memo(
       ) : sourceKind === "automation" ? (
         <GeneratedAutomationTitle
           automationLink={automationLink}
+          pendingSteerActions={pendingSteerActions}
           requestLabel={titleRequestLabel}
           timestamp={timestamp}
         />

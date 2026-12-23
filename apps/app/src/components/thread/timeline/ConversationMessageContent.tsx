@@ -14,7 +14,6 @@ import type {
 import type { PromptTextMention } from "@bb/domain";
 import { fileNameFromPath } from "@bb/thread-view";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { Icon, type IconName } from "@bb/shared-ui/icon";
 import {
   AUTHORED_MARKDOWN_THREAD_MENTIONS,
   MarkdownPreview,
@@ -61,6 +60,10 @@ import { turnRequestLabel } from "@bb/client-core";
 import { resolveStreamingMarkdown } from "./streaming-markdown-split.js";
 import { TurnRequestLabel } from "./TurnRequestLabel.js";
 import {
+  PendingSteerActionButtons,
+  type PendingSteerRowActions,
+} from "./PendingSteerActionButtons.js";
+import {
   MessageActionBar,
   PROSE_COLUMN_INSET_CLASS,
 } from "./MessageActionBar.js";
@@ -89,80 +92,6 @@ interface ConversationMessageContentBaseProps {
   resolveUserAttachmentImageSrc?: UserAttachmentImageSrcResolver;
   text: string;
   timestamp: number;
-}
-
-export interface PendingSteerRowActions {
-  onForce: () => void;
-  onEdit?: () => void;
-  onCancel: () => void;
-  busy: boolean;
-}
-
-function PendingSteerActionButton({
-  icon,
-  label,
-  title,
-  ariaLabel,
-  onClick,
-  disabled,
-}: {
-  icon: IconName;
-  label: string;
-  title: string;
-  ariaLabel: string;
-  onClick: () => void;
-  disabled: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      title={title}
-      aria-label={ariaLabel}
-      className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-    >
-      <Icon name={icon} className="size-3" aria-hidden="true" />
-      <span>{label}</span>
-    </button>
-  );
-}
-
-export function PendingSteerActionButtons({
-  actions,
-}: {
-  actions: PendingSteerRowActions;
-}) {
-  return (
-    <div className="flex items-center gap-1" data-pending-steer-actions="">
-      <PendingSteerActionButton
-        icon="Zap"
-        label="Force"
-        title="Interrupt current work and send now"
-        ariaLabel="Force steer"
-        onClick={actions.onForce}
-        disabled={actions.busy}
-      />
-      {actions.onEdit !== undefined ? (
-        <PendingSteerActionButton
-          icon="Edit"
-          label="Edit"
-          title="Edit pending steer"
-          ariaLabel="Edit pending steer"
-          onClick={actions.onEdit}
-          disabled={actions.busy}
-        />
-      ) : null}
-      <PendingSteerActionButton
-        icon="X"
-        label="Cancel"
-        title="Cancel steer and return to input"
-        ariaLabel="Cancel pending steer"
-        onClick={actions.onCancel}
-        disabled={actions.busy}
-      />
-    </div>
-  );
 }
 
 interface ConversationMessageContentUserProps extends ConversationMessageContentBaseProps {

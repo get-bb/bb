@@ -24,6 +24,7 @@ import {
 } from "@bb/db";
 import {
   IDEMPOTENCY_KEY_HEADER,
+  parsePendingSteerRequestSequence,
   publicApiRoutes,
   typedRoutes,
   type SendMessageResponse,
@@ -295,51 +296,48 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     return context.json(result);
   });
 
-  const resolvePendingSteerTarget = (context: {
-    req: { param(name: string): string };
-  }) => {
+  const resolvePendingSteerTarget = (
+    context: Parameters<typeof getRequestSource>[0] & {
+      req: { param(name: string): string };
+    },
+  ) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadIsWritable(thread);
-    const raw = context.req.param("requestSequence");
-    const requestSequence = Number.parseInt(raw, 10);
-    if (!/^\d+$/u.test(raw) || !Number.isSafeInteger(requestSequence)) {
+    const requestSequence = parsePendingSteerRequestSequence(
+      context.req.param("requestSequence"),
+    );
+    if (requestSequence === null) {
       throw new ApiError(
         400,
         "invalid_request",
         "Pending steer requestSequence must be a non-negative integer",
       );
     }
-    return { thread, requestSequence };
+    const source = getRequestSource(context);
+    const caller = {
+      senderThreadId: source.kind === "agent" ? source.threadId : undefined,
+      originPluginId: source.kind === "plugin" ? source.pluginId : undefined,
+    };
+    return { thread, requestSequence, caller };
   };
 
   post(routes.cancelPendingSteer, (context) => {
-    const target = resolvePendingSteerTarget(context);
-    return context.json(cancelPendingSteer(deps, target));
+    const { thread, requestSequence } = resolvePendingSteerTarget(context);
+    return context.json(cancelPendingSteer(deps, { thread, requestSequence }));
   });
 
   post(routes.editPendingSteer, async (context, payload) => {
     const target = resolvePendingSteerTarget(context);
-    const caller = attributeToVerifiedCaller(
-      deps.logger,
-      getRequestSource(context),
-      { senderThreadId: undefined, originPluginId: undefined },
-    );
     const result = await editPendingSteer(deps, {
       ...target,
       input: payload.input,
       senderUserId: getRequestUser(context),
-      caller,
     });
     return context.json(result);
   });
 
   post(routes.forcePendingSteer, async (context) => {
     const target = resolvePendingSteerTarget(context);
-    const caller = attributeToVerifiedCaller(
-      deps.logger,
-      getRequestSource(context),
-      { senderThreadId: undefined, originPluginId: undefined },
-    );
     const environment =
       target.thread.environmentId === null
         ? null
@@ -348,7 +346,6 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       ...target,
       environment,
       senderUserId: getRequestUser(context),
-      caller,
     });
     return context.json(result);
   });

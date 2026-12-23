@@ -34,7 +34,7 @@ export interface ThreadTimelineInlineMessageEditor {
 
 export interface ThreadTimelinePendingSteerActions {
   onForce: (requestSequence: number) => void;
-  onEdit: (target: ThreadTimelineEditMessageTarget) => void;
+  onEdit?: (target: ThreadTimelineEditMessageTarget) => void;
   onCancel: (requestSequence: number) => void;
   busyRequestSequence: number | null;
 }
