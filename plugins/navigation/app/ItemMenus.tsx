@@ -147,7 +147,7 @@ export function SidebarNavigationItemDropdownMenu({
   trigger: ReactNode;
 }) {
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
+    <DropdownMenu modal={false} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         side="right"
@@ -183,7 +183,7 @@ export function SidebarNavigationMoreMenu({
 }) {
   const { actions } = experimental_useSidebarNavigation();
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         side={side}
