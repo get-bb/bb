@@ -1859,7 +1859,7 @@ function AppInstallQr({ platform }: { platform: MobilePlatform }) {
       <QrCodeImage
         value={install.url}
         alt={`QR code to install bb on ${install.label}`}
-        className="size-16 shrink-0 p-1"
+        className="shrink-0"
       />
       <div className="flex flex-col items-start gap-2">
         <p>Scan with your phone's camera.</p>
@@ -1992,14 +1992,14 @@ function PairingCode({
     return <PendingStatus>Getting a pairing code…</PendingStatus>;
   }
   return (
-    <div className="flex items-stretch gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-3">
       <QrCodeImage
         value={encodeMobilePairingPayload(pairing.payload)}
         alt="QR code to pair the bb mobile app"
-        className="size-16 shrink-0 p-1"
+        className="size-40 shrink-0"
       />
       <CodeDisplay
-        className="flex-1"
+        className="flex-auto"
         code={pairing.payload.code}
         label="Mobile pairing code"
         copyLabel="Copy pairing code"
