@@ -696,6 +696,28 @@ describe("question answer dictation", () => {
     expect(slot.getByRole("textbox")).toHaveProperty("value", "Keep this");
   });
 
+  it("fills the stop square while recording a custom answer", () => {
+    const idle = vi.mocked(useVoiceInput)({
+      recordingKey: null,
+      onTranscript: vi.fn(),
+      onTranscribe: vi.fn(),
+    });
+    vi.mocked(useVoiceInput).mockReturnValue({
+      ...idle,
+      state: "recording",
+      isRecording: true,
+      isListening: true,
+    });
+    const slot = render(singleSelect);
+    fireEvent.click(getButtonByText(slot, "Other…"));
+
+    const stop = slot.getByRole("button", { name: "Stop and add text" });
+    const square = stop.querySelector('svg[data-icon="Square"]');
+    expect(square?.classList.contains("fill-current")).toBe(true);
+    fireEvent.click(stop);
+    expect(idle.stop).toHaveBeenCalledWith("insert");
+  });
+
   it("blocks navigation and submission while transcription is pending", () => {
     const idle = vi.mocked(useVoiceInput)({
       recordingKey: null,

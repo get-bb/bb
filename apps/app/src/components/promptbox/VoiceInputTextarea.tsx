@@ -122,16 +122,18 @@ export function VoiceInputTextarea({
                 disabled={disabled || voice.isProcessing}
                 onClick={() => voice.stop("insert")}
               >
-                <ActivityMotion
-                  motion="spin"
-                  active={voice.isProcessing}
-                  icon={voice.isProcessing ? "Spinner" : "Square"}
-                  iconClassName={
-                    voice.isProcessing
-                      ? "size-4"
-                      : "size-3.5 fill-current [&_*]:stroke-0"
-                  }
-                />
+                {voice.isProcessing ? (
+                  <ActivityMotion
+                    motion="spin"
+                    icon="Spinner"
+                    iconClassName="size-4"
+                  />
+                ) : (
+                  <Icon
+                    name="Square"
+                    className="size-3.5 fill-current [&_*]:stroke-0"
+                  />
+                )}
               </Button>
             </>
           ) : (
