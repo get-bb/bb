@@ -1,6 +1,7 @@
 import { resolveBbAppRuntimeState } from "../../../packages/bb-app/src/launcher.js";
 import { pathToFileURL } from "node:url";
 import { spawnHostProcess as spawn, hostToolchain } from "@bb/process-utils";
+import { shouldEnableAccessibilitySupport } from "./accessibility-support.js";
 import { openApplicationUrl } from "./application-url.js";
 import { createDesktopLogger } from "./desktop-logger.js";
 import { createDesktopQuitController } from "./desktop-quit.js";
@@ -3287,6 +3288,12 @@ async function runDesktopApp(): Promise<void> {
     : null;
   void hostEnvironmentRefresh?.catch(() => {});
   await app.whenReady();
+  if (shouldEnableAccessibilitySupport(process.platform)) {
+    // Expose Chromium's accessibility tree so dictation tools such as Wispr
+    // Flow can find the composer and verify insertion instead of falling back
+    // to a clipboard paste that leaves the transcript on the clipboard.
+    app.setAccessibilitySupportEnabled(true);
+  }
   powerMonitor.on("shutdown", () => {
     quitController.bypassConfirmation();
     app.quit();
