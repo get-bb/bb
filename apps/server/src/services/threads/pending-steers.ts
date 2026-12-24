@@ -1,12 +1,15 @@
 import {
+  createQueuedThreadMessageInTransaction,
   findLastRootStoredTurnStarted,
   findStoredEventRow,
   getLatestCompletedThreadContextClearSequence,
   getThread,
   hasStoredTurnCompleted,
+  listStoredEventRows,
   listStoredEventRowsInSequenceRange,
   listStoredTurnInputAcceptedRowsByClientRequestIds,
   listStoredTurnRejectedRowsByClientRequestIds,
+  type DbTransaction,
 } from "@bb/db";
 import {
   getTurnRequestSteerTargetTurnId,
@@ -31,6 +34,7 @@ import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { parseStoredEvent } from "./thread-data.js";
 import {
   appendThreadEvent,
+  appendThreadEventInTransaction,
   parseStoredTurnRequestEvent,
 } from "./thread-events.js";
 import { acceptThreadSendRequest } from "./thread-send-request.js";
@@ -375,4 +379,124 @@ export async function forcePendingSteer(
       return response;
     },
   );
+}
+
+export function requeueUndeliveredPendingSteersOnManualStopInTransaction(
+  tx: DbTransaction,
+  thread: Pick<Thread, "id" | "archivedAt" | "deletedAt">,
+): number {
+  if (thread.deletedAt !== null || thread.archivedAt !== null) {
+    return 0;
+  }
+  const lastRootTurn = findLastRootStoredTurnStarted(tx, {
+    threadId: thread.id,
+  });
+  if (
+    lastRootTurn === null ||
+    hasStoredTurnCompleted(tx, {
+      threadId: thread.id,
+      turnId: lastRootTurn.turnId,
+    })
+  ) {
+    return 0;
+  }
+  const latestContextClearSeq = getLatestCompletedThreadContextClearSequence(
+    tx,
+    { threadId: thread.id },
+  );
+  const afterSequence =
+    latestContextClearSeq !== null &&
+    latestContextClearSeq > lastRootTurn.sequence
+      ? latestContextClearSeq
+      : lastRootTurn.sequence;
+  const candidateRows = listStoredEventRows(tx, {
+    threadId: thread.id,
+    afterSequence,
+    types: ["client/turn/requested"],
+  });
+  if (candidateRows.length === 0) {
+    return 0;
+  }
+  const candidates = candidateRows.flatMap((row) => {
+    if (pendingSteerOperationsInFlight.has(`${thread.id}:${row.sequence}`)) {
+      return [];
+    }
+    const decoded = parseStoredTurnRequestEvent(row);
+    if (
+      decoded === null ||
+      decoded.initiator !== "user" ||
+      getTurnRequestSteerTargetTurnId(decoded.target) !== lastRootTurn.turnId
+    ) {
+      return [];
+    }
+    return [{ sequence: row.sequence, decoded }];
+  });
+  if (candidates.length === 0) {
+    return 0;
+  }
+  const requestIds = candidates.map((item) => item.decoded.requestId);
+  const resolvedIds = new Set<string>();
+  for (const row of listStoredTurnInputAcceptedRowsByClientRequestIds(tx, {
+    threadId: thread.id,
+    clientRequestIds: requestIds,
+    afterSequence,
+  })) {
+    const decoded = parseStoredEvent(row);
+    if (decoded?.type === "turn/input/accepted") {
+      resolvedIds.add(decoded.clientRequestId);
+    }
+  }
+  for (const row of listStoredTurnRejectedRowsByClientRequestIds(tx, {
+    threadId: thread.id,
+    clientRequestIds: requestIds,
+    afterSequence,
+  })) {
+    const decoded = parseStoredEvent(row);
+    if (decoded?.type === "client/turn/rejected") {
+      resolvedIds.add(decoded.requestId);
+    }
+  }
+  let movedCount = 0;
+  for (const { decoded } of candidates) {
+    if (resolvedIds.has(decoded.requestId)) {
+      continue;
+    }
+    const visibleInput = toUserVisiblePromptInput(decoded.input);
+    if (visibleInput.length === 0) {
+      continue;
+    }
+    const parsedPermissionMode =
+      decoded.execution?.permissionMode !== undefined
+        ? permissionModeInputSchema.safeParse(decoded.execution.permissionMode)
+        : null;
+    createQueuedThreadMessageInTransaction(tx, {
+      threadId: thread.id,
+      content: visibleInput,
+      senderThreadId: decoded.senderThreadId,
+      senderUserId: decoded.senderUserId ?? null,
+      model: decoded.execution?.model ?? null,
+      reasoningLevel: decoded.execution?.reasoningLevel ?? null,
+      permissionMode: parsedPermissionMode?.success
+        ? parsedPermissionMode.data
+        : "accept-edits",
+      serviceTier: decoded.execution?.serviceTier ?? null,
+      waitingOn: { kind: "thread-busy" },
+      sendAt: null,
+      payload: { kind: "inline" },
+      systemNotice: null,
+      deliveryMode: "queue",
+    });
+    appendThreadEventInTransaction(tx, {
+      threadId: thread.id,
+      type: "client/turn/rejected",
+      scope: threadScope(),
+      data: {
+        requestId: decoded.requestId,
+        reason: STEER_CANCELED_REJECTION_REASON,
+        message: "Moved pending steer to queue on manual stop",
+      },
+    });
+    movedCount += 1;
+  }
+  return movedCount;
 }

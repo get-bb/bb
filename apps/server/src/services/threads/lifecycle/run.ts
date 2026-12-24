@@ -29,6 +29,7 @@ import {
 } from "../thread-events.js";
 import { getThreadProvisionContextFromRow } from "../thread-startup-store.js";
 import { settleDanglingBackgroundTasksForStoppedThreadInTransaction } from "../background-task-reconciliation.js";
+import { requeueUndeliveredPendingSteersOnManualStopInTransaction } from "../pending-steers.js";
 import {
   transitionThreadLifecycle,
   type RuntimeInterruptionReason,
@@ -156,6 +157,17 @@ function applyTransactionEffect(
     case "append-interruption":
       if (effect.onlyIfMissing && hasInterruptedEvent(deps.db, thread.id)) {
         return;
+      }
+      if (effect.reason === "manual-stop") {
+        const movedCount =
+          requeueUndeliveredPendingSteersOnManualStopInTransaction(
+            deps.db,
+            thread,
+          );
+        if (movedCount > 0) {
+          appended.add("client/turn/rejected");
+          deps.hub.notifyThread(thread.id, ["queue-changed"]);
+        }
       }
       appendThreadEventInTransaction(deps.db, {
         threadId: thread.id,

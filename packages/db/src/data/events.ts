@@ -1722,7 +1722,7 @@ function prepareStoredEventRowsPage(
 }
 
 export function listStoredEventRows(
-  db: DbConnection,
+  db: DbQueryConnection,
   args: ListStoredEventRowsArgs,
 ): StoredEventRow[] {
   if (args.types?.length === 0) {
@@ -2900,7 +2900,7 @@ export function listStoredTurnInputAcceptedRowsByClientRequestIds(
 }
 
 export function listStoredTurnRejectedRowsByClientRequestIds(
-  db: DbConnection,
+  db: DbQueryConnection,
   args: ListStoredTurnRejectedRowsByClientRequestIdsArgs,
 ): StoredEventRow[] {
   if (args.clientRequestIds.length === 0) {
