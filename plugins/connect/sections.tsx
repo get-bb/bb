@@ -313,15 +313,7 @@ function StatusDot({ tone }: { tone: "ok" | "warn" | "muted" }) {
   );
 }
 
-function QrCodeImage({
-  value,
-  alt,
-  className,
-}: {
-  value: string;
-  alt: string;
-  className?: string;
-}) {
+function QrCodeImage({ value, alt }: { value: string; alt: string }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -342,10 +334,7 @@ function QrCodeImage({
     <img
       src={dataUrl}
       alt={alt}
-      className={cn(
-        "size-32 rounded-md border border-border bg-white p-1.5",
-        className,
-      )}
+      className="size-40 shrink-0 rounded-md border border-border bg-white p-1.5"
     />
   );
 }
@@ -660,11 +649,7 @@ function MobilePairingCard({
             expired && "opacity-40 saturate-0",
           )}
         >
-          <QrCodeImage
-            value={qrText}
-            alt="QR code to pair the bb mobile app"
-            className="size-40"
-          />
+          <QrCodeImage value={qrText} alt="QR code to pair the bb mobile app" />
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           <p className="text-sm">
@@ -1855,11 +1840,10 @@ function AppInstallQr({ platform }: { platform: MobilePlatform }) {
   );
   if (install === undefined) return null;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <QrCodeImage
         value={install.url}
         alt={`QR code to install bb on ${install.label}`}
-        className="size-16 shrink-0 p-1"
       />
       <div className="flex flex-col items-start gap-2">
         <p>Scan with your phone's camera.</p>
@@ -1992,14 +1976,13 @@ function PairingCode({
     return <PendingStatus>Getting a pairing code…</PendingStatus>;
   }
   return (
-    <div className="flex items-stretch gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <QrCodeImage
         value={encodeMobilePairingPayload(pairing.payload)}
         alt="QR code to pair the bb mobile app"
-        className="size-16 shrink-0 p-1"
       />
       <CodeDisplay
-        className="flex-1"
+        className="grow"
         code={pairing.payload.code}
         label="Mobile pairing code"
         copyLabel="Copy pairing code"
