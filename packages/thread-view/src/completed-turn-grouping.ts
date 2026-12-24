@@ -7,6 +7,7 @@ import { getMessageStartedAt } from "./format-helpers.js";
 import {
   findLastTerminalTimelineMessage,
   isSingletonContextManagementOperation,
+  isTimelineSummaryGroupableSteerMessage,
   isTimelineUngroupableMessage,
 } from "./timeline-message-helpers.js";
 
@@ -196,7 +197,10 @@ function findVisibleResponseMessageIds(
     );
     if (
       isAssistantResponseMessage(nextMessage) ||
-      isQuestionOrFormMessage(nextMessage)
+      isQuestionOrFormMessage(nextMessage) ||
+      (nextMessage?.kind === "user" &&
+        nextMessage.turnRequest.status === "accepted" &&
+        isTimelineSummaryGroupableSteerMessage(nextMessage))
     ) {
       visibleIds.add(message.id);
     }

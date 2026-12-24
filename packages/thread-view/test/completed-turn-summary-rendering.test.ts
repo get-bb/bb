@@ -389,6 +389,40 @@ describe("completed turn summary rendering", () => {
     ).toEqual([["work:command"], ["work:command"]]);
   });
 
+  it.each(["agent", "system"] as const)(
+    "keeps a streaming answer visible when an accepted %s steer leads to more work",
+    (initiator) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      const events: TimelineFixtureEvent[] = [
+        event.turnStarted(),
+        event.assistantDelta({ itemId: "result", delta: "Build" }),
+      ];
+      const request = event.clientTurnRequested({
+        initiator,
+        senderThreadId: initiator === "agent" ? "thr_peer" : null,
+        target: { kind: "auto", expectedTurnId: "turn-1" },
+        text: "Check the tests.",
+      });
+      events.push(
+        request,
+        event.inputAccepted({ clientRequestId: request.data.requestId }),
+        event.assistantCompleted({ itemId: "result", text: "Build passed." }),
+        event.commandCompleted({ itemId: "check", command: "pnpm test" }),
+        event.assistantCompleted({ itemId: "tests", text: "Tests passed." }),
+        event.turnCompleted(),
+      );
+
+      const { rows } = renderCompletedTimeline({ events });
+      expect(
+        rows.map((row) => (row.kind === "conversation" ? row.text : row.kind)),
+      ).toEqual(["Build passed.", "turn", "Tests passed."]);
+      expect(rowSignatures(requireOnlyTurnRow(rows).children ?? [])).toEqual([
+        "conversation:user",
+        "work:command",
+      ]);
+    },
+  );
+
   it("keeps the last assistant message visible before an accepted in-turn steer", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const events: TimelineFixtureEvent[] = [
