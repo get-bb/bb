@@ -1,6 +1,9 @@
 import type { ThreadOpenSplit } from "@bb/server-contract";
 import { getThreadLocationPath } from "@/lib/route-paths";
-import { applyThreadOpenToLayout } from "@/views/thread-detail/splitThreadNavigation";
+import {
+  applyThreadOpenPreservingThreads,
+  applyThreadOpenToLayout,
+} from "@/views/thread-detail/splitThreadNavigation";
 import { splitLayoutAtom } from "./atoms";
 import { findPaneByThread, type SplitLayout } from "./index";
 
@@ -13,6 +16,7 @@ export interface OpenThreadSplit {
   zone: ThreadOpenSplit;
   store: SplitLayoutStore;
   isCompact: boolean;
+  preserveThreads?: boolean;
 }
 
 export interface OpenThreadArgs {
@@ -65,11 +69,9 @@ export function openThread({
     go(alreadyOpen ? { replace: true } : undefined);
     return;
   }
-  const next = applyThreadOpenToLayout(
-    layout,
-    { projectId, threadId },
-    split.zone,
-  );
+  const next = split.preserveThreads
+    ? applyThreadOpenPreservingThreads(layout, { projectId, threadId })
+    : applyThreadOpenToLayout(layout, { projectId, threadId }, split.zone);
   if (next !== layout) {
     split.store.set(splitLayoutAtom, next);
   }

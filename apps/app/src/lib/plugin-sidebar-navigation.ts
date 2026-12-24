@@ -19,6 +19,8 @@ const NOOP_ACTIONS: ExperimentalSidebarNavigationActions = {
   openCustomize() {},
   openDetails() {},
   disablePlugin: () => Promise.resolve(),
+  experimental_setSidebarOpen() {},
+  experimental_openInSidebar() {},
 };
 
 const EMPTY_STATE: ExperimentalSidebarNavigationState = {
@@ -26,6 +28,8 @@ const EMPTY_STATE: ExperimentalSidebarNavigationState = {
   activeItemId: null,
   isHomeActive: false,
   isShortcutModifierHeld: false,
+  experimental_sidebarOpen: false,
+  experimental_sidebarPanelItemId: null,
   actions: NOOP_ACTIONS,
 };
 
@@ -67,6 +71,12 @@ function guardActions(
     },
     disablePlugin: (itemId) =>
       isMounted() ? actions.disablePlugin(itemId) : Promise.resolve(),
+    experimental_setSidebarOpen: (open) => {
+      if (isMounted()) actions.experimental_setSidebarOpen(open);
+    },
+    experimental_openInSidebar: (itemId, options) => {
+      if (isMounted()) actions.experimental_openInSidebar(itemId, options);
+    },
   };
 }
 
@@ -84,11 +94,15 @@ export function useSidebarNavigation(): ExperimentalSidebarNavigationState {
       activeItemId: state.activeItemId,
       isHomeActive: state.isHomeActive,
       isShortcutModifierHeld: state.isShortcutModifierHeld,
+      experimental_sidebarOpen: state.experimental_sidebarOpen,
+      experimental_sidebarPanelItemId: state.experimental_sidebarPanelItemId,
       actions,
     }),
     [
       actions,
       state.activeItemId,
+      state.experimental_sidebarOpen,
+      state.experimental_sidebarPanelItemId,
       state.isHomeActive,
       state.isShortcutModifierHeld,
       state.items,

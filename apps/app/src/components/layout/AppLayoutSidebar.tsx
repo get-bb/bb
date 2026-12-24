@@ -5,6 +5,7 @@ import {
   useResolvedSidebarNavigation,
 } from "@/components/sidebar/sidebarNavigationProvider";
 import { useSidebar } from "@/components/ui/sidebar.js";
+import { useResolvedSidebarHostedPanel } from "@/components/sidebar/sidebarHostedPanel";
 import { useMobileRecentsThreadReveal } from "@/views/useMobileRecentsThreadReveal";
 import type { RouteSidebar } from "./routeSidebar";
 
@@ -27,24 +28,26 @@ export function AppLayoutSidebar({
 }: AppLayoutSidebarProps) {
   useMobileRecentsThreadReveal();
   const navigation = useResolvedSidebarNavigation();
+  const hostedSidebarPanel = useResolvedSidebarHostedPanel();
+  const activeSidebar = routeSidebar ?? hostedSidebarPanel;
   const { isCompactViewport, isMobileSidebarClosing } = useSidebar();
   const holdCurrentSidebar = isCompactViewport && isMobileSidebarClosing;
   const [lastVisible, setLastVisible] = useState({
-    routeSidebar,
+    routeSidebar: activeSidebar,
     backToAppRoutePath,
   });
   const lastVisibleRouteSidebarId = lastVisible.routeSidebar?.id;
-  const routeSidebarId = routeSidebar?.id;
+  const routeSidebarId = activeSidebar?.id;
   if (
     !holdCurrentSidebar &&
     (lastVisibleRouteSidebarId !== routeSidebarId ||
       lastVisible.backToAppRoutePath !== backToAppRoutePath)
   ) {
-    setLastVisible({ routeSidebar, backToAppRoutePath });
+    setLastVisible({ routeSidebar: activeSidebar, backToAppRoutePath });
   }
   const rendered = holdCurrentSidebar
     ? lastVisible
-    : { routeSidebar, backToAppRoutePath };
+    : { routeSidebar: activeSidebar, backToAppRoutePath };
   const backTo =
     sidebarNavigationPlacement(navigation) === "list"
       ? rendered.backToAppRoutePath

@@ -80,7 +80,17 @@ function NavButton({ item }: { item: ExperimentalSidebarNavigationItem }) {
 
 `actions` runs host behavior: `activate(id, { target })`,
 `goHome({ target })`, `setVisible(id, isVisible)`, `setOrder(ids)`,
-`openCustomize()`, `openDetails(id)`, and `disablePlugin(id)`. Visibility
+`openCustomize()`, `openDetails(id)`, `disablePlugin(id)`,
+`experimental_setSidebarOpen(open)`, and
+`experimental_openInSidebar(id, { threadOpenPolicy })`.
+`experimental_sidebarOpen` reports whether the collapsible sidebar body is open,
+and `experimental_sidebarPanelItemId` reports which plugin panel item is hosted
+in the sidebar body (`null` for the thread list). Calling
+`experimental_openInSidebar(id, { threadOpenPolicy: "preserve-threads" })`
+mounts a plugin nav panel in the sidebar body, expands the sidebar if collapsed,
+and causes thread opens from that panel to focus an open pane, reuse a blank
+`new-thread` pane, or split a new pane to the right rather than overwriting an
+active thread. Visibility
 and order persist to `sidebar.visiblePluginPanels` and
 `sidebar.pluginPanelOrder`, so they carry over when the user switches
 providers. `openCustomize()` opens bb's editor in a popover beside your

@@ -8,9 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useStore } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
+import {
+  sidebarHostedPanelAtom,
+  useSidebarOpenState,
+} from "./sidebarHostedPanelState";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import type {
   ExperimentalSidebarNavigationActions,
@@ -243,6 +247,8 @@ export function SidebarNavigationModelProvider({
   ]);
   const items = useStableItems(rawItems);
   const isShortcutModifierHeld = useIsAppCommandModifierHeld();
+  const sidebarOpenState = useSidebarOpenState();
+  const hostedSidebarPanel = useAtomValue(sidebarHostedPanelAtom);
   const activeItemId = resolveActiveSidebarNavigationItemId({
     rows,
     pathname: location.pathname,
@@ -269,6 +275,7 @@ export function SidebarNavigationModelProvider({
     openNewThread,
     rowsById,
     setPluginEnabled,
+    sidebarOpenState,
     splitActions,
   });
   useLayoutEffect(() => {
@@ -282,6 +289,7 @@ export function SidebarNavigationModelProvider({
       openNewThread,
       rowsById,
       setPluginEnabled,
+      sidebarOpenState,
       splitActions,
     };
   });
@@ -378,6 +386,7 @@ export function SidebarNavigationModelProvider({
           openInBrowserTab(getRootComposeRoutePath());
           return;
         }
+        store.set(sidebarHostedPanelAtom, null);
         if (current.isHomeActive) return;
         void current.navigate(homeRoutePathRef.current);
       },
@@ -413,6 +422,28 @@ export function SidebarNavigationModelProvider({
           label: item.label,
         });
       },
+      experimental_setSidebarOpen(open) {
+        latest.current.sidebarOpenState.setOpen(open);
+      },
+      experimental_openInSidebar(itemId, options) {
+        if (itemId === null) {
+          store.set(sidebarHostedPanelAtom, null);
+          return;
+        }
+        const found = lookup(itemId);
+        if (!found || found.item.isDisabled) return;
+        const chrome = found.row.panelEntry?.chrome;
+        if (!chrome) return;
+        store.set(sidebarHostedPanelAtom, {
+          itemId,
+          pluginId: chrome.pluginId,
+          panelId: chrome.id,
+          panelPath: chrome.path,
+          title: found.item.label,
+          threadOpenPolicy: options?.threadOpenPolicy ?? "default",
+        });
+        found.current.sidebarOpenState.setOpen(true);
+      },
     };
   }, [store]);
 
@@ -422,9 +453,19 @@ export function SidebarNavigationModelProvider({
       activeItemId,
       isHomeActive,
       isShortcutModifierHeld,
+      experimental_sidebarOpen: sidebarOpenState.isOpen,
+      experimental_sidebarPanelItemId: hostedSidebarPanel?.itemId ?? null,
       actions,
     }),
-    [actions, activeItemId, isHomeActive, isShortcutModifierHeld, items],
+    [
+      actions,
+      activeItemId,
+      hostedSidebarPanel?.itemId,
+      isHomeActive,
+      isShortcutModifierHeld,
+      items,
+      sidebarOpenState.isOpen,
+    ],
   );
   const model = useMemo<SidebarNavigationModel>(
     () => ({

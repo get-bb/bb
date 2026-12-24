@@ -209,6 +209,33 @@ export function applyThreadOpenToLayout(
     : splitPane(layout, layout.focusedPaneId, decision.zone, content);
 }
 
+export function applyThreadOpenPreservingThreads(
+  layout: SplitLayout | null,
+  thread: ThreadRoutePathArgs,
+): SplitLayout {
+  if (layout === null) {
+    return createSinglePaneLayout(thread);
+  }
+  const existing = findPaneByThread(
+    layout.root,
+    thread.projectId,
+    thread.threadId,
+  );
+  if (existing !== null) {
+    return layout.focusedPaneId === existing.paneId
+      ? layout
+      : setFocus(layout, existing.paneId);
+  }
+  const blankPane = findPaneByContent(layout.root, { kind: "new-thread" });
+  if (blankPane !== null) {
+    return setFocus(
+      replacePaneContent(layout, blankPane.paneId, threadPaneContent(thread)),
+      blankPane.paneId,
+    );
+  }
+  return applyThreadOpenToLayout(layout, thread, "right");
+}
+
 interface ThreadPaneActionLayoutResult {
   layout: SplitLayout;
   maximizedPaneId: string | null;
