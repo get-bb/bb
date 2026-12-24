@@ -3489,8 +3489,16 @@ their identity while unchanged. `actions` covers
 `setOrder` (unknown
 ids are dropped and omitted ids keep their relative order at the end),
 `openCustomize()` (bb's editor in a popover beside the navigation, after open
-menus close, returning focus to the opener), `openDetails`, and
-`disablePlugin`. `target` is `current`, `split`, or `tab` and the host handles
+menus close, returning focus to the opener), `openDetails`, `disablePlugin`,
+`experimental_setSidebarOpen(open)` (toggles the collapsible sidebar body using
+the same path as `sidebar.toggle`), and
+`experimental_openInSidebar(itemId, { threadOpenPolicy })` (mounts a plugin nav
+panel inside the collapsible sidebar body in place of the thread list, or
+clears it with `null`; `threadOpenPolicy: "preserve-threads"` makes `toThread`
+calls from that hosted panel focus an already-open thread, reuse an open
+`new-thread` pane, or split a new pane to the right instead of overwriting
+existing threads). The returned state also includes `experimental_sidebarOpen`
+and `experimental_sidebarPanelItemId`. `target` is `current`, `split`, or `tab` and the host handles
 the navigation: `split` opens or focuses a pane, replacing the focused pane
 at the pane limit. It opens a browser tab instead when the destination cannot
 be a pane, splitting is disabled, the viewport is compact, or no split layout

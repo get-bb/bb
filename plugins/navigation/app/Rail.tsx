@@ -29,6 +29,7 @@ import {
   SidebarNavigationItemContextMenu,
   SidebarNavigationMoreMenu,
 } from "./ItemMenus.js";
+import { useRailSidebarPanels } from "./railSidebarPanels.js";
 import { clickTarget, isNewViewClick } from "./target.js";
 
 export const NEW_THREAD_ITEM_ID = "__bb__/new-thread";
@@ -69,9 +70,19 @@ const RailButton = forwardRef<HTMLButtonElement, RailButtonProps>(
 RailButton.displayName = "RailButton";
 
 function RailItem({ item }: { item: ExperimentalSidebarNavigationItem }) {
-  const { activeItemId, actions } = experimental_useSidebarNavigation();
+  const {
+    activeItemId,
+    experimental_sidebarOpen,
+    experimental_sidebarPanelItemId,
+    actions,
+  } = experimental_useSidebarNavigation();
+  const { isSidebarPanel } = useRailSidebarPanels();
   const split = experimental_useSidebarNavigationSplit(item.id);
   const label = navigationBadgeAccessibleLabel(item.label, item.badge);
+  const opensInSidebar =
+    item.action.kind === "open-plugin-panel" && isSidebarPanel(item.id);
+  const isHostedInSidebar =
+    experimental_sidebarOpen && experimental_sidebarPanelItemId === item.id;
 
   return (
     <SidebarNavigationItemContextMenu
@@ -82,17 +93,31 @@ function RailItem({ item }: { item: ExperimentalSidebarNavigationItem }) {
       <span className="flex" data-nav-rail-item={item.id}>
         <RailButton
           label={item.shortcut ? `${label} (${item.shortcut.label})` : label}
-          active={item.id === activeItemId}
+          active={
+            opensInSidebar
+              ? isHostedInSidebar || item.id === activeItemId
+              : item.id === activeItemId
+          }
           disabled={item.isDisabled}
           aria-busy={item.isLoading || undefined}
           aria-keyshortcuts={item.shortcut?.ariaKeyShortcuts}
           className={cn(item.isLoading && "opacity-60")}
           {...split.splitProps}
-          onClick={(event) =>
+          onClick={(event) => {
+            if (opensInSidebar && !isNewViewClick(event)) {
+              if (experimental_sidebarPanelItemId === item.id) {
+                actions.experimental_setSidebarOpen(!experimental_sidebarOpen);
+              } else {
+                actions.experimental_openInSidebar(item.id, {
+                  threadOpenPolicy: "preserve-threads",
+                });
+              }
+              return;
+            }
             actions.activate(item.id, {
               target: clickTarget(event),
-            })
-          }
+            });
+          }}
         >
           <SidebarNavigationIcon icon={item.icon} className={RAIL_ICON_CLASS} />
           {item.badge ? (
@@ -113,7 +138,13 @@ function RailItem({ item }: { item: ExperimentalSidebarNavigationItem }) {
 }
 
 export function Rail() {
-  const { items, isHomeActive, actions } = experimental_useSidebarNavigation();
+  const {
+    items,
+    isHomeActive,
+    experimental_sidebarOpen,
+    experimental_sidebarPanelItemId,
+    actions,
+  } = experimental_useSidebarNavigation();
 
   const destinations = items.filter(
     (item) => item.action.kind !== "new-thread",
@@ -134,12 +165,26 @@ export function Rail() {
         <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto py-0.5 [scrollbar-width:none]">
           <RailButton
             label="Home"
-            active={isHomeActive}
-            onClick={(event) =>
-              actions.goHome({
-                target: isNewViewClick(event) ? "tab" : "current",
-              })
+            active={
+              isHomeActive &&
+              !(
+                experimental_sidebarOpen &&
+                experimental_sidebarPanelItemId !== null
+              )
             }
+            onClick={(event) => {
+              if (isNewViewClick(event)) {
+                actions.goHome({ target: "tab" });
+                return;
+              }
+              if (experimental_sidebarPanelItemId !== null) {
+                actions.experimental_openInSidebar(null);
+                if (!experimental_sidebarOpen) {
+                  actions.experimental_setSidebarOpen(true);
+                }
+              }
+              actions.goHome({ target: "current" });
+            }}
           >
             <Icon name="Home" aria-hidden="true" />
           </RailButton>

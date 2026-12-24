@@ -429,6 +429,23 @@ export interface ExperimentalSidebarNavigationActivationOptions {
 }
 
 /**
+ * How thread links opened from a sidebar-hosted plugin panel place the thread
+ * in the workspace:
+ * - `default`: normal `toThread` navigation in the focused pane.
+ * - `preserve-threads`: focus the thread if already open, reuse an open
+ *   `new-thread` pane if one exists, otherwise open a new split pane to the
+ *   right so existing thread panes are never overwritten.
+ */
+export type ExperimentalSidebarPanelThreadOpenPolicy =
+  | "default"
+  | "preserve-threads";
+
+/** Options for {@link ExperimentalSidebarNavigationActions.experimental_openInSidebar}. */
+export interface ExperimentalSidebarOpenPanelOptions {
+  threadOpenPolicy?: ExperimentalSidebarPanelThreadOpenPolicy;
+}
+
+/**
  * Host behavior for sidebar navigation items (see
  * {@link ExperimentalSidebarNavigationState}). Unknown item ids are ignored.
  * Calls made after the calling component unmounts do nothing.
@@ -482,6 +499,21 @@ export interface ExperimentalSidebarNavigationActions {
    * nothing when `pluginId` is null.
    */
   disablePlugin(itemId: string): Promise<void>;
+  /**
+   * Open or collapse the sidebar body (the same state toggled by
+   * `sidebar.toggle` / Cmd+\). Controls the drawer on compact viewports.
+   */
+  experimental_setSidebarOpen(open: boolean): void;
+  /**
+   * Host a plugin nav panel inside the collapsible sidebar body in place of
+   * the thread list, or pass `null` to restore the thread list. Passing a
+   * plugin panel id expands the sidebar if collapsed. Unknown or non-panel
+   * item ids are ignored.
+   */
+  experimental_openInSidebar(
+    itemId: string | null,
+    options?: ExperimentalSidebarOpenPanelOptions,
+  ): void;
 }
 
 /** What {@link PluginSdkApp.experimental_useSidebarNavigation} returns. */
@@ -500,6 +532,16 @@ export interface ExperimentalSidebarNavigationState {
    * navigation reveals its `shortcut` labels. Show yours at the same time.
    */
   isShortcutModifierHeld: boolean;
+  /**
+   * Whether the collapsible sidebar body is currently open (desktop sidebar
+   * open state, or compact drawer state on narrow viewports).
+   */
+  experimental_sidebarOpen: boolean;
+  /**
+   * Navigation item id currently hosted in the sidebar body, or `null` when
+   * showing the thread list or a route-owned sidebar.
+   */
+  experimental_sidebarPanelItemId: string | null;
   actions: ExperimentalSidebarNavigationActions;
 }
 

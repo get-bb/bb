@@ -527,9 +527,11 @@ export interface SidebarActionCall {
  */
 export interface SidebarNavigationCall {
   method: keyof ExperimentalSidebarNavigationActions | "beginSplitDrag";
-  itemId?: string;
+  itemId?: string | null;
   itemIds?: string[];
   isVisible?: boolean;
+  open?: boolean;
+  threadOpenPolicy?: "default" | "preserve-threads";
   target?: ExperimentalSidebarNavigationTarget;
 }
 
@@ -3105,6 +3107,8 @@ export interface RenderSlotOptions<
     activeItemId?: string | null;
     isHomeActive?: boolean;
     isShortcutModifierHeld?: boolean;
+    experimental_sidebarOpen?: boolean;
+    experimental_sidebarPanelItemId?: string | null;
   };
   /**
    * What `experimental_useThreadActions()` reports for a thread, in menu
@@ -3614,6 +3618,10 @@ export function renderSlot<
     isHomeActive: options.sidebarNavigation?.isHomeActive ?? true,
     isShortcutModifierHeld:
       options.sidebarNavigation?.isShortcutModifierHeld ?? false,
+    experimental_sidebarOpen:
+      options.sidebarNavigation?.experimental_sidebarOpen ?? true,
+    experimental_sidebarPanelItemId:
+      options.sidebarNavigation?.experimental_sidebarPanelItemId ?? null,
     actions: {
       activate(itemId, activationOptions) {
         sidebarNavigationCalls.push({
@@ -3649,6 +3657,21 @@ export function renderSlot<
       },
       async disablePlugin(itemId) {
         sidebarNavigationCalls.push({ method: "disablePlugin", itemId });
+      },
+      experimental_setSidebarOpen(open) {
+        sidebarNavigationCalls.push({
+          method: "experimental_setSidebarOpen",
+          open,
+        });
+      },
+      experimental_openInSidebar(itemId, openOptions) {
+        sidebarNavigationCalls.push({
+          method: "experimental_openInSidebar",
+          itemId,
+          ...(openOptions?.threadOpenPolicy === undefined
+            ? {}
+            : { threadOpenPolicy: openOptions.threadOpenPolicy }),
+        });
       },
     },
   };

@@ -27,6 +27,8 @@ import { getThreadConversationCollapsedAtom } from "@/components/secondary-panel
 import { threadDetailBootstrapQueryOptions } from "@/hooks/queries/thread-queries";
 import { lookupCachedThread } from "@/lib/cached-thread";
 import { openThread, type OpenThreadArgs } from "@/lib/split-layout/openThread";
+import { useSidebarHostedThreadOpenPolicy } from "@/components/sidebar/sidebarHostedPanelState";
+import type { ExperimentalSidebarPanelThreadOpenPolicy } from "@get-bb/plugin-sdk";
 import { openNewThread } from "@/lib/split-layout/openNewThread";
 import {
   getSettingsTargetPath,
@@ -71,6 +73,7 @@ interface BbNavigateDeps {
   store: ReturnType<typeof useStore>;
   queryClient: QueryClient;
   isCompact: boolean;
+  sidebarHostedThreadOpenPolicy: ExperimentalSidebarPanelThreadOpenPolicy | null;
 }
 
 function assertMessageSeq(messageSeq: number): void {
@@ -98,16 +101,27 @@ export function openThreadForPlugin({
   store,
   isCompact,
   split,
+  preserveThreads = false,
   ...args
 }: Omit<OpenThreadArgs, "split"> & {
   store: ReturnType<typeof useStore>;
   isCompact: boolean;
   split: boolean;
+  preserveThreads?: boolean;
 }): void {
   store.set(getThreadConversationCollapsedAtom(args.threadId), false);
   openThread({
     ...args,
-    ...(split ? { split: { zone: "right", store, isCompact } } : {}),
+    ...(split || preserveThreads
+      ? {
+          split: {
+            zone: "right",
+            store,
+            isCompact,
+            ...(preserveThreads ? { preserveThreads: true } : {}),
+          },
+        }
+      : {}),
   });
 }
 
@@ -127,6 +141,7 @@ function createBbNavigate(
         paneThreadId,
         queryClient,
         routeThreadId,
+        sidebarHostedThreadOpenPolicy,
         store,
       } = latest();
       const messageSeq = options?.messageSeq;
@@ -134,6 +149,9 @@ function createBbNavigate(
       const revealInPlace =
         messageSeq !== undefined &&
         (routeThreadId === threadId || paneThreadId === threadId);
+      const preserveThreads =
+        options?.split === undefined &&
+        sidebarHostedThreadOpenPolicy === "preserve-threads";
       onNavigate?.();
       const open = (projectId: string) => {
         openThreadForPlugin({
@@ -143,6 +161,7 @@ function createBbNavigate(
           threadId,
           isCompact,
           split: options?.split ?? false,
+          preserveThreads,
           ...(messageSeq === undefined ? {} : { messageSeq }),
           ...(revealInPlace ? { replace: true } : {}),
         });
@@ -287,6 +306,7 @@ export function usePluginActionContextBinder(): BindPluginActionContext {
     store: useStore(),
     queryClient: useQueryClient(),
     isCompact: useIsCompactViewport(),
+    sidebarHostedThreadOpenPolicy: useSidebarHostedThreadOpenPolicy(),
   };
   const latest = useRef(deps);
   useLayoutEffect(() => {

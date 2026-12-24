@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { NavigationBadgeMark } from "./badges.js";
+import { useRailSidebarPanels } from "./railSidebarPanels.js";
 
 export type SidebarNavigationSurface = "rail" | "sidebar";
 
@@ -51,16 +52,41 @@ function SidebarNavigationItemMenuItems({
   menu: MenuSurface;
   canOpenInSplit: boolean;
 }) {
-  const { actions } = experimental_useSidebarNavigation();
+  const { experimental_sidebarPanelItemId, actions } =
+    experimental_useSidebarNavigation();
+  const { isSidebarPanel, toggleSidebarPanel } = useRailSidebarPanels();
   const { disablePending, disable } = useDisablePlugin(item.id);
   const Item = menu === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
     menu === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const isPluginItem = item.pluginId !== null;
+  const canOpenInSidebar =
+    surface === "rail" && item.action.kind === "open-plugin-panel";
+  const opensInSidebar = canOpenInSidebar && isSidebarPanel(item.id);
   return (
     <>
       {isPluginItem ? (
         <>
+          {canOpenInSidebar ? (
+            <Item
+              onSelect={() => {
+                const enabled = toggleSidebarPanel(item.id);
+                if (enabled) {
+                  actions.experimental_openInSidebar(item.id, {
+                    threadOpenPolicy: "preserve-threads",
+                  });
+                } else if (experimental_sidebarPanelItemId === item.id) {
+                  actions.experimental_openInSidebar(null);
+                }
+              }}
+            >
+              <Icon
+                name={opensInSidebar ? "Check" : "PanelLeft"}
+                aria-hidden="true"
+              />
+              Open in sidebar
+            </Item>
+          ) : null}
           {canOpenInSplit ? (
             <Item
               onSelect={() => actions.activate(item.id, { target: "split" })}

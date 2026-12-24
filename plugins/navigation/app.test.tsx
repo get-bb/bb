@@ -93,12 +93,17 @@ function props(
 function renderRail(
   items: readonly ExperimentalSidebarNavigationItem[],
   activeItemId: string | null = null,
+  overrides: {
+    experimental_sidebarOpen?: boolean;
+    experimental_sidebarPanelItemId?: string | null;
+  } = {},
 ) {
   return renderSlot(rail!, props("rail"), {
     sidebarNavigation: {
       items,
       activeItemId,
       isHomeActive: activeItemId === null,
+      ...overrides,
     },
   });
 }
@@ -124,7 +129,10 @@ function withBadge(
   return { ...item, badge, ...overrides };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 describe("Rail", () => {
   it("requests split navigation through the host on a modifier click", () => {
@@ -196,6 +204,83 @@ describe("Rail", () => {
       { method: "setVisible", itemId: PLUGINS.id, isVisible: false },
       { method: "openDetails", itemId: DOCS.id },
     ]);
+  });
+
+  it("lets rail plugin items opt into opening in the sidebar and toggles collapse on repeat clicks", async () => {
+    const view = renderRail([PLUGINS, DOCS, ALERTS]);
+
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Docs" }));
+    const panelMenu = await screen.findByRole("menu", {
+      name: "Docs panel options",
+    });
+    fireEvent.click(
+      within(panelMenu).getByRole("menuitem", { name: "Open in sidebar" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Alerts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Docs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Docs" }), {
+      metaKey: true,
+    });
+
+    expect(view.inspection.sidebarNavigationCalls).toEqual([
+      {
+        method: "experimental_openInSidebar",
+        itemId: DOCS.id,
+        threadOpenPolicy: "preserve-threads",
+      },
+      { method: "activate", itemId: ALERTS.id, target: "current" },
+      {
+        method: "experimental_openInSidebar",
+        itemId: DOCS.id,
+        threadOpenPolicy: "preserve-threads",
+      },
+      { method: "activate", itemId: DOCS.id, target: "split" },
+    ]);
+
+    cleanup();
+
+    const hostedOpen = renderRail([PLUGINS, DOCS], null, {
+      experimental_sidebarOpen: true,
+      experimental_sidebarPanelItemId: DOCS.id,
+    });
+    expect(
+      screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      screen.getByRole("button", { name: "Home" }).getAttribute("aria-current"),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Docs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(hostedOpen.inspection.sidebarNavigationCalls).toEqual([
+      { method: "experimental_setSidebarOpen", open: false },
+      { method: "experimental_openInSidebar", itemId: null },
+      { method: "goHome", target: "current" },
+    ]);
+
+    cleanup();
+
+    const hostedCollapsed = renderRail([PLUGINS, DOCS], null, {
+      experimental_sidebarOpen: false,
+      experimental_sidebarPanelItemId: DOCS.id,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Docs" }));
+    expect(hostedCollapsed.inspection.sidebarNavigationCalls).toEqual([
+      { method: "experimental_setSidebarOpen", open: true },
+    ]);
+
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Docs" }));
+    const uncheckMenu = await screen.findByRole("menu", {
+      name: "Docs panel options",
+    });
+    fireEvent.click(
+      within(uncheckMenu).getByRole("menuitem", { name: "Open in sidebar" }),
+    );
+    expect(hostedCollapsed.inspection.sidebarNavigationCalls.at(-1)).toEqual({
+      method: "experimental_openInSidebar",
+      itemId: null,
+    });
   });
 });
 
