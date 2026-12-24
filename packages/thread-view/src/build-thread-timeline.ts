@@ -1006,64 +1006,17 @@ export function buildPendingSteerMessagesFromEvents(
   const unresolvedTargetById = new Map<string, string>();
   const unresolvedSteerRequestOrder: string[] = [];
   let explicitRejectionNeedsCompanionError = false;
-  const retireAllUnresolvedSteers = (): void => {
-    for (const requestId of unresolvedTargetById.keys()) {
+  const retireSteers = (match: (targetTurnId: string) => boolean): void => {
+    for (const [requestId, targetTurnId] of unresolvedTargetById) {
+      if (!match(targetTurnId)) continue;
       staleSteerRequestIds.add(requestId);
+      unresolvedTargetById.delete(requestId);
     }
-    unresolvedTargetById.clear();
   };
   for (const { event, meta } of orderedEvents) {
-    if (event.type === "client/turn/requested") {
-      const expectedTurnId = getTurnRequestSteerTargetTurnId(event.target);
-      if (expectedTurnId !== null) {
-        unresolvedTargetById.set(event.requestId, expectedTurnId);
-        unresolvedSteerRequestOrder.push(event.requestId);
-      }
-      explicitRejectionNeedsCompanionError = false;
-      continue;
-    }
-    if (event.type === "turn/input/accepted") {
-      unresolvedTargetById.delete(event.clientRequestId);
-      explicitRejectionNeedsCompanionError = false;
-      continue;
-    }
     if (event.type === "client/turn/rejected") {
       unresolvedTargetById.delete(event.requestId);
       explicitRejectionNeedsCompanionError = true;
-      continue;
-    }
-    if (event.type === "system/thread/interrupted") {
-      retireAllUnresolvedSteers();
-      explicitRejectionNeedsCompanionError = false;
-      continue;
-    }
-    if (event.type === "turn/completed") {
-      const turnId = requireThreadEventScopeTurnId(event);
-      for (const [requestId, expectedTurnId] of unresolvedTargetById) {
-        if (expectedTurnId !== turnId) continue;
-        staleSteerRequestIds.add(requestId);
-        unresolvedTargetById.delete(requestId);
-      }
-      explicitRejectionNeedsCompanionError = false;
-      continue;
-    }
-    if (event.type === "turn/started" && !event.parentToolCallId) {
-      const turnId = requireThreadEventScopeTurnId(event);
-      for (const [requestId, expectedTurnId] of unresolvedTargetById) {
-        if (expectedTurnId === turnId) continue;
-        staleSteerRequestIds.add(requestId);
-        unresolvedTargetById.delete(requestId);
-      }
-      explicitRejectionNeedsCompanionError = false;
-      continue;
-    }
-    if (
-      event.type === "system/operation" &&
-      event.operation === THREAD_CONTEXT_CLEAR_OPERATION &&
-      event.status === "completed"
-    ) {
-      retireAllUnresolvedSteers();
-      explicitRejectionNeedsCompanionError = false;
       continue;
     }
     if (
@@ -1082,6 +1035,28 @@ export function buildPendingSteerMessagesFromEvents(
       continue;
     }
     explicitRejectionNeedsCompanionError = false;
+    if (event.type === "client/turn/requested") {
+      const expectedTurnId = getTurnRequestSteerTargetTurnId(event.target);
+      if (expectedTurnId !== null) {
+        unresolvedTargetById.set(event.requestId, expectedTurnId);
+        unresolvedSteerRequestOrder.push(event.requestId);
+      }
+    } else if (event.type === "turn/input/accepted") {
+      unresolvedTargetById.delete(event.clientRequestId);
+    } else if (
+      event.type === "system/thread/interrupted" ||
+      (event.type === "system/operation" &&
+        event.operation === THREAD_CONTEXT_CLEAR_OPERATION &&
+        event.status === "completed")
+    ) {
+      retireSteers(() => true);
+    } else if (event.type === "turn/completed") {
+      const turnId = requireThreadEventScopeTurnId(event);
+      retireSteers((targetTurnId) => targetTurnId === turnId);
+    } else if (event.type === "turn/started" && !event.parentToolCallId) {
+      const turnId = requireThreadEventScopeTurnId(event);
+      retireSteers((targetTurnId) => targetTurnId !== turnId);
+    }
   }
   const pendingSteerMessages: EventProjectionUserMessage[] = [];
 
