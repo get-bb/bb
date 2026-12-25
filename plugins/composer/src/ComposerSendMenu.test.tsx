@@ -10,9 +10,9 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { ComposerSendMenu } from "./ComposerSendMenu";
 
-vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@get-bb/plugin-sdk/app")>()),
-  experimental_useComposerContributions: () => ({ sendMenuItems: [] }),
+vi.mock("@get-bb/plugin/experimental-ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@get-bb/plugin/experimental-ui")>()),
+  useComposerContributions: () => ({ sendMenuItems: [] }),
 }));
 
 afterEach(cleanup);
