@@ -223,6 +223,23 @@ describe("Rail header", () => {
 });
 
 describe("Top list", () => {
+  it.each(["More", "Docs panel options"])(
+    "keeps the page interactive while %s is open",
+    async (name) => {
+      renderTopList([NEW_THREAD, SEARCH, DOCS]);
+
+      fireEvent.pointerDown(screen.getByRole("button", { name }), {
+        button: 0,
+      });
+      await screen.findByRole("menu");
+
+      expect
+        .soft(getComputedStyle(document.body).pointerEvents)
+        .not.toBe("none");
+      expect(document.body.hasAttribute("data-scroll-locked")).toBe(false);
+    },
+  );
+
   it("shows More only when something is hidden, and activates hidden items from it", async () => {
     renderTopList([NEW_THREAD, PLUGINS]);
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
