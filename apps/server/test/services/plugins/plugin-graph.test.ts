@@ -534,6 +534,44 @@ describe("plugin service graph", () => {
     expect(trace).toEqual([3]);
   });
 
+  it("starts no plugin that was removed or turned off while bb was starting", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("__bbGate", () => gate);
+    await install(
+      "a-slow",
+      `${head}
+        export default definePlugin({
+          async apply() {
+            if (globalThis.__bbHold) await globalThis.__bbGate();
+          },
+        });
+      `,
+    );
+    await install("clock", clock("kept"));
+    await install(
+      "off",
+      clock("off").replaceAll("Clock", "Gated").replaceAll("now:", "ping:"),
+    );
+    await service.stop();
+    trace.length = 0;
+
+    vi.stubGlobal("__bbHold", true);
+    service = start();
+    const starting = service.start();
+    await vi.waitFor(() => expect(status("a-slow")[0]).toBe("starting"));
+    await service.remove("clock");
+    await service.setEnabled("off", false);
+    release();
+    await starting;
+
+    expect(trace).toEqual([]);
+    expect(clockService()).toBeUndefined();
+    expect(status("off")).toEqual(["disabled", null]);
+  });
+
   it("starts nothing of an entry whose experiment is off, running or waiting", async () => {
     const gated = `${head} export default definePlugin({
       experiment: "bbHarness",

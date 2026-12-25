@@ -2912,15 +2912,16 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
 
   async function loadAll(): Promise<void> {
     shuttingDown = false;
-    const rows = listInstalledPlugins(deps.db).sort((a, b) =>
-      a.id.localeCompare(b.id),
-    );
+    const ids = listInstalledPlugins(deps.db)
+      .map(({ id }) => id)
+      .sort((a, b) => a.localeCompare(b));
     await withServerBridgesHeld(async () => {
       await contexts.start(async () => {
-        for (const row of rows) {
-          if (loaded.has(row.id)) continue;
-          await withLifecycleLock(row.id, async () => {
-            if (!loaded.has(row.id)) await loadOne(row);
+        for (const id of ids) {
+          if (loaded.has(id)) continue;
+          await withLifecycleLock(id, async () => {
+            const row = getInstalledPlugin(deps.db, id);
+            if (row && !loaded.has(id)) await loadOne(row);
           });
         }
       });
