@@ -1,17 +1,22 @@
 import {
+  getConversationOutlineRewriteGenerations,
   getDatabaseDataVersion,
-  getThreadEventRewriteGeneration,
+  type ConversationOutlineRewriteGenerations,
   type DbConnection,
 } from "@bb/db";
+import type { ClientTurnRequestId } from "@bb/domain";
 import type { ThreadConversationOutlineItem } from "@bb/server-contract";
 import {
   MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION,
+  type SteerRequestSettlement,
   type ThreadEventWithMeta,
 } from "@bb/thread-view";
 
 interface ConversationOutlineProjection {
   events: ThreadEventWithMeta[];
+  steerSettlements: ReadonlyMap<string, SteerRequestSettlement>;
   items: {
+    isPendingSteer: boolean;
     item: ThreadConversationOutlineItem;
     sourceSeqStart: number;
     sourceSeqEnd: number;
@@ -20,12 +25,19 @@ interface ConversationOutlineProjection {
 
 export interface ConversationOutlineSelection {
   events: ThreadEventWithMeta[];
+  steerSettlements: ReadonlyMap<string, SteerRequestSettlement>;
+  answersFailedSteer: boolean;
   project: () => ConversationOutlineProjection["items"];
 }
 
 export interface ConversationOutlineProjectionState {
   includeNestedEvents: boolean;
   summaryCompactionEnabled: boolean;
+}
+
+export interface CarriedSteers {
+  open: ThreadEventWithMeta[];
+  failedWithoutAnswer: ClientTurnRequestId[];
 }
 
 interface Checkpoint {
@@ -35,6 +47,8 @@ interface Checkpoint {
   turnIds: Set<string>;
   requestIds: Set<string>;
   parentItemIds: Set<string>;
+  carriedSteers: CarriedSteers;
+  claimsNextCommandFailure: boolean;
 }
 
 interface Entry {
@@ -42,7 +56,7 @@ interface Entry {
   checkpoint: Checkpoint;
   historySequenceStart: number;
   dataVersion: number;
-  generation: number;
+  generations: ConversationOutlineRewriteGenerations;
   key: string;
   maxSeq: number;
   chars: number;
@@ -110,6 +124,12 @@ function canReuse(
       return false;
     if (isThreadError(event) && !hasTailTurn) return false;
     if (
+      checkpoint.claimsNextCommandFailure &&
+      event.type === "system/error" &&
+      event.code === "thread_command_failed"
+    )
+      return false;
+    if (
       event.scope.kind === "turn" &&
       checkpoint.turnIds.has(event.scope.turnId)
     )
@@ -133,23 +153,20 @@ function nextCheckpoint(
   previous: Checkpoint,
 ): Checkpoint {
   const activeTurns = new Set<string>();
-  const pendingRequests = new Set<string>();
+  const settlingSteers = new Map<string, number>();
   let completedBoundary = previous.sequenceStart;
   let boundary = previous.sequenceStart;
   for (const { event, meta } of projection.events) {
     if (isThreadError(event)) {
       completedBoundary = boundary;
     }
-    if (
-      event.type === "client/turn/requested" &&
-      (event.target.kind === "steer" ||
-        (event.target.kind === "auto" && event.target.expectedTurnId !== null))
-    )
-      pendingRequests.add(event.requestId);
-    if (event.type === "turn/input/accepted")
-      pendingRequests.delete(event.clientRequestId);
-    if (event.type === "client/turn/rejected")
-      pendingRequests.delete(event.requestId);
+    if (event.type === "client/turn/requested") {
+      const settledSeq = projection.steerSettlements.get(
+        event.requestId,
+      )?.settledSeq;
+      if (settledSeq !== undefined && settledSeq !== null)
+        settlingSteers.set(event.requestId, settledSeq);
+    }
     if (event.scope.kind !== "turn") continue;
     if (event.type === "turn/started") {
       if (activeTurns.size === 0) boundary = completedBoundary;
@@ -157,7 +174,9 @@ function nextCheckpoint(
     }
     if (event.type === "turn/completed") {
       activeTurns.delete(event.scope.turnId);
-      if (activeTurns.size === 0 && pendingRequests.size === 0)
+      for (const [requestId, settledSeq] of settlingSteers)
+        if (settledSeq <= meta.seq) settlingSteers.delete(requestId);
+      if (activeTurns.size === 0 && settlingSteers.size === 0)
         completedBoundary = meta.seq + 1;
     }
   }
@@ -165,6 +184,11 @@ function nextCheckpoint(
   const turnIds = new Set(previous.turnIds);
   const requestIds = new Set(previous.requestIds);
   const parentItemIds = new Set(previous.parentItemIds);
+  const carriedSteers: CarriedSteers = {
+    open: [...previous.carriedSteers.open],
+    failedWithoutAnswer: [...previous.carriedSteers.failedWithoutAnswer],
+  };
+  let claimsNextCommandFailure = previous.claimsNextCommandFailure;
   for (const { event, meta } of projection.events) {
     if (meta.seq >= boundary) continue;
     if (event.scope.kind === "turn") turnIds.add(event.scope.turnId);
@@ -177,6 +201,15 @@ function nextCheckpoint(
       parentItemIds.add(event.item.id);
     const requestId = referencedRequestId(event);
     if (requestId !== null) requestIds.add(requestId);
+    if (event.type !== "client/turn/requested") continue;
+    const settlement = projection.steerSettlements.get(event.requestId);
+    if (settlement === undefined) continue;
+    if (settlement.settledSeq === null)
+      carriedSteers.open.push({ event, meta });
+    else if (settlement.awaitsAnswer)
+      carriedSteers.failedWithoutAnswer.push(event.requestId);
+    else if (settlement.claimsNextCommandFailure)
+      claimsNextCommandFailure = true;
   }
   const checkpoint: Checkpoint = {
     agentMessageDeltaCount:
@@ -190,13 +223,19 @@ function nextCheckpoint(
     turnIds,
     requestIds,
     parentItemIds,
+    carriedSteers,
+    claimsNextCommandFailure,
   };
   const tailEvents = projection.events.filter(
     ({ meta }) => meta.seq >= boundary,
   );
   if (!canReuse(checkpoint, tailEvents)) return previous;
+  const settledItems = projection.items.filter(
+    ({ isPendingSteer, sourceSeqStart }) =>
+      !isPendingSteer || sourceSeqStart >= boundary,
+  );
   if (
-    projection.items.some(
+    settledItems.some(
       ({ sourceSeqStart, sourceSeqEnd }) =>
         sourceSeqStart < boundary && sourceSeqEnd >= boundary,
     )
@@ -204,7 +243,7 @@ function nextCheckpoint(
     return previous;
   let reachedTail = false;
   const frozen: ThreadConversationOutlineItem[] = [];
-  for (const row of projection.items) {
+  for (const row of settledItems) {
     if (row.sourceSeqStart >= boundary) reachedTail = true;
     else {
       if (reachedTail) return previous;
@@ -228,6 +267,7 @@ export function projectConversationOutlineIncrementally(args: {
   select: (
     sequenceStart: number,
     precedingAgentMessageDeltaCount: number,
+    carriedSteers: CarriedSteers,
     projectionState: ConversationOutlineProjectionState,
   ) => ConversationOutlineSelection;
 }): ThreadConversationOutlineItem[] {
@@ -237,7 +277,7 @@ export function projectConversationOutlineIncrementally(args: {
     caches.set(args.db, cache);
   }
   const dataVersion = getDatabaseDataVersion(args.db);
-  const generation = getThreadEventRewriteGeneration(args.threadId);
+  const generations = getConversationOutlineRewriteGenerations(args.threadId);
   const entry = cache.entries.get(args.threadId);
   if (entry !== undefined) {
     cache.entries.delete(args.threadId);
@@ -250,12 +290,15 @@ export function projectConversationOutlineIncrementally(args: {
     turnIds: new Set(),
     requestIds: new Set(),
     parentItemIds: new Set(),
+    carriedSteers: { open: [], failedWithoutAnswer: [] },
+    claimsNextCommandFailure: false,
   };
   const canReuseEntry =
     entry !== undefined &&
     entry.key === args.key &&
     entry.dataVersion === dataVersion &&
-    entry.generation === generation &&
+    entry.generations.exceptCompletedDeltas ===
+      generations.exceptCompletedDeltas &&
     entry.historySequenceStart === args.historySequenceStart &&
     entry.maxSeq <= args.maxSeq;
   const previousState = canReuseEntry ? entry.projectionState : null;
@@ -265,6 +308,8 @@ export function projectConversationOutlineIncrementally(args: {
   );
   let checkpoint =
     canReuseEntry &&
+    (entry.generations.all === generations.all ||
+      projectionState.summaryCompactionEnabled) &&
     previousState?.includeNestedEvents ===
       projectionState.includeNestedEvents &&
     previousState.summaryCompactionEnabled ===
@@ -274,6 +319,7 @@ export function projectConversationOutlineIncrementally(args: {
   let selection = args.select(
     checkpoint.sequenceStart,
     checkpoint.agentMessageDeltaCount,
+    checkpoint.carriedSteers,
     projectionState,
   );
   let agentMessageDeltaCount =
@@ -288,15 +334,33 @@ export function projectConversationOutlineIncrementally(args: {
     agentMessageDeltaCount >= MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION;
   if (
     checkpoint !== empty &&
-    (crossedCompactionThreshold || !canReuse(checkpoint, selection.events))
+    (crossedCompactionThreshold ||
+      !canReuse(checkpoint, selection.events) ||
+      selection.answersFailedSteer ||
+      checkpoint.carriedSteers.open.some(({ event }) => {
+        const requestId = referencedRequestId(event);
+        return (
+          requestId !== null &&
+          selection.steerSettlements.get(requestId)?.settledSeq !== null
+        );
+      }))
   ) {
     checkpoint = empty;
-    selection = args.select(checkpoint.sequenceStart, 0, projectionState);
+    selection = args.select(
+      checkpoint.sequenceStart,
+      0,
+      checkpoint.carriedSteers,
+      projectionState,
+    );
     agentMessageDeltaCount = selection.events.filter(
       ({ event }) => event.type === "item/agentMessage/delta",
     ).length;
   }
-  const projection = { events: selection.events, items: selection.project() };
+  const projection = {
+    events: selection.events,
+    steerSettlements: selection.steerSettlements,
+    items: selection.project(),
+  };
   const items = [
     ...checkpoint.items,
     ...projection.items.map(({ item }) => item),
@@ -306,7 +370,7 @@ export function projectConversationOutlineIncrementally(args: {
     const chars =
       next === entry?.checkpoint
         ? entry.chars
-        : JSON.stringify(next.items).length +
+        : JSON.stringify([next.items, next.carriedSteers]).length +
           [...next.turnIds, ...next.requestIds, ...next.parentItemIds].reduce(
             (sum, id) => sum + id.length,
             0,
@@ -317,7 +381,7 @@ export function projectConversationOutlineIncrementally(args: {
         checkpoint: next,
         historySequenceStart: args.historySequenceStart,
         dataVersion,
-        generation,
+        generations,
         key: args.key,
         maxSeq: args.maxSeq,
         chars,

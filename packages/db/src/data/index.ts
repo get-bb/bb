@@ -7,6 +7,8 @@ export * from "./environment-variables.js";
 export * from "./environments.js";
 export {
   bumpThreadEventRewriteGeneration,
+  type ConversationOutlineRewriteGenerations,
+  getConversationOutlineRewriteGenerations,
   getDatabaseDataVersion,
   getThreadEventRewriteGeneration,
 } from "./event-rewrite-generation.js";
