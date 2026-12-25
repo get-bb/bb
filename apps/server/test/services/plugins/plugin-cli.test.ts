@@ -244,6 +244,48 @@ describe("plugin CLI commands (bb.cli.register + endpoints + skill + logs)", () 
     expect(stats?.errorCount).toBe(1);
   });
 
+  it("clears a recovered CLI failure without erasing its history", async () => {
+    const entry = () =>
+      harness.pluginService.list().find((p) => p.id === "acme");
+    expect(entry()?.statusDetail).toBeNull();
+
+    const failed = await runCli(harness, "acme", { argv: ["throw"] });
+    expect(await failed.json()).toMatchObject({ exitCode: 1 });
+    const warning = "cli acme failed: kaboom";
+    expect(entry()?.statusDetail).toBe(warning);
+
+    for (let i = 0; i < 2; i++) {
+      const result = await runCli(harness, "acme", { argv: ["issues"] });
+      expect(await result.json()).toMatchObject({ exitCode: 0 });
+    }
+
+    expect(entry()).toMatchObject({
+      status: "running",
+      handlerStats: { count: 3, errorCount: 1 },
+    });
+    const log = await harness.pluginService.readLogTail("acme", 10);
+    expect(log?.join("\n")).toContain(warning);
+    expect(entry()?.statusDetail).toBeNull();
+  });
+
+  it("restores a reload warning when the retained CLI handler recovers", async () => {
+    await writeFile(
+      join(rootDir, "server.ts"),
+      'export default function plugin() { throw new Error("invalid update"); }',
+    );
+    await harness.pluginService.reload("acme");
+    const detail = () =>
+      harness.pluginService.list().find((p) => p.id === "acme")?.statusDetail;
+    const reloadWarning = detail();
+    expect(reloadWarning).toContain("reload failed: invalid update");
+
+    await runCli(harness, "acme", { argv: ["throw"] });
+    expect(detail()).toContain("cli acme failed");
+    const result = await runCli(harness, "acme", { argv: [] });
+    expect(await result.json()).toMatchObject({ exitCode: 0 });
+    expect(detail()).toBe(reloadWarning);
+  });
+
   it("rejects malformed request bodies", async () => {
     const response = await runCli(harness, "acme", { argv: "not-an-array" });
     expect(response.status).toBe(400);
