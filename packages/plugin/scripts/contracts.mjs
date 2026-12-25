@@ -4,10 +4,8 @@ import {
   readdir,
   readFile,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
@@ -100,7 +98,9 @@ function distinct(text, side) {
 }
 
 export async function compareDeclarations(before, after) {
-  const dir = await mkdtemp(join(tmpdir(), "bb-plugin-contracts-"));
+  const dir = await mkdtemp(
+    join(sdkRoot, "node_modules", ".bb-plugin-contracts-"),
+  );
   try {
     for (const [side, files] of Object.entries({ before, after })) {
       const scope = join(dir, side, "node_modules", "@get-bb");
@@ -112,11 +112,6 @@ export async function compareDeclarations(before, after) {
         );
       }
     }
-    await symlink(
-      join(sdkRoot, "node_modules"),
-      join(dir, "node_modules"),
-      "junction",
-    );
     const base = dir.replaceAll("\\", "/");
     const file = (side, entry) =>
       `${base}/${side}/node_modules/@get-bb/plugin/dist/${entry}.d.ts`;
@@ -135,24 +130,43 @@ export type Events = { [K in keyof Named]: Named[K] extends Service
   ? { [E in keyof EventTable<readonly [Named[K]]>]: Handler<EventTable<readonly [Named[K]]>[E]> } : {} };
 `,
       );
+    const options = {
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      preserveSymlinks: true,
+      target: ts.ScriptTarget.ES2023,
+      lib: ["lib.es2023.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      types: ["node"],
+      jsx: ts.JsxEmit.ReactJSX,
+    };
     const program = ts.createProgram(
       ["before", "after"].flatMap((side) => [
         probe(side),
         ...entries.map((entry) => file(side, entry)),
       ]),
-      {
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        preserveSymlinks: true,
-        target: ts.ScriptTarget.ES2023,
-        lib: ["lib.es2023.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
-        types: ["node"],
-        jsx: ts.JsxEmit.ReactJSX,
-      },
+      options,
     );
+    const unresolved = program
+      .getSourceFiles()
+      .filter(({ fileName }) => fileName.startsWith(base))
+      .flatMap(({ fileName, text }) =>
+        ts
+          .preProcessFile(text)
+          .importedFiles.filter(
+            ({ fileName: specifier }) =>
+              !specifier.startsWith("node:") &&
+              !ts.resolveModuleName(specifier, fileName, options, ts.sys)
+                .resolvedModule,
+          )
+          .map(
+            ({ fileName: specifier }) =>
+              `${fileName.slice(base.length + 1)} imports ${specifier}, which was not found`,
+          ),
+      );
+    if (unresolved.length > 0) throw new Error(unresolved.join("\n"));
     const broken = ["before", "after"].flatMap((side) =>
       program.getSemanticDiagnostics(program.getSourceFile(probe(side))),
     );

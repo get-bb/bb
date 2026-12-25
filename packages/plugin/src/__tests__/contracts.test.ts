@@ -114,6 +114,12 @@ describe(
       ).toEqual([]);
     });
 
+    it("refuses to compare when an import cannot be found", async () => {
+      await expect(
+        change(threads, 'from "zod/v4/core"', 'from "zod/v4/gone"'),
+      ).rejects.toThrow("imports zod/v4/gone, which was not found");
+    });
+
     it("rejects a removed export", async () => {
       expect(
         await change("plugin/dist/server.d.ts", "as Refusal", "as Refused"),
