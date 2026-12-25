@@ -38,7 +38,7 @@ import {
   readOrCreateAccessSigningKey,
   readOrCreateLocalAccessToken,
 } from "../../../apps/server/src/services/access/access-service.js";
-import { createAiServiceRegistry } from "../../../apps/server/src/services/ai/ai-service-registry.js";
+import { createTestAiServices } from "../../../apps/server/test/helpers/ai-services.js";
 import { PendingInteractionLifecycle } from "../../../apps/server/src/services/interactions/pending-interactions.js";
 import { createMachineAuthService } from "../../../apps/server/src/services/machine-auth.js";
 import { createThreadTokens } from "../../../apps/server/src/services/threads/thread-tokens.js";
@@ -276,7 +276,9 @@ async function startIntegrationServer(
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   await registerFakeProviders(providerRegistry, pluginHostArtifacts);
   await recordFirstPartyProviderBridgeArtifacts(pluginHostArtifacts);
-  const aiServices = createAiServiceRegistry();
+  const aiServices = createTestAiServices(() =>
+    hub.notifySystem(["config-changed"]),
+  );
   const pendingInteractions = new PendingInteractionLifecycle({
     config,
     db,

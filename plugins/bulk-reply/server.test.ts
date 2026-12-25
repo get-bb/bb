@@ -1,8 +1,8 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import plugin from "./server.js";
 
-function setup(failing: ReadonlySet<string> = new Set()) {
+async function setup(failing: ReadonlySet<string> = new Set()) {
   const sent: { threadId: string; mode: string; text: string }[] = [];
   const fake = createFakePluginHost({
     pluginId: "bulk-reply",
@@ -23,13 +23,13 @@ function setup(failing: ReadonlySet<string> = new Set()) {
       },
     },
   });
-  plugin(fake.bb);
+  await startPlugin(plugin, { bb: fake.bb });
   return { harness: fake.harness, sent };
 }
 
 describe("bulk-reply send", () => {
   it("sends the message to each thread once, in order", async () => {
-    const { harness, sent } = setup();
+    const { harness, sent } = await setup();
     const result = await harness.behavior.runCli([
       "send",
       "Check CI",
@@ -57,7 +57,7 @@ describe("bulk-reply send", () => {
   });
 
   it("stops at the first failure and names the threads already sent to", async () => {
-    const { harness, sent } = setup(new Set(["thr_b"]));
+    const { harness, sent } = await setup(new Set(["thr_b"]));
     const result = await harness.behavior.runCli([
       "send",
       "Check CI",

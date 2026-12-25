@@ -155,7 +155,13 @@ it("projects item, selection and panel actions without leaking the browser SDK",
   const message = { id: "m" };
   const selection = { text: "ok", markdown: "ok" };
   const extra = { sdk: {}, threadRequests: {}, navigate: vi.fn() };
-  const item = { panel, message, data: 7, requestEdit: null };
+  const item = {
+    panel,
+    composer: null,
+    message,
+    data: 7,
+    requestEdit: null,
+  };
   const input = {
     ...extra,
     ...item,

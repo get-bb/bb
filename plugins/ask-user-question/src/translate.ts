@@ -1,4 +1,4 @@
-import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk";
+import { sliceUtf16Head } from "@get-bb/plugin/server";
 import {
   MAX_OPTION_PREVIEW_LENGTH,
   type InteractionAnswer,

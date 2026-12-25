@@ -9,7 +9,7 @@ import type {
   DiscoveredSkill,
   HostProviderCommand,
 } from "@bb/host-daemon-contract";
-import type { PluginProviderDeclaration } from "../../../packages/plugin-sdk/src/backend-contract.js";
+import type { ProviderDeclaration } from "../../../packages/plugin/src/server.js";
 import {
   discoverProviderCommands,
   discoverSkills,
@@ -52,10 +52,8 @@ export interface PipelineOutput {
 export type Pipeline = (input: PipelineInput) => Promise<PipelineOutput>;
 
 type NativeRootDeclaration = Pick<
-  PluginProviderDeclaration,
-  | "experimental_nativeSkillRoots"
-  | "experimental_nativeCommandRoots"
-  | "experimental_resolvesNativeRoots"
+  ProviderDeclaration,
+  "nativeSkillRoots" | "nativeCommandRoots" | "resolvesNativeRoots"
 >;
 
 interface ProviderNativeRootSource {
@@ -106,24 +104,20 @@ async function nativeRootSet(
   const source = providerSource(input.providerId);
   const { declaration } = source;
   const resolved =
-    declaration.experimental_resolvesNativeRoots === true
+    declaration.resolvesNativeRoots === true
       ? experimental_nativeRootsResolveOutputSchema.parse(
           await source.resolve(input.cwd, input.homeDir),
         )
       : EMPTY_PROVIDER_RESOLVED_NATIVE_ROOTS;
   return providerNativeRootSetSchema.parse({
     skills:
-      declaration.experimental_nativeSkillRoots === undefined
+      declaration.nativeSkillRoots === undefined
         ? EMPTY_PROVIDER_NATIVE_ROOTS
-        : normalizeProviderNativeRoots(
-            declaration.experimental_nativeSkillRoots,
-          ),
+        : normalizeProviderNativeRoots(declaration.nativeSkillRoots),
     commands:
-      declaration.experimental_nativeCommandRoots === undefined
+      declaration.nativeCommandRoots === undefined
         ? EMPTY_PROVIDER_NATIVE_ROOTS
-        : normalizeProviderNativeRoots(
-            declaration.experimental_nativeCommandRoots,
-          ),
+        : normalizeProviderNativeRoots(declaration.nativeCommandRoots),
     resolved,
   });
 }

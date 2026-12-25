@@ -1,3 +1,4 @@
+import { serviceOwner } from "@get-bb/plugin-sdk/internal/graph-contract";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type { PluginUpdateJobs } from "../services/plugins/plugin-update-jobs.js";
 import { timingSafeEqual } from "node:crypto";
@@ -56,6 +57,8 @@ import {
   pluginRpcDiscoveryQuerySchema,
   pluginInstallRequestSchema,
   pluginSafeModeRequestSchema,
+  pluginServiceCallRequestSchema,
+  pluginServiceUseRequestSchema,
   pluginSettingsUpdateRequestSchema,
   pluginTokenRequestSchema,
   pluginUpdateCheckRequestSchema,
@@ -506,6 +509,27 @@ export function registerPluginRoutes(
     if (!query.success)
       return context.json({ error: "Invalid RPC discovery query" }, 400);
     return context.json(plugins.discoverRpc(query.data));
+  });
+
+  app.get("/plugins/services", (context) =>
+    context.json({ services: plugins.listServices() }),
+  );
+
+  app.put("/plugins/services", async (context) => {
+    const json: unknown = await context.req.json().catch(() => null);
+    const body = pluginServiceUseRequestSchema.safeParse(json);
+    if (!body.success)
+      return context.json(
+        { ok: false, error: "expected { service, pluginId }" },
+        400,
+      );
+    const problem = await plugins.useProvider(
+      body.data.service,
+      body.data.pluginId,
+    );
+    return problem === null
+      ? context.json({ services: plugins.listServices() })
+      : context.json({ ok: false, error: problem }, 422);
   });
 
   app.get("/plugins", (context) => context.json({ plugins: plugins.list() }));
@@ -1055,9 +1079,12 @@ export function registerPluginRoutes(
     return plugins.invokeHttpRoute(fresh.owner, fresh.value, context);
   });
 
-  app.post("/plugins/:id/rpc/:method", async (context) => {
-    const id = context.req.param("id");
-    const method = context.req.param("method");
+  async function respondRpc(
+    context: Context,
+    read: (
+      body: unknown,
+    ) => { id: string; method: string; input: unknown } | { problem: string },
+  ) {
     context.header("Cache-Control", "no-store");
     const problem = localAuthProblem(context, deps);
     if (problem) {
@@ -1082,10 +1109,10 @@ export function registerPluginRoutes(
       );
     }
     const rawBody = await context.req.text();
-    let input: unknown;
+    let body: unknown;
     if (rawBody.length > 0) {
       try {
-        input = JSON.parse(rawBody);
+        body = JSON.parse(rawBody);
       } catch {
         return context.json(
           {
@@ -1099,6 +1126,16 @@ export function registerPluginRoutes(
         );
       }
     }
+    const target = read(body);
+    if ("problem" in target)
+      return context.json(
+        {
+          ok: false,
+          error: { code: "unknown_method", message: target.problem },
+        },
+        404,
+      );
+    const { id, method, input } = target;
     const lookup = plugins.getRpcHandler(id, method);
     if (lookup.outcome === "unknown-plugin") {
       return context.json(
@@ -1173,5 +1210,27 @@ export function registerPluginRoutes(
       );
     }
     return context.json({ ok: true, result: outcome.result });
-  });
+  }
+
+  app.post("/plugins/:id/rpc/:method", (context) =>
+    respondRpc(context, (input) => ({
+      id: context.req.param("id"),
+      method: context.req.param("method"),
+      input,
+    })),
+  );
+
+  app.post("/plugins/services/call", (context) =>
+    respondRpc(context, (body) => {
+      const call = pluginServiceCallRequestSchema.safeParse(body);
+      if (!call.success)
+        return {
+          problem: "expected { service, member, id?, input?, hostId? }",
+        };
+      const request = plugins.serviceRequest(call.data);
+      return "problem" in request
+        ? request
+        : { id: serviceOwner(call.data.service), ...request };
+    }),
+  );
 }

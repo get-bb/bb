@@ -14,7 +14,7 @@ import {
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -83,7 +83,7 @@ describe("plugin background services", () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-bg-test-"));
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -278,7 +278,7 @@ describe("plugin background services", () => {
     }));
     const interruptPluginInteractions = vi.fn(() => []);
     const local = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -342,7 +342,7 @@ describe("plugin background services", () => {
 
   it("serializes concurrent reloads so a slow-stopping service never double-starts", async () => {
     const local = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -636,7 +636,7 @@ describe("plugin schedules", () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-sched-test-"));
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {

@@ -52,18 +52,21 @@ turn it off with `bb plugin config bb--git set showGitChanges false`.
 `showCommitButton` (default false) shows the thread header's Commit action;
 turn it on with `bb plugin config bb--git set showCommitButton true`.
 
-Other plugins read the same data through RPC. `status` is a keyed read: pass
-environment ids and get one row per id, refreshed after the folder's files
-or refs change.
+Other plugins read the same data through the `Git` service. `status` is a
+state with one row per environment, refreshed after the folder's files or refs
+change.
 
-```ts
-experimental_useRpcKeyedQuery({
-  pluginId: "bb--git",
-  contract: gitRpcContract,
-  method: "status",
-  keys: [environmentId],
-});
+```tsx
+import { useObserveKeys, useService } from "@get-bb/plugin/app";
+import { Git } from "bb-plugin-bb--git/rpc-contract";
+
+const { status } = useService(Git);
+const { data } = useObserveKeys(status, [environmentId]);
 ```
+
+A plugin's app can add to the Diff tab's toolbar: list `GitDiff` in `inject`
+and call `ctx.bbGitDiff.actions.add({ id, component })`. The component gets
+`environmentId`.
 
 `bb plugin rpc inspect bb--git` prints the input and output schemas.
 

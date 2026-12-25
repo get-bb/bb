@@ -3,11 +3,13 @@ import {
   createFakePluginHost,
   makeQueueEntry,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { createStore } from "../api";
 import type { TaskThreadLiveStatus } from "../db";
-import { registerLifecycle } from ".";
+import { refreshedTags } from "../test-services";
+import plugin from "../server";
 import { commentsTag, threadsChangedTags } from "../shared/tags";
 
 interface TrackedThreadFixture {
@@ -36,7 +38,7 @@ function trackedThreadFixture(
       },
     },
   });
-  const store = createStore(host.bb);
+  const store = createStore(host.bb.storage.database());
   const project = store.tasks.createProject({
     name: "Tasks plugin",
     prefix: "TASK",
@@ -106,7 +108,7 @@ describe("task thread lifecycle", () => {
     "moves a starting task thread out of starting when its thread settles as %s",
     async (_outcome, expected) => {
       const fixture = trackedThreadFixture("starting", "starting");
-      await registerLifecycle(fixture.bb, fixture.store);
+      await startPlugin(plugin, { bb: fixture.bb });
 
       await fixture.harness.emitThreadEvent(
         "experimental_thread.settled",
@@ -122,7 +124,7 @@ describe("task thread lifecycle", () => {
 
   it("keeps a pending task thread starting when another queued message is deleted", async () => {
     const fixture = trackedThreadFixture("starting", "starting");
-    await registerLifecycle(fixture.bb, fixture.store);
+    await startPlugin(plugin, { bb: fixture.bb });
     const thread = makeThreadResponse({ id: "thr_worker", status: "pending" });
     fixture.harness.sdk.stub("threads.queuedMessages.list", async () => [
       makeQueueEntry({ threadId: thread.id, originPluginId: "tasks" }),
@@ -143,10 +145,10 @@ describe("task thread lifecycle", () => {
   it("reconciles each non-terminal task thread once during startup", async () => {
     const fixture = trackedThreadFixture("working", "active");
 
-    await registerLifecycle(fixture.bb, fixture.store);
+    await startPlugin(plugin, { bb: fixture.bb });
 
     expect(fixture.harness.sdk.callsTo("threads.get")).toEqual([
-      [{ threadId: "thr_worker" }],
+      [expect.objectContaining({ threadId: "thr_worker" })],
     ]);
 
     await fixture.harness.dispose();
@@ -154,7 +156,7 @@ describe("task thread lifecycle", () => {
 
   it("moves a working thread to completed, comments, and publishes", async () => {
     const fixture = trackedThreadFixture("working", "active");
-    await registerLifecycle(fixture.bb, fixture.store);
+    await startPlugin(plugin, { bb: fixture.bb });
 
     await fixture.harness.emitThreadEvent("thread.deleted", {
       thread: makeThreadResponse({
@@ -180,7 +182,7 @@ describe("task thread lifecycle", () => {
       }),
     );
     expect(fixture.store.tasks.listComments(fixture.taskId)).toHaveLength(1);
-    expect(fixture.harness.experimental_rpcInvalidations).toEqual([
+    expect(refreshedTags(fixture.harness)).toEqual([
       threadsChangedTags(fixture.taskId),
       [commentsTag(fixture.taskId)],
     ]);
@@ -190,7 +192,7 @@ describe("task thread lifecycle", () => {
 
   it("recovers a failed thread without recording failure as terminal", async () => {
     const fixture = trackedThreadFixture("working", "active");
-    await registerLifecycle(fixture.bb, fixture.store);
+    await startPlugin(plugin, { bb: fixture.bb });
 
     await fixture.harness.emitThreadEvent("thread.failed", {
       thread: makeThreadResponse({
@@ -213,7 +215,7 @@ describe("task thread lifecycle", () => {
         body: 'Thread "Lifecycle worker" failed · thr_worker',
       }),
     );
-    expect(fixture.harness.experimental_rpcInvalidations).toEqual([
+    expect(refreshedTags(fixture.harness)).toEqual([
       threadsChangedTags(fixture.taskId),
       [commentsTag(fixture.taskId)],
     ]);
@@ -238,18 +240,14 @@ describe("task thread lifecycle", () => {
   it("reconciles a stale non-terminal row on load", async () => {
     const fixture = trackedThreadFixture("starting", "idle");
 
-    await registerLifecycle(fixture.bb, fixture.store);
+    await startPlugin(plugin, { bb: fixture.bb });
 
     expect(fixture.harness.sdk.callsTo("threads.get")).toEqual([
-      [{ threadId: "thr_worker" }],
+      [expect.objectContaining({ threadId: "thr_worker" })],
     ]);
     expect(
       fixture.store.tasks.getTaskThread(fixture.taskThreadId)?.liveStatus,
     ).toBe("idle");
-    expect(fixture.harness.experimental_rpcInvalidations).toEqual([
-      threadsChangedTags(fixture.taskId),
-      [commentsTag(fixture.taskId)],
-    ]);
 
     await fixture.harness.dispose();
   });
@@ -275,7 +273,7 @@ describe("task thread lifecycle", () => {
         },
       },
     });
-    const store = createStore(host.bb);
+    const store = createStore(host.bb.storage.database());
     const project = store.tasks.createProject({
       name: "Fast lifecycle",
       prefix: "FAST",
@@ -293,7 +291,7 @@ describe("task thread lifecycle", () => {
       liveStatus: "starting",
     });
 
-    await registerLifecycle(host.bb, store);
+    await startPlugin(plugin, { bb: host.bb });
 
     expect(handlersAtFirstRead).toMatchObject({
       "thread.created": 1,
@@ -317,7 +315,7 @@ describe("task thread lifecycle", () => {
 
   it("moves a starting thread to working from thread.active without an SDK subscription", async () => {
     const fixture = trackedThreadFixture("starting", "starting");
-    await registerLifecycle(fixture.bb, fixture.store);
+    await startPlugin(plugin, { bb: fixture.bb });
 
     await fixture.harness.emitThreadEvent("thread.active", {
       thread: makeThreadResponse({

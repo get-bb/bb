@@ -1,7 +1,4 @@
-import type {
-  ExperimentalBadge,
-  ExperimentalBadgeTone,
-} from "@get-bb/plugin-sdk/app";
+import type { Badge, BadgeTone } from "@get-bb/plugin/experimental-ui";
 import { cn } from "@/lib/utils";
 
 const RAIL_MAX_DRAWN_COUNT = 9;
@@ -9,29 +6,29 @@ const LIST_MAX_DRAWN_COUNT = 99;
 
 export function navigationBadgeAccessibleLabel(
   label: string,
-  badge: ExperimentalBadge | null,
+  badge: Badge | null,
 ): string {
   return badge === null ? label : `${label}, ${badge.label}`;
 }
 
 export function hiddenNavigationBadgeLabels(
-  hidden: readonly { label: string; badge: ExperimentalBadge | null }[],
+  hidden: readonly { label: string; badge: Badge | null }[],
 ): string[] {
   return hidden.flatMap((item) =>
     item.badge ? [`${item.label}: ${item.badge.label}`] : [],
   );
 }
 
-const TONE_RANK: Record<ExperimentalBadgeTone, number> = {
+const TONE_RANK: Record<BadgeTone, number> = {
   neutral: 0,
   warning: 1,
   critical: 2,
 };
 
 export function strongestNavigationBadgeTone(
-  badges: readonly (ExperimentalBadge | null)[],
-): ExperimentalBadgeTone | null {
-  let strongest: ExperimentalBadgeTone | null = null;
+  badges: readonly (Badge | null)[],
+): BadgeTone | null {
+  let strongest: BadgeTone | null = null;
   for (const badge of badges) {
     if (badge === null) continue;
     const tone = badge.tone ?? "neutral";
@@ -42,7 +39,7 @@ export function strongestNavigationBadgeTone(
   return strongest;
 }
 
-const TONE_CLASS: Record<ExperimentalBadgeTone, string> = {
+const TONE_CLASS: Record<BadgeTone, string> = {
   neutral: "bg-muted-foreground text-background",
   warning: "bg-attention text-attention-foreground",
   critical: "bg-destructive text-destructive-foreground",
@@ -56,7 +53,7 @@ export function NavigationBadgeMark({
   size = "rail",
   className,
 }: {
-  badge: Pick<ExperimentalBadge, "count" | "text" | "tone">;
+  badge: Pick<Badge, "count" | "text" | "tone">;
   size?: "rail" | "list";
   className?: string;
 }) {

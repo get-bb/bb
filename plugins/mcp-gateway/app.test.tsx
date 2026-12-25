@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
+import { loadPluginApp } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
 import {
   addressLabel,
   nameFromAddress,
   signInCallbackOrigin,
 } from "./src/settings-text.js";
+import {
+  ACCESS_CHANGED,
+  SIGN_IN_CHANGED,
+  gatewayMethod,
+  gatewayRpc,
+} from "./src/testing/gateway-app.js";
 
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 globalThis.ResizeObserver ??= class {
@@ -17,7 +24,9 @@ globalThis.ResizeObserver ??= class {
   disconnect(): void {}
 };
 
-const app = await loadPluginApp(() => import("./app"));
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "bb--mcp-gateway",
+});
 
 afterEach(() => {
   cleanup();
@@ -45,6 +54,7 @@ const linear = {
   signInEndedAt: null as number | null,
   machine: null,
   authorizationServer: null,
+  organization: null,
   projects: [] as { projectId: string; enabled: boolean }[],
 };
 const figma = {
@@ -94,7 +104,9 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: { "connections.list": () => ({ connections: [], projects: [] }) },
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+        }),
       },
     );
     await slot.findByText(/No connections yet/u);
@@ -105,17 +117,17 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({
             connections: [linear, figma],
             projects: [],
           }),
-          "connections.test": () => ({
+          connectionsTest: () => ({
             ok: false,
             reason: "unreachable",
             error: "fetch failed",
           }),
-        },
+        }),
       },
     );
     await slot.findByText("Linear");
@@ -163,13 +175,13 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "imports.machines": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          importsMachines: () => ({
             machines: [{ id: "host_bee", name: "bee", status: "connected" }],
             defaultId: "host_bee",
           }),
-          "connections.reviewCommand": (input) => {
+          connectionsReviewCommand: (input) => {
             calls.push({ method: "review", input });
             return {
               spec,
@@ -182,17 +194,17 @@ describe("Settings: connections", () => {
               ],
             };
           },
-          "connections.addCommand": (input) => {
+          connectionsAddCommand: (input) => {
             calls.push({ method: "add", input });
             return { connection: files, probe: { ...reached, toolCount: 21 } };
           },
-          "connections.update": (input) => {
+          connectionsUpdate: (input) => {
             calls.push({ method: "update", input });
             return { connection: { ...files, enabled: true } };
           },
-          "connections.logs": () => ({ lines: ["[bb] started"] }),
-          "tools.list": () => ({ tools: [], failed: [] }),
-        },
+          connectionsLogs: () => ({ lines: ["[bb] started"] }),
+          toolsList: () => ({ tools: [], failed: [] }),
+        }),
       },
     );
     fireEvent.click(
@@ -303,17 +315,17 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [waiting], projects: [] }),
-          "connections.test": (input) => {
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [waiting], projects: [] }),
+          connectionsTest: (input) => {
             calls.push({ method: "test", input });
             return reached;
           },
-          "imports.machines": () => ({
+          importsMachines: () => ({
             machines: [{ id: "host_bee", name: "bee", status: "connected" }],
             defaultId: "host_bee",
           }),
-          "connections.approveLaunch": (input) => {
+          connectionsApproveLaunch: (input) => {
             calls.push({ method: "approve", input });
             return {
               connection: {
@@ -323,7 +335,7 @@ describe("Settings: connections", () => {
               probe: reached,
             };
           },
-          "connections.setEnvValues": (input) => {
+          connectionsSetEnvValues: (input) => {
             calls.push({ method: "values", input });
             return {
               connection: {
@@ -332,18 +344,18 @@ describe("Settings: connections", () => {
               },
             };
           },
-          "connections.logs": () => ({
+          connectionsLogs: () => ({
             lines: [
               "[bb] started",
               "listening on stdio",
               "[bb] exited with code 1",
             ],
           }),
-          "tools.list": (input) => {
+          toolsList: (input) => {
             calls.push({ method: "tools", input });
             return { tools: [], failed: [] };
           },
-        },
+        }),
       },
     );
     await slot.findByText("Needs approval");
@@ -402,7 +414,7 @@ describe("Settings: connections", () => {
         url: "",
         command: {
           hostId: "host_bee",
-          command: "node",
+          command: "/usr/bin/node",
           args: ["server.mjs"],
           cwd: null,
           env: [],
@@ -427,19 +439,19 @@ describe("Settings: connections", () => {
         section(),
         {},
         {
-          rpc: {
-            "connections.list": () => {
+          rpc: gatewayRpc({
+            connectionsList: () => {
               lists += 1;
               return { connections: [local], projects: [] };
             },
-            "imports.machines": () => {
+            importsMachines: () => {
               asked += 1;
               return {
                 machines: [{ id: "host_bee", name: "bee", status }],
                 defaultId: "host_bee",
               };
             },
-          },
+          }),
         },
       );
       await slot.findByText("Machine offline");
@@ -472,13 +484,13 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "connections.add": (input) => {
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          connectionsAdd: (input) => {
             added.push(input);
             return { connection: linear, probe: reached };
           },
-          "tools.list": () => ({
+          toolsList: () => ({
             tools: [
               {
                 name: "linear__create_issue",
@@ -492,7 +504,7 @@ describe("Settings: connections", () => {
             ],
             failed: [],
           }),
-        },
+        }),
       },
     );
     fireEvent.click(
@@ -533,12 +545,12 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "connections.add": () => {
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          connectionsAdd: () => {
             throw new Error('a connection named "linear" already exists');
           },
-        },
+        }),
       },
     );
     fireEvent.click(
@@ -559,19 +571,19 @@ describe("Settings: connections", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [linear], projects: [] }),
-          "connections.test": () => reached,
-          "tools.list": () => ({ tools: [], failed: [] }),
-          "connections.update": (input) => {
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [linear], projects: [] }),
+          connectionsTest: () => reached,
+          toolsList: () => ({ tools: [], failed: [] }),
+          connectionsUpdate: (input) => {
             calls.push(["update", input]);
             return { connection: { ...linear, enabled: false } };
           },
-          "connections.remove": (input) => {
+          connectionsRemove: (input) => {
             calls.push(["remove", input]);
             return { removed: linear.id };
           },
-        },
+        }),
       },
     );
     fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
@@ -619,6 +631,7 @@ const signedIn = {
   renews: true,
   signedInAt: 1_900_000_000_000,
   needsMoreAccess: false,
+  organization: false,
 };
 const needsSignIn = {
   ok: false as const,
@@ -647,8 +660,8 @@ describe("Settings: signing in as a machine", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({
             connections: [
               {
                 ...notes,
@@ -659,7 +672,7 @@ describe("Settings: signing in as a machine", () => {
             ],
             projects: [],
           }),
-          "connections.test": () =>
+          connectionsTest: () =>
             state.machine === null
               ? needsSignIn
               : state.machine.refusedAt === null
@@ -676,8 +689,8 @@ describe("Settings: signing in as a machine", () => {
                     reason: "unreachable",
                     error: "Notes refused bb's client credentials",
                   },
-          "tools.list": () => ({ tools: [], failed: [] }),
-          "connections.setClientCredentials": (input) => {
+          toolsList: () => ({ tools: [], failed: [] }),
+          connectionsSetClientCredentials: (input) => {
             const given = input as { clientId: string; privateKey?: string };
             state.machine = {
               ...machine,
@@ -691,12 +704,12 @@ describe("Settings: signing in as a machine", () => {
               error: null,
             };
           },
-          "connections.signOut": () => {
+          connectionsSignOut: () => {
             state.machine = null;
             return { connection: notes.id, wasSignedIn: true, revoked: false };
           },
           ...extra,
-        },
+        }),
         openUrl: () => true,
       },
     );
@@ -723,7 +736,8 @@ describe("Settings: signing in as a machine", () => {
     );
     expect(
       slot.rpcCalls.find(
-        (call) => call.method === "connections.setClientCredentials",
+        (call) =>
+          call.method === gatewayMethod("connectionsSetClientCredentials"),
       )?.input,
     ).toEqual({
       connection: notes.id,
@@ -754,7 +768,8 @@ describe("Settings: signing in as a machine", () => {
     await slot.findByText(/· private key stored /u);
     expect(
       slot.rpcCalls.find(
-        (call) => call.method === "connections.setClientCredentials",
+        (call) =>
+          call.method === gatewayMethod("connectionsSetClientCredentials"),
       )?.input,
     ).toEqual({
       connection: notes.id,
@@ -765,7 +780,7 @@ describe("Settings: signing in as a machine", () => {
 
   it("says when the server did not accept what was stored", async () => {
     const { slot } = machineWorld(null, {
-      "connections.setClientCredentials": () => ({
+      connectionsSetClientCredentials: () => ({
         connection: notes.id,
         ok: false,
         state: "refused",
@@ -791,7 +806,7 @@ describe("Settings: signing in as a machine", () => {
     const A = "https://auth.notes.example";
     const B = "https://login.example/tenants/notes";
     const { slot } = machineWorld(null, {
-      "connections.authorizationServers": () => ({
+      connectionsAuthorizationServers: () => ({
         options: [
           { url: A, label: A },
           { url: B, label: B },
@@ -826,7 +841,8 @@ describe("Settings: signing in as a machine", () => {
     await waitFor(() =>
       expect(
         slot.rpcCalls.find(
-          (call) => call.method === "connections.setClientCredentials",
+          (call) =>
+            call.method === gatewayMethod("connectionsSetClientCredentials"),
         )?.input,
       ).toEqual({
         connection: notes.id,
@@ -841,7 +857,7 @@ describe("Settings: signing in as a machine", () => {
     const { slot } = machineWorld(
       { ...machine, hasToken: false },
       {
-        "connections.setClientCredentials": () => ({
+        connectionsSetClientCredentials: () => ({
           connection: notes.id,
           ok: false,
           state: "no_token",
@@ -885,8 +901,9 @@ describe("Settings: signing in as a machine", () => {
     fireEvent.click(slot.getByRole("button", { name: "Forget" }));
     await slot.findByText("Not set up");
     expect(
-      slot.rpcCalls.find((call) => call.method === "connections.signOut")
-        ?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("connectionsSignOut"),
+      )?.input,
     ).toEqual({ connection: notes.id });
   });
 });
@@ -904,22 +921,22 @@ describe("Settings: signing in", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({
             connections: [
               { ...notes, signIn: state.signedIn ? state.signIn : null },
             ],
             projects: [],
           }),
-          "connections.test": () => (state.signedIn ? reached : needsSignIn),
-          "tools.list": () => ({ tools: [], failed: [] }),
-          "connections.signIn": () => ({
+          connectionsTest: () => (state.signedIn ? reached : needsSignIn),
+          toolsList: () => ({ tools: [], failed: [] }),
+          connectionsSignIn: () => ({
             status: "open",
             authorizationUrl: AUTHORIZE,
             expiresAt: 2_000_000_000_000,
           }),
           ...extra,
-        },
+        }),
         openUrl: () => true,
       },
     );
@@ -938,8 +955,8 @@ describe("Settings: signing in", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({
             connections: [
               {
                 ...notes,
@@ -950,15 +967,15 @@ describe("Settings: signing in", () => {
             ],
             projects: [],
           }),
-          "connections.test": () => reached,
-          "tools.list": () => ({ tools: [], failed: [] }),
-        },
+          connectionsTest: () => reached,
+          toolsList: () => ({ tools: [], failed: [] }),
+        }),
         openUrl: () => true,
       },
     );
     await slot.findByText("Connected");
     state.ended = true;
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: notes.id,
       outcome: "ended",
       message: null,
@@ -967,7 +984,9 @@ describe("Settings: signing in", () => {
     expect(slot.queryByText("Connected")).toBeNull();
     await waitFor(() =>
       expect(
-        slot.rpcCalls.filter((call) => call.method === "connections.test"),
+        slot.rpcCalls.filter(
+          (call) => call.method === gatewayMethod("connectionsTest"),
+        ),
       ).toHaveLength(2),
     );
 
@@ -996,7 +1015,7 @@ describe("Settings: signing in", () => {
 
   it("opens the sign-in page, waits, and shows the result", async () => {
     const { slot, state } = signInWorld({
-      "connections.signOut": () => {
+      connectionsSignOut: () => {
         state.signedIn = false;
         return { connection: notes.id, wasSignedIn: true, revoked: true };
       },
@@ -1010,13 +1029,15 @@ describe("Settings: signing in", () => {
     await slot.findByText("Finish signing in in the tab that opened.");
     expect(slot.navigateCalls).toEqual([{ method: "openUrl", url: AUTHORIZE }]);
     expect(
-      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("connectionsSignIn"),
+      )?.input,
     ).toEqual({ connection: "mcpc_notes", origin: window.location.origin });
     expect(
       slot.getByText("Open the sign-in page again").getAttribute("href"),
     ).toBe(AUTHORIZE);
 
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_other",
       outcome: "signed_in",
       message: null,
@@ -1024,7 +1045,7 @@ describe("Settings: signing in", () => {
     slot.getByText("Finish signing in in the tab that opened.");
 
     state.signedIn = true;
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "signed_in",
       message: null,
@@ -1037,8 +1058,9 @@ describe("Settings: signing in", () => {
     await slot.findByText("Needs sign-in");
     await slot.findByRole("button", { name: "Sign in to Notes" });
     expect(
-      slot.rpcCalls.find((call) => call.method === "connections.signOut")
-        ?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("connectionsSignOut"),
+      )?.input,
     ).toEqual({ connection: "mcpc_notes" });
   });
 
@@ -1062,12 +1084,12 @@ describe("Settings: signing in", () => {
   };
   const signInInputs = (slot: ReturnType<typeof signInWorld>["slot"]) =>
     slot.rpcCalls
-      .filter((call) => call.method === "connections.signIn")
+      .filter((call) => call.method === gatewayMethod("connectionsSignIn"))
       .map((call) => call.input);
 
   it("asks which authorization server to sign in at, and signs in only where the person clicked", async () => {
     const { slot } = signInWorld({
-      "connections.signIn": (input) =>
+      connectionsSignIn: (input) =>
         (input as { authorizationServer?: string }).authorizationServer ===
         undefined
           ? choose
@@ -1113,7 +1135,7 @@ describe("Settings: signing in", () => {
       resourceName: null,
     };
     const { slot } = signInWorld({
-      "connections.signIn": (input) =>
+      connectionsSignIn: (input) =>
         (input as { authorizationServer?: string }).authorizationServer ===
         undefined
           ? moved
@@ -1140,7 +1162,7 @@ describe("Settings: signing in", () => {
   it("shows where it is signed in, and Change server lets the person pick another one", async () => {
     const { slot } = signInWorld(
       {
-        "connections.list": () => ({
+        connectionsList: () => ({
           connections: [
             {
               ...notes,
@@ -1154,8 +1176,8 @@ describe("Settings: signing in", () => {
           ],
           projects: [],
         }),
-        "connections.test": () => reached,
-        "connections.signIn": (input) =>
+        connectionsTest: () => reached,
+        connectionsSignIn: (input) =>
           (input as { chooseAgain?: boolean }).chooseAgain === true
             ? { ...choose, current: `${SERVER_B}/` }
             : opened,
@@ -1195,7 +1217,7 @@ describe("Settings: signing in", () => {
       await slot.findByRole("button", { name: "Sign in to Notes" }),
     );
     await slot.findByText("Finish signing in in the tab that opened.");
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "failed",
       message: "The sign-in to Notes was not completed (access_denied).",
@@ -1209,7 +1231,7 @@ describe("Settings: signing in", () => {
   it("asks for an OAuth app when the service will not register bb, and keeps its secret out of the page", async () => {
     const asked: unknown[] = [];
     const { slot } = signInWorld({
-      "connections.signIn": (input) => {
+      connectionsSignIn: (input) => {
         asked.push(input);
         return asked.length === 1
           ? {
@@ -1250,7 +1272,7 @@ describe("Settings: signing in", () => {
   it("finishes from a pasted address when the tab did not come back", async () => {
     const pasted: unknown[] = [];
     const { slot } = signInWorld({
-      "connections.finishSignIn": (input) => {
+      connectionsFinishSignIn: (input) => {
         pasted.push(input);
         return { connection: notes.id };
       },
@@ -1281,7 +1303,7 @@ describe("Settings: signing in", () => {
     const pasted: unknown[] = [];
     let failOnce = true;
     const { slot } = signInWorld({
-      "connections.signIn": (input) => {
+      connectionsSignIn: (input) => {
         startedInputs.push(input);
         return {
           status: "open",
@@ -1289,7 +1311,7 @@ describe("Settings: signing in", () => {
           expiresAt: 2_000_000_000_000,
         };
       },
-      "connections.finishSignIn": (input) => {
+      connectionsFinishSignIn: (input) => {
         pasted.push(input);
         if (failOnce) {
           failOnce = false;
@@ -1344,12 +1366,12 @@ describe("Settings: signing in", () => {
     });
     let rejectFinish!: (error: Error) => void;
     const { slot } = signInWorld({
-      "connections.signIn": () => ({
+      connectionsSignIn: () => ({
         status: "open",
         authorizationUrl: AUTHORIZE,
         expiresAt: 2_000_000_000_000,
       }),
-      "connections.finishSignIn": () =>
+      connectionsFinishSignIn: () =>
         new Promise((_resolve, reject) => {
           rejectFinish = reject;
         }),
@@ -1368,7 +1390,7 @@ describe("Settings: signing in", () => {
     });
     fireEvent.click(slot.getByRole("button", { name: "Finish" }));
 
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: notes.id,
       outcome: "failed",
       message: "Notes refused the sign-in. Start the sign-in again from bb.",
@@ -1427,11 +1449,11 @@ describe("Settings: signing in", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [linear], projects: [] }),
-          "connections.test": () => reached,
-          "tools.list": () => ({ tools: [], failed: [] }),
-        },
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [linear], projects: [] }),
+          connectionsTest: () => reached,
+          toolsList: () => ({ tools: [], failed: [] }),
+        }),
       },
     );
     fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
@@ -1459,25 +1481,42 @@ it("imports only checked definitions from the selected machine and shows missing
     section(),
     {},
     {
-      rpc: {
-        "connections.list": () => ({ connections: [], projects: [] }),
-        "imports.machines": () => ({
+      rpc: gatewayRpc({
+        connectionsList: () => ({ connections: [], projects: [] }),
+        importsMachines: () => ({
           machines: [
             { id: "server", name: "Server", status: "connected" },
             { id: "remote", name: "Laptop", status: "connected" },
           ],
           defaultId: "server",
         }),
-        "imports.scan": (input) => {
+        importsScan: (input) => {
+          const server = {
+            source: "codex-config",
+            path: "/fixture",
+            transport: "http",
+            url: null,
+            command: null,
+            args: [],
+            cwd: null,
+            envNames: [],
+            headerNames: [],
+            reason: null,
+            existing: null,
+          };
           const remote =
             typeof input === "object" &&
             input !== null &&
             "hostId" in input &&
             input.hostId === "remote";
           return {
+            hostId: "remote",
+            hostName: "Laptop",
+            projectPath: null,
             found: remote
               ? [
                   {
+                    ...server,
                     name: "Linear",
                     key: "copy",
                     importable: true,
@@ -1486,6 +1525,7 @@ it("imports only checked definitions from the selected machine and shows missing
                     needsValues: names,
                   },
                   {
+                    ...server,
                     name: "Other",
                     key: "omit",
                     importable: true,
@@ -1494,6 +1534,7 @@ it("imports only checked definitions from the selected machine and shows missing
                     needsValues: [],
                   },
                   {
+                    ...server,
                     name: "Local",
                     key: "local",
                     importable: false,
@@ -1505,6 +1546,7 @@ it("imports only checked definitions from the selected machine and shows missing
                     needsValues: [],
                   },
                   {
+                    ...server,
                     name: "Files",
                     key: "files",
                     importable: true,
@@ -1515,6 +1557,7 @@ it("imports only checked definitions from the selected machine and shows missing
                     needsValues: ["FILES_TOKEN"],
                   },
                   {
+                    ...server,
                     name: "Known",
                     key: "known",
                     importable: false,
@@ -1528,20 +1571,20 @@ it("imports only checked definitions from the selected machine and shows missing
             unreadable: [],
           };
         },
-        "imports.apply": (input) => {
+        importsApply: (input) => {
           calls.push(input);
           return {
             added: [{ connection: imported, needsValues: names }],
             skipped: [],
           };
         },
-        "imports.needsValues": () => pending,
-        "connections.setHeaderValues": (input) => {
+        importsNeedsValues: () => pending,
+        connectionsSetHeaderValues: (input) => {
           calls.push(input);
           pending = [];
           return { connection: { ...imported, headerNames: names } };
         },
-      },
+      }),
     },
   );
   fireEvent.click(await slot.findByRole("button", { name: "Add connection" }));
@@ -1949,12 +1992,12 @@ function scopedWorld(
     section(),
     {},
     {
-      rpc: {
-        "connections.list": () => ({ connections, projects }),
-        "connections.test": () => reached,
-        "tools.list": () => ({ tools: [], failed: [] }),
+      rpc: gatewayRpc({
+        connectionsList: () => ({ connections, projects }),
+        connectionsTest: () => reached,
+        toolsList: () => ({ tools: [], failed: [] }),
         ...extra,
-      },
+      }),
     },
   );
 }
@@ -1984,11 +2027,11 @@ describe("Settings: who can use a connection", () => {
   it("switches a connection to some projects", async () => {
     const calls: [string, unknown][] = [];
     const slot = scopedWorld({
-      "connections.update": (input) => {
+      connectionsUpdate: (input) => {
         calls.push(["connections.update", input]);
         return { connection: { ...linear, enabled: false } };
       },
-      "access.setProject": (input) => {
+      accessSetProject: (input) => {
         calls.push(["access.setProject", input]);
         return {
           connection: {
@@ -2037,7 +2080,7 @@ describe("Settings: who can use a connection", () => {
   it("offers this project only for a connection that lives in a project", async () => {
     const updates: unknown[] = [];
     const slot = scopedWorld({
-      "connections.update": (input) => {
+      connectionsUpdate: (input) => {
         updates.push(input);
         return { connection: { ...playwright, homeProjectId: null } };
       },
@@ -2069,14 +2112,14 @@ describe("Settings: who can use a connection", () => {
     const calls: [string, unknown][] = [];
     const slot = scopedWorld(
       {
-        "connections.add": (input) => {
+        connectionsAdd: (input) => {
           calls.push(["connections.add", input]);
           return {
             connection: { ...linear, enabled: false },
             probe: reached,
           };
         },
-        "access.setProject": (input) => {
+        accessSetProject: (input) => {
           calls.push(["access.setProject", input]);
           return {
             connection: {
@@ -2132,11 +2175,11 @@ describe("Settings: who can use a connection", () => {
   it("refreshes the list when a switch changes elsewhere", async () => {
     let current = [linear];
     const slot = scopedWorld({
-      "connections.list": () => ({ connections: current, projects }),
+      connectionsList: () => ({ connections: current, projects }),
     });
     await slot.findByText("All projects");
     current = [{ ...linear, enabled: false }];
-    await slot.emitRealtime("access", { at: 2 });
+    await slot.emitRealtime(ACCESS_CHANGED, { at: 2 });
     await slot.findByText("Off until turned on");
   });
 });
@@ -2164,11 +2207,11 @@ describe("Settings: a connection's tools", () => {
   it("switches one tool off for every agent", async () => {
     const switched: unknown[] = [];
     const slot = scopedWorld({
-      "tools.list": () => ({
+      toolsList: () => ({
         tools: [toolNamed("list_issues"), toolNamed("delete_issue", false)],
         failed: [],
       }),
-      "tools.setEnabled": (input) => {
+      toolsSetEnabled: (input) => {
         switched.push(input);
         return { connection: linear };
       },
@@ -2196,8 +2239,8 @@ describe("Settings: a connection's tools", () => {
 
   it("puts a switch back when the server refuses", async () => {
     const slot = scopedWorld({
-      "tools.list": () => ({ tools: [toolNamed("list_issues")], failed: [] }),
-      "tools.setEnabled": () => {
+      toolsList: () => ({ tools: [toolNamed("list_issues")], failed: [] }),
+      toolsSetEnabled: () => {
         throw new Error("no connection");
       },
     });
@@ -2215,7 +2258,7 @@ describe("Settings: a connection's tools", () => {
   it("shows a long list a few at a time", async () => {
     const names = Array.from({ length: 23 }, (_, index) => `tool_${index}`);
     const slot = scopedWorld({
-      "tools.list": () => ({
+      toolsList: () => ({
         tools: names.map((name) => toolNamed(name)),
         failed: [],
       }),
@@ -2247,9 +2290,10 @@ describe("Settings: a project's connections", () => {
       signedIn: false,
       needsSignIn: false,
       credentialsRefused: false,
+      machineNoToken: false,
     });
     return scopedWorld({
-      "access.project": (input) => {
+      accessProject: (input) => {
         calls.push(["access.project", input]);
         const { projectId } = input as { projectId: string };
         const project = projects.find(
@@ -2266,7 +2310,7 @@ describe("Settings: a project's connections", () => {
             .map(entry),
         };
       },
-      "access.setProject": (input) => {
+      accessSetProject: (input) => {
         calls.push(["access.setProject", input]);
         const { connection, override } = input as {
           connection: string;
@@ -2276,7 +2320,7 @@ describe("Settings: a project's connections", () => {
         else overrides.set(connection, override);
         return { connection: linear };
       },
-      "connections.add": (input) => {
+      connectionsAdd: (input) => {
         calls.push(["connections.add", input]);
         return { connection: playwright, probe: reached };
       },
@@ -2353,9 +2397,10 @@ describe("Settings: a project's connections", () => {
 function threadSection() {
   const found = app.threadContextItems.find(
     (candidate) => candidate.id === "thread-connections",
-  )?.card;
-  if (found?.kind !== "section") throw new Error("no thread context section");
-  return found;
+  );
+  if (found?.card?.kind !== "section")
+    throw new Error("no thread context section");
+  return Object.assign(found, { component: found.card.component });
 }
 
 function threadInfoSection() {
@@ -2377,11 +2422,11 @@ describe("Thread: where the connections show", () => {
         (candidate) => candidate.id === "thread-connections",
       ),
     ).toMatchObject({
-      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      group: THREAD_INFO_SECTION_GROUPS.related,
       order: 30,
     });
     expect(threadInfoSection()).toMatchObject({
-      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      group: THREAD_INFO_SECTION_GROUPS.related,
       order: 30,
     });
   });
@@ -2422,18 +2467,18 @@ describe.each([
     const options = {
       context: { threadId: "thr_one", projectId: "proj_bb" },
       experiments,
-      rpc: {
-        "access.thread": (input: unknown) => ({
+      rpc: gatewayRpc({
+        accessThread: (input: unknown) => ({
           threadId: (input as { threadId: string }).threadId,
           projectId: "proj_bb",
           connections: entries(),
         }),
-        "connections.test": (input: unknown) =>
+        connectionsTest: (input: unknown) =>
           (input as { connection: string }).connection === notes.id
             ? needsSignIn
             : reached,
         ...extra,
-      },
+      }),
     };
     return place === "card"
       ? renderSlot(threadSection(), props, options)
@@ -2444,7 +2489,7 @@ describe.each([
     const slot = threadWorld(
       () => [{ ...threadEntry(linear, true), machineNoToken: true }],
       {
-        "connections.test": () => ({
+        connectionsTest: () => ({
           ok: false,
           reason: "unreachable",
           error:
@@ -2485,7 +2530,7 @@ describe.each([
         threadEntry(figma, false),
       ],
       {
-        "access.setThread": (input) => {
+        accessSetThread: (input) => {
           set.push(input);
           linearOn = (input as { override: string }).override === "on";
           return { connection: linear };
@@ -2507,7 +2552,9 @@ describe.each([
     ).toBe("false");
     await slot.findByText("Needs sign-in");
     expect(
-      slot.rpcCalls.filter((call) => call.method === "connections.test"),
+      slot.rpcCalls.filter(
+        (call) => call.method === gatewayMethod("connectionsTest"),
+      ),
     ).toHaveLength(2);
 
     fireEvent.click(linearSwitch);
@@ -2538,7 +2585,7 @@ describe.each([
     });
     expect(linearSwitch.getAttribute("aria-checked")).toBe("false");
     on = true;
-    await slot.emitRealtime("access", { at: 1 });
+    await slot.emitRealtime(ACCESS_CHANGED, { at: 1 });
     await waitFor(() =>
       expect(
         slot
@@ -2552,7 +2599,9 @@ describe.each([
     const empty = threadWorld(() => []);
     await waitFor(() =>
       expect(
-        empty.rpcCalls.some((call) => call.method === "access.thread"),
+        empty.rpcCalls.some(
+          (call) => call.method === gatewayMethod("accessThread"),
+        ),
       ).toBe(true),
     );
     expect(empty.queryByRole("region")).toBeNull();
@@ -2601,7 +2650,7 @@ function approvalSlot(payload: unknown, preview: (input: unknown) => unknown) {
       submit: async () => undefined,
       cancel: async () => undefined,
     },
-    { rpc: { "connections.preview": preview as never } },
+    { rpc: gatewayRpc({ connectionsPreview: preview as never }) },
   );
 }
 
@@ -2612,13 +2661,13 @@ describe("Server Cards", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "connections.preview": (input) => {
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          connectionsPreview: (input) => {
             asked.push(input);
             return { preview: cardPreview, skipped: null };
           },
-        },
+        }),
       },
     );
     fireEvent.click(
@@ -2648,13 +2697,13 @@ describe("Server Cards", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "connections.preview": (input) => {
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          connectionsPreview: (input) => {
             asked.push(input);
             return { preview: null, skipped: null };
           },
-        },
+        }),
       },
     );
     fireEvent.click(
@@ -2684,9 +2733,9 @@ describe("Server Cards", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "connections.preview": (input) =>
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          connectionsPreview: (input) =>
             JSON.stringify(input).includes("slow.example")
               ? new Promise((resolve) => {
                   answerFirst = resolve;
@@ -2695,7 +2744,7 @@ describe("Server Cards", () => {
                   preview: { ...cardPreview, title: "Second" },
                   skipped: null,
                 },
-        },
+        }),
       },
     );
     fireEvent.click(
@@ -2718,15 +2767,15 @@ describe("Server Cards", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({ connections: [], projects: [] }),
-          "connections.preview": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({ connections: [], projects: [] }),
+          connectionsPreview: () => ({
             preview: cardPreview,
             skipped: null,
           }),
-          "connections.add": () => ({ connection: linear, probe: reached }),
-          "tools.list": () => ({ tools: [], failed: [] }),
-        },
+          connectionsAdd: () => ({ connection: linear, probe: reached }),
+          toolsList: () => ({ tools: [], failed: [] }),
+        }),
       },
     );
     fireEvent.click(
@@ -2856,32 +2905,32 @@ describe("Settings: the organization sign-in", () => {
       section(),
       {},
       {
-        rpc: {
-          "connections.list": () => ({
+        rpc: gatewayRpc({
+          connectionsList: () => ({
             connections: [connection],
             projects: [],
           }),
-          "connections.test": () => needsSignIn,
-          "tools.list": () => ({ tools: [], failed: [] }),
-          "organization.status": () => state.status,
-          "organization.set": () => {
+          connectionsTest: () => needsSignIn,
+          toolsList: () => ({ tools: [], failed: [] }),
+          organizationStatus: () => state.status,
+          organizationSet: () => {
             state.status = setUp;
             return state.status;
           },
-          "organization.signIn": () => ({
+          organizationSignIn: () => ({
             authorizationUrl: IDP_AUTHORIZE,
             expiresAt: 2_000_000_000_000,
           }),
-          "organization.signOut": () => {
+          organizationSignOut: () => {
             state.status = setUp;
             return state.status;
           },
-          "organization.forget": () => {
+          organizationForget: () => {
             state.status = notSetUp;
             return state.status;
           },
           ...extra,
-        },
+        }),
         openUrl: () => true,
       },
     );
@@ -2910,7 +2959,9 @@ describe("Settings: the organization sign-in", () => {
     fireEvent.click(slot.getByRole("button", { name: "Save" }));
     await slot.findByText("Not signed in at acme.okta.com");
     expect(
-      slot.rpcCalls.find((call) => call.method === "organization.set")?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("organizationSet"),
+      )?.input,
     ).toEqual({
       issuer: "https://acme.okta.com",
       clientId: "0oa-bb",
@@ -2928,7 +2979,7 @@ describe("Settings: the organization sign-in", () => {
       url: IDP_AUTHORIZE,
     });
     state.status = signedInThere;
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "@organization",
       outcome: "signed_in",
       message: null,
@@ -2967,8 +3018,8 @@ describe("Settings: the organization sign-in", () => {
         organization: { use: true, label: "acme.okta.com" },
       },
       {
-        "connections.test": () => reached,
-        "connections.signIn": () => ({
+        connectionsTest: () => reached,
+        connectionsSignIn: () => ({
           status: "open",
           authorizationUrl: AUTHORIZE,
           expiresAt: 2_000_000_000_000,
@@ -2989,7 +3040,9 @@ describe("Settings: the organization sign-in", () => {
     );
     await slot.findByText("Finish signing in in the tab that opened.");
     expect(
-      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("connectionsSignIn"),
+      )?.input,
     ).toEqual({
       connection: "mcpc_notes",
       origin: window.location.origin,
@@ -3005,8 +3058,8 @@ describe("Settings: the organization sign-in", () => {
         organization: { use: false, label: "acme.okta.com" },
       },
       {
-        "connections.test": () => reached,
-        "connections.signIn": () => ({
+        connectionsTest: () => reached,
+        connectionsSignIn: () => ({
           status: "open",
           authorizationUrl: IDP_AUTHORIZE,
           expiresAt: 2_000_000_000_000,
@@ -3025,7 +3078,9 @@ describe("Settings: the organization sign-in", () => {
       "Finish signing in to your organization (acme.okta.com) in the tab that opened.",
     );
     expect(
-      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("connectionsSignIn"),
+      )?.input,
     ).toEqual({
       connection: "mcpc_notes",
       origin: window.location.origin,
@@ -3047,7 +3102,7 @@ describe("Settings: the organization sign-in", () => {
     const { slot, state } = orgWorld(
       notes,
       {
-        "connections.finishSignIn": (input) => {
+        connectionsFinishSignIn: (input) => {
           pasted.push(input);
           if (failOnce) {
             failOnce = false;
@@ -3065,7 +3120,11 @@ describe("Settings: the organization sign-in", () => {
       "Finish signing in in the tab that opened, then paste the address it ends on below.",
     );
     const asked = slot.rpcCalls
-      .filter((call) => call.method.startsWith("organization."))
+      .filter((call) =>
+        call.method.startsWith(
+          gatewayMethod("organizationSet").replace(/Set$/u, ""),
+        ),
+      )
       .map((call) => call.input);
     expect(asked.length).toBeGreaterThan(1);
     for (const input of asked) expect(input).toEqual({});
@@ -3100,7 +3159,7 @@ describe("Settings: the organization sign-in", () => {
       ]),
     );
     state.status = signedInThere;
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "@organization",
       outcome: "signed_in",
       message: null,
@@ -3119,7 +3178,7 @@ describe("Settings: the organization sign-in", () => {
     const { slot } = orgWorld(
       notes,
       {
-        "connections.finishSignIn": () =>
+        connectionsFinishSignIn: () =>
           new Promise((_resolve, reject) => {
             rejectFinish = reject;
           }),
@@ -3138,7 +3197,7 @@ describe("Settings: the organization sign-in", () => {
       },
     );
     fireEvent.click(slot.getByRole("button", { name: "Finish" }));
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "@organization",
       outcome: "failed",
       message: "acme.okta.com refused the sign-in.",
@@ -3166,14 +3225,14 @@ describe("Settings: the organization sign-in", () => {
         organization: { use: false, label: "acme.okta.com" },
       },
       {
-        "connections.test": () => reached,
-        "connections.signIn": () => ({
+        connectionsTest: () => reached,
+        connectionsSignIn: () => ({
           status: "open",
           authorizationUrl: IDP_AUTHORIZE,
           expiresAt: 2_000_000_000_000,
           organization: true,
         }),
-        "connections.finishSignIn": () =>
+        connectionsFinishSignIn: () =>
           new Promise((_resolve, reject) => {
             rejectFinish = reject;
           }),
@@ -3189,7 +3248,9 @@ describe("Settings: the organization sign-in", () => {
       "Finish signing in to your organization (acme.okta.com) in the tab that opened, then paste the address it ends on below.",
     );
     expect(
-      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+      slot.rpcCalls.find(
+        (call) => call.method === gatewayMethod("connectionsSignIn"),
+      )?.input,
     ).toEqual({ connection: "mcpc_notes", organization: true });
     fireEvent.change(
       slot.getByLabelText("Paste the address the browser ended on"),
@@ -3200,7 +3261,7 @@ describe("Settings: the organization sign-in", () => {
       },
     );
     fireEvent.click(slot.getByRole("button", { name: "Finish" }));
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "@organization",
       outcome: "failed",
       message: "acme.okta.com refused the sign-in.",
@@ -3225,7 +3286,7 @@ describe("Settings: the organization sign-in", () => {
         organization: { use: true, label: "acme.okta.com" },
       },
       {
-        "connections.signIn": () => ({
+        connectionsSignIn: () => ({
           status: "choose_server",
           message:
             "Notes lists 2 authorization servers. Choose where to sign in.",

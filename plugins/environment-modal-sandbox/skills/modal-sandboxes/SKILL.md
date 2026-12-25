@@ -11,8 +11,8 @@ description: Connect Modal and create reusable cloud machines with the bundled s
    images; the initial Default image contains the bundled Dockerfile.
 2. Run `bb modal account inspect --json` to test the connection without allocating
    compute. Exit status 1 means configuration or connection failed; the JSON gives
-   a secret-free message. SDK callers use the plugin's `modalRpcContract`
-   (`account.inspect`) through `sdk.plugins.callRpc`.
+   a secret-free message. SDK callers use the plugin's `account.inspect` RPC
+   through `sdk.plugins.callRpc`.
 3. Resolve the project with `bb project list --json`. It needs a Git remote,
    credentials to clone it, and machine server access reachable from Modal.
 4. Create a standalone machine with
@@ -120,7 +120,7 @@ created by this plugin's debug workflow in the original Modal account; they
 cannot target arbitrary sandboxes or provider-managed machines. Stop removes
 compute without deleting the shared cached image. Expired IDs remain recognizable.
 
-SDK clients use `sdk.plugins.callRpc` with `modalRpcContract`: `image.build({})`,
+SDK clients use `sdk.plugins.callRpc`: `image.build({})`,
 `sandbox.run({})`, `sandbox.exec({sandboxId,command})`, and
 `sandbox.stop({sandboxId})`. Build/run incur Modal usage.
 

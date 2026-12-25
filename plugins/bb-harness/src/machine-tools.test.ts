@@ -21,20 +21,27 @@ interface Call {
   hostId: string;
 }
 
+function fakeClient(
+  calls: Call[],
+  answer: (call: Call) => unknown,
+): MachineHostClient {
+  return new Proxy(
+    {},
+    {
+      get:
+        (_target, method: string) => async (hostId: string, input: unknown) => {
+          const call = { method, input, hostId };
+          calls.push(call);
+          return answer(call);
+        },
+    },
+  ) as MachineHostClient;
+}
+
 function tools(answer: (call: Call) => unknown) {
   const calls: Call[] = [];
   const logs: string[] = [];
-  const client = {
-    call: async (
-      method: string,
-      input: unknown,
-      options: { hostId: string },
-    ) => {
-      const call = { method, input, hostId: options.hostId };
-      calls.push(call);
-      return answer(call);
-    },
-  } as unknown as MachineHostClient;
+  const client = fakeClient(calls, answer);
   const made = createMachineTools({
     client,
     machines: createMachines(async () => []),
@@ -135,17 +142,7 @@ function bash(
   const logs: string[] = [];
   const memos = new Map<string, unknown>();
   const made = createMachineTools({
-    client: {
-      call: async (
-        method: string,
-        input: unknown,
-        options: { hostId: string },
-      ) => {
-        const call = { method, input, hostId: options.hostId };
-        calls.push(call);
-        return answer(call);
-      },
-    } as unknown as MachineHostClient,
+    client: fakeClient(calls, answer),
     machines: createMachines(async () => [
       {
         id: "host_1",

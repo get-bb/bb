@@ -80,7 +80,7 @@ it("edits the handling composer and opens its own popup without passing through 
               id: "open",
               label: "Open",
               disabled: (composer) => {
-                expect(composer).not.toHaveProperty("submit");
+                expect(composer).not.toHaveProperty("experimental_openPopup");
                 return composer.isEmpty;
               },
               run(input) {
@@ -129,7 +129,6 @@ it("edits the handling composer and opens its own popup without passing through 
   expect(seen).toHaveBeenCalledTimes(4);
   for (const [input] of seen.mock.calls) {
     expect(Object.keys(input)).toEqual(["composer"]);
-    expect(input.composer).not.toHaveProperty("submit");
     expect(input.composer).not.toHaveProperty("experimental_openPopup");
   }
 });

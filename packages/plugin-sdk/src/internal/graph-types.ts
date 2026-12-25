@@ -1,0 +1,152 @@
+// Types that the core contracts in @get-bb/plugin share with bb's own code.
+import type { ComponentType } from "react";
+import type {
+  BbPluginApi,
+  PluginBbSdk,
+  PluginBrowserBbSdk,
+  PluginPendingInteractionProps,
+} from "@get-bb/plugin-sdk";
+import type { ChangeEvent, HostChange } from "../resources.js";
+import type { Interaction } from "../interactions.js";
+import type { InteractionProps } from "../slot-contracts.js";
+
+export type {
+  InternalDoNotUseSetupFailureDetail as SetupFailureDetail,
+  InternalDoNotUseSetupFailureStage as SetupFailureStage,
+  InternalDoNotUseSetupGuideSectionProps as SetupGuideSectionProps,
+} from "../app-contract.js";
+export type { DecisionEvents } from "../decision-events.js";
+export type { Http, Server } from "./server-services.js";
+export type { Mentions } from "../mentions.js";
+export type { Interaction, Interactions } from "../interactions.js";
+export type { ProviderDeclaration } from "../providers.js";
+export type { Sidebar, Dialogs, AppSidebar, AppDialogs } from "../sidebar.js";
+export type {
+  AiServices,
+  MachineEnvironment,
+  Platform,
+  SystemSettings,
+} from "../next-system.js";
+export type { Composer, Navigation } from "../surface.js";
+export type {
+  BrowserToolbarActionProps,
+  CommandContext,
+  ComposerCommandRegistration,
+  ComposerCustomization,
+  ComposerMenuItem,
+  ComposerTarget,
+  DiffRendererProps,
+  FileOpenerProps,
+  FileOpenerSource,
+  InteractionProps,
+  MessageActionRegistration,
+  SidebarFooterAction,
+  SidebarFooterController,
+  SidebarNavigationProps,
+  SlotRegistrations,
+  ThreadActionDataInput,
+  ThreadActionRegistration,
+  ThreadListProps,
+} from "../slot-contracts.js";
+
+export interface ChangeEvents {
+  thread: ChangeEvent<"thread:changed">;
+  environment: ChangeEvent<"environment:changed">;
+  project: ChangeEvent<"project:changed">;
+  host: HostChange;
+  system: ChangeEvent<"system:changed">;
+  config: ChangeEvent<"system:config-changed">;
+}
+
+export interface AppInteractions {
+  /** Draw the questions a server entry asks with this contract. */
+  render<D extends Interaction>(
+    contract: D,
+    registration: {
+      component: ComponentType<InteractionProps<NoInfer<D>>>;
+      /** Shown when the stored question no longer matches the contract. */
+      invalid?: ComponentType<Pick<PluginPendingInteractionProps, "cancel">>;
+    },
+  ): void;
+}
+
+export interface EnvironmentProviders {
+  register: BbPluginApi["experimental_environments"]["register"];
+  /** Ask every waiting thread to try its environment again. */
+  recheck: BbPluginApi["experimental_environments"]["recheck"];
+}
+export type MachineProviders = BbPluginApi["experimental_machines"];
+export type ServerAccess = BbPluginApi["experimental_serverAccess"];
+
+/** Host-local network plumbing that bb owns. */
+export interface HostConnections {
+  ensureSharedPortTunnel: BbPluginApi["hosts"]["ensureSharedPortTunnel"];
+  declareSharedPorts: BbPluginApi["hosts"]["declareSharedPorts"];
+  /** The header that marks requests arriving through bb's own tunnel. */
+  tunnelMarker(): BbPluginApi["server"]["experimental_tunnelMarker"];
+}
+
+export interface Lifecycle {
+  /** Run once, right after a user installs this plugin. Register it during `apply`. */
+  onInstall: BbPluginApi["onInstall"];
+  /** Whether a bb experiment is on. bb applies the plugin again when a value it read changes. */
+  experiment: BbPluginApi["experimental_experiment"];
+  /** Count one meaningful use of a first-party plugin. */
+  recordUse(): void;
+}
+
+export type Plugins = PluginBbSdk["plugins"];
+export type Skills = PluginBbSdk["skills"];
+export type Theme = PluginBbSdk["theme"];
+export type ThreadSections = PluginBbSdk["threadSections"];
+export type Status = PluginBbSdk["status"];
+export type PromptHistory = PluginBbSdk["experimental_promptHistory"];
+export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
+export type Access = PluginBbSdk["experimental_access"];
+export type ServerMove = PluginBbSdk["experimental_server"];
+export type AiTextTask = "thread-title" | "commit-message";
+export type AiReply =
+  | {
+      readonly ok: true;
+      readonly text: string;
+      readonly service: {
+        readonly pluginId: string;
+        readonly serviceId: string;
+        readonly displayName: string;
+      };
+      readonly durationMs: number;
+    }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | "off"
+        | "unavailable"
+        | "timeout"
+        | "failed"
+        | "cancelled";
+      /** Says what to do about it, for a person. */
+      readonly message: string;
+      readonly durationMs: number;
+    };
+export interface AiServiceCalls {
+  /** Offer an AI service. bb removes it when the plugin stops. */
+  register: BbPluginApi["experimental_aiServices"]["register"];
+  /** Whether a service is ready for a task right now. */
+  available(task: AiTextTask | "voice"): boolean;
+  /** Ask the service that the user picked for a task for one line of text. */
+  complete(
+    input: {
+      readonly task: AiTextTask;
+      readonly prompt: string;
+      /** Names the work in the log, such as "Thread title generation". */
+      readonly label?: string;
+      /** More fields for the log. */
+      readonly log?: Readonly<Record<string, string>>;
+    },
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<AiReply>;
+}
+
+/** The SDK as a plugin sees it. */
+export type Sdk = PluginBbSdk;
+export type AppSdk = PluginBrowserBbSdk;

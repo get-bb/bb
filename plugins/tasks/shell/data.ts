@@ -1,31 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { experimental_useRpcQuery, useRpc } from "@get-bb/plugin-sdk/app";
-import type {
-  PluginRpcResult,
-  StandardSchemaV1InferInput,
-} from "@get-bb/plugin-sdk";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Client, Live } from "@get-bb/plugin";
+import { useObserve, useRefresh, useService } from "@get-bb/plugin/app";
 import type { z } from "zod";
-import {
-  TASK_STATUSES,
-  tasksRpcContract,
-  type TasksRpcContract,
-} from "../shared/contract.js";
+import { TASK_STATUSES, TasksUi, rpc } from "../shared/contract.js";
 import type { TaskStatus } from "../shared/contract.js";
 import type { MentionItem } from "../editor/extensions.js";
 import { readQuerySnapshot, writeQuerySnapshot } from "./query-snapshot.js";
 
-export function useTasksRpc() {
-  return useRpc<TasksRpcContract>();
-}
+export type TasksClient = Client<typeof TasksUi, "app">;
+export const useTasksUi = (): TasksClient => useService(TasksUi);
 
-export type TasksRpc = ReturnType<typeof useTasksRpc>;
-
-type TasksMethod = keyof TasksRpcContract & string;
-export type TasksInput<Method extends TasksMethod> = StandardSchemaV1InferInput<
-  TasksRpcContract[Method]["input"]
->;
-type TasksResult<Method extends TasksMethod> = PluginRpcResult<
-  TasksRpcContract[Method]
+type TasksResult<Name extends keyof typeof rpc> = z.infer<
+  (typeof rpc)[Name]["output"]
 >;
 
 export interface TasksQuery<T> {
@@ -35,32 +21,27 @@ export interface TasksQuery<T> {
   refresh: () => void;
 }
 
-export function useTasksQuery<Method extends TasksMethod, T>(
-  method: Method,
-  input: TasksInput<Method>,
-  select: (result: TasksResult<Method>) => T,
-  options: { enabled?: boolean } = {},
+export function useTasksQuery<Result, T>(
+  read: (api: TasksClient) => Live<Result> | undefined,
+  select: (result: Result) => T,
 ): TasksQuery<T> {
-  const query = experimental_useRpcQuery({
-    contract: tasksRpcContract,
-    method,
-    input,
-    enabled: options.enabled,
-  });
-  const result = query.data;
+  const value = read(useTasksUi());
+  const snapshot = useObserve(value);
+  const { refresh } = useRefresh();
+  const result = snapshot && "data" in snapshot ? snapshot.data : undefined;
   const data = useMemo(
     () => (result === undefined ? undefined : select(result)),
     [result, select],
   );
-  const { refetch } = query;
-  const refresh = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+  const latest = useRef(value);
+  latest.current = value;
   return {
     data,
-    error: query.error?.message ?? null,
-    isLoading: query.isLoading,
-    refresh,
+    error: snapshot?.status === "error" ? snapshot.error.message : null,
+    isLoading: snapshot?.status === "loading",
+    refresh: useCallback(() => {
+      if (latest.current) void refresh(latest.current);
+    }, [refresh]),
   };
 }
 
@@ -84,6 +65,7 @@ export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["done", "canceled"];
 
 export const selectTasks = (result: TasksResult<"listAllTasks">) =>
   result.tasks;
+export const selectTask = (result: TasksResult<"getTask">) => result.task;
 export const selectLabels = (result: TasksResult<"listLabels">) =>
   result.labels;
 export const selectCards = (result: TasksResult<"listTaskCardMeta">) =>
@@ -103,43 +85,43 @@ const selectSummary = (result: TasksResult<"sidebarSummary">) =>
 export function useFolders() {
   return useSnapshotQuery(
     "folders",
-    tasksRpcContract.listFolders.output.shape.folders,
-    useTasksQuery("listFolders", null, selectFolders),
+    rpc.listFolders.output.shape.folders,
+    useTasksQuery((api) => api.listFolders(), selectFolders),
   );
 }
 
 export function useProjects() {
   return useSnapshotQuery(
     "projects",
-    tasksRpcContract.listProjects.output.shape.projects,
-    useTasksQuery("listProjects", {}, selectProjects),
+    rpc.listProjects.output.shape.projects,
+    useTasksQuery((api) => api.listProjects({}), selectProjects),
   );
 }
 
 export function usePresets() {
-  return useTasksQuery("listPresets", null, selectPresets);
+  return useTasksQuery((api) => api.listPresets(), selectPresets);
 }
 
 export function useSidebarSummary() {
   return useSnapshotQuery(
     "sidebar-summary",
-    tasksRpcContract.sidebarSummary.output.shape.projects,
-    useTasksQuery("sidebarSummary", null, selectSummary),
+    rpc.sidebarSummary.output.shape.projects,
+    useTasksQuery((api) => api.sidebarSummary(), selectSummary),
   );
 }
 
 export function useMentionItems() {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   return useCallback(
     async (query: string): Promise<MentionItem[]> => {
       const trimmed = query.trim();
       const [taskResult, threadResult] = await Promise.all([
-        rpc.call("listTasks", {
+        api.listTasks({
           ...(trimmed ? { search: trimmed } : {}),
           limit: 8,
         }),
-        rpc
-          .call("searchThreads", { query: trimmed, limit: 5 })
+        api
+          .searchThreads({ query: trimmed, limit: 5 })
           .catch(() => ({ threads: [] })),
       ]);
       return [
@@ -156,10 +138,13 @@ export function useMentionItems() {
         })),
       ];
     },
-    [rpc],
+    [api],
   );
 }
 
 export function useActiveTasks() {
-  return useTasksQuery("listAllTasks", { activeOnly: true }, selectTasks);
+  return useTasksQuery(
+    (api) => api.listAllTasks({ activeOnly: true }),
+    selectTasks,
+  );
 }

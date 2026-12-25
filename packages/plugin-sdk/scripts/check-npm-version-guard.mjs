@@ -39,10 +39,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const pkgRoot = path.resolve(here, "..");
-const repoRoot = path.resolve(pkgRoot, "..", "..");
-const PACKAGE_NAME = "@get-bb/plugin-sdk";
-const REGISTRY_URL = "https://registry.npmjs.org/@get-bb%2Fplugin-sdk";
+const api = process.argv.includes("--api");
+const directory = api ? "plugin" : "plugin-sdk";
+const repoRoot = path.resolve(here, "..", "..", "..");
+const pkgRoot = path.join(repoRoot, "packages", directory);
+const PACKAGE_NAME = `@get-bb/${directory}`;
+const REGISTRY_URL = `https://registry.npmjs.org/@get-bb%2F${directory}`;
 
 /**
  * Manifest fields whose value is part of what consumers resolve against. A
@@ -186,10 +188,10 @@ export function decideNpmVersionGuard({ version, local, registry }) {
       "A published version is never republished, so this change would never reach",
       "npm consumers. Bump the version, then re-run:",
       "",
-      "  node scripts/bump-plugin-sdk.mjs --patch",
+      `  node scripts/bump-plugin-sdk.mjs ${api ? "--api " : ""}--patch`,
       "",
       "That moves packages/domain/src/plugin-sdk-version.ts and",
-      "packages/plugin-sdk/package.json together; they must stay in sync.",
+      `packages/${directory}/package.json together; they must stay in sync.`,
     ].join("\n"),
   };
 }
@@ -248,7 +250,7 @@ function loadLocalPackage() {
         "turbo",
         "run",
         "build",
-        "build:types",
+        ...(api ? [] : ["build:types"]),
         `--filter=${PACKAGE_NAME}`,
         "--output-logs=errors-only",
       ],

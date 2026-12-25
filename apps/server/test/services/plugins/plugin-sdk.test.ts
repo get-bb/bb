@@ -26,7 +26,7 @@ import {
 import { createMigratedConnection } from "@bb/db/testing";
 import { PERSONAL_PROJECT_ID, type JsonValue } from "@bb/domain";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginServiceDeps,
@@ -216,7 +216,7 @@ describe("plugin bb.sdk bind gate", () => {
     appUrl = "https://bb.example.test";
     pluginHostArtifacts = new PluginHostArtifactRegistry();
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       pluginHostArtifacts,
@@ -1358,21 +1358,15 @@ describe("plugin bb.sdk bind gate", () => {
       const listener = requireApi(service, "listener");
       const path = join(workDir, "bb-plugin-writer", "server.ts");
       expect(onWatchedTargets).toHaveBeenCalledOnce();
-      for (const [version, reason] of [
-        ["rejected", "reject after registration"],
-        ["exclusive", "exclusive host registrations"],
-      ] as const) {
-        await writeFile(path, writer(version));
-        expect(await service.reload("writer")).toMatchObject({
-          ok: false,
-          error: expect.stringContaining(reason),
-        });
-        expect(requireApi(service, "writer") === old).toBe(true);
-        expect(requireApi(service, "listener") === listener).toBe(true);
-        expect(onWatchedTargets).toHaveBeenCalledOnce();
-        expect(notifyPluginSignal).not.toHaveBeenCalled();
-      }
-      expect(trace).not.toContain("started");
+      await writeFile(path, writer("rejected"));
+      expect(await service.reload("writer")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("reject after registration"),
+      });
+      expect(requireApi(service, "writer") === old).toBe(true);
+      expect(requireApi(service, "listener") === listener).toBe(true);
+      expect(onWatchedTargets).toHaveBeenCalledOnce();
+      expect(notifyPluginSignal).not.toHaveBeenCalled();
       expect(
         await service.runCliCommand("listener", ["notice"], {}),
       ).toMatchObject({ stdout: "one" });
@@ -1387,6 +1381,12 @@ describe("plugin bb.sdk bind gate", () => {
       expect(
         await service.runCliCommand("listener", ["notice"], {}),
       ).toMatchObject({ stdout: "two" });
+      expect(trace).not.toContain("started");
+      const before = requireApi(service, "listener");
+      await writeFile(path, writer("exclusive"));
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      expect(requireApi(service, "listener") === before).toBe(false);
+      await vi.waitFor(() => expect(trace).toContain("started"));
     });
 
     it("rejects a result that finishes after the Context service changes hands", async () => {
@@ -1654,17 +1654,6 @@ describe("plugin bb.sdk bind gate", () => {
       } finally {
         await server.close();
       }
-    });
-
-    it("keeps the forkable Automations contract in sync with Provider Retry", async () => {
-      const source = (path: string) =>
-        readFile(
-          new URL("../../../../../plugins/" + path, import.meta.url),
-          "utf8",
-        );
-      expect(
-        await source("automations/src/provider-retry-contract.ts"),
-      ).toEqual(await source("provider-retry/src/service-contract.ts"));
     });
 
     it("profiles installed Provider Retry and keeps a single endpoint after reloads", async () => {

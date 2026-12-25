@@ -1,44 +1,33 @@
 # Exact API lookup and distribution
 
-## Migrating one entry to Next
+## Moving a V1 plugin to `@get-bb/plugin`
+
+You can move one entry at a time. An entry on `bb.*` or on the
+`@get-bb/plugin-sdk/next` preview works next to one on the new API.
 
 1. Start with a working build. If the plugin vendors declarations, run
-   `bb plugin migrate` and review the diff. This changes packaging, not
-   entry style. For a new project, `bb plugin new hello --next` opts both
-   the server and app into Context; omitting the flag keeps legacy defaults.
-2. Pick one entry. Use `definePlugin` on the server (the default),
-   `runtime: "host"` for a worker or `runtime: "app"` in the app. See backend-context.md and
-   frontend-registration.md. Keep the other entries unchanged. Keep RPC
-   method names and stored data compatible. Test server definitions with
-   `testFactory(entry)` and the usual fake host; use `loadPluginApp` for UI.
-3. Run `bb plugin doctor --json` from the plugin root. It reads declared
-   entries and follows relative source imports without loading the plugin.
-   Value imports of `@get-bb/plugin-sdk/next` require the SDK in
-   `dependencies`, not just `devDependencies`. Local builds can use installed `workspace:*` or
-   `file:` packages; neither is a release pin. Type-only imports need no runtime package.
-4. Run `bb plugin types`, inspect the package.json diff, reinstall and
-   commit the lockfile. This updates the pin and raises a missing or low
-   `engines.bbPluginSdk` floor to the detected minimum, never lowers it.
-   The current `definePlugin` requires SDK 0.6.313. This is a preview
-   source change. Existing bundles keep their adapters. Before rebuilding,
-   switch the entry helper, replace dotted Context event names with `scope/event`,
-   and inject declared clients directly in apps. Keep original RPC method,
-   channel and storage keys. Doctor recognizes older helpers for existing pins.
-   Review aliases, computed imports and indirect calls yourself.
-5. Run `bb plugin types --check`, typecheck and test, then run
-   `bb plugin build`. Build and `bb plugin publish --check` reject low
-   floors or misplaced pins for detected Next imports. Test a clean copy
-   outside the workspace with the same SDK version before releasing.
-   The CLI checks declarations, not whether that version is on npm.
-6. Install or reload. `bb plugin graph --json` shows live server entries,
-   not a prediction from source. In the SDK use
-   `(await bb.sdk.plugins.list()).plugins` and read each optional
-   `context` (SDK 0.6.267). A waiting entry has no published services:
-   check `missing` against providers' `provides`, then enable or reload
-   the provider. Only required injections appear in `requires`; optional
-   lookups, remote RPC and app slots do not. `bb plugin graph --legacy`
-   filters to explicit `@bb/legacy` dependencies. Older servers, disabled and
-   legacy entries omit the snapshot. Use `bb plugin list` for errors.
+   `bb plugin migrate` first.
+2. Run `bb plugin migrate --api`. It adds `@get-bb/plugin` to `dependencies`,
+   raises `engines.bbPluginSdk`, and rewrites the component imports that only
+   changed name. It lists every other call as `file:line old → new`. Use
+   `--json` to read the list in a script.
+3. Move the RPC contract to `contract.ts` with `defineService`. Give a method
+   that other plugins or old pages call `alias: "old_name"`, so both names
+   work. Turn a read that you refreshed with a realtime signal into `state`.
+   Stored keys and tables stay as they are.
+4. Change the entry to `definePlugin` and work through the list. See
+   plugin-api.md.
+5. Run `npm install`, typecheck and test, then `bb plugin doctor` and
+   `bb plugin build`. Commit the lockfile.
+6. Install or reload. `bb plugin list` says what a plugin waits for.
+   `bb plugin graph --json` shows what each server entry provides, needs and
+   lacks; the SDK has the same in
+   `(await bb.sdk.plugins.list()).plugins[n].context`. `bb plugin graph
+   --legacy` lists preview entries that still use the whole `bb` object.
+
+Doctor, build and `bb plugin publish --check` reject a missing
+`@get-bb/plugin` dependency and a low `engines.bbPluginSdk`. They read
+imports, so check computed imports yourself.
 
 ## Looking up the exact API
 
@@ -46,8 +35,9 @@ This skill is a guide, not the contract. For an exact signature or a symbol it
 does not cover:
 
 1. **`bb plugin types`**, run in the plugin directory (or given its path),
-   syncs that plugin's SDK surface to the running bb — no server needed. It
-   repins the exact `@get-bb/plugin-sdk` to this bb's SDK version and brings
+   syncs that plugin's packages with the running bb — no server needed. It
+   updates `@get-bb/plugin` and the exact `@get-bb/plugin-sdk` pin to what this
+   bb supports, and brings
    the declared runtime-shimmed packages' type-only devDependencies to the
    versions this bb ships, moving them out of `dependencies` when needed (run
    `npm install` after). The SDK goes in `devDependencies`, unless an entry

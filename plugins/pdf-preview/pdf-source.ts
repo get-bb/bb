@@ -1,4 +1,4 @@
-import type { FileOpenerSource } from "@get-bb/plugin-sdk/next/app";
+import type { FileOpenerSource } from "@get-bb/plugin/ui";
 
 const PDF_MIME_TYPE = "application/pdf";
 

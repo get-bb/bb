@@ -6,7 +6,7 @@
   "description": "Let BB control the in-app browser and browsers on connected machines, with inline previews for headless sessions.",
   "engines": {
     "bb": ">=0.41",
-    "bbPluginSdk": ">=0.6.161"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Browser Automation",
@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

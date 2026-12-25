@@ -1,10 +1,11 @@
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+  type CliResult,
+  type ServerContext,
+} from "@get-bb/plugin/server";
+import type { Cli } from "@get-bb/plugin";
 import type { TailscaleControls } from "./rpc.js";
 import type { TailscaleStatus } from "./types.js";
 
@@ -80,25 +81,22 @@ function asJson(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-async function attempt(
-  work: () => Promise<PluginCliResult>,
-): Promise<PluginCliResult> {
+async function attempt(work: () => Promise<CliResult>): Promise<CliResult> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof PluginCliError) throw error;
-    throw new PluginCliError(
-      error instanceof Error ? error.message : String(error),
-      { code: "tailscale_failed" },
-    );
+    if (error instanceof CliError) throw error;
+    throw new CliError(error instanceof Error ? error.message : String(error), {
+      code: "tailscale_failed",
+    });
   }
 }
 
 export function registerTailscaleCli(
-  bb: Pick<BbPluginApi, "cli">,
+  ctx: Pick<ServerContext<readonly [typeof Cli]>, "cli">,
   controls: TailscaleControls,
 ): void {
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "tailscale",
       summary:

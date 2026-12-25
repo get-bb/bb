@@ -1,9 +1,9 @@
 import type {
   MachineExecutor,
-  PluginMachineValidateDecision,
+  MachineValidateDecision,
   ServerAccessRouteKind,
-  StandardSchemaV1,
-} from "@get-bb/plugin-sdk";
+} from "@get-bb/plugin/experimental";
+import type { StandardSchemaV1 } from "@get-bb/plugin/ui";
 import type {
   PluginMachineProviderAvailability,
   PluginMachineProviderProgress,
@@ -65,7 +65,7 @@ export interface SandboxBackend<
   parseResource(value: PluginMachineProviderResource): Resource;
   allocationKey(resource: Resource): string;
   availability(): Promise<PluginMachineProviderAvailability>;
-  validate(inputs: Inputs): Promise<PluginMachineValidateDecision>;
+  validate(inputs: Inputs): Promise<MachineValidateDecision>;
   create(
     context: SandboxCreateContext<Inputs, Resource>,
   ): Promise<{ resource: Resource; executor: MachineExecutor }>;

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { z } from "zod";
 
-type Database = ReturnType<BbPluginApi["storage"]["database"]>;
+type Database = ReturnType<StorageApi["sqlite"]>;
 
 export const LEGACY_SESSION_LIMIT = 256;
 const CLIENT_MAX_BYTES = 16_384;

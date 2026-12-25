@@ -2,14 +2,14 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ExperimentalComposerMentionSuggestion } from "@get-bb/plugin-sdk/app";
+import type { ComposerMentionSuggestion } from "@get-bb/plugin/experimental-ui";
 import { MentionMenu } from "./MentionMenu";
 
 afterEach(cleanup);
 
 describe("MentionMenu", () => {
   it("numbers rows across groups so keyboard selection follows display order", () => {
-    const path = (name: string): ExperimentalComposerMentionSuggestion => ({
+    const path = (name: string): ComposerMentionSuggestion => ({
       kind: "path",
       key: name,
       text: name,

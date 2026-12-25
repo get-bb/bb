@@ -8,7 +8,7 @@ import { pluginEvents, type Subscribe } from "../plugin-events.js";
 import { createRemote, serverTransport } from "../remote.js";
 import { mountServices, type Namespaces, type Clients } from "../service.js";
 import type { definePlugin } from "../next.js";
-type Products = NonNullable<
+export type Products = NonNullable<
   Parameters<ReturnType<typeof definePlugin>["apply"]>[1]["products"]
 >;
 import {

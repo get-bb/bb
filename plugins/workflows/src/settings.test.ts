@@ -1,11 +1,8 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WORKFLOW_SETTINGS,
   WORKFLOW_SETTING_DESCRIPTORS,
   parseStoredWorkflowSettings,
-  registerWorkflowSettings,
-  validateWorkflowSettings,
   type WorkflowSettings,
 } from "./settings.js";
 
@@ -34,7 +31,7 @@ describe("workflow settings policy", () => {
         WORKFLOW_SETTING_DESCRIPTORS.maxNotificationBytes.default,
     };
 
-    expect(validateWorkflowSettings(descriptorDefaults)).toEqual(
+    expect(parseStoredWorkflowSettings(descriptorDefaults)).toEqual(
       DEFAULT_WORKFLOW_SETTINGS,
     );
     expect(Object.isFrozen(DEFAULT_WORKFLOW_SETTINGS)).toBe(true);
@@ -46,7 +43,7 @@ describe("workflow settings policy", () => {
     ["Infinity", Number.POSITIVE_INFINITY],
   ])("rejects a %s numeric value", (_category, value) => {
     expect(() =>
-      validateWorkflowSettings(rawSettings({ maxActiveRuns: value })),
+      parseStoredWorkflowSettings(rawSettings({ maxActiveRuns: value })),
     ).toThrow();
   });
 
@@ -61,80 +58,13 @@ describe("workflow settings policy", () => {
     "enforces lower and upper bounds for %s",
     (key, below, above, label) => {
       expect(() =>
-        validateWorkflowSettings(rawSettings({ [key]: below })),
+        parseStoredWorkflowSettings(rawSettings({ [key]: below })),
       ).toThrow(new RegExp(label));
       expect(() =>
-        validateWorkflowSettings(rawSettings({ [key]: above })),
+        parseStoredWorkflowSettings(rawSettings({ [key]: above })),
       ).toThrow(new RegExp(label));
     },
   );
-
-  it("registers descriptors and returns parsed fake-host values", async () => {
-    const { bb, harness } = createFakePluginHost({
-      pluginId: "workflows",
-      settings: {
-        maxActiveRuns: " 6 ",
-        maxAgentCalls: "250",
-      },
-    });
-    const settings = registerWorkflowSettings(bb);
-
-    expect(harness.registrations.settingsDescriptors).toEqual(
-      WORKFLOW_SETTING_DESCRIPTORS,
-    );
-    await expect(settings.get()).resolves.toEqual({
-      ...DEFAULT_WORKFLOW_SETTINGS,
-      maxActiveRuns: 6,
-      maxAgentCalls: 250,
-    });
-
-    const changes: Array<{
-      next: WorkflowSettings;
-      previous: WorkflowSettings;
-    }> = [];
-    settings.onChange((next, previous) => changes.push({ next, previous }));
-    await harness.setSettings({ maxConcurrentAgents: 12 });
-
-    expect(changes).toHaveLength(1);
-    expect(changes[0]?.previous.maxConcurrentAgents).toBe(8);
-    expect(changes[0]?.next.maxConcurrentAgents).toBe(12);
-  });
-
-  it("falls back from a nonnumeric legacy stored string", async () => {
-    const { bb } = createFakePluginHost({
-      pluginId: "workflows",
-      settings: { retentionDays: "forever" },
-    });
-
-    await expect(registerWorkflowSettings(bb).get()).resolves.toMatchObject({
-      retentionDays: 7,
-    });
-  });
-
-  it("rejects string and out-of-range updates", async () => {
-    const { bb, harness } = createFakePluginHost({ pluginId: "workflows" });
-    const settings = registerWorkflowSettings(bb);
-    const changes: WorkflowSettings[] = [];
-    const errors: string[] = [];
-    settings.onChange(
-      (next) => changes.push(next),
-      (error) => errors.push(error.message),
-    );
-
-    await expect(harness.setSettings({ maxActiveRuns: "6" })).rejects.toThrow(
-      "expects a finite number",
-    );
-    await expect(harness.setSettings({ maxActiveRuns: 0 })).rejects.toThrow(
-      "Maximum active runs must be from 1 through 32",
-    );
-    expect(errors).toEqual([]);
-    expect(changes).toEqual([]);
-    await harness.setSettings({ retentionDays: 14, maxActiveRuns: 6 });
-    expect(changes.at(-1)).toMatchObject({
-      retentionDays: 14,
-      maxActiveRuns: 6,
-    });
-  });
 
   it("round-trips current snapshots and tolerates the removed stall timeout", () => {
     expect(parseStoredWorkflowSettings(DEFAULT_WORKFLOW_SETTINGS)).toEqual(

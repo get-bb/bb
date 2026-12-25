@@ -1,6 +1,7 @@
+import { withServices, refreshedTags } from "../test-services";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { createTasksStore } from "../db";
 import {
@@ -10,7 +11,7 @@ import {
 import { registerAttachments } from ".";
 import { attachmentsChangedTags } from "../shared/tags";
 
-function setup(options?: Parameters<typeof registerAttachments>[2]) {
+async function setup(options?: Parameters<typeof registerAttachments>[2]) {
   const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
   const db = bb.storage.database();
   const store = createTasksStore(db);
@@ -23,7 +24,9 @@ function setup(options?: Parameters<typeof registerAttachments>[2]) {
     projectId: project.id,
     title: "Attachment owner",
   });
-  registerAttachments(bb, store, options);
+  await withServices(bb, (services) =>
+    registerAttachments(services, store, options),
+  );
   const database = db
     .prepare<[], { name: string; file: string }>("PRAGMA database_list")
     .all()
@@ -33,7 +36,7 @@ function setup(options?: Parameters<typeof registerAttachments>[2]) {
 }
 
 async function upload(
-  harness: ReturnType<typeof setup>["harness"],
+  harness: Awaited<ReturnType<typeof setup>>["harness"],
   taskId: string,
   body: BodyInit,
   fileName = "image.png",
@@ -48,7 +51,7 @@ async function upload(
 
 describe("task attachments", () => {
   it("uploads a raw body into the plugin blob directory and creates its row", async () => {
-    const { harness, root, store, task } = setup();
+    const { harness, root, store, task } = await setup();
     try {
       const response = await upload(
         harness,
@@ -79,7 +82,7 @@ describe("task attachments", () => {
       expect(await readFile(join(root, attachment.blobPath), "utf8")).toBe(
         "png bytes",
       );
-      expect(harness.experimental_rpcInvalidations).toEqual([
+      expect(refreshedTags(harness)).toEqual([
         attachmentsChangedTags(task.id, null),
       ]);
     } finally {
@@ -88,7 +91,7 @@ describe("task attachments", () => {
   });
 
   it("rejects bodies larger than 25 MB without creating a row", async () => {
-    const { harness, store, task } = setup();
+    const { harness, store, task } = await setup();
     try {
       const response = await upload(
         harness,
@@ -107,7 +110,7 @@ describe("task attachments", () => {
   });
 
   it("requires exactly one task or comment owner", async () => {
-    const { harness, task } = setup();
+    const { harness, task } = await setup();
     try {
       const noOwner = await harness.fetchHttp(
         "POST",
@@ -134,7 +137,7 @@ describe("task attachments", () => {
   });
 
   it("downloads with image-aware headers", async () => {
-    const { harness, task } = setup();
+    const { harness, task } = await setup();
     try {
       const uploaded = await upload(
         harness,
@@ -162,7 +165,7 @@ describe("task attachments", () => {
   });
 
   it("downloads a non-Latin-1 file name with an ASCII fallback in filename= (issue #1621)", async () => {
-    const { harness, store, task } = setup();
+    const { harness, store, task } = await setup();
     try {
       const emDashName = "report \u2014 final.txt";
       const uploaded = await upload(
@@ -194,7 +197,7 @@ describe("task attachments", () => {
   });
 
   it("percent-encodes every non attr-char in filename* (RFC 5987)", async () => {
-    const { harness, task } = setup();
+    const { harness, task } = await setup();
     try {
       const name = "\u5831\u544a (final)'.txt";
       const uploaded = await upload(
@@ -226,7 +229,7 @@ describe("task attachments", () => {
   });
 
   it("strips Unicode bidirectional controls that could spoof the extension", async () => {
-    const { harness, store, task } = setup();
+    const { harness, store, task } = await setup();
     try {
       const uploaded = await upload(
         harness,
@@ -254,7 +257,7 @@ describe("task attachments", () => {
   });
 
   it("forces SVG downloads and never marks them as embeddable images", async () => {
-    const { harness, store, task } = setup();
+    const { harness, store, task } = await setup();
     try {
       const uploaded = await upload(
         harness,
@@ -287,7 +290,7 @@ describe("task attachments", () => {
   });
 
   it("deletes both the attachment row and blob directory", async () => {
-    const { harness, root, store, task } = setup();
+    const { harness, root, store, task } = await setup();
     try {
       const uploaded = await upload(
         harness,
@@ -315,7 +318,7 @@ describe("task attachments", () => {
       await expect(stat(blobDirectory)).rejects.toMatchObject({
         code: "ENOENT",
       });
-      expect(harness.experimental_rpcInvalidations).toEqual([
+      expect(refreshedTags(harness)).toEqual([
         attachmentsChangedTags(task.id, null),
         attachmentsChangedTags(task.id, null),
       ]);
@@ -325,7 +328,7 @@ describe("task attachments", () => {
   });
 
   it("keeps the row and blob reachable and publishes nothing when cleanup fails", async () => {
-    const { harness, root, store, task } = setup({
+    const { harness, root, store, task } = await setup({
       removeBlobs: async () => {
         throw new Error("simulated rm failure");
       },
@@ -339,7 +342,7 @@ describe("task attachments", () => {
       if (!attachment) throw new Error("attachment row was not created");
       const description = `![diagram](${attachmentDownloadUrl(attachmentId)})`;
       store.updateTask(task.id, { description });
-      const signalsBeforeDelete = harness.experimental_rpcInvalidations.length;
+      const signalsBeforeDelete = refreshedTags(harness).length;
 
       const response = await harness.fetchHttp(
         "DELETE",
@@ -356,16 +359,14 @@ describe("task attachments", () => {
       await expect(
         readFile(join(root, attachment.blobPath), "utf8"),
       ).resolves.toBe("image");
-      expect(harness.experimental_rpcInvalidations).toHaveLength(
-        signalsBeforeDelete,
-      );
+      expect(refreshedTags(harness)).toHaveLength(signalsBeforeDelete);
     } finally {
       await harness.dispose();
     }
   });
 
   it("rejects deletion when the saved task description references the attachment", async () => {
-    const { harness, root, store, task } = setup();
+    const { harness, root, store, task } = await setup();
     try {
       const uploaded = await upload(harness, task.id, "image");
       const { attachmentId } = (await uploaded.json()) as {
@@ -376,7 +377,7 @@ describe("task attachments", () => {
       store.updateTask(task.id, {
         description: `![diagram](${attachmentDownloadUrl(attachmentId)})`,
       });
-      const signalsBeforeDelete = harness.experimental_rpcInvalidations.length;
+      const signalsBeforeDelete = refreshedTags(harness).length;
 
       const response = await harness.fetchHttp(
         "DELETE",
@@ -393,9 +394,7 @@ describe("task attachments", () => {
       await expect(
         readFile(join(root, attachment.blobPath), "utf8"),
       ).resolves.toBe("image");
-      expect(harness.experimental_rpcInvalidations).toHaveLength(
-        signalsBeforeDelete,
-      );
+      expect(refreshedTags(harness)).toHaveLength(signalsBeforeDelete);
 
       const confirmed = await harness.fetchHttp(
         "DELETE",
@@ -408,9 +407,7 @@ describe("task attachments", () => {
       await expect(
         stat(dirname(join(root, attachment.blobPath))),
       ).rejects.toMatchObject({ code: "ENOENT" });
-      expect(harness.experimental_rpcInvalidations).toHaveLength(
-        signalsBeforeDelete + 1,
-      );
+      expect(refreshedTags(harness)).toHaveLength(signalsBeforeDelete + 1);
     } finally {
       await harness.dispose();
     }

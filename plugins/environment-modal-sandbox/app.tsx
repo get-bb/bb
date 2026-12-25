@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  definePluginApp,
-  useRpc,
-  type JsonValue,
-  type PluginMachineProviderInputsProps,
-} from "@get-bb/plugin-sdk/app";
+import type { JsonValue, MachineProviderInputsProps } from "@get-bb/plugin/ui";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Icon } from "@/components/ui/icon";
@@ -27,13 +24,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { modalRpcContract } from "./account.js";
+import {
+  ModalSandbox,
+  type ModalImage,
+  type ModalLaunchOptions,
+  type SandboxPreset,
+} from "./contract.js";
 import { errorMessage } from "./error-message.js";
-import type {
-  ModalImage,
-  ModalLaunchOptions,
-  SandboxPreset,
-} from "./launch-options.js";
 import { PROVIDER_ID } from "./provider-id.js";
 
 function selectedName(
@@ -89,8 +86,8 @@ function ModalOptionItem({
 function ModalMachineInputsControl({
   value,
   onChange,
-}: PluginMachineProviderInputsProps) {
-  const rpc = useRpc<typeof modalRpcContract>();
+}: MachineProviderInputsProps) {
+  const modal = useService(ModalSandbox);
   const selectedPresetName = selectedName(value, "preset");
   const selectedImageName = selectedName(value, "image");
   const [options, setOptions] = useState<ModalLaunchOptions | null>(null);
@@ -102,7 +99,7 @@ function ModalMachineInputsControl({
   }, [onChange, selectedImageName, selectedPresetName]);
   useEffect(() => {
     let active = true;
-    void rpc.call("launch.options", {}).then(
+    void modal.launchOptions({}).then(
       (result) => {
         if (active) setOptions(result);
       },
@@ -113,7 +110,7 @@ function ModalMachineInputsControl({
     return () => {
       active = false;
     };
-  }, [rpc]);
+  }, [modal]);
   if (
     options === null ||
     (options.presets.length <= 1 && options.images.length <= 1)
@@ -218,7 +215,7 @@ function replaceAt<T>(items: readonly T[], index: number, value: T): T[] {
 }
 
 function LaunchOptionsSettings() {
-  const rpc = useRpc<typeof modalRpcContract>();
+  const modal = useService(ModalSandbox);
   const [saved, setSaved] = useState<ModalLaunchOptions | null>(null);
   const [draft, setDraft] = useState<ModalLaunchOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,7 +223,7 @@ function LaunchOptionsSettings() {
   const [selectedImage, setSelectedImage] = useState(0);
   useEffect(() => {
     let active = true;
-    void rpc.call("launch.options", {}).then(
+    void modal.launchOptions({}).then(
       (result) => {
         if (!active) return;
         setSaved(result);
@@ -241,13 +238,13 @@ function LaunchOptionsSettings() {
     return () => {
       active = false;
     };
-  }, [rpc]);
+  }, [modal]);
   const save = async () => {
     if (draft === null) return;
     setSaving(true);
     setError(null);
     try {
-      const result = await rpc.call("launch.options.set", draft);
+      const result = await modal.setLaunchOptions(draft);
       setSaved(result);
       setDraft(result);
     } catch (failure) {
@@ -605,13 +602,16 @@ function LaunchOptionsSettings() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_machineProviderInputs({
-    machineProviderId: PROVIDER_ID,
-    component: ModalMachineInputsControl,
-  });
-  app.slots.settingsSection({
-    id: "launch-options",
-    component: LaunchOptionsSettings,
-  });
+export default definePlugin({
+  inject: [ModalSandbox, Shell],
+  apply(ctx) {
+    ctx.shell.machineProviderInputs.add({
+      machineProviderId: PROVIDER_ID,
+      component: ModalMachineInputsControl,
+    });
+    ctx.shell.settingsSection.add({
+      id: "launch-options",
+      component: LaunchOptionsSettings,
+    });
+  },
 });

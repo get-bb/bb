@@ -9,7 +9,8 @@ import type {
 import {
   createFakePluginHost,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ModalSandboxClient,
@@ -17,7 +18,8 @@ import type {
   ModalSandboxHandle,
 } from "./providers/modal/client.js";
 import { readModalMachineResource } from "./providers/modal/resource.js";
-import { modalLaunchOptionsSchema } from "./launch-options.js";
+import type { ModalContext } from "./context.js";
+import { modalLaunchOptionsSchema } from "./contract.js";
 import { createModalSandboxPlugin } from "./server.js";
 import { PROVIDER_ID } from "./provider-id.js";
 
@@ -230,7 +232,7 @@ async function setup(
   Object.assign(fake.bb.experimental_machines, {
     bootstrap,
   });
-  await createModalSandboxPlugin({
+  const plugin = createModalSandboxPlugin({
     clientFactory: (credentials) => ({
       ...backend.backend,
       accountIdentity: async () =>
@@ -244,12 +246,25 @@ async function setup(
     }),
     now: () => Date.now(),
     sleep: async () => {},
-  })(fake.bb);
+  });
+  let context: ModalContext | undefined;
+  await startPlugin(
+    {
+      ...plugin,
+      apply(ctx) {
+        context = ctx as ModalContext;
+        return plugin.apply(ctx);
+      },
+    },
+    { bb: fake.bb },
+  );
+  if (context === undefined) throw new Error("plugin not applied");
   const provider = fake.harness.registrations.machineProviders.get(PROVIDER_ID);
   if (provider === undefined)
     throw new Error("machine provider not registered");
   return {
     ...fake,
+    context,
     machineResource,
     provider,
     backend,
@@ -277,6 +292,16 @@ describe("Modal machine provider", () => {
     await expect(harness.provider.availability?.()).resolves.toMatchObject({
       status: "setup-required",
     });
+    await harness.harness.behavior.runService("account").done;
+    expect(harness.harness.inspection.needsConfigurationMessages).toEqual([
+      "Set tokenId and tokenSecret in the plugin's settings.",
+    ]);
+    expect(await harness.harness.callRpc("account.inspect", {})).toMatchObject({
+      available: false,
+    });
+    expect(
+      await harness.harness.behavior.runCli(["image", "show"]),
+    ).toMatchObject({ exitCode: 0 });
   });
 
   it("creates once by key and recovers the same host", async () => {
@@ -379,7 +404,8 @@ describe("Modal machine provider", () => {
 
   it("reuses vendor allocation after bootstrap fails and passes cancellation through", async () => {
     const harness = await setup();
-    const context = createContext();
+    const controller = new AbortController();
+    const context = { ...createContext(), signal: controller.signal };
     harness.bootstrap.mockRejectedValueOnce(new Error("connection timed out"));
     await expect(harness.provider.create(context)).resolves.toMatchObject({
       status: "failed",
@@ -393,9 +419,13 @@ describe("Modal machine provider", () => {
     expect(harness.bootstrap).toHaveBeenLastCalledWith(
       expect.objectContaining({
         key: context.key,
-        signal: context.signal,
+        signal: expect.any(AbortSignal),
       }),
     );
+    const { signal } = harness.bootstrap.mock.lastCall![0];
+    expect(signal.aborted).toBe(false);
+    controller.abort();
+    expect(signal.aborted).toBe(true);
   });
 
   it("resumes without receiving a host identity from bootstrap", async () => {
@@ -583,11 +613,12 @@ describe("Modal machine provider", () => {
     });
     const created = await harness.provider.create(createContext());
     if (created.status !== "created") throw new Error(created.message);
+    const controller = new AbortController();
     const lifecycleContext = {
       hostId: HOST_ID,
       resource: created.resource,
       report,
-      signal: new AbortController().signal,
+      signal: controller.signal,
       async checkpoint() {},
     };
     expect(JSON.stringify(harness.backend.creates)).not.toContain(
@@ -610,8 +641,12 @@ describe("Modal machine provider", () => {
       key: "modal-machine-key",
       executor: { exec: expect.any(Function) },
       report,
-      signal: lifecycleContext.signal,
+      signal: expect.any(AbortSignal),
     });
+    const { signal } = harness.bootstrap.mock.lastCall![0];
+    controller.abort();
+    expect(signal.aborted).toBe(true);
+    lifecycleContext.signal = new AbortController().signal;
     expect(JSON.stringify(harness.backend.creates)).not.toContain(
       "contributedEnv",
     );
@@ -960,6 +995,10 @@ it("validates and persists a Dockerfile override used by new machines, then rese
   expect(
     await test.harness.behavior.callRpc("image.definition", {}),
   ).toMatchObject({ customized: false });
+  await test.harness.behavior.callRpc("image.set", { dockerfile });
+  expect(await test.harness.behavior.callRpc("image.reset", {})).toMatchObject({
+    customized: false,
+  });
 });
 
 it("reads CLI Dockerfiles on the invoking thread's host and leaves a saved override intact on invalid input", async () => {
@@ -1017,6 +1056,9 @@ it("builds without enrollment and runs a bounded debug sandbox with no runtime s
   expect(built.exitCode).toBe(0);
   expect(JSON.parse(built.stdout)).toMatchObject({ imageId: "im-standard" });
   expect(test.backend.creates).toHaveLength(0);
+  expect(await test.harness.behavior.callRpc("image.build", {})).toMatchObject({
+    imageId: "im-standard",
+  });
   const result = await test.harness.behavior.callRpc("sandbox.run", {});
   expect(result).toMatchObject({ sandboxId: "sandbox-1" });
   expect(test.backend.creates[0]).toMatchObject({
@@ -1229,7 +1271,10 @@ describe("plugin-owned idle timing", () => {
         sequence: 12,
       });
       expect(lookup).toHaveBeenCalledTimes(2);
-      expect(getHost).toHaveBeenCalledWith({ hostId: HOST_ID });
+      expect(getHost).toHaveBeenCalledWith({
+        hostId: HOST_ID,
+        signal: expect.any(AbortSignal),
+      });
       expect(test.harness.sdk.callsTo("hosts.list")).toHaveLength(2);
       expect(test.harness.sdk.callsTo("threads.events.list")).toHaveLength(0);
       vi.setSystemTime(20 * 60_000);
@@ -1423,7 +1468,7 @@ describe("Modal allocation tracking", () => {
     h.harness.sdk.stub("hosts.experimental_reconcile", reconcile);
     const allocations = modalAllocations(h.bb, Date.now);
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       Date.now(),
@@ -1431,7 +1476,7 @@ describe("Modal allocation tracking", () => {
     expect(reconcile).toHaveBeenCalledExactlyOnceWith({ hostId: HOST_ID });
     Object.assign(owner.lifecycle, { phase: "active" });
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       Date.now(),
@@ -1441,7 +1486,7 @@ describe("Modal allocation tracking", () => {
       .spyOn(h.backend.backend, "fromId")
       .mockRejectedValueOnce(new Error("Modal unavailable"));
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       Date.now(),
@@ -1450,7 +1495,7 @@ describe("Modal allocation tracking", () => {
     lookup.mockRestore();
     h.backend.states[0]!.terminated = true;
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       Date.now() + 60_000,
@@ -1493,7 +1538,7 @@ describe("Modal allocation tracking", () => {
     });
     const allocations = modalAllocations(h.bb, Date.now);
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       Date.now(),
@@ -1516,7 +1561,7 @@ describe("Modal allocation tracking", () => {
       });
     let now = Date.now();
     let allocations = modalAllocations(h.bb, () => now);
-    await sweepModalAllocations(h.bb, allocations, h.backend.backend, now);
+    await sweepModalAllocations(h.context, allocations, h.backend.backend, now);
     expect(await allocations.keys()).toEqual(["allocations/sandbox/sandbox-1"]);
     for (const delay of [
       60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000,
@@ -1525,20 +1570,25 @@ describe("Modal allocation tracking", () => {
       const calls = lookup.mock.calls.length;
       allocations = modalAllocations(h.bb, () => now);
       await sweepModalAllocations(
-        h.bb,
+        h.context,
         allocations,
         h.backend.backend,
         now + delay - 1,
       );
       expect(lookup).toHaveBeenCalledTimes(calls);
       now += delay;
-      await sweepModalAllocations(h.bb, allocations, h.backend.backend, now);
+      await sweepModalAllocations(
+        h.context,
+        allocations,
+        h.backend.backend,
+        now,
+      );
       expect(lookup).toHaveBeenCalledTimes(calls + 1);
     }
     failing = false;
     h.backend.states[0]!.terminated = true;
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       now + 3_600_000,
@@ -1569,10 +1619,20 @@ describe("Modal allocation tracking", () => {
     ).rejects.toThrow("lost allocation response");
     expect(await h.bb.storage.kv.list("allocations/pending/")).toHaveLength(1);
     const restarted = modalAllocations(h.bb, Date.now);
-    await sweepModalAllocations(h.bb, restarted, h.backend.backend, Date.now());
+    await sweepModalAllocations(
+      h.context,
+      restarted,
+      h.backend.backend,
+      Date.now(),
+    );
     expect(await restarted.keys()).toEqual(["allocations/sandbox/sandbox-1"]);
     h.backend.states[0]!.terminated = true;
-    await sweepModalAllocations(h.bb, restarted, h.backend.backend, Date.now());
+    await sweepModalAllocations(
+      h.context,
+      restarted,
+      h.backend.backend,
+      Date.now(),
+    );
     expect(await restarted.keys()).toEqual([]);
   });
 
@@ -1593,7 +1653,7 @@ describe("Modal allocation tracking", () => {
     const allocations = modalAllocations(h.bb, Date.now);
     const lookup = vi.spyOn(h.backend.backend, "fromId");
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       h.backend.backend,
       Date.now(),
@@ -1601,7 +1661,7 @@ describe("Modal allocation tracking", () => {
     expect(lookup).toHaveBeenCalledExactlyOnceWith("sandbox-1");
     lookup.mockClear();
     await sweepModalAllocations(
-      h.bb,
+      h.context,
       allocations,
       {
         ...h.backend.backend,
@@ -1631,14 +1691,29 @@ describe("Modal allocation tracking", () => {
         tags: { bbMachineKey: "pending" },
       }),
     ).rejects.toThrow();
-    await sweepModalAllocations(h.bb, allocations, h.backend.backend, 59_999);
+    await sweepModalAllocations(
+      h.context,
+      allocations,
+      h.backend.backend,
+      59_999,
+    );
     expect(await allocations.keys()).toHaveLength(1);
     vi.spyOn(h.backend.backend, "fromName").mockRejectedValueOnce(
       new Error("lookup failed"),
     );
-    await sweepModalAllocations(h.bb, allocations, h.backend.backend, 60_001);
+    await sweepModalAllocations(
+      h.context,
+      allocations,
+      h.backend.backend,
+      60_001,
+    );
     expect(await allocations.keys()).toHaveLength(1);
-    await sweepModalAllocations(h.bb, allocations, h.backend.backend, 120_001);
+    await sweepModalAllocations(
+      h.context,
+      allocations,
+      h.backend.backend,
+      120_001,
+    );
     expect(await allocations.keys()).toEqual([]);
     create.mockRestore();
   });

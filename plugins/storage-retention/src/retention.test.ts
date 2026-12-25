@@ -4,24 +4,28 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { createColdStorage } from "./cold-storage.js";
 import type { ColdThreadCursor } from "./contract.js";
 import { selectCandidates, type RetentionThread } from "./policy.js";
 import entry from "./server.js";
-import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
-const plugin = testFactory(entry);
+import { Storage, Threads } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
 
-async function loadColdStorage(bb: Parameters<typeof plugin>[0]) {
+async function loadColdStorage({
+  bb,
+}: ReturnType<typeof createFakePluginHost>) {
   let repository!: ReturnType<typeof createColdStorage>;
-  await testFactory(
+  await startPlugin(
     definePlugin({
-      inject: ["threads", "logger", "storage"],
+      inject: [Storage, Threads],
       apply(ctx) {
         repository = createColdStorage(ctx, () => {});
       },
     }),
-  )(bb);
+    { bb },
+  );
   return repository;
 }
 
@@ -131,7 +135,7 @@ describe("retention eligibility", () => {
 describe("retention plugin", () => {
   it("defaults to Never, previews without mutation, and requires CLI confirmation", async () => {
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => [
@@ -142,7 +146,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       await host.harness.runSchedule("retention");
       expect(host.harness.sdk.callsTo("threads.list")).toHaveLength(0);
       const preview = await host.harness.callRpc("preview", {
@@ -197,7 +201,7 @@ describe("retention plugin", () => {
       updatedAt: Date.now(),
     });
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async ({ offset = 0, limit }) =>
@@ -210,7 +214,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       await host.harness.callRpc("configure", {
         archiveAfterDays: 30,
         deleteAfterDays: null,
@@ -223,6 +227,14 @@ describe("retention plugin", () => {
       expect(await host.harness.callRpc("state", null)).toMatchObject({
         lastRun: { archivedCount: 49, failedCount: 1 },
       });
+      const channels = host.harness.realtimeSignals.map(
+        ({ channel }) => channel,
+      );
+      expect(channels).toContain("policy-changed");
+      expect(channels).toContain("changed");
+      await expect(
+        host.harness.callRpc("deleteColdThread", { threadId: "thr_000" }),
+      ).rejects.toThrow("isn't in cold storage");
     } finally {
       await host.harness.dispose();
     }
@@ -250,7 +262,7 @@ describe("retention plugin", () => {
     const file = new Uint8Array([1, 2, 3, 4]);
     let deleted = false;
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => [
@@ -271,7 +283,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       const beforeDeleteFinalize =
         host.harness.registrations.hooks["thread.delete_finalize"];
       if (beforeDeleteFinalize === null)
@@ -359,7 +371,7 @@ describe("retention plugin", () => {
   it("keeps waiting while the file can't be written, and asks for it again", async () => {
     let failures = 1;
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => [
@@ -374,7 +386,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       const beforeDeleteFinalize =
         host.harness.registrations.hooks["thread.delete_finalize"];
       if (beforeDeleteFinalize === null)
@@ -409,7 +421,7 @@ describe("retention plugin", () => {
   it("forgets a move whose delete failed or whose thread was removed without it", async () => {
     let present = true;
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () =>
@@ -429,7 +441,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      const coldStorage = await loadColdStorage(host.bb);
+      const coldStorage = await loadColdStorage(host);
       await expect(
         coldStorage.store(
           makeThreadResponse({ id: "thr_old", archivedAt: 1 }),
@@ -486,7 +498,7 @@ describe("retention plugin", () => {
     const live = new Set<string>(["thr_old"]);
     let version = 1;
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => [
@@ -506,7 +518,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      const coldStorage = await loadColdStorage(host.bb);
+      const coldStorage = await loadColdStorage(host);
       const directory = join(
         dirname(host.bb.storage.database().name),
         "cold-storage",
@@ -573,7 +585,7 @@ describe("retention plugin", () => {
       }),
     ];
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async (args) =>
@@ -603,7 +615,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      const coldStorage = await loadColdStorage(host.bb);
+      const coldStorage = await loadColdStorage(host);
       for (const thread of threadList().reverse()) {
         await coldStorage.store(thread, threadList());
         const context = { threadId: thread.id, projectId: "proj_test" };
@@ -685,7 +697,7 @@ describe("retention plugin", () => {
         deletedAt: live.has(thread.id) ? null : 2,
       }));
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => threadList(),
@@ -705,7 +717,7 @@ describe("retention plugin", () => {
         after: null,
       });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       for (const dependent of ["thr_child", "thr_fork", "thr_owned"]) {
         const refused = await host.harness.runCli([
           "cold-store",
@@ -738,9 +750,9 @@ describe("retention plugin", () => {
     }
   });
   it("pages cold storage by cursor without skipping or repeating rows, with totals and literal search", async () => {
-    const host = createFakePluginHost({ pluginId: "storage-retention" });
+    const host = createFakePluginHost({ pluginId: "bb--storage-retention" });
     try {
-      const coldStorage = await loadColdStorage(host.bb);
+      const coldStorage = await loadColdStorage(host);
       const insert = host.bb.storage
         .database()
         .prepare<[string, string, number | null, number | null]>(
@@ -802,7 +814,7 @@ describe("retention plugin", () => {
   });
   it("runs deletion through the SDK and persists its run summary", async () => {
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => [
@@ -819,7 +831,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       await host.harness.callRpc("configure", {
         archiveAfterDays: null,
         deleteAfterDays: 30,
@@ -839,7 +851,7 @@ describe("retention plugin", () => {
   it("skips a group that was pinned or unarchived after the sweep selected it", async () => {
     let reads = 0;
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => {
@@ -862,7 +874,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      await plugin(host.bb);
+      await startPlugin(entry, { bb: host.bb });
       await host.harness.callRpc("configure", {
         archiveAfterDays: null,
         deleteAfterDays: 30,
@@ -906,7 +918,7 @@ describe("retention plugin", () => {
     });
     const caller = new AbortController();
     try {
-      await plugin(bb);
+      await startPlugin(entry, { bb });
       const policy = { archiveAfterDays: 4, deleteAfterDays: null };
       const pending = harness.callRpc("preview", policy, {
         signal: caller.signal,
@@ -935,7 +947,7 @@ describe("retention plugin", () => {
       release = resolve;
     });
     const host = createFakePluginHost({
-      pluginId: "storage-retention",
+      pluginId: "bb--storage-retention",
       sdk: {
         threads: {
           list: async () => [
@@ -950,7 +962,7 @@ describe("retention plugin", () => {
         },
       },
     });
-    await plugin(host.bb);
+    await startPlugin(entry, { bb: host.bb });
     await host.harness.callRpc("configure", {
       archiveAfterDays: 30,
       deleteAfterDays: null,

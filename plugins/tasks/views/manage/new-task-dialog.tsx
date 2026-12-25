@@ -20,7 +20,7 @@ import {
   selectLabels,
   useProjects,
   useTasksQuery,
-  useTasksRpc,
+  useTasksUi,
 } from "../../shell/data.js";
 import { useTasksNavigation } from "../../shell/routes.js";
 import { TasksEditor } from "../../editor/tasks-editor.js";
@@ -164,7 +164,7 @@ export function NewTaskDialog({
   projectId,
   defaultStatus,
 }: NewTaskDialogProps) {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const navigation = useTasksNavigation();
   const projects = useProjects();
 
@@ -231,10 +231,11 @@ export function NewTaskDialog({
   }, [open, draft.projectId, effectiveProjectId]);
 
   const labelsQuery = useTasksQuery(
-    "listLabels",
-    { projectId: effectiveProjectId ?? "" },
+    (api) =>
+      effectiveProjectId !== null
+        ? api.listLabels({ projectId: effectiveProjectId ?? "" })
+        : undefined,
     selectLabels,
-    { enabled: effectiveProjectId !== null },
   );
   const labels =
     effectiveProjectId === null
@@ -267,7 +268,7 @@ export function NewTaskDialog({
     if (!name || effectiveProjectId === null || creatingLabel) return;
     setCreatingLabel(true);
     try {
-      const { label } = await rpc.call("createLabel", {
+      const { label } = await api.createLabel({
         projectId: effectiveProjectId,
         name,
         color: DEFAULT_COLOR,
@@ -328,7 +329,7 @@ export function NewTaskDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const result = await rpc.call("createTask", {
+      const result = await api.createTask({
         projectId: effectiveProjectId,
         title: title.trim(),
         description,

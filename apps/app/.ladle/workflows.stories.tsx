@@ -6,7 +6,7 @@ import {
   setPluginSlotRegistrations,
   removePluginSlotRegistrations,
 } from "../src/lib/plugin-slots";
-import type { WorkflowRunView } from "../../../plugins/workflows/src/ui-contract.js";
+import type { WorkflowRunView } from "../../../plugins/workflows/contract.js";
 
 const workflowAppModule = await import("../../../plugins/workflows/src/app.js");
 const { EmptyOrError, LoadingPreview, WorkflowRunPanelState } =
@@ -72,7 +72,7 @@ function LoadedPanel() {
       workflowAppModule.default,
       owner.signal,
       async (_id, method) => {
-        if (method === "workflowRunView") return { run: LOADED_RUN };
+        if (method === "svc.workflows.view") return { run: LOADED_RUN };
         throw Error("Unexpected workflow method: " + method);
       },
     );

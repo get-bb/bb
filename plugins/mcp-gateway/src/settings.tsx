@@ -1,11 +1,8 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  experimental_Icon as Icon,
-  useRealtime,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import type { Client } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -42,7 +39,7 @@ import { commandLine } from "./stdio/spec.js";
 import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import {
   ServerCardPreview,
   cardNameWarning,
@@ -62,14 +59,12 @@ import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
 import { WhoCanUse } from "./who-can-use.js";
 
-type Contract = typeof rpcContract;
-type Connection = StandardSchemaV1InferOutput<
-  Contract["connections.list"]["output"]
+type Contract = Client<typeof McpGateway, "app">;
+type Connection = Awaited<
+  ReturnType<Contract["connectionsList"]>
 >["connections"][number];
-type Probe = StandardSchemaV1InferOutput<
-  Contract["connections.test"]["output"]
->;
-type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
+type Probe = Awaited<ReturnType<Contract["connectionsTest"]>>;
+type ToolList = Awaited<ReturnType<Contract["toolsList"]>>;
 
 type View =
   | { kind: "list" }
@@ -81,21 +76,19 @@ type View =
   | { kind: "connection"; id: string }
   | { kind: "projects"; projectId: string | null };
 
-type Rpc = ReturnType<typeof useRpc<Contract>>;
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 async function applyOverrides(
-  rpc: Rpc,
+  rpc: Contract,
   connectionId: string,
   overrides: AudiencePlan["overrides"],
 ): Promise<Connection | null> {
   let last: Connection | null = null;
   for (const { projectId, override } of overrides) {
     last = (
-      await rpc.call("access.setProject", {
+      await rpc.accessSetProject({
         projectId,
         connection: connectionId,
         override,
@@ -182,7 +175,7 @@ function AddConnection({
   onCancel(): void;
   onAdded(connection: Connection, probe: Probe, warning: string | null): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const homeProject =
     homeProjectId === null
       ? null
@@ -213,7 +206,7 @@ function AddConnection({
         { enabled: true, homeProjectId: null, projects: [] },
         audience,
       );
-      const added = await rpc.call("connections.add", {
+      const added = await rpc.connectionsAdd({
         url: url.trim(),
         name: name.trim() === "" ? nameFromAddress(url) : name.trim(),
         ...(withHeader && headerValue !== ""
@@ -398,7 +391,7 @@ function WhoCanUseRow({
   projects: readonly ProjectName[];
   onChanged(connection: Connection): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const current = audienceOf(connection);
   const [changing, setChanging] = useState(false);
   const [audience, setAudience] = useState<Audience>(current);
@@ -420,7 +413,7 @@ function WhoCanUseRow({
     try {
       const plan = planAudience(connection, audience);
       if (plan.update !== null) {
-        const updated = await rpc.call("connections.update", {
+        const updated = await rpc.connectionsUpdate({
           connection: connection.id,
           update: plan.update,
         });
@@ -519,7 +512,7 @@ function ConnectionPage({
   onTest(): Promise<void>;
   onSignInChanged(): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const machines = useContext(MachinesContext);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(warning);
@@ -538,7 +531,9 @@ function ConnectionPage({
   const [headerName, setHeaderName] = useState("Authorization");
   const [headerValue, setHeaderValue] = useState("");
 
-  useRealtime("access", () => setRevision((current) => current + 1));
+  useEvent(McpGateway, "accessChanged", () =>
+    setRevision((current) => current + 1),
+  );
 
   const run = async (key: string, work: () => Promise<void>): Promise<void> => {
     setBusy(key);
@@ -556,7 +551,7 @@ function ConnectionPage({
     change: { headers?: Record<string, string> },
   ): Promise<void> =>
     run(key, async () => {
-      const result = await rpc.call("connections.update", {
+      const result = await rpc.connectionsUpdate({
         connection: connection.id,
         update: change,
       });
@@ -567,7 +562,7 @@ function ConnectionPage({
     if (!listsTools) return;
     let active = true;
     rpc
-      .call("tools.list", { connection: connection.id })
+      .toolsList({ connection: connection.id })
       .then((listing) => {
         if (active) setLoaded({ key: toolsKey, listing });
       })
@@ -840,7 +835,7 @@ function ConnectionPage({
           onCancel={() => setConfirming(false)}
           onConfirm={() =>
             void run("remove", async () => {
-              await rpc.call("connections.remove", {
+              await rpc.connectionsRemove({
                 connection: connection.id,
               });
               setConfirming(false);
@@ -914,7 +909,7 @@ function ConnectionRow({
 }
 
 export function ConnectionsSettings() {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [projects, setProjects] = useState<ProjectName[]>([]);
   const [probes, setProbes] = useState<Record<string, Probe>>({});
@@ -930,7 +925,7 @@ export function ConnectionsSettings() {
       setProbes(({ [connection.id]: _dropped, ...rest }) => rest);
       let probe: Probe;
       try {
-        probe = await rpc.call("connections.test", {
+        probe = await rpc.connectionsTest({
           connection: connection.id,
         });
       } catch (testError) {
@@ -948,9 +943,7 @@ export function ConnectionsSettings() {
         probe.reason === "needs_sign_in" &&
         connection.signIn !== null
       ) {
-        const listing = await rpc
-          .call("connections.list", null)
-          .catch(() => null);
+        const listing = await rpc.connectionsList().catch(() => null);
         if (listing !== null && active.current) {
           setConnections(listing.connections);
         }
@@ -961,7 +954,7 @@ export function ConnectionsSettings() {
 
   const refresh = useCallback(
     (): Promise<Connection[] | null> =>
-      rpc.call("connections.list", null).then(
+      rpc.connectionsList().then(
         (listing) => {
           if (!active.current) return null;
           setConnections(listing.connections);
@@ -992,14 +985,14 @@ export function ConnectionsSettings() {
     };
   }, [load]);
 
-  useRealtime("access", () => void refresh());
+  useEvent(McpGateway, "accessChanged", () => void refresh());
   const machines = useMachineStatus(
     (connections ?? []).flatMap((connection) =>
       connection.command === null ? [] : [connection.command.hostId],
     ),
     () => void refresh(),
   );
-  useRealtime("sign-in", (payload) => {
+  useEvent(McpGateway, "signInChanged", (payload) => {
     const event = signInEvent(payload);
     if (event?.outcome !== "ended") return;
     void refresh().then((listed) => {

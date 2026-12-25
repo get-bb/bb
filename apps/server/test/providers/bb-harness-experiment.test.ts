@@ -17,6 +17,7 @@ import {
 import {
   BB_HARNESS_PLUGIN_ID,
   BB_HARNESS_PROVIDER_ID,
+  installAiServices,
   installBbHarnessPlugin,
   lastAnswer,
 } from "../helpers/bb-harness.js";
@@ -65,6 +66,7 @@ async function setExperiment(
 }
 
 async function install(harness: TestAppHarness): Promise<void> {
+  await installAiServices(harness);
   const entry = await installBbHarnessPlugin(harness);
   expect(entry.statusDetail ?? entry.status).toBe("running");
 }

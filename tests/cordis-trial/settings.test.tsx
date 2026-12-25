@@ -11,8 +11,8 @@ import {
 } from "@get-bb/plugin-sdk/testing";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import entry from "bb-plugin-keep-awake/server.js";
-import { keepAwakeHostContract } from "bb-plugin-keep-awake/contract.js";
+import entry from "./fixtures/keep-awake/server.js";
+import { keepAwakeHostContract } from "./fixtures/keep-awake/contract.js";
 import { workerEntry } from "./worker.js";
 
 function worker() {

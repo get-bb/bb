@@ -1,4 +1,8 @@
-# Plugin SDK Next decisions
+# Plugin SDK decisions
+
+`@get-bb/plugin` is the plugin API. It replaces the `/next` preview, which
+stays only so that plugins built with it keep running. Decisions 1 to 6 were
+made for the preview. They still hold, except where 7 to 14 say otherwise.
 
 Use these decisions when planning a migration, not just when reviewing its
 code. A reference to a V1 method tells us **which behavior to preserve**,
@@ -26,6 +30,14 @@ checks below as they land. Do not silently reinterpret installed entries.
 | 4 · IDs           | Keep direct IDs; address a machine operation by host ID first.                                                                                                                  | R5: isolate calls and cancellation across two machines.                                                     |
 | 5 · Configuration | Prefer required settings and live changes. No new `ctx.status`.                                                                                                                 | R4 and R8: invalid values, waiting and V1 setup behavior.                                                   |
 | 6 · Compatibility | Keep the replay requirement. Evaluate a separate package and generation-aware adapters, not a version bump in place.                                                            | R8–R11: unmodified archives, installed upgrades, rollback and a separate release decision.                  |
+
+Sections 7 to 17 are an implementation of that design in `@get-bb/plugin`.
+They differ from the proposal in two places, which still need a decision:
+
+| Topic         | Proposal                                        | Implemented                                                                                   |
+| ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Refresh       | A `member/id` path                              | `refresh("member", id)`, and `refreshTags` for every list with a changed item                 |
+| Order of work | Pause conversions until the two proofs are done | Both proofs and all bundled entries are done; of the core domains, only AI services has moved |
 
 ## 1. Provide services, not an RPC API
 
@@ -110,6 +122,146 @@ and run the archived bundles without rebuilding them. Include evidence
 and any remaining gaps in the PR. Check the [support matrix](compatibility.md)
 before changing loader, artifact or release policy.
 
+## 7. Ship the API as its own package
+
+New plugins import `@get-bb/plugin`, which starts at 1.0. The `/next` syntax
+gets no new features, and bundled plugins are not converted to it. V1 and
+preview entries run unchanged in `@get-bb/plugin-sdk` 0.x.
+
+This replaces "make `/next` stable". A new package gives the new API a clean
+version number without breaking the major check that every V1 plugin depends
+on. The [authoring reference][reference] documents it, `bb plugin new` creates
+it, and `bb plugin migrate --api` lists what to change in a V1 plugin.
+
+**Checks:** [every V1 capability has a service][v1]; the [released
+contracts][contracts] of a major version must stay compatible with the current
+ones. Services in `@get-bb/plugin/experimental` are exempt from both promises.
+
+## 8. A contract is a value, and its ID says who owns it
+
+`defineService(id, members)` describes methods, state, events, hooks and slots
+once, for every runtime. The ID is a plugin ID or `plugin-id/suffix`. A plugin
+injects the contract, so TypeScript knows the calls and the loader knows the
+dependency. There is no `ctx.discover`: a plugin that works with unknown
+owners takes a hook or a slot instead.
+
+`formerly` lists the names that a converted plugin used before, so callers
+built against those names still reach it.
+
+**Checks:** [contract tests][contract].
+
+## 9. Any plugin may provide a service; one provider is active
+
+This replaces decision 1's "one owner". Resolution order: the person's choice
+(`bb plugin use`), the plugin that the service is named after, bb core, the
+plugin that was in use before, then the only plugin that offers it. The others
+stand by, and their effects do not run.
+
+When several plugins remain, bb waits and names them, and the person chooses.
+Neither install order nor load order decides. bb stores the provider in use
+apart from the person's choice, and settles services without one only after
+every plugin has loaded.
+
+For a service that belongs to bb, only a bundled plugin becomes active without
+being asked. An installed plugin needs the person to choose it. A service that
+bb core still implements accepts no outside provider at all, until its domain
+moves into a plugin.
+
+**Checks:** [plugin graph tests][plugins], [AI services provider tests][ai].
+
+## 10. Core services are rows in one table
+
+`packages/plugin/src/internal/core-services.ts` maps each core contract to
+the implementation that V1 uses. The server and the test host share it. To move
+a domain out of core: provide its contract from a bundled plugin, delete the
+row, and add the ID to `moved`. Consumers do not change. Core itself then uses
+the service through `ServiceGraph.follow` and a small port, as
+`apps/server/src/services/ai/ai-services.ts` does.
+
+**Checks:** the table is typed as exhaustive; [AI services provider tests][ai].
+
+## 11. Setup belongs to the version that is live
+
+A plugin's `apply` runs before its version replaces the old one. `ctx.effect`
+starts only after that. An event emitted earlier is validated, held and sent
+once the version is live. An event from a version that has stopped is dropped.
+A setting change applies the plugin again unless the setting is `live: true`.
+A plugin saves only its own `live` settings (`ctx.saveSettings`), and `ctx.onSettingsChange` reports only those: saving any
+other one would stop the version that is saving it.
+A `required` setting without a value makes the plugin wait, which replaces
+`bb.status.needsConfiguration` and keeps decision 5: there is no status
+service.
+
+**Checks:** [server entry tests][server].
+
+## 12. Hooks keep the rules of dispatch
+
+`threads/beforeDispatch` asks every listener in install order. A rejection
+stops, waits are collected, a listener has 10 seconds, and a listener that
+fails blocks the message. A plugin has one listener for it.
+
+**Checks:** [plugin graph tests][plugins].
+
+## 13. Host services take a host ID and never block activation
+
+A host service runs on each machine, so its calls take `hostId` first. A
+machine that is offline fails that call and does not make a plugin wait.
+
+**Checks:** [plugin graph tests][plugins].
+
+## 14. A service has its own version
+
+`defineService(id, members, { version: "2.1" })` versions the contract, apart
+from the package that exports it. A plugin bundles the contract it was built
+with, so that copy says what the plugin needs. The provider's copy must have
+the same first number and at least the same second one (for `0.x`, the same
+second one). This holds for every provider, not only the plugin that the
+service is named after. There is no range to declare, and `package.json` is
+not read. The default is `"1.0"`.
+
+This replaces the first version of this decision, which checked the
+`package.json` range against the version of the package. That said nothing
+about another plugin's implementation.
+
+Only server services have a version. Core services follow the engine's version.
+A host or app service comes from the same package as its owner's server entry,
+and a call from an app entry alone is checked only by its schemas.
+
+**Checks:** [plugin graph tests][plugins]; [the version of a bundled service
+rises when its shape changes][service-versions].
+
+## 15. A keyed state is followed one key at a time
+
+A state that takes `{ keys }` and returns a record has `keyTags`. bb caches,
+watches and refreshes each key by itself, so a long sidebar reads again only
+the row that changed. It stays one member with one batched read.
+
+**Checks:** [server entry tests][server].
+
+## 16. A stored setting that fails its schema becomes the default
+
+A plugin gets only values that its schema accepts. For a list whose good
+entries still count when one is wrong, `keepInvalid` gives the plugin the
+stored value, so a later save cannot erase the list.
+
+**Checks:** [server entry tests][server].
+
+## 17. An experiment gates a whole server entry
+
+`experiment: "key"` keeps the entry off, and with it its settings, services and
+skills, which `definePlugin` lists before `apply` can ask. Reading the
+experiment inside `apply` would still show settings that do nothing.
+
+**Checks:** [server entry tests][server], [plugin graph tests][plugins].
+
+[reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
+[v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
+[contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
+[contract]: ../../packages/plugin/src/__tests__/contract.test.ts
+[ai]: ../../apps/server/test/services/plugins/ai-services-provider.test.ts
+[server]: ../../packages/plugin/src/__tests__/server.test.ts
+[service-versions]: ../../packages/scripts/test/service-versions.test.mjs
+[plugins]: ../../apps/server/test/services/plugins/plugin-graph.test.ts
 [surface]: ../../packages/plugin-sdk/scripts/api-parity.test.mjs
 [services]: ../../packages/plugin-sdk/src/testing/__tests__/service.test.ts
 [grants]: ../../packages/plugin-sdk/src/testing/__tests__/next.test.ts

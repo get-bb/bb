@@ -1,11 +1,11 @@
 import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
+import type { Implementation } from "@get-bb/plugin";
 import {
   definePlugin,
+  type HostCall,
   type HostContext,
-  type HostHandlers,
-  type HostWorkerLease,
-} from "@get-bb/plugin-sdk/next";
-import { keepAwakeHostContract } from "./contract.js";
+} from "@get-bb/plugin/host";
+import { Machine } from "./contract.js";
 
 const CAFFEINATE_COMMAND = "/usr/bin/caffeinate";
 const RESTART_DELAY_MS = 1_000;
@@ -63,12 +63,12 @@ interface KeepAwakeHostDependencies {
 export function keepAwakeHost(
   ctx: Pick<HostContext, "effect" | "signal">,
   deps: KeepAwakeHostDependencies,
-): HostHandlers<typeof keepAwakeHostContract> {
+): Implementation<typeof Machine> {
   let child: KeepAwakeChild | null = null;
   let desiredEnabled = false;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let restartDelayMs = RESTART_DELAY_MS;
-  let workerLease: HostWorkerLease | null = null;
+  let workerLease: ReturnType<HostCall["retainWorker"]> | null = null;
   const command = keepAwakeCommand(deps.platform, deps.pid);
   const now = deps.now ?? Date.now;
 
@@ -164,14 +164,17 @@ export function keepAwakeHost(
 }
 
 export default definePlugin({
-  runtime: "host",
-  contract: keepAwakeHostContract,
-  apply: (ctx) =>
-    keepAwakeHost(ctx, {
-      pid: process.pid,
-      platform: process.platform,
-      spawn(command, args, options) {
-        return spawn(command, [...args], options);
-      },
-    }),
+  provides: [Machine],
+  apply(ctx) {
+    ctx.provide(
+      Machine,
+      keepAwakeHost(ctx, {
+        pid: process.pid,
+        platform: process.platform,
+        spawn(command, args, options) {
+          return spawn(command, [...args], options);
+        },
+      }),
+    );
+  },
 });

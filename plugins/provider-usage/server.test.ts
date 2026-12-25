@@ -2,16 +2,14 @@ import { expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
   makeHostResponse,
-} from "@get-bb/plugin-sdk/testing";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import entry from "./server.js";
 import {
   usageListMethod,
   usageFetchMethod,
   usageFetchInputSchema,
 } from "./usage-source-contract.js";
-
-const plugin = testFactory(entry);
 
 it("resumes an interrupted refresh in inventory order even after discovery order changes", async () => {
   const controller = new AbortController();
@@ -58,7 +56,7 @@ it("resumes an interrupted refresh in inventory order even after discovery order
     },
   });
   try {
-    await plugin(bb);
+    await startPlugin(entry, { bb });
     const list = {
       force: false,
       machineIds: null,
@@ -149,7 +147,7 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
         },
       },
     });
-    await plugin(host.bb);
+    await startPlugin(entry, { bb: host.bb });
     try {
       const snapshot = await host.harness.behavior.callRpc("getUsage", {
         force: false,
@@ -281,7 +279,7 @@ it.each([{ machineIds: null }, { machineIds: ["primary-host"] }])(
         },
       },
     });
-    await plugin(host.bb);
+    await startPlugin(entry, { bb: host.bb });
     try {
       const snapshot = await host.harness.behavior.callRpc("getUsage", {
         force: false,
@@ -440,7 +438,7 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
       },
     },
   });
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   const request = {
     force: false,
     machineIds: null,
@@ -571,7 +569,7 @@ it("keeps an unconfigured shared group without hosts or measurement requests", a
       },
     },
   });
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   try {
     await expect(
       host.harness.behavior.callRpc("getUsage", {
@@ -658,7 +656,7 @@ it("collapses known account observations per machine, preserves unknown identiti
     },
   });
   try {
-    await plugin(bb);
+    await startPlugin(entry, { bb });
     const snapshot = await harness.behavior.callRpc("getUsage", {
       force: false,
       machineIds: ["host"],
@@ -692,7 +690,7 @@ it("keeps getUsage input validation and forwards caller cancellation without leg
   const { bb, harness } = createFakePluginHost({
     pluginId: "bb--provider-usage",
   });
-  await plugin(bb);
+  await startPlugin(entry, { bb });
   try {
     await expect(
       harness.behavior.callRpc("getUsage", { force: "yes" }),

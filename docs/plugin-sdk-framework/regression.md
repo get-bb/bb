@@ -26,6 +26,9 @@ checkout's installed dependencies and other workspace packages. The driver
 records ordered calls, public results, errors and side effects. The hosts
 use synthetic data; no live provider, user database or account is involved.
 This tests a migration, not dependency changes or a deployment.
+A plugin written with `@get-bb/plugin` runs through that package's own
+`startPlugin`. The replay ignores the names that only the new API uses
+(`svc.*`) and still requires every V1 name.
 
 - Provider Usage: late inventory, partial implementations, failed refresh,
   interrupted measurement batches, cache reuse, removal and reappearance.
@@ -57,10 +60,9 @@ This tests a migration, not dependency changes or a deployment.
   fake thread, compare change signals and reload before deleting.
 - Git working tree: compare the 15 published methods, cached and explicit
   status, branches, patches, merge-base writes and Viewed marks across
-  reload and CLI reads. Git still uses V1 for combined invalidations and
-  demand tracking on patches, branches and Viewed. Their old watches
-  start silently; a state watch sends an extra initial refresh. Assert
-  no frame on acquisition and one combined frame on explicit refresh.
+  reload and CLI reads. Watches on patches, branches and Viewed start
+  silently. Assert no frame on acquisition and one combined frame on
+  explicit refresh.
 - GitHub PR Status: compare discovery schemas, batched rows, a saved
   draft across reload, CLI ready, merge method and refusal handling. Check
   each action reaches the fake machine once, and none when disconnected.
@@ -168,7 +170,8 @@ sizes and export checks run. No report is generated into a shipping package.
   partial → unavailable, shared → adapter, or dropped test-file links.
   Renaming a Next target is allowed if the mapping remains valid.
 - Compare the two migration reports by package and runtime. A file move
-  isn't a regression. Removing a Next entry, returning it to V1, adding a
+  isn't a regression. Neither is moving an entry to `@get-bb/plugin`, but
+  moving it back is. Removing a Next entry, returning it to V1, adding a
   legacy grant to a Next entry or leaving an ambiguous report is. This is
   a syntax check, not a proof of what a plugin does with its grants. V1 is
   still supported. A linked file does not prove the behavior is covered.

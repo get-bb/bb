@@ -73,12 +73,13 @@ export const codeModeSettings = {
     description:
       "Code mode only: the agent writes scripts that call the tools. Both: it can also call each tool directly. Direct only: no scripts. A change applies from the next message of a thread.",
     options: [...CODE_MODES],
-    experimental_optionLabels: {
+    optionLabels: {
       "code-only": "Code mode only",
       both: "Code mode and direct tools",
       direct: "Direct tools only",
     },
     default: DEFAULT_CODE_MODE,
+    live: true,
   },
   scriptWorkers: {
     type: "number" as const,
@@ -86,6 +87,7 @@ export const codeModeSettings = {
     description:
       "The most scripts this bb server runs at the same time, over all threads, background scripts included. Each is a worker thread with its own JavaScript engine. A script started past the limit is refused.",
     default: SCRIPT_WORKERS,
+    live: true,
   },
 };
 

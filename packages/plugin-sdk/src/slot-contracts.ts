@@ -134,11 +134,22 @@ export type ThreadActionRegistration<Data = undefined> = Omit<
 };
 export type ComposerTarget = Pick<
   PluginComposerApi,
-  "key" | "scope" | "draft" | "isEmpty" | "replace" | "insert" | "focus"
+  | "key"
+  | "scope"
+  | "draft"
+  | "isEmpty"
+  | "isSubmittingBlocked"
+  | "replace"
+  | "insert"
+  | "focus"
+  | "submit"
 > &
   Pick<Plain<PluginComposerApi>, "openPopup" | "closePopup">;
 type ComposerInput = { composer: ComposerTarget };
-type ComposerMenuItem = Omit<ComposerPlusMenuItem, "disabled" | "run"> & {
+export type ComposerMenuItem = Omit<
+  ComposerPlusMenuItem,
+  "disabled" | "run"
+> & {
   disabled?: boolean | ((composer: ComposerTarget) => boolean);
   run(input: ComposerInput): void | Promise<void>;
 };
@@ -206,13 +217,13 @@ export type MessageActionRegistration<Data = undefined> = Omit<
     input: Pick<
       ExperimentalMessageActionItemInput<Data>,
       "panel" | "message" | "data" | "requestEdit"
-    >,
+    > & { composer: ComposerTarget | null },
   ): ExperimentalMessageAction | null;
   selectionItem?(
     input: Pick<
       ExperimentalMessageActionSelectionInput<Data>,
       "panel" | "message" | "data" | "requestEdit" | "selection"
-    >,
+    > & { composer: ComposerTarget | null },
   ): ExperimentalMessageAction | null;
   run?(
     input: Pick<
@@ -222,7 +233,8 @@ export type MessageActionRegistration<Data = undefined> = Omit<
   ): void | Promise<void>;
 };
 
-interface Builtins {
+/** What each core slot accepts, by slot token. */
+export interface SlotRegistrations {
   [browserToolbarAction]: View<"experimental_browserToolbarAction">;
   [composerRenderer]: Registration<"experimental_composer">;
   [diffRenderer]: View<"experimental_diffRenderer">;
@@ -256,6 +268,9 @@ interface Builtins {
   [homepageSection]: Plain<Parameters<Native["homepageSection"]>[0]>;
   [tab]: Plain<Parameters<Native["experimental_tab"]>[0]>;
   [appOverlay]: Plain<Parameters<Native["experimental_appOverlay"]>[0]>;
+  "@bb/setupGuideSection": Plain<
+    Parameters<Native["internal_DO_NOT_USE_setupGuideSection"]>[0]
+  >;
   [threadInfoRow]: Plain<Parameters<Native["experimental_threadInfoRow"]>[0]>;
   [threadInfoSection]: Plain<
     Parameters<Native["experimental_threadInfoSection"]>[0]
@@ -322,9 +337,9 @@ export interface AppSlots {
     name: string | Slot<Props>,
     options?: { mode: "single" | "list" },
   ): AppOutlet<Props>;
-  register<K extends keyof Builtins>(
+  register<K extends keyof SlotRegistrations>(
     target: K,
-    registration: Builtins[NoInfer<K>],
+    registration: SlotRegistrations[NoInfer<K>],
   ): void;
   register<Data = undefined>(
     target: typeof messageAction,

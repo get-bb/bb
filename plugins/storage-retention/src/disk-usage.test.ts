@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { DiskUsageInput } from "./host-contract.js";
-import { experimental_trackChildProcesses } from "@get-bb/plugin-sdk/testing";
+import { experimental_trackChildProcesses } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DiskUsageError } from "./fs-errors.js";
 import { measureDiskUsage, type DiskUsageOptions } from "./disk-usage.js";

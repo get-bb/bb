@@ -1,4 +1,3 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
   retryAvailabilityMethod,
   type RetryAvailability,
@@ -14,7 +13,7 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
@@ -39,8 +38,11 @@ import {
   helloResponse,
   type AccountPoolPluginOptions,
 } from "./server.js";
-const testPool = (...options: Parameters<typeof createAccountPoolPlugin>) =>
-  testFactory(createAccountPoolPlugin(...options));
+const testPool =
+  (...options: Parameters<typeof createAccountPoolPlugin>) =>
+  async (bb: ReturnType<typeof createFakePluginHost>["bb"]) => {
+    await startPlugin(createAccountPoolPlugin(...options), { bb });
+  };
 
 type UpstreamHandler = (
   request: IncomingMessage,
@@ -468,6 +470,31 @@ async function movePoolToOtherAccount(
 
 const EMPTY_USAGE_URL = "data:application/json,{}";
 const CODEX_USAGE_STUB_URL = "https://usage.example/wham/usage";
+
+describe("Account Pool RPC names", () => {
+  it("still answers account.remove, routing.set, codexLogin.cancel and token.rotate", async () => {
+    const fixture = await createFixture({ upstreamUrl: "http://127.0.0.1:9" });
+    const { callRpc } = fixture.host.harness.behavior;
+    expect(
+      await callRpc("routing.set", { provider: "codex", enabled: false }),
+    ).toEqual({ provider: "codex", enabled: false });
+    expect(await callRpc("status.get", null)).toMatchObject({
+      routing: { codex: false },
+    });
+    expect(
+      await callRpc("codexLogin.cancel", {
+        sessionId: crypto.randomUUID(),
+      }),
+    ).toEqual({ cancelled: false });
+    await expect(
+      callRpc("token.rotate", { machine: "no-such-machine" }),
+    ).rejects.toThrow("no-such-machine");
+    expect(await callRpc("account.remove", { id: fixture.account.id })).toEqual(
+      { removed: true },
+    );
+    expect(await callRpc("account.list", null)).toEqual([]);
+  });
+});
 
 describe("Account Pool plugin routes", () => {
   async function routeFor(fixture: Fixture, pluginId: string) {
@@ -1483,6 +1510,7 @@ describe("Account Pool plugin", () => {
         hostId: "host-one",
       }),
     ).resolves.toBeNull();
+    await host.harness.behavior.runService("accounts").done;
     expect(host.harness.inspection.needsConfigurationMessages).toEqual([
       "Add and enable a Claude or Codex account with `bb pool account add`.",
     ]);

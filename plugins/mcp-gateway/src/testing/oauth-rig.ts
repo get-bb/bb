@@ -1,4 +1,4 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { randomBytes } from "node:crypto";
 import { createGateway } from "../engine/gateway.js";
 import type { Gateway, GatewayOptions } from "../engine/gateway.js";

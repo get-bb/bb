@@ -1,4 +1,4 @@
-import { experimental_matchFileName } from "@get-bb/plugin-sdk/app";
+import { matchFileName } from "@get-bb/plugin/experimental-ui";
 
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
   js: "javascript",
@@ -115,7 +115,7 @@ export const CLAIMED_FILENAMES: readonly string[] =
   Object.keys(LANGUAGE_BY_FILENAME);
 
 export function languageForPath(path: string): string {
-  const byName = experimental_matchFileName(path, CLAIMED_FILENAMES);
+  const byName = matchFileName(path, CLAIMED_FILENAMES);
   if (byName !== null) return LANGUAGE_BY_FILENAME[byName] ?? "plaintext";
   const name = (path.split(/[\\/]/).at(-1) ?? path).toLowerCase();
   const dotIndex = name.lastIndexOf(".");
