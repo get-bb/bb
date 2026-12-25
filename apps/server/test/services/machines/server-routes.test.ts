@@ -125,6 +125,39 @@ afterEach(() => {
 });
 
 describe("server routes", () => {
+  it.each([
+    ["utun3", "10.0.0.8"],
+    ["tun0", "10.0.0.8"],
+    ["wg1", "10.0.0.8"],
+    ["utun3", "100.64.0.8"],
+  ])(
+    "keeps the LAN URL when the route probe selects %s at %s",
+    async (name, address) => {
+      const { utun3, ...network } = LAN_INTERFACES();
+      const tunnel = utun3.map((entry) => ({
+        ...entry,
+        address,
+        cidr: `${address}/32`,
+      }));
+      const probe = Promise.resolve(address);
+      const access = new LocalNetworkAccess({
+        bindHost: "0.0.0.0",
+        port: 45123,
+        logger: { info: vi.fn(), warn: vi.fn() },
+        isEnabled: () => true,
+        readInterfaces: () => ({ ...network, [name]: tunnel }),
+        findPrimaryAddress: () => probe,
+      });
+      try {
+        access.attach(createServer());
+        await probe;
+        expect(access.state().urls).toEqual(["http://192.168.1.5:45123"]);
+      } finally {
+        access.stop();
+      }
+    },
+  );
+
   it("detects only private LAN IPv4 addresses", () => {
     expect(detectLocalNetworkAddresses(LAN_INTERFACES)).toEqual([
       "192.168.1.5",

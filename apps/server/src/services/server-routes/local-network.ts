@@ -41,11 +41,14 @@ export function isPrivateLanIpv4(address: string): boolean {
   );
 }
 
+const NUMBERED_TUNNEL_INTERFACE = /^(?:utun|tun|wg)\d+$/u;
+
 export function detectLocalNetworkAddresses(
   readInterfaces: ReadInterfaces = networkInterfaces,
 ): string[] {
   const addresses = new Set<string>();
-  for (const entries of Object.values(readInterfaces())) {
+  for (const [name, entries] of Object.entries(readInterfaces())) {
+    if (NUMBERED_TUNNEL_INTERFACE.test(name)) continue;
     for (const entry of entries ?? []) {
       if (entry.family !== "IPv4" || entry.internal) continue;
       if (isPrivateLanIpv4(entry.address)) addresses.add(entry.address);
