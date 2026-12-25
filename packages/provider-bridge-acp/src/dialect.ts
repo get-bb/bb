@@ -16,6 +16,10 @@ import {
 } from "./bridge/provider-maintenance.js";
 import type { AcpElicitationResponse } from "./elicitation.js";
 import type { AcpAgentCapabilities } from "./client/capabilities.js";
+import {
+  BRIDGE_CALL_TOOL_NAME,
+  type BridgeToolListing,
+} from "./bridge/deferred-tools.js";
 import { AcpAgentResponseError } from "./bridge/agent-connection.js";
 import type { AcpSessionSteering } from "./steering.js";
 import { delegationPresentation } from "./presentation.js";
@@ -82,6 +86,7 @@ export interface AcpDialect {
     capabilities: AcpAgentCapabilities,
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
+  sessionInstructions?(listing: BridgeToolListing): string | undefined;
   steering?(capabilities: AcpAgentCapabilities): AcpSessionSteering | undefined;
 }
 
@@ -785,9 +790,36 @@ const antigravitySystemPromptAppendSchema = z.object({
   }),
 });
 
+const ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
+
+function antigravitySessionInstructions(
+  listing: BridgeToolListing,
+): string | undefined {
+  if (
+    listing.listed.some((tool) => tool.name === ASK_USER_QUESTION_TOOL_NAME)
+  ) {
+    return (
+      `To ask the user a question in bb, call the \`bb-bridge\` MCP server's \`${ASK_USER_QUESTION_TOOL_NAME}\` tool ` +
+      "(through `call_mcp_tool` when it is listed as a lazy MCP tool) instead of your built-in `ask_question` tool. " +
+      "In `agy acp`, built-in `ask_question` does not open a bb question card and leaves the turn waiting."
+    );
+  }
+  if (
+    listing.deferred.some((tool) => tool.name === ASK_USER_QUESTION_TOOL_NAME)
+  ) {
+    return (
+      `To ask the user a question in bb, call \`${ASK_USER_QUESTION_TOOL_NAME}\` through \`bb-bridge\`'s \`${BRIDGE_CALL_TOOL_NAME}\` ` +
+      "instead of your built-in `ask_question` tool. " +
+      "In `agy acp`, built-in `ask_question` does not open a bb question card and leaves the turn waiting."
+    );
+  }
+  return undefined;
+}
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
   deferBridgeTools: true,
+  sessionInstructions: antigravitySessionInstructions,
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }

@@ -127,7 +127,11 @@ Every other bb tool is still available: the agent finds it with
 runs it with `bb_call_tool` (`{ name, arguments }`). The thread's
 instructions name the tools reached this way, and the timeline shows each
 call as the tool it ran. Other agents list every bb tool. Folder `.mcp.json`
-servers and plugin MCP servers still share agy's budget.
+servers and plugin MCP servers still share agy's budget. Because `agy acp`
+does not emit `elicitation/create` for Antigravity's built-in `ask_question`
+tool (leaving the turn waiting with no bb question card), bb also instructs
+Antigravity threads to ask questions through `bb-bridge`'s `AskUserQuestion`
+tool instead.
 
 Approving a request "for session" is remembered by BB for that thread's ACP
 session: the agent is answered with its allow-once option, and later requests
