@@ -112,7 +112,7 @@ export async function assertScriptProcessTreeStopped(
 }
 
 const GIT_SHELL_LOOKUP_TIMEOUT_MS = 10_000;
-const WINDOWS_OUTPUT_CLOSE_GRACE_MS = 2_000;
+const OUTPUT_CLOSE_GRACE_MS = 2_000;
 
 export async function resolveWindowsBashPath(
   env: NodeJS.ProcessEnv,
@@ -250,9 +250,19 @@ async function runLifecycleScript(
   const outputLeftOpen = new Promise<null>((resolve) => {
     reportOutputLeftOpen = () => resolve(null);
   });
+  const closeOutput = (): void => {
+    child.stdout.destroy();
+    child.stderr.destroy();
+  };
+  const processGroupExited = async (): Promise<void> => {
+    while (isProcessGroupAlive(child)) await delay(25);
+  };
   const killScriptProcesses = (): void => {
     if (gitBash === null || gitBashProcessGroup === null) {
       killProcessGroup({ child, signal: "SIGKILL" });
+      void processGroupExited()
+        .then(() => delay(OUTPUT_CLOSE_GRACE_MS))
+        .then(closeOutput);
       return;
     }
     if (windowsTreeStop !== undefined) {
@@ -264,7 +274,7 @@ async function runLifecycleScript(
     });
     void windowsTreeStop
       .catch(() => undefined)
-      .then(() => delay(WINDOWS_OUTPUT_CLOSE_GRACE_MS))
+      .then(() => delay(OUTPUT_CLOSE_GRACE_MS))
       .then(reportOutputLeftOpen, reportOutputLeftOpen);
   };
   const timeout = setTimeout(() => {
@@ -295,13 +305,12 @@ async function runLifecycleScript(
     });
     const result = await Promise.race([closed, outputLeftOpen]);
     if (result === null) {
-      child.stdout.destroy();
-      child.stderr.destroy();
+      closeOutput();
       throw new LifecycleScriptTerminationUnverifiedError(args.scriptName);
     }
 
     if (abortRequested || timedOut) {
-      while (isProcessGroupAlive(child)) await delay(25);
+      await processGroupExited();
       await assertScriptProcessTreeStopped(windowsTreeStop, args.scriptName);
     }
 

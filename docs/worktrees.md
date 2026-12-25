@@ -121,6 +121,9 @@ Contract:
   read the branch name in setup.
 - stdin is closed. stdout and stderr stream into the thread's provisioning
   transcript in the app.
+- bb waits until every program that uses the script's output closes it. If the
+  script starts a server that continues to run, send the output of that server
+  to a file. Otherwise setup fails at the timeout.
 - A non-zero exit, a signal, or a timeout (15 minutes) fails provisioning and
   the thread doesn't start.
 - A bash script on every platform. On native Windows bb runs it with the bash
@@ -222,7 +225,8 @@ Contract:
 - bb runs `env bash .bb-env-teardown.sh` from the worktree before it removes
   the worktree, so the script can read tracked and generated files.
 - stdin is closed. bb records stdout and stderr in the server lifecycle logs.
-- The script gets a separate 15-minute timeout.
+- The script gets a separate 15-minute timeout. bb waits for programs that use
+  its output in the same way as for setup.
 - A non-zero exit, a signal, or a timeout reports a failure. It never stops bb
   from removing the worktree.
 - The script receives the same sanitized environment as the setup script.
@@ -245,7 +249,9 @@ A few quick checks:
    the branch you're working from. A file that exists only in the working
    copy of your main checkout won't appear in the new worktree.
 3. If your setup script hangs, remember stdin is closed. Anything that
-   prompts for input will time out at 15 minutes.
+   prompts for input will time out at 15 minutes. A server that the script
+   starts must not keep the script's output. For example, use
+   `pg_ctl start -l postgres.log`, not `pg_ctl start`.
 4. Run `bash .bb-env-setup.sh` manually in a clean clone to verify it works
    outside bb before debugging through the provisioning transcript.
 5. Run `bash .bb-env-teardown.sh` manually before you delete a test worktree.

@@ -53,6 +53,10 @@ Making your repo work with bb:
   run hooks. A server restart does not interrupt a running hook, but a daemon
   restart leaves its outcome unknown.
 
+  bb waits until every program that uses the script's output closes it. Send
+  the output of a server that the script starts to a file, or setup fails at
+  the timeout. Teardown scripts wait in the same way.
+
   A non-zero exit, timeout (15 minutes), signal, or cancellation fails provisioning and bb
   removes the new worktree after confirming the script has stopped. An unknown
   hook outcome blocks automatic cleanup and requires inspection before recovery.
