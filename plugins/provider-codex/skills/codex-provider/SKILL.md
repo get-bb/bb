@@ -86,6 +86,14 @@ Codex can sleep during an active turn. Steer the turn to wake it early or
 stop it to end the turn. Choose another reasoning level for subsequent turns.
 Persistent is a reasoning setting, not a `/goal` command.
 
+If expected models are missing, check `codex --version` on the execution host.
+An older Codex CLI can return a limited catalog even when it starts successfully.
+For example, Codex 0.147.0 returned only GPT-5.6-Luna after failing to parse
+its model cache, while 0.180.0 returned the full catalog for the same account.
+Update Codex using the host's installation method (for example, `codex update`
+for a standalone installation), then rerun `bb provider models codex` for
+that host.
+
 Service tiers are `default`, `fast`, and `ultrafast`. Codex reports the tiers
 each model accepts for the signed-in account, so the model picker and
 `bb provider models codex` (Service tiers column, `supportedServiceTiers` in
