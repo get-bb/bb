@@ -422,7 +422,9 @@ describe("a consumer", () => {
       startPlugin(
         definePlugin({
           inject: [Tasks],
-          apply: async (ctx) => void (await ctx.tasks.blockers("1")),
+          async apply(ctx) {
+            await ctx.tasks.blockers("1");
+          },
         }),
         { bb, services: [fakeService(Tasks)] },
       ),
@@ -675,7 +677,7 @@ it("starts a host entry again for the next worker, but not after a failed start"
   }
   const broken = startHost(entry);
   await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
-  await expect(broken.service(Machine).ping()).rejects.toThrow("abort");
+  await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
   expect(starts).toBe(3);
 });
 

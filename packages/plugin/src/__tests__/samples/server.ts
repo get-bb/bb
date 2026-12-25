@@ -63,7 +63,7 @@ export const limit = definePlugin({
     const key: string = ctx.settings.apiKey;
     // @ts-expect-error a setting without a default can be missing
     const note: string = ctx.settings.note;
-    void [key, note];
+    ctx.log.info([key, note].join());
     // @ts-expect-error wrong hook answer
     ctx.on("threads/beforeDispatch", () => ({ action: "nope" }));
     // @ts-expect-error unknown event
@@ -71,7 +71,7 @@ export const limit = definePlugin({
     // @ts-expect-error not injected
     ctx.on("tasks/changed", () => {});
     // @ts-expect-error not injected
-    void ctx.tasks;
+    ctx.log.info(String(ctx.tasks));
   },
 });
 
@@ -117,7 +117,7 @@ export const optional = definePlugin({
       child.on("tasks/changed", ({ id }) => ctx.log.info(id));
     });
     // @ts-expect-error optional services are only on the child
-    void ctx.tasks;
+    ctx.log.info(String(ctx.tasks));
     // @ts-expect-error Links is not in optional
     ctx.inject([Links], () => {});
   },

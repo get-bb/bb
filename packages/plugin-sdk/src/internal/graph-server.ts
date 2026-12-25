@@ -329,16 +329,19 @@ export function settingsParts(
   values: Values,
   live: readonly string[],
   stored: {
-    onChange(listener: (next: Values) => void | Promise<void>): void;
+    onChange(listener: (next: Values) => void): void;
     save(values: Record<string, unknown>): Promise<unknown>;
+    invoke: ServerEnv["invoke"];
   },
 ): Pick<ServerEnv, "settings" | "saveSettings" | "onSettingsChange"> {
   let latest = values;
   const listeners = new Set<() => void | Promise<void>>();
   if (live.length)
-    stored.onChange(async (next) => {
+    stored.onChange((next) => {
       latest = next;
-      for (const listener of listeners) await listener();
+      // One listener that fails must not keep the others from hearing it.
+      for (const listener of listeners)
+        void stored.invoke("onSettingsChange", listener).catch(() => {});
     });
   return {
     settings: Object.freeze(

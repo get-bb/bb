@@ -68,7 +68,7 @@ const clockReader = `${head}
     inject: [Clock],
     async apply(ctx) {
       trace.push("read " + await ctx.clock.now());
-      globalThis.__bbRead = () => ctx.clock.now();
+      ctx.effect(() => { globalThis.__bbRead = () => ctx.clock.now(); });
     },
   });
 `;
@@ -844,6 +844,295 @@ describe("plugin service graph", () => {
       expect(await service.useProvider("clock", null)).toBeNull();
       expect(clockService()?.active).toBe("sundial");
     });
+  });
+
+  describe("failures while the graph changes", () => {
+    function failWrites(owner: string) {
+      db.$client.exec(
+        "CREATE TRIGGER fail_selection BEFORE INSERT ON plugin_settings " +
+          "WHEN NEW.plugin_id = '" +
+          owner +
+          "' " +
+          "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      return () => db.$client.exec("DROP TRIGGER fail_selection");
+    }
+
+    it("keeps the provider in use when the user's choice cannot be saved", async () => {
+      await install("clock", clock("official"));
+      await install("sundial", clock("sun"));
+      await install("reader", clockReader);
+      trace.length = 0;
+      const repair = failWrites("@bb/services");
+      expect(await service.useProvider("clock", "sundial")).toContain(
+        "disk full",
+      );
+      expect(clockService()).toMatchObject({ active: "clock", selected: null });
+      expect(status("clock")[0]).toBe("running");
+      expect(status("reader")[0]).toBe("running");
+      expect(await stub<Promise<string>>("__bbRead")()).toBe("official");
+      expect(trace).not.toContain("start sun");
+      expect(trace).not.toContain("stop official");
+
+      repair();
+      expect(await service.useProvider("clock", "sundial")).toBeNull();
+      await vi.waitFor(async () =>
+        expect(await stub<Promise<string>>("__bbRead")()).toBe("sun"),
+      );
+      expect(clockService()).toMatchObject({
+        active: "sundial",
+        selected: "sundial",
+      });
+    });
+
+    it("runs a plugin even when bb cannot remember that it is in use", async () => {
+      const repair = failWrites("@bb/services-in-use");
+      await install("clock", clock("noon"));
+      await install("reader", clockReader);
+      expect(status("clock")[0]).toBe("running");
+      expect(status("reader")[0]).toBe("running");
+      expect(trace).toEqual(["start noon", "read noon"]);
+      repair();
+    });
+
+    it("ends a call to a provider that is replaced while it runs", async () => {
+      await install(
+        "clock",
+        clock("slow").replace(
+          'now: () => "slow"',
+          "now: () => new Promise(() => {})",
+        ),
+      );
+      await install(
+        "reader",
+        clockReader.replace('trace.push("read " + await ctx.clock.now());', ""),
+      );
+      const pending = stub<Promise<string>>("__bbRead")();
+      const ended = expect(pending).rejects.toThrow();
+      await update("clock", clock("fast"));
+      await ended;
+      await vi.waitFor(async () =>
+        expect(await stub<Promise<string>>("__bbRead")()).toBe("fast"),
+      );
+    });
+
+    it("hears every setting listener when one of them fails", async () => {
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      try {
+        await install(
+          "steady",
+          `${head} export default definePlugin({
+            settings: { limit: { type: "number", label: "Limit", default: 1, live: true } },
+            apply(ctx) {
+              ctx.onSettingsChange(() => { throw new Error("bad listener"); });
+              ctx.onSettingsChange(async () => { throw new Error("bad async listener"); });
+              ctx.onSettingsChange(() => { trace.push("heard " + ctx.settings.limit); });
+            },
+          });`,
+        );
+        await service.updateSettings("steady", { limit: 2 });
+        await vi.waitFor(() => expect(trace).toEqual(["heard 2"]));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off("unhandledRejection", unhandled);
+      }
+    });
+  });
+
+  describe("random changes", () => {
+    const names = ["a", "b", "c"] as const;
+    const ids = ["a", "b", "p1", "p2", "p3", "p4"] as const;
+    interface Shape {
+      provides: string[];
+      inject: string[];
+      fails: boolean;
+    }
+    const sourceOf = (id: string, { provides, inject, fails }: Shape) => `
+      import { z } from "zod";
+      import { defineService, method } from "@get-bb/plugin";
+      import { definePlugin } from "@get-bb/plugin/server";
+      const make = (id) => defineService(id, { who: method({ output: z.string() }) });
+      const services = { a: make("a"), b: make("b"), c: make("c") };
+      const world = globalThis.__bbWorld;
+      export default definePlugin({
+        inject: ${JSON.stringify(inject)}.map((id) => services[id]),
+        provides: ${JSON.stringify(provides)}.map((id) => services[id]),
+        async apply(ctx) {
+          const mine = "${id}#" + ++world.next;
+          for (const id of ${JSON.stringify(provides)})
+            ctx.provide(services[id], { who: () => mine });
+          for (const id of ${JSON.stringify(inject)}) await ctx[id].who();
+          if (${fails}) throw new Error("planned failure");
+          ctx.effect(() => {
+            const entry = {
+              id: "${id}",
+              mine,
+              read: () => Promise.all(${JSON.stringify(inject)}.map((id) => ctx[id].who())),
+            };
+            world.live.add(entry);
+            return () => { world.live.delete(entry); };
+          });
+        },
+      });
+    `;
+
+    function generator(seed: number) {
+      let state = seed;
+      return (limit: number) => {
+        state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
+        return (state >>> 8) % limit;
+      };
+    }
+
+    it.each([1, 2, 3, 4, 5, 6])(
+      "keeps one live version of each plugin, bound to the active providers (seed %i)",
+      async (seed) => {
+        const random = generator(seed * 7919);
+        const some = <T>(values: readonly T[]) =>
+          values[random(values.length)]!;
+        const world = {
+          next: 0,
+          live: new Set<{
+            id: string;
+            mine: string;
+            read(): Promise<string[]>;
+          }>(),
+        };
+        vi.stubGlobal("__bbWorld", world);
+        const installed = new Set<string>();
+        const log: string[] = [];
+
+        async function settled() {
+          const plugins = service.list();
+          const state = (id: string) =>
+            plugins.find((plugin) => plugin.id === id)?.context?.state;
+          const services = service.listServices();
+          const active = (name: string) =>
+            services.find(({ id }) => id === name)?.active ?? null;
+          for (const plugin of plugins) {
+            const live = [...world.live].filter(({ id }) => id === plugin.id);
+            expect([plugin.id, live.length]).toEqual([
+              plugin.id,
+              plugin.context?.state === "active" ? 1 : 0,
+            ]);
+            if (plugin.context?.state === "waiting")
+              expect(plugin.context.missing).not.toEqual([]);
+          }
+          const versionOf = (id: string) =>
+            [...world.live].find((entry) => entry.id === id)?.mine;
+          for (const entry of world.live) {
+            const needs = plugins.find(({ id }) => id === entry.id)!.context!
+              .requires;
+            for (const name of needs) {
+              const provider = active(name);
+              expect([entry.id, name, provider && state(provider)]).toEqual([
+                entry.id,
+                name,
+                "active",
+              ]);
+            }
+            expect([entry.id, (await entry.read()).sort()]).toEqual([
+              entry.id,
+              needs.map((name) => versionOf(active(name)!)!).sort(),
+            ]);
+          }
+          for (const {
+            id,
+            selected,
+            active: provider,
+            plugins: offered,
+          } of services) {
+            if (selected !== null && offered.includes(selected))
+              expect([id, provider]).toEqual([id, selected]);
+          }
+        }
+
+        async function change() {
+          const id = some(ids);
+          const roll = random(12);
+          if (!installed.has(id) || roll < 4) {
+            const shape: Shape = {
+              provides: [],
+              inject: [],
+              fails: random(8) === 0,
+            };
+            for (const name of names) {
+              const part = random(5);
+              if (part === 0 || id === name) shape.provides.push(name);
+              else if (part === 1) shape.inject.push(name);
+            }
+            log.push("write " + id + " " + JSON.stringify(shape));
+            const dir = await write(id, sourceOf(id, shape));
+            if (installed.has(id)) await service.reload(id);
+            else {
+              await service.installPath(dir).catch(() => {});
+              if (service.list().some((plugin) => plugin.id === id))
+                installed.add(id);
+            }
+          } else if (roll < 7) {
+            const on = random(3) !== 0;
+            log.push((on ? "enable " : "disable ") + id);
+            await service.setEnabled(id, on);
+          } else if (roll < 10) {
+            const name = some(names);
+            const plugin = random(4) === 0 ? null : id;
+            log.push("use " + name + " " + String(plugin));
+            await service.useProvider(name, plugin);
+          } else if (roll < 11) {
+            log.push("reload " + id);
+            await service.reload(id);
+          } else {
+            log.push("restart");
+            await service.stop();
+            expect(world.live.size).toBe(0);
+            service = start();
+            await service.start();
+          }
+        }
+
+        for (let step = 0; step < 60; step++) {
+          if (step % 5 === 4) {
+            const restartFree = async () => {
+              const id = some(ids);
+              if (!installed.has(id)) return;
+              const on = random(2) === 0;
+              log.push("(at once) " + (on ? "enable " : "disable ") + id);
+              await service.setEnabled(id, on);
+            };
+            await Promise.all([restartFree(), restartFree(), restartFree()]);
+          } else await change();
+          try {
+            await vi.waitFor(settled, { timeout: 2000, interval: 5 });
+          } catch (error) {
+            throw new Error(
+              "seed " +
+                seed +
+                " step " +
+                step +
+                "\n" +
+                log.slice(-12).join("\n") +
+                "\n" +
+                JSON.stringify(
+                  service
+                    .list()
+                    .map(({ id, status, statusDetail, context }) => ({
+                      id,
+                      status,
+                      statusDetail,
+                      context,
+                    })),
+                  null,
+                  1,
+                ),
+              { cause: error },
+            );
+          }
+        }
+      },
+      60_000,
+    );
   });
 
   it("explains a service that apply forgot to provide", async () => {

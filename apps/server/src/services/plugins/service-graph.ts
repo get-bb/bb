@@ -682,6 +682,7 @@ export class ServiceGraph {
     const changes: LoadedPlugin[] = [];
     const replaced: LoadedPlugin[] = [];
     let pending: string | undefined;
+    let was: View = this.live;
     const rollback = async () => {
       for (const { mount } of [...draft.values()].reverse()) {
         if (!mount) continue;
@@ -739,6 +740,16 @@ export class ServiceGraph {
       changes,
       pending,
       rollback,
+      saveChoice: () => {
+        if (!choose) return;
+        const previous = this.live.selected(choose.service);
+        this.stores.chosen.write(choose.service, choose.plugin);
+        was = {
+          ...this.live,
+          selected: (service) =>
+            service === choose.service ? previous : this.live.selected(service),
+        };
+      },
       commit: async () => {
         const moved = new Set<string>();
         for (const id of new Set([
@@ -749,8 +760,7 @@ export class ServiceGraph {
               : [],
           ),
         ]))
-          if (this.provider(id, this.live) !== this.provider(id, view))
-            moved.add(id);
+          if (this.provider(id, was) !== this.provider(id, view)) moved.add(id);
         const stopped = new Map<string, string>();
         for (const [id, node] of draft) {
           if (node.mount) node.mount.draft = undefined;
@@ -763,7 +773,6 @@ export class ServiceGraph {
             );
           this.nodes.set(id, node);
         }
-        if (choose) this.stores.chosen.write(choose.service, choose.plugin);
         for (const [id, node] of this.nodes) {
           if (!node.mount || draft.has(id)) continue;
           if (!this.standby(id, node.source, this.live)) continue;
@@ -904,6 +913,7 @@ export class ServiceGraph {
             ),
           ),
         save: (next) => stored.experimental_set(next as never),
+        invoke: (label, run) => this.host.invoke(plugin, label, run),
       }),
       registering: () => registering,
       live,

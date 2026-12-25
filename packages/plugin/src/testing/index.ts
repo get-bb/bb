@@ -256,6 +256,7 @@ export async function startPlugin(
     ...settingsParts(values, inPlace, {
       onChange: (listener) => stored.onChange(listener),
       save: (next) => stored.experimental_set(next as never),
+      invoke: run,
     }),
     registering: () => waiting !== undefined,
     live,

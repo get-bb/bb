@@ -3,6 +3,8 @@ import { contextKey } from "./contract.js";
 
 const members = [
   "settings",
+  "saveSettings",
+  "onSettingsChange",
   "signal",
   "log",
   "on",

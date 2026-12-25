@@ -207,7 +207,7 @@ describe("AI services from a plugin", () => {
     await service.setEnabled("bb--ai-services", false);
     expect(await ask()).toBe("The AI services plugin is not running");
     expect(
-      (await service.list()).find(({ id }) => id === "other-ai")?.statusDetail,
+      service.list().find(({ id }) => id === "other-ai")?.statusDetail,
     ).toContain("bb plugin use ai-services other-ai");
     expect(await service.useProvider("ai-services", "other-ai")).toBeNull();
     await vi.waitFor(async () =>

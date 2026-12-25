@@ -454,7 +454,11 @@ function wireOwner(value: string): string | null {
   return service === null ? null : serviceOwner(service);
 }
 
-function providerSelection(db: DbConnection, key: string): SelectionStore {
+function providerSelection(
+  db: DbConnection,
+  key: string,
+  onUnsaved?: (service: string, plugin: string | null, error: unknown) => void,
+): SelectionStore {
   const selection = new Map(
     Object.entries(getPluginSettingsValues(db, key)).map(([service, value]) => [
       service,
@@ -464,9 +468,14 @@ function providerSelection(db: DbConnection, key: string): SelectionStore {
   return {
     read: () => selection,
     write(service, plugin) {
-      setPluginSettingsValues(db, key, {
-        [service]: plugin === null ? null : JSON.stringify(plugin),
-      });
+      try {
+        setPluginSettingsValues(db, key, {
+          [service]: plugin === null ? null : JSON.stringify(plugin),
+        });
+      } catch (error) {
+        if (!onUnsaved) throw error;
+        onUnsaved(service, plugin, error);
+      }
       if (plugin === null) selection.delete(service);
       else selection.set(service, plugin);
     },
@@ -524,7 +533,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     },
     {
       chosen: providerSelection(deps.db, "@bb/services"),
-      inUse: providerSelection(deps.db, "@bb/services-in-use"),
+      inUse: providerSelection(
+        deps.db,
+        "@bb/services-in-use",
+        (service, plugin, error) =>
+          logger.warn(
+            { err: error, service, plugin },
+            "could not remember which plugin provides a service",
+          ),
+      ),
     },
   );
   contexts.follow("ai-services", (provider) =>
@@ -2669,6 +2686,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           registrationProblems.delete(item.pluginId);
           item.handle.activate();
         }
+        stage?.saveChoice();
       } catch (error) {
         await abandon();
         return rejectCandidate(error);

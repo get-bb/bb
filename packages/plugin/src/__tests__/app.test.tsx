@@ -47,7 +47,7 @@ function Title() {
       >
         Rename
       </button>
-      <button onClick={() => refresh(notes.title("n1"))}>Refresh</button>
+      <button onClick={() => void refresh(notes.title("n1"))}>Refresh</button>
       <Outlet of={NotesView} slot="footer" props={{ noteId: "n1" }}>
         No footer
       </Outlet>
@@ -167,8 +167,9 @@ it("keeps the name that a slot had before", async () => {
   const plugin = await loadPluginApp(
     definePlugin({
       inject: [Diff],
-      apply: ({ gitDiff }) =>
-        void gitDiff.actions.add({ id: "link", component: () => null }),
+      apply({ gitDiff }) {
+        gitDiff.actions.add({ id: "link", component: () => null });
+      },
     }),
     { pluginId: "links" },
   );
@@ -209,7 +210,7 @@ it("reads only new keys when the list of keys changes", async () => {
           Set
         </button>
         <button onClick={() => setKeys(["a", "b"])}>More</button>
-        <button onClick={() => refresh()}>
+        <button onClick={() => void refresh()}>
           {refreshing ? "Reading" : "Read a"}
         </button>
       </>

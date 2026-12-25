@@ -51,6 +51,8 @@ interface Run {
   readonly cleanups: Cleanup[];
   readonly implementations: Map<string, object>;
   mounted: boolean;
+  /** Why `apply` failed. Every later call to this worker gets the same reason. */
+  failed?: { readonly error: unknown };
   closing?: Promise<void>;
   emit?: ExperimentalHostRpcContext["experimental_emitSignal"];
 }
@@ -156,11 +158,13 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
         if (!run || (run.closing && run.worker !== worker))
           run = newRun(worker);
         const { lifetime, implementations } = run;
+        if (run.failed) throw run.failed.error;
         lifetime.signal.throwIfAborted();
         run.emit = call.experimental_emitSignal;
         try {
           mount(run, call);
         } catch (error) {
+          run.failed = { error };
           await dispose();
           throw error;
         }
