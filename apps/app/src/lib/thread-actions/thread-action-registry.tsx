@@ -492,23 +492,27 @@ function hasPlacement(
   return record.placement === placement;
 }
 
-function evaluateThreadActions(
+function selectThreadActionRecords(
   registry: ThreadActionRegistrySnapshot,
-  target: ThreadActionEvaluationTarget,
-  options: PluginThreadActionsOptions | undefined,
   placement: PluginThreadActionPlacement,
-): PluginThreadActionEntry[] {
-  const requestRename = options?.requestRename ?? registry.requestRename;
+  keys?: readonly string[],
+): readonly ThreadActionRegistrationRecord[] {
   const placed = registry.records.filter((record) =>
     hasPlacement(record, placement),
   );
-  const records =
-    options?.keys === undefined
-      ? placed
-      : options.keys.flatMap((key) => {
-          const record = placed.find((candidate) => candidate.key === key);
-          return record === undefined ? [] : [record];
-        });
+  if (keys === undefined) return placed;
+  return keys.flatMap((key) => {
+    const record = placed.find((candidate) => candidate.key === key);
+    return record === undefined ? [] : [record];
+  });
+}
+
+function evaluateThreadActions(
+  registry: ThreadActionRegistrySnapshot,
+  target: ThreadActionEvaluationTarget,
+  records: readonly ThreadActionRegistrationRecord[],
+  requestRename = registry.requestRename,
+): PluginThreadActionEntry[] {
   return records.flatMap((record) => {
     const entry = evaluateRecord(record, target, registry, requestRename);
     return entry === null ? [] : [entry];
@@ -521,17 +525,11 @@ interface RetainedThreadActionEntries {
   latest: Map<string, PluginBoundThreadAction>;
 }
 
-const retainedThreadActionEntries = new WeakMap<
-  object,
-  RetainedThreadActionEntries
->();
-
 function retainThreadActionEntries(
-  owner: object,
+  retained: RetainedThreadActionEntries | undefined,
   evaluated: readonly PluginThreadActionEntry[],
-): readonly PluginThreadActionEntry[] {
+): RetainedThreadActionEntries {
   const signature = JSON.stringify(evaluated);
-  let retained = retainedThreadActionEntries.get(owner);
   if (retained === undefined || retained.signature !== signature) {
     const latest = new Map<string, PluginBoundThreadAction>();
     retained = {
@@ -545,10 +543,84 @@ function retainThreadActionEntries(
         },
       })),
     };
-    retainedThreadActionEntries.set(owner, retained);
   }
   for (const entry of evaluated) retained.latest.set(entry.key, entry.action);
-  return retained.entries;
+  return retained;
+}
+
+function sameActionKeys(
+  left: readonly string[] | undefined,
+  right: readonly string[] | undefined,
+): boolean {
+  return (
+    left === right ||
+    (left !== undefined &&
+      right !== undefined &&
+      left.length === right.length &&
+      left.every((key, index) => key === right[index]))
+  );
+}
+
+function createThreadEntriesReader() {
+  let editor: PluginThreadActionsOptions["requestRename"];
+  const requestRename = (id: string) =>
+    (editor ?? getSnapshot().requestRename)(id);
+  let previous:
+    | {
+        thread: PluginThreadActionTarget;
+        placement: PluginThreadActionPlacement;
+        keys: readonly string[] | undefined;
+        registry: ThreadActionRegistrySnapshot;
+        records: readonly ThreadActionRegistrationRecord[];
+        retained: RetainedThreadActionEntries;
+      }
+    | undefined;
+
+  const read = (
+    thread: PluginThreadActionTarget,
+    placement: PluginThreadActionPlacement,
+    keys: readonly string[] | undefined,
+  ) => {
+    const registry = getSnapshot();
+    const cached = previous;
+    if (
+      cached !== undefined &&
+      cached.thread === thread &&
+      cached.placement === placement &&
+      cached.registry.records === registry.records &&
+      sameActionKeys(cached.keys, keys)
+    ) {
+      const { collected } = cached.registry;
+      if (
+        collected === registry.collected ||
+        cached.records.every(
+          ({ key }) => collected.get(key) === registry.collected.get(key),
+        )
+      ) {
+        cached.registry = registry;
+        return cached.retained.entries;
+      }
+    }
+
+    const records = selectThreadActionRecords(registry, placement, keys);
+    const evaluated = evaluateThreadActions(
+      registry,
+      { kind: "thread", thread },
+      records,
+      requestRename,
+    ).filter(
+      (entry) => placement === "menu" || entry.action.choices === undefined,
+    );
+    const retained = retainThreadActionEntries(cached?.retained, evaluated);
+    previous = { thread, placement, keys, registry, records, retained };
+    return retained.entries;
+  };
+  return {
+    read,
+    setEditor(next: PluginThreadActionsOptions["requestRename"]) {
+      editor = next;
+    },
+  };
 }
 
 const NO_THREAD_ACTION_ENTRIES: readonly PluginThreadActionEntry[] = [];
@@ -558,23 +630,15 @@ function useThreadEntries(
   options: PluginThreadActionsOptions | undefined,
   placement: PluginThreadActionPlacement,
 ): readonly PluginThreadActionEntry[] {
-  const [owner] = useState(() => ({}));
+  const [reader] = useState(createThreadEntriesReader);
+  useLayoutEffect(() => {
+    reader.setEditor(options?.requestRename);
+  });
   const thread = useThreadActionTarget(threadId);
   const entries = useSyncExternalStore(subscribe, () =>
     thread === null
       ? NO_THREAD_ACTION_ENTRIES
-      : retainThreadActionEntries(
-          owner,
-          evaluateThreadActions(
-            getSnapshot(),
-            { kind: "thread", thread },
-            options,
-            placement,
-          ).filter(
-            (entry) =>
-              placement === "menu" || entry.action.choices === undefined,
-          ),
-        ),
+      : reader.read(thread, placement, options?.keys),
   );
   const surfaceVisible = useContext(ThreadActionSurfaceVisibleContext);
   useEffect(
@@ -616,8 +680,7 @@ export function useThreadBulkActionEntries(
   return evaluateThreadActions(
     registry,
     { kind: "bulk", threads },
-    undefined,
-    "menu",
+    selectThreadActionRecords(registry, "menu"),
   );
 }
 
