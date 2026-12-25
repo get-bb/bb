@@ -29,6 +29,7 @@ import {
   type Rest,
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
+import { followCatalog, liveCatalog } from "./src/remote-catalog.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
 import { SIGN_INS_TAG, SignInsService } from "./src/sign-ins/contract.js";
@@ -114,7 +115,9 @@ function apply(
         : `${message}: ${detail instanceof Error ? detail.message : String(detail)}`,
     );
   };
+  const catalog = liveCatalog();
   const signIns = createSignIns({
+    wrapProvider: catalog.wrap,
     directory,
     agentName: "bb",
     log,
@@ -318,11 +321,26 @@ function apply(
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
-  signIns.store.onChange(() => {
+  const refreshModels = () => {
     for (const refresh of pickers) {
       refresh();
     }
-  });
+  };
+  signIns.store.onChange(refreshModels);
+  if (process.env.BB_HARNESS_REMOTE_MODELS !== "0" && !process.env.VITEST) {
+    ctx.effect(() => {
+      const remote = followCatalog({
+        directory,
+        log,
+        publish(value) {
+          catalog.replace(value);
+          refreshModels();
+          provided.refreshTags([SIGN_INS_TAG]);
+        },
+      });
+      return () => remote.dispose();
+    });
+  }
   ctx.on("threads/deleted", async ({ thread }) => {
     if (thread.providerId !== providerDeclaration.id) {
       return;

@@ -8,6 +8,8 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { afterEach, describe, expect, it } from "vitest";
+import { chatMetadata } from "@bb/model-catalog";
+import { liveCatalog } from "../remote-catalog.js";
 import { cacheLifetimeOf } from "../cache-lifetimes.js";
 import { createEchoModels } from "../echo-model.js";
 import { createAgentModels } from "../models.js";
@@ -309,6 +311,62 @@ describe("Account Pooler sign-in", () => {
         cache_control: { type: "ephemeral", ttl: "1h" },
       }),
     ]);
+  });
+
+  it("streams a newly published model through the existing pool route", async () => {
+    const pool = await fakePool();
+    const live = liveCatalog();
+    const directory = mkdtempSync(join(tmpdir(), "bb-pool-catalog-"));
+    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+    const signIns = createSignIns({
+      directory,
+      agentName: "bb",
+      log: () => {},
+      wrapProvider: live.wrap,
+      accountPool: {
+        present: async () => true,
+        ask: async () => ({
+          kind: "routed",
+          baseUrl: pool.url,
+          token: "pool-token",
+        }),
+      },
+    });
+    cleanups.push(() => signIns.dispose());
+    const provider = signIns.providers().find((p) => p.id === CLAUDE)!;
+    await signIns.store.put(CLAUDE, await login(provider));
+    const agent = createAgentModels({
+      echo: createEchoModels().models,
+      offerEcho: () => false,
+      providers: signIns.providers,
+      store: signIns.store,
+    });
+    const base = chatMetadata.parse(provider.getModels()[0]);
+    const extra = { ...base, id: "claude-bb-example", name: "BB example" };
+    live.replace({
+      version: 1,
+      piVersion: "1.11.0",
+      groups: [
+        {
+          provider: "anthropic",
+          api: "anthropic-messages",
+          models: [base, extra],
+        },
+      ],
+      disabled: [],
+    });
+    const choice = agent.settingsFor({ model: CLAUDE + "/" + extra.id });
+    const model = agent.models.getModel(
+      choice.model.provider,
+      choice.model.modelId,
+    )!;
+    const reply = await agent.models.streamSimple(model, hello, {}).result();
+    expect(reply.content).toEqual([{ type: "text", text: "pooled" }]);
+    expect(pool.seen[0]).toMatchObject({
+      path: "/pool/v1/messages",
+      authorization: "Bearer pool-token",
+      body: { model: extra.id },
+    });
   });
 
   it("sends a ChatGPT request to the pool over SSE, pinned to the conversation", async () => {
