@@ -15,11 +15,23 @@ import {
   requireUniqueId,
 } from "./composer-customization-validation.js";
 
+interface ReplaceablePart {
+  readonly title: string;
+  readonly description?: string;
+}
 export interface AppSlotDeclaration {
   kind: "outlet";
   id: string;
   mode: "single" | "list";
   token: symbol;
+  /** One plugin draws it, or its owner. The person picks which. */
+  replaceable?: ReplaceablePart;
+}
+export interface CollectingAppSlots extends AppSlots {
+  declare<Props extends object>(
+    name: string | targets.Slot<Props>,
+    options?: { mode: "single" | "list"; replaceable?: ReplaceablePart },
+  ): AppOutlet<Props>;
 }
 
 export type CollectedAppSlot =
@@ -29,6 +41,9 @@ export type CollectedAppSlot =
       target: string;
       id: string;
       order: number;
+      /** What Settings shows when this can replace the owner's part. */
+      title?: string;
+      description?: string;
       component: ComponentType<object>;
     };
 
@@ -132,7 +147,7 @@ export function collectAppSlots(
     | "experimental_icons"
   >,
   pluginId?: string,
-): AppSlots {
+): CollectingAppSlots {
   const outlets = new Set<string>();
   const contributions = new Set<string>();
   return {
@@ -153,6 +168,7 @@ export function collectAppSlots(
         id,
         mode,
         token: Symbol(id),
+        ...(options?.replaceable && { replaceable: options.replaceable }),
       };
       collected.push(declaration);
       return createOutlet(declaration);
@@ -172,6 +188,8 @@ export function collectAppSlots(
     registration: {
       id?: string;
       order?: number;
+      title?: unknown;
+      description?: unknown;
       component?: unknown;
       invalid?: unknown;
     },
@@ -353,6 +371,12 @@ export function collectAppSlots(
       target,
       id,
       order,
+      ...(typeof registration.title === "string" && {
+        title: registration.title,
+      }),
+      ...(typeof registration.description === "string" && {
+        description: registration.description,
+      }),
       component: requireComponent(kind, registration.component),
     });
   }

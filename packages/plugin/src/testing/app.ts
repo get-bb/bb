@@ -11,7 +11,11 @@ import {
 import type { ComponentType } from "react";
 import type { SlotNames, SlotProps } from "../app.js";
 import type { FakeService, Served, ServedInApp } from "./index.js";
-import type { Service } from "../contract.js";
+import type {
+  ReplaceablePart,
+  ReplacementProps,
+  Service,
+} from "../contract.js";
 
 export * from "@get-bb/plugin-sdk/testing/app";
 
@@ -37,7 +41,14 @@ export function addedTo<S extends Service, const K extends SlotNames<S>>(
   app: CapturedPluginApp,
   service: S,
   slot: K,
-): { id: string; component: ComponentType<SlotProps<S, K>> }[] {
+): {
+  id: string;
+  component: ComponentType<
+    S["members"][K] extends { readonly replaceable: ReplaceablePart }
+      ? ReplacementProps<SlotProps<S, K>>
+      : SlotProps<S, K>
+  >;
+}[] {
   const target = slotTarget(service as unknown as GraphService, slot);
   const items = Reflect.get(app, "appSlots") as {
     kind: string;

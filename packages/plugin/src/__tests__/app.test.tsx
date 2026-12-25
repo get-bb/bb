@@ -264,3 +264,38 @@ it("reads only new keys when the list of keys changes", async () => {
   screen.getByText("1 rows");
   expect(reads).toEqual([["a"], ["b"], ["b"], ["a", "b"], ["a"]]);
 });
+
+it("gives a replacement the owner's props and the original part", async () => {
+  const Board = defineService(
+    "board/view",
+    {
+      card: slot<{ taskId: string }>({ replaceable: { title: "Card" } }),
+    },
+    { on: "app" },
+  );
+  const replacing = await loadPluginApp(
+    definePlugin({
+      inject: [Board],
+      apply({ boardView }) {
+        boardView.card.add({
+          id: "card",
+          title: "Compact card",
+          component: ({ taskId, Original }) => (
+            <p>
+              {taskId}: <Original />
+            </p>
+          ),
+        });
+        expect(() =>
+          // @ts-expect-error Settings needs a title
+          boardView.card.add({ id: "b", component: () => null }),
+        ).toThrow("needs a title");
+      },
+    }),
+  );
+  const [card] = addedTo(replacing, Board, "card");
+  renderSlot(card!, { taskId: "T-1", Original: () => <b>original</b> });
+  expect(screen.getByText("original").parentElement?.textContent).toBe(
+    "T-1: original",
+  );
+});

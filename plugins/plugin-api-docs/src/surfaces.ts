@@ -1312,6 +1312,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "In a component: const notes = useObserve(useService(Notes).list()). useObserveKeys follows many keys of one state.",
           'useMutation(notes.write, { predict }) shows the change at once. useRefresh reads again on request. useEvent(Notes, "written", handler) listens.',
           '<Outlet of={Notes} slot="actions" props={{ … }} /> draws what other plugins added to your slot.',
+          'slot({ replaceable: { title: "Card" } }) lets another plugin draw that part. Its component gets Original, and the user picks one in Settings.',
         ],
         package: "@get-bb/plugin",
         apiSymbols: [

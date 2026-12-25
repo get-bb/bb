@@ -377,12 +377,15 @@ export type SlotNames<S extends Service> = {
 export type SlotProps<S extends Service, K extends keyof S["members"]> =
   S["members"][K] extends Slot<infer P> ? P : never;
 
-/** Draw what other plugins added to one of this plugin's slots. */
+/**
+ * Draw what other plugins added to one of this plugin's slots. For a replaceable
+ * slot, the children are your own part.
+ */
 export function Outlet<S extends Service, const K extends SlotNames<S>>(
   props: {
     of: S;
     slot: K;
-    /** Shown when no plugin adds anything. */
+    /** Shown when no plugin adds anything, or when none replaces it. */
     children?: ReactNode;
   } & (object extends SlotProps<S, K>
     ? { props?: SlotProps<S, K> }

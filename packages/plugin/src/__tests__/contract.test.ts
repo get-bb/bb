@@ -125,3 +125,9 @@ it("keeps local members off the wire", () => {
   const service = defineService("tasks", { format: local<() => string>() });
   expect(service.members.format).toEqual({ kind: "local" });
 });
+
+it("needs a title for a part that other plugins can replace", () => {
+  expect(() => slot({ replaceable: { title: " " } })).toThrow(
+    "A replaceable slot needs a title to show in Settings",
+  );
+});

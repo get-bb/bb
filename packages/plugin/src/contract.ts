@@ -57,6 +57,17 @@ export interface Slot<Props extends object = object> {
   readonly alias?: string;
   readonly types?: (props: Props) => void;
 }
+/** What Settings calls a part of a plugin's UI that other plugins can replace. */
+export interface ReplaceablePart {
+  readonly title: string;
+  readonly description?: string;
+}
+/** A slot that shows one plugin at a time, or the owner's own part. */
+export interface ReplaceableSlot<
+  Props extends object = object,
+> extends Slot<Props> {
+  readonly replaceable: ReplaceablePart;
+}
 export interface Local<T = unknown> {
   readonly kind: "local";
   readonly type?: T;
@@ -177,13 +188,27 @@ export function hook<I extends Schema, O extends Schema>(options: {
   return Object.freeze({ ...options, kind: "hook" });
 }
 
-/** A place in this plugin's UI that other plugins can add to. */
+interface SlotOptions {
+  /** The name that this slot had before, which stays its name for plugins that use it. */
+  readonly alias?: string;
+}
+/**
+ * A place in this plugin's UI that other plugins can add to. With `replaceable`,
+ * it is a part that another plugin can draw instead. The person picks which one is
+ * shown, and yours comes back when the other one crashes or is turned off.
+ */
 export function slot<Props extends object = {}>(
-  options: {
-    /** The name that this slot had before, which stays its name for plugins that use it. */
-    alias?: string;
-  } = {},
-): Slot<Props> {
+  options: SlotOptions & { readonly replaceable: ReplaceablePart },
+): ReplaceableSlot<Props>;
+export function slot<Props extends object = {}>(
+  options?: SlotOptions,
+): Slot<Props>;
+export function slot(
+  options: SlotOptions & { readonly replaceable?: ReplaceablePart } = {},
+): Slot {
+  const { replaceable } = options;
+  if (replaceable !== undefined && !replaceable.title?.trim())
+    throw new TypeError("A replaceable slot needs a title to show in Settings");
   return Object.freeze({ ...options, kind: "slot" });
 }
 
@@ -387,6 +412,20 @@ export interface SlotClient<Props extends object> {
     component: import("react").ComponentType<Props>;
   }): void;
 }
+/** Offer another view for a part. The person picks which one is shown. */
+export interface ReplaceableSlotClient<Props extends object> {
+  add(entry: {
+    id: string;
+    /** The name of this view in Settings. */
+    title: string;
+    description?: string;
+    /** Render `Original` to keep the owner's part inside yours. */
+    component: import("react").ComponentType<ReplacementProps<Props>>;
+  }): void;
+}
+export type ReplacementProps<Props extends object> = Props & {
+  readonly Original: import("react").ComponentType;
+};
 type ClientMember<M, On, R> = M extends { readonly kind: "method" }
   ? CallMember<M, On, R>
   : M extends { readonly kind: "state" }
@@ -394,7 +433,9 @@ type ClientMember<M, On, R> = M extends { readonly kind: "method" }
     : M extends Slot<infer P>
       ? M extends NativeSlot<infer Add>
         ? { add: Add }
-        : SlotClient<P>
+        : M extends { readonly replaceable: ReplaceablePart }
+          ? ReplaceableSlotClient<P>
+          : SlotClient<P>
       : M extends Local<infer T>
         ? R extends On
           ? T

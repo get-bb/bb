@@ -20,6 +20,11 @@ synced UI preference whose value is `<pluginId>/<registrationId>`,
 | `fileOpener` (file names)         | `fileOpener.byFilename` (`{ name: pick }`)    |
 | `experimental_codeFenceRenderer`  | `codeFence.byLanguage` (`{ language: pick }`) |
 | `messageDirective`                | `messageDirective.byName` (`{ name: pick }`)  |
+| a plugin's replaceable slot       | `pluginPart.byName` (`{ part: pick }`)        |
+
+A plugin on `@get-bb/plugin` declares its own exclusive slot with
+`slot({ replaceable: { title } })`. Its part is named `<pluginId>:<slot>`, such as
+`tasks:view_header`, and `__builtin__` means the owner's own part.
 
 The user's pick wins while that plugin is installed and enabled. Otherwise
 Automatic picks the first plugin the user installed (by plugin id), then

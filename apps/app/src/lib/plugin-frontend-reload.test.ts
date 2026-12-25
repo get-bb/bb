@@ -8,6 +8,12 @@ import {
   slots,
 } from "@get-bb/plugin-sdk/next";
 import * as graph from "@get-bb/plugin";
+import { getDefaultStore } from "jotai";
+import { pluginPartPickAtom } from "@/lib/plugin-choice-picks";
+import {
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
 import * as graphApp from "@get-bb/plugin/app";
 import { z } from "zod";
 import { defineSlot, homepageSection } from "@get-bb/plugin-sdk/next/app";
@@ -664,6 +670,133 @@ describe("@get-bb/plugin app entries", () => {
     expect(root.textContent).toBe("nothing");
     expect(trace).toEqual(["start", true, "stop"]);
     await act(async () => await reconcile([]));
+  });
+
+  it("lets another plugin draw a replaceable part, and keeps the original running as its owner", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const BoardView = graph.defineService(
+      "board/view",
+      {
+        card: graph.slot<{ taskId: string }>({
+          replaceable: { title: "Card" },
+        }),
+      },
+      { on: "app" },
+    );
+    const BoardLabels = graph.defineService(
+      "board/labels",
+      { label: graph.local<(id: string) => string>() },
+      { on: "app" },
+    );
+    const OwnCard = () =>
+      createElement("b", null, graphApp.useService(BoardLabels).label("1"));
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [BoardView, BoardLabels],
+      apply(ctx) {
+        ctx.provide(BoardLabels, { label: (id) => "own " + id });
+        ctx.shell.homepageSection.add({
+          id: "board",
+          title: "Board",
+          component: () =>
+            createElement(graphApp.Outlet<typeof BoardView, "card">, {
+              of: BoardView,
+              slot: "card",
+              props: { taskId: "1" },
+              children: createElement(OwnCard),
+            }),
+        });
+      },
+    });
+    let broken = false;
+    const replacement = (name: string) =>
+      graphApp.definePlugin({
+        inject: [BoardView],
+        apply(ctx) {
+          ctx.boardView.card.add({
+            id: "card",
+            title: name,
+            component: ({ taskId, Original }) => {
+              if (broken) throw new Error("broken card");
+              return createElement(
+                "div",
+                null,
+                name + " " + taskId + " [",
+                createElement(Original),
+                "]",
+              );
+            },
+          });
+        },
+      });
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) => ({
+      default: url.includes("/board/")
+        ? owner
+        : replacement(url.includes("/alpha/") ? "alpha" : "beta"),
+    }));
+    const load = async (...ids: string[]) => {
+      await act(
+        async () => await reconcile(ids.map((id) => candidate(id, "1"))),
+      );
+      await settleLazyModules();
+    };
+    await load("board");
+    expect(root.textContent).toBe("own 1");
+
+    await load("board", "alpha", "beta");
+    expect(root.textContent).toBe("alpha 1 [own 1]");
+    expect(root.querySelector("b")?.closest("[data-bb-plugin]")).toHaveProperty(
+      "dataset.bbPlugin",
+      "board",
+    );
+
+    const pick = pluginPartPickAtom("board:view_card");
+    const store = getDefaultStore();
+    act(() => store.set(pick, "beta/card"));
+    expect(root.textContent).toBe("beta 1 [own 1]");
+    act(() => store.set(pick, "__builtin__"));
+    expect(root.textContent).toBe("own 1");
+    act(() => store.set(pick, "beta/card"));
+    await load("board", "alpha");
+    expect(root.textContent).toBe("");
+    act(markPluginFrontendsSettled);
+    cleanups.push(resetPluginFrontendBootStateForTest);
+    expect(root.textContent).toBe("alpha 1 [own 1]");
+
+    broken = true;
+    await load("board", "alpha", "beta");
+    expect(root.textContent).toBe("own 1");
+    act(() => store.set(pick, "__automatic__"));
+    await load();
+  });
+
+  it("asks a replacement for the title that Settings shows", async () => {
+    const BoardView = graph.defineService(
+      "board/view",
+      { card: graph.slot({ replaceable: { title: "Card" } }) },
+      { on: "app" },
+    );
+    const { state, deps, reconcile } = reconcileHarness([]);
+    deps.importModule.mockResolvedValue({
+      default: graphApp.definePlugin({
+        inject: [BoardView],
+        apply: (ctx) =>
+          ctx.boardView.card.add({
+            id: "card",
+            title: " ",
+            component: () => null,
+          }),
+      }),
+    });
+    await reconcile([candidate("alpha", "1")]);
+    expect(state.records.get("alpha")).toMatchObject({
+      status: "failed",
+      error: '"board/view.card" needs a title to show in Settings',
+    });
   });
 
   it("explains a service that the entry did not inject", async () => {

@@ -109,6 +109,36 @@ A service is on `ctx` under its ID in camel case: `notes/search` is
 | `slot`   | a place in your UI to add to                           |
 | `local`  | an in-process call that is never sent over the network |
 
+A slot can also be a part of your UI that another plugin draws instead:
+
+```tsx
+export const BoardView = defineService(
+  "board/view",
+  { card: slot<{ taskId: string }>({ replaceable: { title: "Card" } }) },
+  { on: "app" },
+);
+
+// In your app entry, with your own part inside
+<Outlet of={BoardView} slot="card" props={{ taskId }}>
+  <Card taskId={taskId} />
+</Outlet>;
+
+// In another plugin's app entry
+ctx.boardView.card.add({
+  id: "compact",
+  title: "Compact card",
+  component: ({ taskId, Original }) => (
+    <Framed>
+      <Original />
+    </Framed>
+  ),
+});
+```
+
+One replacement is shown at a time, and the person picks it in Settings →
+Appearance. Your own part comes back when the replacement crashes, is turned off
+or is not picked. `Original` is that part, and it still runs as your plugin.
+
 A service on a machine (`{ on: "host" }`) takes the machine's id first. When
 its worker dies, bb emits `<service>/exited`. The ID of a service on a machine
 or in the app is the plugin's ID, or that ID and a suffix: `notes/files`.

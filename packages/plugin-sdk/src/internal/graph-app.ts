@@ -7,7 +7,8 @@ import type {
   Observable,
   StreamSnapshot,
 } from "../client.js";
-import type { AppOutlet, AppSlots } from "../next-app.js";
+import type { AppOutlet } from "../next-app.js";
+import type { CollectingAppSlots } from "./app-slots.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
@@ -58,7 +59,7 @@ export function parseGraphAppEntry(value: object): GraphAppEntry {
 export interface GraphAppEnv {
   readonly pluginId: string;
   readonly builder: PluginAppBuilder;
-  readonly slots: AppSlots;
+  readonly slots: CollectingAppSlots;
   readonly transport: Transport;
   readonly client: ClientBinding;
   /** Events of one plugin. */
@@ -279,8 +280,16 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     for (const [name, member] of Object.entries(service.members)) {
       if (member.kind === "slot")
         members[name] = Object.freeze({
-          add: (item: object) =>
-            register({ key: slotTarget(service, name) }, item),
+          add: (item: { title?: unknown }) => {
+            if (
+              member.replaceable &&
+              (typeof item.title !== "string" || !item.title.trim())
+            )
+              throw new Error(
+                `"${service.id}.${name}" needs a title to show in Settings`,
+              );
+            register({ key: slotTarget(service, name) }, item);
+          },
         });
       else if (member.kind === "state")
         members[name] = state(service, name, member);
@@ -325,11 +334,16 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       throw new Error(
         `Only the "${serviceOwner(service.id)}" plugin can provide "${service.id}" in the app`,
       );
-    for (const [name, { kind }] of Object.entries(service.members)) {
+    for (const [name, { kind, replaceable }] of Object.entries(
+      service.members,
+    )) {
       if (kind === "slot")
         outlets.set(
           `${service.id}.${name}`,
-          env.slots.declare(slotName(service, name)),
+          env.slots.declare(slotName(service, name), {
+            mode: "list",
+            replaceable,
+          }),
         );
       else locals.set(service.id, service);
     }

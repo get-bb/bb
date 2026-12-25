@@ -17,6 +17,7 @@ import {
 import {
   codeFencePicksAtom,
   messageDirectivePicksAtom,
+  pluginPartPickAtom,
   MARKDOWN_SETTINGS_TITLE,
   FILE_OPENERS_TITLE,
 } from "@/lib/plugin-choice-picks";
@@ -107,6 +108,42 @@ export function usePluginChoices(): PluginChoices {
   const codeFenceRenderers = usePluginSlotKind("codeFenceRenderers");
   const messageDirectives = usePluginSlotKind("messageDirectives");
 
+  const appSlots = usePluginSlotKind("appSlots");
+
+  const parts = appSlots.flatMap((part): SlotChoice[] => {
+    if (part.kind !== "outlet" || part.replaceable === undefined) return [];
+    const target = `${part.pluginId}:${part.id}`;
+    const owner = getPluginDisplayName(part.pluginId);
+    const { title, description } = part.replaceable;
+    return [
+      {
+        kind: "slot",
+        label: `${owner}: ${title}`,
+        description: description ?? `A part of ${owner}.`,
+        claimants: appSlots.flatMap((slot) =>
+          slot.kind === "contribution" && slot.target === target
+            ? [
+                {
+                  pluginId: slot.pluginId,
+                  id: slot.id,
+                  title: slot.title ?? getPluginDisplayName(slot.pluginId),
+                  ...(slot.description !== undefined && {
+                    description: slot.description,
+                  }),
+                },
+              ]
+            : [],
+        ),
+        atom: pluginPartPickAtom(target),
+        rule: REPLACEMENT_RULE,
+        builtIn: {
+          title: `${owner} (original)`,
+          description: `The one that comes with ${owner}.`,
+        },
+      },
+    ];
+  });
+
   const slots: SlotChoice[] = [
     {
       kind: "slot",
@@ -193,6 +230,7 @@ export function usePluginChoices(): PluginChoices {
         description: "A rail of your messages that jumps to each one.",
       },
     },
+    ...parts,
   ];
 
   const fileOpeners: KeyedChoice = {

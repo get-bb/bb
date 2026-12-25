@@ -226,6 +226,7 @@ function createUiPreferences(): UiPreferenceEntries {
     "fileOpener.byFilename": uiPreferenceEntry("fileOpener.byFilename"),
     "codeFence.byLanguage": uiPreferenceEntry("codeFence.byLanguage"),
     "messageDirective.byName": uiPreferenceEntry("messageDirective.byName"),
+    "pluginPart.byName": uiPreferenceEntry("pluginPart.byName"),
     "infoPanel.collapsedSections": uiPreferenceEntry(
       "infoPanel.collapsedSections",
     ),
