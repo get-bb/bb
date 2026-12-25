@@ -854,33 +854,31 @@ function canEditPendingSteer(row: TimelineUserConversationRow): boolean {
   );
 }
 
+function isActionablePendingSteer(
+  row: TimelineUserConversationRow,
+  pendingSteerActions: ThreadTimelinePendingSteerActions | undefined,
+): boolean {
+  return (
+    pendingSteerActions !== undefined &&
+    row.turnRequest.kind === "steer" &&
+    row.turnRequest.status === "pending" &&
+    row.sourceSeqStart > 0 &&
+    !isOptimisticTimelineRowId(row.id)
+  );
+}
+
 function buildPendingSteerRowActions(
   row: TimelineUserConversationRow,
   pendingSteerActions: ThreadTimelinePendingSteerActions | undefined,
 ): PendingSteerRowActions | undefined {
   if (
     pendingSteerActions === undefined ||
-    row.turnRequest.kind !== "steer" ||
-    row.turnRequest.status !== "pending" ||
-    row.sourceSeqStart <= 0 ||
-    isOptimisticTimelineRowId(row.id)
+    !isActionablePendingSteer(row, pendingSteerActions)
   ) {
     return undefined;
   }
-  const onEdit = pendingSteerActions.onEdit;
   return {
     onForce: () => pendingSteerActions.onForce(row.sourceSeqStart),
-    ...(onEdit !== undefined && canEditPendingSteer(row)
-      ? {
-          onEdit: () =>
-            onEdit({
-              messageId: row.id,
-              expectedRequestSequence: row.sourceSeqStart,
-              input: buildEditInput(row),
-            }),
-        }
-      : {}),
-    onCancel: () => pendingSteerActions.onCancel(row.sourceSeqStart),
     busy: pendingSteerActions.busyRequestSequence === row.sourceSeqStart,
   };
 }
@@ -943,25 +941,65 @@ const ConversationRowContent = memo(function ConversationRowContent({
     experimental_attachments: messageAttachments,
     experimental_imageUrls: messageImageUrls,
   };
+  const actionablePendingSteer =
+    row.role === "user" && isActionablePendingSteer(row, pendingSteerActions);
+  const pendingSteerBusy =
+    actionablePendingSteer &&
+    pendingSteerActions?.busyRequestSequence === row.sourceSeqStart;
+  const requestEdit = (() => {
+    if (row.role !== "user") return null;
+    if (actionablePendingSteer) {
+      const onEditPendingSteer = pendingSteerActions?.onEdit;
+      if (
+        onEditPendingSteer === undefined ||
+        !canEditPendingSteer(row) ||
+        pendingSteerBusy
+      ) {
+        return null;
+      }
+      return () =>
+        onEditPendingSteer({
+          messageId: row.id,
+          expectedRequestSequence: row.sourceSeqStart,
+          input: buildEditInput(row),
+        });
+    }
+    if (onEditMessage !== undefined && isEditableUserMessage(row)) {
+      return () =>
+        onEditMessage({
+          messageId: row.id,
+          expectedRequestSequence: row.sourceSeqStart,
+          input: buildEditInput(row),
+        });
+    }
+    return null;
+  })();
   const actionTarget: MessageActionTarget = {
     message: messageReference,
-    requestEdit:
-      row.role === "user" &&
-      onEditMessage !== undefined &&
-      isEditableUserMessage(row)
-        ? () =>
-            onEditMessage({
-              messageId: row.id,
-              expectedRequestSequence: row.sourceSeqStart,
-              input: buildEditInput(row),
-            })
-        : null,
+    requestEdit,
   };
+  const extraActions: ThreadTimelineMessageAction[] | undefined =
+    actionablePendingSteer && pendingSteerActions !== undefined
+      ? [
+          {
+            key: "core/cancel-pending-steer",
+            pluginId: "core",
+            icon: "X",
+            label: "Cancel steer",
+            placement: "inline",
+            disabled: pendingSteerBusy,
+            run: async () => {
+              pendingSteerActions.onCancel(row.sourceSeqStart);
+            },
+          },
+        ]
+      : undefined;
   const actions = {
     slots: messageActionSlots,
     target: actionTarget,
     composerHost,
     actionContext: messageActionContext,
+    ...(extraActions === undefined ? {} : { extraActions }),
   };
   const metadata: MessageMetadataProps = {
     slots: messageMetadata,
@@ -2437,9 +2475,11 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     () =>
       findLastActionableUserMessageId(
         rows,
-        hasMessageComposer || props.onEditMessage !== undefined,
+        hasMessageComposer ||
+          props.onEditMessage !== undefined ||
+          props.pendingSteerActions !== undefined,
       ),
-    [hasMessageComposer, props.onEditMessage, rows],
+    [hasMessageComposer, props.onEditMessage, props.pendingSteerActions, rows],
   );
   const streamingAssistantMessageId = useMemo(
     () => (scopeActive ? findStreamingAssistantMessageId(rows) : null),

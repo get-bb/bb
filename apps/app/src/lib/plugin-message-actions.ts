@@ -42,6 +42,7 @@ export interface MessageActionSource {
   target: MessageActionTarget;
   composerHost: PluginComposerHost | null;
   actionContext: (pluginId: string) => ExperimentalPluginActionContext;
+  extraActions?: readonly ThreadTimelineMessageAction[];
 }
 
 export type MessageActions =
@@ -212,6 +213,7 @@ export function buildMessageActions({
   selection,
   composerHost,
   actionContext,
+  extraActions,
 }: BuildMessageActionsArgs): readonly ThreadTimelineMessageAction[] {
   const actions: (ThreadTimelineMessageAction & {
     group: string | null;
@@ -259,7 +261,11 @@ export function buildMessageActions({
         runMessageAction(slot, action, invokedFrom, confirm),
     });
   }
-  return actions.sort(compareMessageActions);
+  const sorted = actions.sort(compareMessageActions);
+  if (selection !== undefined || !extraActions || extraActions.length === 0) {
+    return sorted;
+  }
+  return [...sorted, ...extraActions];
 }
 
 function compareMessageActions(
