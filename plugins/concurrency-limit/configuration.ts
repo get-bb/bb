@@ -50,7 +50,6 @@ const hostConfigurationSchema = z
 
 export type ConfigurationView = z.output<typeof hostConfigurationSchema>;
 
-/** The limits on how many threads run at once. */
 export const ConcurrencyLimit = defineService("concurrency-limit", {
   configuration: state({
     description: "The limits, and what each machine resolves to",

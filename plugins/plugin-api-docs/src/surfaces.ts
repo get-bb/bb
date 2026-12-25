@@ -5,7 +5,6 @@ export interface PluginSurface {
   bullets: string[];
   reference?: string[];
   tagline?: string;
-  /** The package that exports `apiSymbols`: the V1 SDK unless it says otherwise. */
   package?: "@get-bb/plugin";
   apiSymbols: string[];
   firstParty?: string[];

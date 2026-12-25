@@ -195,7 +195,7 @@ async function worktreePlugin(
     ctx,
     onChange() {
       provided.refresh("warmPoolStatus");
-      provided.emit("warmPoolsChanged", {});
+      void provided.emit("warmPoolsChanged", {});
     },
   });
   ctx.effect(() => pools.start());

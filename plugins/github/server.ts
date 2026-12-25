@@ -639,7 +639,7 @@ async function githubPlugin(
   function dataChanged(change: { items?: number } = {}): void {
     provided.refresh("listItems");
     provided.refresh("status");
-    provided.emit("dataChanged", change);
+    void provided.emit("dataChanged", change);
   }
 
   function patchCachedItem(
@@ -760,7 +760,7 @@ async function githubPlugin(
     const existing = (await ctx.storage.kv.get<ThreadLink[]>(key)) ?? [];
     await ctx.storage.kv.set(key, [...existing, link]);
     provided.refresh("listLinks");
-    provided.emit("linksChanged", { key });
+    void provided.emit("linksChanged", { key });
   }
 
   async function listAllLinks(): Promise<Record<string, ThreadLink[]>> {

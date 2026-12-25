@@ -40,7 +40,7 @@ export function useTasksQuery<Result, T>(
     error: snapshot?.status === "error" ? snapshot.error.message : null,
     isLoading: snapshot?.status === "loading",
     refresh: useCallback(() => {
-      if (latest.current) refresh(latest.current);
+      if (latest.current) void refresh(latest.current);
     }, [refresh]),
   };
 }

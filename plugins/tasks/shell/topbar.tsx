@@ -146,7 +146,7 @@ function useTasksRefresh() {
     isRefreshing: requested && isFetching,
     refresh: () => {
       setRequested(true);
-      refresh();
+      void refresh();
     },
   };
 }

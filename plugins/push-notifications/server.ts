@@ -263,7 +263,7 @@ export function createPushNotificationsApply(
           childLevel,
         },
         rows,
-      ] = await Promise.all([ctx.settings, subscriptions.list()]);
+      ] = [ctx.settings, await subscriptions.list()];
       return {
         enabled: true,
         subscriptionCount: rows.length,

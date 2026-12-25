@@ -58,7 +58,6 @@ const workflowRunViewSchema = z
 const threadId = z.string().trim().min(1);
 const runId = z.string().trim().min(1);
 
-/** Everything about the runs of one thread. V1 clients follow this name. */
 export const threadRunsTag = (threadId: string) => `runs:${threadId}`;
 const tags = ({ id }: { id: string }) => [threadRunsTag(id)];
 

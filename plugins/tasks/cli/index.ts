@@ -267,7 +267,7 @@ function derivePrefix(name: string, projects: readonly Project[]): string {
 
 async function listProjects(domain: TasksDomain): Promise<Project[]> {
   return rpc.listProjects.output.parse(
-    await domain.listProjects(rpc.listProjects.input.parse({})),
+    domain.listProjects(rpc.listProjects.input.parse({})),
   ).projects;
 }
 
@@ -375,7 +375,7 @@ async function resolveFolder(
   address: string,
 ): Promise<Folder> {
   const folders = rpc.listFolders.output.parse(
-    await domain.listFolders(),
+    domain.listFolders(),
   ).folders;
   const normalizedId = address.trim().toUpperCase();
   const byId = folders.find((folder) => folder.id === normalizedId);
@@ -403,14 +403,14 @@ async function resolveTask(
   const normalized = address.trim().toUpperCase();
   if (ULID_PATTERN.test(normalized)) {
     const result = rpc.getTask.output.parse(
-      await domain.getTask(rpc.getTask.input.parse({ taskId: normalized })),
+      domain.getTask(rpc.getTask.input.parse({ taskId: normalized })),
     );
     if (!result.task) throw taskNotFound(address);
     return result.task;
   }
   if (!TASK_KEY_PATTERN.test(normalized)) throw taskNotFound(address);
   const result = rpc.getTaskByKey.output.parse(
-    await domain.getTaskByKey(
+    domain.getTaskByKey(
       rpc.getTaskByKey.input.parse({ taskKey: normalized }),
     ),
   );
@@ -430,7 +430,7 @@ async function listAllTasks(
   let cursor = input.cursor;
   do {
     const page = rpc.listTasks.output.parse(
-      await domain.listTasks(
+      domain.listTasks(
         rpc.listTasks.input.parse({
           ...input,
           limit: TASKS_PAGE_MAX_LIMIT,
@@ -471,13 +471,13 @@ async function listTaskAttachments(
 ): Promise<Attachment[]> {
   const attachments = [
     ...rpc.listAttachments.output.parse(
-      await domain.listAttachments(rpc.listAttachments.input.parse({ taskId })),
+      domain.listAttachments(rpc.listAttachments.input.parse({ taskId })),
     ).attachments,
   ];
   for (const comment of comments) {
     attachments.push(
       ...rpc.listAttachments.output.parse(
-        await domain.listAttachments(
+        domain.listAttachments(
           rpc.listAttachments.input.parse({
             commentId: comment.id,
           }),
@@ -489,7 +489,7 @@ async function listTaskAttachments(
 }
 
 async function listPresets(domain: TasksDomain): Promise<Preset[]> {
-  return rpc.listPresets.output.parse(await domain.listPresets()).presets;
+  return rpc.listPresets.output.parse(domain.listPresets()).presets;
 }
 
 function presetEnvironmentLabel(preset: Preset): string {
@@ -563,7 +563,7 @@ async function projectLabels(
   projectId: string,
 ): Promise<Label[]> {
   return rpc.listLabels.output.parse(
-    await domain.listLabels(rpc.listLabels.input.parse({ projectId })),
+    domain.listLabels(rpc.listLabels.input.parse({ projectId })),
   ).labels;
 }
 
@@ -752,7 +752,7 @@ export function registerTasksCli(
                 ? await resolveFolder(domain, folderAddress)
                 : undefined;
               const result = rpc.createProject.output.parse(
-                await domain.createProject(
+                domain.createProject(
                   rpc.createProject.input.parse({
                     name,
                     prefix: input.options.prefix
@@ -777,7 +777,7 @@ export function registerTasksCli(
             return guard(async () => {
               const projects = await listProjects(domain);
               const folders = rpc.listFolders.output.parse(
-                await domain.listFolders(),
+                domain.listFolders(),
               ).folders;
               return input.options.json
                 ? JSON.stringify({ projects })
@@ -971,7 +971,7 @@ export function registerTasksCli(
                 ? await resolveFolder(domain, parentAddress)
                 : undefined;
               const result = rpc.createFolder.output.parse(
-                await domain.createFolder(
+                domain.createFolder(
                   rpc.createFolder.input.parse({
                     name: input.options.name,
                     parentFolderId: parent?.id ?? null,
@@ -990,7 +990,7 @@ export function registerTasksCli(
           run(input) {
             return guard(async () => {
               const result = rpc.listFolders.output.parse(
-                await domain.listFolders(),
+                domain.listFolders(),
               );
               const names = new Map(
                 result.folders.map((folder) => [folder.id, folder.name]),
@@ -1102,7 +1102,7 @@ export function registerTasksCli(
               const address = input.positionals["id-or-name"];
               const folder = await resolveFolder(domain, address);
               const result = rpc.deleteFolder.output.parse(
-                await domain.deleteFolder(
+                domain.deleteFolder(
                   rpc.deleteFolder.input.parse({
                     folderId: folder.id,
                   }),
@@ -1267,7 +1267,7 @@ export function registerTasksCli(
                 labelIds,
               });
               const task = unwrapTask(
-                rpc.createTask.output.parse(await domain.createTask(created)),
+                rpc.createTask.output.parse(domain.createTask(created)),
               );
               const attachments: Attachment[] = [];
               const failedAttachments: Array<{ path: string; error: string }> =
@@ -1414,7 +1414,7 @@ export function registerTasksCli(
               });
               const limit = input.options.limit;
               const result = rpc.listTasks.output.parse(
-                await domain.listTasks(
+                domain.listTasks(
                   rpc.listTasks.input.parse({
                     projectId: project?.id,
                     statuses:
@@ -1437,7 +1437,7 @@ export function registerTasksCli(
               const tasks = [];
               for (const task of result.tasks) {
                 const threadResult = rpc.listTaskThreads.output.parse(
-                  await domain.listTaskThreads(
+                  domain.listTaskThreads(
                     rpc.listTaskThreads.input.parse({
                       taskId: task.id,
                     }),
@@ -1527,7 +1527,7 @@ export function registerTasksCli(
                 comments,
               );
               const taskThreads = rpc.listTaskThreads.output.parse(
-                await domain.listTaskThreads(
+                domain.listTaskThreads(
                   rpc.listTaskThreads.input.parse({
                     taskId: task.id,
                   }),
@@ -1770,7 +1770,7 @@ export function registerTasksCli(
                 });
               }
               const result = rpc.updateTask.output.parse(
-                await domain.updateTask(
+                domain.updateTask(
                   rpc.updateTask.input.parse({
                     taskId: task.id,
                     status: input.options.status,
@@ -1816,7 +1816,7 @@ export function registerTasksCli(
                 input.options.project,
               );
               const result = rpc.moveTaskToProject.output.parse(
-                await domain.moveTaskToProject(
+                domain.moveTaskToProject(
                   rpc.moveTaskToProject.input.parse({
                     taskId: task.id,
                     projectId: project.id,
@@ -1944,7 +1944,7 @@ export function registerTasksCli(
                 input.options.project,
               );
               const result = rpc.createLabel.output.parse(
-                await domain.createLabel(
+                domain.createLabel(
                   rpc.createLabel.input.parse({
                     projectId: project.id,
                     name: input.options.name,
@@ -2001,7 +2001,7 @@ export function registerTasksCli(
                 input.positionals["name-or-id"],
               );
               const result = rpc.deleteLabel.output.parse(
-                await domain.deleteLabel(
+                domain.deleteLabel(
                   rpc.deleteLabel.input.parse({
                     labelId: label.id,
                   }),
@@ -2395,7 +2395,7 @@ export function registerTasksCli(
                 machine,
               });
               const result = rpc.createPreset.output.parse(
-                await domain.createPreset(
+                domain.createPreset(
                   rpc.createPreset.input.parse({
                     name: input.options.name,
                     providerId: input.options.provider,
@@ -2506,7 +2506,7 @@ export function registerTasksCli(
                 machine,
               });
               const result = rpc.updatePreset.output.parse(
-                await domain.updatePreset(
+                domain.updatePreset(
                   rpc.updatePreset.input.parse({
                     presetId: preset.id,
                     name: input.options.name,
@@ -2561,7 +2561,7 @@ export function registerTasksCli(
                 input.positionals["name-or-id"],
               );
               const result = rpc.deletePreset.output.parse(
-                await domain.deletePreset(
+                domain.deletePreset(
                   rpc.deletePreset.input.parse({
                     presetId: preset.id,
                   }),
@@ -2708,7 +2708,7 @@ export function registerTasksCli(
                 input.positionals["key-or-id"],
               );
               const result = rpc.listTaskThreads.output.parse(
-                await domain.listTaskThreads(
+                domain.listTaskThreads(
                   rpc.listTaskThreads.input.parse({
                     taskId: task.id,
                   }),

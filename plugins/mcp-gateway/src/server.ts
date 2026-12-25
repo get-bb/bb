@@ -203,7 +203,7 @@ function setUpGateway(
       detail === undefined ? event : `${event} ${JSON.stringify(detail)}`,
     );
   const access = setUpSignIn(ctx, {
-    publish: (event) => served.emit("signInChanged", event),
+    publish: (event) => void served.emit("signInChanged", event),
     db,
     box,
     connections: store,
@@ -361,7 +361,7 @@ function setUpGateway(
   }
   const changed = (): void => {
     gateway.catalogChanged();
-    served.emit("accessChanged", { at: Date.now() });
+    void served.emit("accessChanged", { at: Date.now() });
   };
   const apps = createAppsService({
     gateway,

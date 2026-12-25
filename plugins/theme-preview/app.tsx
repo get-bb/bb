@@ -3449,7 +3449,7 @@ function PreviewPage({ subPath }: { subPath: string }) {
       clearInterval(timer);
     };
   }, [service]);
-  useEvent(ThemePreview, "changed", () => void loadRef.current());
+  useEvent(ThemePreview, "changed", () => loadRef.current());
 
   useEffect(() => {
     if (!pendingSelection) {

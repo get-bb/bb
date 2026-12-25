@@ -989,7 +989,9 @@ function SignIns() {
   const { refresh } = useRefresh();
   const [open, setOpen] = useState<Open>(null);
   const [all, setAll] = useState(false);
-  const changed = useCallback(() => refresh(rpc.list()), [refresh, rpc]);
+  const changed = useCallback(() => {
+    void refresh(rpc.list());
+  }, [refresh, rpc]);
 
   const data = list.status === "loading" ? undefined : list.data;
   if (data === undefined) {
