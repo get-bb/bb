@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { buildDesktopContextMenuTemplate } from "./desktop-context-menu.js";
 import { captureDesktopBrowserPage } from "./desktop-browser-capture.js";
 import { setDesktopBrowserServerActive } from "./desktop-browser-throttling.js";
 import {
+  app,
   BaseWindow,
   BrowserWindow,
   Menu,
@@ -498,6 +500,24 @@ function microphoneOrigin(url: string): string | null {
   }
 }
 
+function automationDownloadPath(filename: string): string {
+  if (
+    !filename ||
+    filename === "." ||
+    filename === ".." ||
+    /[\\/:]/.test(filename) ||
+    filename.includes("\0")
+  ) {
+    throw new Error("Invalid browser download filename");
+  }
+  return join(
+    app.getPath("downloads"),
+    "bb-automation",
+    randomUUID(),
+    filename,
+  );
+}
+
 function isAllowedBrowserPermission(permission: string): boolean {
   return permission === "clipboard-sanitized-write";
 }
@@ -821,7 +841,15 @@ export function createDesktopBrowserViewManager(
       return hardenedSession;
     }
     const browserSession = session.fromPartition(partition);
-    browserSession.on("will-download", (_event, item, contents) => {
+    browserSession.on("will-download", (event, item, contents) => {
+      if (automationControlled.has(contents) || leasedPages.has(contents)) {
+        try {
+          item.setSavePath(automationDownloadPath(item.getFilename()));
+        } catch {
+          event.preventDefault();
+          return;
+        }
+      }
       downloadingPages.set(contents, (downloadingPages.get(contents) ?? 0) + 1);
       item.once("done", () => {
         const remaining = (downloadingPages.get(contents) ?? 1) - 1;
