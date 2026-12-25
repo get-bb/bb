@@ -16,7 +16,7 @@
  *   either lands on the resting pose every frame or jitters between a few
  *   poses. It turns linearly on the compositor instead.
  * - Pause while the element is off screen (`data-motion-offscreen`, set by a
- *   shared IntersectionObserver) or the document is hidden.
+ *   shared IntersectionObserver), inside an inert panel, or in a hidden document.
  * - Drop the motion under `prefers-reduced-motion`.
  *
  * The shine sweep is an animated image used as a mask: `shine-sweep.png` is a
@@ -57,7 +57,8 @@
     .bb-motion-sweep
   )[data-motion-offscreen],
   :root[data-bb-document-hidden]
-    :is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep) {
+    :is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep),
+  [inert] :is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep) {
     animation-play-state: paused;
   }
 
