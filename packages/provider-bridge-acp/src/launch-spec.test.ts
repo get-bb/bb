@@ -49,6 +49,7 @@ describe("normalizeAcpLaunchSpec", () => {
         primaryModels: ["composer"],
       },
       permissionCli: { full: ["--always-approve"] },
+      systemPromptCli: { appendFileFlag: "--append-system-prompt" },
       nativeSkillRoots: { user: [".grok/skills"], project: [] },
     });
     const normalized = normalizeAcpLaunchSpec(spec);

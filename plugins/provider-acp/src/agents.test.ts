@@ -233,6 +233,28 @@ describe("customAcpAgentDefinition", () => {
       definitionOf({ id: "amp", displayName: "Amp", command: "amp" }).dialect,
     ).toBeUndefined();
   });
+
+  it("does not pass omp's system prompt flag to a custom agent that replaces omp", () => {
+    const known = KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-omp")!;
+    expect(known.launch.systemPromptCli).toEqual({
+      appendFileFlag: "--append-system-prompt",
+    });
+    const [agent] = parseCustomAcpAgents({
+      entries: [
+        {
+          id: "omp",
+          displayName: "omp",
+          command: "/bin/sh",
+          args: ["-c", "exec omp acp"],
+          dialect: "omp",
+        },
+      ],
+      reservedProviderIds: reserved,
+    }).agents;
+    expect(
+      customAcpAgentDefinition(agent!, known).launch.systemPromptCli,
+    ).toBeUndefined();
+  });
 });
 
 describe("custom agents that report usage", () => {

@@ -78,6 +78,7 @@ export interface AcpSessionParams {
   reasoningCli?: AcpBridgeReasoningCli;
   nativeReasoning?: AcpBridgeNativeReasoning;
   permissionCli?: AcpBridgePermissionCli;
+  systemPromptCli?: AcpLaunchSpec["systemPromptCli"];
   permissionMode: "accept-edits" | "full";
   workspaceWriteRoots: string[];
   additionalDirectories: string[];
@@ -323,6 +324,9 @@ export function buildAcpSessionParams(
       : {}),
     ...(launchSpec.permissionCli !== undefined
       ? { permissionCli: launchSpec.permissionCli }
+      : {}),
+    ...(launchSpec.systemPromptCli !== undefined
+      ? { systemPromptCli: launchSpec.systemPromptCli }
       : {}),
     permissionMode: options.permissionMode,
     workspaceWriteRoots: [cwd, ...args.additionalWorkspaceWriteRoots],

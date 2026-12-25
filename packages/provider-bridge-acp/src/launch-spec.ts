@@ -52,6 +52,10 @@ export const acpLaunchSpecSchema = z
     nativeReasoning: acpNativeReasoningSchema.optional(),
     nativeSkillRoots: acpNativeSkillRootsSchema.optional(),
     permissionCli: acpPermissionCliSchema.optional(),
+    systemPromptCli: z
+      .object({ appendFileFlag: z.string().min(1) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type AcpLaunchSpec = z.infer<typeof acpLaunchSpecSchema>;
@@ -68,6 +72,7 @@ export function normalizeAcpLaunchSpec(spec: AcpLaunchSpec): AcpLaunchSpec {
     nativeReasoning,
     nativeSkillRoots,
     permissionCli,
+    systemPromptCli,
   } = spec;
   const permissionCliHasMode =
     permissionCli?.full !== undefined ||
@@ -87,5 +92,6 @@ export function normalizeAcpLaunchSpec(spec: AcpLaunchSpec): AcpLaunchSpec {
     ...(permissionCli !== undefined && permissionCliHasMode
       ? { permissionCli }
       : {}),
+    ...(systemPromptCli !== undefined ? { systemPromptCli } : {}),
   };
 }

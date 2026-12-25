@@ -251,6 +251,18 @@ environment. A custom OpenCode wrapper must declare
 Missing credentials, rejected keys, and collection errors remain unavailable
 states rather than zero usage. Never print API keys when diagnosing setup.
 
+## omp instructions
+
+bb starts the detected `acp-omp` provider with `--append-system-prompt <file>`,
+so bb's instructions and the data directory's `AGENTS.md` are part of omp's
+system prompt and stay in effect after a compaction. bb writes that file when it
+starts omp, and omp keeps a restored thread's system prompt until its next
+compaction. To give an existing thread changed instructions, run
+`bb thread stop <id>`, then `bb thread compact <id>`. omp reads only one appended
+prompt, so in bb threads it ignores your own `APPEND_SYSTEM.md`. A custom agent,
+including one that replaces `omp`, gets the instructions at the start of its
+first prompt instead.
+
 ## Antigravity usage
 
 Install Google's Antigravity CLI (`agy`) 1.5.22 or later on the thread's host

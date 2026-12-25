@@ -52,9 +52,24 @@ import type {
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { execPortableFile } from "@bb/process-utils";
 import { randomBytes, randomUUID } from "node:crypto";
-import { promises as fs, readFileSync, statSync } from "node:fs";
+import {
+  promises as fs,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
-import { dirname, isAbsolute, basename, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  dirname,
+  isAbsolute,
+  basename,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -1786,6 +1801,24 @@ async function resolveAgentLaunchArgs(
   };
 }
 
+function writeSystemPromptFile(
+  params: AcpSessionParams,
+): { args: string[]; remove(): void } | undefined {
+  if (
+    params.instructions === undefined ||
+    params.systemPromptCli === undefined
+  ) {
+    return undefined;
+  }
+  const directory = mkdtempSync(join(tmpdir(), "bb-acp-instructions-"));
+  const path = join(directory, "instructions.md");
+  writeFileSync(path, params.instructions, { mode: 0o600 });
+  return {
+    args: [params.systemPromptCli.appendFileFlag, path],
+    remove: () => rmSync(directory, { recursive: true, force: true }),
+  };
+}
+
 async function selectAcpNativeModel(args: {
   session: AcpThreadSession;
   sessionId: string;
@@ -2737,9 +2770,10 @@ async function startAgentSession(
     ...params.envVars,
     ...dialectLaunchEnv(dialect.id, params.permissionMode),
   });
+  const systemPromptFile = writeSystemPromptFile(params);
   const connection = createBridgeAgentConnection({
     command: params.agent.command,
-    args: launch.args,
+    args: [...launch.args, ...(systemPromptFile?.args ?? [])],
     cwd: params.cwd,
     env: childEnv,
     recordThreadId: bbThreadId,
@@ -2757,6 +2791,7 @@ async function startAgentSession(
       handleAgentRequest(session, method, requestParams, responder),
     isSessionIdle: () => session.activePromptKind === null,
     onExit: (info) => {
+      systemPromptFile?.remove();
       const wasCurrent = sessionsByBbThreadId.get(bbThreadId) === session;
       cancelPendingPermissions(session);
       if (!wasCurrent || session.stopping || session.providerThreadId === "") {
@@ -2796,7 +2831,8 @@ async function startAgentSession(
       permissionMode: params.permissionMode,
       workspaceWriteRoots: params.workspaceWriteRoots,
     },
-    pendingInstructions: params.instructions,
+    pendingInstructions:
+      systemPromptFile === undefined ? params.instructions : undefined,
     activePromptKind: null,
     compactionAgentMessage: "",
     compactionUpdateOutcome: undefined,

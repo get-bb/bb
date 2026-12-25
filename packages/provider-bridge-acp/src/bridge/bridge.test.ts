@@ -245,6 +245,7 @@ interface AgentLaunchArgs {
     workspaceWrite?: string[];
     insertAfterArgs?: number;
   };
+  systemPromptCli?: { appendFileFlag: string };
 }
 
 function acpLaunchSpec(args: AgentLaunchArgs): Record<string, unknown> {
@@ -269,6 +270,7 @@ function acpLaunchSpec(args: AgentLaunchArgs): Record<string, unknown> {
     ...(args.reasoningCli ? { reasoningCli: args.reasoningCli } : {}),
     ...(args.nativeReasoning ? { nativeReasoning: args.nativeReasoning } : {}),
     ...(args.permissionCli ? { permissionCli: args.permissionCli } : {}),
+    ...(args.systemPromptCli ? { systemPromptCli: args.systemPromptCli } : {}),
   };
 }
 
@@ -3617,6 +3619,59 @@ describe("acp bridge", () => {
     expect(agentMessageTexts().at(-1)).toBe(
       "echo:<system_instructions>\nBe terse.\n</system_instructions>\nhi",
     );
+  });
+
+  it("launches an agent that takes a system prompt file with the instructions, and removes the file when it stops", async () => {
+    const promptLog = join(workspaceDir, "prompts.log");
+    const launch: AgentLaunchArgs = {
+      systemPromptCli: { appendFileFlag: "--append-system-prompt" },
+      envVars: {
+        FAKE_ACP_LOAD_SESSION: "1",
+        FAKE_ACP_PROMPT_LOG: promptLog,
+      },
+    };
+    const launchedSystemPromptFile = (): string => {
+      const file = agentMessageTexts()
+        .at(-1)
+        ?.match(/^argv:--append-system-prompt (.+)$/u)?.[1];
+      if (file === undefined) {
+        throw new Error("The agent was launched without a system prompt file");
+      }
+      return file;
+    };
+    const first = await startThread({ ...launch, instructions: "Be terse." });
+    await completeTurnWith(
+      first.providerThreadId,
+      "echo-argv",
+      executionOptions({}),
+    );
+    const firstFile = launchedSystemPromptFile();
+    expect(readFileSync(firstFile, "utf8")).toBe("Be terse.");
+    await stopThread(first.providerThreadId);
+    expect(existsSync(dirname(firstFile))).toBe(false);
+
+    const resumeId = sendRequest("thread/resume", {
+      threadId: first.bbThreadId,
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        instructions: "Be verbose.",
+        providerOptions: { acpLaunchSpec: acpLaunchSpec(launch) },
+      }),
+      providerThreadId: first.providerThreadId,
+      providerThreadPrompted: false,
+    });
+    expect((await waitForResponse(resumeId)).error).toBeUndefined();
+    await completeTurnWith(
+      first.providerThreadId,
+      "echo-argv",
+      executionOptions({}),
+    );
+
+    expect(readFileSync(launchedSystemPromptFile(), "utf8")).toBe(
+      "Be verbose.",
+    );
+    expect(loggedPrompts(promptLog)).toEqual(["echo-argv", "echo-argv"]);
   });
 
   it("auto-allows permission requests in full mode", async () => {

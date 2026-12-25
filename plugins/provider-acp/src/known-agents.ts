@@ -79,6 +79,7 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
       command: "omp",
       args: ["acp"],
       env: {},
+      systemPromptCli: { appendFileFlag: "--append-system-prompt" },
       nativeSkillRoots: {
         user: plainRoots([
           ".agent/skills",
