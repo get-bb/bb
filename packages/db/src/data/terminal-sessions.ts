@@ -1,4 +1,15 @@
-import { and, asc, count, eq, inArray, isNull, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import type {
   TerminalSessionCloseReason,
   TerminalSessionStatus,
@@ -35,6 +46,7 @@ export type TerminalSessionScope = TerminalStatusScope &
     | { daemonSessionId: string; kind: "daemon"; terminalId?: string }
     | { environmentId: string; kind: "environment" }
     | { hostId: string; kind: "host" }
+    | { hostId: string; kind: "host-unconfirmed-close" }
     | { cwd: string | null; hostId: string; kind: "host-path" }
     | { kind: "terminal"; terminalId: string }
     | { kind: "thread"; threadId: string }
@@ -55,6 +67,10 @@ export type TerminalSessionMutation =
       exitCode?: number | null;
       kind: "exit";
     }
+  | { closeReason: TerminalSessionCloseReason; kind: "close" }
+  | { daemonSessionId: string; kind: "close-resent" }
+  | { kind: "close-confirmed" }
+  | { kind: "owner-deleted" }
   | {
       cols: number;
       daemonSessionId: string;
@@ -111,6 +127,13 @@ function terminalScope(
     case "host":
       scoped = eq(terminalSessions.hostId, scope.hostId);
       break;
+    case "host-unconfirmed-close":
+      scoped = and(
+        eq(terminalSessions.hostId, scope.hostId),
+        eq(terminalSessions.status, "exited"),
+        isNotNull(terminalSessions.daemonSessionId),
+      );
+      break;
     case "host-path":
       scoped = and(
         eq(terminalSessions.hostId, scope.hostId),
@@ -146,7 +169,7 @@ function terminalScope(
 function mutationValues(
   update: TerminalSessionMutation,
   now: number,
-): Partial<typeof terminalSessions.$inferInsert> {
+): SQLiteUpdateSetSource<typeof terminalSessions> {
   switch (update.kind) {
     case "disconnect":
       return {
@@ -168,6 +191,25 @@ function mutationValues(
         status: "exited",
         updatedAt: now,
       };
+    case "close":
+      return {
+        closeReason: update.closeReason,
+        daemonSessionId: sql`coalesce(${terminalSessions.daemonSessionId}, (
+          SELECT latest.id
+          FROM host_daemon_sessions AS latest
+          WHERE latest.host_id = ${terminalSessions.hostId}
+          ORDER BY latest.updated_at DESC, latest.created_at DESC, latest.id DESC
+          LIMIT 1
+        ))`,
+        status: "exited",
+        updatedAt: now,
+      };
+    case "close-resent":
+      return { daemonSessionId: update.daemonSessionId };
+    case "close-confirmed":
+      return { daemonSessionId: null };
+    case "owner-deleted":
+      return { environmentId: null, threadId: null };
     case "running":
       return {
         closeReason: null,
@@ -190,9 +232,14 @@ function mutationValues(
 }
 
 function mutationWhere(update: TerminalSessionMutation): SQL | undefined {
-  return update.kind === "user-input"
-    ? isNull(terminalSessions.lastUserInputAt)
-    : undefined;
+  switch (update.kind) {
+    case "user-input":
+      return isNull(terminalSessions.lastUserInputAt);
+    case "owner-deleted":
+      return isNotNull(terminalSessions.daemonSessionId);
+    default:
+      return undefined;
+  }
 }
 
 export function createTerminalSession(
