@@ -7,6 +7,7 @@ import {
   acpNativeReasoningLevelToValue,
   findAcpModelConfigOption,
   findAcpThoughtLevelConfigOption,
+  modelSupportFromConfigOptionMeta,
   parseAgentModelLines,
   splitPrimaryModels,
 } from "./model-catalog.js";
@@ -351,6 +352,37 @@ describe("acp configOptions model catalog", () => {
     };
 
     expect(findAcpModelConfigOption([provider, model])).toBe(model);
+  });
+
+  it("reads reasoning levels declared on model options and leaves other models unprobed", () => {
+    const declared = (reasoningEfforts: unknown) => ({
+      _meta: { jetbrains: { air: { version: 1, reasoningEfforts } } },
+    });
+    const support = modelSupportFromConfigOptionMeta({
+      id: "model",
+      category: "model",
+      type: "select",
+      options: [
+        {
+          value: "opus",
+          ...declared({ values: ["low", "medium"], recommended: "medium" }),
+        },
+        { value: "fixed", ...declared({ values: [] }) },
+        { value: "malformed", ...declared("low") },
+        { value: "plain" },
+      ],
+    });
+
+    expect([...support.keys()]).toEqual(["opus", "fixed"]);
+    expect(support.get("opus")).toMatchObject({
+      reasoningDiscovery: "known",
+      defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: [
+        { reasoningEffort: "low" },
+        { reasoningEffort: "medium" },
+      ],
+    });
+    expect(support.get("fixed")?.supportedReasoningEfforts).toEqual([]);
   });
 
   it("maps model configOptions values, names, and currentValue into picker models", () => {

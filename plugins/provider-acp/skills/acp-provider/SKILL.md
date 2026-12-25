@@ -200,8 +200,10 @@ the compaction turn. bb does not show
 way, such as agent text or a `think` tool call, shows as that text or as a
 thought.
 
-Listing models reads only the reasoning choices the agent reports for its
-current model; it never switches the agent's model. Selecting an unprobed model
+Listing models never switches the agent's model. Grok Build and Junie declare
+every model's reasoning levels in the session response, so bb shows them at
+once. For other agents bb reads only the choices reported for the current
+model. Selecting an unprobed model
 starts a separate discovery session that switches to only that model, with a
 five-second timeout, then sets the session's starting model and other changed
 options, such as the reasoning level and Fast, back before closing it, including

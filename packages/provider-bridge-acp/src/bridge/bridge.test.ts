@@ -1101,6 +1101,42 @@ describe("acp bridge", () => {
     30_000,
   );
 
+  it("reads the reasoning levels Junie declares on each model without switching models", async () => {
+    const requestLog = join(workspaceDir, "junie-discovery-requests.jsonl");
+    const modelListId = sendModelList({
+      selectedModel: "fake/gen-2",
+      envVars: {
+        FAKE_ACP_MODEL_CONFIG: "1",
+        FAKE_ACP_THOUGHT_LEVEL_CONFIG: "1",
+        FAKE_ACP_JETBRAINS_EFFORTS: "1",
+        FAKE_ACP_MODEL_COUNT: "3",
+        FAKE_ACP_INITIAL_MODEL: "fake/strong",
+        FAKE_ACP_REQUEST_LOG: requestLog,
+      },
+    });
+
+    const result = (await waitForResponse(modelListId)).result as {
+      models: {
+        id: string;
+        reasoningDiscovery: string;
+        supportedReasoningEfforts: { reasoningEffort: string }[];
+      }[];
+    };
+    expect(result.models).toHaveLength(3);
+    expect(
+      result.models.every((model) => model.reasoningDiscovery === "known"),
+    ).toBe(true);
+    expect(
+      result.models.find((model) => model.id === "fake/gen-2")
+        ?.supportedReasoningEfforts,
+    ).not.toEqual([]);
+    expect(
+      loggedAcpRequests(requestLog).filter(
+        (request) => request.method === "session/set_config_option",
+      ),
+    ).toEqual([]);
+  });
+
   it("reads every Grok Build model's reasoning from session/new without switching models", async () => {
     const requestLog = join(workspaceDir, "grok-discovery-requests.jsonl");
     const modelListId = sendModelList({

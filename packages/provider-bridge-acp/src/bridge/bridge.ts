@@ -183,6 +183,7 @@ import {
   buildAcpNativeReasoningSupport,
   buildModelCatalogFromConfigOptions,
   buildModelCatalogFromSessionModels,
+  modelSupportFromConfigOptionMeta,
   acpNativeReasoningLevelToValue,
   findAcpModelConfigOption,
   findAcpFastConfigOption,
@@ -1445,9 +1446,10 @@ async function loadSessionDiscoveredModels(
       return sessionModels;
     }
 
-    const declaredSupport =
-      dialect.modelSupportFromSessionModels?.(newSession.models) ??
-      new Map<string, AcpNativeModelSupport>();
+    const declaredSupport = new Map([
+      ...modelSupportFromConfigOptionMeta(modelOption),
+      ...(dialect.modelSupportFromSessionModels?.(newSession.models) ?? []),
+    ]);
     const probedSupport = await discoverAcpNativeModelSupport({
       connection,
       sessionId: newSession.sessionId,

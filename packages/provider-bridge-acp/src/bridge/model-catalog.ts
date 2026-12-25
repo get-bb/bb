@@ -1,5 +1,6 @@
 import { compareReasoningLevels } from "@bb/domain";
 import type { AvailableModel, ReasoningLevel, ServiceTier } from "@bb/domain";
+import { z } from "zod";
 import type { AcpConfigOption, AcpSessionModels } from "../wire.js";
 
 interface RawAgentModel {
@@ -172,6 +173,41 @@ export function buildAcpNativeReasoningSupport(
         ? currentValue
         : supportedReasoningEfforts[0].reasoningEffort,
   };
+}
+
+const jetbrainsModelMetaSchema = z.object({
+  jetbrains: z.object({
+    air: z.object({
+      reasoningEfforts: z.object({
+        values: z.array(z.string().min(1)),
+        recommended: z.string().nullish(),
+      }),
+    }),
+  }),
+});
+
+export function modelSupportFromConfigOptionMeta(
+  modelOption: AcpConfigOption | undefined,
+): ReadonlyMap<string, AcpNativeModelSupport> {
+  const supportByModel = new Map<string, AcpNativeModelSupport>();
+  for (const option of modelOption?.options ?? []) {
+    const meta = jetbrainsModelMetaSchema.safeParse(option["_meta"]);
+    if (!meta.success) {
+      continue;
+    }
+    const { values, recommended } = meta.data.jetbrains.air.reasoningEfforts;
+    supportByModel.set(option.value, {
+      ...buildAcpNativeReasoningSupport({
+        id: "effort",
+        category: "thought_level",
+        type: "select",
+        currentValue: recommended ?? undefined,
+        options: values.map((value) => ({ value })),
+      }),
+      supportedServiceTiers: [],
+    });
+  }
+  return supportByModel;
 }
 
 export function buildModelCatalogFromConfigOptions(

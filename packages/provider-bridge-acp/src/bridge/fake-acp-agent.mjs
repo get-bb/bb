@@ -46,6 +46,9 @@
  * - FAKE_ACP_GROK_MODELS=1    → mirror Grok Build's model, reasoning_effort
  *                              and fast config options, with every model's
  *                              reasoning ladder in session/new `models._meta`
+ * - FAKE_ACP_JETBRAINS_EFFORTS=1
+ *                            → declare each model's reasoning levels in the
+ *                              model option's `_meta`, the way Junie does
  * - FAKE_ACP_REQUEST_LOG     → append each client request as JSON
  * - FAKE_ACP_MODEL_COUNT=<n> → pad the catalog to n reasoning-capable models
  *                              (exercises large-catalog reasoning discovery)
@@ -208,6 +211,7 @@ const sessionOptionRejectedValue =
   process.env.FAKE_ACP_SESSION_OPTION_REJECTED_VALUE;
 let selectedApproach = "build";
 let webSearchEnabled = false;
+const jetbrainsEfforts = process.env.FAKE_ACP_JETBRAINS_EFFORTS === "1";
 const setConfigModelError = process.env.FAKE_ACP_SET_CONFIG_MODEL_ERROR === "1";
 const setConfigModelErrorValue =
   process.env.FAKE_ACP_SET_CONFIG_MODEL_ERROR_VALUE;
@@ -539,6 +543,21 @@ function sessionOptionConfigOptions() {
   ];
 }
 
+function withJetbrainsEfforts(model) {
+  const values = effortsByModel.get(model.value) ?? [];
+  return {
+    ...model,
+    _meta: {
+      jetbrains: {
+        air: {
+          version: 1,
+          reasoningEfforts: { values, recommended: values.at(-1) },
+        },
+      },
+    },
+  };
+}
+
 function configOptions() {
   if (grokModels) {
     return grokConfigOptions();
@@ -564,7 +583,9 @@ function configOptions() {
       category: "model",
       type: "select",
       currentValue: selectedModel,
-      options: fakeModels,
+      options: jetbrainsEfforts
+        ? fakeModels.map(withJetbrainsEfforts)
+        : fakeModels,
     },
     effortOptionForModel(selectedModel),
   ].filter(Boolean);
