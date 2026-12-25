@@ -46,11 +46,9 @@ await build({
   packages: "external",
   platform: "node",
 });
-const tsrs = path.join(
-  path.dirname(createRequire(import.meta.url).resolve("tsrs/package.json")),
-  "bin/tsrs",
-);
-execFileSync(process.execPath, [tsrs, "-p", "tsconfig.build.json"], {
+// tsrs has no Windows binary, and this build runs there too.
+const tsc = createRequire(import.meta.url).resolve("typescript/lib/tsc.js");
+execFileSync(process.execPath, [tsc, "-p", "tsconfig.build.json"], {
   cwd: root,
   stdio: "inherit",
 });
