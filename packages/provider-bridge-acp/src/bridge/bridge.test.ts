@@ -939,6 +939,52 @@ describe("acp bridge", () => {
     },
   );
 
+  it("uses JetBrains AIR choices before probing a selected model", async () => {
+    const requestLog = join(workspaceDir, "choices.jsonl");
+    const air = (values: unknown) => ({
+      jetbrains: {
+        air: { version: 1, reasoningEfforts: { values, recommended: "high" } },
+      },
+    });
+    const envVars = {
+      FAKE_ACP_MODEL_CONFIG: "1",
+      FAKE_ACP_MODEL_COUNT: "3",
+      FAKE_ACP_INITIAL_MODEL: "fake/strong",
+      FAKE_ACP_THOUGHT_LEVEL_CONFIG: "1",
+      FAKE_ACP_REQUEST_LOG: requestLog,
+      FAKE_ACP_CHOICE_META: JSON.stringify({
+        "fake/default": air(["high", false]),
+        "fake/strong": air(["low", "high"]),
+        "fake/gen-2": air(["low", "medium", "high"]),
+      }),
+    };
+    const list = async (selectedModel?: string) =>
+      modelListResultSchema.parse(
+        (await waitForResponse(sendModelList({ envVars, selectedModel })))
+          .result,
+      ).models;
+    const initial = await list();
+    const selected = await list("fake/gen-2");
+    expect.soft(initial[0]).toMatchObject({ reasoningDiscovery: "unknown" });
+    expect.soft(initial[1]).toMatchObject({ defaultReasoningEffort: "none" });
+    const expected = {
+      reasoningDiscovery: "known",
+      defaultReasoningEffort: "high",
+      supportedReasoningEfforts: [
+        { reasoningEffort: "low" },
+        { reasoningEffort: "medium" },
+        { reasoningEffort: "high" },
+      ],
+    };
+    expect.soft(initial[2]).toMatchObject(expected);
+    expect.soft(selected[2]).toMatchObject(expected);
+    expect(
+      loggedAcpRequests(requestLog)
+        .filter((request) => request.method === "session/set_config_option")
+        .map((request) => request.params?.value),
+    ).toEqual([]);
+  });
+
   it("reads only the current model's reasoning when listing ACP-native models, without switching models", async () => {
     const requestLog = join(workspaceDir, "list-without-probes.jsonl");
     const modelListId = sendModelList({
