@@ -37,7 +37,9 @@ export async function currentDeclarations() {
         pending.push({
           from,
           to,
-          path: join(dirname(path), specifier).replace(/\.js$/u, ".d.ts"),
+          path: posix
+            .join(posix.dirname(path), specifier)
+            .replace(/\.js$/u, ".d.ts"),
         });
       else if (specifier.startsWith("@get-bb/plugin-sdk"))
         pending.push({
@@ -110,10 +112,15 @@ export async function compareDeclarations(before, after) {
         );
       }
     }
-    await symlink(join(sdkRoot, "node_modules"), join(dir, "node_modules"));
+    await symlink(
+      join(sdkRoot, "node_modules"),
+      join(dir, "node_modules"),
+      "junction",
+    );
+    const base = dir.replaceAll("\\", "/");
     const file = (side, entry) =>
-      join(dir, side, "node_modules/@get-bb/plugin/dist", `${entry}.d.ts`);
-    const probe = (side) => join(dir, side, "probe.ts");
+      `${base}/${side}/node_modules/@get-bb/plugin/dist/${entry}.d.ts`;
+    const probe = (side) => `${base}/${side}/probe.ts`;
     for (const side of ["before", "after"])
       await writeFile(
         probe(side),

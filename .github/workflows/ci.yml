@@ -468,7 +468,7 @@ jobs:
             ' "$selection")
             filters=(--filter bb --filter '@bb/app...' --filter '@bb/db...')
             if [[ "$OTHER_PACKAGES_SHARD" == "true" ]]; then
-              filters+=(--filter '@bb/server...' --filter '@bb/cli...' --filter 'bb-plugin-provider-*...')
+              filters+=(--filter '@bb/server...' --filter '@bb/cli...' --filter 'bb-plugin-*...')
             fi
             while IFS= read -r package; do
               [[ -z "$package" ]] && continue
