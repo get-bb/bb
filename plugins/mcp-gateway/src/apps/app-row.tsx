@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  experimental_useExperiment,
-  useRpc,
-  type PluginTimelineRendererProps,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon, useExperiment } from "@get-bb/plugin/experimental-ui";
+import type { TimelineRendererProps } from "@get-bb/plugin/ui";
+import type { Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
-import type { rpcContract } from "../server.js";
+import { McpGateway } from "../contract.js";
 import {
   APPS_PROTOCOL_VERSION,
   appMessageText,
@@ -20,10 +17,8 @@ import {
   buildAppCsp,
 } from "./csp.js";
 
-type Contract = typeof rpcContract;
-type AppView = NonNullable<
-  StandardSchemaV1InferOutput<Contract["apps.get"]["output"]>["app"]
->;
+type Contract = Client<typeof McpGateway, "app">;
+type AppView = NonNullable<Awaited<ReturnType<Contract["appsGet"]>>["app"]>;
 
 const EXPERIMENT = "mcpGateway";
 const GATEWAY_CALL_TOOL = "bb_mcp_call_tool";
@@ -142,7 +137,7 @@ function AskStrip({
 }
 
 function AppPanel({ app }: { app: AppView }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const holder = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(START_HEIGHT);
   const [asks, setAsks] = useState<PendingAsk[]>([]);
@@ -163,6 +158,11 @@ function AppPanel({ app }: { app: AppView }) {
     frame.setAttribute("data-mcp-app", app.appId);
     frame.className = "block h-full w-full border-0 bg-transparent";
     let loads = 0;
+    const token = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    let port: MessagePort | undefined;
     let live = true;
     const waiting = new Set<PendingAsk>();
     const ask = (entry: Ask): Promise<boolean> =>
@@ -179,17 +179,14 @@ function AppPanel({ app }: { app: AppView }) {
       });
     const base = { appId: app.appId };
     const bridge = createAppBridge({
-      send: (message) => {
-        if (live) frame.contentWindow?.postMessage(message, "*");
-      },
+      send: (message) => port?.postMessage(message),
       host: {
         async callTool(name, args) {
-          return (
-            await rpc.call("apps.callTool", { ...base, name, arguments: args })
-          ).result;
+          return (await rpc.appsCallTool({ ...base, name, arguments: args }))
+            .result;
         },
         async readResource(uri) {
-          return (await rpc.call("apps.readResource", { ...base, uri })).result;
+          return (await rpc.appsReadResource({ ...base, uri })).result;
         },
         openLink: (url) => ask({ kind: "link", url }),
         async sendMessage(text) {
@@ -198,7 +195,7 @@ function AppPanel({ app }: { app: AppView }) {
             text: appMessageText(app.connection.name, text),
           });
           if (!allowed) return false;
-          await rpc.call("apps.sendMessage", { ...base, text });
+          await rpc.appsSendMessage({ ...base, text });
           return true;
         },
         log: () => undefined,
@@ -222,31 +219,45 @@ function AppPanel({ app }: { app: AppView }) {
       toolResult: app.result ?? null,
       cancelled: null,
     });
-    const onMessage = (event: MessageEvent): void => {
-      if (!live || event.source !== frame.contentWindow) return;
-      bridge.receive(event.data);
-    };
-    const onLoad = (): void => {
-      loads += 1;
-      if (loads === 1) return;
+    const close = (navigated: boolean): void => {
+      if (!live) return;
       live = false;
-      window.removeEventListener("message", onMessage);
-      frame.remove();
-      setClosed(true);
-    };
-    window.addEventListener("message", onMessage);
-    frame.addEventListener("load", onLoad);
-    frame.srcdoc = appDocument(app.html, built.policy);
-    place.appendChild(frame);
-    return () => {
-      bridge.teardown("The row was closed");
-      live = false;
-      window.removeEventListener("message", onMessage);
+      window.removeEventListener("message", bindPort);
       frame.removeEventListener("load", onLoad);
+      bridge.teardown(
+        navigated ? "The app navigated away" : "The row was closed",
+      );
+      port?.close();
       frame.remove();
       for (const pending of [...waiting]) pending.resolve(false);
       setAsks([]);
+      if (navigated) setClosed(true);
     };
+    const bindPort = (event: MessageEvent): void => {
+      if (event.source !== frame.contentWindow || event.data !== token) return;
+      const [incoming] = event.ports;
+      if (incoming === undefined) return;
+      window.removeEventListener("message", bindPort);
+      port = incoming;
+      port.onmessage = ({ data }) => {
+        if (data === null) close(true);
+        else bridge.receive(data);
+      };
+    };
+    const onLoad = (): void => {
+      loads += 1;
+      if (loads > 1) close(true);
+    };
+    window.addEventListener("message", bindPort);
+    frame.addEventListener("load", onLoad);
+    frame.srcdoc = appDocument(
+      app.html,
+      built.policy,
+      token,
+      window.location.origin,
+    );
+    place.appendChild(frame);
+    return () => close(false);
   }, [app, built, rpc]);
 
   const answer = (allowed: boolean): void => {
@@ -294,17 +305,17 @@ function AppPanel({ app }: { app: AppView }) {
   );
 }
 
-export function McpAppRow(props: PluginTimelineRendererProps) {
+export function McpAppRow(props: TimelineRendererProps) {
   const { row, Original } = props;
-  const enabled = experimental_useExperiment(EXPERIMENT);
-  const rpc = useRpc<Contract>();
+  const enabled = useExperiment(EXPERIMENT);
+  const rpc = useService(McpGateway);
   const [app, setApp] = useState<AppView | null>(null);
   const callId: unknown = row.callId;
   const settled = row.status !== "pending";
   useEffect(() => {
     if (!enabled || !settled || typeof callId !== "string") return;
     let current = true;
-    rpc.call("apps.get", { threadId: row.threadId, callId }).then(
+    rpc.appsGet({ threadId: row.threadId, callId }).then(
       (answer) => {
         if (current) setApp(answer.app);
       },

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { app, renderTasks } from "../../test-app.js";
 import { COMPACT_VIEWPORT_QUERY } from "@/components/ui/hooks/use-compact-viewport";
 import type { Task } from "../../shared/contract.js";
 import { LIST_PREFERENCE_STORAGE_KEY } from "./list-preference.js";
@@ -23,8 +23,6 @@ window.ResizeObserver ??= class {
   disconnect() {}
 };
 Element.prototype.scrollIntoView ??= () => {};
-
-const app = await loadPluginApp(() => import("../../app"));
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -68,7 +66,7 @@ function task(
 ): Task {
   const prefix = projectId === PROJECT_A ? "ALP" : "BET";
   return makeTask({
-    id: `01HZZZZZZZZZZZZZZZZZZZZT${projectId.slice(-2)}${number}`,
+    id: `01HZZZZZZZZZZZZZZZZZZZT${projectId.slice(-2)}${number}`,
     projectId,
     number,
     key: `${prefix}-${number}`,
@@ -103,8 +101,8 @@ function applyListFilters(
   return next;
 }
 
-const LABEL_BUG = "01HZZZZZZZZZZZZZZZZZZZZLB1";
-const LABEL_UX = "01HZZZZZZZZZZZZZZZZZZZZLB2";
+const LABEL_BUG = "01HZZZZZZZZZZZZZZZZZZZZGB1";
+const LABEL_UX = "01HZZZZZZZZZZZZZZZZZZZZGB2";
 
 const labelsA = [
   {
@@ -178,7 +176,7 @@ function baseRpc(
 }
 
 function renderProject(projectId: string) {
-  return renderSlot(
+  return renderTasks(
     app.navPanels[0]!,
     { subPath: projectId },
     { rpc: baseRpc() },
@@ -202,7 +200,7 @@ describe("list filter/sort preference persistence", () => {
     const Component = registration.component;
     const rpc = baseRpc();
     let suspendReads = false;
-    const slot = renderSlot(
+    const slot = renderTasks(
       registration,
       { subPath: "all" },
       {
@@ -247,7 +245,7 @@ describe("list filter/sort preference persistence", () => {
         rejectTasks = reject;
       });
       const rpc = baseRpc();
-      const slot = renderSlot(
+      const slot = renderTasks(
         registration,
         { subPath: PROJECT_A },
         {
@@ -278,7 +276,7 @@ describe("list filter/sort preference persistence", () => {
 
   it("restores sort and filters after unmount (navigation / remount)", async () => {
     const registration = app.navPanels[0]!;
-    const slot = renderSlot(
+    const slot = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -306,7 +304,7 @@ describe("list filter/sort preference persistence", () => {
 
     slot.lifecycle.unmount();
 
-    const remounted = renderSlot(
+    const remounted = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -325,7 +323,7 @@ describe("list filter/sort preference persistence", () => {
 
   it("keeps project A and project B preferences independent", async () => {
     const registration = app.navPanels[0]!;
-    const slotA = renderSlot(
+    const slotA = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -339,7 +337,7 @@ describe("list filter/sort preference persistence", () => {
     );
     slotA.lifecycle.unmount();
 
-    const slotB = renderSlot(
+    const slotB = renderTasks(
       registration,
       { subPath: PROJECT_B },
       { rpc: baseRpc() },
@@ -356,7 +354,7 @@ describe("list filter/sort preference persistence", () => {
     );
     slotB.lifecycle.unmount();
 
-    const backToA = renderSlot(
+    const backToA = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -389,7 +387,7 @@ describe("list filter/sort preference persistence", () => {
       }),
     );
 
-    const slot = renderSlot(
+    const slot = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -402,7 +400,7 @@ describe("list filter/sort preference persistence", () => {
     expect(slot.queryByRole("button", { name: /Clear/ })).toBeNull();
 
     slot.lifecycle.unmount();
-    const remounted = renderSlot(
+    const remounted = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -432,7 +430,7 @@ describe("list filter/sort preference persistence", () => {
 
   it("isolates All tasks preference from Active", async () => {
     const registration = app.navPanels[0]!;
-    const allSlot = renderSlot(
+    const allSlot = renderTasks(
       registration,
       { subPath: "all" },
       { rpc: baseRpc() },
@@ -441,7 +439,7 @@ describe("list filter/sort preference persistence", () => {
     await selectSort(allSlot, "Priority");
     allSlot.lifecycle.unmount();
 
-    const activeSlot = renderSlot(
+    const activeSlot = renderTasks(
       registration,
       { subPath: "active" },
       {
@@ -461,7 +459,7 @@ describe("list filter/sort preference persistence", () => {
   it("persists priority and label filters and filters the list with them", async () => {
     const registration = app.navPanels[0]!;
     const rpc = baseRpc();
-    const slot = renderSlot(registration, { subPath: PROJECT_A }, { rpc });
+    const slot = renderTasks(registration, { subPath: PROJECT_A }, { rpc });
     await slot.findByText("ALP-1");
 
     fireEvent.click(slot.getByRole("button", { name: /^Priority/ }));
@@ -493,7 +491,7 @@ describe("list filter/sort preference persistence", () => {
     await waitFor(() => expect(slot.queryByText("ALP-2")).toBeNull());
 
     slot.lifecycle.unmount();
-    const remounted = renderSlot(
+    const remounted = renderTasks(
       registration,
       { subPath: PROJECT_A },
       { rpc: baseRpc() },
@@ -524,7 +522,7 @@ describe("list filter/sort preference persistence", () => {
         },
       }),
     );
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_A },
       {

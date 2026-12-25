@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { startHost } from "@get-bb/plugin/testing/host";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ACCESS_MIGRATIONS, createAccessStore } from "../access.js";
@@ -30,6 +30,7 @@ import type { HostRuntime } from "./host-runtime.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./launch.js";
 import type { MachineInfo } from "./launch.js";
 import type { StdioHost } from "./transport.js";
+import { StdioHost as StdioHostService } from "./contract.js";
 
 const SERVER = fileURLToPath(
   new URL("../testing/fake-stdio-server.mjs", import.meta.url),
@@ -93,12 +94,17 @@ function createRig(
     graceMs: 500,
   });
   cleanups.push(() => runtime.dispose());
-  const harness = experimental_createHostEntryHarness(
+  const worker = startHost(
     createStdioHostEntry(() => runtime),
-    { experimental_paths: { dataDir: home, tempDir: home } },
+    { paths: { dataDir: home, tempDir: home } },
   );
+  const machine = worker.service(StdioHostService);
   const host: StdioHost = {
-    call: (method, input) => harness.experimental_call(method, input),
+    resolve: (_hostId, ...args) => machine.resolve(...args),
+    start: (_hostId, ...args) => machine.start(...args),
+    write: (_hostId, ...args) => machine.write(...args),
+    read: (_hostId, ...args) => machine.read(...args),
+    stop: (_hostId, ...args) => machine.stop(...args),
   };
   const machines = new Map<string, MachineInfo>([
     [HOST_ID, { id: HOST_ID, name: "bee", online: true, permission: "full" }],

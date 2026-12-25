@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
-import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
+import { definePlugin } from "@get-bb/plugin/host";
 import { getCurrentBranch, runGit } from "bb-environment-provider-host/git";
-import { githubPrStatusHostContract, type HostRefs } from "./contract.js";
+import { PullRequestHost, type HostRefs } from "./contract.js";
 import {
   prepareCurrentBranchRead,
   prepareUrlRead,
@@ -82,23 +82,25 @@ async function prepareView({
   };
 }
 
-export default experimental_defineHostEntry({
-  contract: githubPrStatusHostContract,
-  handlers: {
-    async views({ reads }) {
-      const prepared = reads.map(prepareView);
-      const lookups = await readPullRequests(
-        prepared.map((view) => view.then(({ read }) => read)),
-      );
-      const views = await Promise.all(prepared);
-      return views.map((view, index) => ({
-        lookup: lookups[index]!,
-        refs: view.refs,
-      }));
-    },
-    upstream: ({ path }) => readRefs(path),
-    act({ path, url, action }) {
-      return runPullRequestAction({ cwd: path, url, action });
-    },
+export default definePlugin({
+  provides: [PullRequestHost],
+  apply(ctx) {
+    ctx.provide(PullRequestHost, {
+      async views({ reads }) {
+        const prepared = reads.map(prepareView);
+        const lookups = await readPullRequests(
+          prepared.map((view) => view.then(({ read }) => read)),
+        );
+        const views = await Promise.all(prepared);
+        return views.map((view, index) => ({
+          lookup: lookups[index]!,
+          refs: view.refs,
+        }));
+      },
+      upstream: ({ path }) => readRefs(path),
+      act({ path, url, action }) {
+        return runPullRequestAction({ cwd: path, url, action });
+      },
+    });
   },
 });

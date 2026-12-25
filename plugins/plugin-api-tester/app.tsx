@@ -1,4 +1,5 @@
-import { definePluginApp } from "@get-bb/plugin-sdk/app";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 
 function PluginApiTesterPanel() {
   return (
@@ -18,12 +19,15 @@ function PluginApiTesterPanel() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.navPanel({
-    id: "plugin-api-tester",
-    title: "Plugin API Tester",
-    icon: "Beaker",
-    path: "plugin-api-tester",
-    component: PluginApiTesterPanel,
-  });
+export default definePlugin({
+  inject: [Shell],
+  apply(ctx) {
+    ctx.shell.navPanel.add({
+      id: "plugin-api-tester",
+      title: "Plugin API Tester",
+      icon: "Beaker",
+      path: "plugin-api-tester",
+      component: PluginApiTesterPanel,
+    });
+  },
 });

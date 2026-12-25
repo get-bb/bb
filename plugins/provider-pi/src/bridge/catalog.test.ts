@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { experimental_trackChildProcesses } from "@get-bb/plugin-sdk/testing";
+import { experimental_trackChildProcesses } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { BB_PI_EXTENSION_SOURCE } from "./bb-pi-extension.js";
 import { closeAllPiCatalogs, getPiCatalog } from "./catalog.js";

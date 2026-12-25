@@ -1,6 +1,6 @@
 import type { EnvironmentRemoval, DynamicToolNamespace } from "@bb/domain";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
-import type { AiServiceRegistry } from "../ai/ai-service-registry.js";
+import type { AiServices } from "../ai/ai-services.js";
 import type { DbConnection, HostRow, WalCheckpointer } from "@bb/db";
 import type {
   DynamicTool,
@@ -90,7 +90,7 @@ export interface PluginServiceDeps {
     registered(providerId: string): void;
   };
   pluginHostArtifacts?: PluginHostArtifactRegistry;
-  aiServices: AiServiceRegistry;
+  aiServices: AiServices;
   onSettingsChanged?: (pluginId: string) => void;
   onPluginsChanged?: () => void;
   /**

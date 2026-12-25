@@ -2,7 +2,7 @@ import { createContextRuntime } from "../internal/context-runtime.js";
 import { readTags } from "../internal/read-tags.js";
 import { createWatch } from "../internal/stream-owner.js";
 import type { definePlugin } from "../next.js";
-import { testApply, testProducts } from "../injection.js";
+import { testApply, testGraph, testProducts } from "../injection.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import {
@@ -997,13 +997,13 @@ function createFakePluginHostInternal(
     },
     experimental_invalidate(tags) {
       assertLive();
-      for (const listener of invalidationListeners) listener();
       rpcInvalidations.push(rpcInvalidationTags.parse(tags));
+      for (const listener of invalidationListeners) listener();
     },
     experimental_invalidateAll() {
       assertLive();
-      for (const listener of invalidationListeners) listener();
       rpcInvalidations.push(null);
+      for (const listener of invalidationListeners) listener();
     },
     register(contract, handlers, registrationOptions) {
       assertLive();
@@ -1701,10 +1701,27 @@ function createFakePluginHostInternal(
   const hostProducts = createProducts(
     () => sdk,
     threadEventHandlers["experimental_thread.events"],
-    { agents, providers, ui, realtime, experimental_hooks: hooks.api },
+    {
+      agents,
+      providers,
+      ui,
+      realtime,
+      experimental_hooks: hooks.api,
+      experimental_environments,
+      experimental_machines,
+      http,
+      server,
+    },
   );
   Object.defineProperty(bb, testProducts, {
     value: hostProducts.bind(hostLifetime.signal, () => true),
+  });
+  Object.defineProperty(bb, testGraph, {
+    value: {
+      products: (signal: AbortSignal, live: () => boolean) =>
+        hostProducts.bind(signal, live, true),
+      hooks: { api: hooks.api, contributions, records: hooks.records },
+    },
   });
   Object.defineProperty(bb, testApply, {
     value: async (

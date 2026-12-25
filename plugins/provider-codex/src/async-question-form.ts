@@ -22,6 +22,12 @@ export const asyncQuestionResponseSchema = z.object({
 });
 export type AsyncQuestionResponse = z.infer<typeof asyncQuestionResponseSchema>;
 
+export const asyncQuestion = {
+  id: CODEX_ASYNC_QUESTION_RENDERER_ID,
+  input: asyncQuestionPayloadSchema,
+  output: asyncQuestionResponseSchema,
+};
+
 export interface AsyncQuestionFormQuestion {
   id: string;
   prompt: string;

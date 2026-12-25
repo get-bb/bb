@@ -22,7 +22,9 @@ import {
 
 function GoalBanner() {
   const { scope } = useComposer();
-  return scope.kind === "thread" ? <GoalCard threadId={scope.threadId} /> : null;
+  return scope.kind === "thread" ? (
+    <GoalCard threadId={scope.threadId} />
+  ) : null;
 }
 
 function GoalCard({ threadId }: { threadId: string }) {

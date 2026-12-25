@@ -1,6 +1,7 @@
 export const SETTING_DESCRIPTORS = {
   tokenId: {
     type: "string",
+    live: true,
     secret: true,
     label: "Modal token id",
     description:
@@ -8,18 +9,21 @@ export const SETTING_DESCRIPTORS = {
   },
   tokenSecret: {
     type: "string",
+    live: true,
     label: "Modal token secret",
     secret: true,
     description: "The token secret half of the same Modal API token.",
   },
   appName: {
     type: "string",
+    live: true,
     label: "Modal app name",
     description: "The Modal app the sandboxes are created in.",
     default: "bb-sandboxes",
   },
   idleMinutes: {
     type: "number",
+    live: true,
     label: "Hibernate after idle (minutes)",
     description:
       "Snapshot and stop an idle sandbox after this long. Use 0 to keep it running until Modal's 24-hour sandbox limit.",

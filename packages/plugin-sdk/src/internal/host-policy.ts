@@ -21,6 +21,7 @@ import {
 } from "../injection.js";
 export { createContextRuntime } from "./context-runtime.js";
 export { readTags } from "./read-tags.js";
+export { bindBackground } from "../background.js";
 export { createWatch } from "./stream-owner.js";
 export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
@@ -478,6 +479,31 @@ export function validateSettingsUpdate(
     }
   }
   return errors;
+}
+
+/**
+ * Replace stored values that a setting's schema no longer accepts with its
+ * default, except for the settings named in `kept`.
+ */
+export function acceptedSettings<
+  T extends Readonly<Record<string, PluginSettingValue | undefined>>,
+>(
+  descriptors: PluginSettingDescriptors,
+  values: T,
+  kept: readonly string[],
+  onRejected: (error: string) => void = () => {},
+): T {
+  const accepted: Record<string, PluginSettingValue | undefined> = {
+    ...values,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined || kept.includes(key)) continue;
+    const [error] = validateSettingsUpdate(descriptors, { [key]: value });
+    if (error === undefined) continue;
+    accepted[key] = descriptors[key]?.default;
+    onRejected(error);
+  }
+  return accepted as T;
 }
 
 export function coerceStoredPluginSettingValue(
@@ -4501,7 +4527,7 @@ export function readPluginRpcRefusal(error: unknown): PluginRpcError | null {
   return parsed.success ? parsed.data : null;
 }
 
-export { validateRpcValue } from "./rpc-validation.js";
+export { describeRpcError, validateRpcValue } from "./rpc-validation.js";
 
 export function normalizeRpcJsonResult(
   value: unknown,
@@ -4574,6 +4600,10 @@ export function normalizeRpcJsonResult(
 
 const serverCapabilities = new Set<string>([
   "@bb/realtime",
+  "@bb/environmentProviders",
+  "@bb/machineProviders",
+  "@bb/http",
+  "@bb/server",
   "@bb/machineEnvironment",
   "@bb/aiServices",
   "@bb/platform",

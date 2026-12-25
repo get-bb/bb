@@ -14,6 +14,7 @@ export interface Env {
   LANDING_POSTHOG_KEY?: string;
   RESEND_API_KEY?: string;
   RESEND_AUDIENCE_ID?: string;
+  MODEL_CATALOG?: R2Bucket;
   MARKETPLACE?: R2Bucket;
   ASSETLINKS_SHA256_FINGERPRINTS?: string;
   PRESENCE_WRITES?: string;

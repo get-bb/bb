@@ -52,6 +52,21 @@ function renderRoute(path: string) {
 afterAll(() => whenCriticalLoadsSettled());
 afterEach(cleanup);
 
+it.each(["/settings", "/settings/appearance"])(
+  "shows a busy status until settings loads at %s",
+  async (path) => {
+    renderRoute(path);
+    expect(
+      screen.getByRole("status", { name: "Loading", busy: true }),
+    ).toBeTruthy();
+
+    expect(
+      await screen.findByRole("heading", { name: "Settings" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
+  },
+);
+
 describe("project settings routes", () => {
   it.each([
     "proj_example",

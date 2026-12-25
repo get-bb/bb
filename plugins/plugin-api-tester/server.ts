@@ -1,6 +1,3 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { definePlugin } from "@get-bb/plugin/server";
 
-export default function plugin(bb: BbPluginApi) {
-  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
-  void bb;
-}
+export default definePlugin({ apply() {} });

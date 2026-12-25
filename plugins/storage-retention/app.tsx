@@ -1,23 +1,30 @@
+import { Navigate, Shell } from "@get-bb/plugin";
+import {
+  definePlugin,
+  useEvent,
+  useObserve,
+  useService,
+} from "@get-bb/plugin/app";
+import { Retention } from "./src/contract.js";
 import { toast } from "sonner";
 import {
   Fragment,
   useCallback,
   useEffect,
   useRef,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import {
-  definePluginApp,
-  experimental_Icon as PluginIcon,
-  experimental_copyToClipboard,
-  useBbNavigate,
-  useRealtime,
+  Icon as PluginIcon,
+  copyToClipboard,
+} from "@get-bb/plugin/experimental-ui";
+import {
   useRealtimeConnectionState,
-  useRpc,
   useSdk,
-  type PluginNavPanelProps,
-} from "@get-bb/plugin-sdk/app";
+  type NavPanelProps,
+} from "@get-bb/plugin/ui";
 import { DatabaseRestoreIcon } from "./icons/database-restore.js";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -59,7 +66,6 @@ import {
   selectExternalWorktrees,
 } from "./src/worktree-selection.js";
 import type {
-  storageRpc,
   State,
   Policy,
   ColdThread,
@@ -236,7 +242,6 @@ type WaitForEntryCleanup = (
 type RequestScan = <T>(hostIds: string[], work: () => Promise<T>) => Promise<T>;
 type StorageData = {
   request: number;
-  state: State;
   hosts: Hosts;
   entryCleanups: EntryCleanup[];
   machines: Record<string, Machine>;
@@ -251,49 +256,60 @@ const COLD_STORAGE_SUMMARY = {
   after: null,
 } as const;
 
-function StoragePanel(props: PluginNavPanelProps) {
-  const rpc = useRpc<typeof storageRpc>();
+function StoragePanel(props: NavPanelProps) {
+  const [attempt, retry] = useState(0);
+  return (
+    <StorageView
+      key={attempt}
+      {...props}
+      retryPolicy={() => retry((n) => n + 1)}
+    />
+  );
+}
+function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
+  const retention = useService(Retention);
+  const source = useMemo(() => retention.policy(), [retention]);
+  const snapshot = useObserve(source);
+  const [state, updateState] = useState<State | null>(null);
+  const [previous, setPrevious] = useState<typeof snapshot>();
+  if (snapshot !== previous) {
+    setPrevious(snapshot);
+    if (snapshot.status === "ready") updateState(snapshot.data);
+  }
+  useEffect(() => {
+    if (snapshot.status === "error" && state !== null)
+      toast.error("Couldn’t refresh retention settings", {
+        description: message(snapshot.error),
+      });
+  }, [snapshot, state]);
   const sdk = useSdk();
   const notifySuccess = useStorageSuccessToast();
   const [data, setData] = useState<StorageData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const stateRevision = useRef(0);
   const refreshRevision = useRef(0);
-  const updateState = useCallback((state: State) => {
-    stateRevision.current++;
-    setData((current) => (current === null ? null : { ...current, state }));
-  }, []);
   const refresh = useCallback(async () => {
-    const revision = stateRevision.current;
     const request = ++refreshRevision.current;
     try {
-      const [state, reports, machines, config, coldStorage] = await Promise.all(
-        [
-          rpc.call("state", null),
-          rpc.call("hosts", null),
-          sdk.hosts.list({ type: "persistent" }),
-          sdk.system.config(),
-          rpc.call("coldThreads", COLD_STORAGE_SUMMARY),
-        ],
-      );
+      const [reports, machines, config, coldStorage] = await Promise.all([
+        retention.hosts(),
+        sdk.hosts.list({ type: "persistent" }),
+        sdk.system.config(),
+        retention.coldThreads(COLD_STORAGE_SUMMARY),
+      ]);
       if (request !== refreshRevision.current) return;
-      setData((current) => ({
-        state:
-          revision === stateRevision.current || current === null
-            ? state
-            : current.state,
+      setData({
         request,
         hosts: reports.hosts,
         entryCleanups: reports.entryCleanups,
         machines: Object.fromEntries(machines.map((host) => [host.id, host])),
         primaryHostId: config.primaryHostId,
         coldStorage,
-      }));
+      });
       setLoadError(null);
     } catch (error) {
       if (request === refreshRevision.current) setLoadError(message(error));
     }
-  }, [rpc, sdk]);
+  }, [retention, sdk]);
   const previousScans = useRef(
     new Map<string, { scannedAt: number | undefined; status: string }>(),
   );
@@ -411,17 +427,6 @@ function StoragePanel(props: PluginNavPanelProps) {
       observedHosts.current.add(host.hostId);
     }
   }, [data, notifySuccess]);
-  const refreshPolicy = async () => {
-    const revision = stateRevision.current;
-    try {
-      const state = await rpc.call("state", null);
-      if (revision === stateRevision.current) updateState(state);
-    } catch (error) {
-      toast.error("Couldn’t refresh retention settings", {
-        description: message(error),
-      });
-    }
-  };
   const entryWaiters = useRef(
     new Map<
       string,
@@ -467,11 +472,8 @@ function StoragePanel(props: PluginNavPanelProps) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  useRealtime("changed", () => {
+  useEvent(Retention, "changed", () => {
     void refresh();
-  });
-  useRealtime("policy-changed", () => {
-    void refreshPolicy();
   });
   const coldStorageChanges = useColdStorageChanges();
   const coldSummaryRequest = useRef(0);
@@ -479,8 +481,8 @@ function StoragePanel(props: PluginNavPanelProps) {
     if (coldStorageChanges === 0) return;
     const timer = setTimeout(() => {
       const request = ++coldSummaryRequest.current;
-      rpc
-        .call("coldThreads", COLD_STORAGE_SUMMARY)
+      retention
+        .coldThreads(COLD_STORAGE_SUMMARY)
         .then((coldStorage) => {
           if (request !== coldSummaryRequest.current) return;
           setData((current) =>
@@ -495,7 +497,7 @@ function StoragePanel(props: PluginNavPanelProps) {
         });
     }, 200);
     return () => clearTimeout(timer);
-  }, [rpc, coldStorageChanges]);
+  }, [retention, coldStorageChanges]);
   const connection = useRealtimeConnectionState();
   const previousConnection = useRef(connection);
   useEffect(() => {
@@ -510,8 +512,17 @@ function StoragePanel(props: PluginNavPanelProps) {
       key={props.subPath}
       hostId={props.subPath || null}
       data={data}
-      loadError={loadError}
-      refresh={refresh}
+      state={data === null ? null : state}
+      loadError={
+        state === null && snapshot.status === "error"
+          ? message(snapshot.error)
+          : loadError
+      }
+      refresh={
+        state === null && snapshot.status === "error"
+          ? async () => props.retryPolicy()
+          : refresh
+      }
       waitForEntryCleanup={waitForEntryCleanup}
       notifySuccess={notifySuccess}
       updateState={updateState}
@@ -523,6 +534,7 @@ function StoragePanel(props: PluginNavPanelProps) {
 function StoragePage({
   hostId,
   data,
+  state,
   loadError,
   refresh,
   waitForEntryCleanup,
@@ -532,6 +544,7 @@ function StoragePage({
 }: {
   hostId: string | null;
   data: StorageData | null;
+  state: State | null;
   loadError: string | null;
   refresh: () => Promise<void>;
   waitForEntryCleanup: WaitForEntryCleanup;
@@ -539,9 +552,8 @@ function StoragePage({
   notifySuccess: NotifySuccess;
   requestScan: RequestScan;
 }) {
-  const rpc = useRpc<typeof storageRpc>();
-  const navigate = useBbNavigate();
-  const state = data?.state ?? null;
+  const retention = useService(Retention);
+  const navigate = useService(Navigate);
   const hosts = data?.hosts ?? [];
   const machines = data?.machines ?? {};
   const primaryHostId = data?.primaryHostId ?? null;
@@ -640,7 +652,7 @@ function StoragePage({
     }
   }
   async function runEntryCleanup(input: EntryCleanupInput) {
-    const { id } = await rpc.call("startEntryCleanup", input);
+    const { id } = await retention.startEntryCleanup(input);
     return waitForEntryCleanup(id);
   }
   async function removeDevelopment(input: {
@@ -669,7 +681,7 @@ function StoragePage({
         "Delete development data when its checkout is removed",
     }[key];
     try {
-      updateState(await rpc.call("configure", next.policy));
+      updateState(await retention.configure(next.policy));
     } catch (error) {
       updateState(previous);
       toast.error("Couldn’t save setting", {
@@ -746,7 +758,7 @@ function StoragePage({
       detail:
         "Delete the databases, logs, and thread files of development instances whose source checkout no longer exists. Development servers still running from those checkouts are stopped first. This can’t be undone.",
       run: async () => {
-        await rpc.call("startCleanup", { hostId: target, kind: "development" });
+        await retention.startCleanup({ hostId: target, kind: "development" });
         return "Development storage cleanup started in the background.";
       },
     };
@@ -763,7 +775,7 @@ function StoragePage({
       title: `Delete ${totals.fileCount.toLocaleString()} large ${totals.fileCount === 1 ? "file" : "files"} (${bytes(totals.bytes)})?`,
       detail: `Delete files of ${bytes(LARGE_FILE_MIN_BYTES)} or more from ${plural(totals.threadCount, "archived thread")}. Smaller files and conversation history will be kept. Pinned threads are skipped. This can’t be undone.`,
       run: async () => {
-        await rpc.call("startClearLargeFiles", { hostId: target });
+        await retention.startClearLargeFiles({ hostId: target });
         return "Large-file cleanup started in the background.";
       },
     };
@@ -929,9 +941,7 @@ function StoragePage({
                 disabled={scanning || offline || !detail}
                 onClick={() =>
                   void perform(() =>
-                    requestScan([hostId], () =>
-                      rpc.call("scanHost", { hostId }),
-                    ),
+                    requestScan([hostId], () => retention.scanHost({ hostId })),
                   )
                 }
               >
@@ -1070,7 +1080,7 @@ function StoragePage({
                           action: "Clear archived files",
                           detail: `Delete ${bytes(report.archivedFiles.bytes)} of stored files from ${plural(report.archivedFiles.threadCount, "archived thread")} on this machine. This includes small files. Conversations and uploaded attachments will be kept. Pinned and running threads are skipped. This can’t be undone.`,
                           run: async () => {
-                            await rpc.call("startClearArchivedFiles", {
+                            await retention.startClearArchivedFiles({
                               hostId: report.hostId,
                             });
                             return "Archived-file cleanup started in the background.";
@@ -1124,7 +1134,7 @@ function StoragePage({
                           detail:
                             "Delete folders no longer attached to a thread. Existing threads and their files will be kept. This can’t be undone.",
                           run: async () => {
-                            await rpc.call("startCleanup", {
+                            await retention.startCleanup({
                               kind: "orphans",
                               hostId: report.hostId,
                             });
@@ -1148,8 +1158,8 @@ function StoragePage({
                             worktree.cleanup.state === "uncommittedChanges",
                         );
                         const start = (includeUncommitted: boolean) =>
-                          rpc
-                            .call("startCleanup", {
+                          retention
+                            .startCleanup({
                               kind: "worktrees",
                               hostId: report.hostId,
                               includeUncommitted,
@@ -1227,8 +1237,8 @@ function StoragePage({
                         if (unusedWorktrees === null) return;
                         const { selected, forced } = unusedWorktrees;
                         const start = (force: boolean) =>
-                          rpc
-                            .call("startCleanup", {
+                          retention
+                            .startCleanup({
                               kind: "externalWorktrees",
                               hostId: report.hostId,
                               paths: (force
@@ -1355,7 +1365,7 @@ function StoragePage({
                               background: true,
                             };
                             const start = (force: boolean) =>
-                              rpc.call("startRemoveExternalWorktree", {
+                              retention.startRemoveExternalWorktree({
                                 hostId: report.hostId,
                                 path: worktree.path,
                                 force,
@@ -1702,7 +1712,7 @@ function StoragePage({
                       void perform(() =>
                         requestScan(
                           scannable.map((host) => host.hostId),
-                          () => rpc.call("scanAll", null),
+                          () => retention.scanAll(),
                         ),
                       )
                     }
@@ -1745,7 +1755,7 @@ function StoragePage({
                       void perform(
                         () =>
                           requestScan([host.hostId], () =>
-                            rpc.call("scanHost", { hostId: host.hostId }),
+                            retention.scanHost({ hostId: host.hostId }),
                           ),
                         {
                           id: `scan:${host.hostId}`,
@@ -1913,7 +1923,7 @@ function sortsAfter(entry: ColdThread, cursor: ColdThreadCursor): boolean {
 
 function useColdStorageChanges(): number {
   const [changes, setChanges] = useState(0);
-  useRealtime("cold-storage-changed", () => {
+  useEvent(Retention, "coldChanged", () => {
     setChanges((count) => count + 1);
   });
   return changes;
@@ -1987,8 +1997,8 @@ function ColdStorageSummary({
 }
 
 function ColdStoragePage() {
-  const rpc = useRpc<typeof storageRpc>();
-  const navigate = useBbNavigate();
+  const retention = useService(Retention);
+  const navigate = useService(Navigate);
   const changes = useColdStorageChanges();
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState<string | null>(null);
@@ -2000,13 +2010,13 @@ function ColdStoragePage() {
   }, [searchText]);
   const fetchPage = useCallback(
     (after: ColdThreadCursor | null) =>
-      rpc.call("coldThreads", {
+      retention.coldThreads({
         projectId: null,
         search,
         limit: COLD_STORAGE_PAGE,
         after,
       }),
-    [rpc, search],
+    [retention, search],
   );
   const refresh = useCallback(async () => {
     const request = ++latestRequest.current;
@@ -2102,7 +2112,7 @@ function ColdStoragePage() {
   const restore = async (entry: ColdThread) => {
     const title = entry.title ?? "Untitled thread";
     try {
-      await rpc.call("restoreColdThread", { threadId: entry.threadId });
+      await retention.restoreColdThread({ threadId: entry.threadId });
       drop(entry);
       toast.success("Thread restored", {
         description: title,
@@ -2120,7 +2130,7 @@ function ColdStoragePage() {
   const remove = async (entry: ColdThread) => {
     const title = entry.title ?? "Untitled thread";
     try {
-      await rpc.call("deleteColdThread", { threadId: entry.threadId });
+      await retention.deleteColdThread({ threadId: entry.threadId });
       drop(entry);
       toast.success("Thread deleted from cold storage", { description: title });
     } catch (error) {
@@ -2744,7 +2754,7 @@ function ExternalWorktrees({
   confirmation: ReactNode;
   onRemove: (worktree: ExternalWorktree, label: string) => void;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const groups = new Map<string, ExternalWorktree[]>();
   for (const worktree of worktrees)
@@ -2989,7 +2999,7 @@ function DeveloperStorage({
   onRemove: (entry: DeveloperEntry, label: string) => void;
   onRemoveSelected: (entries: DeveloperEntry[], key: string) => void;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -3073,7 +3083,7 @@ function DeveloperStorage({
       return next;
     });
   const copyPath = async (value: string, label: string) => {
-    if (await experimental_copyToClipboard({ text: value })) {
+    if (await copyToClipboard({ text: value })) {
       setCopyStatus({ text: `${label} copied`, failed: false });
     } else {
       setCopyStatus({
@@ -3471,16 +3481,19 @@ function StorageBreakdown({
   );
 }
 
-export default definePluginApp((app) => {
-  app.experimental_icons.register({
-    name: "DatabaseRestore",
-    component: DatabaseRestoreIcon,
-  });
-  app.slots.navPanel({
-    id: PANEL,
-    title: "Storage & retention",
-    icon: "DatabaseRestore",
-    path: PANEL,
-    component: StoragePanel,
-  });
+export default definePlugin({
+  inject: [Navigate, Retention, Shell],
+  apply(ctx) {
+    ctx.shell.icon.add({
+      name: "DatabaseRestore",
+      component: DatabaseRestoreIcon,
+    });
+    ctx.shell.navPanel.add({
+      id: PANEL,
+      title: "Storage & retention",
+      icon: "DatabaseRestore",
+      path: PANEL,
+      component: StoragePanel,
+    });
+  },
 });

@@ -10,7 +10,7 @@ import type {
 
 import { canonicalPluginReadInput } from "@bb/domain";
 import { pluginEvents } from "../plugin-events.js";
-import { mountServices } from "../service.js";
+import { mountServices, resolveOwners } from "../service.js";
 import { eventChannel } from "./channels.js";
 type Listener = () => void;
 type Watch = (
@@ -29,12 +29,42 @@ function notify(listeners: Set<Listener> | undefined) {
   }
 }
 
+const REMEMBERED_VALUES = 100;
+const REMEMBERED_MS = 5 * 60_000;
+type Remembered = Map<
+  string,
+  { snapshot: StreamSnapshot<unknown>; at: number }
+>;
+/** The last value of a read that nobody follows any more. */
+function memory(values: Remembered, id: string) {
+  return {
+    recall(): StreamSnapshot<unknown> | undefined {
+      const kept = values.get(id);
+      return kept && Date.now() - kept.at < REMEMBERED_MS
+        ? kept.snapshot
+        : undefined;
+    },
+    keep(snapshot: StreamSnapshot<unknown>) {
+      values.delete(id);
+      if (snapshot.status !== "ready") return;
+      values.set(id, { snapshot, at: Date.now() });
+      for (const oldest of values.keys()) {
+        if (values.size <= REMEMBERED_VALUES) break;
+        values.delete(oldest);
+      }
+    },
+  };
+}
+
 function streamStore(
   read: StreamRead,
   lifetime: AbortSignal,
   watch: Watch,
+  past?: ReturnType<typeof memory>,
 ): Observable<StreamSnapshot<unknown>> {
-  let snapshot: StreamSnapshot<unknown> = { status: "loading" };
+  const initial = (): StreamSnapshot<unknown> =>
+    past?.recall() ?? { status: "loading" };
+  let snapshot = initial();
   const listeners = new Set<Listener>();
   let current: AbortController | undefined;
   function stop() {
@@ -42,7 +72,8 @@ function streamStore(
     listeners.clear();
     current?.abort();
     current = undefined;
-    snapshot = { status: "loading" };
+    past?.keep(snapshot);
+    snapshot = initial();
   }
   return {
     getSnapshot: () => snapshot,
@@ -88,6 +119,7 @@ export function createClientRegistry() {
         object,
         Map<string, Observable<StreamSnapshot<unknown>>>
       >();
+      const remembered: Remembered = new Map();
       function observe(read: StreamRead) {
         let active = projections.get(read.schema.output);
         if (!active) {
@@ -101,7 +133,12 @@ export function createClientRegistry() {
         });
         const existing = active.get(id);
         if (existing) return existing;
-        const store = streamStore(read, signal, watch);
+        const store = streamStore(
+          read,
+          signal,
+          watch,
+          read.remember ? memory(remembered, id) : undefined,
+        );
         let refs = 0;
         const shared: Observable<StreamSnapshot<unknown>> = {
           getSnapshot: () => {
@@ -134,7 +171,8 @@ export function createClientRegistry() {
       const staged = new Map<string, object>();
       const binding: ClientBinding = {
         products,
-        bindPlugin(services, transport, ready) {
+        bindPlugin(declared, transport, ready) {
+          const services = resolveOwners(declared, pluginId);
           return {
             hooks: pluginEvents(
               signal,
@@ -196,6 +234,8 @@ export function createClientRegistry() {
       };
       return {
         binding,
+        /** Drop remembered values, so the next reader starts from nothing. */
+        forget: () => remembered.clear(),
         commit() {
           if (signal.aborted || !staged.size) return;
           for (const [key, model] of staged) models.set(key, { model, signal });

@@ -1,8 +1,6 @@
 import { useMemo } from "react";
-import {
-  experimental_useSidebarThreads as useSidebarThreads,
-  ThreadTitle,
-} from "@get-bb/plugin-sdk/app";
+import { useSidebarThreads } from "@get-bb/plugin/experimental-ui";
+import { ThreadTitle } from "@get-bb/plugin/ui";
 import { Icon } from "@/components/ui/icon";
 import { ProjectAvatar } from "../project-avatar.js";
 import { findWorkspace, projectDisplayName } from "../workspace.js";

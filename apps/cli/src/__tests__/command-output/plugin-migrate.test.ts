@@ -773,7 +773,7 @@ describe("bb plugin types on a package-layout plugin", () => {
 
     expect(await readFile(join(rootDir, "package.json"), "utf8")).toBe(before);
     expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).toContain(
-      `already pinned to ${PLUGIN_SDK_VERSION}`,
+      `host is ${PLUGIN_SDK_VERSION}. Already current`,
     );
   });
 });

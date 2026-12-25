@@ -1,4 +1,13 @@
 import {
+  Composer,
+  Navigate,
+  Shell,
+  ThreadsView,
+  type Observable,
+  type StreamSnapshot,
+} from "@get-bb/plugin";
+import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
+import {
   useCallback,
   useEffect,
   useId,
@@ -10,10 +19,8 @@ import {
 } from "react";
 import { ActivityRowIcon, ActivityRowText } from "@/components/ui/activity-row";
 import {
-  activityIconClass,
   activityMetaClass,
   activityRowClass,
-  activityTextClass,
   type ActivityRowState,
 } from "@/components/ui/activity-row-styles";
 import { Button } from "@/components/ui/button";
@@ -39,20 +46,15 @@ import {
   type WorkflowStatusPillState,
 } from "@/components/ui/workflow-progress";
 import {
-  experimental_useAppPanel,
-  definePluginApp,
-  useBbNavigate,
-  useComposer,
-  experimental_useRpcMutation,
-  experimental_useRpcQuery,
-  type PluginMessageDirectiveProps,
-  type ExperimentalThreadActionTabProps,
-} from "@get-bb/plugin-sdk/app";
+  useAppPanel,
+  type ThreadActionTabProps,
+} from "@get-bb/plugin/experimental-ui";
+import { useComposer, type MessageDirectiveProps } from "@get-bb/plugin/ui";
 import {
-  workflowUiRpcContract,
+  Workflows,
   type WorkflowCallView,
   type WorkflowRunView,
-} from "./ui-contract.js";
+} from "../contract.js";
 
 type RunLoadState =
   | { status: "loading" }
@@ -371,36 +373,52 @@ function activateWorkflowAgent(
   if (childThreadId !== null) toThread(childThreadId);
 }
 
-function useWorkflowRun(
-  threadId: string,
-  runId: string | null,
-): { state: RunLoadState; refresh: () => Promise<void> } {
-  const query = experimental_useRpcQuery({
-    contract: workflowUiRpcContract,
-    method: "workflowRunView",
-    input: { threadId, runId },
-  });
-  const state: RunLoadState =
-    query.data === undefined ||
-    (query.error !== null && query.data.run === null)
-      ? query.error === null
-        ? { status: "loading" }
-        : { status: "error", message: query.error.message }
-      : {
-          status: "ready",
-          run: query.data.run,
-          refreshError: query.error?.message ?? null,
-        };
-  return { state, refresh: query.refetch };
+function useRunSnapshot<T>(source: Observable<StreamSnapshot<T>>) {
+  const snapshot = useObserve(source);
+  const [previous, setPrevious] = useState<{
+    source: typeof source;
+    data: T;
+  }>();
+  const data =
+    snapshot.status === "ready"
+      ? snapshot.data
+      : previous?.source === source
+        ? previous.data
+        : undefined;
+  if (
+    snapshot.status === "ready" &&
+    (previous?.source !== source || previous.data !== snapshot.data)
+  )
+    setPrevious({ source, data: snapshot.data });
+  else if (previous && previous.source !== source) setPrevious(undefined);
+  return { data, error: snapshot.status === "error" ? snapshot.error : null };
+}
+
+function useWorkflowRun(threadId: string, runId: string | null): RunLoadState {
+  const workflows = useService(Workflows);
+  const source = useMemo(
+    () => workflows.view(threadId, { runId }),
+    [workflows, threadId, runId],
+  );
+  const { data, error } = useRunSnapshot(source);
+  if (data === undefined || (error !== null && data.run === null))
+    return error === null
+      ? { status: "loading" }
+      : { status: "error", message: error.message };
+  return {
+    status: "ready",
+    run: data.run,
+    refreshError: error?.message ?? null,
+  };
 }
 
 function useActiveWorkflowRuns(threadId: string): WorkflowRunView[] {
-  const query = experimental_useRpcQuery({
-    contract: workflowUiRpcContract,
-    method: "workflowActiveRuns",
-    input: { threadId },
-  });
-  return query.data?.runs ?? [];
+  const workflows = useService(Workflows);
+  const source = useMemo(
+    () => workflows.active(threadId),
+    [workflows, threadId],
+  );
+  return useRunSnapshot(source).data?.runs ?? [];
 }
 
 export function EmptyOrError({ children }: { children: ReactNode }) {
@@ -487,8 +505,7 @@ function WorkflowComposerSummary({ run }: { run: WorkflowRunView }) {
 }
 
 function WorkflowComposerCard({ run }: { run: WorkflowRunView }) {
-  const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+  const panel = useAppPanel();
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
   const toggleId = useId();
@@ -658,7 +675,7 @@ function WorkflowPreviewDirective({
   attributes,
   source,
   message,
-}: PluginMessageDirectiveProps) {
+}: MessageDirectiveProps) {
   const runId = directiveRunId(attributes);
   if (runId === null) {
     return (
@@ -686,9 +703,9 @@ function WorkflowPreviewLoaded({
   threadId: string;
   source: string;
 }) {
-  const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
-  const { state } = useWorkflowRun(threadId, runId);
+  const navigate = useService(Navigate);
+  const panel = useAppPanel();
+  const state = useWorkflowRun(threadId, runId);
   const [expanded, setExpanded] = useState(true);
   const bodyId = useId();
   const toggleId = useId();
@@ -841,10 +858,7 @@ function WorkflowPreviewLoaded({
   );
 }
 
-function WorkflowRunPanel({
-  threadId,
-  params,
-}: ExperimentalThreadActionTabProps) {
+function WorkflowRunPanel({ threadId, params }: ThreadActionTabProps) {
   const runId = panelRunId(params);
   return (
     <div className="h-full min-h-0 flex-1 bg-border">
@@ -855,7 +869,11 @@ function WorkflowRunPanel({
           </EmptyOrError>
         </WorkflowRunPanelState>
       ) : (
-        <WorkflowRunPanelLoaded threadId={threadId} runId={runId} />
+        <WorkflowRunPanelLoaded
+          key={JSON.stringify([threadId, runId])}
+          threadId={threadId}
+          runId={runId}
+        />
       )}
     </div>
   );
@@ -868,15 +886,17 @@ function WorkflowRunPanelLoaded({
   threadId: string;
   runId: string | null;
 }) {
-  const navigate = useBbNavigate();
-  const stopRun = experimental_useRpcMutation({
-    contract: workflowUiRpcContract,
-    method: "workflowStopRun",
-  });
-  const { state, refresh } = useWorkflowRun(threadId, runId);
+  const navigate = useService(Navigate);
+  const workflows = useService(Workflows);
+  const state = useWorkflowRun(threadId, runId);
+  const [stopped, setStopped] = useState<WorkflowRunView | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
-  const run = state.status === "ready" ? state.run : null;
+  const latest = state.status === "ready" ? state.run : null;
+  const run =
+    latest && latest.id === stopped?.id && isRunActive(latest)
+      ? stopped
+      : latest;
   const shared = useMemo(
     () => (run === null ? null : buildSharedWorkflowView(run)),
     [run],
@@ -916,8 +936,8 @@ function WorkflowRunPanelLoaded({
     setStopping(true);
     setStopError(null);
     try {
-      await stopRun.mutate({ threadId, runId: run.id });
-      await refresh();
+      const result = await workflows.stop(threadId, { runId: run.id });
+      setStopped(result.run);
     } catch (error) {
       setStopError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -1039,25 +1059,28 @@ function WorkflowRunPanelLoaded({
   );
 }
 
-export default definePluginApp((app) => {
-  app.composer.customize({
-    id: "workflow-status",
-    scopes: ["thread"],
-    banners: [
-      { id: "active-runs", chrome: "bare", component: WorkflowStatusBanner },
-    ],
-  });
-  app.slots.messageDirective({
-    id: "workflow-preview",
-    component: WorkflowPreviewDirective,
-  });
-  app.slots.experimental_tab({
-    context: { kind: "thread" },
-    availability: "action",
-    id: WORKFLOW_PANEL_ACTION_ID,
-    title: "Workflow run",
-    icon: "Workflow",
-    component: WorkflowRunPanel,
-    layout: "flush",
-  });
+export default definePlugin({
+  inject: [Composer, Navigate, Shell, ThreadsView, Workflows],
+  apply(ctx) {
+    ctx.composer.customization.add({
+      id: "workflow-status",
+      scopes: ["thread"],
+      banners: [
+        { id: "active-runs", chrome: "bare", component: WorkflowStatusBanner },
+      ],
+    });
+    ctx.threadsView.messageDirective.add({
+      id: "workflow-preview",
+      component: WorkflowPreviewDirective,
+    });
+    ctx.shell.tab.add({
+      context: { kind: "thread" },
+      availability: "action",
+      id: WORKFLOW_PANEL_ACTION_ID,
+      title: "Workflow run",
+      icon: "Workflow",
+      component: WorkflowRunPanel,
+      layout: "flush",
+    });
+  },
 });

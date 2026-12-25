@@ -19,7 +19,7 @@ import {
   prunePluginCache,
   removeUnusedPluginArtifacts,
 } from "../../../src/services/plugins/plugin-artifact-gc.js";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -390,7 +390,7 @@ describe("git plugin cache lifecycle", () => {
     await git(["config", "user.name", "Test"]);
     await commitPlugin("1.0.0");
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {

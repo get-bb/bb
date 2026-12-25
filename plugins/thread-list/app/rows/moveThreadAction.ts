@@ -2,12 +2,16 @@ import { useMemo } from "react";
 import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 import {
-  experimental_THREAD_ACTION_GROUPS,
-  experimental_useSidebarThreads,
-  type PluginBrowserBbSdk,
-  type PluginThreadActionRegistration,
-  type PluginThreadActionTarget,
-} from "@get-bb/plugin-sdk/app";
+  THREAD_ACTION_GROUPS,
+  useSidebarThreads,
+} from "@get-bb/plugin/experimental-ui";
+import {
+  useSdk,
+  type ThreadAction,
+  type ThreadActionBulkItemInput,
+  type ThreadActionItemInput,
+  type ThreadActionTarget,
+} from "@get-bb/plugin/ui";
 import {
   buildSidebarEntitySectionId,
   normalizeSidebarSectionOrder,
@@ -27,9 +31,9 @@ const THREADS_CHOICE_ID = "threads";
 const ANCESTORS_BATCH_SIZE = 200;
 
 async function selectedRoots(
-  sdk: PluginBrowserBbSdk,
-  threads: readonly PluginThreadActionTarget[],
-): Promise<PluginThreadActionTarget[]> {
+  sdk: ReturnType<typeof useSdk>,
+  threads: readonly ThreadActionTarget[],
+): Promise<ThreadActionTarget[]> {
   const threadIds = threads.map((thread) => thread.id);
   const selected = new Set(threadIds);
   const ancestorIds = new Map<string, readonly string[]>();
@@ -55,7 +59,7 @@ export function useMoveDestinations():
   usePreferencesSync();
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const storedOrder = useAtomValue(sidebarManualSectionOrderAtom);
-  const { sections } = experimental_useSidebarThreads();
+  const { sections } = useSidebarThreads();
   const destinations =
     mode === "chronological"
       ? normalizeSidebarSectionOrder({
@@ -83,16 +87,42 @@ export function useMoveDestinations():
   );
 }
 
-export const moveThreadAction: PluginThreadActionRegistration<
-  readonly ThreadSectionMoveDestination[] | null
-> = {
+function useMoveData() {
+  const destinations = useMoveDestinations();
+  const sdk = useSdk();
+  return useMemo(
+    () => ({
+      destinations,
+      unpin: (threadId: string) => sdk.threads.unpin({ threadId }),
+      move: (threadId: string, sectionId: string | null, detach = false) =>
+        sdk.threads.update({
+          threadId,
+          sectionId,
+          ...(detach ? { parentThreadId: null } : {}),
+        }),
+      roots: (threads: readonly ThreadActionTarget[]) =>
+        selectedRoots(sdk, threads),
+    }),
+    [destinations, sdk],
+  );
+}
+
+type MoveData = ReturnType<typeof useMoveData>;
+
+export const moveThreadAction = {
   id: "move",
   title: "Move to section",
   icon: "SectionMove",
-  group: experimental_THREAD_ACTION_GROUPS.organize,
+  group: THREAD_ACTION_GROUPS.organize,
   order: 50,
-  useData: useMoveDestinations,
-  item: ({ thread, data: destinations, sdk }) => {
+  useData: useMoveData,
+  item: ({
+    thread,
+    data: { destinations, unpin, move },
+  }: Pick<
+    ThreadActionItemInput<MoveData>,
+    "thread" | "data"
+  >): ThreadAction | null => {
     if (
       destinations === null ||
       thread.parentThreadId !== null ||
@@ -126,27 +156,32 @@ export const moveThreadAction: PluginThreadActionRegistration<
         const { sectionId } = destination;
         if (thread.pinnedAt !== null) {
           if (thread.sectionId === sectionId) {
-            void sdk.threads.unpin({ threadId }).catch(() => {
+            void unpin(threadId).catch(() => {
               toast.error("Failed to unpin thread.");
             });
             return;
           }
-          void Promise.all([
-            sdk.threads.unpin({ threadId }),
-            sdk.threads.update({ threadId, sectionId }),
-          ]).catch(() => {
-            toast.error("Failed to unpin and move thread.");
-          });
+          void Promise.all([unpin(threadId), move(threadId, sectionId)]).catch(
+            () => {
+              toast.error("Failed to unpin and move thread.");
+            },
+          );
           return;
         }
         if (thread.sectionId === sectionId) return;
-        void sdk.threads.update({ threadId, sectionId }).catch(() => {
+        void move(threadId, sectionId).catch(() => {
           toast.error("Failed to move thread.");
         });
       },
     };
   },
-  experimental_bulkItem: ({ threads, data: destinations, sdk }) => {
+  bulkItem: ({
+    threads,
+    data: { destinations, unpin, move, roots: findRoots },
+  }: Pick<
+    ThreadActionBulkItemInput<MoveData>,
+    "threads" | "data"
+  >): ThreadAction | null => {
     if (destinations === null || destinations.length === 0) return null;
     const isCurrent = (sectionId: string | null) =>
       threads.every(
@@ -172,7 +207,7 @@ export const moveThreadAction: PluginThreadActionRegistration<
         );
         if (destination === undefined) return;
         const { sectionId } = destination;
-        const roots = await selectedRoots(sdk, threads).catch(() => null);
+        const roots = await findRoots(threads).catch(() => null);
         if (roots === null) {
           toast.error("Failed to move threads.");
           return;
@@ -180,19 +215,13 @@ export const moveThreadAction: PluginThreadActionRegistration<
         const results = await Promise.allSettled(
           roots.map(async (thread) => {
             if (thread.pinnedAt !== null) {
-              await sdk.threads.unpin({ threadId: thread.id });
+              await unpin(thread.id);
             }
             if (
               thread.sectionId !== sectionId ||
               thread.parentThreadId !== null
             ) {
-              await sdk.threads.update({
-                threadId: thread.id,
-                sectionId,
-                ...(thread.parentThreadId === null
-                  ? {}
-                  : { parentThreadId: null }),
-              });
+              await move(thread.id, sectionId, thread.parentThreadId !== null);
             }
           }),
         );

@@ -40,7 +40,7 @@ import { SkillTreeRegistry } from "./services/skills/injected-skills.js";
 import { PluginHostArtifactRegistry } from "./services/plugins/plugin-host-artifact-registry.js";
 import { createProjectSkillIndexCache } from "./services/skills/skill-listing.js";
 import { createProviderLiveCommandsCache } from "./services/providers/provider-live-commands.js";
-import { createAiServiceRegistry } from "./services/ai/ai-service-registry.js";
+import { createAiServices } from "./services/ai/ai-services.js";
 import { createAppUpdateService } from "./services/system/app-update.js";
 import {
   createCliCommandService,
@@ -287,8 +287,8 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
   const providerLiveCommands = createProviderLiveCommandsCache();
-  const aiServices = createAiServiceRegistry({
-    onStatusChange: () => hub.notifySystem(["config-changed"]),
+  const aiServices = createAiServices({
+    changed: () => hub.notifySystem(["config-changed"]),
   });
   const pendingInteractions = new PendingInteractionLifecycle({
     config: runtimeConfig,

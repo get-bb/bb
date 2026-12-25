@@ -1,20 +1,32 @@
+import { System } from "@get-bb/plugin";
+import type { AiServiceDeclaration } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
+  startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
-import { registerCodexAiService } from "./ai-service.js";
-import type { CodexAiTextResult } from "./ai/host-contract.js";
+import { createCodexAiService } from "./ai-service.js";
+import { CodexAi, type CodexAiTextResult } from "./ai/host-contract.js";
 
-function setup(
+async function setup(
   answer: (call: ExperimentalFakeHostRpcCall) => CodexAiTextResult,
 ) {
   const { bb, harness } = createFakePluginHost({
     sdk: { system: { config: async () => ({ primaryHostId: "host-1" }) } },
     experimental_callHostRpc: answer,
   });
-  registerCodexAiService(bb);
-  const [service] = harness.registrations.aiServiceRegistrations;
+  let service: AiServiceDeclaration | undefined;
+  await startPlugin(
+    definePlugin({
+      inject: [CodexAi, System],
+      apply(ctx) {
+        service = createCodexAiService(ctx);
+      },
+    }),
+    { bb },
+  );
   if (service?.complete === undefined || service.transcribe === undefined) {
     throw new Error("Codex did not register a complete and transcribe service");
   }
@@ -31,12 +43,13 @@ function modelOf(call: ExperimentalFakeHostRpcCall): unknown {
 
 describe("Codex AI service", () => {
   it("retries with GPT-5.6 Luna after a rate limit", async () => {
-    const codex = setup((call) =>
+    const codex = await setup((call) =>
       modelOf(call) === "gpt-6-luna"
         ? { ok: false, code: "rate_limited", message: "Slow down" }
         : { ok: true, text: "Fix login bug" },
     );
-    const signal = new AbortController().signal;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     await expect(codex.complete("Write a title", { signal })).resolves.toBe(
       "Fix login bug",
@@ -46,11 +59,13 @@ describe("Codex AI service", () => {
       { model: "gpt-6-luna", prompt: "Write a title", timeoutMs: 5_000 },
       { model: "gpt-5.6-luna", prompt: "Write a title", timeoutMs: 5_000 },
     ]);
-    expect(codex.calls.every((call) => call.signal === signal)).toBe(true);
+    expect(codex.calls.some((call) => call.signal?.aborted)).toBe(false);
+    controller.abort();
+    expect(codex.calls.every((call) => call.signal?.aborted)).toBe(true);
   });
 
   it("stops at a failure another model cannot fix", async () => {
-    const codex = setup(() => ({
+    const codex = await setup(() => ({
       ok: false,
       code: "auth_required",
       message: "Run codex login",
@@ -66,7 +81,7 @@ describe("Codex AI service", () => {
 
   it("does not try the next model once bb has cancelled", async () => {
     const controller = new AbortController();
-    const codex = setup(() => {
+    const codex = await setup(() => {
       controller.abort();
       return { ok: false, code: "service_unavailable", message: "Overloaded" };
     });
@@ -78,7 +93,7 @@ describe("Codex AI service", () => {
   });
 
   it("refuses a recording over 20 MB before calling the host", async () => {
-    const codex = setup(() => ({ ok: true, text: "unused" }));
+    const codex = await setup(() => ({ ok: true, text: "unused" }));
     const audio = new File(
       [new Uint8Array(20 * 1024 * 1024 + 1)],
       "long.webm",

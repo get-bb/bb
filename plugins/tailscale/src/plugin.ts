@@ -1,18 +1,32 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  Background,
+  Cli,
+  Server,
+  Storage,
+  type StorageApi,
+} from "@get-bb/plugin";
+import { ServerAccess } from "@get-bb/plugin/experimental";
+import {
+  definePlugin,
+  type ServerContext,
+  type ServerPlugin,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import { registerTailscaleCli } from "./cli.js";
-import { createRpcHandlers, tailscaleRpcContract } from "./rpc.js";
+import { TailscaleService } from "./rpc.js";
 import { systemTailscale, type LocateTailscale } from "./tailscale-cli.js";
 import {
   Tailscale,
   type OwnershipStore,
   type TailscaleTiming,
 } from "./tailscale.js";
-import { TAILSCALE_REALTIME_CHANNEL } from "./types.js";
 
 export const TAILSCALE_PROVIDER_ID = "tailscale";
 export const OWNED_MAPPING_KEY = "owned-serve-mapping";
 const POLL_INTERVAL_MS = 30_000;
+
+const inject = [Background, Cli, Server, ServerAccess, Storage] as const;
+const provides = [TailscaleService] as const;
 
 const ownedMappingSchema = z
   .object({
@@ -30,16 +44,16 @@ export interface TailscalePluginOptions {
   listening?: (address: string, port: number) => Promise<boolean>;
 }
 
-function kvOwnership(bb: BbPluginApi): OwnershipStore {
+function kvOwnership(kv: StorageApi["kv"]): OwnershipStore {
   return {
     async get() {
-      const raw = await bb.storage.kv.get<unknown>(OWNED_MAPPING_KEY);
+      const raw = await kv.get<unknown>(OWNED_MAPPING_KEY);
       if (raw === undefined) return null;
       const parsed = ownedMappingSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;
     },
-    set: (mapping) => bb.storage.kv.set(OWNED_MAPPING_KEY, mapping),
-    clear: () => bb.storage.kv.delete(OWNED_MAPPING_KEY),
+    set: (mapping) => kv.set(OWNED_MAPPING_KEY, mapping),
+    clear: () => kv.delete(OWNED_MAPPING_KEY),
   };
 }
 
@@ -63,12 +77,14 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export function createTailscalePlugin(options: TailscalePluginOptions = {}) {
-  return async function plugin(bb: BbPluginApi): Promise<void> {
+export function createTailscalePlugin(
+  options: TailscalePluginOptions = {},
+): ServerPlugin {
+  function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
     const tailscale = new Tailscale({
       locate: options.locate ?? systemTailscale(),
-      target: () => bb.server.loopbackBaseUrl,
-      ownership: kvOwnership(bb),
+      target: () => ctx.server.loopbackBaseUrl,
+      ownership: kvOwnership(ctx.storage.kv),
       fetch: options.fetch ?? fetch,
       ...(options.now === undefined ? {} : { now: options.now }),
       ...(options.timing === undefined ? {} : { timing: options.timing }),
@@ -76,12 +92,17 @@ export function createTailscalePlugin(options: TailscalePluginOptions = {}) {
         ? {}
         : { listening: options.listening }),
       onChange: (status, availabilityChanged) => {
-        bb.realtime.publish(TAILSCALE_REALTIME_CHANNEL, status);
-        if (availabilityChanged) bb.experimental_serverAccess.recheck();
+        void service.emit("changed", status).catch((error: unknown) => {
+          if (ctx.signal.aborted) return;
+          ctx.log.warn(
+            `Couldn't publish Tailscale status: ${errorText(error)}`,
+          );
+        });
+        if (availabilityChanged) ctx.serverAccess.recheck();
       },
     });
 
-    bb.experimental_serverAccess.register({
+    ctx.serverAccess.register({
       id: TAILSCALE_PROVIDER_ID,
       displayName: "Tailscale",
       routeKind: "private-overlay",
@@ -104,18 +125,17 @@ export function createTailscalePlugin(options: TailscalePluginOptions = {}) {
       setup: () => tailscale.setup(),
       teardown: () => tailscale.teardown(),
     };
-    bb.rpc.register(tailscaleRpcContract, createRpcHandlers(controls));
-    registerTailscaleCli(bb, controls);
+    const service = ctx.provide(TailscaleService, controls);
+    registerTailscaleCli(ctx, controls);
 
-    bb.background.service("monitor", {
-      async start(signal) {
-        while (!signal.aborted) {
-          await tailscale.refresh().catch((error: unknown) => {
-            bb.log.warn(`Couldn't read Tailscale status: ${errorText(error)}`);
-          });
-          await sleep(options.pollIntervalMs ?? POLL_INTERVAL_MS, signal);
-        }
-      },
+    ctx.background.service("monitor", async ({ signal }) => {
+      while (!signal.aborted) {
+        await tailscale.refresh().catch((error: unknown) => {
+          ctx.log.warn(`Couldn't read Tailscale status: ${errorText(error)}`);
+        });
+        await sleep(options.pollIntervalMs ?? POLL_INTERVAL_MS, signal);
+      }
     });
-  };
+  }
+  return definePlugin({ inject, provides, apply });
 }

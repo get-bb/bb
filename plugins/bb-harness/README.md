@@ -35,6 +35,50 @@ CLI the same flags as for any agent say it (`bb thread spawn --machine`,
 `--environment`, `--new-environment`, `--environment-provider`); from the
 SDK, `environment` on `threads.spawn`.
 
+## Remote chat models
+
+The server uses bundled Pi providers immediately, restores the last validated
+catalog from `model-catalog-v1.json` in plugin storage and checks
+`https://getbb.app/models/v1/catalog.json` at startup and every 27–33 minutes.
+Only the catalog ETag is sent for revalidation, not accounts or selected models.
+A successful refresh updates the picker without restarting threads. Set
+`BB_HARNESS_REMOTE_MODELS=0` on the server to use only bundled providers.
+
+The web Worker checks the latest npm release of `@earendil-works/pi-ai` on
+demand, at most once every 15 minutes after success. It verifies the archive
+against npm's SHA-512 integrity value and reads only JSON, never package code.
+The first request populates R2. Later requests serve the previous snapshot
+while one conditional R2 writer refreshes it. A failed check leaves that
+snapshot in place and another request can retry after a minute.
+
+To ship an early model, edit `apps/web/src/server/models/extra-models.ts` on
+main. Example entry for `extraModels` (illustrative ID):
+
+```ts
+{
+  provider: "anthropic",
+  extends: "claude-sonnet-5-6",
+  id: "claude-sonnet-example",
+  name: "Claude Sonnet Example",
+}
+```
+
+The next web deploy and refresh pick up the edit even if Pi hasn't changed.
+Native entries win over extras. Use `overrides` for explicit metadata changes
+and `disabledModels` to withdraw a model. Omission alone doesn't delete a
+bundled model. To roll back an edit, revert it and redeploy the web Worker.
+
+Only chat metadata is accepted. New IDs need a bundled sibling with the same
+provider and API in the upstream compatibility group. Credentials, URLs,
+headers and streaming implementations stay local, including for pooled
+accounts. Providers with their own dynamic refresh stay under Pi's control.
+New protocols and auth flows still require a runtime release.
+
+Before the first Worker deploy, provision the private `MODEL_CATALOG` buckets
+`bb-models-staging` and `bb-models` in the respective Cloudflare environments.
+Check the endpoint for a 200, then repeat with its ETag in `If-None-Match`
+for a 304. No scheduled workflow is needed.
+
 ## Web search
 
 `web_search({ query })` runs in the server and needs no machine. It tries, in
@@ -191,7 +235,7 @@ a minute.
   `bb thread background-tasks`. Stopping the thread's turn does not stop it;
   deleting the thread does.
 
-pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.10.0.patch`):
+pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.11.0.patch`):
 a run reports its output as it is produced, and `notify` and `yieldControl`
 reach the host.
 

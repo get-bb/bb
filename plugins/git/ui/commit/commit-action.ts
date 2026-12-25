@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from "react";
 import type {
+  ThreadAction,
   ThreadActionDataInput,
-  ThreadActionRegistration,
-} from "@get-bb/plugin-sdk/next/app";
+  ThreadActionTarget,
+} from "@get-bb/plugin/ui";
 import { useGitWorkspaces, useShowCommitButton } from "../queries.js";
 import {
   closeCommitDialogUnlessShown,
@@ -45,14 +46,20 @@ function useCommitActionData({
   );
 }
 
-export const commitThreadAction: ThreadActionRegistration<CommitActionData> = {
+export const commitThreadAction = {
   id: "commit",
-  placement: "header",
+  placement: "header" as const,
   group: "git",
   title: "Commit",
   icon: "GitBranch",
   useData: useCommitActionData,
-  item: ({ thread, data }) => {
+  item: ({
+    thread,
+    data,
+  }: {
+    thread: ThreadActionTarget;
+    data: CommitActionData;
+  }): ThreadAction | null => {
     const environment = thread.environment;
     if (
       !data.showCommitButton ||

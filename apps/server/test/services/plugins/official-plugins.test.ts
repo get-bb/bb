@@ -12,7 +12,7 @@ import {
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
 import { derivePluginId } from "@bb/domain";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -61,7 +61,7 @@ function createService(args: {
   bundled: BundledPluginRegistration[];
 }): PluginService {
   return createPluginService({
-    aiServices: createAiServiceRegistry(),
+    aiServices: createAiServices({ changed: () => {} }),
     telemetry: createNoopTelemetryService(),
     db: args.db,
     hub: {

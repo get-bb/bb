@@ -1,12 +1,12 @@
 import { availableParallelism } from "node:os";
-import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
-import { concurrencyLimitHostContract } from "./contract.js";
+import { definePlugin } from "@get-bb/plugin/host";
+import { Machine } from "./contract.js";
 
-export default experimental_defineHostEntry({
-  contract: concurrencyLimitHostContract,
-  handlers: {
-    getCapacity() {
-      return { availableParallelism: availableParallelism() };
-    },
+export default definePlugin({
+  provides: [Machine],
+  apply(ctx) {
+    ctx.provide(Machine, {
+      capacity: () => ({ availableParallelism: availableParallelism() }),
+    });
   },
 });

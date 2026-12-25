@@ -2,8 +2,8 @@ import type { Context, Component } from "cordis";
 import { definePlugin, observable } from "@get-bb/plugin-sdk/next";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
 import { useObserve } from "@get-bb/plugin-sdk/next/react";
-import { keepAwake } from "bb-plugin-keep-awake/configuration.js";
-import { createSettingsModel } from "bb-plugin-keep-awake/model.js";
+import { keepAwake } from "./fixtures/keep-awake/configuration.js";
+import { createSettingsModel } from "./fixtures/keep-awake/model.js";
 type Model = ReturnType<typeof createSettingsModel>;
 type Remote = Parameters<typeof createSettingsModel>[1] & {
   getConfiguration(): Parameters<typeof createSettingsModel>[0];

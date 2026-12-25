@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Give every thread without a project its own personal folder on the machine",
   "engines": {
-    "bb": ">=0.0"
+    "bb": ">=0.0",
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Personal folder",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",

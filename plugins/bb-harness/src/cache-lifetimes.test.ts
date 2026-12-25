@@ -104,17 +104,15 @@ describe("how long each provider keeps a thread in its cache", () => {
       "gpt-5.5": "openai-extended",
       "gpt-5.4": "openai-extended",
       "gpt-5.1": "openai-extended",
-      "gpt-5": "openai-extended",
       "gpt-4.1": "openai-extended",
       "gpt-5.4-mini": "openai-in-memory",
-      "gpt-5-mini": "openai-in-memory",
       "gpt-4.1-mini": "openai-in-memory",
     });
     expect(cacheLifetimeOf(named(openai, "gpt-6.2-sol"))?.ttlMs).toBe(
       12 * HOUR,
     );
     expect(cacheLifetimeOf(named(openai, "gpt-5.5"))?.ttlMs).toBe(24 * HOUR);
-    expect(cacheLifetimeOf(named(openai, "gpt-5-mini"))?.ttlMs).toBe(
+    expect(cacheLifetimeOf(named(openai, "gpt-5.4-mini"))?.ttlMs).toBe(
       5 * MINUTE,
     );
   });

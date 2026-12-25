@@ -1,13 +1,21 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import type { SidebarThread } from "@get-bb/plugin/ui";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { afterEach, describe, expect, it } from "vitest";
-import type { EnvironmentPullRequest, PullRequest } from "./contract.js";
-import { pullRequestsReadContract } from "./read-contract.js";
+import {
+  PullRequestStatus,
+  type EnvironmentPullRequest,
+  type PullRequest,
+} from "./contract.js";
 
-const app = await loadPluginApp(() => import("./app.js"));
+const READ = "svc.bb--github-pr-status.pullRequests";
+
+const app = await loadPluginApp(() => import("./app.js"), {
+  pluginId: "bb--github-pr-status",
+});
 afterEach(cleanup);
 
 it("contributes one link to the Git Diff toolbar", () => {
@@ -27,7 +35,7 @@ function thread(
   environmentId: string | null,
   id = "thr_row",
   workEnvironmentIds: readonly string[] = [],
-): PluginSidebarThread {
+): SidebarThread {
   return {
     id,
     projectId: "proj_row",
@@ -123,8 +131,8 @@ const passingChecks: PullRequest["checks"] = {
 
 const registration = app.threadRowMetadata[0]!;
 interface RowProps {
-  thread: PluginSidebarThread;
-  listed?: readonly PluginSidebarThread[];
+  thread: SidebarThread;
+  listed?: readonly SidebarThread[];
 }
 function Row({ thread, listed = [thread] }: RowProps) {
   const data = registration.useData?.({ threads: listed });
@@ -140,17 +148,16 @@ function renderRow(
   props: RowProps,
   rows: Record<string, EnvironmentPullRequest>,
 ) {
-  return renderSlot<RowProps, typeof pullRequestsReadContract>(
-    { component: Row },
-    props,
-    {
-      experimental_rpcContract: pullRequestsReadContract,
-      rpc: {
+  return renderSlot<RowProps>({ component: Row }, props, {
+    appContext: app,
+    pluginId: "bb--github-pr-status",
+    services: [
+      fakeService(PullRequestStatus, {
         pullRequests: ({ keys }) =>
           Object.fromEntries(keys.map((key) => [key, rows[key]!])),
-      },
-    },
-  );
+      }),
+    ],
+  });
 }
 
 describe("pull request row metadata", () => {
@@ -170,7 +177,7 @@ describe("pull request row metadata", () => {
     expect(badge.textContent).toBe("#6143");
     expect(view.inspection.rpcCalls).toMatchObject([
       {
-        method: "pullRequests",
+        method: READ,
         input: { keys: ["env_row"] },
       },
     ]);
@@ -191,7 +198,7 @@ describe("pull request row metadata", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await waitFor(() => expect(view.inspection.rpcCalls).toHaveLength(2));
     expect(view.inspection.rpcCalls[1]).toMatchObject({
-      method: "pullRequests",
+      method: READ,
       input: { keys: ["env_other", "env_row"] },
     });
   });
@@ -214,7 +221,7 @@ describe("pull request row metadata", () => {
     );
     await view.findByRole("img", { name: /Pull request #6143/ });
     expect(view.inspection.rpcCalls).toMatchObject([
-      { method: "pullRequests", input: { keys: ["env_other", "env_row"] } },
+      { method: READ, input: { keys: ["env_other", "env_row"] } },
     ]);
   });
 
@@ -247,7 +254,7 @@ describe("pull request row metadata", () => {
     ]);
     expect(view.inspection.rpcCalls).toMatchObject([
       {
-        method: "pullRequests",
+        method: READ,
         input: {
           keys: [
             "env_absent",

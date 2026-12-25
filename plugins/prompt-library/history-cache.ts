@@ -1,7 +1,11 @@
-import type { BbPluginApi, ComposerDraftReplacement } from "@get-bb/plugin-sdk";
+import type { PromptHistory } from "@get-bb/plugin/experimental";
+import type { ServerContext } from "@get-bb/plugin/server";
+import type { ComposerDraftReplacement } from "@get-bb/plugin/ui";
 import { promptFromHistory, type HistoryEntry } from "./history-prompt.js";
 
-type ListHistory = BbPluginApi["sdk"]["experimental_promptHistory"]["list"];
+type ListHistory = ServerContext<
+  readonly [typeof PromptHistory]
+>["promptHistory"]["list"];
 
 const FULL_PAGE_LIMIT = "1000";
 const NEWER_PAGE_LIMIT = "100";

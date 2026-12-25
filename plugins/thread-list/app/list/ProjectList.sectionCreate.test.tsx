@@ -5,10 +5,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { afterEach, describe, expect, it } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import {
-  installTestPluginRuntime,
-  renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import {
   makePluginProject,
   makeSidebarThread,
@@ -20,7 +17,9 @@ import {
   sidebarOrganizationModeAtom,
 } from "../preferences/atoms.js";
 
-installTestPluginRuntime();
+const app = await loadPluginApp(() => import("../../app"), {
+  pluginId: "thread-list",
+});
 const { ProjectList } = await import("./ProjectList.js");
 const { resetSidebarDataCacheForTest } =
   await import("../model/use-sidebar-data.js");
@@ -74,6 +73,7 @@ function renderCustomSections(pinned = false) {
         ],
         sections: [makeSection("sec_a", "Alpha"), makeSection("sec_b", "Beta")],
       },
+      appContext: app,
       sdk: {
         threads: {
           update: sdkResult({ ok: true }),

@@ -1,4 +1,4 @@
-import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk";
+import { sliceUtf16Head } from "@get-bb/plugin/server";
 import {
   experimental_hostToolchain as hostToolchain,
   experimental_execHostFile,
@@ -11,7 +11,7 @@ import { mkdir, stat } from "node:fs/promises";
 import {
   AUTOMATION_SCRIPT_TIMEOUT_MAX_MS,
   type AutomationScriptInterpreter,
-} from "./rpc-types.js";
+} from "./schemas.js";
 import {
   resolveAutomationScriptPath,
   resolveDefaultInterpreter,

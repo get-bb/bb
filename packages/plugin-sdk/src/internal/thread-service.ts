@@ -17,6 +17,7 @@ import { preferenceService, systemService } from "./system.js";
 import { terminalService } from "./terminals.js";
 import { fileService } from "./files.js";
 import { workspaceService } from "./workspace.js";
+import { httpService, serverService } from "./server-services.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
 import type {
@@ -138,7 +139,15 @@ export function createProducts(
   handlers: Handlers,
   registrars: Pick<
     BbPluginApi,
-    "agents" | "providers" | "ui" | "realtime" | "experimental_hooks"
+    | "agents"
+    | "providers"
+    | "ui"
+    | "realtime"
+    | "experimental_hooks"
+    | "experimental_environments"
+    | "experimental_machines"
+    | "http"
+    | "server"
   >,
 ) {
   const resolve = () => sdk().threads;
@@ -390,9 +399,13 @@ export function createProducts(
           follow(api, handlers, resourceId(threadId), lifetime, options),
       },
       timeline: {
-        async list(threadId, options) {
-          return api().timeline(request(threadId, options));
-        },
+        list: (async (
+          threadId: string,
+          options?: Omit<Parameters<Api["timeline"]>[0], "threadId">,
+        ) =>
+          api().timeline(
+            request(threadId, options),
+          )) as ThreadOperations["timeline"]["list"],
         async outline(threadId, options) {
           return api().conversationOutline(request(threadId, options));
         },
@@ -560,6 +573,41 @@ export function createProducts(
   return {
     bind(signal: AbortSignal, current: () => boolean, direct = false) {
       return {
+        "@bb/environmentProviders": {
+          register(declaration) {
+            signal.throwIfAborted();
+            registrars.experimental_environments.register(declaration);
+          },
+          async recheck() {
+            signal.throwIfAborted();
+            await registrars.experimental_environments.recheck();
+          },
+        } satisfies BbPluginApi["experimental_environments"],
+        "@bb/machineProviders": {
+          register(declaration) {
+            signal.throwIfAborted();
+            registrars.experimental_machines.register(declaration);
+          },
+          async getResource(hostId) {
+            signal.throwIfAborted();
+            const resource = await registrars.experimental_machines.getResource(
+              resourceId(hostId),
+            );
+            signal.throwIfAborted();
+            return resource;
+          },
+          async bootstrap(request) {
+            const lifetime = scoped(signal, request);
+            const result = await registrars.experimental_machines.bootstrap({
+              ...request,
+              signal: lifetime,
+            });
+            lifetime.throwIfAborted();
+            return result;
+          },
+        } satisfies BbPluginApi["experimental_machines"],
+        "@bb/http": httpService(registrars.http, signal),
+        "@bb/server": serverService(registrars.server, signal),
         "@bb/realtime": {
           publish: publisher(registrars.realtime, signal),
           onConnection(listener, options) {

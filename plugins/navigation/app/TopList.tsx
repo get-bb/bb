@@ -5,14 +5,14 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { observeSharedResize } from "@/lib/shared-resize-observer";
 import {
-  experimental_SidebarNavigationIcon as SidebarNavigationIcon,
-  experimental_useSidebarNavigation,
-  experimental_useSidebarNavigationSplit,
-  type ExperimentalSidebarNavigationItem,
-  type ExperimentalSidebarNavigationProps,
-} from "@get-bb/plugin-sdk/app";
+  type SidebarNavigationProps,
+  SidebarNavigationIcon,
+  useSidebarNavigation,
+  useSidebarNavigationSplit,
+  type SidebarNavigationItem,
+} from "@get-bb/plugin/experimental-ui";
+import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { Button } from "@/components/ui/button";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { Icon } from "@/components/ui/icon";
@@ -72,12 +72,12 @@ function NavigationListRow({
   item,
   isCompactViewport,
 }: {
-  item: ExperimentalSidebarNavigationItem;
+  item: SidebarNavigationItem;
   isCompactViewport: boolean;
 }) {
   const { activeItemId, actions, isShortcutModifierHeld } =
-    experimental_useSidebarNavigation();
-  const split = experimental_useSidebarNavigationSplit(item.id);
+    useSidebarNavigation();
+  const split = useSidebarNavigationSplit(item.id);
   const [isDropdownOpen, setDropdownOpen] = useState(false);
   const [isContextMenuOpen, setContextMenuOpen] = useState(false);
   const shortcut = isShortcutModifierHeld ? item.shortcut : null;
@@ -231,10 +231,8 @@ function useScrollOverflow(itemCount: number) {
   return [ref, overflow] as const;
 }
 
-export function TopList({
-  isCompactViewport,
-}: ExperimentalSidebarNavigationProps) {
-  const { items } = experimental_useSidebarNavigation();
+export function TopList({ isCompactViewport }: SidebarNavigationProps) {
+  const { items } = useSidebarNavigation();
   const visible = items.filter((item) => item.isVisible);
   const hidden = items.filter((item) => !item.isVisible);
   const hiddenBadgeLabels = hiddenNavigationBadgeLabels(hidden);

@@ -1,6 +1,7 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { createHash } from "node:crypto";
 import {
+  copyFile,
   mkdtemp,
   mkdir,
   readFile,
@@ -23,9 +24,9 @@ import {
   getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
-import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { PERSONAL_PROJECT_ID, type JsonValue } from "@bb/domain";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginServiceDeps,
@@ -56,13 +57,21 @@ const logger = testLogger as unknown as Logger;
 
 async function writePlugin(
   dir: string,
-  options: { name: string; serverSource: string; hostSource?: string },
+  options: {
+    name: string;
+    serverSource: string;
+    hostSource?: string;
+    sdkVersion?: string;
+  },
 ): Promise<string> {
   const rootDir = join(dir, options.name);
   await mkdir(rootDir, { recursive: true });
   await writeFile(
     join(rootDir, "package.json"),
     JSON.stringify({
+      ...(options.sdkVersion
+        ? { engines: { bbPluginSdk: options.sdkVersion } }
+        : {}),
       name: options.name,
       version: "0.1.0",
       bb: {
@@ -207,7 +216,7 @@ describe("plugin bb.sdk bind gate", () => {
     appUrl = "https://bb.example.test";
     pluginHostArtifacts = new PluginHostArtifactRegistry();
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       pluginHostArtifacts,
@@ -482,6 +491,34 @@ describe("plugin bb.sdk bind gate", () => {
       expect(new Set(requests).size).toBe(1);
       expect(requests[0]).toContain("selectedModel=saved");
     });
+    it("keeps server information live without reading the loopback address at activation", async () => {
+      let read: () => {
+        appUrl: string | null;
+        loopbackBaseUrl: string;
+      } = () => {
+        throw Error("Missing service");
+      };
+      vi.stubGlobal("__captureServerInfo", (getter: typeof read) => {
+        read = getter;
+      });
+      expect(
+        await install(
+          "server-info",
+          next(
+            "globalThis.__captureServerInfo(()=>({appUrl:ctx.server.appUrl,loopbackBaseUrl:ctx.server.loopbackBaseUrl}));",
+            '["server"]',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      expect(read).toThrow(/not available until the server is listening/);
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      expect(read()).toEqual({ appUrl, loopbackBaseUrl: "http://127.0.0.1:9" });
+      appUrl = null;
+      expect(read().appUrl).toBeNull();
+      await service.setEnabled("server-info", false);
+      expect(read).toThrow();
+    });
+
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
@@ -1321,21 +1358,15 @@ describe("plugin bb.sdk bind gate", () => {
       const listener = requireApi(service, "listener");
       const path = join(workDir, "bb-plugin-writer", "server.ts");
       expect(onWatchedTargets).toHaveBeenCalledOnce();
-      for (const [version, reason] of [
-        ["rejected", "reject after registration"],
-        ["exclusive", "exclusive host registrations"],
-      ] as const) {
-        await writeFile(path, writer(version));
-        expect(await service.reload("writer")).toMatchObject({
-          ok: false,
-          error: expect.stringContaining(reason),
-        });
-        expect(requireApi(service, "writer") === old).toBe(true);
-        expect(requireApi(service, "listener") === listener).toBe(true);
-        expect(onWatchedTargets).toHaveBeenCalledOnce();
-        expect(notifyPluginSignal).not.toHaveBeenCalled();
-      }
-      expect(trace).not.toContain("started");
+      await writeFile(path, writer("rejected"));
+      expect(await service.reload("writer")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("reject after registration"),
+      });
+      expect(requireApi(service, "writer") === old).toBe(true);
+      expect(requireApi(service, "listener") === listener).toBe(true);
+      expect(onWatchedTargets).toHaveBeenCalledOnce();
+      expect(notifyPluginSignal).not.toHaveBeenCalled();
       expect(
         await service.runCliCommand("listener", ["notice"], {}),
       ).toMatchObject({ stdout: "one" });
@@ -1350,6 +1381,12 @@ describe("plugin bb.sdk bind gate", () => {
       expect(
         await service.runCliCommand("listener", ["notice"], {}),
       ).toMatchObject({ stdout: "two" });
+      expect(trace).not.toContain("started");
+      const before = requireApi(service, "listener");
+      await writeFile(path, writer("exclusive"));
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      expect(requireApi(service, "listener") === before).toBe(false);
+      await vi.waitFor(() => expect(trace).toContain("started"));
     });
 
     it("rejects a result that finishes after the Context service changes hands", async () => {
@@ -1617,17 +1654,6 @@ describe("plugin bb.sdk bind gate", () => {
       } finally {
         await server.close();
       }
-    });
-
-    it("keeps the forkable Automations contract in sync with Provider Retry", async () => {
-      const source = (path: string) =>
-        readFile(
-          new URL("../../../../../plugins/" + path, import.meta.url),
-          "utf8",
-        );
-      expect(
-        await source("automations/src/provider-retry-contract.ts"),
-      ).toEqual(await source("provider-retry/src/service-contract.ts"));
     });
 
     it("profiles installed Provider Retry and keeps a single endpoint after reloads", async () => {
@@ -2550,6 +2576,75 @@ describe("plugin bb.sdk against a running server", () => {
       await server.pluginService.stop();
       await rm(workDir, { recursive: true, force: true });
       await server.close();
+    }
+  });
+
+  it("keeps V1 calls to archived RPC and migrated services working across reload", async () => {
+    const server = await startTestServer({ seedFirstPartyProviders: false });
+    const workDir = await mkdtemp(join(tmpdir(), "bb-plugin-v1-interop-"));
+    const plugins = server.pluginService;
+    try {
+      plugins.bindSdk({ baseUrl: server.baseUrl });
+      const archive = await writePlugin(workDir, {
+        name: "bb-plugin-archive",
+        sdkVersion: "0.6.304",
+        serverSource:
+          'import { activate } from "./archive.mjs"; export default (bb) => activate(bb, () => {});',
+      });
+      await copyFile(
+        new URL(
+          "../../../../../packages/plugin-sdk/scripts/regression/archive/0.6.304.bundle",
+          import.meta.url,
+        ),
+        join(archive, "archive.mjs"),
+      );
+      const client = await writePlugin(workDir, {
+        name: "bb-plugin-caller",
+        sdkVersion: "0.6.304",
+        serverSource: "export default function plugin() {}",
+      });
+      for (const path of [archive, client]) {
+        expect(await plugins.installPath(path)).toMatchObject({
+          status: "running",
+        });
+      }
+      const limits = await plugins.installOfficialPlugin("concurrency-limit");
+      const push = await plugins.installOfficialPlugin("push-notifications");
+      const rpc = requireApi(plugins, "caller").sdk.plugins;
+      const call = (pluginId: string, method: string, input: JsonValue) =>
+        rpc.callRpc({ pluginId, method, input, outputSchema: z.unknown() });
+      const exercise = async (globalLimit: number) => {
+        expect(await call("archive", "echo", "from V1")).toBe("from V1");
+        await expect(call("archive", "echo", 123)).rejects.toMatchObject({
+          code: "invalid_input",
+        });
+        const settings = { globalLimit, hostOverrides: [] };
+        expect(
+          await call(limits.id, "setConfiguration", settings),
+        ).toMatchObject(settings);
+        expect(await call(limits.id, "getConfiguration", null)).toMatchObject(
+          settings,
+        );
+        expect(await call(push.id, "pushSubscriptions.list", {})).toEqual({
+          subscriptions: [],
+        });
+        const published = await rpc.experimental_discoverRpc({
+          method: "notifications.send",
+        });
+        expect(published.map((owner) => owner.pluginId)).toEqual([push.id]);
+        expect(
+          await call(push.id, "notifications.send", { title: "Local test" }),
+        ).toMatchObject({ ok: true, channels: expect.any(Array) });
+      };
+      await exercise(2);
+      for (const id of ["archive", limits.id, push.id]) {
+        expect(await plugins.reload(id)).toMatchObject({ ok: true });
+      }
+      await exercise(3);
+    } finally {
+      await plugins.stop();
+      await server.close();
+      await rm(workDir, { recursive: true, force: true });
     }
   });
 

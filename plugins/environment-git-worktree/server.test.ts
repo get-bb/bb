@@ -5,24 +5,25 @@ import type {
   PluginEnvironmentProviderProgress,
   PluginEnvironmentProviderRestoreContext,
 } from "@get-bb/plugin-sdk/environment-provider";
-import type { PluginEnvironmentProviderRequirements } from "@get-bb/plugin-sdk";
+import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
 import {
   createFakePluginHost,
   makeHostResponse,
+  startPlugin,
   type FakePluginHarness,
   type FakeSdkOverrides,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
-import { worktreeHostContract } from "./contract.js";
+import { WorktreeHost } from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin, { worktreeInputsSchema } from "./server.js";
 
 type CreateContext = PluginEnvironmentProviderCreateContext<
-  PluginEnvironmentProviderRequirements,
+  EnvironmentProviderRequirements,
   PluginEnvironmentProviderInputsSchema
 >;
 type RestoreContext = PluginEnvironmentProviderRestoreContext<
-  PluginEnvironmentProviderRequirements,
+  EnvironmentProviderRequirements,
   PluginEnvironmentProviderInputsSchema
 >;
 type Project = CreateContext["project"];
@@ -46,20 +47,24 @@ const PROJECT: Project = {
   updatedAt: 1,
 };
 
+function wire(method: string): string {
+  return `svc.environment-git-worktree.host.${method}`;
+}
+
 async function setup(
   callHost: (call: HostRpcCall) => Promise<unknown> | unknown = (call) => {
-    if (call.method === "create") {
+    if (call.method === wire("create")) {
       return {
         status: "created",
         path: WORKTREE_PATH,
         baseBranch: "main",
         ownsBranch:
-          worktreeHostContract.create.input.parse(call.input).branchMode ===
+          WorktreeHost.members.create.input.parse(call.input).branchMode ===
           "reset",
       };
     }
-    if (call.method === "nameBranch") return { status: "named" };
-    if (call.method === "remove") return { status: "removed" };
+    if (call.method === wire("nameBranch")) return { status: "named" };
+    if (call.method === wire("remove")) return { status: "removed" };
     throw new Error(`unexpected host method ${call.method}`);
   },
   sdk: FakeSdkOverrides = {},
@@ -68,7 +73,7 @@ async function setup(
     experimental_callHostRpc: callHost,
     sdk,
   });
-  await plugin(bb);
+  await startPlugin(plugin, { bb });
   const provider = harness.registrations.environmentProviders.get(
     GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID,
   );
@@ -187,7 +192,7 @@ describe("worktree resource operations", () => {
     });
     expect(fixture.harness.experimental_hostRpcCalls).toMatchObject([
       {
-        method: "create",
+        method: wire("create"),
         hostId: HOST_ID,
         input: {
           operationId: `create#${THREAD_ID}#1`,
@@ -199,7 +204,7 @@ describe("worktree resource operations", () => {
         signal: fixture.signal,
       },
       {
-        method: "nameBranch",
+        method: wire("nameBranch"),
         input: {
           operationId: `name#${THREAD_ID}#1`,
           path: WORKTREE_PATH,
@@ -225,16 +230,16 @@ describe("worktree resource operations", () => {
 
   it("removes the worktree and the branch it may have made when naming fails", async () => {
     const fixture = await setup((call) => {
-      if (call.method === "create")
+      if (call.method === wire("create"))
         return {
           status: "created",
           path: WORKTREE_PATH,
           baseBranch: "main",
           ownsBranch: false,
         };
-      if (call.method === "nameBranch")
+      if (call.method === wire("nameBranch"))
         return { status: "failed", message: "switch failed" };
-      if (call.method === "remove") return { status: "removed" };
+      if (call.method === wire("remove")) return { status: "removed" };
       throw new Error(`unexpected host method ${call.method}`);
     });
     expect(await fixture.provider.create(fixture.context)).toEqual({
@@ -242,7 +247,7 @@ describe("worktree resource operations", () => {
       message: "switch failed",
     });
     expect(fixture.harness.experimental_hostRpcCalls.at(-1)).toMatchObject({
-      method: "remove",
+      method: wire("remove"),
       input: {
         path: WORKTREE_PATH,
         ownedBranch: {
@@ -297,7 +302,7 @@ describe("worktree resource operations", () => {
   it("forwards host progress while create is running", async () => {
     let finish: (value: unknown) => void = () => {};
     const fixture = await setup((call) =>
-      call.method === "nameBranch"
+      call.method === wire("nameBranch")
         ? { status: "named" }
         : new Promise((resolve) => {
             finish = resolve;
@@ -307,18 +312,26 @@ describe("worktree resource operations", () => {
     await vi.waitFor(() => {
       expect(fixture.harness.experimental_hostRpcCalls).toHaveLength(1);
     });
-    await fixture.harness.experimental_emitHostSignal(HOST_ID, "progress", {
-      operationId: `create#${THREAD_ID}#1`,
-      type: "step",
-      text: "Creating worktree",
-      status: "started",
-    });
-    await fixture.harness.experimental_emitHostSignal(HOST_ID, "progress", {
-      operationId: `create#${THREAD_ID}#1`,
-      type: "output",
-      text: "cloning",
-      status: null,
-    });
+    await fixture.harness.experimental_emitHostSignal(
+      HOST_ID,
+      wire("progress"),
+      {
+        operationId: `create#${THREAD_ID}#1`,
+        type: "step",
+        text: "Creating worktree",
+        status: "started",
+      },
+    );
+    await fixture.harness.experimental_emitHostSignal(
+      HOST_ID,
+      wire("progress"),
+      {
+        operationId: `create#${THREAD_ID}#1`,
+        type: "output",
+        text: "cloning",
+        status: null,
+      },
+    );
     expect(fixture.steps).toEqual(["Creating worktree"]);
     expect(fixture.logs).toEqual(["cloning"]);
     finish({
@@ -362,7 +375,7 @@ describe("worktree resource operations", () => {
       }),
     ).toEqual({ status: "removed" });
     const call = fixture.harness.experimental_hostRpcCalls[0];
-    expect(worktreeHostContract.remove.input.parse(call?.input)).toMatchObject({
+    expect(WorktreeHost.members.remove.input.parse(call?.input)).toMatchObject({
       pathKey: THREAD_ID,
       path: null,
       ownedBranch: null,
@@ -396,7 +409,7 @@ describe("worktree resource operations", () => {
     expect(
       fixture.harness.experimental_hostRpcCalls.map(
         (call) =>
-          worktreeHostContract.remove.input.parse(call.input).ownedBranch,
+          WorktreeHost.members.remove.input.parse(call.input).ownedBranch,
       ),
     ).toEqual([ownedBranch, null, null]);
   });
@@ -448,16 +461,16 @@ describe("branching project folders", () => {
     }),
   ) {
     return (call: HostRpcCall) => {
-      if (call.method === "create")
+      if (call.method === wire("create"))
         return {
           status: "created",
           path: WORKTREE_PATH,
           baseBranch: "main",
           ownsBranch: false,
         };
-      if (call.method === "createFolders") return folders(call.input);
-      if (call.method === "nameBranch") return { status: "named" };
-      if (call.method === "remove") return { status: "removed" };
+      if (call.method === wire("createFolders")) return folders(call.input);
+      if (call.method === wire("nameBranch")) return { status: "named" };
+      if (call.method === wire("remove")) return { status: "removed" };
       throw new Error(`unexpected host method ${call.method}`);
     };
   }
@@ -495,9 +508,9 @@ describe("branching project folders", () => {
         call.input,
       ]),
     ).toMatchObject([
-      ["create", { branchName: null }],
+      [wire("create"), { branchName: null }],
       [
-        "createFolders",
+        wire("createFolders"),
         {
           sourcePath: SOURCE_PATH,
           path: WORKTREE_PATH,
@@ -506,9 +519,9 @@ describe("branching project folders", () => {
           branchMode: "reset",
         },
       ],
-      ["nameBranch", { path: WORKTREE_PATH, branchName: "bb/test" }],
+      [wire("nameBranch"), { path: WORKTREE_PATH, branchName: "bb/test" }],
       [
-        "nameBranch",
+        wire("nameBranch"),
         { sourcePath: API, path: API_WORKTREE, branchName: "bb/test" },
       ],
     ]);
@@ -529,7 +542,7 @@ describe("branching project folders", () => {
       signal: fixture.signal,
     });
     expect(fixture.harness.experimental_hostRpcCalls.at(-1)).toMatchObject({
-      method: "remove",
+      method: wire("remove"),
       input: {
         path: WORKTREE_PATH,
         folderBranches: [
@@ -588,7 +601,7 @@ describe("branching project folders", () => {
     );
     expect(
       fixture.harness.experimental_hostRpcCalls.map((call) => call.method),
-    ).toEqual(["create"]);
+    ).toEqual([wire("create")]);
   });
 
   it("fails the create and removes the main worktree when a folder worktree fails", async () => {
@@ -606,7 +619,7 @@ describe("branching project folders", () => {
       }),
     ).toEqual({ status: "failed", message: "api is not a repository" });
     expect(fixture.harness.experimental_hostRpcCalls.at(-1)).toMatchObject({
-      method: "remove",
+      method: wire("remove"),
       input: { path: WORKTREE_PATH, ownedBranch: null, folderBranches: [] },
     });
     expect(fixture.order).toEqual([]);
@@ -622,7 +635,7 @@ describe("adopting an existing worktree", () => {
     } = {},
   ) {
     const fixture = await setup((call) => {
-      if (call.method === "resolveExistingWorktree") {
+      if (call.method === wire("resolveExistingWorktree")) {
         return (
           overrides.resolve ?? {
             status: "resolved",
@@ -631,7 +644,7 @@ describe("adopting an existing worktree", () => {
           }
         );
       }
-      if (call.method === "remove") return { status: "removed" };
+      if (call.method === wire("remove")) return { status: "removed" };
       throw new Error(`unexpected host method ${call.method}`);
     });
     return {
@@ -661,7 +674,7 @@ describe("adopting an existing worktree", () => {
     });
     expect(fixture.harness.experimental_hostRpcCalls).toHaveLength(1);
     expect(fixture.harness.experimental_hostRpcCalls[0]?.method).toBe(
-      "resolveExistingWorktree",
+      wire("resolveExistingWorktree"),
     );
   });
 
@@ -680,7 +693,7 @@ describe("adopting an existing worktree", () => {
       resource: { adopted: true },
     });
     expect(fixture.harness.experimental_hostRpcCalls[0]?.method).toBe(
-      "resolveExistingWorktree",
+      wire("resolveExistingWorktree"),
     );
   });
 
@@ -726,7 +739,9 @@ describe("adopting an existing worktree", () => {
       report: fixture.report,
       signal: fixture.signal,
     });
-    expect(fixture.harness.experimental_hostRpcCalls[0]?.method).toBe("remove");
+    expect(fixture.harness.experimental_hostRpcCalls[0]?.method).toBe(
+      wire("remove"),
+    );
   });
 
   it("keeps parsing inputs persisted before adoption existed", () => {
@@ -776,7 +791,7 @@ describe("default branch label routing", () => {
         },
         experimental_callHostRpc: () => ({ branch: "origin/main" }),
       });
-      await plugin(bb);
+      await startPlugin(plugin, { bb });
       expect(
         await harness.callRpc("defaultBaseBranch", {
           projectId: PROJECT_ID,
@@ -788,11 +803,63 @@ describe("default branch label routing", () => {
       } else {
         expect(harness.experimental_hostRpcCalls).toHaveLength(1);
         expect(harness.experimental_hostRpcCalls[0]).toMatchObject({
-          method: "defaultBaseBranch",
+          method: wire("defaultBaseBranch"),
           hostId: expectedHost,
           input: { sourcePath: expectedPath },
         });
       }
     },
   );
+});
+
+describe("project checkout lookups", () => {
+  it("lists a machine's folders and worktrees under their stable RPC names", async () => {
+    const { bb, harness } = createFakePluginHost({
+      sdk: {
+        projects: {
+          get: () => ({
+            sources: [
+              { id: "src_b", type: "local_path", hostId: "host-b", path: "/b" },
+            ],
+          }),
+          sources: {
+            experimental_folders: {
+              list: () => [
+                {
+                  id: "fld_1",
+                  projectSourceId: "src_b",
+                  path: "/b/api",
+                  createdAt: 1,
+                },
+              ],
+            },
+          },
+        },
+      },
+      experimental_callHostRpc: ({ method }) =>
+        method === wire("listWorktrees")
+          ? { worktrees: [] }
+          : { paths: ["/b/api"] },
+    });
+    await startPlugin(plugin, { bb });
+    const target = { projectId: PROJECT_ID, hostId: "host-b" };
+    expect(await harness.callRpc("listBranchableFolders", target)).toEqual({
+      folders: ["/b/api"],
+    });
+    expect(await harness.callRpc("listExistingWorktrees", target)).toEqual({
+      worktrees: [],
+    });
+    expect(harness.experimental_hostRpcCalls).toMatchObject([
+      {
+        method: wire("listFolderRepositories"),
+        hostId: "host-b",
+        input: { paths: ["/b/api"] },
+      },
+      {
+        method: wire("listWorktrees"),
+        hostId: "host-b",
+        input: { sourcePath: "/b" },
+      },
+    ]);
+  });
 });

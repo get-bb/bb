@@ -1,4 +1,4 @@
-import type { ExperimentalComposerThreadLink } from "@get-bb/plugin-sdk/app";
+import type { ComposerThreadLink } from "@get-bb/plugin/experimental-ui";
 import { Extension, getChangedRanges, type Editor } from "@tiptap/core";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -12,11 +12,11 @@ import { promptEditorSerializationFromDoc } from "./prompt-editor-serialization"
 
 interface PromptThreadLinkPasteOptions {
   parseLink: ThreadLinkParser;
-  getCachedThread: (threadId: string) => ExperimentalComposerThreadLink | null;
+  getCachedThread: (threadId: string) => ComposerThreadLink | null;
   resolveThreads: (
     threadIds: readonly string[],
     signal: AbortSignal,
-    onBatch: (threads: readonly ExperimentalComposerThreadLink[]) => void,
+    onBatch: (threads: readonly ComposerThreadLink[]) => void,
   ) => Promise<void>;
 }
 
@@ -161,7 +161,7 @@ export function createPromptThreadLinkPasteExtension(
 
   const resolve = async (editor: Editor, paste: PendingPaste) => {
     const { signal } = paste.controller;
-    const resolved = new Map<string, ExperimentalComposerThreadLink>();
+    const resolved = new Map<string, ComposerThreadLink>();
     let findLinks: typeof findPastedThreadLinkCandidates | undefined;
     const finish = () => {
       if (!pending.has(paste)) return;

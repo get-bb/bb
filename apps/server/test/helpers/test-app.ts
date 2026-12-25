@@ -40,7 +40,7 @@ import { SkillTreeRegistry } from "../../src/services/skills/injected-skills.js"
 import { PluginHostArtifactRegistry } from "../../src/services/plugins/plugin-host-artifact-registry.js";
 import { createProjectSkillIndexCache } from "../../src/services/skills/skill-listing.js";
 import { createProviderLiveCommandsCache } from "../../src/services/providers/provider-live-commands.js";
-import { createAiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
+import { createTestAiServices } from "./ai-services.js";
 import {
   createAppUpdateService,
   type AppUpdateService,
@@ -299,7 +299,9 @@ export async function createTestAppHarness(
   });
   const telemetry = createNoopTelemetryService();
   const skillTreeRegistry = new SkillTreeRegistry();
-  const aiServices = createAiServiceRegistry();
+  const aiServices = createTestAiServices(() =>
+    hub.notifySystem(["config-changed"]),
+  );
   const pendingInteractions = new PendingInteractionLifecycle({
     config,
     db,

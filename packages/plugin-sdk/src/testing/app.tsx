@@ -403,6 +403,16 @@ interface TestComposerStore {
 }
 
 const appContexts = new WeakMap<object, object>();
+/** The slot that answers a loaded app's remote calls: the last one rendered. */
+interface AppSlotLink {
+  current?: RpcQueryHost;
+  sdk?: PluginBrowserBbSdk;
+  /** Each rendered slot starts with an empty cache, like its own app. */
+  forget(): void;
+  /** Replace the app services that other plugins provide. */
+  provide(models: Readonly<Record<string, object>>): void;
+}
+const slotLinks = new WeakMap<object, AppSlotLink>();
 const signalSinks = new WeakMap<
   object,
   (channel: string, payload: unknown) => void
@@ -2664,26 +2674,52 @@ export async function loadPluginApp(
   });
   const appId = options.pluginId ?? "test-plugin";
   const lifetime = remote?.signal ?? new AbortController().signal;
+  const link: AppSlotLink = { forget: () => {}, provide: () => {} };
+  const linkedSlot = () => {
+    if (!link.current)
+      throw new Error("Render a slot before the app calls its services");
+    return link.current;
+  };
   const listeners = new Set<import("../internal/channels.js").ReceiveSignal>();
   const send = (channel: string, payload: unknown) => {
     for (const receive of listeners)
       receive({ pluginId: appId, channel, payload });
   };
-  const clients = createClientRegistry().stage(
+  const topics = new Map<string, { refs: number; stop: () => void }>();
+  function subscribe(id: string) {
+    let topic = topics.get(id);
+    if (!topic) {
+      const stop =
+        remote?.onInvalidate?.(id, (tags) => {
+          void invalidateTags(queryClient, pluginTagScope(id), tags);
+        }) ?? (() => {});
+      topic = { refs: 0, stop };
+      topics.set(id, topic);
+    }
+    topic.refs++;
+    return () => {
+      if (--topic.refs === 0) {
+        topics.delete(id);
+        topic.stop();
+      }
+    };
+  }
+  const registry = createClientRegistry();
+  const clients = registry.stage(
     appId,
     lifetime,
     async (read, signal, publish) => {
-      if (!remote) throw new Error("Missing test remote");
+      if (!remote) {
+        await watchRpcStream(linkedSlot(), read, signal, publish);
+        return;
+      }
       await watchRpcStream(
         {
           pluginId: read.pluginId,
           queryClient,
           call: (id, method, input, request) =>
             remote.call(id, method, input, request ?? signal),
-          subscribe: (id) =>
-            remote.onInvalidate?.(id, (tags) => {
-              void invalidateTags(queryClient, pluginTagScope(id), tags);
-            }) ?? (() => {}),
+          subscribe,
         },
         read,
         signal,
@@ -2704,6 +2740,13 @@ export async function loadPluginApp(
         },
         options.workspace,
       ),
+      "@bb/sdk": new Proxy({} as PluginBrowserBbSdk, {
+        get(_, area) {
+          if (!link.sdk)
+            throw new Error("Render a slot before the app calls the SDK");
+          return Reflect.get(link.sdk, area) as unknown;
+        },
+      }),
       ...(options.sidebar ? { "@bb/sidebar": options.sidebar } : {}),
       ...(options.dialogs ? { "@bb/dialogs": options.dialogs } : {}),
       ...(options.environments
@@ -2719,6 +2762,21 @@ export async function loadPluginApp(
       ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
     },
   );
+  link.forget = clients.forget;
+  let others = new AbortController();
+  link.provide = (models) => {
+    others.abort();
+    others = new AbortController();
+    for (const [key, model] of Object.entries(models)) {
+      const other = registry.stage(
+        key.slice(0, key.indexOf(":")),
+        others.signal,
+        async () => {},
+      );
+      other.binding.provide({ key: key as `${string}:${string}` }, model);
+      other.commit();
+    }
+  };
   loadingWithServers = options.hasServers ?? false;
   let appContext: object | undefined;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
@@ -2727,30 +2785,51 @@ export async function loadPluginApp(
       definition,
       undefined,
       undefined,
-      options.remote,
+      remote ?? {
+        signal: lifetime,
+        call: (id, method, input, signal) =>
+          linkedSlot().call(id, method, input, signal),
+      },
       clients.binding,
       {
         pluginId: options.pluginId ?? "test-plugin",
         capture(context) {
           appContext = context;
         },
+        realtime: (id) =>
+          appRealtime(id, lifetime, (receive) => {
+            listeners.add(receive);
+            return () => listeners.delete(receive);
+          }),
       },
     );
-    if (appContext)
-      for (const items of Object.values(collected))
+    if (appContext) {
+      const nested = collected.composerCustomizations.flatMap((item) => [
+        ...(item.banners ?? []),
+        ...(item.actions ?? []),
+        ...(item.experimental_popups ?? []),
+      ]);
+      for (const items of [...Object.values(collected), nested])
         for (const registration of items) {
           appContexts.set(registration, appContext);
+          if (!remote) slotLinks.set(registration, link);
           signalSinks.set(registration, send);
         }
+    }
     clients.commit();
   } finally {
     loadingWithServers = false;
   }
   await Promise.allSettled(startedTestLazyLoads.splice(0));
-  return {
+  const captured = {
     ...collected,
     ...capturedCommands(collected.commandPaletteActions),
   };
+  if (appContext) {
+    appContexts.set(captured, appContext);
+    if (!remote) slotLinks.set(captured, link);
+  }
+  return captured;
 }
 
 function capturedCommands(
@@ -2950,8 +3029,13 @@ export interface RenderSlotOptions<
    * message (what the real rpc client surfaces).
    */
   rpc?: PluginRpcTestHandlers<Contract>;
-  /** Explicit Context double when testing a standalone component rather than a captured registration. */
+  /**
+   * For a standalone component rather than a captured registration: the
+   * loaded app it belongs to, or an explicit Context double.
+   */
   appContext?: object;
+  /** App services of other plugins, by client key. */
+  appServices?: Readonly<Record<string, object>>;
   experimental_rpcContract?: NoInfer<Contract>;
   /** `useSettings()` values; omitted → `{ values: undefined, isLoading: false }`. */
   settings?: Record<string, string | number | boolean>;
@@ -4078,9 +4162,20 @@ export function renderSlot<
     subscribe: () => () => {},
     call: (_pluginId, method, input) => callRpc(method, input),
   };
+  const app =
+    options.appContext && !appContexts.has(registration)
+      ? options.appContext
+      : registration;
+  const link = slotLinks.get(app);
+  if (link) {
+    link.forget();
+    link.current = rpcQueryHost;
+    link.sdk = sdk;
+    link.provide(options.appServices ?? {});
+  }
   const env: SlotEnv = {
     appContext: scopeAppActions(
-      appContexts.get(registration) ?? options.appContext,
+      appContexts.get(app) ?? options.appContext,
       () => ({ navigate, composer: composerHandle }),
     ),
     rpcQueryHost,

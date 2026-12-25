@@ -1,7 +1,7 @@
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { getSkillsLibraryRoutePath, getSkillsRoutePath } from "@bb/client-core";
 import { useQuery } from "@tanstack/react-query";
-import { useSdk, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { useSdk, type NavPanelProps } from "@get-bb/plugin/ui";
 import {
   projectSkillsOptions,
   registryEntryOptions,
@@ -9,7 +9,7 @@ import {
 } from "./detail-queries";
 import { parseSkillsPage } from "./routes";
 
-export function useSkillsPageTitle({ subPath }: PluginNavPanelProps) {
+export function useSkillsPageTitle({ subPath }: NavPanelProps) {
   const page = parseSkillsPage(subPath);
   const sdk = useSdk();
   const client = skillsQueryClient(sdk);

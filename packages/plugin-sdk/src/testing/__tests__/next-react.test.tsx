@@ -15,6 +15,7 @@ import {
   type StreamSnapshot,
 } from "../../next.js";
 import {
+  composerCustomization,
   defineSlot,
   navigation,
   settingsSection,
@@ -141,6 +142,38 @@ it("binds nested components to each mount, keeps equivalent inputs subscribed an
       [list, "ready"],
     ]),
   );
+});
+
+it("binds the installed service to a nested composer banner until unmount", async () => {
+  const entry = definePlugin({
+    runtime: "app",
+    inject: ["slots", tasks],
+    apply(ctx) {
+      ctx.slots.register(composerCustomization, {
+        id: "counts",
+        banners: [{ id: "counter", component: Counter }],
+      });
+    },
+  });
+  function Counter() {
+    const ctx = usePluginContext<typeof entry>();
+    const snapshot = useObserve(ctx.data.count({ list: "banner" }));
+    return (
+      <span>{snapshot.status === "ready" ? snapshot.data : "pending"}</span>
+    );
+  }
+  const stop = vi.fn();
+  const app = await loadPluginApp(entry, {
+    remote: {
+      signal: new AbortController().signal,
+      call: async () => 7,
+      onInvalidate: () => stop,
+    },
+  });
+  const slot = renderSlot(app.composerCustomizations[0]!.banners![0]!, {});
+  await slot.findByText("7");
+  slot.unmount();
+  expect(stop).toHaveBeenCalledOnce();
 });
 
 it("rejects foreign outlets and collisions across both registration paths", async () => {

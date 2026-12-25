@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { Label, Task } from "../../shared/contract.js";
 import { errorMessage } from "../../shared/errors.js";
-import { useProjects, useTasksRpc } from "../../shell/data.js";
+import { useProjects, useTasksUi } from "../../shell/data.js";
 import { useTasksNavigation } from "../../shell/routes.js";
 import { NewTaskDialog } from "../manage/new-task-dialog.js";
 import { DetailToasts, useDetailToasts } from "../detail/toast.js";
@@ -90,7 +90,7 @@ function LoadingRows() {
 
 export function ListView({ projectId, activeOnly = false }: ListViewProps) {
   const navigation = useTasksNavigation();
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const openTask = useCallback(
     (taskKey: string) => navigation.go({ kind: "task", taskKey }),
     [navigation],
@@ -163,7 +163,7 @@ export function ListView({ projectId, activeOnly = false }: ListViewProps) {
   );
   const meta = useTaskListMeta(projectId);
   const taskEdit = useListTaskEdit(tasksQuery.reads);
-  const { mutate: mutateTask } = taskEdit;
+  const { run: mutateTask } = taskEdit;
   const refreshTasks = tasksQuery.refresh;
   const editTask = useCallback(
     (task: Task, patch: TaskEdit) => {
@@ -179,8 +179,8 @@ export function ListView({ projectId, activeOnly = false }: ListViewProps) {
     [mutateTask, push, refreshTasks],
   );
   const pendingTaskIds = useMemo(
-    () => new Set(taskEdit.pendingInputs.map((input) => input.taskId)),
-    [taskEdit.pendingInputs],
+    () => new Set(taskEdit.pending.map(([input]) => input.taskId)),
+    [taskEdit.pending],
   );
 
   const labelsById = useMemo(
@@ -198,8 +198,8 @@ export function ListView({ projectId, activeOnly = false }: ListViewProps) {
   }, [labels.data]);
   const moveToProject = useCallback(
     (task: Task, targetProjectId: string) => {
-      rpc
-        .call("moveTaskToProject", {
+      api
+        .moveTaskToProject({
           taskId: task.id,
           projectId: targetProjectId,
         })
@@ -210,7 +210,7 @@ export function ListView({ projectId, activeOnly = false }: ListViewProps) {
           (error: unknown) => push(errorMessage(error)),
         );
     },
-    [rpc, push],
+    [api, push],
   );
   const projectsById = useMemo(
     () =>

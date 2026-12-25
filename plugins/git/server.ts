@@ -1,10 +1,26 @@
-import { definePlugin, defineService, state } from "@get-bb/plugin-sdk/next";
-import { resolveEnvironmentMergeBaseBranch } from "@bb/domain";
-import { experimental_PluginRpcRefusal } from "@get-bb/plugin-sdk";
+import {
+  Cli,
+  Environments,
+  Files,
+  Hosts,
+  Storage,
+  Threads,
+} from "@get-bb/plugin";
+import {
+  definePlugin,
+  Refusal,
+  type ServerContext,
+  type SettingDescriptors,
+} from "@get-bb/plugin/server";
+import {
+  resolveEnvironmentMergeBaseBranch,
+  type EnvironmentChangeKind,
+} from "@bb/domain";
 import {
   GIT_SHOW_CHANGES_SETTING,
   GIT_SHOW_COMMIT_BUTTON_SETTING,
   GIT_SNAPSHOT_MAX_FILE_LISTS,
+  GitHost,
   gitFilesTag,
   gitRefsTag,
   gitStatusTag,
@@ -16,12 +32,11 @@ import {
   type GitPatchResult,
   type GitStatusRow,
 } from "./contract.js";
-import { gitRpcContract } from "./rpc-contract.js";
+import { Git } from "./rpc-contract.js";
 import { createGitCli } from "./server/cli.js";
 import {
   createCoalescedInvalidator,
   tagsForEnvironmentChanges,
-  type EnvironmentChangeKind,
 } from "./server/invalidation.js";
 import {
   createGitReads,
@@ -67,73 +82,41 @@ type WatchedMethod =
   | "branches"
   | "viewed";
 
-const { status, files, diff, repos, otherRepoChanges, ...otherMethods } =
-  gitRpcContract;
-const dependencies = [
-  "legacy",
-  "files",
-  "environments",
-  "threads",
-  "hosts",
+const inject = [
+  Cli,
+  Environments,
+  Files,
+  Hosts,
+  Storage,
+  Threads,
+  GitHost,
 ] as const;
-export default definePlugin({ inject: dependencies, apply: registerGit });
+const provides = [Git] as const;
+const settings = {
+  [GIT_SHOW_CHANGES_SETTING]: {
+    type: "boolean",
+    label: "Show Git changes above the composer",
+    description: "Show changed files and the merge base above the composer.",
+    default: true,
+    live: true,
+  },
+  [GIT_SHOW_COMMIT_BUTTON_SETTING]: {
+    type: "boolean",
+    label: "Show Commit button",
+    description: "Show Commit in the thread header and actions menu.",
+    default: false,
+    live: true,
+  },
+} as const satisfies SettingDescriptors;
+export default definePlugin({ inject, provides, settings, apply: registerGit });
 function registerGit(
-  ctx: import("@get-bb/plugin-sdk/next").Context<typeof dependencies>,
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof settings
+  >,
 ) {
-  const bb = ctx.legacy;
-  const workingTree = defineService(
-    `${ctx.pluginId}:workingTree`,
-    {
-      status: state({
-        ...status,
-        method: "status",
-        description: status.experimental_description,
-        keyed: true,
-        tagsForKey: (key) => [gitStatusTag(key)],
-      }),
-      files: state({
-        ...files,
-        method: "files",
-        description: files.experimental_description,
-      }),
-      diff: state({
-        ...diff,
-        method: "diff",
-        description: diff.experimental_description,
-      }),
-      repos: state({
-        ...repos,
-        method: "repos",
-        description: repos.experimental_description,
-      }),
-      otherRepoChanges: state({
-        ...otherRepoChanges,
-        method: "otherRepoChanges",
-        description: otherRepoChanges.experimental_description,
-        keyed: true,
-        tagsForKey: (key) => [gitFilesTag(key)],
-      }),
-    },
-    {
-      discoverable: true,
-      description:
-        "Git status, changed files, diffs and Viewed marks for bb environments.",
-    },
-  );
-  bb.settings.define({
-    [GIT_SHOW_CHANGES_SETTING]: {
-      type: "boolean",
-      label: "Show Git changes above the composer",
-      description: "Show changed files and the merge base above the composer.",
-      default: true,
-    },
-    [GIT_SHOW_COMMIT_BUTTON_SETTING]: {
-      type: "boolean",
-      label: "Show Commit button",
-      description: "Show Commit in the thread header and actions menu.",
-      default: false,
-    },
-  });
   const watchedEnvironments = new Map<string, number>();
   const fileObservers = new Map<string, Set<() => void>>();
   const watchedStatus = new Map<string, number>();
@@ -147,9 +130,9 @@ function registerGit(
   const generations = createReadGenerations((environmentId) =>
     watchedEnvironments.has(environmentId),
   );
-  const reads = createGitReads(bb, ctx, generations.freshness);
+  const reads = createGitReads(ctx, generations.freshness);
   const invalidator = createCoalescedInvalidator(publish);
-  const viewed = createGitViewed(bb, (environmentId) => {
+  const viewed = createGitViewed(ctx, (environmentId) => {
     if (watchedEnvironments.has(environmentId))
       invalidator.invalidate(environmentId, [gitViewedTag(environmentId)]);
   });
@@ -186,9 +169,7 @@ function registerGit(
       .catch((error: unknown) => ({
         outcome: "failed" as const,
         message:
-          error instanceof experimental_PluginRpcRefusal
-            ? error.message
-            : "Git status unavailable.",
+          error instanceof Refusal ? error.message : "Git status unavailable.",
       }));
   }
 
@@ -227,7 +208,7 @@ function registerGit(
       ),
     );
     const direct = tags.filter((tag) => !probed.has(tag));
-    if (direct.length > 0) bb.rpc.experimental_invalidate(direct);
+    if (direct.length > 0) publication.refreshTags(direct);
     if (probed.size > 0) runProbe(environmentId, probed);
   }
 
@@ -255,12 +236,7 @@ function registerGit(
             servedFiles.delete(environmentId);
             publishFiles(environmentId);
           }
-          if (
-            changed.length === 1 &&
-            changed[0] === gitStatusTag(environmentId)
-          )
-            publication.refresh("status", { keys: [environmentId] });
-          else bb.rpc.experimental_invalidate(changed);
+          publication.refreshTags(changed);
         }
         if (state.pending.size > 0) {
           invalidator.invalidate(environmentId, [...state.pending]);
@@ -376,7 +352,7 @@ function registerGit(
   }
 
   function subscribeToChanges(): () => void {
-    const stopThreads = ctx.on("thread/changed", (event) => {
+    const stopThreads = ctx.on("threads/changed", (event) => {
       const threadId = event.id;
       if (threadId === undefined) return;
       if (
@@ -393,10 +369,10 @@ function registerGit(
         threadTurnEnded(threadId);
       }
     });
-    const stopEnvironments = ctx.on("environment/changed", (event) => {
+    const stopEnvironments = ctx.on("environments/changed", (event) => {
       if (event.id !== undefined) environmentChanged(event.id, event.changes);
     });
-    const stopHosts = ctx.on("host/changed", (event) => {
+    const stopHosts = ctx.on("hosts/changed", (event) => {
       if (event.type === "reconnected") return;
       if (
         event.id !== undefined &&
@@ -525,7 +501,7 @@ function registerGit(
       if (!listeners.size) fileObservers.delete(environmentId);
     };
   }
-  const publication = ctx.provide(workingTree, {
+  const publication = ctx.provide(Git, {
     files: {
       async read({ environmentId, target, ignoreWhitespace }) {
         const result = await reads.files(
@@ -538,11 +514,7 @@ function registerGit(
         return result;
       },
 
-      watch({
-        input: { environmentId, target, ignoreWhitespace },
-        signal,
-        refresh,
-      }) {
+      watch({ environmentId, target, ignoreWhitespace }, { signal, refresh }) {
         watchFilesQuery(environmentId, { target, ignoreWhitespace }, signal);
         return watchWorkingTree(environmentId, "files", signal, refresh);
       },
@@ -562,14 +534,14 @@ function registerGit(
           context.signal,
         ),
 
-      watch({ input, signal, refresh }) {
-        return watchWorkingTree(input.environmentId, "diff", signal, refresh);
+      watch({ environmentId }, { signal, refresh }) {
+        return watchWorkingTree(environmentId, "diff", signal, refresh);
       },
     },
     repos: {
       read: ({ environmentId }) => reads.repos(environmentId),
-      watch({ input, signal, refresh }) {
-        return watchWorkingTree(input.environmentId, "repos", signal, refresh);
+      watch({ environmentId }, { signal, refresh }) {
+        return watchWorkingTree(environmentId, "repos", signal, refresh);
       },
     },
     otherRepoChanges: {
@@ -587,7 +559,7 @@ function registerGit(
         );
       },
 
-      watch({ key: environmentId, signal, refresh }) {
+      watch(environmentId, { signal, refresh }) {
         const stop = watchWorkingTree(
           environmentId,
           "otherRepoChanges",
@@ -623,27 +595,22 @@ function registerGit(
         );
         return Object.fromEntries(results);
       },
-      watch({ key, signal }) {
-        watchEnvironment(key, "status", signal);
+      watch(environmentId, { signal }) {
+        watchEnvironment(environmentId, "status", signal);
       },
     },
-  });
-  bb.rpc.register(
-    otherMethods,
-    {
-      workspaceStatus: ({ environmentId, mergeBaseBranch }, context) =>
-        reads.status(
-          environmentId,
-          {
-            kind: "explicit",
-            ...(mergeBaseBranch === undefined
-              ? {}
-              : { branch: mergeBaseBranch }),
-          },
-          "bypass",
-          context.experimental_signal,
-        ),
-      async patches({ keys }, context) {
+    workspaceStatus: ({ environmentId, mergeBaseBranch }, context) =>
+      reads.status(
+        environmentId,
+        {
+          kind: "explicit",
+          ...(mergeBaseBranch === undefined ? {} : { branch: mergeBaseBranch }),
+        },
+        "bypass",
+        context.signal,
+      ),
+    patches: {
+      async read({ keys }, context) {
         const groups = new Map<string, { key: GitPatchKey; raw: string[] }>();
         const results: Record<string, GitPatchResult> = {};
         for (const raw of keys) {
@@ -671,7 +638,7 @@ function registerGit(
               key.ignoreWhitespace,
               [...keysByPath.keys()],
               "shared",
-              context.experimental_signal,
+              context.signal,
             );
             if (result.outcome !== "available") {
               for (const entry of raw) results[entry] = result;
@@ -686,94 +653,83 @@ function registerGit(
         );
         return results;
       },
-      fileSide: ({ environmentId, query }) =>
-        reads.fileSide(environmentId, query),
-      branches: ({ environmentId, query, limit, selectedBranch }, context) =>
+      initialRefresh: false,
+      watch(key, { signal }) {
+        const environmentId = parseGitPatchKey(key)?.environmentId;
+        if (environmentId !== undefined) {
+          watchEnvironment(environmentId, "patches", signal);
+        }
+      },
+    },
+    fileSide: ({ environmentId, query }) =>
+      reads.fileSide(environmentId, query),
+    branches: {
+      read: ({ environmentId, query, limit, selectedBranch }, context) =>
         reads.branches({
           environmentId,
           limit: limit ?? DEFAULT_BRANCH_LIMIT,
-          signal: context.experimental_signal,
+          signal: context.signal,
           ...(query === undefined ? {} : { query }),
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         }),
-      fetchRemoteBranches: ({ environmentId }) =>
-        reads.fetchRemoteBranches(environmentId),
-      viewed: ({ environmentId, target, paths }) =>
+      initialRefresh: false,
+      watch({ environmentId }, { signal }) {
+        watchEnvironment(environmentId, "branches", signal);
+      },
+    },
+    fetchRemoteBranches: ({ environmentId }) =>
+      reads.fetchRemoteBranches(environmentId),
+    viewed: {
+      read: ({ environmentId, target, paths }) =>
         viewed.list(environmentId, target, paths),
-      markViewed: ({ environmentId, target, path, revision }) =>
-        viewed.mark(environmentId, target, path, revision),
-      clearViewed: ({ environmentId, target, path }) =>
-        viewed.clear(environmentId, target, path),
-      async setMergeBase({ environmentId, mergeBaseBranch }) {
-        const environment = await bb.sdk.environments.get({ environmentId });
-        if (environment.status !== "ready" || environment.path === null) {
-          return { ok: false as const, environmentStatus: environment.status };
-        }
-        const implicit = resolveEnvironmentMergeBaseBranch({
-          mergeBaseBranch: null,
-          baseBranch: environment.baseBranch,
-          defaultBranch:
-            (await workspaceDefaultBranch(environmentId)) ??
-            environment.defaultBranch,
+      initialRefresh: false,
+      watch({ environmentId }, { signal }) {
+        watchEnvironment(environmentId, "viewed", signal);
+      },
+    },
+    markViewed: ({ environmentId, target, path, revision }) =>
+      viewed.mark(environmentId, target, path, revision),
+    clearViewed: ({ environmentId, target, path }) =>
+      viewed.clear(environmentId, target, path),
+    async setMergeBase({ environmentId, mergeBaseBranch }) {
+      const environment = await ctx.environments.get(environmentId);
+      if (environment.status !== "ready" || environment.path === null) {
+        return { ok: false as const, environmentStatus: environment.status };
+      }
+      const implicit = resolveEnvironmentMergeBaseBranch({
+        mergeBaseBranch: null,
+        baseBranch: environment.baseBranch,
+        defaultBranch:
+          (await workspaceDefaultBranch(environmentId)) ??
+          environment.defaultBranch,
+      });
+      const persisted =
+        mergeBaseBranch === null || mergeBaseBranch === implicit
+          ? null
+          : mergeBaseBranch;
+      if (persisted !== environment.mergeBaseBranch) {
+        await ctx.environments.update(environmentId, {
+          mergeBaseBranch: persisted,
         });
-        const persisted =
-          mergeBaseBranch === null || mergeBaseBranch === implicit
-            ? null
-            : mergeBaseBranch;
-        if (persisted !== environment.mergeBaseBranch) {
-          await bb.sdk.environments.update({
-            environmentId,
-            mergeBaseBranch: persisted,
-          });
-          void statusRow(environmentId);
-        }
-        return { ok: true as const };
-      },
-      refresh({ environmentId }) {
-        reads.clearCaches(environmentId);
-        generations.reset(environmentId);
-        publishFiles(environmentId);
-        bb.rpc.experimental_invalidate([
-          gitStatusTag(environmentId),
-          gitFilesTag(environmentId),
-          gitRefsTag(environmentId),
-        ]);
-        return { ok: true as const };
-      },
-    },
-    {
-      experimental_discoverable: true,
-      experimental_description:
-        "Git status, changed files, diffs and Viewed marks for bb environments.",
-    },
-  );
-
-  for (const method of ["patches", "branches", "viewed"] as const) {
-    bb.rpc.experimental_whileWatched(method, (read, signal) => {
-      if ("key" in read) {
-        const environmentId =
-          method === "patches"
-            ? parseGitPatchKey(read.key)?.environmentId
-            : read.key;
-        if (environmentId !== undefined) {
-          watchEnvironment(environmentId, method, signal);
-        }
-        return;
+        void statusRow(environmentId);
       }
-      const input = read.input;
-      if (
-        typeof input === "object" &&
-        input !== null &&
-        !Array.isArray(input) &&
-        typeof input.environmentId === "string"
-      ) {
-        watchEnvironment(input.environmentId, method, signal);
-      }
-    });
-  }
+      return { ok: true as const };
+    },
+    refresh({ environmentId }) {
+      reads.clearCaches(environmentId);
+      generations.reset(environmentId);
+      publishFiles(environmentId);
+      publication.refreshTags([
+        gitStatusTag(environmentId),
+        gitFilesTag(environmentId),
+        gitRefsTag(environmentId),
+      ]);
+      return { ok: true as const };
+    },
+  });
 
-  bb.cli.register(createGitCli(reads, viewed));
-  bb.onDispose(() => {
+  ctx.cli.register(createGitCli(reads, viewed));
+  ctx.effect(() => () => {
     stopEnvironmentEvents?.();
     stopEnvironmentEvents = null;
     watchedEnvironments.clear();

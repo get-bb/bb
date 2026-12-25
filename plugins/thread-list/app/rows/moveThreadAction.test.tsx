@@ -1,29 +1,23 @@
 // @vitest-environment jsdom
 
 import { cleanup, waitFor } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import { Layout } from "../../shared/layout.js";
+import { defaultPreferences } from "../../shared/preferences.js";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  BbNavigate,
-  PluginBrowserBbSdk,
-  PluginThreadAction,
-  PluginThreadActionTarget,
-} from "@get-bb/plugin-sdk/app";
-import {
-  installTestPluginRuntime,
-  renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { makePluginProject, sdkResult } from "../model/fixtures.js";
 import {
   preferenceValueAtom,
   resetPreferencesSyncForTest,
 } from "../preferences/preferences-sync.js";
 
-installTestPluginRuntime();
-const { experimental_useAppPanel, useBbNavigate, useSdk } =
-  await import("@get-bb/plugin-sdk/app");
+const app = await loadPluginApp(() => import("../../app"), {
+  pluginId: "thread-list",
+});
 const { moveThreadAction } = await import("./moveThreadAction.js");
 
 afterEach(() => {
@@ -36,8 +30,8 @@ function makeSection(id: string, name: string) {
 }
 
 function makeTarget(
-  overrides: Partial<PluginThreadActionTarget> = {},
-): PluginThreadActionTarget {
+  overrides: Partial<ThreadActionTarget> = {},
+): ThreadActionTarget {
   return {
     id: "thr_move",
     projectId: "proj_test",
@@ -55,32 +49,24 @@ function makeTarget(
 }
 
 interface Collected {
-  item(thread: PluginThreadActionTarget): PluginThreadAction | null;
-  bulkItem(
-    threads: readonly PluginThreadActionTarget[],
-  ): PluginThreadAction | null;
+  item(thread: ThreadActionTarget): ThreadAction | null;
+  bulkItem(threads: readonly ThreadActionTarget[]): ThreadAction | null;
 }
 
 function Probe({ collected }: { collected: { current: Collected | null } }) {
   const useData = moveThreadAction.useData;
-  if (useData === undefined) throw new Error("Move reads its destinations");
-  const data = useData({ threadIds: [], experimental_threads: [] });
-  const sdk: PluginBrowserBbSdk = useSdk();
-  const navigate: BbNavigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+  const data = useData();
   collected.current = {
     item: (thread) =>
       moveThreadAction.item({
         thread,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
       }),
     bulkItem: (threads) =>
-      moveThreadAction.experimental_bulkItem?.({
+      moveThreadAction.bulkItem({
         threads,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
-      }) ?? null,
+      }),
   };
   return null;
 }
@@ -122,26 +108,30 @@ function renderMove(
         sections: [makeSection("sec_a", "Alpha"), makeSection("sec_b", "Beta")],
       },
       sdk: { threads: { unpin, update, experimental_listAncestors } },
-      rpc: {
-        listPreferences: () => ({
-          preferences: {
-            organizationMode,
-            manualSectionOrder: [
-              "pinned",
-              "threads",
-              "section:sec_b",
-              "section:sec_a",
-            ],
-          },
+      appContext: app,
+      services: [
+        fakeService(Layout, {
+          current: () => ({
+            preferences: {
+              ...defaultPreferences(),
+              organizationMode,
+              manualSectionOrder: [
+                "pinned",
+                "threads",
+                "section:sec_b",
+                "section:sec_a",
+              ],
+            },
+          }),
         }),
-      },
+      ],
     },
   );
-  const item = (thread: PluginThreadActionTarget) => {
+  const item = (thread: ThreadActionTarget) => {
     if (collected.current === null) throw new Error("Probe did not render");
     return collected.current.item(thread);
   };
-  const bulkItem = (threads: readonly PluginThreadActionTarget[]) => {
+  const bulkItem = (threads: readonly ThreadActionTarget[]) => {
     if (collected.current === null) throw new Error("Probe did not render");
     return collected.current.bulkItem(threads);
   };
@@ -158,7 +148,7 @@ function renderMove(
   };
 }
 
-function run(action: PluginThreadAction | null, value: string) {
+function run(action: ThreadAction | null, value: string) {
   if (action === null) throw new Error("Move is hidden");
   return action.run({ value, requestRename: () => {} });
 }

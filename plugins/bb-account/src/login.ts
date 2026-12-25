@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { PluginLogger } from "@get-bb/plugin-sdk";
+import type { Logger } from "@get-bb/plugin/server";
 import { serverUrlForHandle } from "@bb/connect-client";
 import {
   AccountError,
@@ -44,7 +44,7 @@ interface PendingLogin {
 interface LinkLoginsOptions {
   account: AccountService;
   clientName: string;
-  log: PluginLogger;
+  log: Logger;
   timing: LinkPollTiming;
   onChange(view: LoginView): void;
 }

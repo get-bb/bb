@@ -1,19 +1,23 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { navigation } from "@get-bb/plugin-sdk/next/app";
+import {
+  Composer,
+  Hosts,
+  Navigate,
+  Providers,
+  Shell,
+  System,
+} from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import { PROJECT_LIST_ACTION_BUTTON_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { cn } from "@bb/shared-ui/lib/utils";
-import {
-  experimental_lazy,
-  UrlLink,
-  type PluginNavPanelProps,
-} from "@get-bb/plugin-sdk/app";
+import { lazy } from "@get-bb/plugin/experimental-ui";
+import { UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
 import { MY_SKILLS, PANEL_PATH, parseSkillsPage } from "./routes";
 import { useSkillsPageTitle } from "./page-title";
 
-const SkillsPanel = experimental_lazy(() => import("./panel"));
+const SkillsPanel = lazy(() => import("./panel"));
 
-function SkillsSidebar({ subPath }: PluginNavPanelProps) {
+function SkillsSidebar({ subPath }: NavPanelProps) {
   const { kind } = parseSkillsPage(subPath);
   const pages = [
     {
@@ -56,10 +60,9 @@ function SkillsSidebar({ subPath }: PluginNavPanelProps) {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["system", "hosts", "providers", "slots", "composer", "navigate"],
+  inject: [System, Hosts, Providers, Shell, Composer, Navigate],
   apply(ctx) {
-    ctx.slots.register(navigation, {
+    ctx.shell.navPanel.add({
       id: "library",
       path: PANEL_PATH,
       title: "Skills",

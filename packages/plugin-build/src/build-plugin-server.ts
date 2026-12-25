@@ -7,7 +7,15 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   init as initModuleLexer,
@@ -175,7 +183,8 @@ export async function buildPluginServer(
     const bundle = await esbuild.build({
       metafile: true,
       entryPoints: [serverEntry],
-      outfile: stagedJsPath,
+      outfile: jsPath,
+      write: false,
       bundle: true,
       format,
       platform: "node",
@@ -364,6 +373,9 @@ export async function buildPluginServer(
     inputs = Object.keys(bundle.metafile.inputs)
       .filter((input) => !input.startsWith("(") && !/^[\w-]{2,}:/u.test(input))
       .map((input) => resolve(process.cwd(), input));
+    for (const output of bundle.outputFiles) {
+      await writeFile(join(stageDir, basename(output.path)), output.contents);
+    }
     await writeFile(
       stagedMetaPath,
       JSON.stringify(

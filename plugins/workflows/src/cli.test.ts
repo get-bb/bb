@@ -1,11 +1,10 @@
 import {
   createFakePluginHost,
+  startPlugin,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import entry from "./server.js";
-const plugin = testFactory(entry);
+import plugin from "./server.js";
 
 describe("workflows CLI argument validation", () => {
   let harness: ReturnType<typeof createFakePluginHost>["harness"];
@@ -16,7 +15,7 @@ describe("workflows CLI argument validation", () => {
       agentSkillIds: ["workflows"],
     });
     harness = host.harness;
-    await plugin(host.bb);
+    await startPlugin(plugin, { bb: host.bb });
   });
 
   afterEach(async () => {
@@ -147,9 +146,9 @@ describe("workflows agent-tool boundary schemas", () => {
       pluginId: "workflows",
       agentSkillIds: ["workflows"],
     });
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
     await expect(harness.callAgentTool(tool, input)).rejects.toThrow(
-      `tool "${tool}" arguments are invalid`,
+      `Invalid arguments for tool ${tool}`,
     );
     await harness.dispose();
   });

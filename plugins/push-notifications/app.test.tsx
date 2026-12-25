@@ -1,20 +1,34 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import {
+  experimental_makeActionContext,
+  fakeService,
+} from "@get-bb/plugin/testing";
+import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { useLayoutEffect } from "react";
-import type {
-  PluginThreadAction,
-  PluginThreadActionTarget,
-} from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pushNotificationsRpcContract } from "./contract.js";
+import { Notifications, threadLevelTag } from "./contract.js";
 import type { ThreadNotificationInputs } from "./preferences.js";
 
+const calls: { method: string; input: unknown }[] = [];
+const ok = { ok: true } as const;
+function record(method: string) {
+  return (input: unknown) => {
+    calls.push({ method, input });
+    return ok;
+  };
+}
 const app = await loadPluginApp(() => import("./app.js"), {
   pluginId: "push-notifications",
 });
+const delivery = fakeService(Notifications, {
+  acknowledge: record("acknowledge"),
+  test: record("test"),
+  touch: record("touch"),
+});
 afterEach(() => {
+  calls.length = 0;
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -47,10 +61,11 @@ describe("notification delivery", () => {
         {},
         {
           settings: { webEnabled: true },
+          services: [delivery],
           context: { threadId: "thr_open" },
         },
       );
-      await view.emitRealtime("notification", {
+      await view.emitRealtime("svc.push-notifications.delivery.received", {
         id: "event-1",
         title: "Finished",
         body: "Ready",
@@ -82,10 +97,10 @@ describe("notification delivery", () => {
     const view = renderSlot(
       app.appOverlays[0]!,
       {},
-      { settings: { webEnabled: true } },
+      { settings: { webEnabled: true }, services: [delivery] },
     );
     for (const threadId of ["thr_read", "thr_other"]) {
-      await view.emitRealtime("notification", {
+      await view.emitRealtime("svc.push-notifications.delivery.received", {
         id: `event-${threadId}`,
         title: "Finished",
         body: "Ready",
@@ -93,7 +108,9 @@ describe("notification delivery", () => {
         channels: ["web"],
       });
     }
-    await view.emitRealtime("notification-dismiss", { threadId: "thr_read" });
+    await view.emitRealtime("svc.push-notifications.delivery.dismissed", {
+      threadId: "thr_read",
+    });
     await waitFor(() => expect(closed).toEqual(["bb-thr_read"]));
   });
 });
@@ -108,7 +125,7 @@ describe("device notification settings", () => {
       {},
       {
         settings: { webEnabled: true },
-        rpc: { "notifications.test": () => ({ ok: true }) },
+        services: [delivery],
       },
     );
     expect(requestPermission).not.toHaveBeenCalled();
@@ -119,9 +136,7 @@ describe("device notification settings", () => {
       await view.findByRole("button", { name: "Send test notification" }),
     );
     await waitFor(() =>
-      expect(view.inspection.rpcCalls).toEqual([
-        { method: "notifications.test", input: { channel: "web" } },
-      ]),
+      expect(calls).toEqual([{ method: "test", input: { channel: "web" } }]),
     );
   });
 
@@ -132,7 +147,7 @@ describe("device notification settings", () => {
     const view = renderSlot(
       app.settingsSections[0]!,
       {},
-      { settings: { webEnabled: true } },
+      { settings: { webEnabled: true }, services: [delivery] },
     );
     expect(await view.findByText(/Notifications are blocked/)).toBeTruthy();
     expect(view.queryByRole("button")).toBeNull();
@@ -145,8 +160,8 @@ const { experimental_useAppPanel, useBbNavigate, useSdk } =
 const { notificationsThreadAction } = await import("./notificationsAction.js");
 
 function makeTarget(
-  overrides: Partial<PluginThreadActionTarget> = {},
-): PluginThreadActionTarget {
+  overrides: Partial<ThreadActionTarget> = {},
+): ThreadActionTarget {
   return {
     id: "thr_top",
     projectId: "proj_test",
@@ -163,10 +178,10 @@ function makeTarget(
   };
 }
 
-type ItemFor = (thread: PluginThreadActionTarget) => PluginThreadAction | null;
+type ItemFor = (thread: ThreadActionTarget) => ThreadAction | null;
 type BulkItemFor = (
-  threads: readonly PluginThreadActionTarget[],
-) => PluginThreadAction | null;
+  threads: readonly ThreadActionTarget[],
+) => ThreadAction | null;
 
 function Probe({
   threadIds,
@@ -204,6 +219,10 @@ function Probe({
 function renderNotifications(
   stored: Record<string, ThreadNotificationInputs>,
   threadIds: readonly string[],
+  {
+    saving,
+    offline = false,
+  }: { saving?: Promise<void>; offline?: boolean } = {},
 ) {
   let itemFor: ItemFor | null = null;
   let bulkItemFor: BulkItemFor | null = null;
@@ -212,46 +231,36 @@ function renderNotifications(
     bulkItemFor = nextBulk;
   };
   let current = stored;
-  const listInput =
-    pushNotificationsRpcContract["threadNotifications.keyed"].input;
+  let failing = offline;
+  const service = fakeService(Notifications, {
+    async levels({ keys }) {
+      if (failing) throw new Error("offline");
+      return Object.fromEntries(
+        keys.map((id) => [
+          id,
+          current[id] ?? { own: "inherit", ancestorCap: null },
+        ]),
+      );
+    },
+    async setLevel({ threadId, level }) {
+      await saving;
+      const saved = { own: level, ancestorCap: null };
+      current = { ...current, [threadId]: saved };
+      return saved;
+    },
+  });
   const view = renderSlot(
     { component: Probe },
     { threadIds, onItem },
     {
-      experimental_rpcContract: {
-        "threadNotifications.keyed":
-          pushNotificationsRpcContract["threadNotifications.keyed"],
-        "threadNotifications.set":
-          pushNotificationsRpcContract["threadNotifications.set"],
-      },
+      appContext: app,
+      services: [service],
       settings: { defaultLevel: "all", childLevel: "input-only" },
-      rpc: {
-        "threadNotifications.keyed": async (input) => {
-          const threads = Object.fromEntries(
-            listInput
-              .parse(input)
-              .keys.map((id) => [
-                id,
-                current[id] ?? { own: "inherit", ancestorCap: null },
-              ]),
-          );
-          return threads;
-        },
-        "threadNotifications.set": (input) => {
-          const { threadId, level } =
-            pushNotificationsRpcContract["threadNotifications.set"].input.parse(
-              input,
-            );
-          const saved = { own: level, ancestorCap: null };
-          current = { ...current, [threadId]: saved };
-          return saved;
-        },
-      },
     },
   );
-  const item = (overrides: Partial<PluginThreadActionTarget> = {}) =>
+  const item = (overrides: Partial<ThreadActionTarget> = {}) =>
     itemFor?.(makeTarget(overrides)) ?? null;
-  const summary = (overrides: Partial<PluginThreadActionTarget> = {}) => {
+  const summary = (overrides: Partial<ThreadActionTarget> = {}) => {
     const action = item(overrides);
     return action === null
       ? null
@@ -263,7 +272,7 @@ function renderNotifications(
             action.choices?.items.find((choice) => choice.selected)?.id ?? null,
         };
   };
-  const bulkItem = (targets: readonly Partial<PluginThreadActionTarget>[]) =>
+  const bulkItem = (targets: readonly Partial<ThreadActionTarget>[]) =>
     bulkItemFor?.(targets.map(makeTarget)) ?? null;
   return {
     view,
@@ -276,6 +285,15 @@ function renderNotifications(
     },
     restore(next: Record<string, ThreadNotificationInputs>) {
       current = next;
+    },
+    reconnect() {
+      failing = false;
+    },
+    async changed(ids: readonly string[]) {
+      await act(async () => {
+        service.refreshTags(ids.map(threadLevelTag));
+        await view.settled();
+      });
     },
   };
 }
@@ -388,18 +406,51 @@ describe("thread notifications action", () => {
   });
 
   it("refreshes shown levels after its own write and a change from another client", async () => {
-    const { view, item, summary, restore } = renderNotifications({}, [
+    const { changed, item, summary, restore } = renderNotifications({}, [
       "thr_top",
     ]);
     await waitFor(() => expect(summary()?.selected).toBe("inherit"));
     await act(() => item()!.run({ value: "muted", requestRename: () => {} }));
     await waitFor(() => expect(summary()?.selected).toBe("muted"));
     restore({ thr_top: { own: "all", ancestorCap: null } });
-    await view.behavior.experimental_invalidateRpc(["thread:thr_top"]);
+    await changed(["thr_top"]);
     await waitFor(() => expect(summary()?.selected).toBe("all"));
   });
+  it("shows a new level before the server confirms it", async () => {
+    let save = () => {};
+    const saving = new Promise<void>((resolve) => {
+      save = resolve;
+    });
+    const { item, stored, summary } = renderNotifications({}, ["thr_top"], {
+      saving,
+    });
+    await waitFor(() => expect(summary()?.selected).toBe("inherit"));
+    const done = item()!.run({ value: "muted", requestRename: () => {} });
+    await waitFor(() => expect(summary()?.selected).toBe("muted"));
+    expect(stored()).toEqual({});
+    save();
+    await act(async () => done);
+    expect(summary()?.selected).toBe("muted");
+  });
+
+  it("reads levels that failed to load again on Retry", async () => {
+    const { item, reconnect, summary } = renderNotifications(
+      { thr_top: { own: "muted", ancestorCap: null } },
+      ["thr_top"],
+      { offline: true },
+    );
+    await waitFor(() =>
+      expect(summary()).toMatchObject({ detail: "Notifications unavailable" }),
+    );
+    reconnect();
+    await act(async () =>
+      item()!.run({ value: "retry", requestRename: () => {} }),
+    );
+    await waitFor(() => expect(summary()?.selected).toBe("muted"));
+  });
+
   it("reflects a parent cap changed by another client", async () => {
-    const { view, summary, restore } = renderNotifications({}, [
+    const { changed, summary, restore } = renderNotifications({}, [
       "thr_child",
       "thr_top",
     ]);
@@ -414,10 +465,7 @@ describe("thread notifications action", () => {
         ancestorCap: { level: "muted", threadId: "thr_top" },
       },
     });
-    await view.behavior.experimental_invalidateRpc([
-      "thread:thr_top",
-      "thread:thr_child",
-    ]);
+    await changed(["thr_top", "thr_child"]);
     expect(summary(child)).toMatchObject({
       detail: "Muted",
       hint: "Limited by a parent thread",

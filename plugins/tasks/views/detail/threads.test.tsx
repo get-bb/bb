@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { app, renderTasks } from "../../test-app.js";
 import { makeTask, rpcInput } from "../../test-fixtures.js";
 import { threadsChangedTags } from "../../shared/tags";
 
@@ -17,8 +17,6 @@ if (!window.matchMedia) {
     dispatchEvent: () => false,
   });
 }
-
-const app = await loadPluginApp(() => import("../../app"));
 
 afterEach(cleanup);
 
@@ -90,7 +88,7 @@ function detailRpc(overrides: Record<string, unknown> = {}) {
 describe("task detail pull request pills", () => {
   it("detaches a thread from its card after confirmation and refreshes when the server invalidates", async () => {
     let detached = false;
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "task/TSK-5" },
       {
@@ -117,7 +115,7 @@ describe("task detail pull request pills", () => {
         input: { taskId: TASK_ID, threadId: "thr_worker000" },
       });
     });
-    await slot.behavior.experimental_invalidateRpc(threadsChangedTags(TASK_ID));
+    await slot.refreshTags(threadsChangedTags(TASK_ID));
     await waitFor(() => expect(slot.queryByText("Worker")).toBeNull());
   });
 
@@ -130,7 +128,7 @@ describe("task detail pull request pills", () => {
       threadIds: ["thr_worker000"],
     };
     let lookupCount = 0;
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "task/TSK-5" },
       {

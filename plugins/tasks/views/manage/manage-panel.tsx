@@ -8,7 +8,7 @@ import {
   usePresets,
   useProjects,
   useTasksQuery,
-  useTasksRpc,
+  useTasksUi,
 } from "../../shell/data.js";
 import {
   Select,
@@ -107,7 +107,7 @@ function LabelEditorRow({
 }
 
 function LabelsSection() {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const projects = useProjects();
   const projectList = projects.data ?? [];
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
@@ -115,10 +115,11 @@ function LabelsSection() {
   );
   const projectId = selectedProjectId ?? projectList[0]?.id ?? null;
   const labels = useTasksQuery(
-    "listLabels",
-    { projectId: projectId ?? "" },
+    (api) =>
+      projectId !== null
+        ? api.listLabels({ projectId: projectId ?? "" })
+        : undefined,
     selectLabels,
-    { enabled: projectId !== null },
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const { error, run } = useActionError();
@@ -129,7 +130,7 @@ function LabelsSection() {
 
   const askDelete = (label: Label) =>
     run(async () => {
-      const { tasks } = await rpc.call("listAllTasks", {
+      const { tasks } = await api.listAllTasks({
         labelIds: [label.id],
       });
       setConfirmDelete({ label, usedBy: tasks.length });
@@ -181,7 +182,7 @@ function LabelsSection() {
                 onCancel={() => setEditingId(null)}
                 onSubmit={(name, color) =>
                   run(async () => {
-                    await rpc.call("updateLabel", {
+                    await api.updateLabel({
                       labelId: label.id,
                       name,
                       color,
@@ -239,7 +240,7 @@ function LabelsSection() {
         onSubmit={(name, color) =>
           run(async () => {
             if (!projectId) return;
-            await rpc.call("createLabel", { projectId, name, color });
+            await api.createLabel({ projectId, name, color });
           })
         }
       />
@@ -270,7 +271,7 @@ function LabelsSection() {
             onConfirm={() => {
               setConfirmDelete(null);
               void run(() =>
-                rpc.call("deleteLabel", { labelId: confirmDelete.label.id }),
+                api.deleteLabel({ labelId: confirmDelete.label.id }),
               );
             }}
           />
@@ -281,9 +282,9 @@ function LabelsSection() {
 }
 
 function PresetsSection() {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const presets = usePresets();
-  const machines = useTasksQuery("listMachines", {}, selectMachines);
+  const machines = useTasksQuery((api) => api.listMachines({}), selectMachines);
   const [dialog, setDialog] = useState<{
     key: number;
     editing: Preset | null;
@@ -291,7 +292,7 @@ function PresetsSection() {
   const [error, setError] = useState<string | null>(null);
 
   const save = async (editing: Preset | null, draft: PresetDraft) => {
-    await savePresetDraft(rpc, editing, draft);
+    await savePresetDraft(api, editing, draft);
   };
 
   return (
@@ -385,8 +386,8 @@ function PresetsSection() {
                       aria-label={`Delete preset ${preset.name}`}
                       onClick={() => {
                         setError(null);
-                        rpc
-                          .call("deletePreset", { presetId: preset.id })
+                        api
+                          .deletePreset({ presetId: preset.id })
                           .catch((deleteError: unknown) =>
                             setError(errorMessage(deleteError)),
                           );
@@ -541,7 +542,7 @@ function FolderRow({
 }
 
 function FoldersSection() {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const folders = useFolders();
   const projects = useProjects();
   const { error, setError, run } = useActionError();
@@ -599,13 +600,11 @@ function FoldersSection() {
               folder={folder}
               rootFolders={rootFolders}
               onRename={(name) =>
-                run(() =>
-                  rpc.call("renameFolder", { folderId: folder.id, name }),
-                )
+                run(() => api.renameFolder({ folderId: folder.id, name }))
               }
               onMove={(parentFolderId) =>
                 run(() =>
-                  rpc.call("moveFolder", {
+                  api.moveFolder({
                     folderId: folder.id,
                     parentFolderId,
                   }),
@@ -643,7 +642,7 @@ function FoldersSection() {
             onConfirm={() => {
               setConfirmDelete(null);
               void run(async () => {
-                const result = await rpc.call("deleteFolder", {
+                const result = await api.deleteFolder({
                   folderId: confirmDelete.id,
                 });
                 if (!result.deleted) {

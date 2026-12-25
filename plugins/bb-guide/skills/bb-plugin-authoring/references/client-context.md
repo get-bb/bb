@@ -5,6 +5,14 @@ Import from `@get-bb/plugin-sdk/next`.
 A state member returns the **latest snapshot** in an app store. On the server
 it is a one-shot read. For individual occurrences declare service events.
 
+## Core registrations
+
+SDK 0.6.328+: For a plugin and its own app, defineService(":layout", methods) takes the installed plugin ID. Declare provides: { layout } and ctx.provide("layout", implementation) on the server; inject: [layout] in the app. Use an explicit owner for other consumers. A state member can declare legacyTag to keep one old whole-snapshot refresh name; new members need no tag. SDK 0.6.329+: For V1 readers grouped by a required string ID, declare legacyGroup: { name: "runs", by: "threadId" } on each matching state member. Calling refresh("active", { threadId }) preserves the runs:ID group across those views. Pass the canonical ID. Omit migration aliases for new services.
+
+SDK 0.6.327+: Import targets such as sidebarNavigation, composerRenderer, browserToolbarAction, environmentProviderInputs and messageAction from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(target, registration). Keep page.onMessage scoped to its tab and onChange scoped to its form. Message and new-thread actions receive a panel, not the V1 SDK.
+
+Use Original in sidebar navigation, page in the browser toolbar (nullable), scrollElement in the thread list and fullFileContents in a diff renderer. A composerRenderer replaces the composer view; composer is a separate service. Keep useData, item, selectionItem and run on a message action rather than emitting a global event.
+
 ## Palette commands and thread actions (SDK 0.6.314)
 
 Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.

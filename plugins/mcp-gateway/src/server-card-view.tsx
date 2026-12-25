@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "./avatar.js";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import type { PreviewOutput, ServerPreview } from "./server-card.js";
-
-type Contract = typeof rpcContract;
 
 export const PREVIEW_PAUSE_MS = 600;
 
@@ -135,7 +133,7 @@ export function useServerCardPreview(address: string): {
   preview: ServerPreview | null;
   settle(): void;
 } {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [shown, setShown] = useState<{
     address: string;
     preview: ServerPreview;
@@ -152,7 +150,7 @@ export function useServerCardPreview(address: string): {
       const wanted = value.trim();
       if (!addressReady(wanted) || asked.current === wanted) return;
       asked.current = wanted;
-      rpc.call("connections.preview", { url: wanted, reach: "person" }).then(
+      rpc.connectionsPreview({ url: wanted, reach: "person" }).then(
         (result) => {
           if (asked.current !== wanted) return;
           setShown(
@@ -192,12 +190,12 @@ type Lookup =
   | { kind: "failed" };
 
 export function ShowServerCard({ address }: { address: string }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [lookup, setLookup] = useState<Lookup>({ kind: "idle" });
   const show = async (): Promise<void> => {
     setLookup({ kind: "reading" });
     try {
-      const result = await rpc.call("connections.preview", {
+      const result = await rpc.connectionsPreview({
         url: address,
         reach: "agent",
       });

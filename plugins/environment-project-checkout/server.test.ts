@@ -6,7 +6,8 @@ import type {
 import {
   createFakePluginHost,
   makeHostResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";
@@ -25,6 +26,8 @@ const PROJECT: PluginEnvironmentProviderCreateContext["project"] = {
   updatedAt: 1,
 };
 const CHECKOUT_PATH = "/checkouts/bb";
+const ATTACH = "svc.environment-project-checkout.checkout.attach";
+const INSPECT = "svc.environment-project-checkout.checkout.inspectCheckout";
 
 function environmentAt(path: string): Environment {
   return {
@@ -55,7 +58,7 @@ async function validateWith(args: {
   const { bb, harness } = createFakePluginHost({
     pluginId: "environment-project-checkout",
     experimental_callHostRpc: (call) => {
-      if (call.method === "inspectCheckout" && args.inspectCheckout) {
+      if (call.method === INSPECT && args.inspectCheckout) {
         return args.inspectCheckout();
       }
       throw new Error(`unexpected host call ${call.method}`);
@@ -80,7 +83,7 @@ async function validateWith(args: {
       },
     },
   });
-  await plugin(bb);
+  await startPlugin(plugin, { bb });
   const provider = harness.registrations.environmentProviders.get(
     PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
   );
@@ -271,7 +274,7 @@ it.each([false, true])(
     const { bb, harness } = createFakePluginHost({
       pluginId: "environment-project-checkout",
       experimental_callHostRpc: (call) => {
-        if (call.method !== "attach") throw new Error("Unexpected host method");
+        if (call.method !== ATTACH) throw new Error("Unexpected host method");
         return {
           status: "attached",
           path: CHECKOUT_PATH,
@@ -282,7 +285,7 @@ it.each([false, true])(
       sdk: { environments: { list: () => [] }, threads: { list: () => [] } },
     });
     try {
-      await plugin(bb);
+      await startPlugin(plugin, { bb });
       const provider = harness.registrations.environmentProviders.get(
         PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
       );
@@ -329,7 +332,7 @@ describe("checkout provider location", () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "environment-project-checkout",
     });
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
     const provider = harness.registrations.environmentProviders.get(
       PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
     );
@@ -362,8 +365,7 @@ describe("checkout provider merge base", () => {
       const { bb, harness } = createFakePluginHost({
         pluginId: "environment-project-checkout",
         experimental_callHostRpc: (call) => {
-          if (call.method !== "attach")
-            throw new Error("Unexpected host method");
+          if (call.method !== ATTACH) throw new Error("Unexpected host method");
           return {
             status: "attached",
             path: CHECKOUT_PATH,
@@ -374,7 +376,7 @@ describe("checkout provider merge base", () => {
         sdk: { environments: { list: () => [] }, threads: { list: () => [] } },
       });
       try {
-        await plugin(bb);
+        await startPlugin(plugin, { bb });
         const provider = harness.registrations.environmentProviders.get(
           PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
         );
@@ -420,7 +422,7 @@ describe("restoring a destroyed checkout environment", () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "environment-project-checkout",
       experimental_callHostRpc: (call) => {
-        if (call.method !== "attach") throw new Error("Unexpected host method");
+        if (call.method !== ATTACH) throw new Error("Unexpected host method");
         attachCalls.push(call.input);
         return {
           status: "attached",
@@ -432,7 +434,7 @@ describe("restoring a destroyed checkout environment", () => {
       sdk: { environments: { list: () => [] }, threads: { list: () => [] } },
     });
     try {
-      await plugin(bb);
+      await startPlugin(plugin, { bb });
       const provider = harness.registrations.environmentProviders.get(
         PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
       );

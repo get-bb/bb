@@ -39,6 +39,7 @@
     "plugins/scheduled-send",
     "plugins/secrets",
     "plugins/side-chat",
+    "plugins/task-dependencies",
     "plugins/tasks",
     "plugins/theme-preview",
     "plugins/thread-list",

@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
 import {
   loadPluginApp,
-  renderSlot,
   type RenderSlotOptions,
-} from "@get-bb/plugin-sdk/testing/app";
+  renderSlot,
+} from "@get-bb/plugin/testing/app";
+import {
+  act,
+  waitFor,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
 import { makePluginProject, makeSidebarThread } from "./app/model/fixtures.js";
 import {
   resetPreferencesSyncForTest,
@@ -18,7 +25,15 @@ import {
   type PreferenceValues,
 } from "./shared/preferences.js";
 
-const app = await loadPluginApp(() => import("./app"));
+let values = defaultPreferences();
+const call = vi.fn(async (_pluginId: string, method: string) => {
+  if (method !== "svc.thread-list.layout.current") throw Error(method);
+  return { preferences: values };
+});
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "thread-list",
+  remote: { signal: new AbortController().signal, call },
+});
 const registration = app.threadLists[0];
 if (!registration) throw new Error("thread-list slot not registered");
 
@@ -117,17 +132,12 @@ function renderList(
   preferences: Partial<PreferenceValues>,
   options: RenderSlotOptions = {},
 ) {
+  values = { ...defaultPreferences(), ...preferences };
   return renderSlot(registration, props(), {
     sidebarThreads: {
       projects: PROJECTS,
       sections: SECTIONS,
       threads: THREADS,
-    },
-    rpc: {
-      listPreferences: () => ({
-        preferences: { ...defaultPreferences(), ...preferences },
-      }),
-      setPreference: (input: unknown) => input,
     },
     ...options,
   });
@@ -149,6 +159,7 @@ function threadIds(): string[] {
 
 afterEach(() => {
   cleanup();
+  call.mockClear();
   resetPreferencesSyncForTest();
   setPreferencesMirrorStorageForTest(undefined);
 });
@@ -158,6 +169,7 @@ describe("thread-list plugin", () => {
     "offers Load more in Custom without replacing pinned rows (mobile: %s)",
     async (mobile) => {
       const fetchNextPage = vi.fn(async () => {});
+      values = defaultPreferences();
       const input = props();
       renderSlot(
         registration,
@@ -173,14 +185,6 @@ describe("thread-list plugin", () => {
               isFetchNextPageError: false,
               fetchNextPage,
             },
-          },
-          rpc: {
-            listPreferences: () => ({
-              preferences: {
-                ...defaultPreferences(),
-                organizationMode: "chronological",
-              },
-            }),
           },
         },
       );
@@ -235,10 +239,12 @@ describe("thread-list plugin", () => {
 
   it("renders pinned, custom sections, and loose threads in chronological mode", async () => {
     setPreferencesMirrorStorageForTest(null);
-    const { rpcCalls } = renderList({ organizationMode: "chronological" });
+    renderList({ organizationMode: "chronological" });
 
     await screen.findByText("Pinned thread");
-    expect(rpcCalls.map((call) => call.method)).toEqual(["listPreferences"]);
+    expect(call.mock.calls.map(([id, method]) => [id, method])).toEqual([
+      ["thread-list", "svc.thread-list.layout.current"],
+    ]);
     expect(sectionHeaders()).toEqual(["Pinned", "Later", "Review", "Threads"]);
     expect(threadIds()).toEqual([
       "thr_pinned",

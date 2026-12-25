@@ -12,7 +12,7 @@ import {
 import { existsSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { derivePluginId } from "@bb/domain";
-import type { Metafile, Plugin } from "esbuild";
+import type { Metafile, Plugin, ResolveResult } from "esbuild";
 import {
   PLUGIN_THEME_CSS,
   TW_ANIMATE_CSS,
@@ -321,19 +321,30 @@ export function runtimeShimPlugin(
           };
         },
       );
+      const resolutions = new Map<string, Promise<ResolveResult>>();
       const versions = new Map<string, Promise<string | null>>();
+      build.onStart(() => {
+        resolutions.clear();
+        versions.clear();
+      });
       build.onResolve({ filter: VERSIONED_SHIM_FILTER }, async (args) => {
         if (!hostProvidedZod || args.pluginData === VERSIONED_RESOLVE_MARK) {
           return undefined;
         }
         const hostVersion = RUNTIME_PACKAGE_VERSIONS[args.path];
         if (hostVersion === undefined) return undefined;
-        const resolved = await build.resolve(args.path, {
-          importer: args.importer,
-          kind: args.kind,
-          resolveDir: args.resolveDir,
-          pluginData: VERSIONED_RESOLVE_MARK,
-        });
+        const key = JSON.stringify([args.resolveDir, args.path, args.kind]);
+        let resolution = resolutions.get(key);
+        if (resolution === undefined) {
+          resolution = build.resolve(args.path, {
+            importer: args.importer,
+            kind: args.kind,
+            resolveDir: args.resolveDir,
+            pluginData: VERSIONED_RESOLVE_MARK,
+          });
+          resolutions.set(key, resolution);
+        }
+        const resolved = await resolution;
         if (resolved.errors.length > 0 || resolved.path === "") {
           return undefined;
         }

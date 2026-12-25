@@ -11,7 +11,7 @@ import type {
 } from "../slot-contracts.js";
 import { requireFunction } from "./composer-customization-validation.js";
 
-function target(api: PluginComposerApi): ComposerTarget {
+export function composerTarget(api: PluginComposerApi): ComposerTarget {
   return {
     get key() {
       return api.key;
@@ -25,6 +25,10 @@ function target(api: PluginComposerApi): ComposerTarget {
     get isEmpty() {
       return api.isEmpty;
     },
+    get isSubmittingBlocked() {
+      return api.isSubmittingBlocked;
+    },
+    submit: (options) => api.submit(options),
     replace: (next) => api.replace(next),
     insert: (...args) => api.insert(...args),
     focus: () => api.focus(),
@@ -35,7 +39,7 @@ function target(api: PluginComposerApi): ComposerTarget {
 
 function onComposer<R>(action: (input: { composer: ComposerTarget }) => R) {
   return ({ composer }: { composer: PluginComposerApi }) =>
-    action({ composer: target(composer) });
+    action({ composer: composerTarget(composer) });
 }
 
 export function composerCommand({
@@ -68,7 +72,7 @@ function menu(items: Menu): readonly ComposerPlusMenuItem[] {
         : {
             disabled:
               typeof disabled === "function"
-                ? (api: PluginComposerApi) => disabled(target(api))
+                ? (api: PluginComposerApi) => disabled(composerTarget(api))
                 : disabled,
           }),
       run: typeof run === "function" ? onComposer(run) : run,

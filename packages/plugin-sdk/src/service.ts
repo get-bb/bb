@@ -8,7 +8,10 @@ import type {
   StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk";
 import type { JsonValue } from "./json-value.js";
-import { validateRpcValue } from "./internal/rpc-validation.js";
+import {
+  describeRpcError,
+  validateRpcValue,
+} from "./internal/rpc-validation.js";
 import { experimental_PluginRpcCallError as RpcError } from "./rpc-contract.js";
 
 type Fn = (...args: never[]) => Promise<unknown>;
@@ -22,10 +25,13 @@ type Endpoint = Pick<PluginRpcMethodContract, "input" | "output"> & {
   readonly keyed?: boolean;
   readonly tagsForKey?: (key: string) => readonly string[];
 };
+export type LegacyGroup = { readonly name: string; readonly by: string };
 type Projected = Endpoint & {
+  readonly legacyGroup?: LegacyGroup;
   readonly kind: "remote";
   readonly state?: true;
   readonly live?: true;
+  readonly legacyTag?: string;
 };
 type Members = Readonly<Record<string, Projected | Local>>;
 
@@ -41,9 +47,30 @@ export function remote<const T extends Endpoint>(
   return Object.freeze({ ...endpoint, kind: "remote" as const });
 }
 
+type GroupConstraint<T extends Endpoint> = T extends {
+  legacyGroup: infer Group extends LegacyGroup;
+}
+  ? T extends { keyed: true } | { tagsForKey: unknown } | { legacyTag: unknown }
+    ? never
+    :
+          | StandardSchemaV1InferInput<T["input"]>
+          | StandardSchemaV1InferOutput<T["input"]> extends Record<
+          Group["by"],
+          string
+        >
+      ? unknown
+      : never
+  : unknown;
+
 /** A live app snapshot; a one-shot method on the server. */
-export function state<const T extends Endpoint>(
+export function state<
+  const T extends Endpoint & {
+    readonly legacyTag?: string;
+    readonly legacyGroup?: LegacyGroup;
+  },
+>(
   endpoint: T &
+    GroupConstraint<T> &
     (T extends { keyed: true }
       ? { keys: string[] } extends StandardSchemaV1InferInput<T["input"]>
         ? StandardSchemaV1InferOutput<T["input"]> extends { keys: string[] }
@@ -91,7 +118,13 @@ export type StreamKey<S extends ServiceDefinition> = {
   string;
 
 export function streamTag(key: string, name: string, member: Projected) {
-  return "stream:" + wireName(key, name, member);
+  const tag = member.legacyTag;
+  if (
+    tag !== undefined &&
+    (typeof tag !== "string" || !tag.trim() || /^(read|stream):/.test(tag))
+  )
+    throw new TypeError("Invalid legacy state tag");
+  return tag ?? "stream:" + wireName(key, name, member);
 }
 
 type Schemas = Readonly<
@@ -146,7 +179,8 @@ export function defineService(
   const owned = key.includes(":");
   if (
     owned
-      ? !/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key)
+      ? !/^[a-z0-9-]*:[a-zA-Z0-9_.-]+$/.test(key) ||
+        (!methods && key.startsWith(":"))
       : !methods || !/^[a-zA-Z0-9_.-]+$/.test(key) || options !== undefined
   )
     throw new TypeError("Invalid service key: " + key);
@@ -178,10 +212,34 @@ export function defineService(
   );
 }
 
-export function ownedKey(service: ServiceDefinition) {
-  if (!service.key.includes(":"))
+export function ownedKey(service: ServiceDefinition, allowRelative = false) {
+  if (
+    !service.key.includes(":") ||
+    (!allowRelative && service.key.startsWith(":"))
+  )
     throw TypeError("A service owner is required: " + service.key);
   return service.key;
+}
+
+export function resolveOwners(
+  services: Namespaces,
+  pluginId: string,
+): Namespaces {
+  if (!Object.values(services).some((service) => service.key.startsWith(":")))
+    return services;
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(services).map(([name, service]) => [
+        name,
+        service.key.startsWith(":")
+          ? Object.freeze({
+              ...service,
+              key: `${pluginId}:${service.key.slice(1)}` as const,
+            })
+          : service,
+      ]),
+    ),
+  );
 }
 
 export function wireName(key: string, name: string, member: Projected) {
@@ -315,7 +373,7 @@ export type Transport = {
 };
 
 function fail(error: ConstructorParameters<typeof RpcError>[0]): never {
-  throw new RpcError(error);
+  throw new RpcError({ ...error, message: describeRpcError(error) });
 }
 
 export function scoped(
@@ -392,6 +450,7 @@ export function mountServices<R extends Namespaces>(
                 input: wireInput(input, method),
                 keyed: member.keyed,
                 tagsForKey: member.tagsForKey,
+                legacyGroup: member.legacyGroup,
                 schema,
               }),
           ]);
@@ -439,6 +498,7 @@ export function projectService(
           Reflect.apply(fn, implementation, args),
       ];
     const method = wireName(service.key, name, member);
+    if (member.state) streamTag(service.key, name, member);
     contract[method] = {
       input: member.input,
       output: member.output,

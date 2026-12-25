@@ -1,9 +1,13 @@
 import { Buffer } from "node:buffer";
-import type { BbPluginApi, PluginAiServiceStatus } from "@get-bb/plugin-sdk";
-import {
-  codexAiHostContract,
-  type CodexAiFailureCode,
-  type CodexAiTextResult,
+import type { Client, System } from "@get-bb/plugin";
+import type {
+  AiServiceDeclaration,
+  AiServiceStatus,
+} from "@get-bb/plugin/experimental";
+import type {
+  CodexAi,
+  CodexAiFailureCode,
+  CodexAiTextResult,
 } from "./ai/host-contract.js";
 
 const CODEX_TEXT_MODELS = ["gpt-6-luna", "gpt-5.6-luna"] as const;
@@ -18,11 +22,15 @@ const RETRY_WITH_NEXT_MODEL: ReadonlySet<CodexAiFailureCode> = new Set([
   "invalid_response",
 ]);
 
-export function registerCodexAiService(bb: BbPluginApi): void {
-  const host = bb.hosts.experimental_client({ contract: codexAiHostContract });
-
+export function createCodexAiService({
+  providerCodexAi: host,
+  system,
+}: {
+  readonly providerCodexAi: Client<typeof CodexAi>;
+  readonly system: Client<typeof System>;
+}): AiServiceDeclaration {
   async function primaryHostId(): Promise<string | null> {
-    return (await bb.sdk.system.config()).primaryHostId;
+    return (await system.config()).primaryHostId;
   }
 
   async function requirePrimaryHostId(): Promise<string> {
@@ -38,18 +46,17 @@ export function registerCodexAiService(bb: BbPluginApi): void {
     throw new Error(result.message);
   }
 
-  bb.experimental_aiServices.register({
+  return {
     id: "codex",
     displayName: "Codex",
     async complete(prompt, { signal }) {
       const hostId = await requirePrimaryHostId();
       let last: CodexAiTextResult | null = null;
       for (const model of CODEX_TEXT_MODELS) {
-        last = await host.call(
-          "codex.ai.complete",
+        last = await host.complete(
+          hostId,
           { model, prompt, timeoutMs: COMPLETE_TIMEOUT_MS },
           {
-            hostId,
             signal,
             timeoutMs: COMPLETE_TIMEOUT_MS + HOST_CALL_GRACE_MS,
           },
@@ -68,8 +75,8 @@ export function registerCodexAiService(bb: BbPluginApi): void {
       }
       const hostId = await requirePrimaryHostId();
       return textOrThrow(
-        await host.call(
-          "codex.ai.transcribe",
+        await host.transcribe(
+          hostId,
           {
             model: CODEX_TRANSCRIPTION_MODEL,
             audioBase64: Buffer.from(await audio.arrayBuffer()).toString(
@@ -81,19 +88,18 @@ export function registerCodexAiService(bb: BbPluginApi): void {
             timeoutMs: TRANSCRIBE_TIMEOUT_MS,
           },
           {
-            hostId,
             signal,
             timeoutMs: TRANSCRIBE_TIMEOUT_MS + HOST_CALL_GRACE_MS,
           },
         ),
       );
     },
-    async status(): Promise<PluginAiServiceStatus> {
+    async status(): Promise<AiServiceStatus> {
       const hostId = await primaryHostId();
       if (hostId === null) {
         return { ready: false, message: "No primary machine is connected" };
       }
-      return host.call("codex.ai.status", {}, { hostId, timeoutMs: 5_000 });
+      return host.status(hostId, { timeoutMs: 5_000 });
     },
-  });
+  };
 }

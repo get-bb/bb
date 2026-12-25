@@ -1,9 +1,9 @@
 import {
-  experimental_InfoList as InfoList,
-  experimental_InfoSection as InfoSection,
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
-  type ExperimentalThreadContextCardProps,
-} from "@get-bb/plugin-sdk/app";
+  InfoList,
+  InfoSection,
+  ThreadContextCardRow,
+  type ThreadContextCardProps,
+} from "@get-bb/plugin/experimental-ui";
 import {
   ThreadWorktrees,
   WorktreeIcon,
@@ -59,7 +59,7 @@ function Section({
 export function WorktreesContextCardSection({
   threadId,
   environment,
-}: ExperimentalThreadContextCardProps) {
+}: ThreadContextCardProps) {
   if (environment !== null) return null;
   return (
     <ThreadWorktrees

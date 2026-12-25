@@ -15,6 +15,7 @@ const inputs = [
   ["0.6.318", "unified", "d99673a206a61312edecf5d3484bf5bd8e836d42"],
   ["0.6.320", "unified", "bbd65d344541edad2be13560dd8e62bcdbb5437f"],
   ["0.6.321", "resources", "8f2bde8a9962d30e5bedfe465046560fdfcc5887"],
+  ["0.6.324", "direct", "944ae675b52e17bb333f96a9823b3ed50edf47ce"],
 ];
 const dir = import.meta.dirname;
 const root = resolve(dir, "../../../../..");

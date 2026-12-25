@@ -1,18 +1,18 @@
+import type { Observable, StreamSnapshot } from "@get-bb/plugin";
+import { loadPluginApp } from "@get-bb/plugin/testing/app";
+import { HttpError } from "@get-bb/plugin/server";
 import {
-  testFactory,
+  createFakePluginHost,
+  startPlugin,
+  type ExperimentalFakeHostRpcCall,
+} from "@get-bb/plugin/testing";
+import {
   definePlugin,
   defineService,
   state as observedState,
-  type Observable,
-  type StreamSnapshot,
 } from "@get-bb/plugin-sdk/next";
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import { gitRpcContract } from "./rpc-contract.js";
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
-import {
-  createFakePluginHost,
-  type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin-sdk/testing";
+import { type BbPluginApi } from "@get-bb/plugin-sdk";
 import { makeWorkspaceStatus } from "./testing.js";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -23,6 +23,12 @@ import {
 } from "./contract.js";
 import entry from "./server.js";
 import { VIEWED_MARKS_FROM_CORE_KEY } from "./server/viewed.js";
+
+const HOST = "svc.bb--git.host.";
+
+function published(...tags: string[]): string[] {
+  return tags.flatMap((tag) => [`svc.bb--git.tag:${tag}`, tag]);
+}
 
 type Environment = Awaited<
   ReturnType<BbPluginApi["sdk"]["environments"]["get"]>
@@ -57,9 +63,9 @@ function environment(overrides: Partial<Environment> = {}): Environment {
 
 function hostResult(call: ExperimentalFakeHostRpcCall): unknown {
   switch (call.method) {
-    case "status":
+    case `${HOST}status`:
       return { outcome: "available", value: makeWorkspaceStatus() };
-    case "files":
+    case `${HOST}files`:
       return {
         outcome: "available",
         fingerprint: "files-fingerprint",
@@ -72,7 +78,7 @@ function hostResult(call: ExperimentalFakeHostRpcCall): unknown {
           reusedPatchPaths: [],
         },
       };
-    case "patches": {
+    case `${HOST}patches`: {
       const input = call.input as { paths: string[] };
       return {
         outcome: "available",
@@ -86,6 +92,27 @@ function hostResult(call: ExperimentalFakeHostRpcCall): unknown {
         },
       };
     }
+    case `${HOST}diff`:
+      return {
+        outcome: "available",
+        value: {
+          diff: "",
+          truncated: false,
+          shortstat: "",
+          files: "",
+          mergeBaseRef: null,
+        },
+      };
+    case `${HOST}branches`:
+      return {
+        branches: ["main"],
+        branchesTruncated: false,
+        remoteBranches: [],
+        remoteBranchesTruncated: false,
+        selectedBranch: null,
+      };
+    case `${HOST}fetchRemoteBranches`:
+      return { ok: true };
     default:
       throw new Error(`unexpected host call ${call.method}`);
   }
@@ -116,7 +143,7 @@ async function setup(environments: Record<string, Environment>) {
       subscribe: () => () => {},
       files: {
         read: async () => {
-          throw new experimental_BbHttpError({
+          throw new HttpError({
             status: 413,
             code: "file_too_large",
             message: "too large",
@@ -131,7 +158,7 @@ async function setup(environments: Record<string, Environment>) {
         get: async ({ environmentId }: { environmentId: string }) => {
           const found = environments[environmentId];
           if (found === undefined) {
-            throw new experimental_BbHttpError({
+            throw new HttpError({
               status: 404,
               code: null,
               message: "Environment not found",
@@ -157,7 +184,7 @@ async function setup(environments: Record<string, Environment>) {
     },
     experimental_callHostRpc: hostResult,
   });
-  await testFactory(entry)(fake.bb);
+  await startPlugin(entry, { bb: fake.bb });
   return { fake, updates };
 }
 
@@ -224,11 +251,11 @@ describe("Git plugin server", () => {
         },
       },
       experimental_callHostRpc: (call) =>
-        call.method === "status"
+        call.method === `${HOST}status`
           ? { outcome: "available", value: statusOnBranch(state.branch) }
           : hostResult(call),
     });
-    await testFactory(entry)(fake.bb);
+    await startPlugin(entry, { bb: fake.bb });
     const readBranch = async () =>
       (
         (await fake.harness.callRpc("status", { keys: ["env-1"] })) as Record<
@@ -301,7 +328,7 @@ describe("Git plugin server", () => {
     ).resolves.toEqual({ "env-1": { repos: null } });
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "files",
+        (call) => call.method === `${HOST}files`,
       ),
     ).toEqual([]);
   });
@@ -344,7 +371,7 @@ describe("Git plugin server", () => {
     });
     expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
       {
-        method: "status",
+        method: `${HOST}status`,
         hostId: "host-1",
         input: { path: "/work/env-1", mergeBaseBranch: "release" },
       },
@@ -360,9 +387,88 @@ describe("Git plugin server", () => {
     await fake.harness.callRpc("status", { keys: ["env-1"] });
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "status",
+        (call) => call.method === `${HOST}status`,
       ),
     ).toHaveLength(1);
+  });
+
+  it("forwards cancellation of an in-flight branch lookup to just that machine call", async () => {
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "bb--git",
+      sdk: { environments: { get: async () => environment() } },
+      experimental_callHostRpc: ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("lookup stopped")),
+            { once: true },
+          );
+        }),
+    });
+    await startPlugin(entry, { bb });
+    const control = new AbortController();
+    try {
+      const lookup = harness.callRpc(
+        "branches",
+        { environmentId: "env-1", query: "main" },
+        { signal: control.signal },
+      );
+      await vi.waitFor(() =>
+        expect(harness.experimental_hostRpcCalls).toMatchObject([
+          {
+            method: `${HOST}branches`,
+            hostId: "host-1",
+            input: { query: "main", limit: 50 },
+            signal: { aborted: false },
+          },
+        ]),
+      );
+      control.abort();
+      await expect(lookup).rejects.toThrow("lookup stopped");
+      expect(harness.experimental_hostRpcCalls[0]?.signal?.aborted).toBe(true);
+      await expect(
+        harness.callRpc("refresh", { environmentId: "env-1" }),
+      ).resolves.toEqual({ ok: true });
+      expect(harness.experimental_hostRpcCalls).toHaveLength(1);
+    } finally {
+      control.abort();
+      await harness.dispose();
+    }
+  });
+
+  it("releases the environment subscriptions after the last silent watch leaves", async () => {
+    const {
+      fake: { harness },
+      subscriptions,
+    } = await turnEndHarness();
+    const input = {
+      environmentId: "env-1",
+      target: { type: "uncommitted" } as const,
+    };
+    try {
+      const stopBranches = harness.experimental_watchRpc("branches", {
+        input: { environmentId: "env-1" },
+      });
+      const stopViewed = harness.experimental_watchRpc("viewed", { input });
+      const stopPatch = harness.experimental_watchRpc("patches", {
+        key: gitPatchKey({
+          ...input,
+          ignoreWhitespace: false,
+          path: "file.ts",
+          revision: "r1",
+        }),
+      });
+      await harness.callRpc("viewed", input);
+      expect(harness.experimental_rpcInvalidations).toEqual([]);
+      expect(subscriptions.size).toBeGreaterThan(0);
+      stopViewed();
+      stopBranches();
+      expect(subscriptions.size).toBeGreaterThan(0);
+      stopPatch();
+      expect(subscriptions.size).toBe(0);
+    } finally {
+      await harness.dispose();
+    }
   });
 
   it("reads status afresh for each workspaceStatus call", async () => {
@@ -371,7 +477,7 @@ describe("Git plugin server", () => {
     await fake.harness.callRpc("workspaceStatus", { environmentId: "env-1" });
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "status",
+        (call) => call.method === `${HOST}status`,
       ),
     ).toHaveLength(2);
   });
@@ -387,7 +493,7 @@ describe("Git plugin server", () => {
     await fake.harness.callRpc("files", input);
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "files",
+        (call) => call.method === `${HOST}files`,
       ),
     ).toHaveLength(1);
   });
@@ -403,7 +509,7 @@ describe("Git plugin server", () => {
         },
       },
       experimental_callHostRpc: (call) => {
-        if (call.method !== "patches") return hostResult(call);
+        if (call.method !== `${HOST}patches`) return hostResult(call);
         const [first, ...rest] = (call.input as { paths: string[] }).paths;
         return {
           outcome: "available",
@@ -416,7 +522,7 @@ describe("Git plugin server", () => {
         };
       },
     });
-    await testFactory(entry)(fake.bb);
+    await startPlugin(entry, { bb: fake.bb });
     const keys = ["a.ts", "b.ts", "c.ts"].map((path) =>
       gitPatchKey({
         environmentId: "env-1",
@@ -466,7 +572,33 @@ describe("Git plugin server", () => {
       },
     });
     expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
-      { method: "patches", input: { paths: ["a.ts", "b.ts"] } },
+      { method: `${HOST}patches`, input: { paths: ["a.ts", "b.ts"] } },
+    ]);
+  });
+
+  it("answers diff, repos, branches and fetchRemoteBranches under their plugin RPC names", async () => {
+    const { fake } = await setup({ "env-1": environment() });
+    const { callRpc } = fake.harness;
+    const input = { environmentId: "env-1" };
+    await expect(
+      callRpc("diff", { ...input, target: { type: "uncommitted" } }),
+    ).resolves.toMatchObject({
+      outcome: "available",
+      diff: { truncated: false, mergeBaseRef: null },
+    });
+    await expect(callRpc("repos", input)).resolves.toEqual({
+      repos: [{ rootPath: "/work/env-1", label: "", source: "main" }],
+    });
+    await expect(callRpc("branches", input)).resolves.toMatchObject({
+      branches: ["main"],
+    });
+    await expect(callRpc("fetchRemoteBranches", input)).resolves.toEqual({
+      ok: true,
+    });
+    expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
+      { method: `${HOST}diff`, hostId: "host-1" },
+      { method: `${HOST}branches`, input: { limit: 50 } },
+      { method: `${HOST}fetchRemoteBranches`, input: { path: "/work/env-1" } },
     ]);
   });
 
@@ -587,10 +719,10 @@ describe("Git plugin workspace change refreshes", () => {
           value: statusOnBranch(state.branch),
         };
         switch (call.method) {
-          case "status":
+          case `${HOST}status`:
             await state.statusDelay;
             return status;
-          case "files": {
+          case `${HOST}files`: {
             const input = call.input as {
               knownPatches: { path: string; revision: string }[];
             };
@@ -600,7 +732,7 @@ describe("Git plugin workspace change refreshes", () => {
               fingerprint: filesFingerprint(),
             };
           }
-          case "snapshot": {
+          case `${HOST}snapshot`: {
             if (state.snapshotError) throw state.snapshotError;
             const input = call.input as {
               statusUnless?: string;
@@ -634,7 +766,7 @@ describe("Git plugin workspace change refreshes", () => {
         }
       },
     });
-    await testFactory(entry)(fake.bb);
+    await startPlugin(entry, { bb: fake.bb });
     fake.harness.experimental_watchRpc("status", { key: "env-1" });
     fake.harness.experimental_watchRpc("files", { input: filesInput });
     await vi.waitFor(() =>
@@ -657,7 +789,7 @@ describe("Git plugin workspace change refreshes", () => {
     };
     const hostCalls = (method: string) =>
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === method,
+        (call) => call.method === `${HOST}${method}`,
       ).length;
     const readBoth = () =>
       Promise.all([
@@ -802,7 +934,7 @@ describe("Git plugin workspace change refreshes", () => {
     workspaceChanged();
     await vi.waitFor(() =>
       expect(fake.harness.experimental_rpcInvalidations).toEqual([
-        [gitStatusTag("env-1")],
+        published(gitStatusTag("env-1")),
       ]),
     );
 
@@ -825,9 +957,9 @@ describe("Git plugin workspace change refreshes", () => {
     state.revision = "100644:aaa:100644:ccc";
     workspaceChanged();
     await vi.waitFor(() =>
-      expect(fake.harness.experimental_rpcInvalidations).toContainEqual([
-        gitFilesTag("env-1"),
-      ]),
+      expect(fake.harness.experimental_rpcInvalidations).toContainEqual(
+        published(gitFilesTag("env-1")),
+      ),
     );
     fake.harness.experimental_watchRpc("files", { input: alternate });
     await expect(
@@ -845,10 +977,9 @@ describe("Git plugin workspace change refreshes", () => {
     state.revision = "100644:aaa:100644:ccc";
     workspaceChanged();
     await vi.waitFor(() =>
-      expect(fake.harness.experimental_rpcInvalidations).toContainEqual([
-        gitStatusTag("env-1"),
-        gitFilesTag("env-1"),
-      ]),
+      expect(fake.harness.experimental_rpcInvalidations).toContainEqual(
+        published(gitStatusTag("env-1"), gitFilesTag("env-1")),
+      ),
     );
     await expect(readBoth()).resolves.toMatchObject([
       { "env-1": { workspace: { branch: { currentBranch: "renamed" } } } },
@@ -867,7 +998,7 @@ describe("Git plugin workspace change refreshes", () => {
       timeout: 3_000,
     });
     const snapshots = fake.harness.experimental_hostRpcCalls.filter(
-      (call) => call.method === "snapshot",
+      (call) => call.method === `${HOST}snapshot`,
     );
     expect(snapshots[0]?.input).toMatchObject({
       files: [{ unless: "files:100644:aaa:100644:bbb" }],
@@ -921,7 +1052,7 @@ describe("Git plugin workspace change refreshes", () => {
     workspaceChanged();
     await vi.waitFor(() => expect(hostCalls("snapshot")).toBe(1));
     const snapshot = fake.harness.experimental_hostRpcCalls.find(
-      (call) => call.method === "snapshot",
+      (call) => call.method === `${HOST}snapshot`,
     );
     expect(snapshot?.input).toMatchObject({
       files: [{ knownPatches: [{ path: "a.ts", revision: state.revision }] }],
@@ -961,7 +1092,7 @@ describe("Git plugin Viewed marks", () => {
         environments: {
           get: async ({ environmentId }: { environmentId: string }) => {
             if (!existing.includes(environmentId)) {
-              throw new experimental_BbHttpError({
+              throw new HttpError({
                 status: 404,
                 code: null,
                 message: "Environment not found",
@@ -979,7 +1110,7 @@ describe("Git plugin Viewed marks", () => {
         options.coreMarks,
       );
     }
-    await testFactory(entry)(fake.bb);
+    await startPlugin(entry, { bb: fake.bb });
     const call = (method: string, input: Record<string, unknown>) =>
       fake.harness.callRpc(method, { environmentId: "env-1", ...input });
     const list = (target: unknown, paths?: string[]) =>
@@ -1097,9 +1228,9 @@ describe("Git plugin Viewed marks", () => {
       revision: "rev",
     });
     await vi.waitFor(() =>
-      expect(fake.harness.experimental_rpcInvalidations).toContainEqual([
-        gitViewedTag("env-1"),
-      ]),
+      expect(fake.harness.experimental_rpcInvalidations).toContainEqual(
+        published(gitViewedTag("env-1")),
+      ),
     );
   });
 });
@@ -1176,20 +1307,20 @@ describe("Git plugin server across several repos", () => {
       experimental_callHostRpc: (call) => {
         const input = call.input as { path: string; paths?: string[] };
         switch (call.method) {
-          case "status":
+          case `${HOST}status`:
             return {
               outcome: "available",
               value: makeWorkspaceStatus({
                 branch: { currentBranch: "feature", defaultBranch: "develop" },
               }),
             };
-          case "files":
+          case `${HOST}files`:
             return {
               outcome: "available",
               fingerprint: `files:${input.path}:${state.apiFile}`,
               value: repoFiles(input.path),
             };
-          case "snapshot": {
+          case `${HOST}snapshot`: {
             const snapshot = call.input as {
               files: { unless?: string }[];
             };
@@ -1224,7 +1355,7 @@ describe("Git plugin server across several repos", () => {
         }
       },
     });
-    await testFactory(entry)(fake.bb);
+    await startPlugin(entry, { bb: fake.bb });
     const workspaceChanged = () => {
       for (const subscription of subscriptions) {
         if (subscription.event !== "environment:changed") continue;
@@ -1250,7 +1381,7 @@ describe("Git plugin server across several repos", () => {
     await fake.harness.callRpc("files", input);
     const hostCalls = (method: string) =>
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === method,
+        (call) => call.method === `${HOST}${method}`,
       );
     const filesCalls = hostCalls("files").length;
 
@@ -1313,7 +1444,7 @@ describe("Git plugin server across several repos", () => {
     const { fake, state, workspaceChanged } = await multiRepoSetup();
     const hostCalls = (method: string) =>
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === method,
+        (call) => call.method === `${HOST}${method}`,
       );
     const invalidated = () => fake.harness.experimental_rpcInvalidations.flat();
     fake.harness.experimental_watchRpc("otherRepoChanges", { key: "env-1" });
@@ -1382,7 +1513,7 @@ describe("Git plugin server across several repos", () => {
     });
     expect(
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "files")
+        .filter((call) => call.method === `${HOST}files`)
         .map((call) => call.input),
     ).toEqual([
       expect.objectContaining({
@@ -1440,7 +1571,7 @@ describe("Git plugin server across several repos", () => {
     ]);
     expect(
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "patches")
+        .filter((call) => call.method === `${HOST}patches`)
         .map((call) => call.input),
     ).toEqual([
       expect.objectContaining({

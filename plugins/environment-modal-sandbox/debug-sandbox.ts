@@ -1,7 +1,8 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { ResolvedSettings } from "./configuration.js";
+import type { execInput, sandboxInput } from "./contract.js";
 import type { ImageDefinition } from "./image-definition.js";
 import type { ModalSandboxClient } from "./providers/modal/client.js";
 import { errorMessage } from "./error-message.js";
@@ -11,23 +12,8 @@ const recordSchema = z.object({
   appName: z.string(),
   key: z.string(),
 });
-export const sandboxInput = z.object({ sandboxId: z.string().min(1) }).strict();
-export const execInput = sandboxInput.extend({
-  command: z.array(z.string().max(65_536)).min(1).max(128),
-});
-export const buildOutput = z.object({ imageId: z.string(), logs: z.string() });
-export const runOutput = buildOutput.extend({
-  sandboxId: z.string(),
-  expiresAt: z.number(),
-});
-export const execOutput = z.object({
-  exitCode: z.number(),
-  stdout: z.string(),
-  stderr: z.string(),
-});
-
 export function debugSandbox(
-  bb: BbPluginApi,
+  ctx: { storage: Pick<StorageApi, "kv"> },
   image: ImageDefinition,
   resolve: () => Promise<{
     client: ModalSandboxClient;
@@ -56,7 +42,7 @@ export function debugSandbox(
     }
   }
   async function owned(sandboxId: string) {
-    const stored = await bb.storage.kv.get<unknown>(`debug/${sandboxId}`);
+    const stored = await ctx.storage.kv.get<unknown>(`debug/${sandboxId}`);
     if (stored === undefined)
       throw new Error(
         "Unknown debug sandbox; use an ID returned by bb modal sandbox run",
@@ -97,7 +83,7 @@ export function debugSandbox(
       });
       try {
         signal.throwIfAborted();
-        await bb.storage.kv.set(`debug/${sandbox.sandboxId}`, {
+        await ctx.storage.kv.set(`debug/${sandbox.sandboxId}`, {
           accountIdentity,
           appName: settings.appName,
           key,

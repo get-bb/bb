@@ -1,16 +1,16 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
   createFakePluginHost,
   makeMessageDispatchHookContext,
   makeQueueEntry,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 import plugin from "./server.js";
 
 async function setup() {
   const fake = createFakePluginHost({ pluginId: "drafts" });
   onTestFinished(() => fake.harness.dispose());
-  await testFactory(plugin)(fake.bb);
+  await startPlugin(plugin, { bb: fake.bb });
   const hook = fake.harness.registrations.hooks["message.dispatch"];
   if (hook === null) throw new Error("message.dispatch was not registered");
   return hook;

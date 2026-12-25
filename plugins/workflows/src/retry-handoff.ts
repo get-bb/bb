@@ -1,21 +1,15 @@
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { defineService, remote, type Context } from "@get-bb/plugin-sdk/next";
+import type { Client, Threads } from "@get-bb/plugin";
+import type { ServerContext } from "@get-bb/plugin/server";
+import { HttpError } from "@get-bb/plugin/server";
+import {
+  ProviderRetry,
+  type RetryDiagnostic,
+} from "bb-plugin-provider-retry/contract";
 import { z } from "zod";
 
 export const RETRY_DECISION_WAIT_MS = 60_000;
 
-const PROVIDER_RETRY_PLUGIN_ID = "provider-retry";
-const PROVIDER_RETRY_DECISION_METHOD = "decision.get";
-
-type Sdk = BbPluginApi["sdk"];
-export type RetryHandoffApi = {
-  sdk: {
-    threads: Pick<Sdk["threads"], "get"> & {
-      queue: Pick<Sdk["threads"]["queue"], "list">;
-      events: Pick<Sdk["threads"]["events"], "list">;
-    };
-  };
-};
+export type ThreadsClient = Client<typeof Threads>;
 
 export type RetryHandoff =
   | { kind: "stand-down"; reason: string }
@@ -36,69 +30,45 @@ const turnRequestSchema = z
   })
   .passthrough();
 
-const providerRetryDecisionSchema = z
-  .object({
-    requestId: z.string(),
-    decision: z.object({
-      kind: z.enum(["retry", "decline"]),
-      reason: z.string(),
-    }),
-  })
-  .nullable();
-
 function isThreadGoneError(error: unknown): boolean {
-  return error instanceof experimental_BbHttpError && error.status === 404;
+  return error instanceof HttpError && error.status === 404;
 }
 
-const decisionRead = {
-  method: PROVIDER_RETRY_DECISION_METHOD,
-  input: z.object({ threadId: z.string().min(1) }),
-  output: providerRetryDecisionSchema,
-} as const;
-const decisions = defineService(`${PROVIDER_RETRY_PLUGIN_ID}:decisions`, {
-  read: remote(decisionRead),
-});
-export type ReadDecision = (
-  threadId: string,
-) => Promise<z.infer<typeof providerRetryDecisionSchema> | "absent">;
+export type ReadDecision = (threadId: string) => Promise<
+  | {
+      requestId: string;
+      decision: Pick<RetryDiagnostic["decision"], "kind" | "reason">;
+    }
+  | null
+  | "absent"
+>;
 
 export function followRetryDecisions(
-  ctx: Pick<Context, "inject" | "discover">,
+  ctx: Pick<
+    ServerContext<readonly [], readonly [], [typeof ProviderRetry]>,
+    "inject"
+  >,
 ): ReadDecision {
-  let local: ReadDecision | undefined;
-  ctx.inject([decisions], (child) => {
-    local = async (threadId) =>
-      providerRetryDecisionSchema.parse(
-        await child.decisions.read(
-          { threadId },
-          { signal: AbortSignal.timeout(5_000) },
-        ),
-      );
+  let read: ReadDecision = async () => "absent";
+  ctx.inject([ProviderRetry], ({ providerRetry }) => {
+    read = (threadId) =>
+      providerRetry.decision(threadId, { signal: AbortSignal.timeout(5_000) });
     return () => {
-      local = undefined;
+      read = async () => "absent";
     };
   });
-  return async (threadId) => {
-    if (local) return local(threadId);
-    const sources = await ctx.discover(decisions);
-    const source = sources.find(
-      (item) => item.pluginId === PROVIDER_RETRY_PLUGIN_ID,
-    );
-    return source
-      ? source.read({ threadId }, { signal: AbortSignal.timeout(5_000) })
-      : "absent";
-  };
+  return (threadId) => read(threadId);
 }
 
 export async function readRetryHandoff(
-  bb: RetryHandoffApi,
+  threads: ThreadsClient,
   readDecision: ReadDecision,
   args: { threadId: string; failedAt: number; now: number },
 ): Promise<RetryHandoff> {
   const { threadId } = args;
   let thread;
   try {
-    thread = await bb.sdk.threads.get({ threadId });
+    thread = await threads.get(threadId);
   } catch (error) {
     if (isThreadGoneError(error)) return { kind: "re-run" };
     throw error;
@@ -107,7 +77,7 @@ export async function readRetryHandoff(
     return { kind: "re-run" };
   }
   const decision = await readDecision(threadId);
-  const queued = (await bb.sdk.threads.queue.list({ threadId })).find(
+  const queued = (await threads.queue.list({ threadId })).find(
     (row) => row.payload.kind === "retry",
   );
   if (queued?.payload.kind === "retry") {
@@ -116,8 +86,7 @@ export async function readRetryHandoff(
       reason: `a retry (${queued.payload.reason}) is queued in thread ${threadId}`,
     };
   }
-  const [latest] = await bb.sdk.threads.events.list({
-    threadId,
+  const [latest] = await threads.events.list(threadId, {
     types: ["client/turn/requested"],
     order: "desc",
     limit: "1",

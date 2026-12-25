@@ -1,10 +1,5 @@
 import { Buffer } from "node:buffer";
-import { setAiServiceSelection } from "@bb/db";
 import { describe, expect, it, vi } from "vitest";
-import {
-  resolveVoiceTranscriptionEnabled,
-  transcribeVoiceInput,
-} from "../../src/services/ai/voice-transcription.js";
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 
@@ -21,7 +16,6 @@ function registerCodexVoice(
   return registerFakeAiService(harness.deps.aiServices, {
     id: "codex",
     pluginId: "provider-codex",
-    builtin: true,
     transcribe,
   });
 }
@@ -73,7 +67,7 @@ describe("voice transcription", () => {
   it("maps outcomes to API errors", async () => {
     await withTestHarness({}, async (harness) => {
       await expect(
-        transcribeVoiceInput(harness.deps, {
+        harness.deps.aiServices.transcribe({
           file: voiceFile(),
           signal: new AbortController().signal,
         }),
@@ -86,7 +80,7 @@ describe("voice transcription", () => {
         throw new Error("Codex rejected the audio");
       });
       await expect(
-        transcribeVoiceInput(harness.deps, {
+        harness.deps.aiServices.transcribe({
           file: voiceFile(),
           signal: new AbortController().signal,
         }),
@@ -95,9 +89,12 @@ describe("voice transcription", () => {
         body: { code: "provider_rpc_error" },
       });
 
-      setAiServiceSelection(harness.deps.db, "voice", { mode: "off" });
+      await harness.deps.aiServices.select({
+        task: "voice",
+        selection: { mode: "off" },
+      });
       await expect(
-        transcribeVoiceInput(harness.deps, {
+        harness.deps.aiServices.transcribe({
           file: voiceFile(),
           signal: new AbortController().signal,
         }),
@@ -112,14 +109,13 @@ describe("voice transcription", () => {
       registerFakeAiService(harness.deps.aiServices, {
         id: "codex",
         pluginId: "provider-codex",
-        builtin: true,
         transcribe: (_audio, { signal }) => {
           serviceSignal = signal;
           return new Promise<string>(() => undefined);
         },
       });
 
-      const pending = transcribeVoiceInput(harness.deps, {
+      const pending = harness.deps.aiServices.transcribe({
         file: voiceFile(),
         signal: controller.signal,
       });
@@ -136,15 +132,15 @@ describe("voice transcription", () => {
 
   it("enables the microphone only when the voice task has a ready service", async () => {
     await withTestHarness({}, async (harness) => {
-      expect(resolveVoiceTranscriptionEnabled(harness.deps)).toBe(false);
+      expect(harness.deps.aiServices.available("voice")).toBe(false);
       registerCodexVoice(harness, async () => "hi");
-      await harness.deps.aiServices.status({
-        pluginId: "provider-codex",
-        serviceId: "codex",
+      await harness.deps.aiServices.list();
+      expect(harness.deps.aiServices.available("voice")).toBe(true);
+      await harness.deps.aiServices.select({
+        task: "voice",
+        selection: { mode: "off" },
       });
-      expect(resolveVoiceTranscriptionEnabled(harness.deps)).toBe(true);
-      setAiServiceSelection(harness.deps.db, "voice", { mode: "off" });
-      expect(resolveVoiceTranscriptionEnabled(harness.deps)).toBe(false);
+      expect(harness.deps.aiServices.available("voice")).toBe(false);
     });
   });
 });

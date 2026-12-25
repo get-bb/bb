@@ -1,7 +1,9 @@
+import * as v from "valibot";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Storage } from "@get-bb/plugin";
+import type { ServerContext } from "@get-bb/plugin/server";
 import type { Db } from "./data.js";
 import {
   automationOriginSchema,
@@ -11,7 +13,7 @@ import {
   automationTriggerSchema,
   agentEnvironmentSchema,
   automationScriptInterpreterSchema,
-} from "./rpc-types.js";
+} from "./schemas.js";
 import { automationScriptDir } from "./script-files.js";
 
 const LEGACY_IMPORT_DONE_KEY = "legacy-import-done";
@@ -25,16 +27,16 @@ const legacyAutomationRowSchema = z
     enabled: z.boolean(),
     triggerType: z.enum(["schedule", "once"]),
     triggerConfig: z.string().min(1),
-    runMode: automationRunModeSchema,
+    runMode: z.enum(automationRunModeSchema.options),
     execution: z.string().min(1),
     environment: z.string().min(1),
     autoArchive: z.boolean(),
-    origin: automationOriginSchema,
+    origin: z.enum(automationOriginSchema.options),
     createdByThreadId: z.string().min(1).nullable(),
     nextRunAt: z.number().int().nullable(),
     lastRunAt: z.number().int().nullable(),
     runCount: z.number().int().min(0),
-    lastRunStatus: automationRunStatusSchema.nullable(),
+    lastRunStatus: z.enum(automationRunStatusSchema.options).nullable(),
     lastRunThreadId: z.string().min(1).nullable(),
     lastError: z.string().nullable(),
     createdAt: z.number().int(),
@@ -46,10 +48,10 @@ const legacyRunRowSchema = z
   .object({
     id: z.string().min(1),
     automationId: z.string().min(1),
-    runMode: automationRunModeSchema,
+    runMode: z.enum(automationRunModeSchema.options),
     threadId: z.string().min(1).nullable(),
-    status: automationRunStatusSchema,
-    trigger: automationRunTriggerSchema,
+    status: z.enum(automationRunStatusSchema.options),
+    trigger: z.enum(automationRunTriggerSchema.options),
     skipReason: z.string().nullable(),
     error: z.string().nullable(),
     output: z.string().nullable(),
@@ -90,7 +92,7 @@ const legacyScriptExecutionSchema = z
     mode: z.literal("script"),
     script: z.string().min(1).optional(),
     scriptFile: z.string().min(1).optional(),
-    interpreter: automationScriptInterpreterSchema.optional(),
+    interpreter: z.enum(automationScriptInterpreterSchema.options).optional(),
     timeoutMs: z.number().int().positive().default(120_000),
     env: z.record(z.string(), z.string()).optional(),
   })
@@ -110,8 +112,8 @@ export const legacyImportFileSchema = z
   .strict();
 
 type LegacyImportApi = {
-  storage: { kv: Pick<BbPluginApi["storage"]["kv"], "get" | "set"> };
-  log: Pick<BbPluginApi["log"], "info">;
+  storage: { kv: Pick<Client<typeof Storage>["kv"], "get" | "set"> };
+  logger: Pick<ServerContext["log"], "info">;
 };
 
 async function fileExists(path: string): Promise<boolean> {
@@ -144,7 +146,8 @@ function normalizeExecution(
         `Automation ${row.id} targetThreadId does not match execution`,
       );
     }
-    const environment = agentEnvironmentSchema.parse(
+    const environment = v.parse(
+      agentEnvironmentSchema,
       JSON.parse(row.environment),
     );
     const permissionMode =
@@ -168,7 +171,10 @@ function normalizeExecution(
 function validateTriggerConfig(
   row: z.infer<typeof legacyAutomationRowSchema>,
 ): void {
-  const trigger = automationTriggerSchema.parse(JSON.parse(row.triggerConfig));
+  const trigger = v.parse(
+    automationTriggerSchema,
+    JSON.parse(row.triggerConfig),
+  );
   if (trigger.triggerType !== row.triggerType) {
     throw new Error(
       `Automation ${row.id} triggerType does not match triggerConfig`,
@@ -245,7 +251,7 @@ export async function ingestLegacyImport(args: {
 
   await args.bb.storage.kv.set(LEGACY_IMPORT_DONE_KEY, true);
   await rename(importPath, `${importPath}.imported`);
-  args.bb.log.info(
+  args.bb.logger.info(
     `Imported ${payload.automations.length} legacy automations and ${payload.runs.length} runs`,
   );
 }

@@ -1,8 +1,9 @@
-import {
-  definePluginApp,
-  type ComposerDraftReplacement,
-  type ComposerDraftSnapshot,
-} from "@get-bb/plugin-sdk/app";
+import { Composer } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import type {
+  ComposerDraftReplacement,
+  ComposerDraftSnapshot,
+} from "@get-bb/plugin/ui";
 
 const CREATE_PLUGIN_PROMPT = "Create a new bb plugin that ";
 
@@ -30,16 +31,19 @@ export function withCreatePluginPrompt(
   };
 }
 
-export default definePluginApp((app) => {
-  app.composer.customize({
-    id: "create-plugin",
-    plusMenu: [
-      {
-        id: "plugin",
-        label: "Plugin",
-        icon: "Plug02",
-        run: ({ composer }) => composer.replace(withCreatePluginPrompt),
-      },
-    ],
-  });
+export default definePlugin({
+  inject: [Composer],
+  apply(ctx) {
+    ctx.composer.customization.add({
+      id: "create-plugin",
+      plusMenu: [
+        {
+          id: "plugin",
+          label: "Plugin",
+          icon: "Plug02",
+          run: ({ composer }) => composer.replace(withCreatePluginPrompt),
+        },
+      ],
+    });
+  },
 });

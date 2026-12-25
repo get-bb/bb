@@ -8,11 +8,30 @@ import {
   makeHostResponse,
   makeMessageDispatchHookContext,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
+import { availableParallelism } from "node:os";
+import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import worker from "./host.js";
 import entry from "./server.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-const plugin = testFactory(entry);
+
+it("reads the machine's processor count without keeping the worker running", async () => {
+  const host = experimental_createHostEntryHarness(worker);
+  try {
+    expect(
+      await host.experimental_call(
+        "svc.concurrency-limit.machine.capacity",
+        null,
+      ),
+    ).toEqual({
+      availableParallelism: availableParallelism(),
+    });
+    expect(host.experimental_getRetainedWorkerLeaseCount()).toBe(0);
+  } finally {
+    await host.experimental_dispose();
+  }
+});
 
 type RunningThread = Awaited<
   ReturnType<BbPluginApi["sdk"]["threads"]["listRunning"]>
@@ -102,7 +121,7 @@ async function setup(options: SetupOptions = {}) {
   if (options.capacities !== undefined) {
     await fake.bb.storage.kv.set("host-capacities", options.capacities);
   }
-  await plugin(fake.bb);
+  await startPlugin(entry, { bb: fake.bb });
   const hook = fake.harness.registrations.hooks["message.dispatch"];
   if (hook === null) throw new Error("message.dispatch was not registered");
   return { ...fake, hook };
@@ -331,20 +350,22 @@ describe("configuration", () => {
     const service = harness.behavior.runService("capacity-detector");
     await vi.waitFor(() => {
       expect(harness.experimental_hostRpcCalls).toHaveLength(1);
-      expect(harness.realtimeSignals).toHaveLength(1);
+      expect(harness.experimental_rpcInvalidations).toHaveLength(1);
     });
     const hostListCalls = harness.inspection.sdk.callsTo("hosts.list").length;
 
     changes.emitHostChanges("host-a", ["provider-model-catalog-changed"]);
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(harness.realtimeSignals).toHaveLength(1);
+    expect(harness.experimental_rpcInvalidations).toHaveLength(1);
     expect(harness.experimental_hostRpcCalls).toHaveLength(1);
     expect(harness.inspection.sdk.callsTo("hosts.list")).toHaveLength(
       hostListCalls,
     );
 
     changes.emitHostChanges("host-a", ["host-disconnected"]);
-    expect(harness.realtimeSignals).toHaveLength(2);
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations).toHaveLength(2),
+    );
 
     service.controller.abort();
     await service.done;

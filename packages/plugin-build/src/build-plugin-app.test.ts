@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { build } from "esbuild";
+import { build, context } from "esbuild";
 import {
   buildPluginApp,
   hostProvidesPackageVersion,
@@ -567,6 +567,67 @@ describe("plugin app runtime shim", () => {
     expect(hostProvidesPackageVersion("4.6.5", "3.25.0")).toBe(false);
     expect(hostProvidesPackageVersion("4.6.5", "5.0.0")).toBe(false);
     expect(hostProvidesPackageVersion("4.6.5", "4.6.5-beta.1")).toBe(false);
+  });
+
+  it("shares sibling shim lookups only within one build, directory and import kind", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-shim-lookups-"));
+    tempDirs.push(dir);
+    const pkg = join(dir, "node_modules", "zod");
+    const manifest = join(pkg, "package.json");
+    await mkdir(pkg, { recursive: true });
+    await mkdir(join(dir, "nested"));
+    await writeFile(
+      manifest,
+      JSON.stringify({ name: "zod", version: RUNTIME_PACKAGE_VERSIONS.zod }),
+    );
+    await writeFile(join(pkg, "index.js"), 'export const z = "local-copy";');
+    for (const file of ["first.js", "second.js", "nested/third.js"]) {
+      await writeFile(
+        join(dir, file),
+        'import { z } from "zod"; console.log(z);',
+      );
+    }
+
+    const lookups: string[] = [];
+    const ctx = await context({
+      stdin: {
+        contents:
+          'import "./first"; import "./second"; import "./nested/third"; void import("zod");',
+        resolveDir: dir,
+      },
+      bundle: true,
+      format: "esm",
+      write: false,
+      plugins: [
+        {
+          name: "count-shim-lookups",
+          setup(api) {
+            api.onResolve({ filter: /^zod$/ }, (args) => {
+              if (args.pluginData !== undefined) lookups.push(args.kind);
+            });
+          },
+        },
+        runtimeShimPlugin(undefined, { hostProvidedZod: true }),
+      ],
+    });
+    try {
+      const shared = await ctx.rebuild();
+      expect(shared.outputFiles[0]?.text).not.toContain("local-copy");
+      expect(lookups.sort()).toEqual([
+        "dynamic-import",
+        "import-statement",
+        "import-statement",
+      ]);
+
+      await writeFile(
+        manifest,
+        JSON.stringify({ name: "zod", version: "0.0.0" }),
+      );
+      const local = await ctx.rebuild();
+      expect(local.outputFiles[0]?.text).toContain("local-copy");
+    } finally {
+      await ctx.dispose();
+    }
   });
 
   it("shims zod only in host builds, and only for an installed zod the host provides", async () => {

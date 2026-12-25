@@ -1,8 +1,21 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import {
+  Background,
+  Cli,
+  Files,
+  Hosts,
+  Projects,
+  Providers,
+  Server,
+  Storage,
+  System,
+  Threads,
+} from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { ProviderRetry } from "bb-plugin-provider-retry/contract";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
-import { automationRpcContract, createRpcHandlers } from "./rpc.js";
+import { Automations, type AutomationChange } from "./contract.js";
 import {
   errorMessage,
   reconcileRunningAutomationRuns,
@@ -11,28 +24,51 @@ import {
 import { registerAutomationCli } from "./cli.js";
 import { createScriptRunScope } from "./script-runner.js";
 import { createAutomationService } from "./service.js";
-import { remoteRetryDecision } from "./retry-handoff.js";
+import { followRetryDecisions } from "./retry-handoff.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
   inject: [
-    "files",
-    "system",
-    "background",
-    "legacy",
-    "logger",
-    "storage",
-    "threads",
-    "projects",
-    "providers",
+    Background,
+    Cli,
+    Files,
+    Hosts,
+    Projects,
+    Providers,
+    Server,
+    Storage,
+    System,
+    Threads,
   ],
+  optional: [ProviderRetry],
+  provides: [Automations],
   async apply(ctx) {
-    const bb = ctx.legacy;
-    const fallback = remoteRetryDecision(ctx);
-    const db = ctx.storage.database();
+    const bb = {
+      pluginId: ctx.pluginId,
+      logger: ctx.log,
+      hosts: ctx.hosts,
+      threads: ctx.threads,
+      projects: ctx.projects,
+      server: ctx.server,
+      changed(event: AutomationChange) {
+        if (ctx.signal.aborted) return;
+        void provided.emit("changed", event).catch((error: unknown) => {
+          if (!ctx.signal.aborted)
+            ctx.log.warn(
+              "Could not publish automation change: " + errorMessage(error),
+            );
+        });
+      },
+    };
+    const readDecision = followRetryDecisions(ctx);
+    const db = ctx.storage.sqlite();
     ctx.storage.migrate(db, migrations);
     const pluginDataDir = pluginDataDirFromDb(db);
-    await ingestLegacyImport({ bb, db, pluginDataDir });
+    await ingestLegacyImport({
+      bb: { storage: ctx.storage, logger: ctx.log },
+      db,
+      pluginDataDir,
+    });
     const scriptRuns = createScriptRunScope();
     ctx.effect(() => () => scriptRuns.stop());
 
@@ -47,10 +83,15 @@ export default definePlugin({
       scriptRuns,
     });
 
-    bb.rpc.register(automationRpcContract, createRpcHandlers(service));
+    const provided = ctx.provide(Automations, {
+      ...service,
+      list: async (input) => service.list(input),
+      pause: async (input) => service.pause(input),
+      resume: async (input) => service.resume(input),
+      runs: async (input) => service.runs(input),
+    });
     registerAutomationCli({
-      system: ctx.system,
-      bb,
+      bb: ctx,
       service,
       providers: ctx.providers,
       readScript: ({ hostId, path }) =>
@@ -60,7 +101,7 @@ export default definePlugin({
         ).read({ path }),
     });
 
-    ctx.on("thread/settled", (event) => {
+    ctx.on("threads/settled", (event) => {
       settleAutomationRunsForThread(bb, db, event);
     });
 
@@ -81,14 +122,13 @@ export default definePlugin({
           serverHostId ??= (await ctx.system.config()).primaryHostId;
           await sweepDueAutomations(bb, db, {
             threads: ctx.threads,
-            fallback,
-            getRetryDecisions: () => ctx.get("provider-retry:decisions"),
+            readDecision,
             pluginDataDir,
             serverHostId,
             scriptRuns,
           });
         } catch (error) {
-          ctx.logger.error(`Automation sweep failed: ${errorMessage(error)}`);
+          ctx.log.error(`Automation sweep failed: ${errorMessage(error)}`);
         }
         await run.sleep(SWEEP_INTERVAL_MS);
       }

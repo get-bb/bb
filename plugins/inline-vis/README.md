@@ -2,8 +2,8 @@
 
 Builtin plugin that shows HTML pages and Markdown documents inside assistant
 messages. It fills two slots: the assistant **message directive** slot
-(`app.slots.messageDirective`) and the **code fence renderer** slot
-(`app.slots.experimental_codeFenceRenderer`).
+(`ctx.threadsView.messageDirective`) and the **code fence renderer** slot
+(`ctx.shell.codeFenceRenderer`).
 
 ## Fenced block
 

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import {
-  experimental_SidebarNavigationIcon as SidebarNavigationIcon,
-  experimental_useSidebarNavigation,
-  type ExperimentalSidebarNavigationItem,
-} from "@get-bb/plugin-sdk/app";
+  SidebarNavigationIcon,
+  useSidebarNavigation,
+  type SidebarNavigationItem,
+} from "@get-bb/plugin/experimental-ui";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -26,7 +26,7 @@ export type SidebarNavigationSurface = "rail" | "sidebar";
 type MenuSurface = "context" | "dropdown";
 
 function useDisablePlugin(itemId: string) {
-  const { actions } = experimental_useSidebarNavigation();
+  const { actions } = useSidebarNavigation();
   const [disablePending, setDisablePending] = useState(false);
   return {
     disablePending,
@@ -46,12 +46,12 @@ function SidebarNavigationItemMenuItems({
   menu,
   canOpenInSplit,
 }: {
-  item: ExperimentalSidebarNavigationItem;
+  item: SidebarNavigationItem;
   surface: SidebarNavigationSurface;
   menu: MenuSurface;
   canOpenInSplit: boolean;
 }) {
-  const { actions } = experimental_useSidebarNavigation();
+  const { actions } = useSidebarNavigation();
   const { disablePending, disable } = useDisablePlugin(item.id);
   const Item = menu === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -98,7 +98,7 @@ function SidebarNavigationItemMenuItems({
 }
 
 export function sidebarNavigationItemMenuLabel(
-  item: ExperimentalSidebarNavigationItem,
+  item: SidebarNavigationItem,
 ): string {
   return item.pluginId === null
     ? `${item.label} options`
@@ -112,7 +112,7 @@ export function SidebarNavigationItemContextMenu({
   onOpenChange,
   children,
 }: {
-  item: ExperimentalSidebarNavigationItem;
+  item: SidebarNavigationItem;
   surface: SidebarNavigationSurface;
   canOpenInSplit: boolean;
   onOpenChange?: (isOpen: boolean) => void;
@@ -140,14 +140,14 @@ export function SidebarNavigationItemDropdownMenu({
   onOpenChange,
   trigger,
 }: {
-  item: ExperimentalSidebarNavigationItem;
+  item: SidebarNavigationItem;
   surface: SidebarNavigationSurface;
   canOpenInSplit: boolean;
   onOpenChange: (isOpen: boolean) => void;
   trigger: ReactNode;
 }) {
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
+    <DropdownMenu modal={false} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         side="right"
@@ -175,15 +175,15 @@ export function SidebarNavigationMoreMenu({
   testId,
 }: {
   trigger: ReactNode;
-  hidden: readonly ExperimentalSidebarNavigationItem[];
+  hidden: readonly SidebarNavigationItem[];
   surface: SidebarNavigationSurface;
   side: "right" | "bottom";
   sideOffset: number;
   testId: string;
 }) {
-  const { actions } = experimental_useSidebarNavigation();
+  const { actions } = useSidebarNavigation();
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         side={side}

@@ -1,11 +1,7 @@
+import type { RetentionContext } from "./server.js";
 import { selectExternalWorktrees } from "./worktree-selection.js";
 import type { Storage } from "./storage.js";
-import {
-  cliCommand,
-  defineCli,
-  type BbPluginApi,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+import { cliCommand, defineCli, type CliResult } from "@get-bb/plugin/server";
 import type { ColdStorage } from "./cold-storage.js";
 import { policySchema, COLD_THREAD_LIST_MAX } from "./contract.js";
 import { readThreads } from "./sdk-data.js";
@@ -37,7 +33,7 @@ function days(value: string | undefined, fallback: number | null) {
     throw new Error("Use a number of days (1–3650) or never.");
   return Number(value);
 }
-async function output(work: () => Promise<unknown>): Promise<PluginCliResult> {
+async function output(work: () => Promise<unknown>): Promise<CliResult> {
   try {
     return {
       exitCode: 0,
@@ -51,12 +47,12 @@ async function output(work: () => Promise<unknown>): Promise<PluginCliResult> {
   }
 }
 export function registerCli(
-  bb: BbPluginApi,
+  ctx: Pick<RetentionContext, "cli" | "threads">,
   service: Service,
   storage: Storage,
   coldStorage: ColdStorage,
 ) {
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "storage",
       summary: "Inspect storage and manage thread retention (JSON output)",
@@ -243,7 +239,7 @@ export function registerCli(
                   "Pass --yes to remove the thread from bb's database once its file is written.",
                 );
               const threadId = required(input.options.thread, "thread");
-              const threads = await readThreads(bb);
+              const threads = await readThreads(ctx);
               const thread = threads.find((entry) => entry.id === threadId);
               if (thread === undefined || thread.deletedAt !== null)
                 throw new Error(`Thread ${threadId} not found.`);

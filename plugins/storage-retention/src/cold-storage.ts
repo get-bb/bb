@@ -1,11 +1,7 @@
+import type { RetentionContext } from "./server.js";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import type {
-  BbPluginApi,
-  ThreadDeleteFinalizeHookContext,
-  ThreadDeleteFinalizeHookDecision,
-} from "@get-bb/plugin-sdk";
 import type {
   ColdThread,
   ColdThreadCursor,
@@ -15,7 +11,7 @@ import { openPluginDatabase } from "./database.js";
 import { readThreadsById } from "./sdk-data.js";
 
 type SdkThread = Awaited<
-  ReturnType<BbPluginApi["sdk"]["threads"]["list"]>
+  ReturnType<RetentionContext["threads"]["list"]>
 >[number];
 export type ColdStoreRequest = Pick<
   SdkThread,
@@ -68,14 +64,13 @@ function toColdThread(row: ColdThreadRow): ColdThread {
 const LISTED_COLUMNS = `thread_id, project_id, title, provider_id,
   thread_created_at, archived_at, stored_at, file_bytes`;
 
-export function createColdStorage(bb: BbPluginApi) {
-  const db = openPluginDatabase(bb);
+export function createColdStorage(
+  ctx: Pick<RetentionContext, "threads" | "log" | "storage">,
+  changed: () => void,
+) {
+  const db = openPluginDatabase(ctx);
   const directory = join(dirname(db.name), "cold-storage");
   const exporting = new Set<string>();
-
-  function changed() {
-    bb.realtime.publish("cold-storage-changed", null);
-  }
 
   function filePath(threadId: string): string {
     return join(directory, `${threadId}.jsonl.zst`);
@@ -149,8 +144,7 @@ export function createColdStorage(bb: BbPluginApi) {
       Date.now(),
     );
     try {
-      await bb.sdk.threads.delete({
-        threadId: thread.id,
+      await ctx.threads.delete(thread.id, {
         childThreadsConfirmed: false,
       });
     } catch (error) {
@@ -165,7 +159,7 @@ export function createColdStorage(bb: BbPluginApi) {
     const path = filePath(threadId);
     const partial = `${path}.partial`;
     try {
-      const file = await bb.sdk.threads.experimental_export({ threadId });
+      const file = await ctx.threads.export(threadId);
       await mkdir(directory, { recursive: true });
       await writeFile(partial, file);
       await rename(partial, path);
@@ -179,7 +173,7 @@ export function createColdStorage(bb: BbPluginApi) {
       else changed();
     } catch (error) {
       await rm(partial, { force: true });
-      bb.log.warn(
+      ctx.log.warn(
         `Could not move thread ${threadId} to cold storage yet: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
@@ -187,9 +181,9 @@ export function createColdStorage(bb: BbPluginApi) {
     }
   }
 
-  function beforeDeleteFinalize(
-    context: ThreadDeleteFinalizeHookContext,
-  ): ThreadDeleteFinalizeHookDecision {
+  function beforeDeleteFinalize(context: {
+    readonly threadId: string;
+  }): { action: "proceed" } | { action: "wait" } {
     const row = pendingRow(context.threadId);
     if (row === undefined || row.stored_at !== null)
       return { action: "proceed" };
@@ -209,7 +203,7 @@ export function createColdStorage(bb: BbPluginApi) {
       .filter((row) => !exporting.has(row.thread_id));
     if (rows.length === 0) return;
     const threads = await readThreadsById(
-      bb,
+      ctx,
       rows.map((row) => row.thread_id),
     );
     const removeMoving = db.prepare(
@@ -224,7 +218,7 @@ export function createColdStorage(bb: BbPluginApi) {
       if (row.stored_at === null) {
         if (thread !== undefined && thread.deletedAt !== null) continue;
         if (thread === undefined) {
-          bb.log.warn(
+          ctx.log.warn(
             `Thread ${row.thread_id} was removed before it could be moved to cold storage`,
           );
         }
@@ -336,14 +330,14 @@ export function createColdStorage(bb: BbPluginApi) {
       try {
         await restoreOne(linkedId, restored, visiting);
       } catch (error) {
-        bb.log.warn(
+        ctx.log.warn(
           `Could not restore ${linkedId} before ${threadId}, so ${threadId} comes back without its link to it: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
-    const current = (await readThreadsById(bb, [threadId])).get(threadId);
+    const current = (await readThreadsById(ctx, [threadId])).get(threadId);
     if (current === undefined || current.deletedAt !== null) {
-      await bb.sdk.threads.experimental_import({
+      await ctx.threads.import({
         file: await readFile(filePath(threadId)),
       });
       restored.push(threadId);

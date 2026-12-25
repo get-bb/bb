@@ -18,6 +18,7 @@ import {
   SidebarThreadListHarness,
   stubPluginRpcFetch,
 } from "@/test/fixtures/sidebar-thread-list";
+import { defaultPreferences } from "@/test/fixtures/sidebar-plugin";
 import { SidebarThreadListContent } from "./PluginThreadList";
 
 const BENCH_ENABLED = process.env.BB_SIDEBAR_BENCH === "1";
@@ -62,7 +63,7 @@ function stubNotificationRpcFetch(): void {
   stubPluginRpcFetch((method, body) => {
     let result: unknown = null;
     if (method === "listPreferences") {
-      result = { preferences: {} };
+      result = { preferences: defaultPreferences() };
     } else if (method === "threadNotifications.list") {
       const { threadIds } = z
         .object({ threadIds: z.array(z.string()) })

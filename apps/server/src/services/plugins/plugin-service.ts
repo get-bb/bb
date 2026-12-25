@@ -1,3 +1,12 @@
+import type {
+  PluginServiceCallRequest,
+  PluginServiceInfo,
+} from "@bb/server-contract";
+import {
+  serviceOwner,
+  wireSubject,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
+import { machineRelay } from "./service-graph.js";
 import {
   capturePluginUse,
   forgetPluginRecommendation,
@@ -359,7 +368,7 @@ export interface PluginService {
   ): Promise<PluginEnabledOutcome | undefined>;
   reload(id?: string): Promise<PluginReloadOutcome>;
   /**
-   * Reload each running plugin whose factory read an experiment that no
+   * Reload each plugin whose entry names an experiment, or read one, that no
    * longer has the value it was given.
    */
   experimentsChanged(): Promise<void>;
@@ -446,6 +455,11 @@ export interface PluginService {
   ): PluginWireLookup<PluginWebSocketRouteRecord>;
   discoverRpc(query: PluginRpcDiscoveryQuery): PublishedPluginRpcMethod[];
   getRpcHandler(id: string, method: string): PluginWireLookup<PluginRpcHandler>;
+  listServices(): PluginServiceInfo[];
+  serviceRequest(
+    call: PluginServiceCallRequest,
+  ): { method: string; input: unknown } | { problem: string };
+  useProvider(service: string, pluginId: string | null): Promise<string | null>;
   /**
    * The caller of a plugin rpc request: a plugin when `token` is the live
    * per-load token its `bb.sdk.plugins.callRpc` attaches, the client when no
@@ -776,6 +790,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     emitThreadEvent,
     getStatus,
     describeContext,
+    restartsFor,
+    describeServices,
+    outdatedExperiments,
+    serviceRequest,
+    serviceProvider,
+    settingDescriptors,
+    useProvider,
     handlerStats,
     handleUncaughtException,
     hungServices,
@@ -1242,9 +1263,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       iconUrl: brandingSet?.compactIcon?.url ?? null,
       status: runtime.status,
       statusDetail: runtime.detail,
-      hasSettings:
-        loadedPlugin !== undefined &&
-        Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
+      hasSettings: Object.keys(settingDescriptors(row.id) ?? {}).length > 0,
       app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
       logoUrl: brandingSet?.logo?.url ?? null,
       logoDarkUrl: brandingSet?.logoDark?.url ?? null,
@@ -2164,14 +2183,18 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async experimentsChanged() {
-      const stale = [...loaded]
-        .filter(([, plugin]) =>
-          [...plugin.handle.experimentsRead].some(
-            ([key, value]) => experimentValue(deps.db, key) !== value,
-          ),
-        )
-        .map(([id]) => id)
-        .sort((a, b) => a.localeCompare(b));
+      const stale = [
+        ...new Set([
+          ...[...loaded]
+            .filter(([, plugin]) =>
+              [...plugin.handle.experimentsRead].some(
+                ([key, value]) => experimentValue(deps.db, key) !== value,
+              ),
+            )
+            .map(([id]) => id),
+          ...outdatedExperiments(),
+        ]),
+      ].sort((a, b) => a.localeCompare(b));
       if (stale.length === 0) return;
       await withServerBridgesHeld(async () => {
         for (const id of stale) {
@@ -2328,24 +2351,25 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async getSettings(id) {
-      const plugin = loaded.get(id);
-      if (!plugin) return undefined;
+      const descriptors = settingDescriptors(id);
+      if (!descriptors) return undefined;
       return buildPluginSettingsView({
         db: deps.db,
         dataDir: deps.dataDir,
         pluginId: id,
-        descriptors: plugin.handle.settings.descriptors,
+        descriptors,
       });
     },
 
     async updateSettings(id, values) {
       const plugin = loaded.get(id);
-      if (!plugin) return undefined;
+      const descriptors = settingDescriptors(id);
+      if (!descriptors) return undefined;
       const storeArgs = {
         db: deps.db,
         dataDir: deps.dataDir,
         pluginId: id,
-        descriptors: plugin.handle.settings.descriptors,
+        descriptors,
       };
       const errors = validateSettingsUpdate(storeArgs.descriptors, values);
       if (errors.length > 0) {
@@ -2356,7 +2380,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       let problem: string | null = null;
       const next = await readPluginSettingsValues(storeArgs);
       if (JSON.stringify(next) !== JSON.stringify(prev)) {
-        for (const listener of plugin.handle.settings.listeners) {
+        for (const listener of plugin?.handle.settings.listeners ?? []) {
           try {
             listener(next, prev);
           } catch (error) {
@@ -2368,11 +2392,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         }
         deps.onSettingsChanged?.(id);
         notifyPluginsChanged();
-        if (statuses.get(id)?.status === "needs-configuration") {
+        const applyAgain = restartsFor(
+          id,
+          Object.keys(descriptors).filter((key) => next[key] !== prev[key]),
+        );
+        if (applyAgain || statuses.get(id)?.status === "needs-configuration") {
           const row = getInstalledPlugin(deps.db, id);
           if (row) {
             problem = await withLifecycleLock(id, async () => {
-              await disposeOne(id);
+              if (!applyAgain) await disposeOne(id);
               return loadOne(row);
             });
             notifyPluginsChanged();
@@ -2431,8 +2459,24 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     getRpcHandler(id, method) {
-      return wireLookup(id, (plugin) => plugin.handle.rpcHandlers.get(method));
+      const service = wireSubject(method);
+      if (service === null)
+        return wireLookup(id, (plugin) =>
+          plugin.handle.rpcHandlers.get(method),
+        );
+      const provider = serviceProvider(service);
+      return wireLookup(
+        provider ?? serviceOwner(service),
+        (plugin) =>
+          plugin.handle.rpcHandlers.get(method) ??
+          (provider === undefined ? machineRelay(plugin, method) : undefined),
+      );
     },
+
+    listServices: describeServices,
+    serviceRequest,
+
+    useProvider,
 
     resolveRpcCaller,
 

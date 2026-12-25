@@ -1,5 +1,5 @@
 import type * as MonacoNs from "monaco-editor";
-import type { PluginCodeThemeData } from "@get-bb/plugin-sdk/app";
+import type { CodeThemeData } from "@get-bb/plugin/ui";
 
 const TOKEN_COLOR = /^#?([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$/;
 const WORKBENCH_COLOR = /^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
@@ -55,9 +55,7 @@ function tokenColor(
     .join("");
 }
 
-function tokenRules(
-  theme: PluginCodeThemeData,
-): MonacoNs.editor.ITokenThemeRule[] {
+function tokenRules(theme: CodeThemeData): MonacoNs.editor.ITokenThemeRule[] {
   const rules: MonacoNs.editor.ITokenThemeRule[] = [];
   const defaultBackground = theme.type === "light" ? "ffffff" : "1e1e1e";
   const themeBackground =
@@ -128,7 +126,7 @@ function fontStyleFor(value: string | undefined): string | undefined {
   return styles.join(" ");
 }
 
-function workbenchColors(theme: PluginCodeThemeData): Record<string, string> {
+function workbenchColors(theme: CodeThemeData): Record<string, string> {
   const colors: Record<string, string> = {};
   for (const [id, value] of Object.entries(theme.colors)) {
     if (typeof value === "string" && WORKBENCH_COLOR.test(value)) {
@@ -150,15 +148,13 @@ function workbenchColors(theme: PluginCodeThemeData): Record<string, string> {
   return colors;
 }
 
-export function editorBackground(
-  theme: PluginCodeThemeData | null,
-): string | null {
+export function editorBackground(theme: CodeThemeData | null): string | null {
   if (theme === null) return null;
   return workbenchColors(theme)["editor.background"] ?? null;
 }
 
 export function toMonacoTheme(
-  theme: PluginCodeThemeData,
+  theme: CodeThemeData,
 ): MonacoNs.editor.IStandaloneThemeData {
   return {
     base: theme.type === "light" ? "vs" : "vs-dark",
@@ -170,7 +166,7 @@ export function toMonacoTheme(
 
 export function defineMonacoTheme(
   monaco: typeof MonacoNs,
-  theme: PluginCodeThemeData,
+  theme: CodeThemeData,
 ): string {
   const name = monacoThemeName(theme.name);
   monaco.editor.defineTheme(name, toMonacoTheme(theme));
@@ -184,7 +180,7 @@ export interface AppliedMonacoTheme {
 
 export function applyCodeTheme(
   monaco: typeof MonacoNs,
-  state: { mode: "light" | "dark"; theme: PluginCodeThemeData | null },
+  state: { mode: "light" | "dark"; theme: CodeThemeData | null },
 ): AppliedMonacoTheme {
   if (state.theme === null) {
     const base = state.mode === "dark" ? "vs-dark" : "vs";

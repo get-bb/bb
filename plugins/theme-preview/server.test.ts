@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakeSdkOverrides,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import plugin, {
   buildCatalog,
   classifySelector,
@@ -89,6 +90,10 @@ function themeHost(sdk: FakeSdkOverrides) {
   });
 }
 
+function catalogContext({ log, sdk }: ReturnType<typeof themeHost>["bb"]) {
+  return { log, plugins: sdk.plugins, theme: sdk.theme };
+}
+
 function warnings(harness: ReturnType<typeof themeHost>["harness"]): string[] {
   return harness.logEntries
     .filter((entry) => entry.level === "warn")
@@ -113,7 +118,7 @@ describe("createCatalogLoader", () => {
       plugins: { list: async () => ({ plugins: [] }) },
     });
 
-    const catalogLoader = createCatalogLoader(bb);
+    const catalogLoader = createCatalogLoader(catalogContext(bb));
     const first = catalogLoader.catalog();
     const second = catalogLoader.catalog();
 
@@ -145,7 +150,7 @@ describe("createCatalogLoader", () => {
         plugins: { list: async () => ({ plugins: [] }) },
       });
 
-      const catalogLoader = createCatalogLoader(bb);
+      const catalogLoader = createCatalogLoader(catalogContext(bb));
       const failed = catalogLoader.catalog().catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(5_000);
 
@@ -194,7 +199,7 @@ describe("createCatalogLoader", () => {
         },
       });
 
-      const catalogLoader = createCatalogLoader(bb);
+      const catalogLoader = createCatalogLoader(catalogContext(bb));
       const degraded = catalogLoader.catalog();
       await vi.advanceTimersByTimeAsync(5_000);
       expect(warnings(harness)).toContain(
@@ -244,7 +249,7 @@ describe("createCatalogLoader", () => {
       },
     });
 
-    const catalogLoader = createCatalogLoader(bb);
+    const catalogLoader = createCatalogLoader(catalogContext(bb));
     await catalogLoader.catalog();
     blockPluginList = true;
 
@@ -293,7 +298,7 @@ describe("createCatalogLoader", () => {
       plugins: { list: async () => ({ plugins: [] }) },
     });
 
-    const catalogLoader = createCatalogLoader(bb);
+    const catalogLoader = createCatalogLoader(catalogContext(bb));
     const first = catalogLoader.setTheme("theme-a");
     await firstStarted;
     const second = catalogLoader.setTheme("theme-b");
@@ -344,7 +349,7 @@ describe("createCatalogLoader", () => {
       },
     });
 
-    const catalogLoader = createCatalogLoader(bb);
+    const catalogLoader = createCatalogLoader(catalogContext(bb));
     const stale = catalogLoader.catalog();
     const latest = await catalogLoader.setTheme("theme-b");
     expect(latest.activeThemeId).toBe("theme-b");
@@ -379,7 +384,7 @@ describe("createCatalogLoader", () => {
     });
 
     try {
-      const loader = createCatalogLoader(bb);
+      const loader = createCatalogLoader(catalogContext(bb));
       expect((await loader.catalog()).revision).toBe(0);
 
       await writeFile(
@@ -415,7 +420,7 @@ describe("theme watcher", () => {
       },
     });
 
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
     const [service] = harness.registrations.services;
     const controller = new AbortController();
     const running = service!.start(controller.signal);
@@ -423,7 +428,29 @@ describe("theme watcher", () => {
     controller.abort();
 
     await expect(running).resolves.toBeUndefined();
-    expect(catalogSignal).toBe(controller.signal);
+    expect(catalogSignal?.aborted).toBe(true);
+  });
+});
+
+describe("older clients", () => {
+  it("answers the published catalog and selection methods", async () => {
+    const { bb, harness } = themeHost({
+      theme: {
+        catalog: async () => ({
+          active: { themeId: "default" },
+          custom: [],
+          dir: null,
+        }),
+        set: async () => ({}),
+      },
+    });
+    await startPlugin(plugin, { bb });
+    await expect(harness.callRpc("themeCatalog", {})).resolves.toMatchObject({
+      activeThemeId: "default",
+    });
+    await expect(
+      harness.callRpc("setTheme", { themeId: "nord" }),
+    ).resolves.toMatchObject({ activeThemeId: "nord" });
   });
 });
 

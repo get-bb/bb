@@ -52,8 +52,9 @@ export const idleCompactionSettings = {
     label: "Compact a resting thread above this many tokens",
     description:
       "A thread whose last request was at least this large is summarized about ten minutes after its last answer, while the provider still has it in its cache, so that its next message starts from a small context. Only with a model whose cache is kept long enough for that. On a model with a smaller window the size is at most 70% of the window. 0 turns this off; nothing else changes with it. A change applies from the next answer of a thread.",
-    experimental_schema: z.number().int().min(0),
+    schema: z.number().int().min(0),
     default: IDLE_TOKENS,
+    live: true,
   },
 };
 
