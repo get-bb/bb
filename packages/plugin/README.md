@@ -95,6 +95,9 @@ npm install --save-dev react react-dom @testing-library/react jsdom # app tests
 | `signal`          | ends when this version stops                                 |
 | `log`, `pluginId` |                                                              |
 
+A service is on `ctx` under its ID in camel case: `notes/search` is
+`ctx.notesSearch`.
+
 ## Members of a service
 
 | Member   | Callers get                                            |
@@ -107,4 +110,5 @@ npm install --save-dev react react-dom @testing-library/react jsdom # app tests
 | `local`  | an in-process call that is never sent over the network |
 
 A service on a machine (`{ on: "host" }`) takes the machine's id first. When
-its worker dies, bb emits `<service>/exited`.
+its worker dies, bb emits `<service>/exited`. The ID of a service on a machine
+or in the app is the plugin's ID, or that ID and a suffix: `notes/files`.

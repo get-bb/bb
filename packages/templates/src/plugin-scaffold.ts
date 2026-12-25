@@ -1012,7 +1012,10 @@ export default definePlugin({
             ],
             options: { json },
             async run({ positionals, options }) {
-              const todo = await add(positionals.title);
+              const title = positionals.title.trim();
+              if (title === "")
+                return { exitCode: 1, stderr: "A todo needs a title." };
+              const todo = await add(title);
               return reply(options.json, todo, \`Added \${show(todo)}\`);
             },
           }),

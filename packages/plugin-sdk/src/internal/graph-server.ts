@@ -125,8 +125,12 @@ export function createServerEnv(
     resolve: (service) =>
       service.on === "host"
         ? machineProvider(service, () => {
-            const owner = parts.machineOwner(serviceOwner(service.id));
-            if (!owner) throw new Error(`"${service.id}" is not running`);
+            const id = serviceOwner(service.id);
+            const owner = parts.machineOwner(id);
+            if (!owner)
+              throw new Error(
+                `"${service.id}" is not running: the "${id}" plugin provides it, and that plugin is not running. The ID of a machine service starts with the ID of its plugin.`,
+              );
             return hostClient(service, owner);
           })
         : parts.provider(service),
