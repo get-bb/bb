@@ -10,7 +10,10 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TimelineSelectionMenu } from "./TimelineSelectionMenu";
-import type { MessageProseSelection } from "./SelectableMessageProse";
+import {
+  SelectableMessageProse,
+  type MessageProseSelection,
+} from "./SelectableMessageProse";
 
 afterEach(() => {
   cleanup();
@@ -41,6 +44,32 @@ function mockLiveSelection(rect: DOMRect | null) {
 }
 
 describe("TimelineSelectionMenu", () => {
+  it("does not borrow or clear a live text selection for a virtual selection", () => {
+    const onAddToChat = vi.fn();
+    const onDismiss = vi.fn();
+    const { container: virtualRoot } = render(null);
+    const { container: timeline } = render(
+      <SelectableMessageProse>another pane</SelectableMessageProse>,
+    );
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByText("another pane").firstChild!);
+    selection.addRange(range);
+    render(
+      <TimelineSelectionMenu
+        selection={makeSelection({ virtualRoot })}
+        onAddToChat={onAddToChat}
+        onDismiss={onDismiss}
+      />,
+    );
+    fireEvent.scroll(timeline);
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add to chat" }));
+    expect(onAddToChat).toHaveBeenCalledWith("selected text");
+    expect(selection.toString()).toBe("another pane");
+    selection.removeAllRanges();
+  });
+
   it("stays actionable while a scroll moves the selection", () => {
     const onAddToChat = vi.fn();
     const onDismiss = vi.fn();
