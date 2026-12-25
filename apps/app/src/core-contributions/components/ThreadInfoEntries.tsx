@@ -232,12 +232,12 @@ function RelatedThreadsSection({
   );
 }
 
-function ChildThreadsSection({
-  projectId,
-  threadId,
-}: ExperimentalThreadInfoProps) {
+function ChildThreadsSection({ threadId }: ExperimentalThreadInfoProps) {
   const { threads } = useSidebarThreads({
-    experimental_projectFilter: { projectId, parentThreadId: threadId },
+    experimental_projectFilter: {
+      projectId: undefined,
+      parentThreadId: threadId,
+    },
   });
   const children = threads.filter(
     (thread) => thread.originKind === null && !thread.isHidden,
