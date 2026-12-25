@@ -513,3 +513,25 @@ describe("BottomAnchoredScrollBody", () => {
     expect(topOf(key) + 40).toBe(bottomBefore);
   });
 });
+
+describe("BottomAnchoredScrollBody overlay", () => {
+  it("gives the overlay no width, so it never lies between the pointer and the timeline", () => {
+    const view = render(
+      <BottomAnchoredScrollBody
+        footer={null}
+        maxWidthClassName="max-w-3xl"
+        scrollOverlay={<button type="button">Card</button>}
+      >
+        <p>Reply</p>
+      </BottomAnchoredScrollBody>,
+    );
+    const overlay = view.container.querySelector("[data-scroll-overlay]");
+    const bounds = view.container.querySelector("[data-scroll-overlay-bounds]");
+    expect(overlay?.contains(view.getByRole("button"))).toBe(true);
+    expect(overlay?.parentElement).toBe(bounds);
+    expect(overlay?.classList.contains("w-0")).toBe(true);
+    expect(overlay?.className).not.toMatch(
+      /(?:^|\s)(?:min-w|px|ps|pe|pl|pr|p)-[^0]/u,
+    );
+  });
+});

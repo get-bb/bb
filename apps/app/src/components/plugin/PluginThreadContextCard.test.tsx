@@ -160,7 +160,7 @@ function renderPane({
                 <ThreadContextCardHeaderButton />
               </header>
               <TranscriptCenteredMinWidth />
-              <div data-scroll-overlay="">
+              <div data-scroll-overlay-bounds="">
                 <ThreadContextCard />
               </div>
             </ThreadContextCardProvider>
@@ -631,7 +631,7 @@ describe("useThreadContextKind", () => {
         projectId="proj_1"
         environment={null}
       >
-        <div data-scroll-overlay="">
+        <div data-scroll-overlay-bounds="">
           <ThreadContextCard />
         </div>
         {children}

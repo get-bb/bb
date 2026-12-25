@@ -765,7 +765,7 @@ export function ThreadScreen({
               scrollAnchorThreadId={thread.id}
               scrollContentCenteredMinWidthPx={transcriptCenteredMinWidth}
               shellClassName="!mx-0 !mt-0 md:!mx-0 md:!mt-0"
-              scrollAreaClassName="scroll-pt-4"
+              scrollAreaClassName="bg-background scroll-pt-4"
               contentClassName="gap-2 pt-4"
               footerClassName="chat-prompt-box"
               footer={promptArea}

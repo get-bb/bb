@@ -360,7 +360,10 @@ export function BottomAnchoredScrollBody({
   return (
     <BottomAnchorContext.Provider value={bottomAnchorContextValue}>
       <TimelineScrollRestoreContext.Provider value={initialRestore}>
-        <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(auto,1fr)] overflow-hidden">
+        <div
+          data-scroll-overlay-bounds={scrollOverlay ? "" : undefined}
+          className="relative grid min-h-0 flex-1 grid-rows-[minmax(auto,1fr)] overflow-hidden"
+        >
           <TitleBarScrollFade tone="background" />
           <div
             ref={scrollAreaRef}
@@ -412,7 +415,7 @@ export function BottomAnchoredScrollBody({
           {scrollOverlay ? (
             <div
               data-scroll-overlay=""
-              className="pointer-events-none z-30 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col items-end px-3 py-3"
+              className="pointer-events-none z-30 col-start-1 row-start-1 me-3 flex min-h-0 w-0 flex-col items-end justify-self-end py-3"
             >
               {scrollOverlay}
             </div>

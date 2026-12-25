@@ -242,7 +242,7 @@ function renderRail({
                       value: hostWidth,
                     });
                   }}
-                  data-scroll-overlay=""
+                  data-scroll-overlay-bounds=""
                 >
                   {children}
                 </div>
@@ -387,6 +387,24 @@ describe("bb's thread outline in the rail", () => {
     expect(seen.at(-1)).toBe(false);
     expect(outline.calls.some((call) => call.enabled)).toBe(false);
   });
+
+  it("sizes the rail by its content, because the overlay around it has no width", () => {
+    renderRail();
+    const rail = document.querySelector<HTMLElement>("[data-thread-rail]");
+    expect(rail?.classList.contains("w-max")).toBe(true);
+  });
+
+  it.each([
+    [919, true],
+    [920, false],
+  ])(
+    "leaves the overlay's side insets out of a %ipx pane's width",
+    (hostWidth, hidden) => {
+      renderRail({ hostWidth });
+      const rail = document.querySelector<HTMLElement>("[data-thread-rail]");
+      expect(rail?.classList.contains("hidden")).toBe(hidden);
+    },
+  );
 
   it("reads agent replies only once the Agent tab is chosen", async () => {
     const queryClient = createQueryClientTestHarness().queryClient;

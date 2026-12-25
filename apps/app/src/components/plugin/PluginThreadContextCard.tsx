@@ -358,13 +358,17 @@ export function ThreadContextCard() {
   const setLayout = state?.setLayout;
 
   useLayoutEffect(() => {
-    const overlay = probeRef.current?.closest<HTMLElement>(
-      "[data-scroll-overlay]",
+    const overlayBounds = probeRef.current?.closest<HTMLElement>(
+      "[data-scroll-overlay-bounds]",
     );
-    if (!overlay || !setLayout) return;
-    const measure = () => resolveThreadContextCardLayout(overlay.clientWidth);
+    if (!overlayBounds || !setLayout) return;
+    const measure = () =>
+      resolveThreadContextCardLayout(overlayBounds.clientWidth);
     setLayout(measure());
-    return observeSharedResize(overlay, { read: measure, write: setLayout });
+    return observeSharedResize(overlayBounds, {
+      read: measure,
+      write: setLayout,
+    });
   }, [setLayout]);
 
   if (state === null) return null;

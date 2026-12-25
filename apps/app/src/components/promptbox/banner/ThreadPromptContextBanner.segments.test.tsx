@@ -202,7 +202,7 @@ function BannerTree({
             projectId="proj_1"
             environment={{ id: "env_1" }}
           >
-            <div data-scroll-overlay="">
+            <div data-scroll-overlay-bounds="">
               <ThreadContextCard />
             </div>
             <ThreadPromptContextBanner

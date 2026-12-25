@@ -997,7 +997,7 @@ function SplitTree(props: SplitTreeProps) {
           aria-hidden
           data-pane-focus-scrim=""
           className={cn(
-            "pointer-events-none absolute inset-0 z-20 transition-colors",
+            "pointer-events-none absolute inset-0 z-20 will-change-[opacity] transition-colors",
             isSidebarFramed &&
               (isMaximized || isTopRow) &&
               "top-[calc(var(--bb-window-frame-top)_+_1px)]",

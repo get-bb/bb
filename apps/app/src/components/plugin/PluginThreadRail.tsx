@@ -20,6 +20,8 @@ import {
   type PluginThreadRailSlot,
 } from "@/lib/plugin-slots";
 
+const SCROLL_OVERLAY_INSET_PX = 12;
+
 export const THREAD_RAIL_MIN_VISIBLE_WIDTH_PX = 56 * 16;
 
 const [BUILT_IN_THREAD_RAIL_OUTLINE] = collectCoreContributionSlots(
@@ -30,24 +32,20 @@ if (BUILT_IN_THREAD_RAIL_OUTLINE === undefined) {
   throw new Error("core-contributions/thread-outline registers no outline");
 }
 
-function contentInlineSize(element: HTMLElement): number {
-  const style = window.getComputedStyle(element);
+function readRailVisible(overlayBounds: HTMLElement): boolean {
   return (
-    element.clientWidth -
-    (Number.parseFloat(style.paddingLeft) || 0) -
-    (Number.parseFloat(style.paddingRight) || 0)
+    overlayBounds.clientWidth - 2 * SCROLL_OVERLAY_INSET_PX >=
+    THREAD_RAIL_MIN_VISIBLE_WIDTH_PX
   );
 }
 
-function readRailVisible(host: HTMLElement): boolean {
-  return contentInlineSize(host) >= THREAD_RAIL_MIN_VISIBLE_WIDTH_PX;
-}
-
 function useThreadRailVisible(rootElement: HTMLElement | null): boolean {
-  const host =
-    rootElement?.closest<HTMLElement>("[data-scroll-overlay]") ?? null;
-  const visible = useMeasuredValue(host, readRailVisible, false);
-  return typeof ResizeObserver === "undefined" || (host !== null && visible);
+  const overlayBounds =
+    rootElement?.closest<HTMLElement>("[data-scroll-overlay-bounds]") ?? null;
+  const visible = useMeasuredValue(overlayBounds, readRailVisible, false);
+  return (
+    typeof ResizeObserver === "undefined" || (overlayBounds !== null && visible)
+  );
 }
 
 function sortRailItems(
@@ -150,7 +148,7 @@ export function PluginThreadRail({
       ref={setRootElement}
       data-thread-rail=""
       className={cn(
-        "pointer-events-auto my-auto flex flex-col items-end gap-2",
+        "pointer-events-auto my-auto flex w-max max-w-[calc(100cqw-1.5rem)] flex-col items-end gap-2",
         !visible && "hidden",
       )}
       inert={!visible}
