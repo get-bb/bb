@@ -31,7 +31,7 @@ checks below as they land. Do not silently reinterpret installed entries.
 | 5 · Configuration | Prefer required settings and live changes. No new `ctx.status`.                                                                                                                 | R4 and R8: invalid values, waiting and V1 setup behavior.                                                   |
 | 6 · Compatibility | Keep the replay requirement. Evaluate a separate package and generation-aware adapters, not a version bump in place.                                                            | R8–R11: unmodified archives, installed upgrades, rollback and a separate release decision.                  |
 
-Sections 7 to 17 are an implementation of that design in `@get-bb/plugin`.
+Sections 7 to 18 are an implementation of that design in `@get-bb/plugin`.
 They differ from the proposal in two places, which still need a decision:
 
 | Topic         | Proposal                                        | Implemented                                                                                   |
@@ -254,6 +254,19 @@ experiment inside `apply` would still show settings that do nothing.
 
 **Checks:** [server entry tests][server], [plugin graph tests][plugins].
 
+## 18. The owner says which parts of its UI can be replaced
+
+`slot({ replaceable: { title } })` marks a part that another plugin can draw
+instead. A plugin cannot replace a part that its owner did not mark. The rule
+for who draws it is the one that core's exclusive slots use: the person's pick,
+then a plugin they installed, then one of bb's own, then the owner's part.
+
+A replacement gets the owner's part as `Original`, which keeps running as its
+owner: its services, stylesheet and owned state are not the replacement's. When
+a replacement crashes, the owner's part comes back.
+
+**Checks:** [app loader tests][app-loader], [settings tests][choices].
+
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
@@ -269,3 +282,5 @@ experiment inside `apply` would still show settings that do nothing.
 [changes]: ../../packages/plugin-sdk/src/testing/__tests__/next-changes.test.ts
 [serial]: ../../tests/cordis-trial/serial.test.ts
 [identity]: ../../packages/plugin-sdk/src/testing/__tests__/next-install.test.ts
+[app-loader]: ../../apps/app/src/lib/plugin-frontend-reload.test.ts
+[choices]: ../../apps/app/src/components/settings/PluginChoiceSettings.test.tsx

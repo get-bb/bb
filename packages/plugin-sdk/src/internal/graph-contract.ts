@@ -29,6 +29,11 @@ export interface GraphMember {
   readonly keyTags?: (key: string) => readonly string[];
   readonly retryable?: boolean;
   readonly alias?: string | GraphAlias;
+  /** A slot that shows one plugin at a time, or its owner's own part. */
+  readonly replaceable?: {
+    readonly title: string;
+    readonly description?: string;
+  };
   /** A core member: bb validates it at its own boundary. */
   readonly native?: boolean;
 }
