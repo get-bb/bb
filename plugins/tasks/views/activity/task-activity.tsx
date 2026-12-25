@@ -327,6 +327,12 @@ export function CommentComposer({ taskId, notificationTarget }: ComposerProps) {
   const staged = pendingFiles.filter((entry) => entry.status === "staged");
   const canSend = !sending && (body.trim().length > 0 || staged.length > 0);
 
+  const stageMore = (files: File[]) => {
+    if (files.length === 0) return;
+    const additions = stageFiles(files);
+    setPendingFiles((current) => [...current, ...additions]);
+  };
+
   const removeFile = (id: number) =>
     setPendingFiles((files) => files.filter((entry) => entry.id !== id));
 
@@ -377,6 +383,7 @@ export function CommentComposer({ taskId, notificationTarget }: ComposerProps) {
         className="min-h-11"
         mentionItems={mentionItems}
         onOpenThread={(threadId) => navigate.toThread(threadId)}
+        onAttachFiles={stageMore}
         onSubmit={() => void send()}
       />
       {pendingFiles.length > 0 ? (
@@ -410,9 +417,7 @@ export function CommentComposer({ taskId, notificationTarget }: ComposerProps) {
           multiple
           className="hidden"
           onChange={(event) => {
-            const files = [...(event.target.files ?? [])];
-            if (files.length > 0)
-              setPendingFiles((current) => [...current, ...stageFiles(files)]);
+            stageMore([...(event.target.files ?? [])]);
             event.target.value = "";
           }}
         />
