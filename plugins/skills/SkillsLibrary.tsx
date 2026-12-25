@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useSdk } from "@get-bb/plugin-sdk/app";
+import { useSdk } from "@get-bb/plugin/ui";
 import { MY_SKILLS, PANEL_PATH, type SkillsPage } from "./routes";
 import { SkillFile } from "./skill-file";
 import {
@@ -50,15 +50,14 @@ import {
 import { CreateSkillButton } from "./create-skill";
 import { registryEntryOptions } from "./detail-queries";
 
-import type app from "./app";
-import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
-const useSkillsContext = createContextHook<typeof app>();
+import { Composer, Navigate, Providers } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 const EMPTY_PROVIDERS: readonly never[] = [];
 const EMPTY_SKILLS: readonly SkillSummary[] = [];
 
 function useProviderRoster(): ProviderRoster {
-  const ctx = useSkillsContext();
-  const providers = useObserve(ctx.providers.observe()).data ?? EMPTY_PROVIDERS;
+  const providers =
+    useObserve(useService(Providers).observe()).data ?? EMPTY_PROVIDERS;
   return useMemo(
     () => new Map(providers.map((provider) => [provider.id, provider])),
     [providers],
@@ -148,7 +147,8 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   const registry = sdk.skills.registry;
   const providerRoster = useProviderRoster();
   const queryClient = useQueryClient();
-  const { navigate: navigation, composer } = useSkillsContext();
+  const navigation = useService(Navigate);
+  const composer = useService(Composer);
   const routeSkillId = page.kind === "skill" ? page.id : undefined;
   const routeRegistrySkillId = page.kind === "registry" ? page.id : undefined;
   const [libraryQuery, setLibraryQuery] = useState("");

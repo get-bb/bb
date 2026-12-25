@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { app, renderTasks } from "../../test-app.js";
 import type { Task } from "../../shared/contract.js";
 import { labelsByProject, makeTask, rpcInput } from "../../test-fixtures.js";
 import { PROJECTS_TAG } from "../../shared/tags";
@@ -31,7 +31,6 @@ if (!window.matchMedia) {
   });
 }
 
-const app = await loadPluginApp(() => import("../../app"));
 const { describePresetEnvironment, savePresetDraft } =
   await import("./preset-dialog.js");
 const { NEW_TASK_DRAFT_STORAGE_KEY } = await import("./new-task-draft.js");
@@ -108,7 +107,7 @@ describe("NewTaskDialog", () => {
       };
       const createCalls: Array<Record<string, unknown>> = [];
       try {
-        const slot = renderSlot(
+        const slot = renderTasks(
           app.navPanels[0]!,
           { subPath: PROJECT_ID },
           {
@@ -185,7 +184,7 @@ describe("NewTaskDialog", () => {
     },
   ])("submits exactly once for $name", async ({ field, ctrlKey, metaKey }) => {
     const createCalls: Array<Record<string, unknown>> = [];
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       {
@@ -220,7 +219,7 @@ describe("NewTaskDialog", () => {
 
   it("creates a task in the route's project with column defaults and navigates to it", async () => {
     const createCalls: Array<Record<string, unknown>> = [];
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       {
@@ -265,7 +264,7 @@ describe("NewTaskDialog", () => {
 
   it("keeps the dialog open and clears the draft when Create more is on", async () => {
     const createCalls: Array<Record<string, unknown>> = [];
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       {
@@ -297,7 +296,7 @@ describe("NewTaskDialog", () => {
   });
 
   it("surfaces domain errors returned by createTask", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       {
@@ -329,7 +328,7 @@ describe("NewTaskDialog", () => {
 
   it("offers a compact create-label action when the query matches no label", async () => {
     const createLabelCalls: Array<Record<string, unknown>> = [];
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       {
@@ -403,7 +402,7 @@ describe("NewTaskDialog drafts", () => {
     };
   }
 
-  async function reopen(slot: ReturnType<typeof renderSlot>) {
+  async function reopen(slot: ReturnType<typeof renderTasks>) {
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(slot.queryByLabelText("Task title")).toBeNull());
     fireEvent.click(slot.getAllByRole("button", { name: /New task/ })[0]!);
@@ -412,7 +411,7 @@ describe("NewTaskDialog drafts", () => {
 
   it("restores an unsaved draft after the dialog is dismissed", async () => {
     const createCalls: Array<Record<string, unknown>> = [];
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: draftRpc(createCalls) },
@@ -442,7 +441,7 @@ describe("NewTaskDialog drafts", () => {
       prefix: "HOME",
     };
     const label = {
-      id: "01HZZZZZZZZZZZZZZZZZZZZZL1",
+      id: "01HZZZZZZZZZZZZZZZZZZZZZG1",
       projectId: PROJECT_ID,
       name: "Automation",
       color: "blue",
@@ -454,7 +453,7 @@ describe("NewTaskDialog drafts", () => {
         labels: rpcInput(raw).projectId === PROJECT_ID ? [label] : [],
       }),
     };
-    const initial = renderSlot(app.navPanels[0]!, { subPath: "all" }, { rpc });
+    const initial = renderTasks(app.navPanels[0]!, { subPath: "all" }, { rpc });
     fireEvent.click(await initial.findByRole("button", { name: /New task/ }));
     fireEvent.change(await initial.findByLabelText("Task title"), {
       target: { value: "Preserve my project" },
@@ -462,7 +461,7 @@ describe("NewTaskDialog drafts", () => {
     fireEvent.click(initial.getByRole("button", { name: "Labels" }));
     fireEvent.click(await initial.findByRole("option", { name: "Automation" }));
     initial.unmount();
-    const restored = renderSlot(
+    const restored = renderTasks(
       app.navPanels[0]!,
       { subPath: otherProject.id },
       { rpc },
@@ -487,7 +486,7 @@ describe("NewTaskDialog drafts", () => {
         resolveProjects = resolve;
       },
     );
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
       {
@@ -531,11 +530,11 @@ describe("NewTaskDialog drafts", () => {
           description: "Keep this body",
           status: "todo",
           priority: "none",
-          labelIds: ["01HZZZZZZZZZZZZZZZZZZZZZL1"],
+          labelIds: ["01HZZZZZZZZZZZZZZZZZZZZZG1"],
           dueDate: "",
         }),
       );
-      const slot = renderSlot(
+      const slot = renderTasks(
         app.navPanels[0]!,
         { subPath: otherProject.id },
         {
@@ -569,7 +568,7 @@ describe("NewTaskDialog drafts", () => {
   );
 
   it("starts empty after Discard draft", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: draftRpc([]) },
@@ -593,7 +592,7 @@ describe("NewTaskDialog drafts", () => {
       NEW_TASK_DRAFT_STORAGE_KEY,
       JSON.stringify({ version: 1, title: "Partial", status: "nope" }),
     );
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: draftRpc([]) },
@@ -662,7 +661,7 @@ describe("NewTaskDialog attachments", () => {
   });
 
   const openDialogWithTitle = async (
-    slot: ReturnType<typeof renderSlot>,
+    slot: ReturnType<typeof renderTasks>,
     title: string,
   ) => {
     fireEvent.click(await slot.findByRole("button", { name: /New task/ }));
@@ -675,7 +674,7 @@ describe("NewTaskDialog attachments", () => {
     fireEvent.paste(target, { clipboardData: { files: [file], types: [] } });
 
   it("uploads staged files to the created task and navigates on success", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: dialogRpc() },
@@ -711,7 +710,7 @@ describe("NewTaskDialog attachments", () => {
 
   it("recovers from a failed upload with a retryable chip bound to the created task", async () => {
     failFileNames.add("bad.bin");
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: dialogRpc() },
@@ -750,7 +749,7 @@ describe("NewTaskDialog attachments", () => {
   });
 
   it("blocks creation while an oversized file is staged, until it is removed", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: dialogRpc() },
@@ -790,7 +789,7 @@ describe("NewTaskDialog attachments", () => {
       fileName: "slow.png",
       promise: new Promise((resolve) => (release = resolve)),
     };
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: dialogRpc() },
@@ -824,7 +823,7 @@ describe("NewTaskDialog attachments", () => {
 
   it("blocks accidental dismissal during recovery until skipped explicitly", async () => {
     failFileNames.add("bad.bin");
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: dialogRpc() },
@@ -856,7 +855,7 @@ describe("NewTaskDialog attachments", () => {
 
   it("runs retry single-flight so double activation uploads exactly once", async () => {
     failFileNames.add("bad.bin");
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: PROJECT_ID },
       { rpc: dialogRpc() },
@@ -932,18 +931,20 @@ describe("savePresetDraft", () => {
 
   function captureRpc() {
     const calls: Array<{ method: string; input: unknown }> = [];
-    const rpc = {
-      call: (method: string, input: unknown) => {
-        calls.push({ method, input });
-        return Promise.resolve({});
-      },
+    const record = (method: string) => (input: unknown) => {
+      calls.push({ method, input });
+      return Promise.resolve({});
     };
-    return { calls, rpc: rpc as never };
+    const api = {
+      createPreset: record("createPreset"),
+      updatePreset: record("updatePreset"),
+    };
+    return { calls, api: api as never };
   }
 
   it("nulls stale targets when the kind is project-default", async () => {
-    const { calls, rpc } = captureRpc();
-    await savePresetDraft(rpc, presetRow() as never, {
+    const { calls, api } = captureRpc();
+    await savePresetDraft(api, presetRow() as never, {
       ...draft,
       environmentKind: "project-default",
     });
@@ -962,7 +963,7 @@ describe("PresetDialog environment section", () => {
     presets: unknown[],
     rpcOverrides: Record<string, unknown> = {},
   ) {
-    return renderSlot(
+    return renderTasks(
       app.navPanels[0]!,
       { subPath: "manage" },
       {
@@ -1038,7 +1039,7 @@ describe("Manage folders", () => {
   };
 
   function renderFolders(overrides: Record<string, unknown> = {}) {
-    return renderSlot(
+    return renderTasks(
       app.navPanels[0]!,
       { subPath: "manage" },
       {
@@ -1169,7 +1170,7 @@ describe("Manage folders", () => {
     fireEvent.click(slot.getByRole("button", { name: "Cancel" }));
 
     projectsUnavailable = true;
-    await slot.behavior.experimental_invalidateRpc([PROJECTS_TAG]);
+    await slot.refreshTags([PROJECTS_TAG]);
     fireEvent.click(
       await slot.findByRole("button", { name: "Delete folder bb" }),
     );
@@ -1226,7 +1227,7 @@ describe("Manage folders", () => {
 
 describe("NewProjectDialog", () => {
   function renderEmptyState(overrides: Record<string, unknown> = {}) {
-    return renderSlot(
+    return renderTasks(
       app.navPanels[0]!,
       { subPath: "" },
       {

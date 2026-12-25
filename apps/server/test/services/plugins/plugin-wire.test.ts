@@ -639,6 +639,14 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
     const entry = harness.pluginService.list().find((p) => p.id === "wire");
     expect(entry?.handlerStats.errorCount).toBe(1);
     expect(entry?.statusDetail).toContain("http GET /boom failed");
+
+    const other = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/hello`,
+    );
+    expect(other.status).toBe(200);
+    expect(
+      harness.pluginService.list().find((p) => p.id === "wire")?.statusDetail,
+    ).toBe(entry?.statusDetail);
   });
 
   it("adopts a structurally valid Response from another realm (#1661)", async () => {

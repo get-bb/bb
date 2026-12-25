@@ -1,19 +1,32 @@
 import path from "node:path";
-import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import {
   experimental_filterResolvedNativeRoots,
+  experimental_nativeRootsResolveInputSchema,
+  experimental_nativeRootsResolveOutputSchema,
   experimental_resolveClaudePluginRoots,
   type ExperimentalClaudePluginRootsArgs,
   type ExperimentalVendorPluginRoots,
 } from "@get-bb/plugin-sdk/host";
+import type { ProviderDeclaration } from "@get-bb/plugin/server";
+
+export const ClaudeNativeRoots = defineService(
+  "provider-claude-code/native-roots",
+  {
+    resolveNativeRoots: method({
+      input: experimental_nativeRootsResolveInputSchema,
+      output: experimental_nativeRootsResolveOutputSchema,
+      alias: "resolveNativeRoots",
+    }),
+  },
+  { on: "host" },
+);
 
 export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
-  PluginProviderDeclaration,
-  | "experimental_nativeSkillRoots"
-  | "experimental_nativeCommandRoots"
-  | "experimental_resolvesNativeRoots"
+  ProviderDeclaration,
+  "nativeSkillRoots" | "nativeCommandRoots" | "resolvesNativeRoots"
 > = {
-  experimental_nativeSkillRoots: {
+  nativeSkillRoots: {
     project: [
       {
         path: ".claude/skills",
@@ -22,10 +35,10 @@ export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
       },
     ],
   },
-  experimental_nativeCommandRoots: {
+  nativeCommandRoots: {
     project: [".claude/commands"],
   },
-  experimental_resolvesNativeRoots: true,
+  resolvesNativeRoots: true,
 };
 
 const CLAUDE_PLUGIN_MANIFEST_MARKER = ".claude-plugin/plugin.json";

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  AiServices,
+  type AiServiceDeclaration,
+} from "@get-bb/plugin/experimental";
+import {
+  createFakePluginHost,
+  fakeService,
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import plugin, { TRANSCRIBE_MAX_BYTES, audioFormat } from "./server.js";
 
 function signedIn(userId: string, baseUrl = "https://getbb.app") {
@@ -62,6 +70,25 @@ interface RpcArgs {
   outputSchema: { parse(value: unknown): unknown };
 }
 
+async function start(
+  bb: ReturnType<typeof createFakePluginHost>["bb"],
+): Promise<AiServiceDeclaration> {
+  const registered: AiServiceDeclaration[] = [];
+  await startPlugin(plugin, {
+    bb,
+    services: [
+      fakeService(AiServices, {
+        register(declaration) {
+          registered.push(declaration);
+          return { dispose() {} };
+        },
+      }),
+    ],
+  });
+  expect(registered).toHaveLength(1);
+  return registered[0]!;
+}
+
 async function setup(options: {
   enabled?: boolean;
   status?: unknown;
@@ -108,10 +135,9 @@ async function setup(options: {
   if (options.enabled !== undefined) {
     await host.bb.storage.kv.set("enabled", options.enabled);
   }
-  await plugin(host.bb);
-  const [service] = host.harness.registrations.aiServiceRegistrations;
+  const service = await start(host.bb);
   if (
-    service?.complete === undefined ||
+    service.complete === undefined ||
     service.transcribe === undefined ||
     service.status === undefined
   ) {
@@ -179,14 +205,16 @@ describe("bb cloud preference", () => {
       status: { ready: true },
     });
 
-    const reloaded = await host.harness.lifecycle.reload(plugin);
-    const [service] = reloaded.harness.registrations.aiServiceRegistrations;
-    await expect(service?.status?.()).resolves.toEqual({ ready: true });
+    let service!: AiServiceDeclaration;
+    const reloaded = await host.harness.lifecycle.reload(async (bb) => {
+      service = await start(bb);
+    });
+    await expect(service.status?.()).resolves.toEqual({ ready: true });
 
     const off = await reloaded.harness.behavior.runCli(["off"]);
     expect(off.exitCode).toBe(0);
     expect(off.stdout).toContain("bb cloud is off");
-    await expect(service?.status?.()).resolves.toEqual({
+    await expect(service.status?.()).resolves.toEqual({
       ready: false,
       message: BB_CLOUD_OFF_MESSAGE,
     });
@@ -198,18 +226,19 @@ describe("bb cloud preference", () => {
     });
     const fetchesAfterOff = fetchCalls.length;
     await expect(
-      service?.complete?.("Write a title", { signal }),
+      service.complete?.("Write a title", { signal }),
     ).rejects.toThrow(BB_CLOUD_OFF_MESSAGE);
     expect(fetchCalls).toHaveLength(fetchesAfterOff);
-    const reloadedOff = await reloaded.harness.lifecycle.reload(plugin);
-    const [offService] =
-      reloadedOff.harness.registrations.aiServiceRegistrations;
-    await expect(offService?.status?.()).resolves.toEqual({
+    let offService!: AiServiceDeclaration;
+    await reloaded.harness.lifecycle.reload(async (bb) => {
+      offService = await start(bb);
+    });
+    await expect(offService.status?.()).resolves.toEqual({
       ready: false,
       message: BB_CLOUD_OFF_MESSAGE,
     });
     await expect(
-      offService?.complete?.("Write a title", { signal }),
+      offService.complete?.("Write a title", { signal }),
     ).rejects.toThrow(BB_CLOUD_OFF_MESSAGE);
     expect(fetchCalls).toHaveLength(fetchesAfterOff);
   });

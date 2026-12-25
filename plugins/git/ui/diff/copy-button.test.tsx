@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import { GitDiffCopyButton } from "@bb/shared-ui/git-diff/renderers";
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -20,6 +20,8 @@ it("shows core's copy failure toast when the clipboard write fails", async () =>
     { experimental_copyToClipboard: async () => false },
   );
   fireEvent.click(screen.getByRole("button", { name: "Copy path for a.ts" }));
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to copy"));
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith("Failed to copy"),
+  );
   expect(toast.success).not.toHaveBeenCalled();
 });

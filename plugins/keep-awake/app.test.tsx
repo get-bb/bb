@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import entry from "./server.js";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,6 +22,9 @@ async function renderSettings(
   });
   return { ...renderSlot(app.settingsSections[0]!, {}), rpcCalls: calls };
 }
+
+const READ = "svc.keep-awake.configuration";
+const UPDATE = "svc.keep-awake.update";
 
 afterEach(cleanup);
 
@@ -74,7 +76,7 @@ describe("Keep Awake settings", () => {
       pluginId: "keep-awake",
       sdk: { hosts: { list: async () => [] } },
     });
-    await testFactory(entry)(host.bb);
+    await startPlugin(entry, { bb: host.bb });
     const controller = new AbortController();
     let reads = 0;
     const app = await loadPluginApp(() => import("./app"), {
@@ -103,7 +105,7 @@ describe("Keep Awake settings", () => {
         await host.harness.runCli(["enable"]);
       });
       expect(host.harness.experimental_rpcInvalidations).toEqual([
-        ["stream:getConfiguration"],
+        ["stream:" + READ],
       ]);
       await waitFor(() =>
         expect(toggle.getAttribute("aria-checked")).toBe("true"),
@@ -118,9 +120,8 @@ describe("Keep Awake settings", () => {
   });
   it("autosaves the enabled state, scope, and individual hosts in one configuration", async () => {
     const slot = await renderSettings({
-      getConfiguration: () =>
-        response({ enabled: false, selection: { mode: "all" } }),
-      setConfiguration: (configuration) => response(configuration),
+      [READ]: () => response({ enabled: false, selection: { mode: "all" } }),
+      [UPDATE]: (configuration) => response(configuration),
     });
 
     const enabled = await slot.findByRole("switch", { name: "Keep Awake" });
@@ -134,7 +135,7 @@ describe("Keep Awake settings", () => {
     fireEvent.click(enabled);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "setConfiguration",
+        method: UPDATE,
         input: { enabled: true, selection: { mode: "all" } },
       }),
     );
@@ -144,7 +145,7 @@ describe("Keep Awake settings", () => {
     fireEvent.click(slot.getByRole("radio", { name: "Specific hosts" }));
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "setConfiguration",
+        method: UPDATE,
         input: {
           enabled: true,
           selection: {
@@ -159,7 +160,7 @@ describe("Keep Awake settings", () => {
     fireEvent.click(slot.getByRole("checkbox", { name: "Laptop" }));
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "setConfiguration",
+        method: UPDATE,
         input: {
           enabled: true,
           selection: { mode: "selected", hostIds: ["host-2"] },
@@ -171,9 +172,8 @@ describe("Keep Awake settings", () => {
 
   it("reverts an optimistic change when autosave fails", async () => {
     const slot = await renderSettings({
-      getConfiguration: () =>
-        response({ enabled: false, selection: { mode: "all" } }),
-      setConfiguration: () => {
+      [READ]: () => response({ enabled: false, selection: { mode: "all" } }),
+      [UPDATE]: () => {
         throw new Error("Could not save configuration");
       },
     });
@@ -192,9 +192,8 @@ describe("Keep Awake settings", () => {
     const second = deferred<ReturnType<typeof response>>();
     let saveCount = 0;
     const slot = await renderSettings({
-      getConfiguration: () =>
-        response({ enabled: false, selection: { mode: "all" } }),
-      setConfiguration: () => {
+      [READ]: () => response({ enabled: false, selection: { mode: "all" } }),
+      [UPDATE]: () => {
         saveCount += 1;
         return saveCount === 1 ? first.promise : second.promise;
       },

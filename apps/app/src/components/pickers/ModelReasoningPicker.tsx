@@ -1254,6 +1254,7 @@ export function ModelReasoningPicker({
         ) : null}
 
         <ModelReasoningMenu
+          open={open}
           listRef={listRef}
           providerId={activeProviderId}
           provider={activeProvider}

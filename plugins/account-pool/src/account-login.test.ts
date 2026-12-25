@@ -1,9 +1,8 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import fs from "node:fs/promises";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -15,8 +14,11 @@ import {
   type LoginTarget,
 } from "./contracts.js";
 import { createAccountPoolPlugin } from "./server.js";
-const testPool = (...options: Parameters<typeof createAccountPoolPlugin>) =>
-  testFactory(createAccountPoolPlugin(...options));
+const testPool =
+  (...options: Parameters<typeof createAccountPoolPlugin>) =>
+  async (bb: ReturnType<typeof createFakePluginHost>["bb"]) => {
+    await startPlugin(createAccountPoolPlugin(...options), { bb });
+  };
 import { AccountStore } from "./store.js";
 
 const UPSTREAM = "https://anthropic.test";

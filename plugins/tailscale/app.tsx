@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  definePluginApp,
-  UrlLink,
-  useRealtime,
-  useRealtimeConnectionState,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
+import { UrlLink, useRealtimeConnectionState } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -18,12 +14,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import type { tailscaleRpcContract } from "./src/rpc.js";
-import {
-  TAILSCALE_REALTIME_CHANNEL,
-  tailscaleStatusSchema,
-  type TailscaleStatus,
-} from "./src/types.js";
+import { TailscaleService } from "./src/rpc.js";
+import { tailscaleStatusSchema, type TailscaleStatus } from "./src/types.js";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -187,7 +179,7 @@ function StatusDot({ tone }: { tone: Tone }) {
 }
 
 function useTailscaleStatus() {
-  const rpc = useRpc<typeof tailscaleRpcContract>();
+  const service = useService(TailscaleService);
   const connectionState = useRealtimeConnectionState();
   const [status, setStatus] = useState<TailscaleStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -203,7 +195,7 @@ function useTailscaleStatus() {
 
   const refetch = useCallback(() => {
     const request = ++latest.current;
-    rpc.call("status").then(
+    service.status().then(
       (result) => {
         if (request !== latest.current) return;
         const next = asStatus(result);
@@ -215,7 +207,7 @@ function useTailscaleStatus() {
         setLoadError(errorText(error));
       },
     );
-  }, [rpc]);
+  }, [service]);
 
   useEffect(() => {
     refetch();
@@ -233,7 +225,7 @@ function useTailscaleStatus() {
     return () => window.removeEventListener("focus", refetch);
   }, [refetch]);
 
-  useRealtime(TAILSCALE_REALTIME_CHANNEL, accept);
+  useEvent(TailscaleService, "changed", accept);
 
   const run = useCallback(
     (method: "setup" | "teardown") => {
@@ -242,7 +234,7 @@ function useTailscaleStatus() {
           ? "Setting up Tailscale Serve…"
           : "Removing bb's Tailscale Serve mapping…",
       );
-      rpc.call(method).then(
+      service[method]().then(
         (result) => {
           accept(result);
           const next = asStatus(result);
@@ -279,7 +271,7 @@ function useTailscaleStatus() {
         },
       );
     },
-    [accept, refetch, rpc],
+    [accept, refetch, service],
   );
 
   return { status, loadError, run, refetch };
@@ -426,9 +418,12 @@ function TailscaleSettingsSection() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "tailscale",
-    component: TailscaleSettingsSection,
-  });
+export default definePlugin({
+  inject: [Shell, TailscaleService],
+  apply(ctx) {
+    ctx.shell.settingsSection.add({
+      id: "tailscale",
+      component: TailscaleSettingsSection,
+    });
+  },
 });

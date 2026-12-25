@@ -1,17 +1,16 @@
 import { useEffect, useRef } from "react";
-import type { PluginCommandContext } from "@get-bb/plugin-sdk/app";
 
 const shells = new Set<() => void>();
 let pending = false;
 
-export function requestNewTask(context: PluginCommandContext): void {
+export function requestNewTask(openTasksPage: () => void): void {
   const latest = [...shells].at(-1);
   if (latest !== undefined) {
     latest();
     return;
   }
   pending = true;
-  context.navigate.toPluginPanel("tasks");
+  openTasksPage();
 }
 
 export function useNewTaskRequests(open: () => void): void {

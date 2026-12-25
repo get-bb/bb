@@ -1,8 +1,6 @@
 import type { FormEvent } from "react";
-import {
-  experimental_DetailRow as DetailRow,
-  useSdk,
-} from "@get-bb/plugin-sdk/app";
+import { DetailRow } from "@get-bb/plugin/experimental-ui";
+import { useSdk } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,

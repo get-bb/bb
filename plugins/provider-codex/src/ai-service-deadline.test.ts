@@ -1,8 +1,11 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { System } from "@get-bb/plugin";
+import type { AiServiceDeclaration } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/server";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { afterEach, expect, it, vi } from "vitest";
-import { registerCodexAiService } from "./ai-service.js";
+import { createCodexAiService } from "./ai-service.js";
 import { transcribeCodexVoice } from "./ai/chatgpt-client.js";
-import { codexAiTranscribeInputSchema } from "./ai/host-contract.js";
+import { CodexAi, codexAiTranscribeInputSchema } from "./ai/host-contract.js";
 
 vi.mock("./ai/codex-auth.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./ai/codex-auth.js")>()),
@@ -45,7 +48,7 @@ it("returns a transcript when the endpoint responds after 64 seconds", async () 
       });
     }),
   );
-  const { bb, harness } = createFakePluginHost({
+  const { bb } = createFakePluginHost({
     sdk: { system: { config: async () => ({ primaryHostId: "host-1" }) } },
     experimental_callHostRpc: async (call) => ({
       ok: true,
@@ -55,8 +58,16 @@ it("returns a transcript when the endpoint responds after 64 seconds", async () 
       ),
     }),
   });
-  registerCodexAiService(bb);
-  const [service] = harness.registrations.aiServiceRegistrations;
+  let service: AiServiceDeclaration | undefined;
+  await startPlugin(
+    definePlugin({
+      inject: [CodexAi, System],
+      apply(ctx) {
+        service = createCodexAiService(ctx);
+      },
+    }),
+    { bb },
+  );
   if (!service?.transcribe) throw new Error("Missing voice service");
 
   const result = service

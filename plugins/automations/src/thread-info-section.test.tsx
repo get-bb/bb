@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AutomationResponse } from "./schemas.js";
 
@@ -65,12 +65,12 @@ describe("automations thread Info section", () => {
 
     await waitFor(() => {
       expect(calls).toEqual([
-        { method: "automations_list", input: { targetThreadId: "thr_1" } },
+        { method: "svc.automations.list", input: { targetThreadId: "thr_1" } },
       ]);
     });
     expect(screen.queryByRole("region", { name: "Automations" })).toBeNull();
 
-    await slot.behavior.emitRealtime("automations", {
+    await slot.behavior.emitRealtime("svc.automations.changed", {
       projectId: "proj_1",
       kind: "automation-runs-changed",
     });
@@ -90,7 +90,7 @@ describe("automations thread Info section", () => {
         enabled: false,
       }),
     ];
-    await slot.behavior.emitRealtime("automations", {
+    await slot.behavior.emitRealtime("svc.automations.changed", {
       projectId: "proj_other",
       kind: "automations-changed",
     });

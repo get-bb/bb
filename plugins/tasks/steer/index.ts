@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { TasksServices } from "../services";
 import type { TasksStore } from "../db";
 import { errorMessage } from "../shared/errors";
 import { isSideChatShapedThread } from "../shared/side-chat";
@@ -23,7 +23,7 @@ function steerPrompt(
 }
 
 export async function deliverCommentToLatestAgent(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksStore,
   input: DeliverCommentInput,
 ): Promise<number> {
@@ -39,16 +39,16 @@ export async function deliverCommentToLatestAgent(
   const threadId = latestReply.threadId;
   const prompt = steerPrompt(task.key, input.authorName, input.body);
   try {
-    const thread = await bb.sdk.threads.get({ threadId });
+    const thread = await services.threads.get(threadId);
     if (isSideChatShapedThread(thread)) return 0;
-    await bb.sdk.threads.send({
+    await services.threads.send(
       threadId,
-      input: [{ type: "text", text: prompt, mentions: [] }],
-      mode: "steer-if-active",
-    });
+      [{ type: "text", text: prompt, mentions: [] }],
+      { mode: "steer-if-active" },
+    );
     return 1;
   } catch (error) {
-    bb.log.warn(
+    services.log.warn(
       `failed to deliver comment ${input.commentId} to thread ${threadId}: ${errorMessage(error)}`,
     );
     return 0;

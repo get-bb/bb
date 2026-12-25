@@ -2,14 +2,9 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 
 process.env.GIT_OPTIONAL_LOCKS = "0";
+import { definePlugin, type HostCall } from "@get-bb/plugin/host";
 import {
-  definePlugin,
-  type HostCall,
-  type HostHandlers,
-  type HostContext,
-} from "@get-bb/plugin-sdk/next";
-import {
-  gitHostContract,
+  GitHost,
   type DiffPatchEntry,
   type GitHostFiles,
   type GitReadFreshness,
@@ -201,26 +196,8 @@ type SnapshotPart<T> =
   | { outcome: "unchanged" }
   | Extract<HostRead<T>, { outcome: "unavailable" }>;
 
-const inject = ["paths"] as const;
-export function createGitHostEntry() {
-  return definePlugin({
-    runtime: "host",
-    contract: gitHostContract,
-    inject,
-    apply: gitHandlers,
-  });
-}
-export default createGitHostEntry();
-
-function gitHandlers(
-  ctx: HostContext<typeof inject>,
-): HostHandlers<typeof gitHostContract> {
+function createReadCache(tempDir: string, lifetime: AbortSignal) {
   const readsByPath = new Map<string, WorkspaceReads>();
-  ctx.effect(() => async () => {
-    const reads = [...readsByPath.values()];
-    readsByPath.clear();
-    await Promise.all(reads.map((entry) => entry.dispose()));
-  });
 
   function forgetReads(path: string): void {
     const reads = readsByPath.get(path);
@@ -257,8 +234,8 @@ function gitHandlers(
       return { outcome: "unavailable", failure: failureFromError(error, path) };
     }
     signal.throwIfAborted();
-    ctx.signal.throwIfAborted();
-    const reads = new WorkspaceReads(path, ctx.paths.tempDir);
+    lifetime.throwIfAborted();
+    const reads = new WorkspaceReads(path, tempDir);
     readsByPath.set(path, reads);
     for (const oldest of readsByPath.keys()) {
       if (readsByPath.size <= READS_CACHE_LIMIT) break;
@@ -313,107 +290,136 @@ function gitHandlers(
     return { outcome: "available", ...read.value };
   }
 
-  return {
-    status: ({ path, freshness, mergeBaseBranch }, context) =>
-      read(path, context, (reads) =>
-        readStatus(reads, freshness, mergeBaseBranch, context.signal),
-      ),
-    diff: (
-      { path, freshness, target, maxDiffBytes, maxFileListBytes },
-      context,
-    ) =>
-      interactive(() =>
+  async function dispose(): Promise<void> {
+    const reads = [...readsByPath.values()];
+    readsByPath.clear();
+    await Promise.all(reads.map((entry) => entry.dispose()));
+  }
+
+  return { resolveReads, read, snapshotPart, dispose };
+}
+
+export default definePlugin({
+  provides: [GitHost],
+  apply(ctx) {
+    const { resolveReads, read, snapshotPart, dispose } = createReadCache(
+      ctx.paths.tempDir,
+      ctx.signal,
+    );
+    ctx.effect(() => dispose);
+    ctx.provide(GitHost, {
+      status: ({ path, freshness, mergeBaseBranch }, context) =>
         read(path, context, (reads) =>
-          reads.getDiff({
-            freshness,
-            target,
-            maxDiffBytes,
-            maxFileListBytes,
-            maxUntrackedFiles: DIFF_MAX_FILES,
-            signal: context.signal,
-          }),
+          readStatus(reads, freshness, mergeBaseBranch, context.signal),
         ),
-      ),
-    files: async ({ path, freshness, ...query }, context) => {
-      const result = await interactive(() =>
-        read(path, context, async (reads) => {
-          const part = await filesPart(reads, freshness, query, context.signal);
-          return { fingerprint: part.fingerprint, value: await part.value() };
-        }),
-      );
-      return result.outcome === "available"
-        ? { outcome: "available" as const, ...result.value }
-        : result;
-    },
-    snapshot: async (
-      { path, freshness, mergeBaseBranch, statusUnless, files },
-      context,
-    ) => {
-      const resolved = await resolveReads(path, context.signal);
-      if (resolved.outcome === "unavailable") return resolved;
-      const reads = resolved.value;
-      const [status, fileLists] = await Promise.all([
-        snapshotPart(path, reads, context.signal, statusUnless, async () => {
-          const value = await readStatus(
-            reads,
-            freshness,
-            mergeBaseBranch,
-            context.signal,
-          );
-          return { fingerprint: fingerprint(value), value: async () => value };
-        }),
-        Promise.all(
-          files.map(({ unless, ...query }) =>
-            interactive(() =>
-              snapshotPart(path, reads, context.signal, unless, () =>
-                filesPart(reads, freshness, query, context.signal),
+      diff: (
+        { path, freshness, target, maxDiffBytes, maxFileListBytes },
+        context,
+      ) =>
+        interactive(() =>
+          read(path, context, (reads) =>
+            reads.getDiff({
+              freshness,
+              target,
+              maxDiffBytes,
+              maxFileListBytes,
+              maxUntrackedFiles: DIFF_MAX_FILES,
+              signal: context.signal,
+            }),
+          ),
+        ),
+      files: async ({ path, freshness, ...query }, context) => {
+        const result = await interactive(() =>
+          read(path, context, async (reads) => {
+            const part = await filesPart(
+              reads,
+              freshness,
+              query,
+              context.signal,
+            );
+            return { fingerprint: part.fingerprint, value: await part.value() };
+          }),
+        );
+        return result.outcome === "available"
+          ? { outcome: "available" as const, ...result.value }
+          : result;
+      },
+      snapshot: async (
+        { path, freshness, mergeBaseBranch, statusUnless, files },
+        context,
+      ) => {
+        const resolved = await resolveReads(path, context.signal);
+        if (resolved.outcome === "unavailable") return resolved;
+        const reads = resolved.value;
+        const [status, fileLists] = await Promise.all([
+          snapshotPart(path, reads, context.signal, statusUnless, async () => {
+            const value = await readStatus(
+              reads,
+              freshness,
+              mergeBaseBranch,
+              context.signal,
+            );
+            return {
+              fingerprint: fingerprint(value),
+              value: async () => value,
+            };
+          }),
+          Promise.all(
+            files.map(({ unless, ...query }) =>
+              interactive(() =>
+                snapshotPart(path, reads, context.signal, unless, () =>
+                  filesPart(reads, freshness, query, context.signal),
+                ),
               ),
             ),
           ),
+        ]);
+        return {
+          outcome: "available" as const,
+          value: { status, files: fileLists },
+        };
+      },
+      patches: (
+        { path, freshness, target, ignoreWhitespace, paths },
+        context,
+      ) =>
+        interactive(() =>
+          read(path, context, (reads) =>
+            reads
+              .diffPatch({
+                freshness,
+                target,
+                paths,
+                maxBytesPerFile: PATCH_MAX_BYTES_PER_FILE,
+                ignoreWhitespace,
+                signal: context.signal,
+              })
+              .then(fitPatchBatch),
+          ),
         ),
-      ]);
-      return {
-        outcome: "available" as const,
-        value: { status, files: fileLists },
-      };
-    },
-    patches: ({ path, freshness, target, ignoreWhitespace, paths }, context) =>
-      interactive(() =>
-        read(path, context, (reads) =>
-          reads
-            .diffPatch({
-              freshness,
-              target,
-              paths,
-              maxBytesPerFile: PATCH_MAX_BYTES_PER_FILE,
-              ignoreWhitespace,
-              signal: context.signal,
-            })
-            .then(fitPatchBatch),
+      branches: ({ path, query, limit, selectedBranch }, context) =>
+        interactive(() =>
+          listBranchOptions({
+            path,
+            limit,
+            priority: "interactive",
+            remoteRefresh: "none",
+            signal: context.signal,
+            ...(query === undefined ? {} : { query }),
+            ...(selectedBranch === undefined ? {} : { selectedBranch }),
+          }),
         ),
-      ),
-    branches: ({ path, query, limit, selectedBranch }, context) =>
-      interactive(() =>
-        listBranchOptions({
-          path,
-          limit,
-          priority: "interactive",
-          remoteRefresh: "none",
-          signal: context.signal,
-          ...(query === undefined ? {} : { query }),
-          ...(selectedBranch === undefined ? {} : { selectedBranch }),
-        }),
-      ),
-    fetchRemoteBranches: ({ path }) => {
-      const options = { priority: "interactive" } as const;
-      void readGitRepo(path, options)
-        .then((repo) =>
-          repo === null
-            ? undefined
-            : refreshRemoteBranches(repo, options, "background"),
-        )
-        .catch(() => undefined);
-      return Promise.resolve({ ok: true as const });
-    },
-  };
-}
+      fetchRemoteBranches: ({ path }) => {
+        const options = { priority: "interactive" } as const;
+        void readGitRepo(path, options)
+          .then((repo) =>
+            repo === null
+              ? undefined
+              : refreshRemoteBranches(repo, options, "background"),
+          )
+          .catch(() => undefined);
+        return Promise.resolve({ ok: true as const });
+      },
+    });
+  },
+});

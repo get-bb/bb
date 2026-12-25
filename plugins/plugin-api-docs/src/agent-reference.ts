@@ -1,4 +1,4 @@
-import { experimental_copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { escapeHtmlText } from "./html-escape";
 import { SURFACES_BY_ID, type PluginSurface } from "./surfaces";
 
@@ -57,9 +57,11 @@ export function createPluginSurfaceAgentReference(
   };
   const context = [
     `Plugin Guide surface: ${surface.title} (${surface.id}).`,
-    `Relevant @get-bb/plugin-sdk symbols: ${surface.apiSymbols.join(", ")}.`,
+    surface.package === undefined
+      ? `Names in the V1 API (@get-bb/plugin-sdk): ${surface.apiSymbols.join(", ")}.`
+      : `Names in ${surface.package}: ${surface.apiSymbols.join(", ")}.`,
     ...(surface.reference ?? []),
-    "Use the bb-plugin-authoring skill and the authoritative @get-bb/plugin-sdk declarations to build a similar plugin capability.",
+    "Build new plugins on @get-bb/plugin. Its references/plugin-api.md in the bb-plugin-authoring skill lists the service for each capability. Keep a plugin that already uses V1 on V1 unless you are asked to migrate it.",
   ].join("\n");
   return { identity, resource, clipboard, context };
 }
@@ -73,9 +75,7 @@ export function pluginSurfaceAgentClipboardContent(
 export function copyPluginSurfaceAgentReference(
   surface: PluginSurface,
 ): Promise<boolean> {
-  return experimental_copyToClipboard(
-    pluginSurfaceAgentClipboardContent(surface),
-  );
+  return copyToClipboard(pluginSurfaceAgentClipboardContent(surface));
 }
 
 export function pluginSurfaceAgentContext(surfaceId: string): string | null {

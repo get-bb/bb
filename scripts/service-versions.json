@@ -1,0 +1,67 @@
+{
+  "bb--git": {
+    "version": "1.0",
+    "members": {
+      "branches": "state 3e0ef57cd7c3",
+      "clearViewed": "method 82f1f8a0305b",
+      "diff": "state 697a28f5a1b4",
+      "fetchRemoteBranches": "method fc6fec62a871",
+      "fileSide": "method 91f9c79f13f2",
+      "files": "state 95f50f544ddf",
+      "markViewed": "method 8800b6aeffa8",
+      "otherRepoChanges": "state 0877cd883d22",
+      "patches": "state b3bfa5825883",
+      "refresh": "method fc6fec62a871",
+      "repos": "state ac0821265f28",
+      "setMergeBase": "method 720e01d562fb",
+      "status": "state 7389881380e1",
+      "viewed": "state 3afa76292a37",
+      "workspaceStatus": "state f31068232d1f"
+    }
+  },
+  "bb--github-pr-status": {
+    "version": "1.0",
+    "members": {
+      "markDraft": "method eb3a9a7f2222",
+      "markReady": "method eb3a9a7f2222",
+      "merge": "method 18e414de4e5c",
+      "pullRequests": "state 17b84e6c6cbc",
+      "refresh": "method fc6fec62a871"
+    }
+  },
+  "provider-retry": {
+    "version": "1.0",
+    "members": {
+      "availability": "hook 8dce09414a61",
+      "decision": "method 98b8431366ba"
+    }
+  },
+  "bb--task-dependencies": {
+    "version": "1.0",
+    "members": {
+      "add": "method ca392ceaddbf",
+      "blocked": "state eca45f2184ee",
+      "links": "state 11fae8d3eec5",
+      "remove": "method ca392ceaddbf"
+    }
+  },
+  "tasks": {
+    "version": "1.0",
+    "members": {
+      "byKey": "state e36d7b6b9347",
+      "changed": "event 2f4cff4fcc95",
+      "create": "method 9e329fd72d5b",
+      "get": "state e36d7b6b9347",
+      "list": "state 3d109a59dd13",
+      "update": "method 2fdb81a8be72"
+    }
+  },
+  "workflows": {
+    "version": "1.0",
+    "members": {
+      "active": "state d2e9b8b18e9f",
+      "stop": "method ee041554ce7d",
+      "view": "state f61b7e3bc5fc"
+    }
+  }
+}

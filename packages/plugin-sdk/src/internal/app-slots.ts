@@ -63,6 +63,7 @@ const builtins = {
   [targets.homepageSection]: "homepageSection",
   [targets.tab]: "experimental_tab",
   [targets.appOverlay]: "experimental_appOverlay",
+  "@bb/setupGuideSection": "internal_DO_NOT_USE_setupGuideSection",
   [targets.threadInfoRow]: "experimental_threadInfoRow",
   [targets.threadInfoSection]: "experimental_threadInfoSection",
   [targets.threadContextItem]: "experimental_threadContextItem",

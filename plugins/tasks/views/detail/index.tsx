@@ -3,16 +3,18 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import SmilePlusIcon from "@hugeicons/core-free-icons/SmilePlusIcon";
 import type { Attachment, Task, TaskThread } from "../../shared/contract.js";
 import { errorMessage } from "../../shared/errors.js";
-import type { DelegationRpcContract } from "../../delegate/contract.js";
-import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
+import { Navigate } from "@get-bb/plugin";
+import { Outlet, useService } from "@get-bb/plugin/app";
+import { TasksView } from "../../contract.js";
 import {
   selectLabels,
   selectPresets,
   selectProjects,
+  selectTask,
   selectTasks,
   useMentionItems,
   useTasksQuery,
-  useTasksRpc,
+  useTasksUi,
 } from "../../shell/data.js";
 import { useTasksNavigation } from "../../shell/routes.js";
 import { TasksEditor } from "../../editor/tasks-editor.js";
@@ -43,7 +45,6 @@ interface DetailViewProps {
 
 const DESCRIPTION_SAVE_DELAY_MS = 800;
 
-const selectTask = (result: { task: Task | null }) => result.task;
 const selectAttachments = (result: { attachments: Attachment[] }) =>
   result.attachments;
 const selectThreads = (result: { taskThreads: TaskThread[] }) =>
@@ -204,22 +205,21 @@ function DetailSkeleton() {
 }
 
 function TaskDetail({ task }: { task: Task }) {
-  const rpc = useTasksRpc();
-  const delegationRpc = useRpc<DelegationRpcContract>();
+  const api = useTasksUi();
   const navigation = useTasksNavigation();
   const { toasts, push, dismiss } = useDetailToasts();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const subtasksRef = useRef<HTMLElement>(null);
 
   const [draft, setDraft] = useState<{ taskId: string; markdown: string }>();
-  const rpcRef = useRef(rpc);
-  rpcRef.current = rpc;
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const pushRef = useRef(push);
   pushRef.current = push;
   const saverRef = useRef<DescriptionSaver | null>(null);
   saverRef.current ??= createDescriptionSaver({
     save: async (taskId, markdown) => {
-      const result = await rpcRef.current.call("updateTask", {
+      const result = await apiRef.current.updateTask({
         taskId,
         description: markdown,
       });
@@ -231,39 +231,36 @@ function TaskDetail({ task }: { task: Task }) {
     delayMs: DESCRIPTION_SAVE_DELAY_MS,
   });
 
-  const projects = useTasksQuery("listProjects", {}, selectProjects);
+  const projects = useTasksQuery((api) => api.listProjects({}), selectProjects);
   const project = projects.data?.find((entry) => entry.id === task.projectId);
 
   const parent = useTasksQuery(
-    "getTask",
-    { taskId: task.parentTaskId ?? task.id },
+    (api) =>
+      task.parentTaskId === null
+        ? undefined
+        : api.getTask({ taskId: task.parentTaskId }),
     selectTask,
-    { enabled: task.parentTaskId !== null },
   );
   const subtasks = useTasksQuery(
-    "listAllTasks",
-    { projectId: task.projectId, parentTaskId: task.id },
+    (api) =>
+      api.listAllTasks({ projectId: task.projectId, parentTaskId: task.id }),
     selectTasks,
   );
   const labels = useTasksQuery(
-    "listLabels",
-    { projectId: task.projectId },
+    (api) => api.listLabels({ projectId: task.projectId }),
     selectLabels,
   );
   const attachments = useTasksQuery(
-    "listAttachments",
-    { taskId: task.id },
+    (api) => api.listAttachments({ taskId: task.id }),
     selectAttachments,
   );
   const threads = useTasksQuery(
-    "listTaskThreads",
-    { taskId: task.id },
+    (api) => api.listTaskThreads({ taskId: task.id }),
     selectThreads,
   );
-  const presets = useTasksQuery("listPresets", null, selectPresets);
+  const presets = useTasksQuery((api) => api.listPresets(), selectPresets);
   const pullRequests = useTasksQuery(
-    "listTaskPullRequests",
-    { taskId: task.id },
+    (api) => api.listTaskPullRequests({ taskId: task.id }),
     selectPullRequests,
   );
   const refreshPullRequests = pullRequests.refresh;
@@ -276,7 +273,7 @@ function TaskDetail({ task }: { task: Task }) {
     input: TaskPropertyUpdate & { title?: string; description?: string },
   ) => {
     try {
-      const result = await rpc.call("updateTask", {
+      const result = await api.updateTask({
         taskId: task.id,
         ...input,
       });
@@ -289,7 +286,7 @@ function TaskDetail({ task }: { task: Task }) {
   const moveToProject = async (projectId: string) => {
     saverRef.current?.flush(task.id);
     try {
-      const result = await rpc.call("moveTaskToProject", {
+      const result = await api.moveTaskToProject({
         taskId: task.id,
         projectId,
       });
@@ -331,7 +328,7 @@ function TaskDetail({ task }: { task: Task }) {
 
   const createSubtask = async (title: string): Promise<boolean> => {
     try {
-      const result = await rpc.call("createTask", {
+      const result = await api.createTask({
         projectId: task.projectId,
         title,
         parentTaskId: task.id,
@@ -349,7 +346,7 @@ function TaskDetail({ task }: { task: Task }) {
   };
 
   const mentionItems = useMentionItems();
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
 
   const descriptionValue =
     draft && draft.taskId === task.id ? draft.markdown : task.description;
@@ -451,7 +448,7 @@ function TaskDetail({ task }: { task: Task }) {
           <AttachmentsGrid
             attachments={attachments.data ?? []}
             onRemove={async (attachment) => {
-              const result = await rpc.call("deleteAttachment", {
+              const result = await api.deleteAttachment({
                 attachmentId: attachment.id,
                 removeDescriptionReferences: true,
               });
@@ -467,6 +464,12 @@ function TaskDetail({ task }: { task: Task }) {
             onCreate={createSubtask}
           />
 
+          <Outlet
+            of={TasksView}
+            slot="detailSection"
+            props={{ taskId: task.id }}
+          />
+
           {(threads.data ?? []).length > 0 ? (
             <div className="mt-6">
               <ThreadsSection
@@ -476,7 +479,7 @@ function TaskDetail({ task }: { task: Task }) {
                   pullRequests.data?.unavailableThreadIds ?? []
                 }
                 onDetach={async (thread) => {
-                  await delegationRpc.call("taskThreadsDetach", {
+                  await api.taskThreadsDetach({
                     taskId: task.id,
                     threadId: thread.threadId,
                   });
@@ -510,7 +513,10 @@ function TaskDetail({ task }: { task: Task }) {
 }
 
 export function DetailView({ taskKey, onCanonicalKey }: DetailViewProps) {
-  const query = useTasksQuery("getTaskByKey", { taskKey }, selectTask);
+  const query = useTasksQuery(
+    (api) => api.getTaskByKey({ taskKey }),
+    selectTask,
+  );
   const canonicalKey = query.data?.key;
   useEffect(() => {
     if (canonicalKey) onCanonicalKey?.(canonicalKey);

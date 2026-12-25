@@ -1,5 +1,5 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { navigation } from "@get-bb/plugin-sdk/next/app";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 
 function PluginApiTesterPanel() {
   return (
@@ -20,10 +20,9 @@ function PluginApiTesterPanel() {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Shell],
   apply(ctx) {
-    ctx.slots.register(navigation, {
+    ctx.shell.navPanel.add({
       id: "plugin-api-tester",
       title: "Plugin API Tester",
       icon: "Beaker",

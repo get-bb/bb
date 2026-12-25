@@ -9,7 +9,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { sourceImports } from "./source-imports.js";
 import {
   isPluginSdkImportProvided,
@@ -199,7 +199,8 @@ export async function buildPluginHost(
       absWorkingDir: workingDir,
       metafile: true,
       entryPoints: [hostEntry],
-      outfile: stagedJsPath,
+      outfile: jsPath,
+      write: false,
       bundle: true,
       format: "esm",
       platform: "node",
@@ -415,6 +416,9 @@ export async function buildPluginHost(
           },
         ],
       });
+    }
+    for (const output of bundle.outputFiles) {
+      await writeFile(join(stageDir, basename(output.path)), output.contents);
     }
     const artifactDigest = createHash("sha256")
       .update(await readFile(stagedJsPath))

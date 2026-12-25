@@ -36,7 +36,7 @@ import {
   formatChangeSummary,
   renderChangeSummary,
 } from "../workspace-change-summary.js";
-import type { CodeOverflowMode } from "@get-bb/plugin-sdk";
+import type { CodeOverflowMode } from "@get-bb/plugin/ui";
 import type {
   CodeOverflowModeChangeHandler,
   GitDiffDisplayMode,

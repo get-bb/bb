@@ -7,7 +7,7 @@ import type { PluginThreadActionRegistrationInfo } from "@get-bb/plugin-sdk/app"
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 import { threadRowActionsAtom } from "../preferences/atoms.js";
 
 installTestPluginRuntime();

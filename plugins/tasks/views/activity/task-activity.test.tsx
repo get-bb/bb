@@ -9,9 +9,10 @@ import {
 import {
   createFakePluginHost,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComment, createStore } from "../../api/index.js";
+import { withServices } from "../../test-services.js";
 import type { Attachment, DisplayComment } from "../../shared/contract.js";
 import {
   activityFeedEntries,
@@ -19,17 +20,19 @@ import {
   CommentComposer,
 } from "./task-activity.js";
 
-const { rpcCall } = vi.hoisted(() => ({ rpcCall: vi.fn() }));
+const { createCommentCall } = vi.hoisted(() => ({
+  createCommentCall: vi.fn(),
+}));
 
 vi.mock("../../shell/data.js", () => ({
   useMentionItems: () => [],
   useTasksQuery: () => ({ data: [] }),
-  useTasksRpc: () => ({ call: rpcCall }),
+  useTasksUi: () => ({ createComment: createCommentCall }),
 }));
 
-vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@get-bb/plugin-sdk/app")>()),
-  useBbNavigate: () => ({ toThread: vi.fn() }),
+vi.mock("@get-bb/plugin/app", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@get-bb/plugin/app")>()),
+  useService: () => ({ toThread: vi.fn() }),
 }));
 
 vi.mock("../../editor/tasks-editor.js", () => ({
@@ -53,7 +56,7 @@ vi.mock("../../editor/tasks-editor.js", () => ({
 
 afterEach(() => {
   cleanup();
-  rpcCall.mockReset();
+  createCommentCall.mockReset();
 });
 
 function comment(
@@ -158,7 +161,8 @@ async function renderComposerWithTask(options?: {
       },
     },
   });
-  const store = createStore(bb);
+  const store = createStore(bb.storage.database());
+  const services = await withServices(bb);
   const project = store.tasks.createProject({
     name: "Composer",
     prefix: "CMP",
@@ -175,17 +179,14 @@ async function renderComposerWithTask(options?: {
     threadId: "thr_worker",
     body: "Ready for input",
   });
-  rpcCall.mockImplementation(async (method, input) => {
-    if (method !== "createComment") {
-      throw new Error(`Unexpected RPC method: ${String(method)}`);
-    }
+  createCommentCall.mockImplementation(async (input) => {
     const request = input as {
       taskId: string;
       body: string;
       notify: boolean;
     };
     return {
-      comment: await createComment(bb, store, {
+      comment: await createComment(services, store, {
         taskId: request.taskId,
         kind: "user",
         authorName: "You",
@@ -223,7 +224,7 @@ describe("CommentComposer", () => {
       fireEvent.click(submit);
       fireEvent.click(submit);
 
-      await waitFor(() => expect(rpcCall).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(createCommentCall).toHaveBeenCalledTimes(1));
       await waitFor(() =>
         expect(harness.sdk.callsTo("threads.send")).toHaveLength(1),
       );
@@ -257,7 +258,7 @@ describe("CommentComposer", () => {
       fireEvent.keyDown(body, { key: "Enter" });
       fireEvent.keyDown(body, { key: "Enter" });
 
-      await waitFor(() => expect(rpcCall).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(createCommentCall).toHaveBeenCalledTimes(1));
       expect(
         store.tasks
           .listComments(task.id)
@@ -276,7 +277,7 @@ describe("CommentComposer", () => {
       fireEvent.keyDown(screen.getByRole("textbox", { name: "Comment body" }), {
         key: "Enter",
       });
-      expect(rpcCall).not.toHaveBeenCalled();
+      expect(createCommentCall).not.toHaveBeenCalled();
       expect(
         (screen.getByRole("button", { name: "Comment" }) as HTMLButtonElement)
           .disabled,

@@ -1,0 +1,134 @@
+import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
+import type { ExperimentalThreadRowMetadataRegistration } from "@get-bb/plugin-sdk";
+import type { Local, NativeSlot, Service } from "./contract.js";
+import { declare } from "./core.js";
+
+type Entry<K extends keyof Core.SlotRegistrations> = NativeSlot<
+  (entry: Core.SlotRegistrations[K]) => void
+>;
+
+type ShellMembers = {
+  /** A page with an entry in the navigation. */
+  readonly navPanel: Entry<"@bb/navigation">;
+  readonly settingsSection: Entry<"@bb/settingsSection">;
+  readonly homepageSection: Entry<"@bb/homepageSection">;
+  readonly tab: Entry<"@bb/tab">;
+  readonly appOverlay: Entry<"@bb/appOverlay">;
+  readonly command: Entry<"@bb/command">;
+  readonly fileOpener: Entry<"@bb/fileOpener">;
+  readonly codeFenceRenderer: Entry<"@bb/codeFenceRenderer">;
+  readonly diffRenderer: Entry<"@bb/diffRenderer">;
+  readonly sourceCodeRenderer: Entry<"@bb/sourceCodeRenderer">;
+  readonly browserToolbarAction: Entry<"@bb/browserToolbarAction">;
+  readonly sidebarNavigation: Entry<"@bb/sidebarNavigation">;
+  readonly sidebarFooter: NativeSlot<{
+    (
+      entry: import("@get-bb/plugin-sdk").ExperimentalSidebarFooterDisclosureRegistration,
+    ): Core.SidebarFooterController;
+    (entry: Core.SidebarFooterAction): void;
+  }>;
+  readonly icon: Entry<"@bb/icon">;
+  readonly providerIcon: Entry<"@bb/providerIcon">;
+  readonly environmentProviderInputs: Entry<"@bb/environmentProviderInputs">;
+  readonly machineProviderInputs: Entry<"@bb/machineProviderInputs">;
+  readonly newThreadPanelAction: Entry<"@bb/newThreadPanelAction">;
+};
+/** The app's frame: pages, settings, commands and renderers. */
+export const Shell = declare(
+  "shell",
+  {
+    navPanel: "slot",
+    settingsSection: "slot",
+    homepageSection: "slot",
+    tab: "slot",
+    appOverlay: "slot",
+    command: "slot",
+    fileOpener: "slot",
+    codeFenceRenderer: "slot",
+    diffRenderer: "slot",
+    sourceCodeRenderer: "slot",
+    browserToolbarAction: "slot",
+    sidebarNavigation: "slot",
+    sidebarFooter: "slot",
+    icon: "slot",
+    providerIcon: "slot",
+    environmentProviderInputs: "slot",
+    machineProviderInputs: "slot",
+    newThreadPanelAction: "slot",
+  },
+  "app",
+) as unknown as Service<"shell", ShellMembers, "app">;
+
+type ThreadsViewMembers = {
+  readonly action: NativeSlot<
+    <Data = undefined>(entry: Core.ThreadActionRegistration<Data>) => void
+  >;
+  readonly messageAction: NativeSlot<
+    <Data = undefined>(entry: Core.MessageActionRegistration<Data>) => void
+  >;
+  readonly rowMetadata: NativeSlot<
+    <Data = undefined>(
+      entry: ExperimentalThreadRowMetadataRegistration<Data>,
+    ) => void
+  >;
+  readonly messageDirective: Entry<"@bb/messageDirective">;
+  readonly messageMetadata: Entry<"@bb/messageMetadata">;
+  readonly infoRow: Entry<"@bb/threadInfoRow">;
+  readonly infoSection: Entry<"@bb/threadInfoSection">;
+  readonly contextItem: Entry<"@bb/threadContextItem">;
+  readonly contextSegment: Entry<"@bb/threadContextSegment">;
+  readonly contextCardRow: Entry<"@bb/threadContextCardRow">;
+  readonly contextCardSection: Entry<"@bb/threadContextCardSection">;
+  readonly headerRow: Entry<"@bb/threadHeaderRow">;
+  readonly headerTitle: Entry<"@bb/threadHeaderTitle">;
+  readonly rail: Entry<"@bb/threadRail">;
+  readonly railOutline: Entry<"@bb/threadRailOutline">;
+  readonly timelineRenderer: Entry<"@bb/timelineRenderer">;
+  /** Replace the thread list. The user picks which one is shown. */
+  readonly list: Entry<"@bb/threadList">;
+};
+/** The thread page: its header, timeline, messages, actions and side panels. */
+export const ThreadsView = declare(
+  "threads/view",
+  {
+    action: "slot",
+    messageAction: "slot",
+    rowMetadata: "slot",
+    messageDirective: "slot",
+    messageMetadata: "slot",
+    infoRow: "slot",
+    infoSection: "slot",
+    contextItem: "slot",
+    contextSegment: "slot",
+    contextCardRow: "slot",
+    contextCardSection: "slot",
+    headerRow: "slot",
+    headerTitle: "slot",
+    rail: "slot",
+    railOutline: "slot",
+    timelineRenderer: "slot",
+    list: "slot",
+  },
+  "app",
+) as unknown as Service<"threads/view", ThreadsViewMembers, "app">;
+
+type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
+type ComposerMembers = Calls<Core.Composer> & {
+  readonly customization: Entry<"@bb/composerCustomization">;
+  readonly command: Entry<"@bb/composerCommand">;
+  /** Replace the composer. The user picks which one is shown. */
+  readonly renderer: Entry<"@bb/composerRenderer">;
+};
+/** The message box: open it, write in it and add to it. */
+export const Composer = declare(
+  "composer",
+  { customization: "slot", command: "slot", renderer: "slot" },
+  "app",
+) as unknown as Service<"composer", ComposerMembers, "app">;
+
+/** Move around the app. */
+export const Navigate = declare("navigate", {}, "app") as unknown as Service<
+  "navigate",
+  Calls<Core.Navigation>,
+  "app"
+>;

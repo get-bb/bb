@@ -1,14 +1,19 @@
 import { useMemo, useState } from "react";
-import type app from "../app";
-import { usePluginContext, useObserve } from "@get-bb/plugin-sdk/next/react";
+import { Threads } from "@get-bb/plugin";
+import {
+  useMutation,
+  useObserve,
+  useObserveKeys,
+  useRefresh,
+  useService,
+} from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import {
-  githubPrStatusRpcContract,
+  PullRequestStatus,
   type PullRequest,
   type PullRequestMergeMethod,
 } from "../contract";
 import { useRefetchOnShowAndFocus } from "./refetch-on-show";
-import { experimental_useRpcKeyedQuery as useRpcKeyedQuery } from "@get-bb/plugin-sdk/app";
 
 export interface EnvironmentPullRequestState {
   isLoading: boolean;
@@ -20,23 +25,21 @@ export function useEnvironmentPullRequest(
   options: { enabled?: boolean } = {},
 ): EnvironmentPullRequestState {
   const enabled = (options.enabled ?? true) && Boolean(environmentId);
-  const query = useRpcKeyedQuery({
-    contract: githubPrStatusRpcContract,
-    method: "pullRequests",
-    keys: enabled && environmentId ? [environmentId] : [],
-    enabled,
-  });
-  const row = environmentId ? query.data?.[environmentId] : undefined;
-  const {
-    status: { refresh },
-  } = usePluginContext<typeof app>();
+  const status = useService(PullRequestStatus);
+  const query = useObserveKeys(
+    status.pullRequests,
+    enabled && environmentId ? [environmentId] : [],
+  );
+  const row = environmentId ? query.data[environmentId] : undefined;
+  const { refresh } = useRefresh();
   const shown = enabled && environmentId ? environmentId : null;
   useRefetchOnShowAndFocus({
     shown,
     loaded: row !== undefined,
-    refetch: query.refetch,
+    refetch: async () => refresh(),
     refreshOnShow: () => {
-      if (shown !== null) refresh({ environmentId: shown }).catch(() => {});
+      if (shown !== null)
+        status.refresh({ environmentId: shown }).catch(() => {});
     },
   });
 
@@ -57,30 +60,23 @@ function useEnvironmentPullRequests(
   environmentIds: readonly string[],
 ): readonly EnvironmentPullRequestEntry[] {
   const enabled = environmentIds.length > 0;
-  const query = useRpcKeyedQuery({
-    contract: githubPrStatusRpcContract,
-    method: "pullRequests",
-    keys: [...environmentIds],
-    enabled,
-  });
-  const {
-    status: { refresh },
-  } = usePluginContext<typeof app>();
-  const rows = query.data;
+  const status = useService(PullRequestStatus);
+  const { data: rows } = useObserveKeys(status.pullRequests, environmentIds);
+  const { refresh } = useRefresh();
   useRefetchOnShowAndFocus({
     shown: enabled ? environmentIds.join("\n") : null,
-    loaded: environmentIds.every((id) => rows?.[id] !== undefined),
-    refetch: query.refetch,
+    loaded: environmentIds.every((id) => rows[id] !== undefined),
+    refetch: async () => refresh(),
     refreshOnShow: () => {
       for (const environmentId of environmentIds) {
-        refresh({ environmentId }).catch(() => {});
+        status.refresh({ environmentId }).catch(() => {});
       }
     },
   });
   return useMemo(() => {
     const seen = new Set<string>();
     return environmentIds.flatMap((environmentId) => {
-      const row = rows?.[environmentId];
+      const row = rows[environmentId];
       if (row?.outcome !== "available" || seen.has(row.pullRequest.url)) {
         return [];
       }
@@ -99,10 +95,10 @@ export function useThreadPullRequests(
   const enabled = options.enabled ?? true;
   const ownId = enabled ? (thread.environment?.id ?? null) : null;
   const own = useEnvironmentPullRequest(ownId).pullRequest;
-  const ctx = usePluginContext<typeof app>();
+  const threads = useService(Threads);
   const state = useObserve(
     enabled && thread.environment === null && thread.threadId
-      ? ctx.threads.observe(thread.threadId)
+      ? threads.observe(thread.threadId)
       : undefined,
   );
   const made = useEnvironmentPullRequests(
@@ -163,42 +159,38 @@ async function runWithToast(
 }
 
 export function usePullRequestActions(environmentId: string) {
-  const { status: pullRequest } = usePluginContext<typeof app>();
-  const [pending, setPending] = useState(0);
-  async function act(
-    copy: ActionToastCopy,
-    run: () => Promise<{ message: string }>,
-  ) {
-    setPending((count) => count + 1);
-    try {
-      await runWithToast(copy, run);
-    } finally {
-      setPending((count) => count - 1);
-    }
-  }
+  const status = useService(PullRequestStatus);
+  const markReady = useMutation(status.markReady);
+  const markDraft = useMutation(status.markDraft);
+  const merge = useMutation(status.merge);
   const [mergeMethod, setMergeMethod] = useState(readMergeMethod);
   return {
-    isPending: pending > 0,
+    isPending:
+      markReady.pending.length +
+        markDraft.pending.length +
+        merge.pending.length >
+      0,
     mergeMethod,
     markReady: () =>
-      act({ loading: "Marking pull request ready", ...UPDATE_FAILURE }, () =>
-        pullRequest.markReady({ environmentId }),
+      runWithToast(
+        { loading: "Marking pull request ready", ...UPDATE_FAILURE },
+        () => markReady.run({ environmentId }),
       ),
     markDraft: () =>
-      act(
+      runWithToast(
         { loading: "Converting pull request to draft", ...UPDATE_FAILURE },
-        () => pullRequest.markDraft({ environmentId }),
+        () => markDraft.run({ environmentId }),
       ),
     merge: (method: PullRequestMergeMethod) => {
       window.localStorage.setItem(MERGE_METHOD_STORAGE_KEY, method);
       setMergeMethod(method);
-      return act(
+      return runWithToast(
         {
           loading: MERGE_LOADING_TITLES[method],
           failure: "Failed to merge pull request",
           fallback: "Pull request was not merged",
         },
-        () => pullRequest.merge({ environmentId, method }),
+        () => merge.run({ environmentId, method }),
       );
     },
   };

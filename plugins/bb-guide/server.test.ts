@@ -1,12 +1,15 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import entry from "./server.js";
-const plugin = testFactory(entry);
+const plugin = async (bb: BbPluginApi) => {
+  await startPlugin(entry, { bb });
+};
 
 const bundledSkills = readdirSync(new URL("./skills", import.meta.url), {
   withFileTypes: true,

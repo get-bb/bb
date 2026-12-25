@@ -20,7 +20,8 @@ export async function retentionPanel({
   const { bb, harness } = createFakePluginHost({
     pluginId: "retention-copy",
     experimental_hostEntry: true,
-    experimental_callHostRpc: async ({ hostId, method }) => {
+    experimental_callHostRpc: async ({ hostId, method: wire }) => {
+      const method = wire.slice(wire.lastIndexOf(".") + 1);
       calls.push([hostId, method]);
       await blocked.promise;
       if (method === "homeDirectory") return "/fixture-home";
@@ -86,7 +87,9 @@ export async function retentionPanel({
       ]);
       assert.ok(calls.length > 0 && calls.every(([id]) => id === "good"));
       assert.deepEqual(await read(), old);
-      const notices = harness.inspection.realtimeSignals.map((s) => s.channel);
+      const notices = harness.inspection.realtimeSignals
+        .map((s) => s.channel)
+        .filter((channel) => !channel.startsWith("svc."));
       assert.equal(notices.filter((n) => n === "policy-changed").length, 2);
       assert.ok(notices.includes("changed"));
       return [initial, configured, old, ...summary, calls, notices.sort()];
@@ -302,7 +305,10 @@ export async function workflowRuns({
     assert.deepEqual(empty, { runs: [] });
     const repeated = await stop();
     assert.deepEqual(repeated, { stopped: false, run: first.run });
-    const tags = harness.experimental_rpcInvalidations;
+    // The new API also refreshes its own readers, under names of its own.
+    const tags = harness.experimental_rpcInvalidations.map((batch) =>
+      batch.filter((tag) => !/^(?:\w+:)?svc\./.test(tag)),
+    );
     assert.deepEqual(tags, [["runs:thread-test"]]);
     current = (await harness.reload(mount)).harness;
     const saved = await view(runId);

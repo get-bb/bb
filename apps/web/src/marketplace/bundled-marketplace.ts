@@ -27,6 +27,7 @@ export const INSTALL_ON_REQUEST_BUNDLED_PLUGINS: ReadonlySet<string> = new Set([
   "github",
   "memory",
   "tailscale",
+  "task-dependencies",
   "tasks",
   "theme-preview",
 ]);

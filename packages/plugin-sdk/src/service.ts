@@ -8,7 +8,10 @@ import type {
   StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk";
 import type { JsonValue } from "./json-value.js";
-import { validateRpcValue } from "./internal/rpc-validation.js";
+import {
+  describeRpcError,
+  validateRpcValue,
+} from "./internal/rpc-validation.js";
 import { experimental_PluginRpcCallError as RpcError } from "./rpc-contract.js";
 
 type Fn = (...args: never[]) => Promise<unknown>;
@@ -370,7 +373,7 @@ export type Transport = {
 };
 
 function fail(error: ConstructorParameters<typeof RpcError>[0]): never {
-  throw new RpcError(error);
+  throw new RpcError({ ...error, message: describeRpcError(error) });
 }
 
 export function scoped(

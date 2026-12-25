@@ -20,6 +20,16 @@ function command<T extends object>(read: Resolve, make: (read: Resolve) => T) {
   bindings.set(service, make);
   return service;
 }
+/** Extend an action service, and keep the extension when a surface rebinds it. */
+export function wrapAppAction<T extends object>(
+  service: T,
+  wrap: (service: T) => T,
+): T {
+  const make = bindings.get(service) as ((read: Resolve) => T) | undefined;
+  const wrapped = wrap(service);
+  if (make) bindings.set(wrapped, (read) => wrap(make(read)));
+  return wrapped;
+}
 export type WorkspaceSources = {
   observe: AppWorkspace["observe"];
   tabs(id: string): AppWorkspaceThread["tabs"];

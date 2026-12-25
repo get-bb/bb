@@ -5,8 +5,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { OWNED_MAPPING_KEY, createTailscalePlugin } from "./plugin.js";
 import { execTailscale } from "./tailscale-cli.js";
 import { listeningOn } from "./tailscale.js";
@@ -66,7 +67,7 @@ async function load(
     loopbackBaseUrl: TARGET,
   });
   hosts.push(host);
-  await plugin(cli, options.fetch)(host.bb);
+  await startPlugin(plugin(cli, options.fetch), { bb: host.bb });
   const provider =
     host.harness.registrations.serverAccessProviders.get("tailscale");
   if (provider === undefined) throw new Error("provider not registered");
@@ -372,7 +373,9 @@ describe("tailscale serve setup and teardown", () => {
     const { host } = await load(cli);
     await host.harness.callRpc("setup", null);
 
-    const next = await host.harness.reload(plugin(cli));
+    const next = await host.harness.reload(async (bb) => {
+      await startPlugin(plugin(cli), { bb });
+    });
     hosts.splice(hosts.indexOf(host), 1, next);
     const service = next.harness.runService("monitor");
     await expect

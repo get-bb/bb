@@ -1,11 +1,17 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  experimental_createHostEntryHarness,
+  startHost,
+} from "@get-bb/plugin/testing/host";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { CodexAi } from "./ai/host-contract.js";
 import hostEntry from "./host.js";
 
 const tempDirs: string[] = [];
+const host = startHost(hostEntry);
+const harness = experimental_createHostEntryHarness(hostEntry);
 
 function base64UrlJson(value: object): string {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -38,16 +44,21 @@ async function writeAuthJson(homeDir: string, content: unknown): Promise<void> {
   );
 }
 
-describe("Codex host entry status", () => {
-  afterEach(async () => {
-    vi.unstubAllEnvs();
-    await Promise.all(
-      tempDirs
-        .splice(0)
-        .map((tempDir) => fs.rm(tempDir, { force: true, recursive: true })),
-    );
-  });
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await Promise.all(
+    tempDirs
+      .splice(0)
+      .map((tempDir) => fs.rm(tempDir, { force: true, recursive: true })),
+  );
+});
 
+afterAll(async () => {
+  await harness.experimental_dispose();
+  await host.stop();
+});
+
+describe("Codex host entry status", () => {
   it("reports not ready when ChatGPT access token is expired", async () => {
     const homeDir = await makeTempHome();
     await writeAuthJson(homeDir, {
@@ -58,19 +69,12 @@ describe("Codex host entry status", () => {
         account_id: "account-123",
       },
     });
-    const harness = experimental_createHostEntryHarness(hostEntry);
 
-    try {
-      await expect(
-        harness.experimental_call("codex.ai.status", {}),
-      ).resolves.toEqual({
-        ready: false,
-        message:
-          "Your Codex session expired. Run `codex login` on the primary machine to sign in",
-      });
-    } finally {
-      await harness.experimental_dispose();
-    }
+    await expect(host.service(CodexAi).status()).resolves.toEqual({
+      ready: false,
+      message:
+        "Your Codex session expired. Run `codex login` on the primary machine to sign in",
+    });
   });
 
   it("reports ready when ChatGPT access token is valid or API key auth is configured", async () => {
@@ -83,49 +87,53 @@ describe("Codex host entry status", () => {
         account_id: "account-123",
       },
     });
-    const harness = experimental_createHostEntryHarness(hostEntry);
 
-    try {
-      await expect(
-        harness.experimental_call("codex.ai.status", {}),
-      ).resolves.toEqual({ ready: true });
+    await expect(host.service(CodexAi).status()).resolves.toEqual({
+      ready: true,
+    });
 
-      await writeAuthJson(homeDir, {
-        auth_mode: "apikey",
-        OPENAI_API_KEY: "sk-test-key",
-        tokens: null,
-      });
+    await writeAuthJson(homeDir, {
+      auth_mode: "apikey",
+      OPENAI_API_KEY: "sk-test-key",
+      tokens: null,
+    });
 
-      await expect(
-        harness.experimental_call("codex.ai.status", {}),
-      ).resolves.toEqual({ ready: true });
-    } finally {
-      await harness.experimental_dispose();
-    }
+    await expect(host.service(CodexAi).status()).resolves.toEqual({
+      ready: true,
+    });
   });
 
   it("reports sign-in instructions when auth.json is missing or invalid", async () => {
     const homeDir = await makeTempHome();
-    const harness = experimental_createHostEntryHarness(hostEntry);
 
-    try {
-      await expect(
-        harness.experimental_call("codex.ai.status", {}),
-      ).resolves.toEqual({
-        ready: false,
-        message: "Run `codex login` on the primary machine to sign in",
-      });
+    await expect(host.service(CodexAi).status()).resolves.toEqual({
+      ready: false,
+      message: "Run `codex login` on the primary machine to sign in",
+    });
 
-      await writeAuthJson(homeDir, "{not json");
+    await writeAuthJson(homeDir, "{not json");
 
-      await expect(
-        harness.experimental_call("codex.ai.status", {}),
-      ).resolves.toEqual({
-        ready: false,
-        message: expect.stringContaining("not valid JSON"),
-      });
-    } finally {
-      await harness.experimental_dispose();
-    }
+    await expect(host.service(CodexAi).status()).resolves.toEqual({
+      ready: false,
+      message: expect.stringContaining("not valid JSON"),
+    });
+  });
+});
+
+it("answers the native-roots method the daemon calls by name", async () => {
+  const homeDir = await makeTempHome();
+  await expect(
+    harness.experimental_call("resolveNativeRoots", {
+      providerId: "codex",
+      cwd: null,
+    }),
+  ).resolves.toMatchObject({
+    skills: [
+      { path: path.join(homeDir, ".codex", "skills"), origin: "user" },
+      {
+        path: path.join(homeDir, ".codex", "skills", ".system"),
+        origin: "user",
+      },
+    ],
   });
 });

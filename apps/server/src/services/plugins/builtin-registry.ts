@@ -168,6 +168,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "ai-services",
+    pluginId: "bb--ai-services",
+    defaultEnabled: true,
+  },
+  {
     name: "git",
     pluginId: "bb--git",
     defaultEnabled: true,
@@ -297,6 +302,11 @@ export const OFFICIAL_PLUGINS = [
     name: "tasks",
     pluginId: "tasks",
     defaultEnabled: true,
+  },
+  {
+    name: "task-dependencies",
+    pluginId: "bb--task-dependencies",
+    defaultEnabled: false,
   },
   {
     name: "theme-preview",

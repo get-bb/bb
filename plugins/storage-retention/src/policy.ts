@@ -1,9 +1,7 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Threads } from "@get-bb/plugin";
 import type { Policy } from "./contract.js";
 
-type Thread = Awaited<
-  ReturnType<BbPluginApi["sdk"]["threads"]["list"]>
->[number];
+type Thread = Awaited<ReturnType<Client<typeof Threads>["list"]>>[number];
 export type RetentionThread = Pick<
   Thread,
   | "id"

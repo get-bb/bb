@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import type { InteractionProps } from "@get-bb/plugin-sdk/next/app";
+import { Interactions } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import type { InteractionProps } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { QuestionForm } from "@/components/ui/question-form";
 import { question } from "./src/contracts.js";
@@ -48,10 +49,9 @@ function AskUserQuestionInteraction({ interaction, submit, cancel }: Props) {
   );
 }
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Interactions],
   apply(ctx) {
-    ctx.slots.register(question, {
+    ctx.interactions.render(question, {
       component: AskUserQuestionInteraction,
       invalid: InvalidQuestion,
     });

@@ -60,11 +60,14 @@ describe("activity-motion.css", () => {
     }
   });
 
-  it("pauses every keyframe motion off screen and in hidden documents", () => {
+  it("pauses every keyframe motion off screen, in hidden documents and under inert hosts", () => {
+    const motion = ":is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep)";
     const paused = flatCss.match(
-      /:is\(\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep\)\[data-motion-offscreen\], :root\[data-bb-document-hidden\] :is\(\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep\) \{([^}]*)\}/,
+      /([^{}]+) \{ animation-play-state: paused; \}/,
     )?.[1];
-    expect(paused).toMatch(/animation-play-state:\s*paused;/);
+    expect(paused).toContain(`${motion}[data-motion-offscreen]`);
+    expect(paused).toContain(`:root[data-bb-document-hidden] ${motion}`);
+    expect(paused).toContain(`[inert] ${motion}`);
   });
 
   it("sweeps shine with the animated mask image instead of a CSS animation", () => {

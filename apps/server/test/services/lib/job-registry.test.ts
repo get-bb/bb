@@ -45,8 +45,7 @@ describe("createJobRegistry", () => {
     const a1 = start("a1", "a");
     const a2 = start("a2", "a");
     const b1 = start("b1", "b");
-    const states = () =>
-      [a1, a2, b1].map((job) => registry.get(job.id)?.state);
+    const states = () => [a1, a2, b1].map((job) => registry.get(job.id)?.state);
     expect(states()).toEqual(["running", "queued", "running"]);
 
     gates.get("a1")?.resolve();
@@ -75,7 +74,12 @@ describe("createJobRegistry", () => {
     expect(start().id).toBe(first.id);
     gate.resolve();
     await expect(registry.settled(first.id)).resolves.toEqual({
-      job: { id: first.id, name: "same", state: "failed", error: "machine offline" },
+      job: {
+        id: first.id,
+        name: "same",
+        state: "failed",
+        error: "machine offline",
+      },
       error: failure,
     });
     expect(start().id).not.toBe(first.id);

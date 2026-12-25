@@ -1,4 +1,5 @@
-import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
+import type { AgentToolResult } from "@get-bb/plugin/server";
+import type { Agents, Client } from "@get-bb/plugin";
 import { z } from "zod";
 import { secretSpecSchema } from "./manage.js";
 import type { Manage, ManageContext, ManageOutcome } from "./manage.js";
@@ -87,7 +88,7 @@ const thisThreadOnlySchema = z
     "true: propose it for this thread only. Default false: every thread. The person can change it on the card.",
   );
 
-export function toToolResult(outcome: ManageOutcome): PluginAgentToolResult {
+export function toToolResult(outcome: ManageOutcome): AgentToolResult {
   const text = JSON.stringify(
     {
       status: outcome.status,
@@ -102,7 +103,7 @@ export function toToolResult(outcome: ManageOutcome): PluginAgentToolResult {
     : text;
 }
 
-function failure(error: unknown): PluginAgentToolResult {
+function failure(error: unknown): AgentToolResult {
   return {
     content: [
       {
@@ -129,7 +130,7 @@ function contextOf(context: {
 
 async function run(
   work: () => Promise<ManageOutcome>,
-): Promise<PluginAgentToolResult> {
+): Promise<AgentToolResult> {
   try {
     return toToolResult(await work());
   } catch (error) {
@@ -138,10 +139,10 @@ async function run(
 }
 
 export function registerManageTools(
-  bb: Pick<BbPluginApi, "agents">,
+  agents: Client<typeof Agents>,
   manage: Manage,
 ): void {
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_add_connection",
     description:
       "Ask the person to connect an MCP server to bb: a remote one by url, or a local one by command, which bb runs on a machine. " +
@@ -150,7 +151,7 @@ export function registerManageTools(
       "If the server needs an API key, declare it in secrets and the person types it into a masked form; " +
       "if it uses OAuth, declare nothing: the person signs in after approving. " +
       "The result arrives later as a message: do not call again while waiting.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       name: z.string().describe("Display name, for example Linear."),
       url: z
         .string()
@@ -203,7 +204,7 @@ export function registerManageTools(
       ),
   });
 
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_import_connections",
     description:
       "Find the MCP servers other agents (Claude Code, Codex, OpenCode, Gemini, .mcp.json) have configured on a machine. A thread without an environment must pass machine (and optionally projectPath). " +
@@ -211,7 +212,7 @@ export function registerManageTools(
       "listing exactly those servers and imports them if they approve; the result then arrives later as a message. " +
       `${AUDIENCE_DESCRIPTION} ` +
       "Values the configs reference (keys) are entered by the person, never copied by you.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       machine: z
         .string()
         .min(1)
@@ -267,14 +268,14 @@ export function registerManageTools(
       ),
   });
 
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_update_connection",
     description:
       "Change one of bb's MCP connections. Switching it off for this thread (enabledForThread: false), switching it off for " +
       "this project, and switching tools off happen at once. Anything that gives more access (switching it on, turning a tool " +
       "back on, a new address, new keys, moving it to every project) is shown to the person as a card and happens only if they " +
       "approve; that result arrives later as a message.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       connection: z.string().describe("The connection's short name."),
       enabledForThread: z
         .boolean()
@@ -368,12 +369,12 @@ export function registerManageTools(
       ),
   });
 
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_sign_in",
     description:
       'Ask the person to sign in to an MCP connection that needs an OAuth sign-in (a call failed with "needs you to sign in"). ' +
       "bb shows them a sign-in card in this thread; the result (signed in, or declined) arrives later as a message.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       connection: z.string().describe("The connection's short name."),
       reason: reasonSchema.optional().describe(REASON_DESCRIPTION),
     }),
@@ -392,12 +393,12 @@ export function registerManageTools(
       ),
   });
 
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_remove_connection",
     description:
       "Ask the person to remove one of bb's MCP connections, with its stored keys and sign-in. bb shows them a card; nothing is " +
       "removed unless they approve, and the result arrives later as a message.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       connection: z.string().describe("The connection's short name."),
       reason: reasonSchema.describe(REASON_DESCRIPTION),
     }),

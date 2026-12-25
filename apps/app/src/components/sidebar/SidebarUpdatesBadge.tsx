@@ -514,9 +514,7 @@ function SidebarBbUpdateSection({
           disabled={restartPending}
           onClick={onRestart}
         >
-          {bb.version === null
-            ? "Restart bb now"
-            : `Restart into bb ${bb.version} now`}
+          Restart bb now
         </Button>
       )}
     </section>

@@ -1,4 +1,4 @@
-import type { ExperimentalComposerDecorationSource } from "@get-bb/plugin-sdk";
+import type { ComposerDecorationSource } from "@get-bb/plugin/experimental-ui";
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
@@ -18,7 +18,7 @@ interface PromptDecorationRange {
   to: number;
 }
 
-export type PromptDecorationSource = ExperimentalComposerDecorationSource;
+export type PromptDecorationSource = ComposerDecorationSource;
 
 export interface PromptDecorationExtensionOptions {
   getDecorationSources?: () => readonly PromptDecorationSource[];

@@ -1,9 +1,9 @@
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { posix as path } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { MAX_PREVIEW_BYTES } from "./contract";
 import plugin, {
-  MAX_PREVIEW_BYTES,
   requireRelativePreviewFile,
   resolveContainedPreviewPath,
 } from "./server";
@@ -34,7 +34,7 @@ async function load(sdk: {
     pluginId: "inline-vis",
     sdk,
   });
-  await plugin(host.bb);
+  await startPlugin(plugin, { bb: host.bb });
   return host;
 }
 
@@ -118,6 +118,7 @@ describe("preparePreview rpc", () => {
             path: path.resolve(ROOT, "notes.md"),
             rootPath: ROOT,
             hostId: HOST_ID,
+            signal: expect.any(AbortSignal),
           });
           return {
             content: "# Notes\n\nReady for review.",
@@ -157,6 +158,7 @@ describe("preparePreview rpc", () => {
             path: path.resolve(storageRootPath, "reports/summary.markdown"),
             rootPath: storageRootPath,
             hostId: HOST_ID,
+            signal: expect.any(AbortSignal),
           });
           return {
             content: "# Report",
@@ -202,6 +204,7 @@ describe("preparePreview rpc", () => {
             path: String.raw`C:\Users\fixture\project\reports\status.md`,
             rootPath: workspacePath,
             hostId: HOST_ID,
+            signal: expect.any(AbortSignal),
           });
           return {
             content: "# Status",
@@ -243,6 +246,7 @@ describe("preparePreview rpc", () => {
             path: String.raw`\\fixture-host\bb-data\thread-storage\thr_test\reports\result.html`,
             rootPath: storageRootPath,
             hostId: HOST_ID,
+            signal: expect.any(AbortSignal),
           });
           return {
             content: "<h1>Result</h1>",
@@ -356,6 +360,7 @@ describe("preparePreview rpc", () => {
           expect(args).toEqual({
             threadId: "thr_1",
             include: "environment",
+            signal: expect.any(AbortSignal),
           });
           return threadWithEnv();
         },
@@ -366,6 +371,7 @@ describe("preparePreview rpc", () => {
             path: path.resolve(ROOT, "charts/demo.html"),
             rootPath: ROOT,
             hostId: HOST_ID,
+            signal: expect.any(AbortSignal),
           });
           return {
             content: "<html><body>ok</body></html>",
@@ -405,7 +411,10 @@ describe("preparePreview rpc", () => {
     const { harness } = await load({
       threads: {
         storageLocation: (args) => {
-          expect(args).toEqual({ threadId: "thr_1" });
+          expect(args).toEqual({
+            threadId: "thr_1",
+            signal: expect.any(AbortSignal),
+          });
           return { hostId: HOST_ID, storageRootPath };
         },
       },
@@ -415,6 +424,7 @@ describe("preparePreview rpc", () => {
             path: path.resolve(storageRootPath, "reports/result.html"),
             rootPath: storageRootPath,
             hostId: HOST_ID,
+            signal: expect.any(AbortSignal),
           });
           return {
             content: "<p>héllo ✓</p>",
@@ -489,7 +499,7 @@ describe("preparePreview rpc", () => {
       threads: { get: () => threadWithEnv() },
       files: {
         read: () => {
-          throw new experimental_BbHttpError({
+          throw new HttpError({
             status: 404,
             code: null,
             message: "not found",
@@ -593,6 +603,7 @@ describe("preparePreview rpc", () => {
           path: path.resolve(ROOT, "demo/shot.png"),
           rootPath: ROOT,
           hostId: HOST_ID,
+          signal: expect.any(AbortSignal),
         },
       ],
     ]);
@@ -620,7 +631,10 @@ describe("inlineAssets", () => {
     const { harness } = await load({
       environments: {
         get: (args) => {
-          expect(args).toEqual({ environmentId: "env_1" });
+          expect(args).toEqual({
+            environmentId: "env_1",
+            signal: expect.any(AbortSignal),
+          });
           return { id: "env_1", hostId: HOST_ID, path: ROOT };
         },
       },
@@ -653,6 +667,7 @@ describe("inlineAssets", () => {
           path: path.resolve(ROOT, "site/a.css"),
           rootPath: ROOT,
           hostId: HOST_ID,
+          signal: expect.any(AbortSignal),
         },
       ],
     ]);

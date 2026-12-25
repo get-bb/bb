@@ -1,13 +1,10 @@
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
+import type { Client, Files, Hosts, StorageApi, System } from "@get-bb/plugin";
 import { z } from "zod";
 import type { ConnectionStore } from "../connections.js";
-import { connectionSchema } from "../service.js";
 import type { ConnectionService } from "../service.js";
-import {
-  importScanInputSchema,
-  importScanSchema,
-  importApplyInputSchema,
-} from "./contract.js";
+import { importMachineSchema } from "./contract.js";
+import type { ImportMachines } from "./contract.js";
 import { createImportService } from "./service.js";
 
 export const IMPORT_MIGRATIONS = [
@@ -18,41 +15,13 @@ export const IMPORT_MIGRATIONS = [
   "CREATE INDEX connections_by_url ON connections(url)",
 ];
 
-const machine = z.object({
-  id: z.string(),
-  name: z.string(),
-  status: z.enum(["connected", "disconnected"]),
-});
-const machineList = z.object({
-  machines: z.array(machine),
-  defaultId: z.string().nullable(),
-});
-export type ImportMachines = z.infer<typeof machineList>;
-
-export const importRpcMethods = {
-  "imports.machines": { input: z.null(), output: machineList },
-  "imports.scan": { input: importScanInputSchema, output: importScanSchema },
-  "imports.apply": {
-    input: importApplyInputSchema,
-    output: z.strictObject({
-      added: z.array(
-        z.strictObject({
-          connection: connectionSchema,
-          needsValues: z.array(z.string()),
-        }),
-      ),
-      skipped: z.array(z.strictObject({ key: z.string(), reason: z.string() })),
-    }),
-  },
-  "imports.needsValues": {
-    input: z.strictObject({ connection: z.string() }),
-    output: z.array(z.string()),
-  },
-};
-
 export function setUpImport(
-  bb: BbPluginApi,
-  db: ReturnType<BbPluginApi["storage"]["database"]>,
+  bb: {
+    files: Client<typeof Files>;
+    hosts: Client<typeof Hosts>;
+    system: Client<typeof System>;
+  },
+  db: ReturnType<StorageApi["sqlite"]>,
   store: ConnectionStore,
   service: ConnectionService,
   changed: () => void,
@@ -63,19 +32,18 @@ export function setUpImport(
   const imports = createImportService({
     async host(hostId) {
       const [host, listing] = await Promise.all([
-        bb.sdk.hosts.get({ hostId }),
-        bb.sdk.hosts.directory({ hostId }),
+        bb.hosts.get(hostId),
+        bb.hosts.directory(hostId),
       ]);
       return { name: host.name, home: listing.directory };
     },
-    async read(args) {
+    async read({ hostId, ...args }) {
       try {
         return z
           .object({ content: z.string(), contentEncoding: z.literal("utf8") })
-          .parse(await bb.sdk.files.read(args)).content;
+          .parse(await bb.files.onHost(hostId).read(args)).content;
       } catch (error) {
-        if (error instanceof experimental_BbHttpError && error.status === 404)
-          return null;
+        if (error instanceof HttpError && error.status === 404) return null;
         throw error;
       }
     },
@@ -125,10 +93,10 @@ export function setUpImport(
   });
   const machines = async (): Promise<ImportMachines> => {
     const [list, config] = await Promise.all([
-      bb.sdk.hosts.list(),
-      bb.sdk.system.config(),
+      bb.hosts.list(),
+      bb.system.config(),
     ]);
-    const entries = z.array(machine).parse(list);
+    const entries = z.array(importMachineSchema).parse(list);
     const online = entries.filter((m) => m.status === "connected");
     return {
       machines: entries,

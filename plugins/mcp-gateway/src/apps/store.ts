@@ -1,7 +1,7 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { z } from "zod";
 
-type Database = ReturnType<BbPluginApi["storage"]["database"]>;
+type Database = ReturnType<StorageApi["sqlite"]>;
 
 export const APP_MIGRATIONS = [
   `CREATE TABLE app_snapshots (

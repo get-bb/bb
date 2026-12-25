@@ -1,23 +1,15 @@
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
-import {
-  defineService,
-  remote,
-  type Context,
-  type Threads,
-} from "@get-bb/plugin-sdk/next";
-import type { RetryDecisions } from "./provider-retry-contract.js";
+import { HttpError, type ServerContext } from "@get-bb/plugin/server";
+import type { Client, Threads } from "@get-bb/plugin";
+import { ProviderRetry } from "bb-plugin-provider-retry/contract";
 import { z } from "zod";
 
 export const RETRY_DECISION_WAIT_MS = 60_000;
 
-const PROVIDER_RETRY_PLUGIN_ID = "provider-retry";
-const PROVIDER_RETRY_DECISION_METHOD = "decision.get";
-
-export type GetRetryDecisions = () => RetryDecisions | undefined;
+type ThreadsClient = Client<typeof Threads>;
 export type RetryHandoffApi = {
-  threads: Pick<Threads, "get"> & {
-    queue: Pick<Threads["queue"], "list">;
-    events: Pick<Threads["events"], "list">;
+  threads: Pick<ThreadsClient, "get"> & {
+    queue: Pick<ThreadsClient["queue"], "list">;
+    events: Pick<ThreadsClient["events"], "list">;
   };
 };
 
@@ -33,62 +25,36 @@ const turnRequestSchema = z
   })
   .passthrough();
 
-const providerRetryDecisionSchema = z
-  .object({ requestId: z.string() })
-  .passthrough()
-  .nullable();
-
 function isThreadGoneError(error: unknown): boolean {
-  return error instanceof experimental_BbHttpError && error.status === 404;
+  return error instanceof HttpError && error.status === 404;
 }
 
-const decisions = defineService(`${PROVIDER_RETRY_PLUGIN_ID}:decisions`, {
-  read: remote({
-    method: PROVIDER_RETRY_DECISION_METHOD,
-    input: z.object({ threadId: z.string() }),
-    output: providerRetryDecisionSchema,
-  }),
-});
-export type FindRetryDecision = (
+export type ReadDecision = (
   threadId: string,
 ) => Promise<{ requestId: string } | null | "absent">;
-export function remoteRetryDecision(
-  ctx: Pick<Context, "discover">,
-): FindRetryDecision {
-  return async (threadId) => {
-    const sources = await ctx.discover(decisions);
-    const source = sources.find(
-      (item) => item.pluginId === PROVIDER_RETRY_PLUGIN_ID,
-    );
-    return source
-      ? source.read({ threadId }, { signal: AbortSignal.timeout(5_000) })
-      : "absent";
-  };
-}
-async function readProviderRetryDecision(
-  fallback: FindRetryDecision,
-  threadId: string,
-  getRetryDecisions?: GetRetryDecisions,
-): Promise<{ requestId: string } | null | "absent"> {
-  const reader = getRetryDecisions?.();
-  if (reader) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const result = await Promise.race([
-        reader.getDecision(threadId),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("Provider retry decision timed out")),
-            5_000,
-          );
-        }),
-      ]);
-      return providerRetryDecisionSchema.parse(result);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  return fallback(threadId);
+
+export function followRetryDecisions(
+  ctx: Pick<
+    ServerContext<readonly [], readonly [], [typeof ProviderRetry]>,
+    "inject"
+  >,
+): ReadDecision {
+  let read: ReadDecision = async () => "absent";
+  ctx.inject([ProviderRetry], ({ providerRetry }) => {
+    read = async (threadId) => {
+      const signal = AbortSignal.timeout(5_000);
+      try {
+        return await providerRetry.decision(threadId, { signal });
+      } catch (error) {
+        if (!signal.aborted) throw error;
+        throw new Error("Provider retry decision timed out");
+      }
+    };
+    return () => {
+      read = async () => "absent";
+    };
+  });
+  return (threadId) => read(threadId);
 }
 
 export async function readRetryHandoff(
@@ -97,8 +63,7 @@ export async function readRetryHandoff(
     threadId: string;
     failedAt: number;
     now: number;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
   },
 ): Promise<RetryHandoff> {
   const { threadId } = args;
@@ -112,11 +77,7 @@ export async function readRetryHandoff(
   if (thread.archivedAt !== null || thread.deletedAt !== null) {
     return { kind: "re-run" };
   }
-  const decision = await readProviderRetryDecision(
-    args.fallback,
-    threadId,
-    args.getRetryDecisions,
-  );
+  const decision = await args.readDecision(threadId);
   const queued = (await bb.threads.queue.list({ threadId })).find(
     (row) => row.payload.kind === "retry",
   );

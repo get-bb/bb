@@ -41,6 +41,8 @@ import {
 import { appQueryClient } from "./app-query-client";
 import { wsManager } from "./ws";
 import { createAppWorkspace, createAppResources } from "./app-resources";
+import { getPluginBoundSdk } from "./plugin-bound-sdk";
+import { sdk } from "./sdk";
 import { createAppThreads } from "./app-threads";
 import {
   setServerPluginsStarting,
@@ -805,6 +807,7 @@ export async function reconcilePluginFrontends(
     state.pendingControllers.delete(pluginId);
     await deactivateCommittedGeneration(pluginId, state, deps);
     state.records.delete(pluginId);
+    state.failedImportAttempts.delete(pluginId);
     state.appliedHashes.delete(pluginId);
     state.diagnostics.delete(pluginId);
     deps.diagnosticsChanged?.();
@@ -1009,6 +1012,7 @@ async function reconcileCandidate(
     createAppThreads(appQueryClient, controller.signal),
     {
       ...createAppResources(appQueryClient, controller.signal),
+      "@bb/sdk": getPluginBoundSdk(sdk, pluginId, appQueryClient),
       "@bb/realtime": appRealtime(pluginId, controller.signal, (receive) =>
         wsManager.onPluginSignal(receive),
       ),
@@ -1048,6 +1052,10 @@ async function reconcileCandidate(
         capture(context) {
           appContext = context;
         },
+        realtime: (id) =>
+          appRealtime(id, controller.signal, (receive) =>
+            wsManager.onPluginSignal(receive),
+          ),
       },
     );
   } catch (error) {
@@ -1294,6 +1302,15 @@ function installPluginFrontendPageLifecycle(): void {
   const lifecycle = createPluginFrontendPageLifecycle({
     restore: () => schedulePluginFrontendReconcile(),
     discard: () => discardPluginFrontends(state, browserReconcileDeps),
+  });
+  const retryFailedImports = () => {
+    if (!state.discarded && state.failedImportAttempts.size > 0) {
+      schedulePluginFrontendReconcile();
+    }
+  };
+  window.addEventListener("online", retryFailedImports);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") retryFailedImports();
   });
   window.addEventListener("pagehide", (event) => lifecycle.onPageHide(event));
   window.addEventListener("pageshow", (event) => lifecycle.onPageShow(event));

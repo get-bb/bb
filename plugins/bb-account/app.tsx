@@ -5,12 +5,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  definePluginApp,
-  UrlLink,
-  useRealtime,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
+import { Shell, type Client } from "@get-bb/plugin";
+import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
+import { UrlLink } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -24,14 +21,12 @@ import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
-import type { accountPrivateRpcContract } from "./src/contract.js";
-import {
-  ACCOUNT_REALTIME_CHANNEL,
-  accountRealtimePayloadSchema,
-  type Account,
-  type AccountStatus,
-  type LoginView,
-  type SignOutResult,
+import { AccountSetup } from "./src/contract.js";
+import type {
+  Account,
+  AccountStatus,
+  LoginView,
+  SignOutResult,
 } from "./src/schemas.js";
 
 const LOGIN_POLL_MS = 2_000;
@@ -92,7 +87,7 @@ function isCompletePairingCode(formatted: string): boolean {
   return /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(formatted);
 }
 
-type AccountRpc = ReturnType<typeof useRpc<typeof accountPrivateRpcContract>>;
+type AccountRpc = Client<typeof AccountSetup, "app">;
 
 interface AccountState {
   status: AccountStatus;
@@ -105,7 +100,7 @@ function useAccountState(): {
   apply(next: AccountState): void;
   refetch(): void;
 } {
-  const rpc = useRpc<typeof accountPrivateRpcContract>();
+  const rpc = useService(AccountSetup);
   const [state, setState] = useState<AccountState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -120,7 +115,7 @@ function useAccountState(): {
 
   const refetch = useCallback(() => {
     rpc
-      .call("login.poll", { loginId: null })
+      .pollLogin({ loginId: null })
       .then(apply, (error: unknown) => setLoadError(errorText(error)));
   }, [apply, rpc]);
 
@@ -128,10 +123,7 @@ function useAccountState(): {
     refetch();
   }, [refetch]);
 
-  useRealtime(ACCOUNT_REALTIME_CHANNEL, (payload) => {
-    const parsed = accountRealtimePayloadSchema.safeParse(payload);
-    if (parsed.success) apply(parsed.data);
-  });
+  useEvent(AccountSetup, "changed", apply);
 
   return { state, loadError, apply, refetch };
 }
@@ -245,7 +237,7 @@ function SignOutControl({
   const signOut = useCallback(() => {
     setPending(true);
     setError(null);
-    rpc.call("signOut", null).then(
+    rpc.signOut().then(
       (result) => {
         setPending(false);
         setConfirmOpen(false);
@@ -382,7 +374,7 @@ function PairCodeForm({
     if (pending || !isCompletePairingCode(code)) return;
     setPending(true);
     setError(null);
-    rpc.call("redeemCode", { code, baseUrl: null }).then(
+    rpc.redeemCode({ code, baseUrl: null }).then(
       () => {
         setPending(false);
         setCode("");
@@ -540,7 +532,7 @@ function SignInDialog({
   const start = useCallback(() => {
     setStarting(true);
     setStartError(null);
-    rpc.call("login.start", { baseUrl: null }).then(
+    rpc.startLogin({ baseUrl: null }).then(
       (view) => {
         setStarting(false);
         setLoginId(view.id);
@@ -572,7 +564,7 @@ function SignInDialog({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = () => {
       rpc
-        .call("login.poll", { loginId: pendingId })
+        .pollLogin({ loginId: pendingId })
         .then(
           (result) => {
             failures = 0;
@@ -600,7 +592,7 @@ function SignInDialog({
   const close = useCallback(
     (next: boolean) => {
       if (!next && pendingId !== null) {
-        rpc.call("login.cancel", { loginId: pendingId }).then(
+        rpc.cancelLogin({ loginId: pendingId }).then(
           () => {},
           () => {},
         );
@@ -692,7 +684,7 @@ function SignedOutContent({
 }
 
 function AccountSettingsSection() {
-  const rpc = useRpc<typeof accountPrivateRpcContract>();
+  const rpc = useService(AccountSetup);
   const { state, loadError, apply, refetch } = useAccountState();
   const [notice, setNotice] = useState<ReactNode>(null);
   const onSignedOut = useCallback(
@@ -741,10 +733,13 @@ function AccountSettingsSection() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "account",
-    description: "The getbb.app account this bb is signed in to.",
-    component: AccountSettingsSection,
-  });
+export default definePlugin({
+  inject: [AccountSetup, Shell],
+  apply(ctx) {
+    ctx.shell.settingsSection.add({
+      id: "account",
+      description: "The getbb.app account this bb is signed in to.",
+      component: AccountSettingsSection,
+    });
+  },
 });

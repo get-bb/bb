@@ -300,6 +300,21 @@ version, asks npm whether that exact version exists, and either logs
 "already published, skipping" or publishes. Every run is therefore idempotent —
 most runs publish nothing.
 
+The same job publishes `@get-bb/plugin`, the package that plugins are written
+with. Its version is `PLUGIN_API_VERSION` in the same file:
+
+```bash
+node scripts/bump-plugin-sdk.mjs --api --minor
+node packages/plugin/scripts/contracts.mjs --archive   # needs a build first
+```
+
+The second command keeps a copy of the released types. A test compares every
+copy of the same major version with the current types, and fails when a plugin
+written for an older release would no longer compile: a removed service member,
+event or export, a new required argument, or a narrower result. Keep the old
+call next to the new one instead. Services in `@get-bb/plugin/experimental` are
+not compared.
+
 Because a published version is never republished, an already-released version's
 published content must never change underneath it. `check-npm-version-guard.mjs`
 enforces that on every PR from the `checks` job in `ci.yml`:
@@ -318,6 +333,7 @@ does:
 
 ```bash
 node packages/plugin-sdk/scripts/check-npm-version-guard.mjs
+node packages/plugin-sdk/scripts/check-npm-version-guard.mjs --api
 ```
 
 ### Trusted publishing configuration

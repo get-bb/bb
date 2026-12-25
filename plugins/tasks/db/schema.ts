@@ -1,6 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-
-type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;
+import type { PluginDatabase } from "../services";
 
 const MIGRATIONS = [
   `

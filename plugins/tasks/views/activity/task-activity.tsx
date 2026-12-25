@@ -14,11 +14,13 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { TasksEditor } from "../../editor/tasks-editor.js";
-import { experimental_saveFile, useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { saveFile } from "@get-bb/plugin/experimental-ui";
 import {
   useMentionItems,
   useTasksQuery,
-  useTasksRpc,
+  useTasksUi,
 } from "../../shell/data.js";
 import { Lightbox } from "../detail/attachments.js";
 import {
@@ -76,10 +78,12 @@ const selectAttachments = (result: { attachments: Attachment[] }) =>
   result.attachments;
 
 function useActivityFeed(taskId: string) {
-  const comments = useTasksQuery("listComments", { taskId }, selectComments);
+  const comments = useTasksQuery(
+    (api) => api.listComments({ taskId }),
+    selectComments,
+  );
   const attachments = useTasksQuery(
-    "listAttachments",
-    { commentsOfTaskId: taskId },
+    (api) => api.listAttachments({ commentsOfTaskId: taskId }),
     selectAttachments,
   );
   const data = useMemo(
@@ -138,7 +142,7 @@ function FileAttachmentCard({ attachment }: { attachment: Attachment }) {
       download={attachment.fileName}
       onClick={(event) => {
         event.preventDefault();
-        void experimental_saveFile({
+        void saveFile({
           url: attachmentDownloadUrl(attachment.id),
           fileName: attachment.fileName,
         });
@@ -259,7 +263,7 @@ function SystemEvent({ comment, nowMs }: { comment: Comment; nowMs: number }) {
 function CommentCard({ entry, nowMs }: { entry: FeedEntry; nowMs: number }) {
   const { comment, attachments } = entry;
   const agent = comment.kind === "agent";
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const [lightbox, setLightbox] = useState<Attachment | null>(null);
   return (
     <div className="relative mb-3.5 flex gap-2.5">
@@ -313,8 +317,8 @@ interface ComposerProps {
 }
 
 export function CommentComposer({ taskId, notificationTarget }: ComposerProps) {
-  const rpc = useTasksRpc();
-  const navigate = useBbNavigate();
+  const api = useTasksUi();
+  const navigate = useService(Navigate);
   const mentionItems = useMentionItems();
   const [body, setBody] = useState("");
   const [notify, setNotify] = useState(true);
@@ -348,7 +352,7 @@ export function CommentComposer({ taskId, notificationTarget }: ComposerProps) {
     const text = body.trim();
     try {
       const comment: Comment = (
-        await rpc.call("createComment", {
+        await api.createComment({
           taskId,
           body: text,
           notify: notify && notificationTarget.kind === "ready",

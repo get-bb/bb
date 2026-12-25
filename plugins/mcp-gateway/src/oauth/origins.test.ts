@@ -1,4 +1,4 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { SignInError } from "./errors.js";
 import { createOrigins } from "./origins.js";
@@ -18,16 +18,26 @@ function origins(input: {
   const fetched: string[] = [];
   return {
     fetched,
-    origins: createOrigins(host.bb, {
-      resolve: async () => [input.address ?? "93.184.216.34"],
-      fetch: async (resource) => {
-        fetched.push(String(resource));
-        return (
-          input.served?.(String(resource)) ??
-          new Response("no", { status: 404 })
-        );
+    origins: createOrigins(
+      {
+        pluginId: host.bb.pluginId,
+        server: {
+          appUrl: host.bb.server.experimental_appUrl,
+          loopbackBaseUrl: host.bb.server.loopbackBaseUrl,
+        },
+        system: { config: () => host.bb.sdk.system.config() },
       },
-    }),
+      {
+        resolve: async () => [input.address ?? "93.184.216.34"],
+        fetch: async (resource) => {
+          fetched.push(String(resource));
+          return (
+            input.served?.(String(resource)) ??
+            new Response("no", { status: 404 })
+          );
+        },
+      },
+    ),
   };
 }
 

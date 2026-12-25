@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Hosts, Storage } from "@get-bb/plugin";
+import { ServerAccess } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import {
   HOST_NAME_LOOKUP_TIMEOUT_MS,
   createServerAccessRecheck,
@@ -83,6 +87,15 @@ function signedIn(overrides: { paired?: boolean; enabled?: boolean } = {}) {
   });
 }
 
+function accessPlugin(deps: Parameters<typeof registerServerAccess>[1]) {
+  return definePlugin({
+    inject: [Hosts, ServerAccess, Storage],
+    apply(ctx) {
+      registerServerAccess(ctx, deps);
+    },
+  });
+}
+
 async function setup(
   cloud: ServerAccessCloud,
   options: {
@@ -103,10 +116,10 @@ async function setup(
   });
   hosts.push(host);
   await options.beforeInit?.(host);
-  await registerServerAccess(host.bb, {
-    cloud,
-    status: options.status ?? signedIn(),
-  });
+  await startPlugin(
+    accessPlugin({ cloud, status: options.status ?? signedIn() }),
+    { bb: host.bb },
+  );
   return host;
 }
 
@@ -115,9 +128,9 @@ async function restart(
   cloud: ServerAccessCloud,
   status = signedIn(),
 ) {
-  const restarted = await host.harness.lifecycle.reload((bb) =>
-    registerServerAccess(bb, { cloud, status }),
-  );
+  const restarted = await host.harness.lifecycle.reload(async (bb) => {
+    await startPlugin(accessPlugin({ cloud, status }), { bb });
+  });
   hosts.push(restarted);
   return restarted;
 }
@@ -415,7 +428,9 @@ it.each(["expired", "valid"])(
 describe("server access recheck", () => {
   it("tells core only when signed-in state, remote access, or public URL changes", async () => {
     const host = await setup(fakeCloud().cloud);
-    const recheck = createServerAccessRecheck(host.bb);
+    const recheck = createServerAccessRecheck(
+      host.bb.experimental_serverAccess,
+    );
     recheck({ paired: false, enabled: true, url: null });
     expect(host.harness.recheckCount).toBe(0);
     recheck({ paired: false, enabled: true, url: null });

@@ -1,0 +1,444 @@
+# The plugin API: `@get-bb/plugin`
+
+Use this for every new plugin. `bb plugin new <name>` creates one. Plugins on
+the older `bb.*` API keep working; `bb plugin migrate --api` lists how each
+call changes.
+
+## The idea
+
+A plugin is a function of `ctx`. It names the services it needs, bb puts each
+one on `ctx`, and bb removes everything the plugin did when it stops. A plugin
+can provide services of its own. Other plugins, its own page and the CLI use
+those the same way they use bb's.
+
+| Import                           | Runs          | Put here                                               |
+| -------------------------------- | ------------- | ------------------------------------------------------ |
+| `@get-bb/plugin`                 | everywhere    | `defineService`, its members, and bb's stable services |
+| `@get-bb/plugin/server`          | the bb server | state, rules, commands, agent tools                    |
+| `@get-bb/plugin/app`             | the bb app    | `definePlugin` for the page, and the hooks             |
+| `@get-bb/plugin/ui`              | the bb app    | bb's own components                                    |
+| `@get-bb/plugin/experimental-ui` | the bb app    | components that may still change                       |
+| `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
+| `@get-bb/plugin/experimental`    | the server    | services that may still change                         |
+| `@get-bb/plugin/testing`         | your tests    | `startPlugin`, `fakeService`                           |
+
+Declare `@get-bb/plugin` in `dependencies`. Git installs leave out
+`devDependencies`. Set `engines.bbPluginSdk` to `>=0.6.330` or higher.
+
+## Server entry
+
+```ts
+import { Background, Threads } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+
+export default definePlugin({
+  inject: [Background, Threads],
+  settings: {
+    message: { type: "string", label: "Message", default: "Continue" },
+    token: { type: "string", label: "Token", secret: true, required: true },
+  },
+  apply(ctx) {
+    ctx.on("threads/idle", async ({ thread }) => {
+      await ctx.threads.send(thread.id, ctx.settings.message);
+    });
+    ctx.effect(() => {
+      const timer = setInterval(() => ctx.log.info("still here"), 60_000);
+      return () => clearInterval(timer);
+    });
+  },
+});
+```
+
+- `inject`: bb waits until every service is available, and applies the plugin
+  again when a provider changes.
+- `settings`: a change applies the plugin again with the new values. Mark a
+  setting `live: true` to read the new value from `ctx.settings` without that.
+  `ctx.saveSettings({ key: value })` saves this plugin's own live settings,
+  and `ctx.onSettingsChange` runs a function each time one changes.
+  A plugin waits until every `required: true` setting has a value.
+  A stored value that `schema` no longer accepts becomes the default, unless
+  you mark the setting `keepInvalid: true`.
+- `experiment`: the key of a bb experiment this plugin is part of. While it is
+  off, the plugin adds nothing: no settings, services or skills. A change of
+  the experiment applies the plugin again.
+- `ctx.on` listens to an event or answers a hook of an injected service.
+- `ctx.effect` starts work once this version is live. Return the cleanup. By then
+  this version has ended, so calls it makes to other services fail.
+- `ctx.signal` ends when this version stops. Pass it to `fetch`.
+- `ctx.log`, `ctx.pluginId`.
+
+`apply` can be async. If it throws, the previous version keeps running.
+
+## Provide a service
+
+Put the contract in its own file, so that the page and other plugins can
+import it.
+
+```ts
+import { defineService, event, hook, method, state } from "@get-bb/plugin";
+import { z } from "zod";
+
+export const Notes = defineService("notes", {
+  list: state({ output: z.array(z.string()) }),
+  text: state({ id: z.string(), output: z.string().nullable() }),
+  write: method({ id: z.string(), input: z.object({ text: z.string() }) }),
+  written: event(z.object({ id: z.string() })),
+  beforeWrite: hook({
+    input: z.object({ id: z.string(), text: z.string() }),
+    output: z.object({ refuse: z.string().optional() }),
+  }),
+});
+```
+
+| Member   | Callers get                                          |
+| -------- | ---------------------------------------------------- |
+| `method` | a promise                                            |
+| `state`  | a value to `await` once, or follow with `useObserve` |
+| `event`  | `ctx.on("notes/written", …)`                         |
+| `hook`   | a question they answer before something happens      |
+| `slot`   | a place in your UI to add to (`{ on: "app" }`)       |
+| `local`  | an in-process call, never validated or sent          |
+
+- The ID is the plugin ID, or the plugin ID and a suffix: `notes/search`.
+- `id`, `input` and `output` are optional. A member with an `id` takes it as
+  the first argument. Any Standard Schema library works.
+- On `ctx` the name is camelCased: `notes/search` is `ctx.notesSearch`.
+- Give a member a `description`, and the service one in the third argument:
+  `defineService("notes", { … }, { description: "Notes for each project" })`.
+  `bb plugin services` shows both to people and agents.
+- When you change a published service, change its version:
+  `defineService("notes", { … }, { version: "1.1" })`. See
+  [Version a service](#version-a-service).
+
+```ts
+import {
+  Storage,
+  defineService,
+  event,
+  hook,
+  method,
+  state,
+} from "@get-bb/plugin";
+import { Refusal, definePlugin } from "@get-bb/plugin/server";
+import { z } from "zod";
+
+const Notes = defineService("notes", {
+  text: state({ id: z.string(), output: z.string().nullable() }),
+  write: method({ id: z.string(), input: z.object({ text: z.string() }) }),
+  written: event(z.object({ id: z.string() })),
+  beforeWrite: hook({
+    input: z.object({ id: z.string(), text: z.string() }),
+    output: z.object({ refuse: z.string().optional() }),
+  }),
+});
+
+export default definePlugin({
+  inject: [Storage],
+  provides: [Notes],
+  apply(ctx) {
+    const notes = ctx.provide(Notes, {
+      text: async (id) => (await ctx.storage.kv.get<string>(id)) ?? null,
+      async write(id, { text }) {
+        for (const ask of notes.listeners("beforeWrite")) {
+          const { refuse } = await ask({ id, text });
+          if (refuse) throw new Refusal({ code: "conflict", message: refuse });
+        }
+        await ctx.storage.kv.set(id, text);
+        notes.refresh("text", id);
+        await notes.emit("written", { id });
+      },
+    });
+  },
+});
+```
+
+- `refresh(name, …)` tells followers to read again: one value, all values
+  under an ID, or every value of that state.
+- To refresh every list that contains a changed item, give each state `tags`
+  and call `refreshTags`.
+- A state that returns a record by key can take `{ keys: string[] }` and list
+  names with `keyTags: (key) => […]`. Then each key is followed, refreshed and
+  watched by itself, and `watch` gets one key.
+- A state that has to poll only while somebody follows it takes
+  `{ read, watch }`. Call `refresh()` from `watch` and return a cleanup. bb
+  reads the value again once `watch` runs. Set `initialRefresh: false` if that
+  read is expensive.
+- Throw `Refusal` to say no. The caller gets the code and message, and bb does
+  not count it as a crash.
+- An event sent while the plugin is still starting is held until it is live.
+- `listeners` gives you each answer to a hook in install order. You write the
+  loop, so you decide whether one "no" stops it.
+- Pass a function to `ctx.provide` to give each caller its own implementation:
+  `ctx.provide(Notes, (caller) => …)` with `caller.plugin`.
+
+### Version a service
+
+A service starts at `"1.0"`. Its version is separate from the version in your
+`package.json`, and only a server service has one.
+
+- You add a member, an optional input or an output field: raise the second
+  number, `"1.1"`.
+- You remove or rename something, or need more input: raise the first number,
+  `"2.0"`.
+
+Each plugin carries the contract it was built with. bb starts it only while the
+provider's version fits: a plugin built with 1.1 runs with 1.1 and 1.4, but not
+with 1.0 or 2.0. It waits with `Waiting for notes ^1.1 (found 1.0)`. bb refuses
+an update of the provider that would stop a running plugin. To provide another
+plugin's service, import its contract, and you state which version you
+implement.
+
+### Keep V1 callers working
+
+When you convert a V1 plugin, give each member the name that callers already
+use. Leave these out of a new plugin.
+
+```ts
+import { defineService, event, method, state } from "@get-bb/plugin";
+import { z } from "zod";
+
+const note = z.object({ id: z.string(), text: z.string() });
+export const Notes = defineService("notes", {
+  // bb.rpc method "getNote", which took { noteId }
+  get: state({
+    id: z.string(),
+    output: note,
+    alias: { method: "getNote", id: "noteId" },
+  }),
+  // bb.rpc method "addNote"
+  add: method({ input: note, output: note, alias: "addNote" }),
+  // bb.realtime channel "notes-changed"
+  changed: event(z.object({}), { alias: "notes-changed" }),
+});
+```
+
+## Use another plugin's service
+
+Import its contract and inject it. bb checks the [version](#version-a-service)
+of the contract, so you declare no range. If you write the contract out yourself,
+as this example does, give it the version that you wrote it for.
+
+```ts
+import { defineService, event, method } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { z } from "zod";
+
+const Notes = defineService("notes", {
+  write: method({ id: z.string(), input: z.object({ text: z.string() }) }),
+  written: event(z.object({ id: z.string() })),
+});
+
+export default definePlugin({
+  optional: [Notes],
+  apply(ctx) {
+    ctx.inject([Notes], (child) => {
+      child.on("notes/written", ({ id }) => ctx.log.info(`wrote ${id}`));
+    });
+  },
+});
+```
+
+`optional` services never make the plugin wait. The setup in `ctx.inject` runs
+each time all of them are available, and is cleaned up when one goes away.
+
+Several plugins can provide one service. The plugin the service is named after
+is active, and the others stand by. Without that plugin, bb keeps the provider
+that is in use. If none is and several plugins offer the service, bb waits
+until the user chooses. The user chooses with
+`bb plugin use <service> <plugin-id>`. `bb plugin services` lists them all, and
+`bb plugin call <service> <member>` calls one from a shell.
+
+## App entry
+
+```tsx
+import { Navigate, Shell, defineService, method, state } from "@get-bb/plugin";
+import {
+  definePlugin,
+  useMutation,
+  useObserve,
+  useService,
+} from "@get-bb/plugin/app";
+import { z } from "zod";
+
+const Notes = defineService("notes", {
+  text: state({ id: z.string(), output: z.string().nullable() }),
+  write: method({ id: z.string(), input: z.object({ text: z.string() }) }),
+});
+
+function Page() {
+  const notes = useService(Notes);
+  const navigate = useService(Navigate);
+  const text = useObserve(notes.text("today"));
+  const write = useMutation(notes.write);
+  if (!("data" in text)) return <p>{text.status}</p>;
+  return (
+    <>
+      <p>{text.data}</p>
+      <button
+        disabled={write.pending.length > 0}
+        onClick={() => write.run("today", { text: "Hello" })}
+      >
+        Save
+      </button>
+      <button onClick={() => navigate.toSettings()}>Settings</button>
+      {write.error ? <p role="alert">{write.error.message}</p> : null}
+    </>
+  );
+}
+
+export default definePlugin({
+  inject: [Notes, Shell, Navigate],
+  apply(ctx) {
+    ctx.shell.navPanel.add({
+      id: "notes",
+      title: "Notes",
+      icon: "FileText",
+      path: "notes",
+      component: Page,
+    });
+  },
+});
+```
+
+- A state updates by itself when the server calls `refresh`. After a failed
+  read the snapshot still has the last value, so test `"data" in snapshot`.
+- `useMutation(call, { optimistic })` shows a change before the server has
+  answered, and takes it back when the call fails.
+- `useRefresh()` reads a value again, for a refresh button. Pass it one state
+  to follow only that one: `const { refresh, refreshing } =
+  useRefresh(notes.title("today"))`.
+- `useObserveKeys(notes.titles, keys)` follows a state with `keyTags`. When
+  `keys` changes, only the new ones are read. Pass `{ select }` to keep only what
+  the component needs from each. `refreshing` is true while any is read again.
+- `useEvent(Notes, "added", handler)` runs a function on each event while the
+  component is shown. `ctx.on` does so for as long as the app is open.
+- UI goes into `Shell`, `ThreadsView` and `Composer`: for example
+  `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
+
+### Let other plugins add to your page
+
+```tsx
+import { defineService, slot } from "@get-bb/plugin";
+import { Outlet, definePlugin } from "@get-bb/plugin/app";
+
+export const NotesView = defineService(
+  "notes/view",
+  { toolbar: slot<{ noteId: string }>() },
+  { on: "app" },
+);
+
+export const Toolbar = () => (
+  <Outlet of={NotesView} slot="toolbar" props={{ noteId: "today" }} />
+);
+
+export default definePlugin({
+  provides: [NotesView],
+  apply(ctx) {
+    ctx.provide(NotesView, {});
+  },
+});
+```
+
+If the page had this slot before, `slot({ alias: "toolbar" })` also accepts what
+older plugins add under that name.
+
+Another plugin injects `NotesView` in its app entry and calls
+`ctx.notesView.toolbar.add({ id, component })`.
+
+## Run code on a machine
+
+A service with `{ on: "host" }` runs in a worker on each connected machine.
+Callers pass the machine's ID first. A machine that is offline never makes a
+plugin wait: the call fails.
+
+```ts
+import { readdir } from "node:fs/promises";
+import { defineService, method } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/host";
+import { z } from "zod";
+
+export const NotesFiles = defineService(
+  "notes/files",
+  {
+    list: method({
+      input: z.object({ path: z.string() }),
+      output: z.array(z.string()),
+    }),
+  },
+  { on: "host" },
+);
+
+export default definePlugin({
+  provides: [NotesFiles],
+  apply(ctx) {
+    ctx.provide(NotesFiles, { list: ({ path }) => readdir(path) });
+  },
+});
+```
+
+The server entry injects `NotesFiles` and calls
+`ctx.notesFiles.list(hostId, { path })`. A call may take 30 seconds. Pass
+`{ timeoutMs }` as the last argument for slower work, up to 30 minutes. Mark a
+method `retryable: true` when it is safe to run twice, and bb calls again if the
+connection drops. When a worker dies, bb emits `notes/files/exited`. Keep rules on the server and return plain data from the
+machine.
+
+## Services from bb
+
+Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
+`Files`, `Hosts`, `Http`, `Interactions`, `Mentions`, `Preferences`,
+`Projects`, `Providers`, `Server`, `Storage`, `System`, `Terminals`, `Threads`
+and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
+
+May still change, from `@get-bb/plugin/experimental`: `Access`, `AiServices`,
+`DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
+`Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
+`PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`, `Skills`, `Status`,
+`SystemSettings`, `Theme` and `ThreadSections`.
+
+Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
+Methods take the ID first: `ctx.threads.send(id, "Continue")`.
+
+A hook of bb's answers in the order plugins were installed.
+`ctx.on("threads/beforeDispatch", …)` returns proceed, a wait with a reason, or
+a rejection with a message.
+
+## Test
+
+```ts
+import { defineService, method } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { fakeService, startPlugin } from "@get-bb/plugin/testing";
+import { expect, it } from "vitest";
+import { z } from "zod";
+
+const Notes = defineService("notes", {
+  count: method({ output: z.number() }),
+});
+const Report = defineService("report", {
+  text: method({ output: z.string() }),
+});
+const plugin = definePlugin({
+  inject: [Notes],
+  provides: [Report],
+  apply(ctx) {
+    ctx.provide(Report, {
+      text: async () => `${await ctx.notes.count()} notes`,
+    });
+  },
+});
+
+it("reports the number of notes", async () => {
+  const started = await startPlugin(plugin, {
+    services: [fakeService(Notes, { count: () => 3 })],
+  });
+  expect(await started.service(Report).text()).toBe("3 notes");
+  await started.stop();
+});
+```
+
+bb's own services come from a fake bb. Pass `settings` for setting values.
+`started.offer(fake)` and `started.withdraw(Notes)` make an optional service
+come and go. To test a page, use `renderSlot` from `@get-bb/plugin/testing/app` with
+`services: [fakeService(…)]`, or with `services: started.services` to run it
+against the real server entry.

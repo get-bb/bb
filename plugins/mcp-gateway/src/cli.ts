@@ -1,11 +1,15 @@
-import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
-import type { PluginCliContext } from "@get-bb/plugin-sdk";
+import {
+  CliError,
+  cliCommand,
+  defineCli,
+  type CliContext,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import { ConnectionError, eraPreferenceSchema } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
 import { importCommand } from "./import/cli.js";
 import type { ImportService } from "./import/contract.js";
-import type { ImportMachines } from "./import/plugin.js";
+import type { ImportMachines } from "./import/contract.js";
 import type {
   Manage,
   ManageContext,
@@ -79,7 +83,7 @@ function homeFromThread(
 ): "global" | "project" {
   if (home === undefined || home === "global") return "global";
   if (home === "project" || home === projectId) return "project";
-  throw new PluginCliError(
+  throw new CliError(
     `From a thread, ${what} is for every project or for this thread's project`,
     {
       code: "invalid_input",
@@ -90,7 +94,7 @@ function homeFromThread(
 
 function onlyThisThreadNeedsThread(given: boolean | undefined): void {
   if (given !== true) return;
-  throw new PluginCliError("--this-thread-only needs a thread", {
+  throw new CliError("--this-thread-only needs a thread", {
     code: "invalid_input",
     hint: "Run the command from a thread, or add it with --off and switch it on for one thread with `bb mcp-gateway access <connection> --thread <id> --set on`.",
   });
@@ -122,7 +126,7 @@ function askedHeaders(
 
 function noSecretsFromThread(given: boolean): void {
   if (!given) return;
-  throw new PluginCliError(
+  throw new CliError(
     "From a thread, header values are typed by the person, not passed on the command line",
     {
       code: "secret_in_thread",
@@ -133,7 +137,7 @@ function noSecretsFromThread(given: boolean): void {
 
 function needsThread(given: boolean): void {
   if (!given) return;
-  throw new PluginCliError("--ask-header needs a thread to ask in", {
+  throw new CliError("--ask-header needs a thread to ask in", {
     code: "invalid_input",
     hint: "Run the command from a thread, or pass the value with --header or --bearer-stdin.",
   });
@@ -205,7 +209,7 @@ function ok(stdout: string): { exitCode: number; stdout: string } {
 
 function refuse(error: unknown): never {
   if (error instanceof ConnectionError) {
-    throw new PluginCliError(error.message, {
+    throw new CliError(error.message, {
       code: `connection_${error.code}`,
       hint:
         error.code === "not_found"
@@ -215,7 +219,7 @@ function refuse(error: unknown): never {
   }
   if (error instanceof z.ZodError) {
     const [issue] = error.issues;
-    throw new PluginCliError(
+    throw new CliError(
       issue === undefined
         ? "invalid input"
         : `${issue.path.join(".") || "input"}: ${issue.message}`,
@@ -238,7 +242,7 @@ function parseHeaders(
   for (const entry of entries ?? []) {
     const at = entry.indexOf(":");
     if (at <= 0) {
-      throw new PluginCliError(`"${entry}" is not a header`, {
+      throw new CliError(`"${entry}" is not a header`, {
         code: "invalid_header",
         hint: 'Write a header as "Name: value", for example --header "X-Api-Key: abc".',
       });
@@ -356,7 +360,7 @@ export function createCli(dependencies: CliDependencies) {
     }
   };
   const inThread = async (
-    context: PluginCliContext,
+    context: CliContext,
   ): Promise<ManageContext | null> => {
     const threadId = context.threadId;
     if (threadId === undefined || threadId === "") return null;
@@ -382,7 +386,7 @@ export function createCli(dependencies: CliDependencies) {
         : undefined
       : found;
     if (match === undefined) {
-      throw new PluginCliError(`No single machine "${reference}"`, {
+      throw new CliError(`No single machine "${reference}"`, {
         code: "invalid_input",
         hint: `The machines are: ${machines.map((machine) => `${machine.name} (${machine.id})`).join(", ") || "none"}.`,
       });
@@ -543,7 +547,7 @@ export function createCli(dependencies: CliDependencies) {
             );
           } catch (error) {
             if (error instanceof TypeError) {
-              throw new PluginCliError(
+              throw new CliError(
                 `"${input.positionals.url}" is not an address`,
                 {
                   code: "invalid_input",
@@ -617,7 +621,7 @@ export function createCli(dependencies: CliDependencies) {
             if (changesCommand) {
               const current = service.get(input.positionals.connection);
               if (current.command === null) {
-                throw new PluginCliError(
+                throw new CliError(
                   `${current.name} connects to an address and runs no command`,
                   {
                     code: "invalid_input",
@@ -824,7 +828,7 @@ export function createCli(dependencies: CliDependencies) {
             }
             onlyThisThreadNeedsThread(input.options["this-thread-only"]);
             if (input.options.machine === undefined) {
-              throw new PluginCliError("Name the machine the command runs on", {
+              throw new CliError("Name the machine the command runs on", {
                 code: "invalid_input",
                 hint: "Pass --machine <name>; `bb mcp-gateway import --help` lists the machines.",
               });
@@ -979,7 +983,7 @@ export function createCli(dependencies: CliDependencies) {
           try {
             const thread = await inThread(context);
             if (thread !== null) {
-              throw new PluginCliError(
+              throw new CliError(
                 "From a thread, values are typed by the person, not passed on the command line",
                 {
                   code: "secret_in_thread",
@@ -988,7 +992,7 @@ export function createCli(dependencies: CliDependencies) {
               );
             }
             if (input.options.value === undefined) {
-              throw new PluginCliError("Give the value", {
+              throw new CliError("Give the value", {
                 code: "invalid_input",
                 hint: 'Pipe it: printf %s "$VALUE" | bb mcp-gateway set-env <connection> <name> --value-stdin.',
               });
@@ -1078,7 +1082,7 @@ export function createCli(dependencies: CliDependencies) {
                   ? { kind: "thread" as const, id: thread }
                   : null;
             if ((target === null) !== (set === undefined)) {
-              throw new PluginCliError(
+              throw new CliError(
                 "--set needs --project or --thread, and they need --set",
                 {
                   code: "invalid_input",
@@ -1129,7 +1133,7 @@ export function createCli(dependencies: CliDependencies) {
           try {
             const { state } = input.positionals;
             if (state !== "on" && state !== "off") {
-              throw new PluginCliError(`"${state}" is not on or off`, {
+              throw new CliError(`"${state}" is not on or off`, {
                 code: "invalid_input",
                 hint: "For example: bb mcp-gateway tool linear delete_issue off",
               });
@@ -1320,7 +1324,7 @@ export function createCli(dependencies: CliDependencies) {
             }
             const object = jsonObjectSchema.safeParse(parsed);
             if (!object.success) {
-              throw new PluginCliError("--args is not a JSON object", {
+              throw new CliError("--args is not a JSON object", {
                 code: "invalid_input",
                 hint: `Pass the arguments as JSON, for example --args '{"text":"hi"}'.`,
               });
@@ -1483,7 +1487,7 @@ export function createCli(dependencies: CliDependencies) {
             context.signal ?? new AbortController().signal,
           );
           if (outcome.status !== "loaded") {
-            throw new PluginCliError(outcome.message, {
+            throw new CliError(outcome.message, {
               code: "skill_not_loaded",
               hint: "Run `bb mcp-gateway skills` for the addresses.",
             });
@@ -1527,7 +1531,7 @@ export function createCli(dependencies: CliDependencies) {
                 .join("\n"),
             );
           } catch (error) {
-            throw new PluginCliError(
+            throw new CliError(
               error instanceof Error ? error.message : String(error),
               {
                 code: "read_failed",
@@ -1566,13 +1570,10 @@ export function createCli(dependencies: CliDependencies) {
             }
             const object = z.record(z.string(), z.string()).safeParse(parsed);
             if (!object.success) {
-              throw new PluginCliError(
-                "--args is not a JSON object of strings",
-                {
-                  code: "invalid_input",
-                  hint: `Pass the arguments as JSON, for example --args '{"who":"Ada"}'.`,
-                },
-              );
+              throw new CliError("--args is not a JSON object of strings", {
+                code: "invalid_input",
+                hint: `Pass the arguments as JSON, for example --args '{"who":"Ada"}'.`,
+              });
             }
             args = object.data;
           }
@@ -1603,7 +1604,7 @@ export function createCli(dependencies: CliDependencies) {
                 .join("\n"),
             );
           } catch (error) {
-            throw new PluginCliError(
+            throw new CliError(
               error instanceof Error ? error.message : String(error),
               {
                 code: "prompt_failed",
@@ -1730,7 +1731,7 @@ export function createCli(dependencies: CliDependencies) {
         options: { json: JSON_OPTION },
         async run(input, context) {
           if (context.threadId !== undefined) {
-            throw new PluginCliError(
+            throw new CliError(
               "Only the person can revoke a gateway token, not an agent in a thread",
               {
                 code: "forbidden",
@@ -1741,7 +1742,7 @@ export function createCli(dependencies: CliDependencies) {
           const { id } = input.positionals;
           const outcome = tokens.revokeCli(id);
           if (outcome === "not_found") {
-            throw new PluginCliError(`No token "${id}" that has not expired`, {
+            throw new CliError(`No token "${id}" that has not expired`, {
               code: "token_not_found",
               hint: "Run `bb mcp-gateway tokens` to see the tokens.",
             });

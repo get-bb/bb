@@ -1,11 +1,24 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+  type FakePluginHost,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import entry from "./server.js";
 import { defaultPreferences } from "./shared/preferences.js";
 
-const plugin = testFactory(entry);
+async function plugin(bb: ReturnType<typeof createFakePluginHost>["bb"]) {
+  await startPlugin(entry, { bb });
+}
 const PLUGIN_ID = "thread-list";
+const WIRE = "svc.thread-list.layout";
+const REFRESHED = [`${WIRE}.tag:preferences`, "preferences"];
+
+function onV1Channel({ harness }: Pick<FakePluginHost, "harness">) {
+  return harness.realtimeSignals.filter(
+    ({ channel }) => channel === "preferences",
+  );
+}
 
 function setup(
   options: {
@@ -70,10 +83,10 @@ describe("thread-list preferences rpc", () => {
     };
     expect(listed.preferences.organizationMode).toBe("machine");
     expect(harness.experimental_rpcInvalidations).toEqual([
-      ["preferences"],
-      ["preferences"],
+      REFRESHED,
+      REFRESHED,
     ]);
-    expect(harness.realtimeSignals).toEqual([
+    expect(onV1Channel({ harness })).toEqual([
       {
         channel: "preferences",
         payload: { key: "showProviderIcons", value: false, origin: null },
@@ -133,9 +146,7 @@ describe("thread-list preferences rpc", () => {
     await expect(
       bb.storage.kv.get("preference:hiddenGroups"),
     ).resolves.toBeUndefined();
-    expect(harness.experimental_rpcInvalidations.at(-1)).toEqual([
-      "preferences",
-    ]);
+    expect(harness.experimental_rpcInvalidations.at(-1)).toEqual(REFRESHED);
   });
 
   it("defaults row actions to archive, migrates bare ids, dedupes them, and rejects malformed or too many keys", async () => {
@@ -229,7 +240,7 @@ describe("migration from bb's sidebar preferences", () => {
     await bb.storage.kv.set("preference:sectionOrder", ["proj_mine"]);
     await plugin(bb);
     expect(await bb.storage.kv.get("migration:ui-preferences:v1")).toBe(true);
-    expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
+    expect(harness.experimental_rpcInvalidations).toEqual([REFRESHED]);
     await expect(
       bb.storage.kv.get("preference:organizationMode"),
     ).resolves.toBe("machine");
@@ -280,7 +291,7 @@ describe("bb thread-list prefs", () => {
     expect(await builtIn.harness.callRpc("listPreferences", null)).toEqual({
       preferences: defaultPreferences(),
     });
-    expect(copy.harness.realtimeSignals).toHaveLength(1);
+    expect(onV1Channel(copy)).toHaveLength(1);
   });
 
   it("lists, gets, sets, and resets through the CLI", async () => {

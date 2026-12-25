@@ -1,4 +1,3 @@
-import { defineInteraction } from "@get-bb/plugin-sdk/next/app";
 import { z } from "zod";
 import { TOO_FEW_OPTIONS_MESSAGE } from "./tool-definition.js";
 
@@ -132,8 +131,8 @@ export type ToolResult = {
   annotations?: Record<string, ToolResultAnnotation>;
 };
 
-export const question = defineInteraction({
+export const question = {
   id: ASK_USER_QUESTION_RENDERER_ID,
   input: interactionPayloadSchema,
   output: interactionResponseSchema,
-});
+};

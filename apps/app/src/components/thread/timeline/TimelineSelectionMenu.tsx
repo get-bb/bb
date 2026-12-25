@@ -160,7 +160,7 @@ function ActionButton({
   action: SelectionMenuButton;
   onDismiss: () => void;
 }) {
-  const ignoreNextClickRef = useRef(false);
+  const pressRef = useRef<"pending" | "activated" | null>(null);
   const activate = () => {
     flushSync(() => {
       action.activate();
@@ -171,10 +171,11 @@ function ActionButton({
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.pointerType === "mouse") return;
     event.preventDefault();
-    ignoreNextClickRef.current = true;
+    pressRef.current = "pending";
   };
   const handlePointerUp = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType === "mouse" || !ignoreNextClickRef.current) return;
+    if (event.pointerType === "mouse" || pressRef.current !== "pending") return;
+    pressRef.current = "activated";
     activate();
   };
   return (
@@ -186,14 +187,12 @@ function ActionButton({
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => {
-        ignoreNextClickRef.current = false;
+        pressRef.current = null;
       }}
       onClick={() => {
-        if (ignoreNextClickRef.current) {
-          ignoreNextClickRef.current = false;
-          return;
-        }
-        activate();
+        const alreadyActivated = pressRef.current === "activated";
+        pressRef.current = null;
+        if (!alreadyActivated) activate();
       }}
     >
       {action.icon}

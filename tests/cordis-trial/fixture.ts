@@ -1,7 +1,7 @@
 import { Context } from "cordis";
 import { vi } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { decisions } from "bb-plugin-provider-retry/src/diagnostics.js";
+import { decisions } from "./fixtures/provider-retry/diagnostics.js";
 import { readDecision } from "./retry.js";
 import { retrySlot } from "./handoff.js";
 export function setup() {

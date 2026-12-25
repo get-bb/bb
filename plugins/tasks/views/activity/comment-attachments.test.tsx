@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { renderTasks } from "../../test-app.js";
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { CommentComposer } from "./task-activity.js";
@@ -7,7 +7,7 @@ import { CommentComposer } from "./task-activity.js";
 afterEach(cleanup);
 
 it.each(["paste", "picker"])("stages a comment image via %s", (source) => {
-  const slot = renderSlot(
+  const slot = renderTasks(
     {
       component: () => (
         <CommentComposer

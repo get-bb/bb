@@ -1,118 +1,77 @@
-import { readRetryDiagnostic, decisions } from "./src/diagnostics.js";
-import {
-  retryAvailabilityMethod,
-  retryAvailabilityContract,
-  type RetryAvailability,
-} from "./src/retry-contract.js";
-import { definePlugin, defineService, remote } from "@get-bb/plugin-sdk/next";
-import type {} from "./src/service-contract.js";
+import { Cli, Storage, Threads } from "@get-bb/plugin";
+import { Plugins } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/server";
+import { ProviderRetry } from "./contract.js";
+import { availabilitySources, readAvailability } from "./src/availability.js";
 import { registerProviderRetryCli } from "./src/cli.js";
+import { readRetryDiagnostic } from "./src/diagnostics.js";
 import {
   DEFAULT_MAXIMUM_WAIT_MS,
   decideRetry,
   isRateLimitFailure,
-  type RetryDecision,
 } from "./src/retry-policy.js";
 
-const pool = defineService("provider-retry.v1", {
-  availability: remote(retryAvailabilityContract[retryAvailabilityMethod]),
-});
-const MAXIMUM_WAIT_OPTIONS = ["6 hours", "24 hours", "No limit"] as const;
-
-function maximumWaitMs(value: string): number | null {
-  switch (value) {
-    case "6 hours":
-      return DEFAULT_MAXIMUM_WAIT_MS;
-    case "24 hours":
-      return 24 * 60 * 60 * 1_000;
-    case "No limit":
-      return null;
-    default:
-      throw new Error(
-        `Unsupported maximum provider retry wait: ${String(value)}`,
-      );
-  }
-}
+const MAXIMUM_WAIT_MS = {
+  "6 hours": DEFAULT_MAXIMUM_WAIT_MS,
+  "24 hours": 24 * 60 * 60 * 1_000,
+  "No limit": null,
+} as const;
 
 export default definePlugin({
-  inject: ["threads", "cli", "logger", "storage", "settings"],
-  async apply(ctx) {
-    const settings = ctx.settings.define({
-      maximumWait: {
-        type: "select",
-        label: "Maximum automatic wait",
-        description:
-          "Do not schedule a subscription-limit retry when its reset is farther away than this.",
-        options: [...MAXIMUM_WAIT_OPTIONS],
-        default: "6 hours",
-      },
-    });
-    const initialSettings = await settings.get();
-    let maximumWait = maximumWaitMs(initialSettings.maximumWait);
-    settings.onChange((next) => {
-      maximumWait = maximumWaitMs(next.maximumWait);
-    });
+  inject: [Cli, Plugins, Storage, Threads],
+  provides: [ProviderRetry],
+  settings: {
+    maximumWait: {
+      type: "select",
+      label: "Maximum automatic wait",
+      description:
+        "Do not schedule a subscription-limit retry when its reset is farther away than this.",
+      options: ["6 hours", "24 hours", "No limit"],
+      default: "6 hours",
+    },
+  },
+  apply(ctx) {
+    const { cli, log, plugins, storage, threads } = ctx;
+    const maximumWaitMs = MAXIMUM_WAIT_MS[ctx.settings.maximumWait];
+    const decision = (threadId: string) =>
+      readRetryDiagnostic(storage.kv, threadId);
+    const provided = ctx.provide(ProviderRetry, { decision });
 
-    const getDecision = (threadId: string) =>
-      readRetryDiagnostic(ctx.storage.kv, threadId);
-    ctx.provide(decisions, {
-      getDecision,
-      read: ({ threadId }) => getDecision(threadId),
-    });
-    ctx.on("turn/failed", async (event) => {
-      let availability: RetryAvailability = { kind: "not-routed" };
-      if (isRateLimitFailure(event)) {
-        const sources = await ctx.discover(pool);
-        for (const source of sources) {
-          try {
-            const result = await source.availability(
-              { threadId: event.threadId, requestId: event.requestId },
-              { signal: AbortSignal.timeout(5_000) },
-            );
-            if (result.kind !== "not-routed") {
-              availability = result;
-              break;
-            }
-          } catch (error) {
-            ctx.logger.warn(
-              `Retry availability failed for ${event.threadId}: ${String(error)}`,
-            );
-            availability = {
-              kind: "unavailable",
-              reason: "source-unavailable",
-            };
-          }
-        }
-      }
-      const decision = decideRetry({
+    ctx.on("threads/turnFailed", async (failure) => {
+      const { threadId, requestId } = failure;
+      const availability = isRateLimitFailure(failure)
+        ? await readAvailability(
+            await availabilitySources(provided, plugins),
+            { threadId, requestId },
+            (message) => log.warn(message),
+          )
+        : { kind: "not-routed" as const };
+      const now = Date.now();
+      const decided = decideRetry({
         availability,
-        failure: event,
-        maximumWaitMs: maximumWait,
-        now: Date.now(),
+        failure,
+        maximumWaitMs,
+        now,
         random: Math.random(),
       });
-      const recordDecision = () =>
-        ctx.storage.kv.set(`decision:${event.threadId}`, {
-          requestId: event.requestId,
-          observedAt: Date.now(),
-          availability,
-          decision,
+      if (decided.kind === "retry")
+        await threads.retry(threadId, {
+          turnRequestId: requestId,
+          sendAt: decided.sendAt,
+          reason: decided.reason,
         });
-      if (decision.kind === "decline") {
-        await recordDecision();
-        ctx.logger.info(
-          `Automatic retry skipped for ${event.threadId}: ${decision.reason}${availability.kind === "unavailable" ? ` (${availability.reason})` : ""}.`,
+      else
+        log.info(
+          `Automatic retry skipped for ${threadId}: ${decided.reason}${availability.kind === "unavailable" ? ` (${availability.reason})` : ""}.`,
         );
-        return;
-      }
-      await ctx.threads.retry(event.threadId, {
-        turnRequestId: event.requestId,
-        sendAt: decision.sendAt,
-        reason: decision.reason,
+      await storage.kv.set(`decision:${threadId}`, {
+        requestId,
+        observedAt: Date.now(),
+        availability,
+        decision: decided,
       });
-      await recordDecision();
     });
 
-    registerProviderRetryCli(ctx.cli, ctx.threads.queue, getDecision);
+    registerProviderRetryCli(cli, threads.queue, decision);
   },
 });

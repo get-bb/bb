@@ -34,15 +34,15 @@ const sdk = createBrowserBbSdk({
   fetch: (...args) => fetch(...args),
 });
 const navigate = { toCompose: vi.fn(), toPluginPanel: vi.fn() };
-vi.mock("@get-bb/plugin-sdk/app", () => ({
+vi.mock("@get-bb/plugin/ui", () => ({
   useSdk: () => sdk,
-  useBbNavigate: () => navigate,
-
-  experimental_ProviderIcon: ({ provider }: { provider: { id: string } }) => (
+  Markdown: ({ content }: { content: string }) => <div>{content}</div>,
+}));
+vi.mock("@get-bb/plugin/experimental-ui", () => ({
+  ProviderIcon: ({ provider }: { provider: { id: string } }) => (
     <svg data-provider-logo={provider.id} />
   ),
-  Markdown: ({ content }: { content: string }) => <div>{content}</div>,
-  experimental_useCanOpenFileExternally: () => false,
+  useCanOpenFileExternally: () => false,
 }));
 function focusWithKeyboard(element: HTMLElement) {
   fireEvent.keyDown(document.body, { key: "Tab" });
@@ -59,23 +59,27 @@ function queryWrapper() {
     );
   };
 }
+function stubServices(services: Readonly<Record<string, object>>) {
+  const scope = {
+    service: ({ id }: { id: string }) => services[id],
+  };
+  vi.stubGlobal("__bbPluginRuntime", { useAppContext: () => scope });
+}
 function renderLibrary(subPath: string) {
   const empty = { status: "ready", data: [] };
   const store = { subscribe: () => () => {}, getSnapshot: () => empty };
-  vi.stubGlobal("__bbPluginRuntime", {
-    useAppContext: () => ({
-      composer: {
-        open: ({ replacePrompt, ...args }: { replacePrompt?: boolean }) =>
-          navigate.toCompose({
-            ...args,
-            experimental_replacePrompt: replacePrompt,
-          }),
-      },
-      navigate,
-      system: { observe: () => store },
-      hosts: { observe: () => store },
-      providers: { observe: () => store },
-    }),
+  stubServices({
+    composer: {
+      open: ({ replacePrompt, ...args }: { replacePrompt?: boolean }) =>
+        navigate.toCompose({
+          ...args,
+          experimental_replacePrompt: replacePrompt,
+        }),
+    },
+    navigate,
+    system: { observe: () => store },
+    hosts: { observe: () => store },
+    providers: { observe: () => store },
   });
   return renderDom(<SkillsLibrary page={parseSkillsPage(subPath)} />, {
     wrapper: queryWrapper(),
@@ -117,7 +121,7 @@ it("reacts to primary host changes without opening a different host when the pri
       }),
     },
   };
-  vi.stubGlobal("__bbPluginRuntime", { useAppContext: () => ctx });
+  stubServices(ctx);
   const view = renderDom(
     <SkillFile path="/SKILL.md">
       {(file) => <span>{file.hostId ?? "unavailable"}</span>}

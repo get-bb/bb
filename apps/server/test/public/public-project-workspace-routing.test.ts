@@ -298,7 +298,9 @@ describe("public project workspace routing", () => {
         `/api/v1/projects/${project.id}/commands?provider=codex`,
       );
       await expect(readJson(primaryCommands)).resolves.toMatchObject({
-        commands: expect.arrayContaining([{ ...primaryCommand, submitOnSelect: false }]),
+        commands: expect.arrayContaining([
+          { ...primaryCommand, submitOnSelect: false },
+        ]),
       });
 
       const remotePaths = await harness.app.request(
@@ -325,7 +327,9 @@ describe("public project workspace routing", () => {
         `/api/v1/projects/${project.id}/commands?provider=codex&hostId=${remoteHost.id}`,
       );
       await expect(readJson(commands)).resolves.toMatchObject({
-        commands: expect.arrayContaining([{ ...remoteCommand, submitOnSelect: false }]),
+        commands: expect.arrayContaining([
+          { ...remoteCommand, submitOnSelect: false },
+        ]),
       });
       expect(
         remoteRpc.requests.find(

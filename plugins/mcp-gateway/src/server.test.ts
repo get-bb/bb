@@ -1,9 +1,9 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -12,7 +12,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import entry, { EXPERIMENT_KEY } from "./server.js";
-const plugin = testFactory(entry);
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
 import { TOKEN_HEADER } from "./tokens.js";
@@ -66,7 +65,7 @@ async function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   const cli = async (...argv: string[]) => {
     const result = await host.harness.behavior.runCli(argv);
     return {
@@ -415,6 +414,52 @@ describe("the gateway plugin", () => {
     expect(await rpc("connections.remove", { connection: "fake" })).toEqual({
       removed: added.connection.id,
     });
+  });
+
+  it("keeps the names its app used before for keys, sign-outs, apps and machines", async () => {
+    const url = await listen("modern");
+    const { host } = await load();
+    host.harness.sdk.stub("hosts.list", () => [
+      { id: "host_bee", name: "bee", status: "connected" },
+    ]);
+    host.harness.sdk.stub("system.config", () => ({
+      primaryHostId: "host_bee",
+    }));
+    const rpc = host.harness.behavior.callRpc;
+    await rpc("connections.add", { name: "Fake", url });
+    expect(
+      await rpc("connections.setHeaderValues", {
+        connection: "fake",
+        values: { "X-Key": "k" },
+      }),
+    ).toMatchObject({ connection: { headerNames: ["X-Key"] } });
+    for (const [method, input] of [
+      ["connections.revokeLaunch", { connection: "fake" }],
+      ["connections.setEnvValues", { connection: "fake", values: {} }],
+    ] as const)
+      await expect(rpc(method, input)).rejects.toMatchObject({
+        code: "invalid",
+      });
+    expect(
+      await rpc("connections.signOut", { connection: "fake" }),
+    ).toMatchObject({ wasSignedIn: false, revoked: false });
+    for (const method of ["organization.signOut", "organization.forget"])
+      expect(await rpc(method, {})).toMatchObject({ configured: false });
+    expect(await rpc("imports.machines", null)).toMatchObject({
+      machines: [{ id: "host_bee" }],
+      defaultId: "host_bee",
+    });
+    expect(await rpc("apps.get", { threadId: "t", callId: "c" })).toEqual({
+      app: null,
+    });
+    for (const [method, input] of [
+      ["apps.callTool", { appId: "none", name: "x", arguments: {} }],
+      ["apps.readResource", { appId: "none", uri: "ui://x" }],
+      ["apps.sendMessage", { appId: "none", text: "hi" }],
+    ] as const)
+      await expect(rpc(method, input)).rejects.toMatchObject({
+        code: "not_found",
+      });
   });
 
   it("gives agents tools to find and call a connection's tools", async () => {

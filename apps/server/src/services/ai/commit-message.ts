@@ -1,7 +1,6 @@
 import { renderTemplate } from "@bb/templates";
 import { truncateToWidthAtWordBoundary } from "@bb/text-utils";
 import type { LoggedWorkSessionDeps } from "../../types.js";
-import { runTextAiTask } from "./ai-tasks.js";
 
 const MAX_COMMIT_SUBJECT_WIDTH = 72;
 
@@ -32,13 +31,13 @@ export function sanitizeGeneratedCommitMessage(value: string): string | null {
 }
 
 export async function generateCommitMessage(
-  deps: LoggedWorkSessionDeps,
+  deps: Pick<LoggedWorkSessionDeps, "aiServices">,
   args: GenerateCommitMessageArgs,
 ): Promise<string | null> {
-  const outcome = await runTextAiTask(deps, {
+  const outcome = await deps.aiServices.complete({
     task: "commit-message",
     label: "Commit message generation",
     prompt: buildCommitMessagePrompt(args),
   });
-  return outcome.ok ? sanitizeGeneratedCommitMessage(outcome.value) : null;
+  return outcome.ok ? sanitizeGeneratedCommitMessage(outcome.text) : null;
 }

@@ -1,12 +1,12 @@
 import * as z from "zod/mini";
+import type { ComposerMention } from "@get-bb/plugin/ui";
 import type {
-  ComposerMention,
-  ExperimentalComposerCommandSuggestion,
-  ExperimentalComposerCommandTrigger,
-  ExperimentalComposerMentionTarget,
-} from "@get-bb/plugin-sdk/app";
+  ComposerCommandSuggestion,
+  ComposerCommandTrigger,
+  ComposerMentionTarget,
+} from "@get-bb/plugin/experimental-ui";
 
-export type MentionTarget = ExperimentalComposerMentionTarget;
+export type MentionTarget = ComposerMentionTarget;
 
 const label = z.string();
 
@@ -86,10 +86,10 @@ export function compareMentions(
 
 export function commandMentionTarget(
   command: Pick<
-    ExperimentalComposerCommandSuggestion,
+    ComposerCommandSuggestion,
     "name" | "source" | "origin" | "argumentHint"
   >,
-  trigger: ExperimentalComposerCommandTrigger,
+  trigger: ComposerCommandTrigger,
 ): Extract<MentionTarget, { kind: "command" }> {
   return {
     kind: "command",

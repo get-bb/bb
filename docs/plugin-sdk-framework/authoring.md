@@ -1,9 +1,11 @@
-# Context plugins (SDK 0.6.313)
+# Context plugins: the `/next` preview (SDK 0.6.313)
 
 One entry builder, one injection vocabulary and one listener surface.
 See the [SDK decisions](decisions.md) before extending the API. The
 [native loader comparison](native-loader.md) explains the engine choice.
-This is an opt-in preview; the stable SDK and default generator are unchanged.
+This describes the `/next` preview, which gets no new features. Write new
+plugins with `@get-bb/plugin`; see its
+[reference](../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md).
 
 ## The three intents
 

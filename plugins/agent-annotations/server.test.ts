@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import type { AnnotationRecord } from "./annotations.js";
 import plugin from "./server.js";
 
@@ -27,7 +27,7 @@ async function setup() {
   const { bb, harness } = createFakePluginHost({
     pluginId: "agent-annotations",
   });
-  await plugin(bb);
+  await startPlugin(plugin, { bb });
   const provider = harness.registrations.mentionProviders.find(
     (candidate) => candidate.id === "annotation",
   );
