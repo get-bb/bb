@@ -576,6 +576,9 @@ async function sendThreadMessageWithoutContextClear(
     tx,
   }) => {
     args.beforeAppendInTransaction?.({ tx });
+    if (args.trigger === "user" && mode !== "start") {
+      ensureThreadIsNotAwaitingUserInteraction(deps, thread.id);
+    }
     if (deferredFirstTurnContext) {
       requireDeferredFirstTurnContextCurrent(tx, {
         requestSequence: deferredFirstTurnContext.requestSequence,
