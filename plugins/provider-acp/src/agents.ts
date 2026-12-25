@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PluginProviderReasoningLevel } from "@get-bb/plugin-sdk";
+import type { ProviderReasoningLevel } from "@get-bb/plugin/server";
 import { experimental_acpLaunchSpecSchema } from "@get-bb/plugin-sdk/provider-bridge/acp";
 import type { AcpLaunchSpec } from "@get-bb/plugin-sdk/provider-bridge/acp";
 import type { AcpNativeRootsResolver } from "./native-roots/resolver.js";
@@ -25,7 +25,7 @@ export interface AcpAgentDefinition {
   iconTint?: { light: string; dark: string };
   supportsManualCompaction?: boolean;
   fork?: "none" | "tip";
-  reasoningLevels?: readonly PluginProviderReasoningLevel[];
+  reasoningLevels?: readonly ProviderReasoningLevel[];
   providerUsage?: boolean;
   providerInstallation?: boolean;
   nativeRootsResolver?: AcpNativeRootsResolver;

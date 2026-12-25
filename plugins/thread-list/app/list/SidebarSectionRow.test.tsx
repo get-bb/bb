@@ -4,13 +4,13 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeSidebarThread } from "../model/fixtures.js";
 import type {
-  PluginSidebarSplitLayout,
-  PluginSidebarThreadRowStatus,
-} from "@get-bb/plugin-sdk/app";
+  SidebarSplitLayout,
+  SidebarThreadRowStatus,
+} from "@get-bb/plugin/ui";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 
 installTestPluginRuntime();
 const { SidebarSectionRow } = await import("./SidebarSectionRow.js");
@@ -20,8 +20,8 @@ type SectionRowProps = Parameters<typeof SidebarSectionRow>[0];
 function renderSectionRow(
   props: Partial<SectionRowProps>,
   options: {
-    splitLayout?: PluginSidebarSplitLayout;
-    rowStatuses?: Record<string, PluginSidebarThreadRowStatus>;
+    splitLayout?: SidebarSplitLayout;
+    rowStatuses?: Record<string, SidebarThreadRowStatus>;
   } = {},
 ) {
   return renderSlot(

@@ -1,4 +1,4 @@
-import { getThread, setAiServiceSelection, threads } from "@bb/db";
+import { getThread, threads } from "@bb/db";
 import { eq } from "drizzle-orm";
 import {
   encodeClientTurnRequestIdNumber,
@@ -36,7 +36,6 @@ function withTitleService<T>(
     registerFakeAiService(harness.deps.aiServices, {
       id: "codex",
       pluginId: "provider-codex",
-      builtin: true,
       complete: (prompt) => completeTitle(prompt),
     });
     return run(harness);
@@ -375,8 +374,11 @@ describe("thread title regeneration", () => {
     },
     {
       name: "thread titles are turned off",
-      arrange: (harness: TestAppHarness) => {
-        setAiServiceSelection(harness.db, "thread-title", { mode: "off" });
+      arrange: async (harness: TestAppHarness) => {
+        await harness.deps.aiServices.select({
+          task: "thread-title",
+          selection: { mode: "off" },
+        });
       },
       status: 501,
       message: "Turned off in Settings → AI services",
@@ -385,7 +387,7 @@ describe("thread title regeneration", () => {
     "keeps the current title and explains why when $name",
     async ({ arrange, status, message }) => {
       await withTitleService(async (harness) => {
-        arrange(harness);
+        await arrange(harness);
         const thread = seedTitledThread(harness, "My chosen title");
         seedTurnRequest(harness, {
           threadId: thread.id,

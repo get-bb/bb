@@ -41,14 +41,14 @@ export async function installGitPluginWithHost(
         return args.handleOther(request);
       }
       switch (command.method) {
-        case "status":
+        case "svc.bb--git.host.status":
           return {
             ok: true,
             result: {
               output: { outcome: "available", value: args.reads.status },
             },
           };
-        case "diff":
+        case "svc.bb--git.host.diff":
           return {
             ok: true,
             result: {

@@ -8,8 +8,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
+import { MonacoEditor } from "./contract.js";
 
 const editor = vi.hoisted(() => ({
   setSelection: vi.fn(),
@@ -28,7 +30,7 @@ const editor = vi.hoisted(() => ({
   updateOptions: vi.fn(),
   dispose: vi.fn(),
 }));
-const create = vi.hoisted(() => vi.fn(() => editor));
+const create = vi.hoisted(() => vi.fn((_container: HTMLElement) => editor));
 vi.mock("./lib/monaco-loader.js", () => ({
   loadMonaco: async () => ({
     editor: { create },
@@ -57,7 +59,7 @@ const base: PluginFileOpenerProps = {
   Original: () => <div>native</div>,
 };
 const file = {
-  kind: "text",
+  kind: "text" as const,
   content: "fixture",
   sha256: "hash",
   absolutePath: "/fixture/target.ts",
@@ -65,13 +67,18 @@ const file = {
 };
 function mount(
   range: PluginFileOpenerProps["experimental_lineRange"],
-  read: () => unknown = () => file,
+  read: () => typeof file | Promise<typeof file> = () => file,
 ) {
   return renderSlot(
     registration,
     { ...base, experimental_lineRange: range },
     {
-      rpc: { assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }), read },
+      services: [
+        fakeService(MonacoEditor, {
+          assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+          read,
+        }),
+      ],
     },
   );
 }
@@ -90,20 +97,30 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("shares Monaco's theme with fixed context menus outside the editor", async () => {
+  mount(undefined);
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+
+  const [container] = create.mock.calls[0]!;
+  expect(container.classList.contains("monaco-component")).toBe(true);
+});
+
 it("saves edits with the toolbar button and prevents duplicate pending saves", async () => {
   let finishSave = (_value: { outcome: "written"; sha256: string }) => {};
   const write = vi.fn(
-    () =>
+    (_input: unknown) =>
       new Promise<{ outcome: "written"; sha256: string }>((resolve) => {
         finishSave = resolve;
       }),
   );
   renderSlot(registration, base, {
-    rpc: {
-      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
-      read: () => file,
-      write,
-    },
+    services: [
+      fakeService(MonacoEditor, {
+        assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+        read: () => file,
+        write: (input) => write(input),
+      }),
+    ],
   });
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   act(() => editor.onDidChangeModelContent.mock.calls[0]![0]());
@@ -134,11 +151,13 @@ it("overwrites the conflicted version and requires confirmation for a newer conf
     .mockResolvedValueOnce({ outcome: "conflict", currentSha256: "newer" })
     .mockResolvedValue({ outcome: "written", sha256: "saved" });
   renderSlot(registration, base, {
-    rpc: {
-      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
-      read: () => file,
-      write,
-    },
+    services: [
+      fakeService(MonacoEditor, {
+        assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+        read: () => file,
+        write: (input) => write(input),
+      }),
+    ],
   });
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -192,11 +211,13 @@ it("undoes keeping the disk version without writing and restores conflict protec
     .mockResolvedValueOnce({ outcome: "conflict", currentSha256: "external" })
     .mockResolvedValue({ outcome: "conflict", currentSha256: "newer" });
   renderSlot(registration, base, {
-    rpc: {
-      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
-      read,
-      write,
-    },
+    services: [
+      fakeService(MonacoEditor, {
+        assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+        read,
+        write: (input) => write(input),
+      }),
+    ],
   });
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -243,11 +264,13 @@ it.each(["edit", "file"])(
   "retires the discarded draft after a new %s",
   async (action) => {
     const slot = renderSlot(registration, base, {
-      rpc: {
-        assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
-        read: () => file,
-        write: () => ({ outcome: "conflict", currentSha256: "external" }),
-      },
+      services: [
+        fakeService(MonacoEditor, {
+          assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+          read: () => file,
+          write: () => ({ outcome: "conflict", currentSha256: "external" }),
+        }),
+      ],
     });
     await waitFor(() => expect(create).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -285,11 +308,13 @@ it("does not offer an old file's draft when its disk reload finishes after navig
   };
   create.mockReturnValueOnce(editor).mockReturnValueOnce(nextEditor);
   const slot = renderSlot(registration, base, {
-    rpc: {
-      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
-      read,
-      write: () => ({ outcome: "conflict", currentSha256: "external" }),
-    },
+    services: [
+      fakeService(MonacoEditor, {
+        assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+        read,
+        write: () => ({ outcome: "conflict", currentSha256: "external" }),
+      }),
+    ],
   });
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -423,11 +448,11 @@ it("lists a host file's folder and opens tree entries by absolute path", async (
     experimental_hostId: "host_1",
   };
   const read = vi.fn((_input: unknown) => file);
-  const tree = vi.fn(() => ({
+  const tree = vi.fn((_input: unknown) => ({
     root: "/repo/src",
     entries: [
-      { path: "target.ts", kind: "file" },
-      { path: "other.ts", kind: "file" },
+      { path: "target.ts", kind: "file" as const },
+      { path: "other.ts", kind: "file" as const },
     ],
     truncated: false,
   }));
@@ -435,11 +460,13 @@ it("lists a host file's folder and opens tree entries by absolute path", async (
     registration,
     { ...base, path: "/repo/src/target.ts", source },
     {
-      rpc: {
-        assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
-        read,
-        tree,
-      },
+      services: [
+        fakeService(MonacoEditor, {
+          assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+          read: (input) => read(input),
+          tree: (input) => tree(input),
+        }),
+      ],
     },
   );
   await waitFor(() => expect(create).toHaveBeenCalledOnce());

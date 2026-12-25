@@ -5,6 +5,7 @@ import type {
   SidebarBootstrapResponse,
 } from "@bb/server-contract";
 import {
+  compactSidebarNavigationQueryKey,
   projectsQueryKey,
   sidebarNavigationQueryKey,
 } from "../queries/query-keys";
@@ -116,14 +117,19 @@ export function applyProjectCreateResult({
         ? applyProjectToProjectList(currentProjects, project)
         : [project],
   );
-  patchCachedQueryData<SidebarBootstrapResponse>(
-    queryClient,
+  for (const key of [
     sidebarNavigationQueryKey(),
-    (currentNavigation) =>
-      currentNavigation
-        ? applyProjectToSidebarNavigation(currentNavigation, project)
-        : currentNavigation,
-  );
+    compactSidebarNavigationQueryKey(),
+  ]) {
+    patchCachedQueryData<SidebarBootstrapResponse>(
+      queryClient,
+      key,
+      (currentNavigation) =>
+        currentNavigation
+          ? applyProjectToSidebarNavigation(currentNavigation, project)
+          : currentNavigation,
+    );
+  }
 }
 
 export function applyProjectUpdateResult({

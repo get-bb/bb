@@ -30,10 +30,8 @@ import { ProvenancePill } from "./ProvenancePill";
 import { SkillDetailView } from "./SkillDetailView";
 import { skillScopeLabel } from "./skill-taxonomy";
 import type { ProviderInfo } from "@bb/domain";
-import {
-  experimental_ProviderIcon as ProviderIcon,
-  type MarkdownProps,
-} from "@get-bb/plugin-sdk/app";
+import { ProviderIcon } from "@get-bb/plugin/experimental-ui";
+import type { MarkdownProps } from "@get-bb/plugin/ui";
 
 type ResourceProviderFilter =
   | "owner:bb"

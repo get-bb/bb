@@ -1,7 +1,7 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin/host";
 import { mkdir, stat } from "node:fs/promises";
 import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
-import { personalWorkspaceHostContract } from "./contract.js";
+import { PersonalFolders } from "./contract.js";
 import {
   assertRemovableWorkspacePath,
   resolveWorkspacePath,
@@ -19,40 +19,40 @@ async function pathExists(target: string): Promise<boolean> {
 
 export function createPersonalWorkspaceHostEntry() {
   return definePlugin({
-    runtime: "host",
-    inject: ["paths"],
-    contract: personalWorkspaceHostContract,
-    apply: ({ paths }) => ({
-      async createWorkspace(input) {
-        const target = resolveWorkspacePath({
-          dataDir: paths.dataDir,
-          pathKey: input.pathKey,
-        });
-        await mkdir(target, { recursive: true });
-        return { path: target };
-      },
-
-      async removeWorkspace(input) {
-        const target =
-          input.path === null
-            ? resolveWorkspacePath({
-                dataDir: paths.dataDir,
-                pathKey: input.pathKey,
-              })
-            : assertRemovableWorkspacePath({
-                dataDir: paths.dataDir,
-                path: input.path,
-              });
-        const existed = await pathExists(target);
-        if (existed) {
-          await experimental_killProcessesWithCwdUnder({
-            directories: [target],
+    provides: [PersonalFolders],
+    apply({ paths, provide }) {
+      provide(PersonalFolders, {
+        async create(input) {
+          const target = resolveWorkspacePath({
+            dataDir: paths.dataDir,
+            pathKey: input.pathKey,
           });
-        }
-        await removeTree(target);
-        return { removed: existed };
-      },
-    }),
+          await mkdir(target, { recursive: true });
+          return { path: target };
+        },
+
+        async remove(input) {
+          const target =
+            input.path === null
+              ? resolveWorkspacePath({
+                  dataDir: paths.dataDir,
+                  pathKey: input.pathKey,
+                })
+              : assertRemovableWorkspacePath({
+                  dataDir: paths.dataDir,
+                  path: input.path,
+                });
+          const existed = await pathExists(target);
+          if (existed) {
+            await experimental_killProcessesWithCwdUnder({
+              directories: [target],
+            });
+          }
+          await removeTree(target);
+          return { removed: existed };
+        },
+      });
+    },
   });
 }
 

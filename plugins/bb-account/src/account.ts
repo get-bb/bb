@@ -1,7 +1,4 @@
-import type {
-  ExperimentalPluginRpcCaller,
-  PluginLogger,
-} from "@get-bb/plugin-sdk";
+import type { Logger } from "@get-bb/plugin/server";
 import { serverUrlForHandle } from "@bb/connect-client";
 import { normalizeOrigin } from "./base-url.js";
 import {
@@ -57,7 +54,7 @@ export interface CompleteSignInArgs {
 
 interface AccountServiceOptions {
   store: AccountStore;
-  log: PluginLogger;
+  log: Logger;
   onChange(status: AccountStatus): void;
 }
 
@@ -144,9 +141,9 @@ export class AccountService {
 
   async fetch(
     input: AccountFetchInput,
-    caller: ExperimentalPluginRpcCaller,
+    plugin: string,
   ): Promise<AccountFetchResult> {
-    const path = assertAllowedFetchPath(input.path, caller);
+    const path = assertAllowedFetchPath(input.path, plugin);
     if (input.method === "GET" && input.body !== null) {
       throw new Error("bb-account.v1.fetch: a GET request cannot carry a body");
     }

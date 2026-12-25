@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { settingsSection } from "@get-bb/plugin-sdk/next/app";
-import { useObserve, createContextHook } from "@get-bb/plugin-sdk/next/react";
-import { limits, type ConfigurationView } from "./configuration.js";
+import { useEffect, useRef, useState } from "react";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
+import { ConcurrencyLimit, type ConfigurationView } from "./configuration.js";
 import { Input } from "@/components/ui/input";
 import {
   SettingsList,
@@ -40,9 +39,8 @@ function draftsFor(view: ConfigurationView): Record<string, string> {
 }
 
 function ConcurrencyLimitSettings() {
-  const { limits } = useEntry();
-  const source = useMemo(() => limits.configuration(), [limits]);
-  const snapshot = useObserve(source);
+  const limits = useService(ConcurrencyLimit);
+  const snapshot = useObserve(limits.configuration());
   const [view, setView] = useState<ConfigurationView | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -225,15 +223,12 @@ function ConcurrencyLimitSettings() {
   );
 }
 
-const entry = definePlugin({
-  runtime: "app",
-  inject: ["slots", limits],
+export default definePlugin({
+  inject: [Shell, ConcurrencyLimit],
   apply(ctx) {
-    ctx.slots.register(settingsSection, {
+    ctx.shell.settingsSection.add({
       id: "configuration",
       component: ConcurrencyLimitSettings,
     });
   },
 });
-const useEntry = createContextHook<typeof entry>();
-export default entry;

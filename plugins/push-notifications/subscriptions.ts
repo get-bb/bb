@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Context } from "@get-bb/plugin-sdk/next";
+import type { Client, Storage } from "@get-bb/plugin";
+import type { ServerContext } from "@get-bb/plugin/server";
 import {
   pushSubscriptionSchema,
   type AddPushSubscriptionInput,
@@ -19,10 +20,8 @@ export interface PushSubscriptionStore {
 }
 
 export function createPushSubscriptionStore(
-  {
-    storage,
-    logger,
-  }: Pick<Context<["storage", "logger"]>, "storage" | "logger">,
+  storage: Client<typeof Storage>,
+  logger: ServerContext["log"],
   options: { now?: () => number; createId?: () => string } = {},
 ): PushSubscriptionStore {
   const now = options.now ?? Date.now;

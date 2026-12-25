@@ -15,7 +15,7 @@ import {
   opt,
   str,
 } from "@earendil-works/pi-schema";
-import type { ExperimentalHostClient } from "@get-bb/plugin-sdk";
+import type { Client } from "@get-bb/plugin";
 import {
   describeThreadEnvironments,
   listThreadEnvironments,
@@ -32,7 +32,7 @@ import {
   MAX_EXEC_TIMEOUT_MS,
   MAX_LONG_EXEC_TIMEOUT_MS,
   PUT_CHUNK_BYTES,
-  type machineHostContract,
+  type MachineHost,
 } from "./machine-contract.js";
 import {
   ceilingRefusal,
@@ -52,9 +52,7 @@ import {
   type ToolResultView,
 } from "./translate.js";
 
-export type MachineHostClient = ExperimentalHostClient<
-  typeof machineHostContract
->;
+export type MachineHostClient = Client<typeof MachineHost>;
 
 export interface StopLedger {
   request(conversationId: ConversationId): void;
@@ -423,10 +421,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
 
   async function killOnce(memo: WorkMemo): Promise<boolean> {
     try {
-      await client.call(
-        "commandKill",
+      await client.commandKill(
+        memo.machineId,
         { id: memo.id },
-        { hostId: memo.machineId, timeoutMs: KILL_CALL_TIMEOUT_MS },
+        { timeoutMs: KILL_CALL_TIMEOUT_MS },
       );
       return true;
     } catch (error) {
@@ -608,15 +606,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         found.map(async (machine: Machine) => {
           const about = machine.online
             ? await client
-                .call(
-                  "describe",
-                  {},
-                  {
-                    hostId: machine.id,
-                    signal: context.abortSignal,
-                    timeoutMs: FILE_CALL_TIMEOUT_MS,
-                  },
-                )
+                .describe(machine.id, {
+                  signal: context.abortSignal,
+                  timeoutMs: FILE_CALL_TIMEOUT_MS,
+                })
                 .catch(() => null)
             : null;
           return {
@@ -775,8 +768,8 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         if (first) {
           const env = await commandEnvironment(api.conversationId);
           await reach(memo.machineName, signal, waitFor(true), () =>
-            client.call(
-              "commandStart",
+            client.commandStart(
+              memo.machineId,
               {
                 id: memo.id,
                 command: input.command,
@@ -785,7 +778,6 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
                 timeoutMs,
               },
               {
-                hostId: memo.machineId,
                 signal,
                 timeoutMs: FILE_CALL_TIMEOUT_MS,
               },
@@ -800,11 +792,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
             signal,
             waitFor(false),
             () =>
-              client.call(
-                "commandRead",
+              client.commandRead(
+                memo.machineId,
                 { id: memo.id, offset: from, waitMs: READ_WAIT_MS },
                 {
-                  hostId: memo.machineId,
                   signal,
                   timeoutMs: READ_WAIT_MS + CALL_HEADROOM_MS,
                 },
@@ -923,10 +914,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       let result;
       try {
         result = await reach(memo.machineName, signal, waitFor(first), () =>
-          client.call(
-            "read",
+          client.read(
+            memo.machineId,
             { path: input.path, picture: sight.sees ? sight.limits : null },
-            { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
+            { signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
           ),
         );
       } catch (error) {
@@ -993,10 +984,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       }
       const signal = context.abortSignal;
       const done = await change(work, input.path, signal, api.now(), (memo) =>
-        client.call(
-          "write",
+        client.write(
+          memo.machineId,
           { id: memo.id, path: input.path, content: input.content },
-          { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
+          { signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
         ),
       );
       if ("result" in done) {
@@ -1045,15 +1036,15 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       }
       const signal = context.abortSignal;
       const done = await change(work, input.path, signal, api.now(), (memo) =>
-        client.call(
-          "edit",
+        client.edit(
+          memo.machineId,
           {
             id: memo.id,
             path: input.path,
             oldText: input.old_text,
             newText: input.new_text,
           },
-          { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
+          { signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
         ),
       );
       if ("result" in done) {
@@ -1148,8 +1139,8 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         async (memo) => {
           for (let offset = 0; ;) {
             const chunk = await read(offset, PUT_CHUNK_BYTES);
-            const outcome = await client.call(
-              "putFile",
+            const outcome = await client.putFile(
+              memo.machineId,
               {
                 id: memo.id,
                 path: input.path,
@@ -1159,7 +1150,6 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
                 sha256,
               },
               {
-                hostId: memo.machineId,
                 signal,
                 timeoutMs: FILE_CALL_TIMEOUT_MS,
               },

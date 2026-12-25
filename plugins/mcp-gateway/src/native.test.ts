@@ -1,10 +1,11 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
   makeThreadResponse,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
+import type { HttpCaller } from "@get-bb/plugin/experimental";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -14,7 +15,6 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
-import type { ExperimentalPluginHttpCaller } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -24,7 +24,6 @@ import {
 } from "./native.js";
 import { loadSecretBox } from "./secrets.js";
 import entry, { EXPERIMENT_KEY } from "./server.js";
-const plugin = testFactory(entry);
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
 import {
@@ -67,7 +66,7 @@ async function loadPlugin(experiments: readonly string[] = [EXPERIMENT_KEY]) {
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   return host;
 }
 
@@ -113,7 +112,7 @@ const postHeaders = (token: string) => ({
 async function initialize(
   host: Host,
   token: string,
-  caller: ExperimentalPluginHttpCaller,
+  caller: HttpCaller,
 ): Promise<Response> {
   const response = await host.harness.behavior.fetchHttp("POST", "/mcp", {
     experimental_caller: caller,
@@ -407,7 +406,9 @@ describe("handing the gateway to agents", () => {
         "fake",
       ]);
       const before = await nativeToken(host, "a");
-      const restarted = await host.harness.lifecycle.reload(plugin);
+      const restarted = await host.harness.lifecycle.reload(async (bb) => {
+        await startPlugin(entry, { bb });
+      });
       cleanups.push(() => restarted.harness.lifecycle.dispose());
       expect(await nativeToken(restarted, "a")).toBe(before);
       clock += NATIVE_TOKEN_TTL_MS / 2 + 1;
@@ -439,7 +440,9 @@ describe("handing the gateway to agents", () => {
       await host.harness.behavior.experimental_resolveMcpServers(context);
     const token = z.string().parse(before[0]?.headers[TOKEN_HEADER]);
     expect((await initialize(host, token, machine)).status).toBe(200);
-    const restarted = await host.harness.lifecycle.reload(plugin);
+    const restarted = await host.harness.lifecycle.reload(async (bb) => {
+      await startPlugin(entry, { bb });
+    });
     cleanups.push(() => restarted.harness.lifecycle.dispose());
     restarted.harness.sdk.stub("projects.list", () => []);
     expect(

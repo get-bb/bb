@@ -6,7 +6,7 @@
   "description": "Run durable, provider-independent agent workflows.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.329"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Workflows",
@@ -19,6 +19,9 @@
     "skills": [
       "skills"
     ]
+  },
+  "exports": {
+    "./contract": "./contract.ts"
   },
   "keywords": [
     "bb-plugin"
@@ -41,6 +44,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -48,6 +52,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "bb-plugin-provider-retry": "workspace:*",
     "better-sqlite3": "13.0.3",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",

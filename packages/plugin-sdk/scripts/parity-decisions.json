@@ -909,6 +909,7 @@
     "availability": "unmapped",
     "entries": [
       "method bb.sdk.plugins.applyUpdate",
+      "method bb.sdk.plugins.callService",
       "method bb.sdk.plugins.catalog.install",
       "method bb.sdk.plugins.catalog.installPlan",
       "method bb.sdk.plugins.catalog.search",
@@ -930,6 +931,7 @@
       "method bb.sdk.plugins.installJobs.get",
       "method bb.sdk.plugins.installJobs.list",
       "method bb.sdk.plugins.list",
+      "method bb.sdk.plugins.listServices",
       "method bb.sdk.plugins.listUpdateResults",
       "method bb.sdk.plugins.marketplaces.add",
       "method bb.sdk.plugins.marketplaces.list",
@@ -940,7 +942,8 @@
       "method bb.sdk.plugins.remove",
       "method bb.sdk.plugins.startInstall",
       "method bb.sdk.plugins.token",
-      "method bb.sdk.plugins.updateSettings"
+      "method bb.sdk.plugins.updateSettings",
+      "method bb.sdk.plugins.chooseService"
     ]
   },
   {

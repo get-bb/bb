@@ -1,14 +1,12 @@
 import {
-  definePlugin,
+  Composer,
+  Navigate,
+  Shell,
+  ThreadsView,
   type Observable,
   type StreamSnapshot,
-} from "@get-bb/plugin-sdk/next";
-import {
-  composerCustomization,
-  tab,
-  messageDirective,
-} from "@get-bb/plugin-sdk/next/app";
-import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+} from "@get-bb/plugin";
+import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
   useCallback,
   useEffect,
@@ -48,17 +46,15 @@ import {
   type WorkflowStatusPillState,
 } from "@/components/ui/workflow-progress";
 import {
-  experimental_useAppPanel,
-  useBbNavigate,
-  useComposer,
-  type PluginMessageDirectiveProps,
-  type ExperimentalThreadActionTabProps,
-} from "@get-bb/plugin-sdk/app";
+  useAppPanel,
+  type ThreadActionTabProps,
+} from "@get-bb/plugin/experimental-ui";
+import { useComposer, type MessageDirectiveProps } from "@get-bb/plugin/ui";
 import {
-  workflows,
+  Workflows,
   type WorkflowCallView,
   type WorkflowRunView,
-} from "./ui-contract.js";
+} from "../contract.js";
 
 type RunLoadState =
   | { status: "loading" }
@@ -399,9 +395,9 @@ function useRunSnapshot<T>(source: Observable<StreamSnapshot<T>>) {
 }
 
 function useWorkflowRun(threadId: string, runId: string | null): RunLoadState {
-  const { workflows } = useEntry();
+  const workflows = useService(Workflows);
   const source = useMemo(
-    () => workflows.view({ threadId, runId }),
+    () => workflows.view(threadId, { runId }),
     [workflows, threadId, runId],
   );
   const { data, error } = useRunSnapshot(source);
@@ -417,9 +413,9 @@ function useWorkflowRun(threadId: string, runId: string | null): RunLoadState {
 }
 
 function useActiveWorkflowRuns(threadId: string): WorkflowRunView[] {
-  const { workflows } = useEntry();
+  const workflows = useService(Workflows);
   const source = useMemo(
-    () => workflows.active({ threadId }),
+    () => workflows.active(threadId),
     [workflows, threadId],
   );
   return useRunSnapshot(source).data?.runs ?? [];
@@ -509,7 +505,7 @@ function WorkflowComposerSummary({ run }: { run: WorkflowRunView }) {
 }
 
 function WorkflowComposerCard({ run }: { run: WorkflowRunView }) {
-  const panel = experimental_useAppPanel();
+  const panel = useAppPanel();
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
   const toggleId = useId();
@@ -679,7 +675,7 @@ function WorkflowPreviewDirective({
   attributes,
   source,
   message,
-}: PluginMessageDirectiveProps) {
+}: MessageDirectiveProps) {
   const runId = directiveRunId(attributes);
   if (runId === null) {
     return (
@@ -707,8 +703,8 @@ function WorkflowPreviewLoaded({
   threadId: string;
   source: string;
 }) {
-  const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+  const navigate = useService(Navigate);
+  const panel = useAppPanel();
   const state = useWorkflowRun(threadId, runId);
   const [expanded, setExpanded] = useState(true);
   const bodyId = useId();
@@ -862,10 +858,7 @@ function WorkflowPreviewLoaded({
   );
 }
 
-function WorkflowRunPanel({
-  threadId,
-  params,
-}: ExperimentalThreadActionTabProps) {
+function WorkflowRunPanel({ threadId, params }: ThreadActionTabProps) {
   const runId = panelRunId(params);
   return (
     <div className="h-full min-h-0 flex-1 bg-border">
@@ -893,8 +886,8 @@ function WorkflowRunPanelLoaded({
   threadId: string;
   runId: string | null;
 }) {
-  const navigate = useBbNavigate();
-  const { workflows } = useEntry();
+  const navigate = useService(Navigate);
+  const workflows = useService(Workflows);
   const state = useWorkflowRun(threadId, runId);
   const [stopped, setStopped] = useState<WorkflowRunView | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -943,7 +936,7 @@ function WorkflowRunPanelLoaded({
     setStopping(true);
     setStopError(null);
     try {
-      const result = await workflows.stop({ threadId, runId: run.id });
+      const result = await workflows.stop(threadId, { runId: run.id });
       setStopped(result.run);
     } catch (error) {
       setStopError(error instanceof Error ? error.message : String(error));
@@ -1066,22 +1059,21 @@ function WorkflowRunPanelLoaded({
   );
 }
 
-const entry = definePlugin({
-  runtime: "app",
-  inject: ["slots", workflows],
+export default definePlugin({
+  inject: [Composer, Navigate, Shell, ThreadsView, Workflows],
   apply(ctx) {
-    ctx.slots.register(composerCustomization, {
+    ctx.composer.customization.add({
       id: "workflow-status",
       scopes: ["thread"],
       banners: [
         { id: "active-runs", chrome: "bare", component: WorkflowStatusBanner },
       ],
     });
-    ctx.slots.register(messageDirective, {
+    ctx.threadsView.messageDirective.add({
       id: "workflow-preview",
       component: WorkflowPreviewDirective,
     });
-    ctx.slots.register(tab, {
+    ctx.shell.tab.add({
       context: { kind: "thread" },
       availability: "action",
       id: WORKFLOW_PANEL_ACTION_ID,
@@ -1092,5 +1084,3 @@ const entry = definePlugin({
     });
   },
 });
-const useEntry = createContextHook<typeof entry>();
-export default entry;

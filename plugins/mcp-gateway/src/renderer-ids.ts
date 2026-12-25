@@ -1,4 +1,22 @@
-export const ELICITATION_RENDERER_ID = "elicitation";
-export const SIGN_IN_RENDERER_ID = "sign-in";
-export const APPROVAL_RENDERER_ID = "approval";
-export const SECRET_RENDERER_ID = "secret";
+import { z } from "zod";
+
+export const elicitationCard = {
+  id: "elicitation",
+  input: z.json(),
+  output: z.json(),
+};
+export const signInCard = {
+  id: "sign-in",
+  input: z.json(),
+  output: z.json(),
+};
+export const approvalCard = {
+  id: "approval",
+  input: z.json(),
+  output: z.json(),
+};
+export const secretCard = {
+  id: "secret",
+  input: z.json(),
+  output: z.json(),
+};

@@ -1,8 +1,5 @@
-import type { Context } from "@get-bb/plugin-sdk/next";
-import {
-  experimental_BbHttpError,
-  experimental_PluginRpcRefusal,
-} from "@get-bb/plugin-sdk";
+import { HttpError, Refusal, type ServerContext } from "@get-bb/plugin/server";
+import type { Environments, Storage } from "@get-bb/plugin";
 import { z } from "zod";
 import {
   GIT_VIEWED_MAX_PATHS,
@@ -67,13 +64,10 @@ function targetKey(target: WorkspaceDiffTarget): string {
 }
 
 export function createGitViewed(
-  ctx: Pick<
-    Context<["environments", "storage", "logger"]>,
-    "environments" | "storage" | "logger"
-  >,
+  ctx: ServerContext<readonly [typeof Environments, typeof Storage]>,
   changed: (environmentId: string) => void,
 ): GitViewed {
-  const db = ctx.storage.database();
+  const db = ctx.storage.sqlite();
   ctx.storage.migrate(db, VIEWED_MIGRATIONS);
   const insert = db.prepare(
     `INSERT INTO viewed_files (environment_id, target_key, path, revision, updated_at)
@@ -105,7 +99,7 @@ export function createGitViewed(
       await ctx.environments.get(environmentId);
       return true;
     } catch (error) {
-      if (error instanceof experimental_BbHttpError && error.status === 404) {
+      if (error instanceof HttpError && error.status === 404) {
         return false;
       }
       throw error;
@@ -130,12 +124,12 @@ export function createGitViewed(
   }
 
   const ready = importCoreMarks().catch((error: unknown) =>
-    ctx.logger.warn(`Could not import Viewed marks: ${String(error)}`),
+    ctx.log.warn(`Could not import Viewed marks: ${String(error)}`),
   );
   void ready
     .then(forgetDeletedEnvironments)
     .catch((error: unknown) =>
-      ctx.logger.warn(
+      ctx.log.warn(
         `Could not forget deleted environments' Viewed marks: ${String(error)}`,
       ),
     );
@@ -145,14 +139,14 @@ export function createGitViewed(
     target: WorkspaceDiffTarget,
   ): Promise<string> {
     await ready;
-    await requireGitEnvironment(ctx, environmentId);
+    await requireGitEnvironment(ctx.environments, environmentId);
     return targetKey(target);
   }
 
   return {
     async list(environmentId, target, paths) {
       if (paths !== undefined && paths.length > GIT_VIEWED_MAX_PATHS) {
-        throw new experimental_PluginRpcRefusal({
+        throw new Refusal({
           code: "invalid",
           message: `At most ${GIT_VIEWED_MAX_PATHS} paths can be listed at once.`,
         });

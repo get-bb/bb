@@ -9,5 +9,11 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["server.ts", "server.test.ts", "src/**/*.ts", "vitest.config.ts"]
+  "include": [
+    "contract.ts",
+    "server.ts",
+    "server.test.ts",
+    "src/**/*.ts",
+    "vitest.config.ts"
+  ]
 }

@@ -786,6 +786,21 @@ async function runDispatchAttempt(
 
   // --- 2. dispatch --------------------------------------------------------
 
+  const beforeAppendInTransaction: SendThreadMessageTransactionPreflight = ({
+    tx,
+  }) => {
+    const current = getThread(tx, thread.id);
+    if (
+      current?.status !== thread.status ||
+      current.archivedAt !== thread.archivedAt
+    ) {
+      throw new DispatchThreadChangedError();
+    }
+    if (claimed !== null) {
+      consumeClaimedRows(claimed, thread.id, respectManualStopPause)({ tx });
+    }
+  };
+
   if (serverPlaced) {
     const { input } = await appendPluginMentionContext({
       input:
@@ -811,18 +826,7 @@ async function runDispatchAttempt(
     try {
       messageSequence = sendServerPlacedThreadMessage(deps, {
         author,
-        beforeAppendInTransaction: ({ tx }) => {
-          if (getThread(tx, thread.id)?.status !== thread.status) {
-            throw new DispatchThreadStatusChangedError();
-          }
-          if (claimed !== null) {
-            consumeClaimedRows(
-              claimed,
-              thread.id,
-              respectManualStopPause,
-            )({ tx });
-          }
-        },
+        beforeAppendInTransaction,
         execution,
         input,
         originPluginId: args.originPluginId,
@@ -843,7 +847,7 @@ async function runDispatchAttempt(
         thread,
       });
     } catch (error) {
-      if (!(error instanceof DispatchThreadStatusChangedError)) {
+      if (!(error instanceof DispatchThreadChangedError)) {
         throw error;
       }
       return reattemptDispatchForThreadChange(
@@ -889,21 +893,10 @@ async function runDispatchAttempt(
       trigger: args.trigger,
       ...(systemNotice !== null ? { systemNotice } : {}),
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
-      beforeAppendInTransaction: ({ tx }) => {
-        if (getThread(tx, thread.id)?.status !== thread.status) {
-          throw new DispatchThreadStatusChangedError();
-        }
-        if (claimed !== null) {
-          consumeClaimedRows(
-            claimed,
-            thread.id,
-            respectManualStopPause,
-          )({ tx });
-        }
-      },
+      beforeAppendInTransaction,
     });
   } catch (error) {
-    if (!(error instanceof DispatchThreadStatusChangedError)) {
+    if (!(error instanceof DispatchThreadChangedError)) {
       throw error;
     }
     return reattemptDispatchForThreadChange(
@@ -920,7 +913,7 @@ async function runDispatchAttempt(
   return { kind: "dispatched", messageSequence };
 }
 
-class DispatchThreadStatusChangedError extends Error {}
+class DispatchThreadChangedError extends Error {}
 
 function futureSendAt(
   sendAt: number | undefined,

@@ -1,10 +1,24 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  Agents,
+  Background,
+  Cli,
+  Hosts,
+  Server,
+  Storage,
+  System,
+  Threads,
+} from "@get-bb/plugin";
+import { HostConnections, ServerAccess } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/server";
 import {
   createAccountClient,
   watchAccount,
+  type AccountServices,
 } from "bb-plugin-bb-account/src/client.js";
+import { Account, AccountSetup } from "bb-plugin-bb-account/src/contract.js";
 import { resolveDefaultConnectBaseUrl } from "@bb/connect-client";
 import { registerConnectCli } from "./cli.js";
+import { Connect } from "./contract.js";
 import { HostedConnectApi } from "./hosted.js";
 import { ShareHostResolver } from "./hosts.js";
 import {
@@ -12,11 +26,7 @@ import {
   createCredentialCopyStore,
 } from "./credential-copy.js";
 import { resolveLocalCloudLoopbackUrl } from "./local-loopback.js";
-import {
-  connectRpcContract,
-  createRpcHandlers,
-  type RemoteAccessSwitch,
-} from "./rpc.js";
+import { connectImplementation, type RemoteAccessSwitch } from "./rpc.js";
 import {
   createServerAccessCloud,
   createServerAccessRecheck,
@@ -24,24 +34,36 @@ import {
 } from "./server-access.js";
 import { ShareRegistry } from "./shares.js";
 import { ConnectTunnel } from "./tunnel.js";
-import {
-  CONNECT_REALTIME_CHANNEL,
-  REMOTE_ACTIVITY_INSTRUCTIONS_MS,
-} from "./types.js";
+import { REMOTE_ACTIVITY_INSTRUCTIONS_MS } from "./types.js";
 
 export interface ConnectPluginOptions {
   accountRetryMinMs?: number;
 }
 
 export function createConnectPlugin(options: ConnectPluginOptions = {}) {
-  return async function plugin(bb: BbPluginApi): Promise<void> {
-    const settings = bb.settings.define({
+  return definePlugin({
+    inject: [
+      Agents,
+      Background,
+      Cli,
+      HostConnections,
+      Hosts,
+      Server,
+      ServerAccess,
+      Storage,
+      System,
+      Threads,
+    ],
+    optional: [Account, AccountSetup],
+    provides: [Connect],
+    settings: {
       remoteAccess: {
         type: "boolean",
         label: "Remote access",
         description:
           "Keep this bb reachable at its getbb.app address while it is signed in to your bb account. Turning it off keeps the account signed in.",
         default: true,
+        live: true,
       },
       sendRemoteInstructions: {
         type: "boolean",
@@ -49,117 +71,114 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
         description:
           "When you use BB remotely, tell agents to share servers through Connect. Applies to new agent sessions.",
         default: true,
+        live: true,
       },
-    });
-    let currentSettings = await settings.get();
-    const account = createAccountClient(() => bb.sdk);
-    const hosted = new HostedConnectApi(account);
-    let tunnel!: ConnectTunnel;
-    const hostResolver = new ShareHostResolver(() => bb.sdk);
-    const getLoopbackBaseUrl = () =>
-      resolveLocalCloudLoopbackUrl(
-        tunnel.getIdentity()?.serverUrl,
-        process.env.BB_DEV_APP_PORT,
-      ) ?? bb.server.loopbackBaseUrl;
+    },
+    apply(ctx) {
+      let accountServices: AccountServices | null = null;
+      ctx.inject([Account, AccountSetup], (child) => {
+        accountServices = {
+          account: child.bbAccount,
+          setup: child.bbAccountSetup,
+        };
+        return () => {
+          accountServices = null;
+        };
+      });
+      const account = createAccountClient(() => accountServices);
+      const hosted = new HostedConnectApi(account);
+      const hostResolver = new ShareHostResolver(ctx);
+      const getLoopbackBaseUrl = () =>
+        resolveLocalCloudLoopbackUrl(
+          tunnel.getIdentity()?.serverUrl,
+          process.env.BB_DEV_APP_PORT,
+        ) ?? ctx.server.loopbackBaseUrl;
 
-    const shares = new ShareRegistry({
-      kv: bb.storage.kv,
-      hosts: bb.hosts,
-      hostResolver,
-      getLoopbackBaseUrl,
-      getIdentity: () => tunnel.getIdentity(),
-      log: bb.log,
-      onChange: () => {
-        bb.realtime.publish(CONNECT_REALTIME_CHANNEL, tunnel.status());
-      },
-    });
+      const shares = new ShareRegistry({
+        kv: ctx.storage.kv,
+        hostConnections: ctx.hostConnections,
+        hostResolver,
+        getLoopbackBaseUrl,
+        getIdentity: () => tunnel.getIdentity(),
+        log: ctx.log,
+        onChange: () => {
+          void connect.emit("changed", tunnel.status());
+        },
+      });
+      const recheckServerAccess = createServerAccessRecheck(ctx.serverAccess);
+      const tunnel = new ConnectTunnel({
+        shares,
+        readCredential: () => account.connectCredential(),
+        confirmRefusedCredential: (credential) =>
+          account.confirmRefusedCredential(credential),
+        defaultBaseUrl: resolveDefaultConnectBaseUrl(process.env),
+        enabled: ctx.settings.remoteAccess,
+        getLoopbackBaseUrl,
+        getTunnelMarker: () => ctx.hostConnections.tunnelMarker(),
+        log: ctx.log,
+        onStatusChange: (status) => {
+          void connect.emit("changed", status);
+          recheckServerAccess(status);
+        },
+      });
+      const remoteAccess: RemoteAccessSwitch = {
+        async set(enabled) {
+          await ctx.saveSettings({ remoteAccess: enabled });
+          tunnel.setEnabled(enabled);
+          return tunnel.refreshStatus();
+        },
+      };
+      const connect = ctx.provide(
+        Connect,
+        connectImplementation({ tunnel, hosted, hostResolver, remoteAccess }),
+      );
 
-    bb.events.on("experimental_host.deleted", async ({ host }) => {
-      await shares.pruneHost(host.id);
-    });
+      ctx.on("hosts/deleted", ({ host }) => shares.pruneHost(host.id));
+      ctx.onSettingsChange(() => tunnel.setEnabled(ctx.settings.remoteAccess));
 
-    const recheckServerAccess = createServerAccessRecheck(bb);
-    tunnel = new ConnectTunnel({
-      shares,
-      readCredential: () => account.connectCredential(),
-      confirmRefusedCredential: (credential) =>
-        account.confirmRefusedCredential(credential),
-      defaultBaseUrl: resolveDefaultConnectBaseUrl(process.env),
-      enabled: currentSettings.remoteAccess,
-      getLoopbackBaseUrl,
-      getTunnelMarker: () => bb.server.experimental_tunnelMarker,
-      log: bb.log,
-      onStatusChange: (status) => {
-        bb.realtime.publish(CONNECT_REALTIME_CHANNEL, status);
-        recheckServerAccess(status);
-      },
-    });
-    settings.onChange((next) => {
-      currentSettings = next;
-      tunnel.setEnabled(next.remoteAccess);
-    });
-
-    const remoteAccess: RemoteAccessSwitch = {
-      async set(enabled) {
-        await settings.experimental_set({ remoteAccess: enabled });
-        tunnel.setEnabled(enabled);
-        return tunnel.refreshStatus();
-      },
-    };
-
-    await registerServerAccess(bb, {
-      cloud: createServerAccessCloud(hosted),
-      status: () => tunnel.status(),
-    });
-
-    bb.rpc.register(
-      connectRpcContract,
-      createRpcHandlers({
+      registerServerAccess(ctx, {
+        cloud: createServerAccessCloud(hosted),
+        status: () => tunnel.status(),
+      });
+      registerConnectCli({
+        cli: ctx.cli,
         tunnel,
+        account,
         hosted,
         hostResolver,
         remoteAccess,
-      }),
-    );
-    registerConnectCli({
-      bb,
-      tunnel,
-      account,
-      hosted,
-      hostResolver,
-      remoteAccess,
-    });
+      });
 
-    bb.agents.contributeInstructions(() => {
-      if (!currentSettings.sendRemoteInstructions) return null;
-      const status = tunnel.status();
-      if (!status.paired || !status.enabled || status.url === null) return null;
-      const recent =
-        status.remoteClients > 0 ||
-        (status.lastRemoteActivityAt !== null &&
-          Date.now() - status.lastRemoteActivityAt <
-            REMOTE_ACTIVITY_INSTRUCTIONS_MS);
-      if (!recent) return null;
-      return (
-        `The user is currently viewing this bb remotely at ${status.url}. ` +
-        "Port shares work from a thread on any enrolled host: when you start an HTTP server they should see, run `bb connect expose <port>` from a host thread, or `bb connect expose <port> --host <machine>` from a thread without an environment. " +
-        "For `bb connect shares`, `unexpose`, and `unexpose-all`, also pass `--host <machine>` from a thread without an environment. The command returns the public URL for that machine; give it to them as a markdown link because a localhost URL will not work remotely."
-      );
-    });
+      ctx.on("agents/instructions", () => {
+        if (!ctx.settings.sendRemoteInstructions) return null;
+        const status = tunnel.status();
+        if (!status.paired || !status.enabled || status.url === null) {
+          return null;
+        }
+        const recent =
+          status.remoteClients > 0 ||
+          (status.lastRemoteActivityAt !== null &&
+            Date.now() - status.lastRemoteActivityAt <
+              REMOTE_ACTIVITY_INSTRUCTIONS_MS);
+        if (!recent) return null;
+        return (
+          `The user is currently viewing this bb remotely at ${status.url}. ` +
+          "Port shares work from a thread on any enrolled host: when you start an HTTP server they should see, run `bb connect expose <port>` from a host thread, or `bb connect expose <port> --host <machine>` from a thread without an environment. " +
+          "For `bb connect shares`, `unexpose`, and `unexpose-all`, also pass `--host <machine>` from a thread without an environment. The command returns the public URL for that machine; give it to them as a markdown link because a localhost URL will not work remotely."
+        );
+      });
 
-    const copy = new CredentialCopy({
-      account,
-      store: createCredentialCopyStore(bb.storage.kv),
-      log: bb.log,
-    });
-
-    bb.background.service("tunnel", {
-      async start(signal) {
+      const copy = new CredentialCopy({
+        account,
+        store: createCredentialCopyStore(ctx.storage.kv),
+        log: ctx.log,
+      });
+      ctx.background.service("tunnel", async ({ signal }) => {
         await tunnel.start();
         await watchAccount(
           {
             account,
-            log: bb.log,
+            log: ctx.log,
             onAccount: (next) => tunnel.setAccount(next),
             sync: (status) => copy.sync(status),
             ...(options.accountRetryMinMs === undefined
@@ -169,7 +188,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
           signal,
         );
         tunnel.stop();
-      },
-    });
-  };
+      });
+    },
+  });
 }

@@ -1,4 +1,3 @@
-import { getAiServiceSelections, setAiServiceSelection } from "@bb/db";
 import {
   systemAiServicesResponseSchema,
   testAiServiceResponseSchema,
@@ -48,7 +47,6 @@ describe("AI services routes", () => {
       registerFakeAiService(harness.deps.aiServices, {
         pluginId: "bb-ai",
         id: "bb",
-        builtin: true,
       });
       const response = await harness.app.request("/api/v1/system/ai-services");
       expect(response.status).toBe(200);
@@ -99,16 +97,18 @@ describe("AI services routes", () => {
         pluginId: "helper-plugin",
         serviceId: "helper",
       });
-      expect(getAiServiceSelections(harness.db)["thread-title"]).toEqual(
-        view.selections["thread-title"],
-      );
+      expect(
+        (await harness.deps.aiServices.list()).selections["thread-title"],
+      ).toEqual(view.selections["thread-title"]);
 
       const off = await putSelection(harness, {
         task: "thread-title",
         selection: { mode: "off" },
       });
       expect(off.status).toBe(200);
-      expect(getAiServiceSelections(harness.db)["thread-title"]).toEqual({
+      expect(
+        (await harness.deps.aiServices.list()).selections["thread-title"],
+      ).toEqual({
         mode: "off",
       });
     });
@@ -173,7 +173,7 @@ describe("AI services routes", () => {
       if (message !== null) {
         expect(error).toMatchObject({ message });
       }
-      expect(getAiServiceSelections(harness.db)).toEqual({
+      expect((await harness.deps.aiServices.list()).selections).toEqual({
         "thread-title": { mode: "automatic" },
         "commit-message": { mode: "automatic" },
         voice: { mode: "automatic" },
@@ -184,10 +184,13 @@ describe("AI services routes", () => {
   it("runs a sample through the selected service and cleans the reply", async () => {
     await withTestHarness({}, async (harness) => {
       const { text } = registerServices(harness);
-      setAiServiceSelection(harness.deps.db, "thread-title", {
-        mode: "service",
-        pluginId: "helper-plugin",
-        serviceId: "helper",
+      await harness.deps.aiServices.select({
+        task: "thread-title",
+        selection: {
+          mode: "service",
+          pluginId: "helper-plugin",
+          serviceId: "helper",
+        },
       });
 
       const response = await postTest(harness, { task: "thread-title" });
@@ -223,10 +226,13 @@ describe("AI services routes", () => {
           throw new Error("bad key");
         },
       });
-      setAiServiceSelection(harness.deps.db, "commit-message", {
-        mode: "service",
-        pluginId: "broken-plugin",
-        serviceId: "broken",
+      await harness.deps.aiServices.select({
+        task: "commit-message",
+        selection: {
+          mode: "service",
+          pluginId: "broken-plugin",
+          serviceId: "broken",
+        },
       });
       const failed = await postTest(harness, { task: "commit-message" });
       expect(

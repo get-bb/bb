@@ -1,0 +1,138 @@
+{
+  "name": "@get-bb/plugin",
+  "version": "1.0.0-rc.0",
+  "description": "Write bb plugins: contracts, server, app and host entries, and test helpers",
+  "license": "MIT",
+  "homepage": "https://github.com/get-bb/bb#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/get-bb/bb.git",
+    "directory": "packages/plugin"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./app": {
+      "source": "./src/app.ts",
+      "types": "./dist/app.d.ts",
+      "import": "./dist/app.js",
+      "default": "./dist/app.js"
+    },
+    "./ui": {
+      "source": "./src/ui.ts",
+      "types": "./dist/ui.d.ts",
+      "import": "./dist/ui.js",
+      "default": "./dist/ui.js"
+    },
+    "./experimental-ui": {
+      "source": "./src/experimental-ui.ts",
+      "types": "./dist/experimental-ui.d.ts",
+      "import": "./dist/experimental-ui.js",
+      "default": "./dist/experimental-ui.js"
+    },
+    "./host": {
+      "source": "./src/host.ts",
+      "types": "./dist/host.d.ts",
+      "import": "./dist/host.js",
+      "default": "./dist/host.js"
+    },
+    "./experimental": {
+      "source": "./src/experimental.ts",
+      "types": "./dist/experimental.d.ts",
+      "import": "./dist/experimental.js",
+      "default": "./dist/experimental.js"
+    },
+    "./testing": {
+      "source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    },
+    "./testing/app": {
+      "source": "./src/testing/app.ts",
+      "types": "./dist/testing/app.d.ts",
+      "import": "./dist/testing/app.js",
+      "default": "./dist/testing/app.js"
+    },
+    "./testing/host": {
+      "source": "./src/testing/host.ts",
+      "types": "./dist/testing/host.d.ts",
+      "import": "./dist/testing/host.js",
+      "default": "./dist/testing/host.js"
+    },
+    "./internal/v1-api": {
+      "source": "./src/internal/v1-api.ts",
+      "types": "./dist/internal/v1-api.d.ts",
+      "import": "./dist/internal/v1-api.js",
+      "default": "./dist/internal/v1-api.js"
+    },
+    "./internal/core-services": {
+      "source": "./src/internal/core-services.ts",
+      "types": "./dist/internal/core-services.d.ts",
+      "import": "./dist/internal/core-services.js",
+      "default": "./dist/internal/core-services.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "clean": "rimraf dist tsconfig.tsbuildinfo",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "prepack": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@get-bb/plugin-sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "@bb/domain": "workspace:*",
+    "@bb/tsconfig": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
+    "esbuild": "^0.28.2",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@testing-library/react": {
+      "optional": true
+    },
+    "@types/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

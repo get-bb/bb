@@ -1,8 +1,7 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
-import type entry from "./app.js";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
-export const useAutomationContext = createContextHook<typeof entry>();
+import { useMemo } from "react";
+import { useEvent, useService } from "@get-bb/plugin/app";
+import { Automations } from "./src/contract.js";
 import type { AutomationDetailReadResult } from "./src/schemas";
 
 export const PANEL_PATH = "automations";
@@ -39,7 +38,7 @@ export function useAutomation(route: DetailRoute | null): {
   error: string | null;
   refetch: () => void;
 } {
-  const { automations, on } = useAutomationContext();
+  const automations = useService(Automations);
   const projectId = route?.projectId ?? null;
   const automationId = route?.automationId ?? null;
   const queryKey = useMemo(
@@ -59,18 +58,14 @@ export function useAutomation(route: DetailRoute | null): {
     },
     automationQueryClient,
   );
-  useEffect(
-    () =>
-      on("automations/changed", (signal) => {
-        if (signal.projectId === projectId) {
-          void automationQueryClient.invalidateQueries(
-            { queryKey },
-            { cancelRefetch: false },
-          );
-        }
-      }),
-    [on, projectId, queryKey],
-  );
+  useEvent(Automations, "changed", (signal) => {
+    if (signal.projectId === projectId) {
+      void automationQueryClient.invalidateQueries(
+        { queryKey },
+        { cancelRefetch: false },
+      );
+    }
+  });
   return {
     automation: query.data ?? null,
     error: query.error ? errorText(query.error) : null,

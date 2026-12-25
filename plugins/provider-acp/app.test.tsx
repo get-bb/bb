@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { AcpRegistry, type AcpRegistryView } from "./src/registry-contract";
 
 const app = await loadPluginApp(() => import("./app"));
 
@@ -10,9 +12,9 @@ afterEach(cleanup);
 function agent(
   id: string,
   name: string,
-  status: string,
-  overrides: Record<string, unknown> = {},
-) {
+  status: AcpRegistryView["agents"][number]["status"],
+  overrides: Partial<AcpRegistryView["agents"][number]> = {},
+): AcpRegistryView["agents"][number] {
   return {
     id,
     name,
@@ -38,9 +40,9 @@ function agent(
 }
 
 function registry(
-  agents: unknown[],
+  agents: AcpRegistryView["agents"],
   error: string | null = null,
-): { fetchedAt: number; error: string | null; agents: unknown[] } {
+): AcpRegistryView {
   return { fetchedAt: 1, error, agents };
 }
 
@@ -59,14 +61,16 @@ describe("ACP agent registry settings", () => {
       app.settingsSections[0]!,
       {},
       {
-        rpc: {
-          listRegistry: () =>
-            registry([
-              agent("claude-acp", "Claude Agent", "available"),
-              agent("goose", "Goose", "available"),
-            ]),
-          addRegistryAgent,
-        },
+        services: [
+          fakeService(AcpRegistry, {
+            listRegistry: () =>
+              registry([
+                agent("claude-acp", "Claude Agent", "available"),
+                agent("goose", "Goose", "available"),
+              ]),
+            addRegistryAgent,
+          }),
+        ],
       },
     );
     await waitFor(() => expect(slot.getByText("Claude Agent")).toBeTruthy());

@@ -1,9 +1,8 @@
 import {
-  experimental_CollapsibleStackCard as CollapsibleStackCard,
-  experimental_useThreadExtensionState,
-  useComposer,
-  useSdk,
-} from "@get-bb/plugin-sdk/app";
+  CollapsibleStackCard,
+  useThreadExtensionState,
+} from "@get-bb/plugin/experimental-ui";
+import { useComposer, useSdk } from "@get-bb/plugin/ui";
 import { Icon } from "@/components/ui/icon";
 import {
   codexGoalStateSchema,
@@ -43,7 +42,7 @@ function formatTokenUsage(goal: CodexGoal): string {
 function GoalCard({ threadId }: { threadId: string }) {
   const sdk = useSdk();
   const state = codexGoalStateSchema.safeParse(
-    experimental_useThreadExtensionState(threadId, "goal"),
+    useThreadExtensionState(threadId, "goal"),
   );
   const goal = state.success ? state.data : null;
   const title = goal === null ? undefined : GOAL_STATUS_TITLES[goal.status];

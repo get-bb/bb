@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import memoryPlugin from "./server";
 
 async function loadPlugin(): Promise<FakePluginHost> {
   const host = createFakePluginHost({ pluginId: "memory" });
-  await memoryPlugin(host.bb);
+  await startPlugin(memoryPlugin, { bb: host.bb });
   return host;
 }
 

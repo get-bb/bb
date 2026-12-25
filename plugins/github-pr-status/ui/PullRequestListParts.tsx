@@ -1,7 +1,6 @@
-import {
-  experimental_useEnvironment as useEnvironment,
-  useBbNavigate,
-} from "@get-bb/plugin-sdk/app";
+import { useEnvironment } from "@get-bb/plugin/experimental-ui";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { PullRequest } from "../contract";
 import {
@@ -24,7 +23,7 @@ export function pullRequestLineKey(line: PullRequestLine): string {
 }
 
 export function useOpenPullRequest(url: string): () => void {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   return () => {
     if (!navigate.openUrl(url)) {
       window.open(url, "_blank", "noopener,noreferrer");

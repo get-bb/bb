@@ -17,5 +17,5 @@
       "@/*": ["../../packages/shared-ui/src/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "vitest.config.ts"]
+  "include": ["contract.ts", "src/**/*.ts", "src/**/*.tsx", "vitest.config.ts"]
 }

@@ -3,8 +3,8 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp } from "node:fs/promises";
 import Database from "better-sqlite3";
-import type { PluginKvStorage } from "@get-bb/plugin-sdk";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import type { StorageApi } from "@get-bb/plugin";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Account } from "./contracts.js";
 import {
@@ -20,7 +20,7 @@ afterEach(async () => {
   while (cleanups.length > 0) await cleanups.pop()?.();
 });
 
-function delayedAccountReads(kv: PluginKvStorage): PluginKvStorage {
+function delayedAccountReads(kv: StorageApi["kv"]): StorageApi["kv"] {
   return {
     async get<T>(key: string): Promise<T | undefined> {
       const value = await kv.get<T>(key);

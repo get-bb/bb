@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 
+import { settleLazyModules } from "@/test/lazy-modules";
 import {
   definePlugin,
   defineService,
   legacy as legacyBuilder,
   slots,
 } from "@get-bb/plugin-sdk/next";
+import * as graph from "@get-bb/plugin";
+import * as graphApp from "@get-bb/plugin/app";
+import { z } from "zod";
 import { defineSlot, homepageSection } from "@get-bb/plugin-sdk/next/app";
 import {
   usePluginContext,
@@ -557,6 +561,122 @@ describe("Context child slots", () => {
     expect(root.textContent).toBe("a:early a:z a:a /");
     await act(async () => {
       await reconcile([]);
+    });
+  });
+});
+
+describe("@get-bb/plugin app entries", () => {
+  it("fills another plugin's slot, follows its state and calls it", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    const Tasks = graph.defineService("tasks", {
+      blockers: graph.state({ id: z.string(), output: z.array(z.string()) }),
+      close: graph.method({ id: z.string(), output: z.boolean() }),
+      changed: graph.event(z.object({ id: z.string() })),
+    });
+    const TasksView = graph.defineService(
+      "tasks/view",
+      {
+        detail: graph.slot<{ taskId: string }>(),
+        format: graph.local<(id: string) => string>(),
+      },
+      { on: "app" },
+    );
+    const requests: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        requests.push([url, JSON.parse(String(init.body))]);
+        return jsonResponse({
+          ok: true,
+          result: url.endsWith("close") ? true : ["A", "B"],
+        });
+      }),
+    );
+    const trace: unknown[] = [];
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [TasksView],
+      apply(ctx) {
+        ctx.provide(TasksView, { format: (id) => `#${id}` });
+        ctx.shell.homepageSection.add({
+          id: "tasks",
+          title: "Tasks",
+          component: () =>
+            createElement(graphApp.Outlet<typeof TasksView, "detail">, {
+              of: TasksView,
+              slot: "detail",
+              props: { taskId: "1" },
+              children: "nothing",
+            }),
+        });
+      },
+    });
+    const reader = graphApp.definePlugin({
+      inject: [Tasks, TasksView],
+      apply(ctx) {
+        ctx.effect(() => {
+          trace.push("start");
+          return () => void trace.push("stop");
+        });
+        ctx.on("tasks/changed", ({ id }) => void trace.push(id));
+        ctx.tasksView.detail.add({
+          id: "blockers",
+          component: function Blockers({ taskId }) {
+            const tasks = graphApp.useService(Tasks);
+            const view = graphApp.useService(TasksView);
+            const blockers = graphApp.useObserve(tasks.blockers(taskId));
+            return createElement(
+              "button",
+              {
+                onClick: () =>
+                  void tasks.close(taskId).then((done) => trace.push(done)),
+              },
+              blockers.status === "ready"
+                ? view.format(taskId) + ":" + blockers.data.join()
+                : blockers.status,
+            );
+          },
+        });
+      },
+    });
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) => ({
+      default: url.includes("/tasks/") ? owner : reader,
+    }));
+    await act(async () => await reconcile([candidate("tasks", "1")]));
+    expect(root.textContent).toBe("nothing");
+    await act(
+      async () =>
+        await reconcile([candidate("tasks", "1"), candidate("links", "1")]),
+    );
+    await settleLazyModules();
+    await vi.waitFor(() => expect(root.textContent).toBe("#1:A,B"));
+    await act(async () => root.querySelector("button")?.click());
+    await settleLazyModules();
+    await vi.waitFor(() => expect(trace).toEqual(["start", true]));
+    expect(requests).toEqual([
+      ["/api/v1/plugins/tasks/rpc/svc.tasks.blockers", "1"],
+      ["/api/v1/plugins/tasks/rpc/svc.tasks.close", "1"],
+    ]);
+    await act(async () => await reconcile([candidate("tasks", "1")]));
+    expect(root.textContent).toBe("nothing");
+    expect(trace).toEqual(["start", true, "stop"]);
+    await act(async () => await reconcile([]));
+  });
+
+  it("explains a service that the entry did not inject", async () => {
+    const { state, deps, reconcile } = reconcileHarness([]);
+    deps.importModule.mockResolvedValue({
+      default: graphApp.definePlugin({
+        apply: (ctx) => void Reflect.get(ctx, "shell"),
+      }),
+    });
+    await reconcile([candidate("loner", "1")]);
+    expect(state.records.get("loner")).toMatchObject({
+      status: "failed",
+      error: "ctx.shell is not available. Add its contract to inject.",
     });
   });
 });

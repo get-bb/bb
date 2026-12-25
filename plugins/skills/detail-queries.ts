@@ -1,9 +1,11 @@
 import { QueryClient, queryOptions, skipToken } from "@tanstack/react-query";
-import type { PluginBrowserBbSdk } from "@get-bb/plugin-sdk";
+import type { useSdk } from "@get-bb/plugin/ui";
 import { fetchRegistrySkillEntry } from "./skills-registry";
 
-const clients = new WeakMap<PluginBrowserBbSdk, QueryClient>();
-export function skillsQueryClient(sdk: PluginBrowserBbSdk): QueryClient {
+type BrowserSdk = ReturnType<typeof useSdk>;
+
+const clients = new WeakMap<BrowserSdk, QueryClient>();
+export function skillsQueryClient(sdk: BrowserSdk): QueryClient {
   let client = clients.get(sdk);
   if (!client) {
     client = new QueryClient();
@@ -15,10 +17,7 @@ export function skillsQueryClient(sdk: PluginBrowserBbSdk): QueryClient {
 export const projectSkillsQueryKey = (projectId: string) =>
   ["projectSkills", projectId] as const;
 
-export function projectSkillsOptions(
-  sdk: PluginBrowserBbSdk,
-  projectId: string,
-) {
+export function projectSkillsOptions(sdk: BrowserSdk, projectId: string) {
   return queryOptions({
     queryKey: projectSkillsQueryKey(projectId),
     queryFn: ({ signal }) =>
@@ -26,10 +25,7 @@ export function projectSkillsOptions(
   });
 }
 
-export function registryEntryOptions(
-  sdk: PluginBrowserBbSdk,
-  id: string | undefined,
-) {
+export function registryEntryOptions(sdk: BrowserSdk, id: string | undefined) {
   return queryOptions({
     queryKey: ["skills-registry-entry", id],
     queryFn:

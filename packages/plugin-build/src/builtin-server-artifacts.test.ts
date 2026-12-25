@@ -10,7 +10,7 @@ const repositoryRoot = resolve(import.meta.dirname, "../../..");
 function bundledSdkSpecifiers(bundle: string): string[] {
   const specifiers = new Set<string>();
   for (const match of bundle.matchAll(
-    /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["'](@get-bb\/plugin-sdk[^"']*)["']/gu,
+    /(?:from\s*|import\s*\(\s*|require\s*\(\s*)["'](@get-bb\/plugin[^"']*)["']/gu,
   )) {
     specifiers.add(match[1] ?? "");
   }
@@ -65,15 +65,10 @@ describe("builtin server artifacts", () => {
         `${pathToFileURL(built.jsPath).href}?test=${Date.now()}`
       );
       const entry = Reflect.get(Object(imported), "default");
-      if (pluginDir === "provider-pi") {
-        expect(entry).toMatchObject({
-          apiVersion: "context-preview.1",
-          inject: { providers: "@bb/providers" },
-          apply: expect.any(Function),
-        });
-      } else {
-        expect(typeof entry).toBe("function");
-      }
+      expect(entry).toMatchObject({
+        apiVersion: "plugin.1",
+        apply: expect.any(Function),
+      });
     },
     90_000,
   );

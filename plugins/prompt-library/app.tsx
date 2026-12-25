@@ -6,44 +6,42 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import {
-  composerCustomization,
-  composerCommand,
-} from "@get-bb/plugin-sdk/next/app";
+import type { z } from "zod";
+import { Composer } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
-import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
+import {
+  Icon,
+  matchesShortcutKey,
+  usePluginId,
+} from "@get-bb/plugin/experimental-ui";
+import {
+  Markdown,
+  useBbContext,
+  useComposer,
+  type ComposerDraft,
+  type ComposerDraftReplacement,
+  type ComposerInsertPart,
+  type ComposerScope,
+} from "@get-bb/plugin/ui";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@/components/ui/hover-reveal";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { cn } from "@/lib/utils";
 import {
-  experimental_matchesShortcutKey as matchesShortcutKey,
-  experimental_usePluginId,
-  Markdown,
-  useBbContext,
-  useComposer,
-  useRpc,
-  type ComposerDraft,
-  type ComposerDraftReplacement,
-  type ComposerInsertPart,
-  type PluginComposerScope,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
-import {
+  PromptLibrary,
   promptScopeSchema,
   type PromptScope,
   type PromptSnippet,
   type RecentPromptRow,
   type StarredPromptRow,
-  type promptLibraryRpcContract,
 } from "./contract.js";
 import { isNonImeKey } from "@/lib/ime-keyboard";
 
 const POPUP_ID = "prompt-library";
 
-type SearchResult = StandardSchemaV1InferOutput<
-  (typeof promptLibraryRpcContract)["search"]["output"]
-> & { query: string };
+type SearchResult = z.infer<typeof PromptLibrary.members.search.output> & {
+  query: string;
+};
 
 type ComposerKind = "new-thread" | "follow-up";
 
@@ -62,7 +60,7 @@ const SCOPE_LABELS: Record<PromptScope, string> = {
   global: "All",
 };
 
-function composerKind(scope: PluginComposerScope): ComposerKind {
+function composerKind(scope: ComposerScope): ComposerKind {
   return scope.kind === "new-thread" ? "new-thread" : "follow-up";
 }
 
@@ -86,7 +84,7 @@ function readStickyScope(pluginId: string, kind: ComposerKind): PromptScope {
 }
 
 function scopeTargets(
-  scope: PluginComposerScope,
+  scope: ComposerScope,
   contextProjectId: string | null,
 ): { projectId: string | null; threadId: string | null } {
   switch (scope.kind) {
@@ -172,7 +170,7 @@ function PromptTitleEditor({
   onEditingChange: (editing: boolean) => void;
   onSaved: () => void;
 }) {
-  const rpc = useRpc<typeof promptLibraryRpcContract>();
+  const library = useService(PromptLibrary);
   const [value, setValue] = useState(title ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -186,7 +184,7 @@ function PromptTitleEditor({
     setSaving(true);
     setError(null);
     try {
-      await rpc.call("setTitle", { id, title: value });
+      await library.setTitle({ id, title: value });
       onEditingChange(false);
       onSaved();
     } catch (cause: unknown) {
@@ -264,8 +262,8 @@ function PromptTitleEditor({
 
 function PromptLibraryPopup() {
   const composer = useComposer();
-  const rpc = useRpc<typeof promptLibraryRpcContract>();
-  const pluginId = experimental_usePluginId();
+  const library = useService(PromptLibrary);
+  const pluginId = usePluginId();
   const context = useBbContext();
   const kind = composerKind(composer.scope);
   const targets = scopeTargets(composer.scope, context.projectId);
@@ -337,7 +335,7 @@ function PromptLibraryPopup() {
         SEARCH_TIMEOUT_MS,
       );
       try {
-        const next = await rpc.call("search", {
+        const next = await library.search({
           query,
           scope,
           projectId: targets.projectId,
@@ -379,7 +377,7 @@ function PromptLibraryPopup() {
     kind,
     query,
     reloadCount,
-    rpc,
+    library,
     scope,
     targets.projectId,
     targets.threadId,
@@ -431,8 +429,8 @@ function PromptLibraryPopup() {
   };
 
   const starPrompt = ({ text, mentions }: ComposerDraft) => {
-    rpc
-      .call("star", { prompt: { text, mentions } })
+    library
+      .star({ prompt: { text, mentions } })
       .then(reload)
       .catch((cause: unknown) =>
         setError(cause instanceof Error ? cause.message : String(cause)),
@@ -440,8 +438,8 @@ function PromptLibraryPopup() {
   };
 
   const unstar = (id: string) => {
-    rpc
-      .call("unstar", { id })
+    library
+      .unstar({ id })
       .then(reload)
       .catch((cause: unknown) =>
         setError(cause instanceof Error ? cause.message : String(cause)),
@@ -471,7 +469,7 @@ function PromptLibraryPopup() {
       composer.insert(insertParts(prompt));
     }
     composer.experimental_closePopup();
-    void rpc.call("recordInsertion").catch(() => {});
+    void library.recordInsertion().catch(() => {});
   };
 
   const activate = (row: Row) => {
@@ -480,7 +478,7 @@ function PromptLibraryPopup() {
       return;
     }
     if (row.kind === "starred") {
-      void rpc.call("markUsed", { id: row.row.id }).catch(() => {});
+      void library.markUsed({ id: row.row.id }).catch(() => {});
     }
     insertPrompt(row.row.prompt);
   };
@@ -822,10 +820,9 @@ function PromptLibraryPopup() {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
-  apply({ slots }) {
-    slots.register(composerCustomization, {
+  inject: [Composer, PromptLibrary],
+  apply(ctx) {
+    ctx.composer.customization.add({
       id: POPUP_ID,
       popups: [
         { id: POPUP_ID, label: "Prompts…", component: PromptLibraryPopup },
@@ -841,7 +838,7 @@ export default definePlugin({
         },
       ],
     });
-    slots.register(composerCommand, {
+    ctx.composer.command.add({
       id: "search-prompts",
       title: "Search prompts",
       defaultShortcut: { key: "r", control: true },

@@ -67,9 +67,18 @@ export function boardData(
 }
 
 export function useBoard(projectId: string) {
-  const tasks = useTasksQuery("listAllTasks", { projectId }, selectTasks);
-  const labels = useTasksQuery("listLabels", { projectId }, selectLabels);
-  const cards = useTasksQuery("listTaskCardMeta", { projectId }, selectCards);
+  const tasks = useTasksQuery(
+    (api) => api.listAllTasks({ projectId }),
+    selectTasks,
+  );
+  const labels = useTasksQuery(
+    (api) => api.listLabels({ projectId }),
+    selectLabels,
+  );
+  const cards = useTasksQuery(
+    (api) => api.listTaskCardMeta({ projectId }),
+    selectCards,
+  );
   const labelsSettled = labels.data !== undefined || labels.error !== null;
   const cardsSettled = cards.data !== undefined || cards.error !== null;
   const data = useMemo(

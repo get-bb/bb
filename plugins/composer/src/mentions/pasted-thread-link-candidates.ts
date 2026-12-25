@@ -1,10 +1,8 @@
-import type { ExperimentalComposerThreadLinkTarget } from "@get-bb/plugin-sdk/app";
+import type { ComposerThreadLinkTarget } from "@get-bb/plugin/experimental-ui";
 
-export type ThreadLinkParser = (
-  url: string,
-) => ExperimentalComposerThreadLinkTarget | null;
+export type ThreadLinkParser = (url: string) => ComposerThreadLinkTarget | null;
 
-export interface PastedThreadLink extends ExperimentalComposerThreadLinkTarget {
+export interface PastedThreadLink extends ComposerThreadLinkTarget {
   from: number;
   to: number;
   text: string;

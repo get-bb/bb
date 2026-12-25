@@ -186,6 +186,24 @@ function ComposerShell({ children }: { children: ReactNode }) {
   );
 }
 
+function mockModelListLayout() {
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+    function (this: Element) {
+      return this.getAttribute("role") === "listbox" ? 96 : 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.title === "Sonnet" ? 184 : 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.title === "Sonnet" ? 32 : 0;
+    },
+  );
+}
+
 function renderPicker({
   onSelectedProviderChange = vi.fn(),
   onModelChange = vi.fn(),
@@ -1415,6 +1433,93 @@ describe("ModelReasoningPicker", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);
   });
+
+  it.each([false, true])(
+    "reveals the checked model on every open (compact=%s)",
+    async (compact) => {
+      mockModelListLayout();
+      renderPicker({
+        compact,
+        modelOptions: manyCodexModels,
+        modelValue: "sonnet-in-codex",
+      });
+      const trigger = screen.getByRole("button", {
+        name: "Provider, model and reasoning",
+      });
+      const offsets = compact ? [120, 120, 122] : [120, 120];
+      for (const [index, offset] of offsets.entries()) {
+        fireEvent.click(trigger);
+        const list = await screen.findByRole("listbox", { name: "Models" });
+        const row = screen.getByRole("option", { name: "Sonnet" });
+        expect(row.offsetTop).toBe(184);
+        expect(list.scrollTop, `open ${index + 1}`).toBe(offset);
+        list.scrollTop = index === 0 ? 0 : 122;
+        fireEvent.scroll(list);
+        fireEvent.keyDown(document, { key: "Escape" });
+        const drawer = document.querySelector(
+          "[data-persistent-drawer-content]",
+        );
+        if (drawer)
+          fireEvent.transitionEnd(drawer, { propertyName: "transform" });
+      }
+    },
+  );
+
+  it.each([
+    ["untouched", 120],
+    ["scrolled", 48],
+    ["searched", 0],
+  ] as const)(
+    "handles a late checked row when the list is %s",
+    (interaction, expected) => {
+      mockModelListLayout();
+      const { wrapper } = createQueryClientTestHarness();
+      function picker(models: readonly ModelPickerOption[]) {
+        return (
+          <ModelReasoningPicker
+            providerOptions={providerOptions}
+            selectedProviderId="codex"
+            hasMultipleProviders={false}
+            modelValue="sonnet-in-codex"
+            modelOptions={models}
+            onModelChange={vi.fn()}
+            reasoningValue="medium"
+            reasoningOptions={reasoningOptions}
+            reasoningIsLoading={false}
+            onReasoningChange={vi.fn()}
+            serviceTierValue={undefined}
+            serviceTierOptions={[]}
+            onServiceTierChange={vi.fn()}
+          />
+        );
+      }
+      const { rerender } = render(
+        picker([
+          ...manyCodexModels.slice(0, -1),
+          { value: "other", label: "Other" },
+        ]),
+        {
+          wrapper,
+        },
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Provider, model and reasoning" }),
+      );
+      const list = screen.getByRole("listbox", { name: "Models" });
+      if (interaction === "scrolled") {
+        list.scrollTop = 48;
+        fireEvent.scroll(list);
+      } else if (interaction === "searched") {
+        fireEvent.change(screen.getByPlaceholderText("Search models"), {
+          target: { value: "son" },
+        });
+      }
+
+      rerender(picker(manyCodexModels));
+      expect(screen.getByRole("option", { name: "Sonnet" })).toBeTruthy();
+      expect(list.scrollTop).toBe(expected);
+    },
+  );
 
   it("returns the results viewport to the top when searching", () => {
     renderPicker({ modelOptions: manyCodexModels });

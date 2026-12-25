@@ -1,15 +1,15 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 
 import { createStore } from "../api";
-import { registerMentions } from ".";
+import plugin from "../server";
 
 const searchSignal = new AbortController().signal;
 
-function setup() {
+async function setup() {
   const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
-  const store = createStore(bb);
-  registerMentions(bb, store);
+  const store = createStore(bb.storage.database());
+  await startPlugin(plugin, { bb });
   const provider = harness.registrations.mentionProviders[0];
   if (!provider) throw new Error("task mention provider was not registered");
   return { bb, harness, provider, store };
@@ -17,7 +17,7 @@ function setup() {
 
 describe("@task mention provider", () => {
   it("searches partial keys and title words, ranks the composer's linked project first, and caps results", async () => {
-    const { bb, harness, provider, store } = setup();
+    const { bb, harness, provider, store } = await setup();
     try {
       const linked = store.tasks.createProject({
         name: "Linked project",
@@ -123,7 +123,7 @@ describe("@task mention provider", () => {
   });
 
   it("resolves complete task context including attachments and the CLI action contract", async () => {
-    const { harness, provider, store } = setup();
+    const { harness, provider, store } = await setup();
     try {
       const project = store.tasks.createProject({
         name: "Mentions",
@@ -196,11 +196,11 @@ describe("@task mention provider", () => {
   });
 
   it("rejects an unknown task id", async () => {
-    const { harness, provider } = setup();
+    const { harness, provider } = await setup();
     try {
-      expect(() => provider.resolve("missing-task-id")).toThrow(
-        "Task not found: missing-task-id",
-      );
+      await expect(async () =>
+        provider.resolve("missing-task-id"),
+      ).rejects.toThrow("Task not found: missing-task-id");
     } finally {
       await harness.dispose();
     }

@@ -1,11 +1,7 @@
 import type { RetentionContext } from "./server.js";
 import { selectExternalWorktrees } from "./worktree-selection.js";
 import type { Storage } from "./storage.js";
-import {
-  cliCommand,
-  defineCli,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+import { cliCommand, defineCli, type CliResult } from "@get-bb/plugin/server";
 import type { ColdStorage } from "./cold-storage.js";
 import { policySchema, COLD_THREAD_LIST_MAX } from "./contract.js";
 import { readThreads } from "./sdk-data.js";
@@ -37,7 +33,7 @@ function days(value: string | undefined, fallback: number | null) {
     throw new Error("Use a number of days (1–3650) or never.");
   return Number(value);
 }
-async function output(work: () => Promise<unknown>): Promise<PluginCliResult> {
+async function output(work: () => Promise<unknown>): Promise<CliResult> {
   try {
     return {
       exitCode: 0,

@@ -1,10 +1,14 @@
-import type { BbPluginApi, ComposerMention } from "@get-bb/plugin-sdk";
+import type { PromptHistory } from "@get-bb/plugin/experimental";
+import type { ServerContext } from "@get-bb/plugin/server";
+import type { ComposerMention } from "@get-bb/plugin/ui";
 
 import { z } from "zod";
 import { attachmentSchema, promptSchema } from "./contract.js";
 
 export type HistoryEntry = Awaited<
-  ReturnType<BbPluginApi["sdk"]["experimental_promptHistory"]["list"]>
+  ReturnType<
+    ServerContext<readonly [typeof PromptHistory]>["promptHistory"]["list"]
+  >
 >["entries"][number];
 type HistoryInput = HistoryEntry["input"][number];
 type HistoryMention = Extract<

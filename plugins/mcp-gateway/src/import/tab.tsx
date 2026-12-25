@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import type { rpcContract } from "../server.js";
+import { McpGateway } from "../contract.js";
 import { addressLabel } from "../settings-text.js";
 import type { ImportApplied, ImportScan } from "./contract.js";
-import type { ImportMachines } from "./plugin.js";
+import type { ImportMachines } from "./contract.js";
 import { commandLine } from "../stdio/spec.js";
 
 interface Actions {
@@ -18,14 +18,14 @@ interface Actions {
 }
 
 export function ImportTab(actions: Actions) {
-  const rpc = useRpc<typeof rpcContract>();
+  const rpc = useService(McpGateway);
   const [machines, setMachines] = useState<ImportMachines | null>(null);
   const [error, setError] = useState("");
   const [hostId, setHostId] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     void rpc
-      .call("imports.machines", null)
+      .importsMachines()
       .then((list) => {
         if (active) {
           setMachines(list);
@@ -82,7 +82,7 @@ function MachineScan({
   busy,
   setBusy,
 }: Actions & { hostId: string }) {
-  const rpc = useRpc<typeof rpcContract>();
+  const rpc = useService(McpGateway);
   const [path, setPath] = useState("");
   const [query, setQuery] = useState<{ projectPath: string | null }>({
     projectPath: null,
@@ -93,7 +93,7 @@ function MachineScan({
   useEffect(() => {
     let active = true;
     void rpc
-      .call("imports.scan", { hostId, ...query })
+      .importsScan({ hostId, ...query })
       .then((result) => {
         if (!active) return;
         setScan(result);
@@ -118,7 +118,7 @@ function MachineScan({
     setBusy(true);
     setError("");
     try {
-      onImported(await rpc.call("imports.apply", { hostId, ...query, keys }));
+      onImported(await rpc.importsApply({ hostId, ...query, keys }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Import failed.");
     } finally {

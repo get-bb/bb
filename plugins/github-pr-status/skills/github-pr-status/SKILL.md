@@ -42,13 +42,13 @@ a row, the plugin re-checks an open or draft PR every 30 seconds while any check
 auto-merge is on, the PR is queued or mergeability is unknown, and about every 5 minutes for other open or draft PRs. Merged and closed PRs do not poll. After a turn on a watched branch without a PR it looks for one. After a turn that ran `gh` it checks every environment the thread runs or works in, watched or not, so a PR the turn created is known before any view opens. Environment status and branch changes refresh; ref changes read the local upstream OID and fetch only when it changes. App reads answer at once from what the plugin has and refresh a stale row in the background: open and draft PRs after 30 seconds, merged and closed PRs after an hour, a "no PR" result after 5 minutes. Opening a thread, including by loading the page on it, re-checks its PR on GitHub through `refresh`, whatever the row's age; other views ask again when they first show and each time the page shows again. CLI and RPC reads wait for a row older than 10 seconds. Call `refresh` with `{ environmentId }` to re-check a row on GitHub now; it resolves once the row is current. Saved rows survive a restart. Environments sharing a PR share its fetch and timer, and viewers refresh only when the row changes.
 
 ```ts
-experimental_useRpcKeyedQuery({
-  pluginId: "bb--github-pr-status",
-  contract,
-  method: "pullRequests",
-  keys: [environmentId],
-});
+const status = useService(PullRequestStatus);
+const { data } = useObserveKeys(status.pullRequests, [environmentId]);
 ```
+
+`PullRequestStatus` is the `bb--github-pr-status` service from the plugin's
+`contract.ts`. Plugins on the older SDK keep calling the same methods by their
+RPC names, such as `experimental_useRpcKeyedQuery` with `method: "pullRequests"`.
 
 `bb plugin rpc inspect bb--github-pr-status` prints the input and output schemas
 for `pullRequests`, `markReady`, `markDraft` and `merge`.

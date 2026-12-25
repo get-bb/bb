@@ -1,11 +1,11 @@
-import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
+import type { ThreadTabProps } from "@get-bb/plugin/experimental-ui";
 import { useThreadWorktreeIds } from "../worktrees.js";
 import { useGitRepoCount, useGitStatus } from "../queries.js";
 
 export function useDiffTabVisible({
   threadId,
   environment,
-}: ExperimentalThreadTabProps): boolean {
+}: ThreadTabProps): boolean {
   const worktreeCount = useThreadWorktreeIds(
     threadId,
     environment === null,

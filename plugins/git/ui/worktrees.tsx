@@ -6,13 +6,13 @@ import {
   type ReactNode,
 } from "react";
 import {
-  experimental_useAppPanel as useAppPanel,
-  experimental_useEnvironment as useEnvironment,
-  useSdk,
-  type ExperimentalEnvironmentState,
-} from "@get-bb/plugin-sdk/app";
-import type { AppContext, threads } from "@get-bb/plugin-sdk/next";
-import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+  useAppPanel,
+  useEnvironment,
+  type EnvironmentState,
+} from "@get-bb/plugin/experimental-ui";
+import { useSdk } from "@get-bb/plugin/ui";
+import { Threads } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { Icon } from "@bb/shared-ui/icon";
@@ -69,17 +69,13 @@ export function usePickedWorktree(threadId: string): string | null {
   );
 }
 
-const useGitContext = createContextHook<{
-  contextType: AppContext<{ threads: typeof threads }>;
-}>();
-
 export function useThreadWorktreeIds(
   threadId: string,
   enabled: boolean,
 ): readonly string[] {
-  const ctx = useGitContext();
+  const threads = useService(Threads);
   const state = useObserve(
-    enabled && threadId ? ctx.threads.observe(threadId) : undefined,
+    enabled && threadId ? threads.observe(threadId) : undefined,
   );
   return state?.thread?.workEnvironmentIds ?? NO_IDS;
 }
@@ -93,10 +89,7 @@ export function branchLabel(branch: string | null): string | null {
   return slug.slice(slug.lastIndexOf("/") + 1) || branch;
 }
 
-function toWorktree(
-  id: string,
-  state: ExperimentalEnvironmentState,
-): Worktree | null {
+function toWorktree(id: string, state: EnvironmentState): Worktree | null {
   if (state.status === "loading") return null;
   const { environment } = state;
   if (environment === null) {

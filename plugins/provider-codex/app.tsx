@@ -1,15 +1,20 @@
 import { useMemo, useState } from "react";
-import {
-  definePluginApp,
-  type PluginPendingInteractionProps,
-} from "@get-bb/plugin-sdk/app";
+import { Composer, Interactions } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import type {
+  JsonValue,
+  PendingInteractionProps,
+  PendingInteractionView,
+} from "@get-bb/plugin/ui";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { QuestionForm } from "@/components/ui/question-form";
 import {
-  CODEX_ASYNC_QUESTION_RENDERER_ID,
-  asyncQuestionPayloadSchema,
+  asyncQuestion,
   buildAsyncQuestionFormQuestions,
+  type AsyncQuestionPayload,
+  type AsyncQuestionResponse,
 } from "./src/async-question-form.js";
 import { computerUseIcon } from "./src/computer-use-icon.js";
 import { CodexGoalBanner } from "./src/goal-card.js";
@@ -25,37 +30,47 @@ import {
   type CodexMcpPermissionResponse,
 } from "./src/mcp-elicitation-permission.js";
 
+const mcpElicitation = {
+  id: "mcp-elicitation",
+  input: z.custom<JsonValue>(),
+  output: z.custom<JsonValue>(),
+};
+
+function InvalidAsyncQuestion({
+  cancel,
+}: Pick<PendingInteractionProps, "cancel">) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        This question could not be displayed.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => void cancel().catch(() => {})}
+      >
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+
 function AsyncQuestionInteraction({
   interaction,
   submit,
   cancel,
-}: PluginPendingInteractionProps) {
-  const parsed = useMemo(
-    () => asyncQuestionPayloadSchema.safeParse(interaction.payload),
-    [interaction.payload],
-  );
+}: Pick<PendingInteractionProps, "cancel"> & {
+  interaction: Omit<PendingInteractionView, "payload"> & {
+    payload: AsyncQuestionPayload;
+  };
+  submit(value: AsyncQuestionResponse): Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
-  if (!parsed.success) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          This question could not be displayed.
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void cancel().catch(() => {})}
-        >
-          Dismiss
-        </Button>
-      </div>
-    );
-  }
   return (
     <QuestionForm
       key={interaction.id}
       draftKey={`${interaction.threadId}:${interaction.id}`}
-      questions={buildAsyncQuestionFormQuestions(parsed.data.questions)}
+      questions={buildAsyncQuestionFormQuestions(interaction.payload.questions)}
       disabled={busy}
       cancelDisabled={busy}
       onSubmit={(answers) => {
@@ -72,7 +87,7 @@ function CodexMcpPermissionCard({
   permission,
   submit,
   cancel,
-}: PluginPendingInteractionProps & { permission: CodexMcpPermission }) {
+}: PendingInteractionProps & { permission: CodexMcpPermission }) {
   const submission = useMcpElicitationSubmission({ submit, cancel });
   const busy = submission.busy;
   const respond = (response: CodexMcpPermissionResponse) =>
@@ -255,7 +270,7 @@ function CodexMcpPermissionCard({
   );
 }
 
-function CodexMcpElicitation(props: PluginPendingInteractionProps) {
+function CodexMcpElicitation(props: PendingInteractionProps) {
   const permission = useMemo(
     () => codexMcpPermissionSchema.safeParse(props.interaction.payload),
     [props.interaction.payload],
@@ -267,18 +282,20 @@ function CodexMcpElicitation(props: PluginPendingInteractionProps) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.pendingInteraction({
-    id: CODEX_ASYNC_QUESTION_RENDERER_ID,
-    component: AsyncQuestionInteraction,
-  });
-  app.slots.pendingInteraction({
-    id: "mcp-elicitation",
-    component: CodexMcpElicitation,
-  });
-  app.composer.customize({
-    id: "goal",
-    scopes: ["thread"],
-    banners: [{ id: "goal", chrome: "bare", component: CodexGoalBanner }],
-  });
+export default definePlugin({
+  inject: [Composer, Interactions],
+  apply(ctx) {
+    ctx.interactions.render(asyncQuestion, {
+      component: AsyncQuestionInteraction,
+      invalid: InvalidAsyncQuestion,
+    });
+    ctx.interactions.render(mcpElicitation, {
+      component: CodexMcpElicitation,
+    });
+    ctx.composer.customization.add({
+      id: "goal",
+      scopes: ["thread"],
+      banners: [{ id: "goal", chrome: "bare", component: CodexGoalBanner }],
+    });
+  },
 });

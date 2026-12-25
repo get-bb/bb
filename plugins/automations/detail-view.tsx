@@ -11,12 +11,12 @@ import type {
   AgentExecutionUpdate,
 } from "./src/schemas";
 import {
-  experimental_PermissionModePicker as PermissionModePicker,
-  experimental_ProviderIcon as ProviderIcon,
-  experimental_ProviderModelPicker as ProviderModelPicker,
-  type ExperimentalProviderModelPickerRouting,
-  type ExperimentalProviderModelPickerValue,
-} from "@get-bb/plugin-sdk/app";
+  PermissionModePicker,
+  ProviderIcon,
+  ProviderModelPicker,
+  type ProviderModelPickerRouting,
+  type ProviderModelPickerValue,
+} from "@get-bb/plugin/experimental-ui";
 import { Button } from "@/components/ui/button";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@/components/ui/hover-reveal";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
@@ -84,7 +84,7 @@ interface AutomationDetailViewProps {
 
 function providerModelValue(
   execution: Extract<AutomationExecution, { mode: "agent" }>,
-): ExperimentalProviderModelPickerValue {
+): ProviderModelPickerValue {
   return {
     providerId: execution.providerId,
     model: execution.model,
@@ -98,7 +98,7 @@ function providerModelValue(
 function providerModelRouting(
   environment: AgentEnvironment,
   projectId: string,
-): ExperimentalProviderModelPickerRouting | undefined {
+): ProviderModelPickerRouting | undefined {
   if (environment.type === "reuse") {
     return { kind: "environment", environmentId: environment.environmentId };
   }

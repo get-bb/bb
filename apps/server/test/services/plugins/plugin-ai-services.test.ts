@@ -23,7 +23,7 @@ const REGISTER_AI_SERVICE_SOURCE = (id: string): string => `
       displayName: "Acme AI",
       complete: async (prompt) => prompt.toUpperCase(),
       transcribe: async (audio) => "heard " + audio.name,
-      status: async () => ({ ready: false, message: "Add an API key" }),
+      status: async () => ({ ready: true }),
     });
   }
 `;
@@ -91,7 +91,9 @@ async function writePlugin(
   return rootDir;
 }
 
-const ACME_AI = { pluginId: "acme-ai", serviceId: "acme-ai" };
+async function services(harness: TestAppHarness) {
+  return (await harness.deps.aiServices.list()).services;
+}
 
 async function withPluginHarness(
   run: (harness: TestAppHarness, workDir: string) => Promise<void>,
@@ -114,27 +116,30 @@ describe("bb.experimental_aiServices.register (server)", () => {
       });
       const entry = await harness.pluginService.installPath(rootDir);
       expect(entry.status).toBe("running");
-      const service = harness.deps.aiServices.get(ACME_AI);
-      expect(service).toMatchObject({
-        id: "acme-ai",
-        displayName: "Acme AI",
-        pluginId: "acme-ai",
-        builtin: false,
-      });
-      const signal = new AbortController().signal;
-      await expect(service?.complete?.("hi", { signal })).resolves.toBe("HI");
+      expect(await services(harness)).toEqual([
+        {
+          id: "acme-ai",
+          displayName: "Acme AI",
+          pluginId: "acme-ai",
+          tasks: ["thread-title", "commit-message", "voice"],
+          automaticRank: 0,
+          status: { ready: true },
+        },
+      ]);
       await expect(
-        service?.transcribe?.(new File(["a"], "clip.webm"), {
-          signal,
-          hint: null,
+        harness.deps.aiServices.complete({
+          task: "thread-title",
+          prompt: "hi",
+          label: "test",
         }),
-      ).resolves.toBe("heard clip.webm");
-      await expect(harness.deps.aiServices.status(ACME_AI)).resolves.toEqual({
-        ready: false,
-        message: "Add an API key",
-      });
+      ).resolves.toMatchObject({ ok: true, text: "HI" });
+      await expect(
+        harness.deps.aiServices.transcribe({
+          file: new File(["a"], "clip.webm"),
+        }),
+      ).resolves.toEqual({ text: "heard clip.webm" });
       await harness.pluginService.setEnabled("acme-ai", false);
-      expect(harness.deps.aiServices.get(ACME_AI)).toBeNull();
+      expect(await services(harness)).toEqual([]);
     });
   });
 
@@ -154,12 +159,7 @@ describe("bb.experimental_aiServices.register (server)", () => {
       expect(entry.statusDetail).toContain(
         'AI service "empty-ai" must declare complete, transcribe, or both',
       );
-      expect(
-        harness.deps.aiServices.get({
-          pluginId: "empty-ai",
-          serviceId: "empty-ai",
-        }),
-      ).toBeNull();
+      expect(await services(harness)).toEqual([]);
     });
   });
 
@@ -176,13 +176,8 @@ describe("bb.experimental_aiServices.register (server)", () => {
       const entry = await harness.pluginService.installPath(rootDir);
       expect(entry.status).toBe("error");
       expect(entry.statusDetail).toContain("Could not resolve");
-      expect(
-        harness.deps.aiServices.get({
-          pluginId: "broken-host-ai",
-          serviceId: "broken-host-ai",
-        }),
-      ).toBeNull();
-      expect(harness.deps.aiServices.list()).toEqual([]);
+      expect(await services(harness)).toEqual([]);
+      expect(await services(harness)).toEqual([]);
     });
   });
 
@@ -214,10 +209,8 @@ describe("bb.experimental_aiServices.register (server)", () => {
             (provider) => provider.id === id,
           ),
         ).toEqual(expect.objectContaining({ available: false }));
-        expect(
-          harness.deps.aiServices.get({ pluginId: entry.id, serviceId: id }),
-        ).toBeNull();
-        expect(harness.deps.aiServices.list()).toEqual([]);
+        expect(await services(harness)).toEqual([]);
+        expect(await services(harness)).toEqual([]);
 
         await writeFile(join(rootDir, "host.ts"), HOST_SOURCE);
         await harness.pluginService.reload(entry.id);
@@ -233,16 +226,13 @@ describe("bb.experimental_aiServices.register (server)", () => {
             .list()
             .filter((provider) => provider.info.id === id),
         ).toHaveLength(1);
-        expect(
-          harness.deps.aiServices.get({ pluginId: entry.id, serviceId: id })
-            ?.displayName,
-        ).toBe("Acme AI");
+        expect(await services(harness)).toMatchObject([
+          { pluginId: entry.id, id, displayName: "Acme AI" },
+        ]);
 
         await harness.pluginService.setEnabled(entry.id, false);
         expect(harness.deps.providerRegistry.get(id)).toBeNull();
-        expect(
-          harness.deps.aiServices.get({ pluginId: entry.id, serviceId: id }),
-        ).toBeNull();
+        expect(await services(harness)).toEqual([]);
       });
     },
   );
@@ -264,21 +254,19 @@ describe("bb.experimental_aiServices.register (server)", () => {
       expect(first.status).toBe("running");
       expect(second.status).toBe("running");
       expect(
-        harness.deps.aiServices
-          .list()
-          .map((service) => [service.pluginId, service.id]),
+        (await services(harness)).map((service) => [
+          service.pluginId,
+          service.id,
+        ]),
       ).toEqual([
         ["first-ai", "codex"],
         ["second-ai", "codex"],
       ]);
 
       await harness.pluginService.setEnabled("first-ai", false);
-      expect(
-        harness.deps.aiServices.get({
-          pluginId: "second-ai",
-          serviceId: "codex",
-        })?.pluginId,
-      ).toBe("second-ai");
+      expect(await services(harness)).toMatchObject([
+        { pluginId: "second-ai" },
+      ]);
     });
   });
 
@@ -301,7 +289,7 @@ describe("bb.experimental_aiServices.register (server)", () => {
       expect(entry.statusDetail).toContain(
         'AI service "twice" is already registered by this plugin.',
       );
-      expect(harness.deps.aiServices.list()).toEqual([]);
+      expect(await services(harness)).toEqual([]);
     });
   });
 

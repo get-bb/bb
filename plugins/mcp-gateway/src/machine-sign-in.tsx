@@ -1,8 +1,6 @@
 import { useState } from "react";
-import {
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import type { Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,12 +8,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { KeyArea, KeyField } from "./key-field.js";
 import { ServerChoice, firstPick } from "./server-choice.js";
 import type { ServerChoiceView } from "./server-choice.js";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import { machineLabel, machineSetupProblem } from "./settings-text.js";
 
-type Contract = typeof rpcContract;
-type Connection = StandardSchemaV1InferOutput<
-  Contract["connections.list"]["output"]
+type Contract = Client<typeof McpGateway, "app">;
+type Connection = Awaited<
+  ReturnType<Contract["connectionsList"]>
 >["connections"][number];
 
 type Kind = "secret" | "key";
@@ -33,7 +31,7 @@ export function MachineSignIn({
   offered: boolean;
   onChanged(): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const { machine } = connection;
   const [editing, setEditing] = useState(false);
   const [clientId, setClientId] = useState("");
@@ -65,7 +63,7 @@ export function MachineSignIn({
     setPicked(null);
     setEditing(true);
     void rpc
-      .call("connections.authorizationServers", { connection: connection.id })
+      .connectionsAuthorizationServers({ connection: connection.id })
       .then((found) => {
         const [only] = found.options;
         if (found.options.length < 2 && found.previous === null) return;
@@ -94,7 +92,7 @@ export function MachineSignIn({
     setBusy("saving");
     setError(null);
     try {
-      const result = await rpc.call("connections.setClientCredentials", {
+      const result = await rpc.connectionsSetClientCredentials({
         connection: connection.id,
         clientId: clientId.trim(),
         ...(kind === "secret" ? { secret } : { privateKey }),
@@ -115,7 +113,7 @@ export function MachineSignIn({
     setBusy("forgetting");
     setError(null);
     try {
-      await rpc.call("connections.signOut", { connection: connection.id });
+      await rpc.connectionsSignOut({ connection: connection.id });
     } catch (forgetError) {
       setError(errorMessage(forgetError));
     }

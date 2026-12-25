@@ -43,6 +43,7 @@ export interface PluginListItem {
   enabled: boolean;
   status: InstalledPlugin["status"];
   statusDetail: string | null;
+  context?: InstalledPlugin["context"];
   description: string | null;
   name: string | null;
   icon: string | null;
@@ -107,6 +108,7 @@ export function toPluginListItem(plugin: InstalledPlugin): PluginListItem {
     enabled: plugin.enabled,
     status: plugin.status,
     statusDetail: plugin.statusDetail,
+    context: plugin.context,
     description: plugin.description,
     name: plugin.name,
     icon: plugin.icon,

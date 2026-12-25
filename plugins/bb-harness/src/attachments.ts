@@ -12,12 +12,12 @@ import {
   type UserInput,
 } from "@earendil-works/pi-durable";
 import type {
-  experimental_PluginServerBridgeAttachment as Attachment,
-  experimental_PluginServerBridgeAttachmentRequest as AttachmentRequest,
-  experimental_PluginServerBridgeAttachmentWriteRequest as AttachmentWriteRequest,
-  experimental_PluginServerBridgeHost as BridgeHost,
-  experimental_PluginServerBridgeTurnStartParams as TurnStartParams,
-} from "@get-bb/plugin-sdk";
+  ServerBridgeAttachment as Attachment,
+  ServerBridgeAttachmentRequest as AttachmentRequest,
+  ServerBridgeAttachmentWriteRequest as AttachmentWriteRequest,
+  ServerBridgeHost as BridgeHost,
+  ServerBridgeTurnStartParams as TurnStartParams,
+} from "@get-bb/plugin/experimental";
 import { pictureType } from "./picture-type.js";
 
 export { pictureType };

@@ -33,6 +33,14 @@ function normalizeRpcIssues(
   });
 }
 
+/** The message, with the first field that failed. */
+export function describeRpcError({ message, issues }: PluginRpcError): string {
+  const first = issues?.[0];
+  if (!first || message.includes(first.message)) return message;
+  const where = first.path?.length ? `${first.path.join(".")}: ` : "";
+  return `${message}: ${where}${first.message}`;
+}
+
 export async function validateRpcValue(
   schema: StandardSchemaV1,
   value: unknown,

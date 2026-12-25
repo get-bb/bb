@@ -8,6 +8,9 @@ import {
 //   packages/domain/src/plugin-sdk-version.ts  (PLUGIN_SDK_VERSION)
 //   packages/plugin-sdk/package.json           (version)
 //
+// With --api it does the same for @get-bb/plugin (PLUGIN_API_VERSION and
+// packages/plugin/package.json).
+//
 // The publish job is publish-if-missing (.github/workflows/publish-bb-app.yml,
 // job publish-plugin-sdk): it never republishes a version that already exists on
 // npm. So any change to the package's published content — dist/, bundled-types/,
@@ -26,40 +29,49 @@ import { compareSemver, resolveVersionArgument } from "./lib/semver.mjs";
 const scriptPath = fileURLToPath(import.meta.url);
 const defaultRepoRoot = resolve(dirname(scriptPath), "..");
 const USAGE =
-  "Usage: node scripts/bump-plugin-sdk.mjs <new-version>|--patch|--minor|--major";
-const MANIFEST_PATH = "packages/plugin-sdk/package.json";
+  "Usage: node scripts/bump-plugin-sdk.mjs [--api] <new-version>|--patch|--minor|--major";
 const VERSION_MODULE_PATH = "packages/domain/src/plugin-sdk-version.ts";
 
-/**
- * Matches the `PLUGIN_SDK_VERSION` export in plugin-sdk-version.ts. Anchored to
- * the export statement rather than the bare string so the long explanatory
- * comment above it — which cites version numbers — is never rewritten.
- */
-const VERSION_EXPORT_PATTERN =
-  /(export const PLUGIN_SDK_VERSION = ")([^"]+)(";)/u;
+const PACKAGES = {
+  sdk: {
+    name: "@get-bb/plugin-sdk",
+    manifestPath: "packages/plugin-sdk/package.json",
+    constant: "PLUGIN_SDK_VERSION",
+  },
+  api: {
+    name: "@get-bb/plugin",
+    manifestPath: "packages/plugin/package.json",
+    constant: "PLUGIN_API_VERSION",
+  },
+};
+
+const versionExport = (constant) =>
+  new RegExp(`(export const ${constant} = ")([^"]+)(";)`, "u");
 
 const defaultFileSystem = { readFile, rename, unlink, writeFile };
 
-function readModuleVersion({ content, path }) {
-  const match = VERSION_EXPORT_PATTERN.exec(content);
+function readModuleVersion({ constant, content, path }) {
+  const match = versionExport(constant).exec(content);
 
   if (match === null) {
-    throw new Error(`Could not find the PLUGIN_SDK_VERSION export in ${path}`);
+    throw new Error(`Could not find the ${constant} export in ${path}`);
   }
 
   return match[2];
 }
 
-function writeModuleVersion({ content, newVersion }) {
+function writeModuleVersion({ constant, content, newVersion }) {
   return content.replace(
-    VERSION_EXPORT_PATTERN,
+    versionExport(constant),
     (_match, prefix, _current, suffix) => `${prefix}${newVersion}${suffix}`,
   );
 }
 
 export async function bumpPluginSdk(options) {
   const repoRoot = options.repoRoot;
-  const args = options.args;
+  const api = options.args[0] === "--api";
+  const args = api ? options.args.slice(1) : options.args;
+  const { name, manifestPath, constant } = PACKAGES[api ? "api" : "sdk"];
   const log = options.log;
   const fileSystem = options.fileSystem ?? defaultFileSystem;
 
@@ -67,7 +79,7 @@ export async function bumpPluginSdk(options) {
     throw new Error(USAGE);
   }
 
-  const manifestAbsolutePath = resolve(repoRoot, MANIFEST_PATH);
+  const manifestAbsolutePath = resolve(repoRoot, manifestPath);
   const moduleAbsolutePath = resolve(repoRoot, VERSION_MODULE_PATH);
   const [manifestContent, moduleContent] = await Promise.all([
     fileSystem.readFile(manifestAbsolutePath, "utf8"),
@@ -76,10 +88,11 @@ export async function bumpPluginSdk(options) {
 
   const packageJson = parsePackageJsonWithVersion({
     content: manifestContent,
-    path: MANIFEST_PATH,
+    path: manifestPath,
   });
   const manifestVersion = packageJson.version;
   const moduleVersion = readModuleVersion({
+    constant,
     content: moduleContent,
     path: VERSION_MODULE_PATH,
   });
@@ -88,7 +101,7 @@ export async function bumpPluginSdk(options) {
   // one would silently pin the other. Make the operator resolve it.
   if (manifestVersion !== moduleVersion) {
     throw new Error(
-      `Version mismatch before bump: ${MANIFEST_PATH}=${manifestVersion} ${VERSION_MODULE_PATH}=${moduleVersion}. Set both to the same version, then bump.`,
+      `Version mismatch before bump: ${manifestPath}=${manifestVersion} ${VERSION_MODULE_PATH}=${moduleVersion}. Set both to the same version, then bump.`,
     );
   }
 
@@ -121,6 +134,7 @@ export async function bumpPluginSdk(options) {
         absolutePath: moduleAbsolutePath,
         content: moduleContent,
         nextContent: writeModuleVersion({
+          constant,
           content: moduleContent,
           newVersion,
         }),
@@ -129,8 +143,12 @@ export async function bumpPluginSdk(options) {
   });
 
   log(
-    `Bumped: @get-bb/plugin-sdk ${manifestVersion} → ${newVersion} (${MANIFEST_PATH} + ${VERSION_MODULE_PATH})`,
+    `Bumped: ${name} ${manifestVersion} → ${newVersion} (${manifestPath} + ${VERSION_MODULE_PATH})`,
   );
+  if (api)
+    log(
+      "Before you release it: node packages/plugin/scripts/contracts.mjs --archive",
+    );
 }
 
 async function main() {

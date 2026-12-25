@@ -1,9 +1,9 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { SecretBox } from "../secrets.js";
 
-type Database = ReturnType<BbPluginApi["storage"]["database"]>;
+type Database = ReturnType<StorageApi["sqlite"]>;
 
 export const OAUTH_MIGRATIONS = [
   `CREATE TABLE oauth_clients (

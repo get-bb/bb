@@ -1,18 +1,18 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { settingsSection } from "@get-bb/plugin-sdk/next/app";
-import { experimental_lazy } from "@get-bb/plugin-sdk/app";
+import { Navigate, Shell } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import { lazy } from "@get-bb/plugin/experimental-ui";
+import { AccountPool } from "./src/contract.js";
 
-const AccountPoolSettings = experimental_lazy(() =>
+const AccountPoolSettings = lazy(() =>
   import("./settings-section.js").then((module) => ({
     default: module.AccountPoolSettings,
   })),
 );
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [AccountPool, Navigate, Shell],
   apply(ctx) {
-    ctx.slots.register(settingsSection, {
+    ctx.shell.settingsSection.add({
       id: "accounts",
       component: AccountPoolSettings,
     });

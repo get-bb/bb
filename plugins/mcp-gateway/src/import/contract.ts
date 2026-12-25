@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ConnectionOrigin } from "../connections.js";
-import type { Connection } from "../service.js";
+import { connectionSchema } from "../service-schemas.js";
+import type { Connection } from "../service-schemas.js";
 
 export const importSourceSchema = z.enum([
   "claude-user",
@@ -52,6 +53,27 @@ export const importApplyInputSchema = z.strictObject({
   keys: z.array(z.string()).min(1).max(50),
   homeProjectId: z.string().min(1).nullable().default(null),
   enabled: z.boolean().default(true),
+});
+
+export const importMachineSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(["connected", "disconnected"]),
+});
+export const importMachinesSchema = z.object({
+  machines: z.array(importMachineSchema),
+  defaultId: z.string().nullable(),
+});
+export type ImportMachines = z.infer<typeof importMachinesSchema>;
+
+export const importAppliedSchema = z.strictObject({
+  added: z.array(
+    z.strictObject({
+      connection: connectionSchema,
+      needsValues: z.array(z.string()),
+    }),
+  ),
+  skipped: z.array(z.strictObject({ key: z.string(), reason: z.string() })),
 });
 
 export interface ImportApplied {

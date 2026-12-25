@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  definePluginApp,
-  experimental_useCodeTheme,
-  useRpc,
-  type PluginFileOpenerProps,
-} from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { useCodeTheme } from "@get-bb/plugin/experimental-ui";
+import type { FileOpenerProps } from "@get-bb/plugin/ui";
 import type * as MonacoNs from "monaco-editor";
 import { Icon } from "@/components/ui/icon";
-import type { rpcContract } from "./server.js";
+import { MonacoEditor } from "./contract.js";
 import {
   CLAIMED_EXTENSIONS,
   CLAIMED_FILENAMES,
@@ -49,7 +47,7 @@ type SaveState =
 
 function revealLineRange(
   editor: MonacoNs.editor.IStandaloneCodeEditor,
-  lineRange: PluginFileOpenerProps["experimental_lineRange"],
+  lineRange: FileOpenerProps["lineRange"],
 ) {
   const model = editor.getModel();
   if (lineRange == null || model === null) return;
@@ -70,12 +68,18 @@ function revealLineRange(
 
 function MonacoFileOpener({
   path,
-  source,
+  source: openedSource,
   Original,
-  experimental_lineRange,
-}: PluginFileOpenerProps) {
-  const rpc = useRpc<typeof rpcContract>();
-  const codeTheme = experimental_useCodeTheme();
+  lineRange,
+}: FileOpenerProps) {
+  const source = useMemo(() => {
+    const { hostId, ...rest } = openedSource;
+    return hostId === undefined
+      ? rest
+      : { ...rest, experimental_hostId: hostId };
+  }, [openedSource]);
+  const service = useService(MonacoEditor);
+  const codeTheme = useCodeTheme();
   const codeThemeRef = useRef(codeTheme);
   codeThemeRef.current = codeTheme;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -83,7 +87,7 @@ function MonacoFileOpener({
   const monacoRef = useRef<typeof MonacoNs | null>(null);
   const editorRef = useRef<MonacoNs.editor.IStandaloneCodeEditor | null>(null);
 
-  const navigationRef = useRef({ path, lineRange: experimental_lineRange });
+  const navigationRef = useRef({ path, lineRange });
 
   const [activePath, setActivePath] = useState(path);
   useEffect(() => setActivePath(path), [path]);
@@ -127,7 +131,7 @@ function MonacoFileOpener({
       if (!editor) return;
       setSaveState({ kind: "saving" });
       try {
-        const result = await rpc.call("write", {
+        const result = await service.write({
           path: activePath,
           source,
           content: editor.getValue(),
@@ -149,7 +153,7 @@ function MonacoFileOpener({
         });
       }
     },
-    [activePath, rpc, setSaveState, source],
+    [activePath, service, setSaveState, source],
   );
 
   const save = useCallback(async () => {
@@ -169,7 +173,7 @@ function MonacoFileOpener({
     if (!editor) return;
     setIsRefreshing(true);
     try {
-      const file = await rpc.call("read", { path: activePath, source });
+      const file = await service.read({ path: activePath, source });
       if (file.kind !== "text" || editorRef.current !== editor) return;
       const discardedContent =
         saveStateRef.current.kind === "conflict" ? editor.getValue() : null;
@@ -190,7 +194,7 @@ function MonacoFileOpener({
     } finally {
       if (editorRef.current === editor) setIsRefreshing(false);
     }
-  }, [activePath, rpc, setSaveState, source]);
+  }, [activePath, service, setSaveState, source]);
 
   const undoReload = useCallback(() => {
     const current = saveStateRef.current;
@@ -215,8 +219,8 @@ function MonacoFileOpener({
     let cancelled = false;
     let settled = false;
     setTree((current) => ({ ...current, isLoading: true, error: null }));
-    void rpc
-      .call("tree", { path, source })
+    void service
+      .tree({ path, source })
       .then((result) => {
         if (cancelled) return;
         settled = true;
@@ -245,7 +249,7 @@ function MonacoFileOpener({
       cancelled = true;
       if (!settled) treeRequestedRef.current = null;
     };
-  }, [isFilesOpen, path, rpc, source, treeKey]);
+  }, [isFilesOpen, path, service, source, treeKey]);
 
   const openFromTree = useCallback(
     (entry: string) => {
@@ -286,8 +290,8 @@ function MonacoFileOpener({
     void (async () => {
       try {
         const [{ baseUrl }, file] = await Promise.all([
-          rpc.call("assets"),
-          rpc.call("read", { path: activePath, source }),
+          service.assets(),
+          service.read({ path: activePath, source }),
         ]);
         if (disposed) return;
         if (file.kind === "unsupported") {
@@ -363,15 +367,15 @@ function MonacoFileOpener({
       editorRef.current?.dispose();
       editorRef.current = null;
     };
-  }, [activePath, rpc, setSaveState, source]);
+  }, [activePath, service, setSaveState, source]);
 
   useEffect(() => {
-    navigationRef.current = { path, lineRange: experimental_lineRange };
+    navigationRef.current = { path, lineRange };
     const editor = editorRef.current;
     if (editor !== null && activePath === path) {
-      revealLineRange(editor, experimental_lineRange);
+      revealLineRange(editor, lineRange);
     }
-  }, [activePath, path, experimental_lineRange]);
+  }, [activePath, path, lineRange]);
 
   useEffect(() => {
     const monaco = monacoRef.current;
@@ -437,7 +441,7 @@ function MonacoFileOpener({
         saveState={saveState}
         status={status}
       />
-      <div ref={containerRef} className="min-h-0 flex-1" />
+      <div ref={containerRef} className="monaco-component min-h-0 flex-1" />
     </div>
   );
 }
@@ -632,21 +636,24 @@ function NoticeAction({
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.fileOpener({
-    id: "monaco",
-    title: "File Editor",
-    extensions: CLAIMED_EXTENSIONS,
-    experimental_filenames: CLAIMED_FILENAMES,
-    component: MonacoFileOpener,
-  });
-
-  for (const command of EDITOR_COMMANDS) {
-    app.commands.register({
-      id: command.id,
-      title: command.title,
-      isAvailable: () => isCommandAvailable(command),
-      run: () => runEditorCommand(command),
+export default definePlugin({
+  inject: [MonacoEditor, Shell],
+  apply(ctx) {
+    ctx.shell.fileOpener.add({
+      id: "monaco",
+      title: "File Editor",
+      extensions: CLAIMED_EXTENSIONS,
+      filenames: CLAIMED_FILENAMES,
+      component: MonacoFileOpener,
     });
-  }
+
+    for (const command of EDITOR_COMMANDS) {
+      ctx.shell.command.add({
+        id: command.id,
+        title: command.title,
+        isAvailable: () => isCommandAvailable(command),
+        run: () => runEditorCommand(command),
+      });
+    }
+  },
 });

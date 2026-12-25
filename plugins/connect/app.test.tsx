@@ -1,11 +1,25 @@
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { CONNECT_REALTIME_CHANNEL, type ConnectStatus } from "@/src/types";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import type { ConnectStatus } from "@/src/types";
 
-const app = await loadPluginApp(() => import("./app"));
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "connect",
+});
+const CONNECT = "svc.connect";
+const ACCOUNT = "svc.bb-account.setup";
+
+type Handlers = Record<string, (input: unknown) => unknown>;
+function under(prefix: string, handlers: Handlers): Handlers {
+  return Object.fromEntries(
+    Object.entries(handlers).map(([name, handle]) => [
+      `${prefix}.${name}`,
+      handle,
+    ]),
+  );
+}
+const connectRpc = (handlers: Handlers) => under(CONNECT, handlers);
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -55,26 +69,18 @@ function status(overrides: Partial<ConnectStatus> = {}): ConnectStatus {
   };
 }
 
-interface AccountRpcCall {
-  pluginId: string;
-  method: string;
-  input?: unknown;
-  outputSchema: { parse(value: unknown): unknown };
-}
-
-function fakeAccountSdk(handlers: Record<string, (input: unknown) => unknown>) {
-  const calls: Array<{ pluginId: string; method: string; input: unknown }> = [];
-  const callRpc = vi.fn(async (args: AccountRpcCall) => {
-    calls.push({
-      pluginId: args.pluginId,
-      method: args.method,
-      input: args.input,
-    });
-    const handler = handlers[args.method];
-    if (handler === undefined) throw new Error(`no handler ${args.method}`);
-    return args.outputSchema.parse(await handler(args.input));
-  });
-  return { calls, sdk: { plugins: { callRpc: callRpc as never } } };
+function fakeAccount(handlers: Handlers) {
+  const calls: Array<{ method: string; input: unknown }> = [];
+  const recorded = Object.fromEntries(
+    Object.entries(handlers).map(([method, handle]) => [
+      method,
+      (input: unknown) => {
+        calls.push({ method, input });
+        return handle(input);
+      },
+    ]),
+  );
+  return { calls, rpc: under(ACCOUNT, recorded) };
 }
 
 const signedInAccount = {
@@ -117,9 +123,9 @@ const connected = (overrides: Partial<ConnectStatus> = {}) =>
 describe("connect settings section", () => {
   it("signs in through bb account, shows the code, and waits for approval", async () => {
     let polls = 0;
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => {
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => {
         polls += 1;
         return {
           login: pendingLogin(polls > 1 ? "signed-in" : "pending"),
@@ -133,8 +139,7 @@ describe("connect settings section", () => {
       {},
       {
         openUrl: () => true,
-        sdk: account.sdk,
-        rpc: { status: () => currentStatus },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => currentStatus }) },
       },
     );
 
@@ -145,8 +150,7 @@ describe("connect settings section", () => {
     await act(async () => fireEvent.click(signIn));
     expect(slot.getByText("K7QP-2M4X")).toBeTruthy();
     expect(account.calls[0]).toEqual({
-      pluginId: "bb-account",
-      method: "login.start",
+      method: "startLogin",
       input: { baseUrl: null },
     });
     expect(
@@ -172,31 +176,25 @@ describe("connect settings section", () => {
     await act(async () => vi.advanceTimersByTimeAsync(2_000));
     expect(polls).toBe(2);
     currentStatus = connected();
-    await slot.emitRealtime(CONNECT_REALTIME_CHANNEL, currentStatus);
+    await slot.emitRealtime(`${CONNECT}.changed`, currentStatus);
     expect(slot.getByText("Connected")).toBeTruthy();
   });
 
   it("backs off the sign-in poll while bb account can't be reached", async () => {
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => {
-        throw new experimental_BbHttpError({
-          status: 503,
-          code: null,
-          message: "tunnel offline",
-          body: null,
-        });
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => {
+        throw new Error("tunnel offline");
       },
     });
     const polls = () =>
-      account.calls.filter((call) => call.method === "login.poll").length;
+      account.calls.filter((call) => call.method === "pollLogin").length;
     const slot = renderSlot(
       app.settingsSections[0]!,
       {},
       {
         openUrl: () => true,
-        sdk: account.sdk,
-        rpc: { status: () => status() },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => status() }) },
       },
     );
     const signIn = await slot.findByRole("button", {
@@ -216,14 +214,13 @@ describe("connect settings section", () => {
   });
 
   it("auto-submits a normalized 4-4 pairing code through bb account and applies live paired status", async () => {
-    const account = fakeAccountSdk({ redeemCode: () => signedInAccount });
+    const account = fakeAccount({ redeemCode: () => signedInAccount });
     let currentStatus = status();
     const slot = renderSlot(
       app.settingsSections[0]!,
       {},
       {
-        sdk: account.sdk,
-        rpc: { status: () => currentStatus },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => currentStatus }) },
       },
     );
 
@@ -236,7 +233,6 @@ describe("connect settings section", () => {
 
     await waitFor(() =>
       expect(account.calls).toContainEqual({
-        pluginId: "bb-account",
         method: "redeemCode",
         input: { code: "K7QP-2M4X", baseUrl: null },
       }),
@@ -244,7 +240,7 @@ describe("connect settings section", () => {
     expect(slot.queryByText("https://workstation.getbb.app")).toBeNull();
 
     currentStatus = connected();
-    await slot.emitRealtime(CONNECT_REALTIME_CHANNEL, currentStatus);
+    await slot.emitRealtime(`${CONNECT}.changed`, currentStatus);
 
     await slot.findByText("Connected");
     slot.getByText("https://workstation.getbb.app");
@@ -252,11 +248,11 @@ describe("connect settings section", () => {
   });
 
   it("does not auto-submit an incomplete code", async () => {
-    const account = fakeAccountSdk({ redeemCode: () => signedInAccount });
+    const account = fakeAccount({ redeemCode: () => signedInAccount });
     const slot = renderSlot(
       app.settingsSections[0]!,
       {},
-      { sdk: account.sdk, rpc: { status: () => status() } },
+      { rpc: { ...account.rpc, ...connectRpc({ status: () => status() }) } },
     );
     fireEvent.click(
       await slot.findByRole("button", { name: "Have a pairing code?" }),
@@ -303,10 +299,10 @@ describe("connect settings section", () => {
       app.settingsSections[0]!,
       {},
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => currentStatus,
           unexpose: () => ({ removed: true, port: 5173 }),
-        },
+        }),
       },
     );
 
@@ -341,7 +337,7 @@ describe("connect settings section", () => {
     fireEvent.click(revokeButtons[0]!);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "unexpose",
+        method: `${CONNECT}.unexpose`,
         input: { hostId: "host-air", port: 5173 },
       }),
     );
@@ -351,14 +347,14 @@ describe("connect settings section", () => {
     fireEvent.click(reachableRevoke);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "unexpose",
+        method: `${CONNECT}.unexpose`,
         input: { hostId: "host-server", port: 3000 },
       }),
     );
     await waitFor(() => expect(reachableRevoke.disabled).toBe(false));
 
     fireEvent.click(machine);
-    await slot.emitRealtime(CONNECT_REALTIME_CHANNEL, {
+    await slot.emitRealtime(`${CONNECT}.changed`, {
       ...currentStatus,
       shares: currentStatus.shares.filter((share) => share.port !== 8080),
     });
@@ -385,7 +381,7 @@ describe("connect settings section", () => {
       app.settingsSections[0]!,
       {},
       {
-        rpc: {
+        rpc: connectRpc({
           status: () =>
             connected({
               shares: [
@@ -402,7 +398,7 @@ describe("connect settings section", () => {
             new Promise((_, reject) => {
               rejectRevoke = reject;
             }),
-        },
+        }),
       },
     );
     const revokeAll = await slot.findByRole("button", {
@@ -411,7 +407,7 @@ describe("connect settings section", () => {
     fireEvent.click(revokeAll);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "unexposeAll",
+        method: `${CONNECT}.unexposeAll`,
         input: { hostId: "host-server" },
       }),
     );
@@ -421,7 +417,7 @@ describe("connect settings section", () => {
     ).toBe(true);
     fireEvent.click(revokeAll);
     expect(
-      slot.rpcCalls.filter((call) => call.method === "unexposeAll"),
+      slot.rpcCalls.filter((call) => call.method === `${CONNECT}.unexposeAll`),
     ).toHaveLength(1);
     rejectRevoke(new Error("Could not save shared ports"));
     await slot.findByText("Could not save shared ports");
@@ -429,7 +425,9 @@ describe("connect settings section", () => {
     fireEvent.click(revokeAll);
     await waitFor(() =>
       expect(
-        slot.rpcCalls.filter((call) => call.method === "unexposeAll"),
+        slot.rpcCalls.filter(
+          (call) => call.method === `${CONNECT}.unexposeAll`,
+        ),
       ).toHaveLength(2),
     );
     rejectRevoke(new Error("Could not save shared ports"));
@@ -442,7 +440,7 @@ describe("connect settings section", () => {
       app.settingsSections[1]!,
       {},
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => connected(),
           createMachineCode: () => {
             minted += 1;
@@ -452,7 +450,7 @@ describe("connect settings section", () => {
               serverUrl: "https://workstation.getbb.app",
             };
           },
-        },
+        }),
       },
     );
 
@@ -480,9 +478,9 @@ describe("connect settings section", () => {
   });
 
   it("starts sign-in again when a failed sign-in is retried", async () => {
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => ({
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => ({
         login: pendingLogin("denied"),
         status: signedInAccount,
       }),
@@ -492,12 +490,11 @@ describe("connect settings section", () => {
       {},
       {
         openUrl: () => true,
-        sdk: account.sdk,
-        rpc: { status: () => status() },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => status() }) },
       },
     );
     const loginStarts = () =>
-      account.calls.filter((call) => call.method === "login.start").length;
+      account.calls.filter((call) => call.method === "startLogin").length;
 
     fireEvent.click(
       await slot.findByRole("button", { name: "Sign in to your bb account" }),
@@ -520,25 +517,31 @@ describe("Connect settings realtime recovery", () => {
       app.settingsSections[0]!,
       {},
       {
-        rpc: { status: () => currentStatus },
+        rpc: connectRpc({ status: () => currentStatus }),
       },
     );
     await slot.findByText("Reconnecting…");
     expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "status"),
+      slot.inspection.rpcCalls.filter(
+        (call) => call.method === `${CONNECT}.status`,
+      ),
     ).toHaveLength(1);
 
     await slot.behavior.setRealtimeConnectionState("reconnecting");
     currentStatus = connected();
     expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "status"),
+      slot.inspection.rpcCalls.filter(
+        (call) => call.method === `${CONNECT}.status`,
+      ),
     ).toHaveLength(1);
     await slot.behavior.setRealtimeConnectionState("connected");
 
     await slot.findByText("Connected");
     expect(slot.queryByText("Reconnecting…")).toBeNull();
     expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "status"),
+      slot.inspection.rpcCalls.filter(
+        (call) => call.method === `${CONNECT}.status`,
+      ),
     ).toHaveLength(2);
 
     await slot.behavior.setRealtimeConnectionState("reconnecting");
@@ -546,7 +549,9 @@ describe("Connect settings realtime recovery", () => {
     await slot.behavior.setRealtimeConnectionState("connected");
     await slot.findByText("Reconnecting…");
     expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "status"),
+      slot.inspection.rpcCalls.filter(
+        (call) => call.method === `${CONNECT}.status`,
+      ),
     ).toHaveLength(3);
   });
 
@@ -557,12 +562,12 @@ describe("Connect settings realtime recovery", () => {
       {},
       {
         realtimeConnectionState: "connecting",
-        rpc: {
+        rpc: connectRpc({
           status: () => {
             if (!reachable) throw new Error("offline");
             return connected();
           },
-        },
+        }),
       },
     );
     await slot.findByText("Failed to load remote-access status: offline");
@@ -585,9 +590,9 @@ describe("Connect settings realtime recovery", () => {
       {},
       {
         realtimeConnectionState: "connecting",
-        rpc: {
+        rpc: connectRpc({
           status: () => (++calls === 1 ? firstLoad : connected()),
-        },
+        }),
       },
     );
 
@@ -625,7 +630,7 @@ describe("connect setup guide section", () => {
     const slot = renderSlot(
       section(),
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
-      { rpc: { status: loadStatus } },
+      { rpc: connectRpc({ status: loadStatus }) },
     );
 
     await slot.findByText(/Couldn't load bb connect: connection unavailable/);
@@ -641,10 +646,10 @@ describe("connect setup guide section", () => {
 
   it("pairs with a code while sign-in is pending, cancels that sign-in, and shows bb connect is on", async () => {
     const onSetupStarted = vi.fn();
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => ({ login: pendingLogin(), status: signedInAccount }),
-      "login.cancel": () => ({
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => ({ login: pendingLogin(), status: signedInAccount }),
+      cancelLogin: () => ({
         login: pendingLogin("cancelled", "Sign-in was cancelled."),
       }),
       redeemCode: () => signedInAccount,
@@ -655,8 +660,7 @@ describe("connect setup guide section", () => {
       { onPhone: false, onSetupStarted, onSetupFailed: () => {} },
       {
         openUrl: () => true,
-        sdk: account.sdk,
-        rpc: { status: () => currentStatus },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => currentStatus }) },
       },
     );
 
@@ -673,7 +677,6 @@ describe("connect setup guide section", () => {
 
     await waitFor(() =>
       expect(account.calls).toContainEqual({
-        pluginId: "bb-account",
         method: "redeemCode",
         input: { code: "K7QP-2M4X", baseUrl: null },
       }),
@@ -681,8 +684,7 @@ describe("connect setup guide section", () => {
     expect(onSetupStarted).toHaveBeenCalledTimes(2);
     await slot.findByText("bb connect is on");
     expect(account.calls).toContainEqual({
-      pluginId: "bb-account",
-      method: "login.cancel",
+      method: "cancelLogin",
       input: { loginId: "login-1" },
     });
     expect(
@@ -691,10 +693,10 @@ describe("connect setup guide section", () => {
   });
 
   it("turns bb connect on after pairing with a code when it was off, without showing Set up in between", async () => {
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => ({ login: pendingLogin(), status: signedInAccount }),
-      "login.cancel": () => ({
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => ({ login: pendingLogin(), status: signedInAccount }),
+      cancelLogin: () => ({
         login: pendingLogin("cancelled", "Sign-in was cancelled."),
       }),
       redeemCode: () => signedInAccount,
@@ -707,14 +709,16 @@ describe("connect setup guide section", () => {
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
         openUrl: () => true,
-        sdk: account.sdk,
         rpc: {
-          status: () => currentStatus(),
-          setRemoteAccess: (input: unknown) => {
-            expect(input).toEqual({ enabled: true });
-            currentStatus = () => connected();
-            return connected();
-          },
+          ...account.rpc,
+          ...connectRpc({
+            status: () => currentStatus(),
+            setRemoteAccess: (input: unknown) => {
+              expect(input).toEqual({ enabled: true });
+              currentStatus = () => connected();
+              return connected();
+            },
+          }),
         },
       },
     );
@@ -745,7 +749,9 @@ describe("connect setup guide section", () => {
     });
     await slot.findByText("bb connect is on");
     expect(
-      slot.rpcCalls.filter((call) => call.method === "setRemoteAccess"),
+      slot.rpcCalls.filter(
+        (call) => call.method === `${CONNECT}.setRemoteAccess`,
+      ),
     ).toHaveLength(1);
     expect(slot.queryByRole("button", { name: "Set up" })).toBeNull();
   });
@@ -753,9 +759,9 @@ describe("connect setup guide section", () => {
   it("reports a rejected pairing code as a pairing failure and keeps the pending sign-in", async () => {
     const onSetupStarted = vi.fn();
     const onSetupFailed = vi.fn();
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => ({ login: pendingLogin(), status: signedInAccount }),
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => ({ login: pendingLogin(), status: signedInAccount }),
       redeemCode: () => {
         throw new Error("HTTP 500: expired_code");
       },
@@ -765,8 +771,7 @@ describe("connect setup guide section", () => {
       { onPhone: false, onSetupStarted, onSetupFailed },
       {
         openUrl: () => true,
-        sdk: account.sdk,
-        rpc: { status: () => status() },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => status() }) },
       },
     );
 
@@ -791,16 +796,16 @@ describe("connect setup guide section", () => {
       slot.getByLabelText("Pairing code").getAttribute("aria-invalid"),
     ).toBe("true");
     expect(account.calls.map((call) => call.method)).not.toContain(
-      "login.cancel",
+      "cancelLogin",
     );
   });
 
   it("turns bb connect on after signing in when it was turned off before", async () => {
     let signedIn = false;
     let currentStatus = status({ paired: false, enabled: false });
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => {
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => {
         signedIn = true;
         currentStatus = status({ paired: true, enabled: false });
         return { login: pendingLogin("signed-in"), status: signedInAccount };
@@ -811,22 +816,26 @@ describe("connect setup guide section", () => {
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
         openUrl: () => true,
-        sdk: account.sdk,
         rpc: {
-          status: () => currentStatus,
-          setRemoteAccess: (input: unknown) => {
-            expect(signedIn).toBe(true);
-            expect(input).toEqual({ enabled: true });
-            currentStatus = connected();
-            return currentStatus;
-          },
+          ...account.rpc,
+          ...connectRpc({
+            status: () => currentStatus,
+            setRemoteAccess: (input: unknown) => {
+              expect(signedIn).toBe(true);
+              expect(input).toEqual({ enabled: true });
+              currentStatus = connected();
+              return currentStatus;
+            },
+          }),
         },
       },
     );
 
     const setUp = await readySetupButton(slot);
     await waitFor(() =>
-      expect(slot.rpcCalls.map((call) => call.method)).toContain("status"),
+      expect(slot.rpcCalls.map((call) => call.method)).toContain(
+        `${CONNECT}.status`,
+      ),
     );
     await act(async () => {});
     vi.useFakeTimers();
@@ -835,16 +844,18 @@ describe("connect setup guide section", () => {
     await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(slot.getByText("bb connect is on")).toBeTruthy();
     expect(
-      slot.rpcCalls.filter((call) => call.method === "setRemoteAccess"),
+      slot.rpcCalls.filter(
+        (call) => call.method === `${CONNECT}.setRemoteAccess`,
+      ),
     ).toHaveLength(1);
   });
 
   it("shows why bb connect couldn't turn on after signing in", async () => {
     const onSetupFailed = vi.fn();
     let currentStatus = status({ paired: false, enabled: false });
-    const account = fakeAccountSdk({
-      "login.start": () => pendingLogin(),
-      "login.poll": () => {
+    const account = fakeAccount({
+      startLogin: () => pendingLogin(),
+      pollLogin: () => {
         currentStatus = status({ paired: true, enabled: false });
         return { login: pendingLogin("signed-in"), status: signedInAccount };
       },
@@ -854,19 +865,23 @@ describe("connect setup guide section", () => {
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed },
       {
         openUrl: () => true,
-        sdk: account.sdk,
         rpc: {
-          status: () => currentStatus,
-          setRemoteAccess: () => {
-            throw new Error("Remote access is unavailable right now.");
-          },
+          ...account.rpc,
+          ...connectRpc({
+            status: () => currentStatus,
+            setRemoteAccess: () => {
+              throw new Error("Remote access is unavailable right now.");
+            },
+          }),
         },
       },
     );
 
     const setUp = await readySetupButton(slot);
     await waitFor(() =>
-      expect(slot.rpcCalls.map((call) => call.method)).toContain("status"),
+      expect(slot.rpcCalls.map((call) => call.method)).toContain(
+        `${CONNECT}.status`,
+      ),
     );
     await act(async () => {});
     vi.useFakeTimers();
@@ -888,12 +903,12 @@ describe("connect setup guide section", () => {
       resolveStatus = resolve;
     });
     let startFails = true;
-    const account = fakeAccountSdk({
-      "login.start": () => {
+    const account = fakeAccount({
+      startLogin: () => {
         if (startFails) throw new Error("HTTP 500: profile_unavailable");
         return pendingLogin();
       },
-      "login.poll": () => ({
+      pollLogin: () => ({
         login: pendingLogin("denied"),
         status: signedInAccount,
       }),
@@ -903,8 +918,7 @@ describe("connect setup guide section", () => {
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed },
       {
         openUrl: () => true,
-        sdk: account.sdk,
-        rpc: { status: () => initialStatus },
+        rpc: { ...account.rpc, ...connectRpc({ status: () => initialStatus }) },
       },
     );
 
@@ -929,20 +943,22 @@ describe("connect setup guide section", () => {
       section(),
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => currentStatus,
           setRemoteAccess: (input: unknown) => {
             currentStatus = connected();
             expect(input).toEqual({ enabled: true });
             return currentStatus;
           },
-        },
+        }),
       },
     );
 
     const setUp = await readySetupButton(slot);
     await waitFor(() =>
-      expect(slot.rpcCalls.map((call) => call.method)).toContain("status"),
+      expect(slot.rpcCalls.map((call) => call.method)).toContain(
+        `${CONNECT}.status`,
+      ),
     );
     await act(async () => {});
     fireEvent.click(setUp);
@@ -955,14 +971,14 @@ describe("connect setup guide section", () => {
       section(),
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => connected(),
           createMachineCode: () => ({
             code: "PAIR-CODE",
             expiresAt: Date.now() + 600_000,
             serverUrl: "https://workstation.getbb.app",
           }),
-        },
+        }),
       },
     );
 
@@ -987,7 +1003,7 @@ describe("connect setup guide section", () => {
       section(),
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => connected(),
           createMachineCode: () => ({
             code: "PAIR-CODE",
@@ -998,7 +1014,7 @@ describe("connect setup guide section", () => {
             consumed,
             machineId: consumed ? "machine-1" : null,
           }),
-        },
+        }),
       },
     );
 
@@ -1007,7 +1023,7 @@ describe("connect setup guide section", () => {
     expect(slot.queryByRole("img")).toBeNull();
     expect(slot.queryByRole("button", { name: "Set up" })).toBeNull();
     expect(slot.rpcCalls.map((call) => call.method)).not.toContain(
-      "createMachineCode",
+      `${CONNECT}.createMachineCode`,
     );
     await openPairingStep(slot);
     await slot.findByText("PAIR-CODE");
@@ -1017,7 +1033,7 @@ describe("connect setup guide section", () => {
 
     await act(async () => vi.advanceTimersByTimeAsync(3_000));
     expect(slot.rpcCalls).toContainEqual({
-      method: "lookupMachineCode",
+      method: `${CONNECT}.lookupMachineCode`,
       input: { code: "PAIR-CODE" },
     });
     expect(slot.getByText("PAIR-CODE")).toBeTruthy();
@@ -1037,7 +1053,7 @@ describe("connect setup guide section", () => {
       section(),
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => connected(),
           createMachineCode: () => {
             minted += 1;
@@ -1048,7 +1064,7 @@ describe("connect setup guide section", () => {
             };
           },
           lookupMachineCode: () => ({ consumed: false, machineId: null }),
-        },
+        }),
       },
     );
 
@@ -1066,7 +1082,7 @@ describe("connect setup guide section", () => {
       section(),
       { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
       {
-        rpc: {
+        rpc: connectRpc({
           status: () => connected(),
           createMachineCode: () => {
             minted += 1;
@@ -1077,7 +1093,7 @@ describe("connect setup guide section", () => {
             };
           },
           lookupMachineCode: () => ({ consumed: false, machineId: null }),
-        },
+        }),
       },
     );
 

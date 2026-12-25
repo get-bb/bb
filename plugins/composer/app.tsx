@@ -1,6 +1,6 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { composerRenderer } from "@get-bb/plugin-sdk/next/app";
-import { experimental_useComposerRenderer as useComposerRenderer } from "@get-bb/plugin-sdk/app";
+import { Composer as ComposerService } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import { useComposerRenderer } from "@get-bb/plugin/experimental-ui";
 import { PromptBoxInternal } from "./src/PromptBoxInternal";
 import "./src/composer.css";
 
@@ -10,10 +10,9 @@ function Composer() {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [ComposerService],
   apply(ctx) {
-    ctx.slots.register(composerRenderer, {
+    ctx.composer.renderer.add({
       id: "composer",
       title: "Composer",
       description:

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import type {
-  ExperimentalComposerCommandSuggestion,
-  ExperimentalComposerMentionSuggestion,
-  ExperimentalComposerThreadRelation,
-} from "@get-bb/plugin-sdk/app";
+  ComposerCommandSuggestion,
+  ComposerMentionSuggestion,
+  ComposerThreadRelation,
+} from "@get-bb/plugin/experimental-ui";
 import { MentionMenu } from "./MentionMenu";
 import type {
   CommandMenuState,
@@ -46,7 +46,7 @@ function pathSuggestion(
   path: string,
   source: "workspace" | "thread-storage",
   entryKind: "file" | "directory",
-): ExperimentalComposerMentionSuggestion {
+): ComposerMentionSuggestion {
   const qualified =
     source === "thread-storage" ? `thread-storage:${path}` : path;
   return {
@@ -74,8 +74,8 @@ function threadSuggestion({
   title: string | null;
   projectId?: string;
   projectName?: string | null;
-  relation?: ExperimentalComposerThreadRelation | null;
-}): ExperimentalComposerMentionSuggestion {
+  relation?: ComposerThreadRelation | null;
+}): ComposerMentionSuggestion {
   return {
     kind: "thread",
     key: JSON.stringify(["thread", threadId]),
@@ -94,7 +94,7 @@ function pluginSuggestion(
   id: string,
   title: string,
   subtitle: string | null,
-): ExperimentalComposerMentionSuggestion {
+): ComposerMentionSuggestion {
   return {
     kind: "plugin",
     key: JSON.stringify(["plugin", pluginId, provider, id]),
@@ -244,11 +244,11 @@ const pluginMentionSuggestions = [
 
 function command(
   name: string,
-  source: ExperimentalComposerCommandSuggestion["source"],
-  origin: ExperimentalComposerCommandSuggestion["origin"],
+  source: ComposerCommandSuggestion["source"],
+  origin: ComposerCommandSuggestion["origin"],
   description: string | null,
   argumentHint: string | null,
-): ExperimentalComposerCommandSuggestion {
+): ComposerCommandSuggestion {
   return {
     kind: "command",
     name,
@@ -359,9 +359,7 @@ const longCommandState: CommandMenuState = {
   ],
 };
 
-function groupLabel(
-  item: ExperimentalComposerMentionSuggestion,
-): [string, string] {
+function groupLabel(item: ComposerMentionSuggestion): [string, string] {
   if (item.kind === "thread") return ["threads", "Threads"];
   if (item.kind === "project") return ["projects", "Projects"];
   if (item.kind === "section") return ["sections", "Sections"];
@@ -377,11 +375,11 @@ function groupLabel(
 }
 
 function resultsState(
-  suggestions: readonly ExperimentalComposerMentionSuggestion[],
+  suggestions: readonly ComposerMentionSuggestion[],
 ): MentionMenuState {
   const groups = new Map<
     string,
-    MenuMentionGroup & { suggestions: ExperimentalComposerMentionSuggestion[] }
+    MenuMentionGroup & { suggestions: ComposerMentionSuggestion[] }
   >();
   for (const suggestion of suggestions) {
     const [key, label] = groupLabel(suggestion);

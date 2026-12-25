@@ -1,4 +1,4 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import plugin from "./server.js";
 
@@ -24,7 +24,7 @@ function hostWithPrompts(count: number) {
 describe("GitHub Star claim", () => {
   it("waits until more than five prompts were sent", async () => {
     const { calls, host } = hostWithPrompts(5);
-    plugin(host.bb);
+    await startPlugin(plugin, { bb: host.bb });
 
     expect(await host.harness.callRpc("claim", null)).toEqual({
       outcome: "wait",
@@ -35,7 +35,7 @@ describe("GitHub Star claim", () => {
 
   it("lets exactly one concurrent caller show the prompt, then is done", async () => {
     const { host } = hostWithPrompts(6);
-    plugin(host.bb);
+    await startPlugin(plugin, { bb: host.bb });
 
     const outcomes = await Promise.all([
       host.harness.callRpc("claim", null),
@@ -50,7 +50,7 @@ describe("GitHub Star claim", () => {
   it("never asks again once it has asked, even across restarts", async () => {
     const { calls, host } = hostWithPrompts(100);
     await host.bb.storage.kv.set("asked", true);
-    plugin(host.bb);
+    await startPlugin(plugin, { bb: host.bb });
 
     expect(await host.harness.callRpc("claim", null)).toEqual({
       outcome: "done",

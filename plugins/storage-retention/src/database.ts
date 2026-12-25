@@ -21,7 +21,7 @@ const MIGRATIONS = [
 ];
 
 export function openPluginDatabase(ctx: Pick<RetentionContext, "storage">) {
-  const db = ctx.storage.database();
+  const db = ctx.storage.sqlite();
   ctx.storage.migrate(db, MIGRATIONS);
   return db;
 }

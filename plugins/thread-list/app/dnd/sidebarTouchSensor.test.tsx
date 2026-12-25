@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, createEvent, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { DndContext, useDraggable } from "@dnd-kit/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSidebarReorderDnd } from "@/components/ui/use-sidebar-reorder-dnd";
@@ -12,8 +19,14 @@ afterEach(() => {
 
 describe("SidebarTouchSensor", () => {
   function DraggableRow({ onClick }: { onClick?: () => void }) {
-    const { attributes, listeners, setNodeRef } = useDraggable({ id: "thread-1" });
-    return <div ref={setNodeRef} {...attributes} {...listeners} onClick={onClick}>Thread</div>;
+    const { attributes, listeners, setNodeRef } = useDraggable({
+      id: "thread-1",
+    });
+    return (
+      <div ref={setNodeRef} {...attributes} {...listeners} onClick={onClick}>
+        Thread
+      </div>
+    );
   }
 
   it("keeps a slow drifting row touch as a tap and starts drag after hold and movement", async () => {
@@ -26,7 +39,11 @@ describe("SidebarTouchSensor", () => {
         onDragEnd,
         touchSensor: SidebarTouchSensor,
       });
-      return <DndContext {...dndContextProps}><DraggableRow onClick={onClick} /></DndContext>;
+      return (
+        <DndContext {...dndContextProps}>
+          <DraggableRow onClick={onClick} />
+        </DndContext>
+      );
     }
     const { getByText } = render(<Harness />);
     const row = getByText("Thread");
@@ -69,18 +86,33 @@ describe("SidebarTouchSensor", () => {
         onDragEnd,
         touchSensor: SidebarTouchSensor,
       });
-      return <DndContext {...dndContextProps}><DraggableRow /></DndContext>;
+      return (
+        <DndContext {...dndContextProps}>
+          <DraggableRow />
+        </DndContext>
+      );
     }
     const { getByText } = render(<Harness />);
     const row = getByText("Thread");
 
-    fireEvent.touchStart(row, { touches: [{ identifier: 1, clientX: 10, clientY: 10 }] });
+    fireEvent.touchStart(row, {
+      touches: [{ identifier: 1, clientX: 10, clientY: 10 }],
+    });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 550)));
     const actEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
     try {
-      row.dispatchEvent(createEvent.touchMove(row, { touches: [{ identifier: 1, clientX: 40, clientY: 10 }] }));
-      row.dispatchEvent(createEvent.touchEnd(row, { touches: [], changedTouches: [{ identifier: 1, clientX: 40, clientY: 10 }] }));
+      row.dispatchEvent(
+        createEvent.touchMove(row, {
+          touches: [{ identifier: 1, clientX: 40, clientY: 10 }],
+        }),
+      );
+      row.dispatchEvent(
+        createEvent.touchEnd(row, {
+          touches: [],
+          changedTouches: [{ identifier: 1, clientX: 40, clientY: 10 }],
+        }),
+      );
     } finally {
       Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
     }
@@ -97,15 +129,23 @@ describe("SidebarTouchSensor", () => {
         onDragEnd: vi.fn(),
         touchSensor: SidebarTouchSensor,
       });
-      return <DndContext {...dndContextProps}><DraggableRow /></DndContext>;
+      return (
+        <DndContext {...dndContextProps}>
+          <DraggableRow />
+        </DndContext>
+      );
     }
     const { getByText } = render(<Harness />);
     const row = getByText("Thread");
 
     fireEvent.touchStart(row, { touches: [{ clientX: 10, clientY: 10 }] });
-    expect(fireEvent.touchMove(row, { touches: [{ clientX: 13, clientY: 10 }] })).toBe(true);
+    expect(
+      fireEvent.touchMove(row, { touches: [{ clientX: 13, clientY: 10 }] }),
+    ).toBe(true);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 550)));
-    expect(fireEvent.touchMove(row, { touches: [{ clientX: 18, clientY: 10 }] })).toBe(false);
+    expect(
+      fireEvent.touchMove(row, { touches: [{ clientX: 18, clientY: 10 }] }),
+    ).toBe(false);
     fireEvent.touchEnd(row, { touches: [] });
   });
 
@@ -118,7 +158,11 @@ describe("SidebarTouchSensor", () => {
         onDragEnd,
         touchSensor: SidebarTouchSensor,
       });
-      return <DndContext {...dndContextProps}><DraggableRow key={rowKey} /></DndContext>;
+      return (
+        <DndContext {...dndContextProps}>
+          <DraggableRow key={rowKey} />
+        </DndContext>
+      );
     }
     const { getByText, rerender } = render(<Harness rowKey="before" />);
     const row = getByText("Thread");
@@ -134,7 +178,9 @@ describe("SidebarTouchSensor", () => {
     await waitFor(() => expect(onDragEnd).toHaveBeenCalledTimes(1));
 
     const remounted = getByText("Thread");
-    fireEvent.touchStart(remounted, { touches: [{ clientX: 50, clientY: 50 }] });
+    fireEvent.touchStart(remounted, {
+      touches: [{ clientX: 50, clientY: 50 }],
+    });
     fireEvent.touchEnd(remounted, { touches: [] });
     expect(onDragEnd).toHaveBeenCalledTimes(1);
   });

@@ -59,6 +59,7 @@ const MENU_ROW_FOCUS_VISIBLE_CLASS =
   "focus-visible:bg-state-hover focus-visible:text-foreground";
 
 export interface ModelReasoningMenuProps {
+  open: boolean;
   listRef: RefObject<HTMLDivElement | null>;
   providerId: string;
   provider: ProviderPickerOption | undefined;
@@ -100,6 +101,7 @@ export interface ModelReasoningMenuProps {
 }
 
 export function ModelReasoningMenu({
+  open,
   listRef,
   providerId,
   provider,
@@ -169,6 +171,36 @@ export function ModelReasoningMenu({
     wasOpen.current = reasoningOpen;
   }, [reasoningOpen]);
 
+  const initialScrollDone = useRef(false);
+  useLayoutEffect(() => {
+    if (!open) {
+      initialScrollDone.current = false;
+      return;
+    }
+    if (initialScrollDone.current) return;
+    if (
+      isSearching ||
+      isPreviewing ||
+      highlightedIndex >= 0 ||
+      reasoningOpen ||
+      showMoreModels
+    ) {
+      initialScrollDone.current = true;
+      return;
+    }
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>("[data-current-model]");
+    if (!list || !row || !list.clientHeight) return;
+
+    initialScrollDone.current = true;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight;
+    }
+  });
+
   return (
     <MenuHoverProvider>
       {reasoningOpen ? (
@@ -189,12 +221,15 @@ export function ModelReasoningMenu({
       >
         <div
           ref={listRef}
+          onScroll={() => {
+            if (open) initialScrollDone.current = true;
+          }}
           key={providerId || "no-provider"}
           role={listboxId ? "listbox" : undefined}
           id={listboxId}
           aria-label={listboxId ? "Models" : undefined}
           className={cn(
-            "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 pt-0",
+            "relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 pt-0",
             !isCompactViewport && "max-h-64",
           )}
         >
@@ -769,6 +804,7 @@ function MenuRowButton({
       role={role}
       title={disabledReason ?? (qualifier ? `${label} · ${qualifier}` : label)}
       disabled={disabled}
+      data-current-model={selected || undefined}
       aria-selected={role === "option" ? Boolean(isActive) : undefined}
       onClick={onClick}
       className={cn(

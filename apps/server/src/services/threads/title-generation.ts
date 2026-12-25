@@ -18,7 +18,7 @@ import {
 } from "@bb/text-utils";
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
-import { runTextAiTask, type AiTaskFailureReason } from "../ai/ai-tasks.js";
+import type { AiFailureReason } from "../ai/ai-services.js";
 import { readTextAttachmentPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";
@@ -327,10 +327,10 @@ export async function generateThreadMetadataWithOutcome(
     return complete(null, "too-short");
   }
 
-  const outcome = await runTextAiTask(deps, {
+  const outcome = await deps.aiServices.complete({
     task: "thread-title",
     label: "Thread title generation",
-    logContext: { threadId: args.threadId },
+    log: { threadId: args.threadId },
     prompt,
   });
   if (!outcome.ok) {
@@ -343,7 +343,7 @@ export async function generateThreadMetadataWithOutcome(
           : "inference-unavailable",
     );
   }
-  const title = sanitizeGeneratedTitle(outcome.value);
+  const title = sanitizeGeneratedTitle(outcome.text);
   return title === null ? complete(null, "failed") : complete({ title });
 }
 
@@ -416,7 +416,7 @@ async function loadThreadTitleRegenerationContext(
 }
 
 function titleRegenerationError(
-  reason: AiTaskFailureReason,
+  reason: AiFailureReason,
   message: string,
 ): ApiError {
   const detail = `Could not regenerate the title, so the current title was kept: ${message}`;
@@ -447,16 +447,16 @@ export async function regenerateThreadTitle(
       "This thread has no task message to generate a title from",
     );
   }
-  const outcome = await runTextAiTask(deps, {
+  const outcome = await deps.aiServices.complete({
     task: "thread-title",
     label: "Thread title regeneration",
-    logContext: { threadId: args.thread.id },
+    log: { threadId: args.thread.id },
     prompt,
   });
   if (!outcome.ok) {
     throw titleRegenerationError(outcome.reason, outcome.message);
   }
-  const title = sanitizeGeneratedTitle(outcome.value);
+  const title = sanitizeGeneratedTitle(outcome.text);
   if (title === null) {
     throw titleRegenerationError(
       "failed",

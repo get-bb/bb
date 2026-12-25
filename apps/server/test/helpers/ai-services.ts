@@ -3,7 +3,14 @@ import type {
   PluginAiServiceStatus,
   PluginAiTranscribeOptions,
 } from "@get-bb/plugin-sdk";
-import type { AiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
+import { createProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
+import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
+import { AiServices as Contract } from "@get-bb/plugin/experimental";
+import { createAiServices as createPluginServices } from "bb-plugin-bb--ai-services/services";
+import {
+  createAiServices,
+  type AiServices,
+} from "../../src/services/ai/ai-services.js";
 
 export interface FakeCompleteCall {
   prompt: string;
@@ -19,7 +26,6 @@ export interface RegisterFakeAiServiceArgs {
   id?: string;
   displayName?: string;
   pluginId?: string;
-  builtin?: boolean;
   complete?:
     | ((prompt: string, options: PluginAiCompleteOptions) => Promise<string>)
     | null;
@@ -29,8 +35,33 @@ export interface RegisterFakeAiServiceArgs {
   status?: (() => Promise<PluginAiServiceStatus>) | null;
 }
 
+export function createTestAiServices(changed: () => void): AiServices {
+  const aiServices = createAiServices({ changed });
+  const { signal } = new AbortController();
+  const { provider, provided } = createProvider(
+    Contract as unknown as GraphService,
+    createPluginServices({
+      log: { info: () => {}, warn: () => {} },
+      stored: undefined,
+      save: async () => {},
+      changed: () => void provided.emit("changed", undefined),
+    }),
+    {
+      plugin: "bb--ai-services",
+      signal,
+      live: () => true,
+      whenLive: (start) => start(),
+      invoke: async (_label, run) => run(),
+      invalidate: () => {},
+      publish: () => {},
+    },
+  );
+  aiServices.connect(provider);
+  return aiServices;
+}
+
 export function registerFakeAiService(
-  registry: AiServiceRegistry,
+  aiServices: Pick<AiServices, "declare">,
   args: RegisterFakeAiServiceArgs = {},
 ): {
   completeCalls: FakeCompleteCall[];
@@ -39,30 +70,27 @@ export function registerFakeAiService(
 } {
   const completeCalls: FakeCompleteCall[] = [];
   const transcribeCalls: FakeTranscribeCall[] = [];
-  const complete = args.complete;
-  const transcribe = args.transcribe;
-  const registration = registry.register({
+  const { complete, transcribe, status } = args;
+  const registration = aiServices.declare(args.pluginId ?? "fake-ai-plugin", {
     id: args.id ?? "fake-ai",
     displayName: args.displayName ?? "Fake AI",
-    pluginId: args.pluginId ?? "fake-ai-plugin",
-    builtin: args.builtin ?? false,
-    complete:
-      complete === null
-        ? null
-        : async (prompt, options) => {
+    ...(complete === null
+      ? {}
+      : {
+          complete: async (prompt, options) => {
             completeCalls.push({ prompt, options });
-            if (complete === undefined) return "Fake reply";
-            return complete(prompt, options);
+            return complete ? complete(prompt, options) : "Fake reply";
           },
-    transcribe:
-      transcribe === null
-        ? null
-        : async (audio, options) => {
+        }),
+    ...(transcribe === null
+      ? {}
+      : {
+          transcribe: async (audio, options) => {
             transcribeCalls.push({ audio, options });
-            if (transcribe === undefined) return "fake transcript";
-            return transcribe(audio, options);
+            return transcribe ? transcribe(audio, options) : "fake transcript";
           },
-    status: args.status ?? null,
+        }),
+    ...(status ? { status } : {}),
   });
   return { completeCalls, transcribeCalls, dispose: registration.dispose };
 }

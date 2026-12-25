@@ -1,13 +1,23 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { Navigate, Shell, ThreadsView, type Live } from "@get-bb/plugin";
 import {
-  messageDirective,
-  type MessageDirectiveProps,
-  fileOpener,
+  definePlugin,
+  useObserve,
+  useRefresh,
+  useService,
+} from "@get-bb/plugin/app";
+import {
+  FileLink,
+  copyToClipboard,
+  useAppPanel,
+  type FileLinkProps,
+  type ThreadActionTabProps,
+} from "@get-bb/plugin/experimental-ui";
+import {
+  useComposer,
   type FileOpenerProps,
-  navigation,
-  tab,
-} from "@get-bb/plugin-sdk/next/app";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+  type MessageDirectiveProps,
+  type NavPanelProps,
+} from "@get-bb/plugin/ui";
 import {
   useCallback,
   useEffect,
@@ -19,18 +29,6 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
-import {
-  experimental_useAppPanel,
-  experimental_FileLink as FileLink,
-  experimental_copyToClipboard,
-  experimental_useRpcMutation as useRpcMutation,
-  experimental_useRpcQuery as useRpcQuery,
-  useComposer,
-  useRpc,
-  type PluginNavPanelProps,
-  type ExperimentalThreadActionTabProps,
-  type ExperimentalLiveFileTarget,
-} from "@get-bb/plugin-sdk/app";
 import {
   DOMParser as ProseMirrorDOMParser,
   type Node as ProseMirrorNode,
@@ -52,7 +50,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { docsRpcContract, errorMessage } from "./contract.js";
+import { Docs, errorMessage } from "./contract.js";
 import {
   documentHeading,
   isRecord,
@@ -472,7 +470,7 @@ function TiptapEditor(props: {
   disabled?: boolean;
   active?: boolean;
 }) {
-  const { navigate } = useEntry();
+  const navigate = useService(Navigate);
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   const {
@@ -741,18 +739,25 @@ const defaultVault = (() => {
   };
 })();
 
+function useDocsRead<T>(read: Live<T>) {
+  const current = useObserve(read);
+  const { refresh } = useRefresh(read);
+  return {
+    data: "data" in current ? current.data : undefined,
+    error: current.status === "error" ? current.error : null,
+    refetch: () => refresh(),
+  };
+}
+
 function useNotebook(vaultId: string | null) {
+  const docs = useService(Docs);
   const defaultVaultId = useSyncExternalStore(
     defaultVault.subscribe,
     defaultVault.get,
     defaultVault.get,
   );
   const usesDefault = vaultId === null || vaultId === defaultVaultId;
-  const query = useRpcQuery({
-    contract: docsRpcContract,
-    method: "listNotes",
-    input: usesDefault ? {} : { vaultId },
-  });
+  const query = useDocsRead(docs.listNotes(usesDefault ? {} : { vaultId }));
   const loadedVaultId = query.data?.vault.id ?? null;
   useEffect(() => {
     if (usesDefault && loadedVaultId !== null) defaultVault.set(loadedVaultId);
@@ -805,29 +810,14 @@ function useVaultDocument(
     vaultError = null,
   }: { showsProposals: boolean; vaultError?: string | null },
 ) {
+  const docs = useService(Docs);
   const session = vaultDocumentSession(vaultId, path, showsProposals);
   const currentPath = useSyncExternalStore(
     session.subscribe,
     () => session.getSnapshot().path,
     () => session.getSnapshot().path,
   );
-  const query = useRpcQuery({
-    contract: docsRpcContract,
-    method: "readDocument",
-    input: { vaultId, path: currentPath },
-  });
-  const save = useRpcMutation({
-    contract: docsRpcContract,
-    method: "saveDocument",
-  });
-  const update = useRpcMutation({
-    contract: docsRpcContract,
-    method: "updateProposal",
-  });
-  const resolve = useRpcMutation({
-    contract: docsRpcContract,
-    method: "resolveProposal",
-  });
+  const query = useDocsRead(docs.readDocument({ vaultId, path: currentPath }));
   const snapshot = useMemo(
     () => (query.data ? toSnapshot(query.data) : undefined),
     [query.data],
@@ -838,7 +828,7 @@ function useVaultDocument(
     writer: {
       renamesToTitle: !showsProposals,
       save: (target, content, expectedSha256, renameToTitle) =>
-        save.mutate({
+        docs.saveDocument({
           vaultId,
           path: target,
           content,
@@ -846,9 +836,19 @@ function useVaultDocument(
           renameToTitle,
         }),
       updateProposal: (target, content, expectedVersion) =>
-        update.mutate({ vaultId, path: target, content, expectedVersion }),
+        docs.updateProposal({
+          vaultId,
+          path: target,
+          content,
+          expectedVersion,
+        }),
       resolveProposal: (target, action, expectedVersion) =>
-        resolve.mutate({ vaultId, path: target, action, expectedVersion }),
+        docs.resolveProposal({
+          vaultId,
+          path: target,
+          action,
+          expectedVersion,
+        }),
       refetch: query.refetch,
     },
   });
@@ -920,14 +920,11 @@ function DocumentNotices({
 }
 
 function useSaveCopy(vaultId: string, state: DocumentState) {
-  const createNote = useRpcMutation({
-    contract: docsRpcContract,
-    method: "createNote",
-  });
+  const docs = useService(Docs);
   return async () => {
     const name = state.path.split("/").at(-1)?.replace(/\.md$/i, "") ?? "Copy";
     try {
-      const created = await createNote.mutate({
+      const created = await docs.createNote({
         vaultId,
         parent: dirname(state.path),
         name: `${name} copy`,
@@ -1063,9 +1060,9 @@ function InlineDocument({
   const saveCopy = useSaveCopy(document.vaultId, state);
   const title =
     (state.loaded ? documentHeading(state.draft) : null) ?? document.title;
-  const rpc = useRpc<typeof docsRpcContract>();
+  const docs = useService(Docs);
   const composer = useComposer();
-  const { navigate } = useEntry();
+  const navigate = useService(Navigate);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -1090,7 +1087,7 @@ function InlineDocument({
       (proposal.status === "rejected" && proposal.baseSha256 === sha256));
   const redo = proposal?.status === "undone" && proposal.baseSha256 === sha256;
   const copy = async () => {
-    if (await experimental_copyToClipboard({ text: state.draft })) {
+    if (await copyToClipboard({ text: state.draft })) {
       toast.success("Document copied");
     } else {
       toast.error("Could not copy the document");
@@ -1291,7 +1288,7 @@ function InlineDocument({
                   notePath={state.path}
                   onMarkdownChange={session.edit}
                   onUpload={async (file) => {
-                    const result = await rpc.call("uploadAttachment", {
+                    const result = await docs.uploadAttachment({
                       vaultId: document.vaultId,
                       notePath: state.path,
                       name: file.name,
@@ -1320,8 +1317,8 @@ function InlineDocument({
 }
 
 function DocsDirectiveCard({ attributes }: MessageDirectiveProps) {
-  const { navigate } = useEntry();
-  const panel = experimental_useAppPanel();
+  const navigate = useService(Navigate);
+  const panel = useAppPanel();
   const document = parseDocumentRef(attributes);
   if (!document) {
     return (
@@ -1385,11 +1382,8 @@ function HtmlPreview({
   title,
   panel = false,
 }: DocumentRef & { panel?: boolean }) {
-  const lease = useRpcQuery({
-    contract: docsRpcContract,
-    method: "preparePreview",
-    input: { vaultId, path },
-  });
+  const docs = useService(Docs);
+  const lease = useDocsRead(docs.preparePreview({ vaultId, path }));
   if (!lease.data) {
     if (!lease.error) return <DocumentSkeleton />;
     return (
@@ -1412,8 +1406,8 @@ function HtmlPreview({
 
 function DocumentPicker() {
   const [subPath, setSubPath] = useState("");
-  const { navigate } = useEntry();
-  const panel = experimental_useAppPanel();
+  const navigate = useService(Navigate);
+  const panel = useAppPanel();
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
       <p className="text-sm text-muted-foreground">
@@ -1446,9 +1440,9 @@ function DocumentPicker() {
   );
 }
 
-function DocumentPanel({ params }: ExperimentalThreadActionTabProps) {
+function DocumentPanel({ params }: ThreadActionTabProps) {
   const document = parseDocumentRef(params);
-  const { navigate } = useEntry();
+  const navigate = useService(Navigate);
   if (!document) return <DocumentPicker />;
   if (!/\.html?$/i.test(document.path))
     return <InlineDocument document={document} panel />;
@@ -1544,7 +1538,7 @@ function NotePane({
   onRenamed(path: string): void;
   onOpen(path: string): void;
 }) {
-  const rpc = useRpc<typeof docsRpcContract>();
+  const docs = useService(Docs);
   const { state, session } = useVaultDocument(vaultId, notePath, {
     showsProposals: false,
     vaultError,
@@ -1578,7 +1572,7 @@ function NotePane({
         })
       }
       onUpload={async (file) => {
-        const result = await rpc.call("uploadAttachment", {
+        const result = await docs.uploadAttachment({
           vaultId,
           notePath: state.path,
           name: file.name,
@@ -1643,8 +1637,9 @@ function NoteSwitcher({
 }
 
 function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
-  const { navigate } = useEntry();
-  const liveFileTarget = useMemo<ExperimentalLiveFileTarget | null>(() => {
+  const docs = useService(Docs);
+  const navigate = useService(Navigate);
+  const liveFileTarget = useMemo<FileLinkProps["target"] | null>(() => {
     switch (source.kind) {
       case "workspace":
         return source.environmentId === null
@@ -1691,15 +1686,9 @@ function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
     filePath,
     { showsProposals: false, delay: 700 },
   );
-  const query = useRpcQuery({
-    contract: docsRpcContract,
-    method: "openFile",
-    input: { source: openerSource, path: filePath },
-  });
-  const save = useRpcMutation({
-    contract: docsRpcContract,
-    method: "saveOpenedFile",
-  });
+  const query = useDocsRead(
+    docs.openFile({ source: openerSource, path: filePath }),
+  );
   const snapshot = useMemo<DocumentSnapshot | undefined>(
     () =>
       query.data && {
@@ -1717,7 +1706,7 @@ function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
     writer: {
       renamesToTitle: false,
       save: async (target, content, expectedSha256) => {
-        const result = await save.mutate({
+        const result = await docs.saveOpenedFile({
           source: openerSource,
           path: target,
           content,
@@ -2294,35 +2283,12 @@ function NotesWorkspace({
   subPath,
   navigationOnly,
   onNavigate,
-}: PluginNavPanelProps & {
+}: NavPanelProps & {
   navigationOnly: boolean;
   onNavigate?(subPath: string, replace?: boolean): void;
 }) {
-  const { navigate } = useEntry();
-  const createNoteMutation = useRpcMutation({
-    contract: docsRpcContract,
-    method: "createNote",
-  });
-  const createFolderMutation = useRpcMutation({
-    contract: docsRpcContract,
-    method: "createFolder",
-  });
-  const createVaultMutation = useRpcMutation({
-    contract: docsRpcContract,
-    method: "createVault",
-  });
-  const deletePathMutation = useRpcMutation({
-    contract: docsRpcContract,
-    method: "deletePath",
-  });
-  const reorderFilesMutation = useRpcMutation({
-    contract: docsRpcContract,
-    method: "reorderFiles",
-  });
-  const movePathMutation = useRpcMutation({
-    contract: docsRpcContract,
-    method: "movePath",
-  });
+  const docs = useService(Docs);
+  const navigate = useService(Navigate);
   const navigateTo = useCallback(
     (next: string, replace?: boolean) => {
       if (onNavigate) onNavigate(next, replace);
@@ -2404,8 +2370,8 @@ function NotesWorkspace({
 
   const selectedFolder = filePath ? dirname(filePath) : "";
   const newNote = () =>
-    void createNoteMutation
-      .mutate({
+    void docs
+      .createNote({
         vaultId: activeVaultId,
         parent: selectedFolder,
         name: "Untitled",
@@ -2422,7 +2388,7 @@ function NotesWorkspace({
     setFolderError(null);
     const target = selectedFolder ? `${selectedFolder}/${name}` : name;
     try {
-      await createFolderMutation.mutate({
+      await docs.createFolder({
         vaultId: activeVaultId,
         path: target,
       });
@@ -2440,7 +2406,7 @@ function NotesWorkspace({
     if (!name || !rootPath) return;
     setVaultError(null);
     try {
-      const value = await createVaultMutation.mutate({
+      const value = await docs.createVault({
         name,
         rootPath,
         ...(vaultHostId === "primary" ? {} : { hostId: vaultHostId }),
@@ -2458,7 +2424,7 @@ function NotesWorkspace({
 
   const deleteFile = async (path: string) => {
     try {
-      await deletePathMutation.mutate({
+      await docs.deletePath({
         vaultId: activeVaultId,
         path,
       });
@@ -2474,7 +2440,7 @@ function NotesWorkspace({
 
   const reorderFiles = async (parent: string, paths: string[]) => {
     try {
-      await reorderFilesMutation.mutate({
+      await docs.reorderFiles({
         vaultId: activeVaultId,
         parent,
         paths,
@@ -2497,14 +2463,14 @@ function NotesWorkspace({
       let orderPreserved = true;
       if (filePath === sourcePath)
         await vaultDocumentSession(activeVaultId, sourcePath, false).flush();
-      await movePathMutation.mutate({
+      await docs.movePath({
         vaultId: activeVaultId,
         from: sourcePath,
         to: destinationPath,
       });
       if (targetOrder) {
         try {
-          await reorderFilesMutation.mutate({
+          await docs.reorderFiles({
             vaultId: activeVaultId,
             parent: targetFolder,
             paths: targetOrder,
@@ -2691,26 +2657,25 @@ function NotesWorkspace({
   );
 }
 
-function NotesPanel(props: PluginNavPanelProps) {
+function NotesPanel(props: NavPanelProps) {
   return <NotesWorkspace {...props} navigationOnly={false} />;
 }
 
-function NotesNavigationPanel(props: PluginNavPanelProps) {
+function NotesNavigationPanel(props: NavPanelProps) {
   return <NotesWorkspace {...props} navigationOnly />;
 }
 
-const entry = definePlugin({
-  runtime: "app",
-  inject: ["slots", "navigate"],
+export default definePlugin({
+  inject: [Docs, Navigate, Shell, ThreadsView],
   apply(ctx) {
-    ctx.slots.register(navigation, {
+    ctx.shell.navPanel.add({
       id: "docs",
       title: "Docs",
       icon: "FileText",
       path: "docs",
       component: NotesPanel,
     });
-    ctx.slots.register(tab, {
+    ctx.shell.tab.add({
       context: { kind: "nav-panel", panelId: "docs" },
       availability: "fixed",
       id: "navigation",
@@ -2719,7 +2684,7 @@ const entry = definePlugin({
       component: NotesNavigationPanel,
       layout: "flush",
     });
-    ctx.slots.register(tab, {
+    ctx.shell.tab.add({
       context: { kind: "thread" },
       availability: "action",
       id: "document",
@@ -2728,17 +2693,15 @@ const entry = definePlugin({
       component: DocumentPanel,
       layout: "flush",
     });
-    ctx.slots.register(fileOpener, {
+    ctx.shell.fileOpener.add({
       id: "docs",
       title: "Markdown",
       extensions: ["md", "mdx", "markdown"],
       component: DocsFileOpener,
     });
-    ctx.slots.register(messageDirective, {
+    ctx.threadsView.messageDirective.add({
       id: "docs",
       component: DocsDirectiveCard,
     });
   },
 });
-const useEntry = createContextHook<typeof entry>();
-export default entry;

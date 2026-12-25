@@ -9,11 +9,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  experimental_useComposerContributions as useComposerContributions,
-  type ExperimentalComposerContributions,
-  type ExperimentalComposerMenuSelection,
-  type ExperimentalComposerPromptAction as PromptBoxAction,
-} from "@get-bb/plugin-sdk/app";
+  useComposerContributions,
+  type ComposerContributions,
+  type ComposerMenuSelection,
+  type ComposerPromptAction as PromptBoxAction,
+} from "@get-bb/plugin/experimental-ui";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { COARSE_POINTER_PROMPT_ICON_ACTION_BUTTON_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@/components/ui/chrome-style-tokens";
@@ -24,10 +24,7 @@ interface PromptBoxActionsMenuProps {
   actions?: readonly PromptBoxAction[];
   onAttach?: () => void;
   onAction: (action: PromptBoxAction) => void;
-  plugins?: Pick<
-    ExperimentalComposerContributions,
-    "plusMenuItems" | "MenuEntry"
-  >;
+  plugins?: Pick<ComposerContributions, "plusMenuItems" | "MenuEntry">;
 }
 
 export function ComposerPlusMenuSlot(
@@ -79,9 +76,7 @@ export function PromptBoxActionsMenu({
   const pluginItems = plugins?.plusMenuItems ?? [];
   const selectedItemRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const pluginSelectionRef = useRef<ExperimentalComposerMenuSelection | null>(
-    null,
-  );
+  const pluginSelectionRef = useRef<ComposerMenuSelection | null>(null);
   const visibleActions = orderedPromptActions(actions).filter(
     (action) => action.text.length > 0,
   );
@@ -97,7 +92,7 @@ export function PromptBoxActionsMenu({
     setTimeout(clear, 0);
   }, []);
   const restorePluginComposerFocus = useCallback(
-    (selection: ExperimentalComposerMenuSelection) => {
+    (selection: ComposerMenuSelection) => {
       const activeElement = document.activeElement;
       const pluginMovedFocus =
         activeElement !== null &&

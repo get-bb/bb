@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { useSdk, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { useSdk, type NavPanelProps } from "@get-bb/plugin/ui";
 import {
   ResourceListState,
   TOOLS_PAGE_BAND_CLASSES,
@@ -62,7 +62,7 @@ function ResourceScrollPage({
   );
 }
 
-export default function SkillsPanel({ subPath }: PluginNavPanelProps) {
+export default function SkillsPanel({ subPath }: NavPanelProps) {
   const sdk = useSdk();
   const page = parseSkillsPage(subPath);
   return (

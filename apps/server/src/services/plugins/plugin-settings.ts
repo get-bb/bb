@@ -1,3 +1,4 @@
+import { readEntrySettings } from "@get-bb/plugin-sdk/internal/graph-server";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -10,7 +11,10 @@ import type {
   PluginSettingDescriptors,
   PluginSettingValue,
 } from "@get-bb/plugin-sdk";
-import { coerceStoredPluginSettingValue } from "@get-bb/plugin-sdk/internal/host-policy";
+import {
+  coerceStoredPluginSettingValue,
+  registerSettingDescriptors,
+} from "@get-bb/plugin-sdk/internal/host-policy";
 import type { PluginSettingDescriptor as PublicPluginSettingDescriptor } from "@bb/server-contract";
 import { deleteSecretFile, writeSecretFile } from "@bb/secret-storage";
 import { pluginDirectory } from "./plugin-directory.js";
@@ -47,6 +51,18 @@ export async function readSecret(
     if (code === "ENOENT") return undefined;
     throw error;
   }
+}
+
+export function parseEntrySettings(
+  settings: Readonly<Record<string, unknown>>,
+): {
+  descriptors: PluginSettingDescriptors;
+  required: readonly string[];
+  live: readonly string[];
+  kept: readonly string[];
+} {
+  const { descriptors, ...rest } = readEntrySettings(settings);
+  return { descriptors: registerSettingDescriptors({}, descriptors), ...rest };
 }
 
 interface PluginSettingsStoreArgs {

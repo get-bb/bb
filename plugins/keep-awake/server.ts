@@ -1,13 +1,19 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
-import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
+import { Background, Cli, Hosts, Storage } from "@get-bb/plugin";
+import {
+  CliError,
+  cliCommand,
+  defineCli,
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import * as v from "valibot";
 import {
-  keepAwake,
+  KeepAwake,
   type hostSelectionSchema,
   MAX_SELECTED_HOSTS,
   keepAwakeConfigurationSchema,
 } from "./configuration.js";
-import { keepAwakeHostContract } from "./contract.js";
+import { Machine } from "./contract.js";
 
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
@@ -43,12 +49,13 @@ function normalizeConfiguration(
   };
 }
 
-const inject = ["background", "cli", "hosts", "logger", "storage"] as const;
-export default definePlugin({ inject, apply: keepAwakePlugin });
+const inject = [Background, Cli, Hosts, Machine, Storage] as const;
+const provides = [KeepAwake] as const;
+export default definePlugin({ inject, provides, apply });
 
-async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
-  const host = ctx.remote.host(keepAwakeHostContract);
-
+async function apply(
+  ctx: ServerContext<typeof inject, typeof provides>,
+): Promise<void> {
   let reconcileRequested = true;
   let retryRequested = false;
   let wakeWaiter: (() => void) | null = null;
@@ -88,13 +95,13 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
     const normalized = normalizeConfiguration(next);
     await ctx.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
-    publication.refresh("getConfiguration");
+    settings.refresh("configuration");
     requestReconcile();
   }
 
-  const publication = ctx.provide(keepAwake, {
-    getConfiguration: { read: readHostConfiguration },
-    async setConfiguration(next) {
+  const settings = ctx.provide(KeepAwake, {
+    configuration: readHostConfiguration,
+    async update(next) {
       await saveConfiguration(next);
       return readHostConfiguration();
     },
@@ -158,7 +165,7 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
             const requested = input.positionals["host-id"];
             if (requested[0] === "all") {
               if (requested.length !== 1) {
-                throw new PluginCliError(
+                throw new CliError(
                   '"all" cannot be combined with individual host ids',
                   {
                     code: "invalid_host_selection",
@@ -172,13 +179,13 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
               });
             } else if (requested.length > 0) {
               if (requested.length > MAX_SELECTED_HOSTS) {
-                throw new PluginCliError(
+                throw new CliError(
                   `Select at most ${MAX_SELECTED_HOSTS} hosts, or use "all"`,
                   { code: "invalid_host_selection" },
                 );
               }
               if (requested.some((hostId) => hostId.length === 0)) {
-                throw new PluginCliError("Host ids cannot be empty", {
+                throw new CliError("Host ids cannot be empty", {
                   code: "invalid_host_selection",
                 });
               }
@@ -201,14 +208,12 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
     }),
   );
 
-  ctx.effect(() =>
-    host.onWorkerExit(({ hostId }) => {
-      ctx.logger.warn(
-        `Keep Awake host worker exited unexpectedly on host ${hostId}; retrying`,
-      );
-      requestRetry();
-    }),
-  );
+  ctx.on("keep-awake/machine/exited", ({ hostId }) => {
+    ctx.log.warn(
+      `Keep Awake host worker exited unexpectedly on host ${hostId}; retrying`,
+    );
+    requestRetry();
+  });
 
   async function reconcile(signal: AbortSignal): Promise<ReconcileOutcome> {
     try {
@@ -228,20 +233,21 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
               (desiredConfiguration.selection.mode === "all" ||
                 selectedHostIds.has(availableHost.id));
             try {
-              const actual = await host.setEnabled(
+              const actual = await ctx.keepAwakeMachine.setEnabled(
+                availableHost.id,
                 { enabled: desired },
-                { hostId: availableHost.id, signal },
+                { signal },
               );
               if (!actual.supported) {
                 if (desired) {
-                  ctx.logger.warn(
+                  ctx.log.warn(
                     `Keep Awake is enabled but host ${availableHost.id} is not macOS or Windows`,
                   );
                 }
                 return "settled";
               }
               if (actual.enabled !== desired) {
-                ctx.logger.warn(
+                ctx.log.warn(
                   `Keep Awake did not reach its configured state on host ${availableHost.id}; retrying`,
                 );
                 return "retry";
@@ -249,7 +255,7 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
               return "settled";
             } catch (error) {
               if (signal.aborted) return "settled";
-              ctx.logger.warn(
+              ctx.log.warn(
                 `Could not reconcile Keep Awake on host ${availableHost.id}: ${errorMessage(error)}`,
               );
               return "retry";
@@ -259,9 +265,7 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
       return outcomes.includes("retry") ? "retry" : "settled";
     } catch (error) {
       if (signal.aborted) return "settled";
-      ctx.logger.warn(
-        `Could not load Keep Awake state: ${errorMessage(error)}`,
-      );
+      ctx.log.warn(`Could not load Keep Awake state: ${errorMessage(error)}`);
       return "retry";
     }
   }
@@ -307,8 +311,8 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
       wakeWaiter = null;
     });
     run.effect(() =>
-      ctx.on("host/changed", (event) => {
-        publication.refresh("getConfiguration");
+      ctx.on("hosts/changed", (event) => {
+        settings.refresh("configuration");
         if (
           event.type === "reconnected" ||
           event.changes.includes("host-connected")
