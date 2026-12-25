@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -45,8 +46,11 @@ await build({
   packages: "external",
   platform: "node",
 });
-execFileSync(
-  path.join(root, "node_modules/.bin/tsrs"),
-  ["-p", "tsconfig.build.json"],
-  { cwd: root, stdio: "inherit" },
+const tsrs = path.join(
+  path.dirname(createRequire(import.meta.url).resolve("tsrs/package.json")),
+  "bin/tsrs",
 );
+execFileSync(process.execPath, [tsrs, "-p", "tsconfig.build.json"], {
+  cwd: root,
+  stdio: "inherit",
+});

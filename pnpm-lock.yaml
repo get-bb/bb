@@ -635,6 +635,9 @@ importers:
       bb-plugin-provider-pi:
         specifier: workspace:*
         version: link:../../plugins/provider-pi
+      bb-plugin-push-notifications:
+        specifier: workspace:*
+        version: link:../../plugins/push-notifications
       bb-plugin-secrets:
         specifier: workspace:*
         version: link:../../plugins/secrets

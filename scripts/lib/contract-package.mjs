@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -37,8 +37,9 @@ export async function writeContractPackage(source, target) {
     logLevel: "silent",
   });
   await run(
-    join(source, "node_modules", ".bin", "tsrs"),
+    process.execPath,
     [
+      join(dirname(require.resolve("tsrs/package.json")), "bin", "tsrs"),
       "--declaration",
       "--emitDeclarationOnly",
       "--noEmit",

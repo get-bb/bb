@@ -661,7 +661,12 @@
       "outputs": ["dist/**"]
     },
     "@bb/cli#test": {
-      "dependsOn": ["//#ensure-native-modules", "topo"],
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/bb-guide/skills/bb-cli/**",
