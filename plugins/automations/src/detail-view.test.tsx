@@ -14,9 +14,9 @@ import type {
 } from "./schemas.js";
 import { AutomationDetailView as AutomationDetailViewBase } from "../detail-view.js";
 
-vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
+vi.mock("@get-bb/plugin/experimental-ui", async (importOriginal) => ({
   ...(await importOriginal()),
-  experimental_ProviderModelPicker: ({
+  ProviderModelPicker: ({
     value,
     onChange,
     routing,
@@ -54,7 +54,7 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
       {value.reasoningLevel}
     </button>
   ),
-  experimental_PermissionModePicker: ({
+  PermissionModePicker: ({
     providerId,
     value,
     onChange,

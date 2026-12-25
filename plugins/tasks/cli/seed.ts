@@ -52,9 +52,7 @@ export async function seedDemo(
   const prefixes = new Set(existing.map((project) => project.prefix));
 
   const productFolder = rpc.createFolder.output.parse(
-    domain.createFolder(
-      rpc.createFolder.input.parse({ name: "Product" }),
-    ),
+    domain.createFolder(rpc.createFolder.input.parse({ name: "Product" })),
   ).folder;
   const lifeFolder = rpc.createFolder.output.parse(
     domain.createFolder(rpc.createFolder.input.parse({ name: "Life" })),

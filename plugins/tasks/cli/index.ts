@@ -374,9 +374,7 @@ async function resolveFolder(
   domain: TasksDomain,
   address: string,
 ): Promise<Folder> {
-  const folders = rpc.listFolders.output.parse(
-    domain.listFolders(),
-  ).folders;
+  const folders = rpc.listFolders.output.parse(domain.listFolders()).folders;
   const normalizedId = address.trim().toUpperCase();
   const byId = folders.find((folder) => folder.id === normalizedId);
   if (byId) return byId;
@@ -410,9 +408,7 @@ async function resolveTask(
   }
   if (!TASK_KEY_PATTERN.test(normalized)) throw taskNotFound(address);
   const result = rpc.getTaskByKey.output.parse(
-    domain.getTaskByKey(
-      rpc.getTaskByKey.input.parse({ taskKey: normalized }),
-    ),
+    domain.getTaskByKey(rpc.getTaskByKey.input.parse({ taskKey: normalized })),
   );
   if (!result.task) throw taskNotFound(address);
   return result.task;
@@ -989,9 +985,7 @@ export function registerTasksCli(
           options: { json: JSON_OPTION },
           run(input) {
             return guard(async () => {
-              const result = rpc.listFolders.output.parse(
-                domain.listFolders(),
-              );
+              const result = rpc.listFolders.output.parse(domain.listFolders());
               const names = new Map(
                 result.folders.map((folder) => [folder.id, folder.name]),
               );

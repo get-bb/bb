@@ -74,6 +74,13 @@ function Blockers({ id }: { id: string }) {
 | `@get-bb/plugin/experimental` | the server    | services whose shape may still change                  |
 | `@get-bb/plugin/testing`      | your tests    | `startPlugin`, `fakeService`, a fake bb                |
 
+Tests run in Node, so the test helpers need these packages in your plugin:
+
+```sh
+npm install --save-dev vitest better-sqlite3 cron-parser hono
+npm install --save-dev react react-dom @testing-library/react jsdom # app tests
+```
+
 ## `ctx`
 
 `ctx` holds the services you inject and eight more names:
