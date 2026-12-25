@@ -441,7 +441,7 @@ function MonacoFileOpener({
         saveState={saveState}
         status={status}
       />
-      <div ref={containerRef} className="min-h-0 flex-1" />
+      <div ref={containerRef} className="monaco-component min-h-0 flex-1" />
     </div>
   );
 }

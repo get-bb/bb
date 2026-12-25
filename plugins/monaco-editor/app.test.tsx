@@ -30,7 +30,7 @@ const editor = vi.hoisted(() => ({
   updateOptions: vi.fn(),
   dispose: vi.fn(),
 }));
-const create = vi.hoisted(() => vi.fn(() => editor));
+const create = vi.hoisted(() => vi.fn((_container: HTMLElement) => editor));
 vi.mock("./lib/monaco-loader.js", () => ({
   loadMonaco: async () => ({
     editor: { create },
@@ -96,6 +96,14 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+it("shares Monaco's theme with fixed context menus outside the editor", async () => {
+  mount(undefined);
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+
+  const [container] = create.mock.calls[0]!;
+  expect(container.classList.contains("monaco-component")).toBe(true);
+});
 
 it("saves edits with the toolbar button and prevents duplicate pending saves", async () => {
   let finishSave = (_value: { outcome: "written"; sha256: string }) => {};
