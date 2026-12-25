@@ -58,18 +58,41 @@ app.slots.experimental_threadContextItem({
 function DeployRow({ threadId }: ExperimentalThreadContextCardProps) {
   const deploy = useDeploy(threadId);
   if (!deploy) return null;
-  return <ThreadContextCardRow icon="Rocket" label={deploy.label} trailing={deploy.status} onClick={deploy.open} />;
+  return (
+    <ThreadContextCardRow
+      icon="Rocket"
+      label={deploy.label}
+      trailing={deploy.status}
+      onClick={deploy.open}
+    />
+  );
 }
 
-app.slots.experimental_threadContextItem({ id: "deploys", title: "Deploys", group: SECTION_GROUPS.related, order: 40, card: { section: DeploysSection } });
+app.slots.experimental_threadContextItem({
+  id: "deploys",
+  title: "Deploys",
+  group: SECTION_GROUPS.related,
+  order: 40,
+  card: { section: DeploysSection },
+});
 function DeploysSection({ threadId }: ExperimentalThreadContextCardProps) {
   const deploys = useDeploys(threadId);
   if (deploys.length === 0) return null;
   return (
     <InfoSection label="Deploys" count={deploys.length}>
-      <InfoList items={deploys} getKey={(deploy) => deploy.id} renderItem={(deploy) => (
-        <li className="list-none"><ThreadContextCardRow icon="Rocket" label={deploy.label} onClick={deploy.open} /></li>
-      )} />
+      <InfoList
+        items={deploys}
+        getKey={(deploy) => deploy.id}
+        renderItem={(deploy) => (
+          <li className="list-none">
+            <ThreadContextCardRow
+              icon="Rocket"
+              label={deploy.label}
+              onClick={deploy.open}
+            />
+          </li>
+        )}
+      />
     </InfoSection>
   );
 }
@@ -105,11 +128,27 @@ a segment that attaches neither ref keeps the browser's behavior. Don't write
 your own handoff:
 
 ```tsx
-function Summary({ isExpanded, onToggle, toggleRef }: ExperimentalThreadContextSegmentProps) {
-  return <button ref={toggleRef} aria-expanded={isExpanded} onClick={onToggle}>Deploy</button>;
+function Summary({
+  isExpanded,
+  onToggle,
+  toggleRef,
+}: ExperimentalThreadContextSegmentProps) {
+  return (
+    <button ref={toggleRef} aria-expanded={isExpanded} onClick={onToggle}>
+      Deploy
+    </button>
+  );
 }
-function Details({ isExpanded, onToggle, collapseRef }: ExperimentalThreadContextSegmentProps) {
-  return isExpanded ? <button ref={collapseRef} onClick={onToggle}>Collapse deploy</button> : null;
+function Details({
+  isExpanded,
+  onToggle,
+  collapseRef,
+}: ExperimentalThreadContextSegmentProps) {
+  return isExpanded ? (
+    <button ref={collapseRef} onClick={onToggle}>
+      Collapse deploy
+    </button>
+  ) : null;
 }
 ```
 

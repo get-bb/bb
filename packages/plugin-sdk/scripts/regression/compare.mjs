@@ -50,10 +50,13 @@ async function snapshot(dir, ref) {
     .toString()
     .trim();
   const tree = mkdtempSync(join(dir, sha.slice(0, 10) + "-"));
+  const pluginApi =
+    git("ls-tree", "--name-only", sha, "packages/plugin/src").length > 0;
   const archive = git(
     "archive",
     sha,
     "packages/plugin-sdk/src",
+    ...(pluginApi ? ["packages/plugin/src"] : []),
     "plugins/push-notifications",
     "plugins/thread-list",
     "plugins/provider-usage",
@@ -103,7 +106,20 @@ async function snapshot(dir, ref) {
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
      export { makeHostResponse,makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
-     export { definePlugin,testFactory } from "./packages/plugin-sdk/src/next.ts";
+     export { definePlugin } from "./packages/plugin-sdk/src/next.ts";
+     import { testFactory as previewFactory } from "./packages/plugin-sdk/src/next.ts";
+     ${
+       pluginApi
+         ? `import { startPlugin } from "./packages/plugin/src/testing/index.ts";
+     export const testFactory = (plugin) =>
+       plugin.apiVersion === "plugin.1"
+         ? async (bb) => {
+             const { stop } = await startPlugin(plugin, { bb });
+             bb.onDispose(stop);
+           }
+         : previewFactory(plugin);`
+         : "export const testFactory = previewFactory;"
+     }
    `,
       resolveDir: tree,
     },
@@ -121,6 +137,16 @@ async function snapshot(dir, ref) {
           join(tree, "packages/environment-provider-host/src/" + name + ".ts"),
         ]),
       ),
+      ...(pluginApi
+        ? Object.fromEntries(
+            ["server", "host", "experimental", "index"].map((entry) => [
+              entry === "index" ? "@get-bb/plugin" : "@get-bb/plugin/" + entry,
+              join(tree, "packages/plugin/src", entry + ".ts"),
+            ]),
+          )
+        : {}),
+      "@get-bb/plugin-sdk/internal": join(src, "internal"),
+      "@get-bb/plugin-sdk/testing": join(src, "testing/index.ts"),
       "@get-bb/plugin-sdk/provider-bridge": join(src, "provider-bridge.ts"),
       "@get-bb/plugin-sdk/host": join(src, "host.ts"),
       "@get-bb/plugin-sdk/process": join(src, "process.ts"),
@@ -149,6 +175,8 @@ async function snapshot(dir, ref) {
   return import(pathToFileURL(outfile).href);
 }
 
+const CHECKOUT = "svc.environment-project-checkout.checkout.";
+
 async function projectCheckout({
   checkoutPlugin,
   createFakePluginHost,
@@ -156,12 +184,13 @@ async function projectCheckout({
 }) {
   const trace = [];
   const progress = (operationId, text) =>
-    harness.experimental_emitHostSignal("machine", "progress", {
-      operationId,
-      text,
-      type: "step",
-      status: "started",
-    });
+    harness.experimental_emitHostSignal(
+      "machine",
+      checkoutPlugin.apiVersion === "plugin.1"
+        ? CHECKOUT + "progress"
+        : "progress",
+      { operationId, text, type: "step", status: "started" },
+    );
   const { bb, harness } = createFakePluginHost({
     pluginId: "environment-project-checkout",
     sdk: {
@@ -185,7 +214,7 @@ async function projectCheckout({
       },
     },
     experimental_callHostRpc: async ({ method, input, hostId }) => {
-      trace.push([method, input, hostId]);
+      trace.push([method.replace(CHECKOUT, ""), input, hostId]);
       await progress("another", "unrelated");
       await progress(input.operationId, "attaching");
       return {
@@ -252,7 +281,14 @@ async function personalFolder({
   const trace = [];
   const { bb, harness } = createFakePluginHost({
     pluginId: "environment-personal-workspace",
-    experimental_callHostRpc: async ({ method, input, hostId }) => {
+    experimental_callHostRpc: async ({ method: wire, input, hostId }) => {
+      const method =
+        {
+          "svc.environment-personal-workspace.folders.create":
+            "createWorkspace",
+          "svc.environment-personal-workspace.folders.remove":
+            "removeWorkspace",
+        }[wire] ?? wire;
       trace.push([method, input, hostId]);
       return method === "createWorkspace"
         ? { path: "/sample" }

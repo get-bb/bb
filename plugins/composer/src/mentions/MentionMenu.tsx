@@ -7,15 +7,15 @@ import {
   type RefObject,
 } from "react";
 import {
-  experimental_PluginIcon as PluginIcon,
-  experimental_PromptMentionIcon as PromptMentionIcon,
-  experimental_ThreadTitleText as ThreadTitle,
-  experimental_useThreadTitleDisplayText as useThreadTitleDisplayText,
-  type ExperimentalComposerCommandSuggestion,
-  type ExperimentalComposerCommandSuggestionGroup,
-  type ExperimentalComposerCommandTrigger,
-  type ExperimentalComposerThreadRelation,
-} from "@get-bb/plugin-sdk/app";
+  PluginIcon,
+  PromptMentionIcon,
+  ThreadTitleText as ThreadTitle,
+  useThreadTitleDisplayText,
+  type ComposerCommandSuggestion,
+  type ComposerCommandSuggestionGroup,
+  type ComposerCommandTrigger,
+  type ComposerThreadRelation,
+} from "@get-bb/plugin/experimental-ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
@@ -48,10 +48,10 @@ interface MentionResultsProps {
 }
 
 interface CommandResultsProps {
-  groups: readonly ExperimentalComposerCommandSuggestionGroup[];
+  groups: readonly ComposerCommandSuggestionGroup[];
   scrollRef: RefObject<HTMLDivElement | null>;
   refreshing: boolean;
-  trigger: ExperimentalComposerCommandTrigger;
+  trigger: ComposerCommandTrigger;
   selectedIndex: number;
   onApply: (item: TypeaheadSuggestion) => void;
   onDismiss?: () => void;
@@ -73,10 +73,7 @@ function directoryFromPath(path: string): string {
   return lastSlash === -1 ? "" : path.slice(0, lastSlash);
 }
 
-const THREAD_MENTION_RELATION_LABEL: Record<
-  ExperimentalComposerThreadRelation,
-  string
-> = {
+const THREAD_MENTION_RELATION_LABEL: Record<ComposerThreadRelation, string> = {
   parent: "parent",
   child: "child thread",
   "same-parent": "same parent",
@@ -84,7 +81,7 @@ const THREAD_MENTION_RELATION_LABEL: Record<
 };
 
 const THREAD_MENTION_RELATION_COMPACT_LABEL: Record<
-  ExperimentalComposerThreadRelation,
+  ComposerThreadRelation,
   string
 > = {
   parent: "parent",
@@ -94,7 +91,7 @@ const THREAD_MENTION_RELATION_COMPACT_LABEL: Record<
 };
 
 function threadMentionRelationLabel(
-  relation: ExperimentalComposerThreadRelation | null,
+  relation: ComposerThreadRelation | null,
 ): string | null {
   return relation === null ? null : THREAD_MENTION_RELATION_LABEL[relation];
 }
@@ -102,7 +99,7 @@ function threadMentionRelationLabel(
 function ThreadRelationPill({
   relation,
 }: {
-  relation: ExperimentalComposerThreadRelation;
+  relation: ComposerThreadRelation;
 }) {
   const label = THREAD_MENTION_RELATION_LABEL[relation];
   const compactLabel = THREAD_MENTION_RELATION_COMPACT_LABEL[relation];
@@ -152,8 +149,8 @@ function getMentionTitle(item: MenuMentionSuggestion): string {
 const ROW_ICON_CLASS = "size-3.5 shrink-0 text-muted-foreground";
 
 function getCommandIcon(
-  item: ExperimentalComposerCommandSuggestion,
-  trigger: ExperimentalComposerCommandTrigger,
+  item: ComposerCommandSuggestion,
+  trigger: ComposerCommandTrigger,
 ): ReactNode {
   if (item.pluginId !== undefined) {
     return (
@@ -591,7 +588,7 @@ function CommandResults({
       {groups.map((group, groupIndex) => {
         const startIndex = startIndexes[groupIndex]!;
         const renderRow = (
-          item: ExperimentalComposerCommandSuggestion,
+          item: ComposerCommandSuggestion,
           itemIndex: number,
         ) => (
           <SuggestionRow

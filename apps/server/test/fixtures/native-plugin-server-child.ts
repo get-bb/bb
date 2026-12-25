@@ -5,7 +5,7 @@ import { z } from "zod";
 import { upsertInstalledPlugin } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { createPluginService } from "../../src/services/plugins/plugin-service.js";
-import { createAiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../src/services/ai/ai-services.js";
 import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
 import {
   nativePluginRequestSchema,
@@ -26,7 +26,7 @@ async function execute(
   const db = createMigratedConnection();
   try {
     const service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {

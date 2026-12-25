@@ -163,7 +163,7 @@ const app = definePlugin({
         // @ts-expect-error
         input.sdk;
         // @ts-expect-error
-        input.composer.submit();
+        input.composer.experimental_openPopup("search");
       },
     });
     ctx.slots.register(composerCustomization, {

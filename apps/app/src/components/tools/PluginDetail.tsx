@@ -65,6 +65,7 @@ import {
   PluginSchedules,
   PluginServices,
 } from "@/components/tools/PluginCapabilities";
+import { PluginProvidedServices } from "@/components/tools/PluginProvidedServices";
 import {
   PluginBannerBar,
   PluginBannerOpenButton,
@@ -699,6 +700,7 @@ export function PluginDetail({
           ) : null}
         </ResourceDetailReleaseSection>
         <PluginIncludes plugin={plugin} configurationPath={configurationPath} />
+        <PluginProvidedServices plugin={plugin} />
         {plugin.services.length > 0 ? (
           <ResourceActivitySection label="Background services">
             <PluginServices plugin={plugin} />

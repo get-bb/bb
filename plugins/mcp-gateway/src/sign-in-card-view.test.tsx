@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
+import {
+  SIGN_IN_CHANGED,
+  gatewayMethod,
+  gatewayRpc,
+} from "./testing/gateway-app.js";
 
-const app = await loadPluginApp(() => import("../app"));
+const app = await loadPluginApp(() => import("../app"), {
+  pluginId: "bb--mcp-gateway",
+});
 
 afterEach(() => {
   cleanup();
@@ -51,10 +59,10 @@ function render(
       },
     },
     {
-      rpc: {
-        "connections.list": () => ({ connections: [], projects: [] }),
+      rpc: gatewayRpc({
+        connectionsList: () => ({ connections: [], projects: [] }),
         ...rpc,
-      },
+      }),
     },
   );
 }
@@ -79,7 +87,7 @@ describe("the sign-in card", () => {
     const answers: unknown[] = [];
     const slot = render(
       {
-        "connections.signIn": () => ({
+        connectionsSignIn: () => ({
           status: "open",
           authorizationUrl: "https://auth.example/authorize?x=1",
           expiresAt: 1,
@@ -97,17 +105,17 @@ describe("the sign-in card", () => {
     });
     expect(slot.inspection.rpcCalls).toContainEqual(
       expect.objectContaining({
-        method: "connections.signIn",
+        method: gatewayMethod("connectionsSignIn"),
         input: expect.objectContaining({ connection: "mcpc_notes" }),
       }),
     );
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_other",
       outcome: "signed_in",
       message: null,
     });
     expect(answers).toEqual([]);
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "signed_in",
       message: null,
@@ -118,7 +126,7 @@ describe("the sign-in card", () => {
   it("shows a failed sign-in, and Not now dismisses the card", async () => {
     const cancelled = { count: 0 };
     const slot = render({}, [], cancelled);
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "failed",
       message: "The service said no.",
@@ -132,11 +140,39 @@ describe("the sign-in card", () => {
     const answers: unknown[] = [];
     render(
       {
-        "connections.list": () => ({
+        connectionsList: () => ({
           connections: [
             {
               id: "mcpc_notes",
-              signIn: { needsMoreAccess: false },
+              slug: "notes",
+              name: "Notes",
+              transport: "http",
+              url: "https://notes.example/mcp",
+              command: null,
+              launch: null,
+              era: "auto",
+              enabled: true,
+              homeProjectId: null,
+              headerNames: [],
+              createdBy: "user",
+              importedFrom: null,
+              createdAt: 1,
+              updatedAt: 1,
+              signIn: {
+                issuer: "https://auth.notes.example",
+                scope: null,
+                expiresAt: null,
+                renews: true,
+                signedInAt: 1,
+                needsMoreAccess: false,
+                organization: false,
+              },
+              needsSignIn: false,
+              signInEndedAt: null,
+              machine: null,
+              authorizationServer: null,
+              organization: null,
+              projects: [],
             },
           ],
           projects: [],
@@ -149,7 +185,7 @@ describe("the sign-in card", () => {
 
   it("points to Settings when the service will not register bb", async () => {
     const slot = render({
-      "connections.signIn": () => ({
+      connectionsSignIn: () => ({
         status: "needs_client",
         message: "Notes does not let bb register itself.",
         redirectUri: "https://bb.example/cb",
@@ -174,12 +210,12 @@ describe("the sign-in card", () => {
     const pasted: unknown[] = [];
     const slot = render(
       {
-        "connections.signIn": () => ({
+        connectionsSignIn: () => ({
           status: "open",
           authorizationUrl: "https://auth.example/authorize?x=1",
           expiresAt: 1,
         }),
-        "connections.finishSignIn": (input) => {
+        connectionsFinishSignIn: (input) => {
           pasted.push(input);
           return { connection: "mcpc_notes" };
         },
@@ -191,7 +227,7 @@ describe("the sign-in card", () => {
       "Finish signing in in the tab that opened, then paste the address it ends on below.",
     );
     expect(slot.inspection.rpcCalls).toContainEqual({
-      method: "connections.signIn",
+      method: gatewayMethod("connectionsSignIn"),
       input: { connection: "mcpc_notes" },
     });
     fireEvent.change(
@@ -214,7 +250,7 @@ describe("the sign-in card", () => {
         { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=s" },
       ]),
     );
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "signed_in",
       message: null,
@@ -229,12 +265,12 @@ describe("the sign-in card", () => {
     });
     let rejectFinish!: (error: Error) => void;
     const slot = render({
-      "connections.signIn": () => ({
+      connectionsSignIn: () => ({
         status: "open",
         authorizationUrl: "https://auth.example/authorize?x=1",
         expiresAt: 1,
       }),
-      "connections.finishSignIn": () =>
+      connectionsFinishSignIn: () =>
         new Promise((_resolve, reject) => {
           rejectFinish = reject;
         }),
@@ -250,7 +286,7 @@ describe("the sign-in card", () => {
     });
     fireEvent.click(slot.getByRole("button", { name: "Finish" }));
 
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "failed",
       message: "Notes refused the sign-in.",
@@ -276,7 +312,7 @@ describe("the sign-in card", () => {
     const B = "https://login.example/tenants/notes";
     const slot = render(
       {
-        "connections.signIn": (input) =>
+        connectionsSignIn: (input) =>
           (input as { authorizationServer?: string }).authorizationServer ===
           undefined
             ? {
@@ -322,7 +358,7 @@ describe("the sign-in card", () => {
     await slot.findByText("Finish signing in in the tab that opened.");
     expect(
       slot.inspection.rpcCalls
-        .filter((call) => call.method === "connections.signIn")
+        .filter((call) => call.method === gatewayMethod("connectionsSignIn"))
         .map((call) => call.input),
     ).toEqual([
       { connection: "mcpc_notes", origin: window.location.origin },
@@ -349,8 +385,8 @@ describe("the organization sign-in card", () => {
     const answers: unknown[] = [];
     const slot = render(
       {
-        "organization.status": () => ({ signedIn: false }),
-        "organization.signIn": () => ({
+        organizationStatus: () => ({ signedIn: false }),
+        organizationSignIn: () => ({
           authorizationUrl: "https://acme.okta.com/authorize?x=1",
           expiresAt: 1,
         }),
@@ -369,16 +405,16 @@ describe("the organization sign-in card", () => {
     await slot.findByText("Finish signing in in the tab that opened.");
     expect(
       slot.inspection.rpcCalls.some(
-        (call) => call.method === "connections.signIn",
+        (call) => call.method === gatewayMethod("connectionsSignIn"),
       ),
     ).toBe(false);
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "mcpc_notes",
       outcome: "signed_in",
       message: null,
     });
     expect(answers).toEqual([]);
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "@organization",
       outcome: "signed_in",
       message: null,
@@ -395,12 +431,12 @@ describe("the organization sign-in card", () => {
     const pasted: unknown[] = [];
     const slot = render(
       {
-        "organization.status": () => ({ signedIn: false }),
-        "organization.signIn": () => ({
+        organizationStatus: () => ({ signedIn: false }),
+        organizationSignIn: () => ({
           authorizationUrl: "https://acme.okta.com/authorize?x=1",
           expiresAt: 1,
         }),
-        "connections.finishSignIn": (input) => {
+        connectionsFinishSignIn: (input) => {
           pasted.push(input);
           return { connection: "@organization" };
         },
@@ -416,7 +452,7 @@ describe("the organization sign-in card", () => {
       "Finish signing in in the tab that opened, then paste the address it ends on below.",
     );
     expect(slot.inspection.rpcCalls).toContainEqual({
-      method: "organization.signIn",
+      method: gatewayMethod("organizationSignIn"),
       input: {},
     });
     fireEvent.change(
@@ -429,7 +465,7 @@ describe("the organization sign-in card", () => {
         { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=s" },
       ]),
     );
-    await slot.emitRealtime("sign-in", {
+    await slot.emitRealtime(SIGN_IN_CHANGED, {
       connectionId: "@organization",
       outcome: "signed_in",
       message: null,
@@ -440,7 +476,22 @@ describe("the organization sign-in card", () => {
   it("answers at once when the organization is already signed in", async () => {
     const answers: unknown[] = [];
     render(
-      { "organization.status": () => ({ signedIn: true }) },
+      {
+        organizationStatus: () => ({
+          configured: true,
+          issuer: "https://acme.okta.com",
+          label: "acme.okta.com",
+          clientId: "bb",
+          hasSecret: true,
+          signedIn: true,
+          renews: true,
+          email: null,
+          signedInAt: 1,
+          endedAt: null,
+          redirectUri: "https://you.getbb.app/oauth/callback",
+          connections: 1,
+        }),
+      },
       answers,
       { count: 0 },
       organizationPayload,

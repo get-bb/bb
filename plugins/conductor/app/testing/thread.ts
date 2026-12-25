@@ -1,4 +1,4 @@
-import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type { SidebarThread } from "@get-bb/plugin/ui";
 
 export function testThread(
   id: string,
@@ -13,7 +13,7 @@ export function testThread(
     isHidden?: boolean;
     isArchived?: boolean;
   } = {},
-): PluginSidebarThread {
+): SidebarThread {
   const environmentId =
     options.environmentId === undefined ? "env-a" : options.environmentId;
   return {

@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { z } from "zod";
 import {
+  PLUGIN_API_MINIMUM_SDK,
+  PLUGIN_API_VERSION,
   PLUGIN_SDK_VERSION,
   pluginPackageJsonSchema,
   type PluginPackageJson,
@@ -15,11 +17,44 @@ import {
 } from "@bb/plugin-build";
 import {
   pluginSdkFloorAtLeast,
+  readPluginSourceFiles,
   resolvePluginSdkLayout,
 } from "@bb/templates/plugin-scaffold";
 
 const sdk = "@get-bb/plugin-sdk";
 const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
+const api = "@get-bb/plugin";
+const apiDeclaration = z.object({ [api]: z.string().optional() });
+
+async function inspectPluginPackage(
+  rootDir: string,
+  manifest: PluginPackageJson,
+  target: "local" | "distribution",
+): Promise<{ range: string | null; problems: string[] }> {
+  const range = apiDeclaration.safeParse(manifest.dependencies).data?.[api];
+  const devRange = apiDeclaration.safeParse(manifest.devDependencies).data?.[
+    api
+  ];
+  const sources = await readPluginSourceFiles(rootDir);
+  const user = sources.find(({ content }) =>
+    /\bfrom\s*["']@get-bb\/plugin(?:\/[^"']*)?["']/u.test(content),
+  );
+  const problems: string[] = [];
+  const linked =
+    target === "local" && /^(?:workspace|file|link):/u.test(devRange ?? "");
+  if (user !== undefined && range === undefined && !linked)
+    problems.push(
+      `${user.path} imports ${api}, so declare it in dependencies; Git builds omit devDependencies. Run bb plugin types and reinstall.`,
+    );
+  if (user !== undefined || range !== undefined) {
+    const floor = manifest.engines?.bbPluginSdk;
+    if (!floor || !pluginSdkFloorAtLeast(floor, PLUGIN_API_MINIMUM_SDK))
+      problems.push(
+        `Set engines.bbPluginSdk to >=${PLUGIN_API_MINIMUM_SDK}; older bb versions cannot run ${api} plugins.`,
+      );
+  }
+  return { range: range ?? devRange ?? null, problems };
+}
 
 export function minimumNextSdk(
   imports: readonly PluginSdkInstallImport[],
@@ -203,7 +238,10 @@ export async function inspectNextContract(
         `Declare ${sdk} >=${minimum} in dependencies only; Git builds omit devDependencies. Run bb plugin types and reinstall.`,
       );
   }
+  const plugin = await inspectPluginPackage(rootDir, manifest, target);
+  problems.push(...plugin.problems);
   return {
+    pluginPackage: plugin.range,
     imports,
     minimum,
     problems,
@@ -214,8 +252,14 @@ export async function inspectNextContract(
 
 export async function diagnosePlugin(rootDir: string) {
   const manifest = await readAuthorManifest(rootDir);
-  const { imports, minimum, problems, hasRuntimeSdk, linkedVersion } =
-    await inspectNextContract(rootDir, manifest, "local");
+  const {
+    imports,
+    minimum,
+    problems,
+    hasRuntimeSdk,
+    linkedVersion,
+    pluginPackage,
+  } = await inspectNextContract(rootDir, manifest, "local");
   const layout = await resolvePluginSdkLayout(rootDir);
   const entries = [];
   for (const entry of ["server", "app", "host"] as const) {
@@ -245,6 +289,8 @@ export async function diagnosePlugin(rootDir: string) {
     );
   return {
     ok: problems.length === 0,
+    pluginPackage,
+    pluginApiVersion: PLUGIN_API_VERSION,
     sdkVersion: PLUGIN_SDK_VERSION,
     layout: layout.kind,
     pin: layout.pin,

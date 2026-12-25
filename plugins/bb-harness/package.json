@@ -6,7 +6,7 @@
   "description": "A harness tuned for bb, based on pi-durable: an agent that runs inside the bb server, with no machine of its own.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.314"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "bb harness",
@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -50,6 +51,8 @@
     "@types/pngjs": "6.0.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "cron-parser": "^5.10.7",
+    "hono": "4.13.23",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

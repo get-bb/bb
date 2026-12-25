@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  useBbNavigate,
-  useRealtime,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Navigate } from "@get-bb/plugin";
+import type { Client } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -14,7 +11,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import { ServerChoice, firstPick } from "./server-choice.js";
 import type { ServerChoiceView } from "./server-choice.js";
 import {
@@ -25,9 +22,9 @@ import {
 } from "./settings-text.js";
 import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 
-type Contract = typeof rpcContract;
-type Connection = StandardSchemaV1InferOutput<
-  Contract["connections.list"]["output"]
+type Contract = Client<typeof McpGateway, "app">;
+type Connection = Awaited<
+  ReturnType<Contract["connectionsList"]>
 >["connections"][number];
 
 type Phase =
@@ -55,8 +52,8 @@ export function SignInRow({
   needsSignIn: boolean;
   onChanged(): void;
 }) {
-  const rpc = useRpc<Contract>();
-  const navigate = useBbNavigate();
+  const rpc = useService(McpGateway);
+  const navigate = useService(Navigate);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [ownApp, setOwnApp] = useState(false);
@@ -76,7 +73,7 @@ export function SignInRow({
     current.current = phase;
   });
 
-  useRealtime("sign-in", (payload) => {
+  useEvent(McpGateway, "signInChanged", (payload) => {
     const event = signInEvent(payload);
     if (event === null) return;
     const ours =
@@ -109,7 +106,7 @@ export function SignInRow({
     setError(null);
     const origin = signInCallbackOrigin(window.location.origin);
     try {
-      const started = await rpc.call("connections.signIn", {
+      const started = await rpc.connectionsSignIn({
         connection: connection.id,
         ...(origin === undefined ? {} : { origin }),
         ...(organization === undefined ? {} : { organization }),
@@ -177,7 +174,7 @@ export function SignInRow({
     setPhase({ kind: "finishing", url, needsPaste, organization });
     setError(null);
     try {
-      await rpc.call("connections.finishSignIn", { callbackUrl });
+      await rpc.connectionsFinishSignIn({ callbackUrl });
     } catch (finishError) {
       setError(errorMessage(finishError));
       setPhase((current) =>
@@ -192,7 +189,7 @@ export function SignInRow({
     setPhase({ kind: "signing-out" });
     setError(null);
     try {
-      await rpc.call("connections.signOut", { connection: connection.id });
+      await rpc.connectionsSignOut({ connection: connection.id });
     } catch (signOutError) {
       setError(errorMessage(signOutError));
     }

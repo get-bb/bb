@@ -1,7 +1,7 @@
-import type { PluginUi } from "@get-bb/plugin-sdk";
+import type { Client, Interactions } from "@get-bb/plugin";
 import { z } from "zod";
 import type { SignInNeed } from "./oauth/errors.js";
-import { SIGN_IN_RENDERER_ID } from "./renderer-ids.js";
+import { signInCard } from "./renderer-ids.js";
 import { addressLabel } from "./settings-text.js";
 
 const LABEL_MAX_LENGTH = 80;
@@ -36,7 +36,7 @@ export interface SignInPrompt {
 }
 
 export interface SignInPromptDependencies {
-  ui: Pick<PluginUi, "requestInput">;
+  interactions: Client<typeof Interactions>;
   connection(id: string): { id: string; name: string; url: string } | null;
   isSignedIn(connectionId: string): boolean;
   organization(): { label: string; covers: number; ready: boolean } | null;
@@ -115,26 +115,22 @@ export function createSignInPrompt(
       stop();
       return "signed_in";
     }
-    const answered = deps.ui
-      .requestInput(
-        {
-          threadId,
-          rendererId: SIGN_IN_RENDERER_ID,
-          title: clamp(`Sign in to ${subject}`),
-          payload,
-          timeoutMs: deps.timeoutMs,
-          presentation: {
-            label: {
-              pending: clamp(`Waiting for a sign-in to ${subject}`),
-              completed: clamp(`Signed in to ${subject}`),
-            },
+    const answered = deps.interactions
+      .request(signInCard, payload, {
+        threadId,
+        title: clamp(`Sign in to ${subject}`),
+        timeoutMs: deps.timeoutMs,
+        presentation: {
+          label: {
+            pending: clamp(`Waiting for a sign-in to ${subject}`),
+            completed: clamp(`Signed in to ${subject}`),
           },
-          describeSubmission: () => ({
-            title: clamp(`Signed in to ${subject}`),
-          }),
         },
-        { signal: close.signal },
-      )
+        describeSubmission: () => ({
+          title: clamp(`Signed in to ${subject}`),
+        }),
+        signal: close.signal,
+      })
       .finally(stop);
     answered.catch(() => undefined);
     const result = await Promise.race([answered, elsewhere]);

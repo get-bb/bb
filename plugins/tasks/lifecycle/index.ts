@@ -1,8 +1,5 @@
-import {
-  experimental_BbHttpError,
-  type BbPluginApi,
-  type PluginThreadSettledEvent,
-} from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
+import type { TasksServices, ThreadRecord } from "../services";
 import {
   invalidateComments,
   invalidateThreads,
@@ -14,9 +11,7 @@ import { errorMessage } from "../shared/errors";
 
 const TERMINAL_LIVE_STATUSES = new Set<TaskThreadLiveStatus>(["completed"]);
 
-type SdkThread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["get"]>>;
-
-function liveStatusFromThread(thread: SdkThread): TaskThreadLiveStatus {
+function liveStatusFromThread(thread: ThreadRecord): TaskThreadLiveStatus {
   if (thread.status === "error") return "failed";
   if (thread.deletedAt !== null) return "completed";
 
@@ -32,10 +27,15 @@ function liveStatusFromThread(thread: SdkThread): TaskThreadLiveStatus {
   }
 }
 
+interface ThreadSettled {
+  outcome: "completed" | "failed" | "cancelled" | "archived" | "deleted";
+  thread: ThreadRecord;
+}
+
 async function liveStatusFromSettled(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
-  event: PluginThreadSettledEvent,
+  event: ThreadSettled,
 ): Promise<TaskThreadLiveStatus | null> {
   switch (event.outcome) {
     case "completed":
@@ -43,7 +43,7 @@ async function liveStatusFromSettled(
     case "failed":
       return "failed";
     case "cancelled":
-      return liveStatusAfterCancelledMessage(bb, store, event.thread);
+      return liveStatusAfterCancelledMessage(services, store, event.thread);
     case "archived":
       return "idle";
     case "deleted":
@@ -52,21 +52,19 @@ async function liveStatusFromSettled(
 }
 
 async function liveStatusAfterCancelledMessage(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
-  thread: SdkThread,
+  thread: ThreadRecord,
 ): Promise<TaskThreadLiveStatus | null> {
   if (thread.status !== "pending") return liveStatusFromThread(thread);
   if (store.tasks.listTaskThreadsByThreadId(thread.id).length === 0) {
     return null;
   }
   try {
-    const queued = await bb.sdk.threads.queuedMessages.list({
-      threadId: thread.id,
-    });
+    const queued = await services.threads.queue.list(thread.id);
     return queued.length === 0 ? "idle" : null;
   } catch (error) {
-    bb.log.warn(
+    services.log.warn(
       `Could not list queued messages of task thread ${thread.id}: ${errorMessage(
         error,
       )}`,
@@ -95,7 +93,7 @@ function statusCommentBody(
 }
 
 function transitionThread(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
   thread: TaskThread,
   liveStatus: TaskThreadLiveStatus,
@@ -119,40 +117,40 @@ function transitionThread(
     }
   });
 
-  invalidateThreads(bb, thread.taskId);
-  invalidateComments(bb, thread.taskId);
+  invalidateThreads(services, thread.taskId);
+  invalidateComments(services, thread.taskId);
 }
 
 function transitionTrackedThread(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
   threadId: string,
   liveStatus: TaskThreadLiveStatus,
 ): void {
   for (const thread of store.tasks.listTaskThreadsByThreadId(threadId)) {
-    transitionThread(bb, store, thread, liveStatus);
+    transitionThread(services, store, thread, liveStatus);
   }
 }
 
 async function reconcileTrackedThread(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
   trackedThread: TaskThread,
 ): Promise<void> {
   try {
-    const thread = await bb.sdk.threads.get({
-      threadId: trackedThread.threadId,
-    });
-    transitionThread(bb, store, trackedThread, liveStatusFromThread(thread));
+    const thread = await services.threads.get(trackedThread.threadId);
+    transitionThread(
+      services,
+      store,
+      trackedThread,
+      liveStatusFromThread(thread),
+    );
   } catch (error) {
-    if (
-      error instanceof experimental_BbHttpError &&
-      error.code === "thread_not_found"
-    ) {
-      transitionThread(bb, store, trackedThread, "completed");
+    if (error instanceof HttpError && error.code === "thread_not_found") {
+      transitionThread(services, store, trackedThread, "completed");
       return;
     }
-    bb.log.warn(
+    services.log.warn(
       `Could not reconcile task thread ${trackedThread.threadId}: ${errorMessage(
         error,
       )}`,
@@ -161,7 +159,7 @@ async function reconcileTrackedThread(
 }
 
 async function reconcileTrackedThreads(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
 ): Promise<void> {
   const nonTerminalThreads = trackedThreads(store).filter(
@@ -169,25 +167,30 @@ async function reconcileTrackedThreads(
   );
 
   for (const trackedThread of nonTerminalThreads) {
-    await reconcileTrackedThread(bb, store, trackedThread);
+    await reconcileTrackedThread(services, store, trackedThread);
   }
 }
 
 export async function registerLifecycle(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksApiStore,
 ): Promise<void> {
-  bb.events.on("thread.created", ({ thread }) => {
-    transitionTrackedThread(bb, store, thread.id, liveStatusFromThread(thread));
+  services.on("threads/created", ({ thread }) => {
+    transitionTrackedThread(
+      services,
+      store,
+      thread.id,
+      liveStatusFromThread(thread),
+    );
   });
-  bb.events.on("thread.active", ({ thread }) => {
-    transitionTrackedThread(bb, store, thread.id, "working");
+  services.on("threads/active", ({ thread }) => {
+    transitionTrackedThread(services, store, thread.id, "working");
   });
-  bb.events.on("experimental_thread.settled", async (event) => {
-    const liveStatus = await liveStatusFromSettled(bb, store, event);
+  services.on("threads/settled", async (event) => {
+    const liveStatus = await liveStatusFromSettled(services, store, event);
     if (liveStatus === null) return;
-    transitionTrackedThread(bb, store, event.thread.id, liveStatus);
+    transitionTrackedThread(services, store, event.thread.id, liveStatus);
   });
 
-  await reconcileTrackedThreads(bb, store);
+  await reconcileTrackedThreads(services, store);
 }

@@ -1,24 +1,16 @@
 import { useGitNavigation } from "../navigation.js";
-import type { AppOutlet } from "@get-bb/plugin-sdk/next";
+import { Outlet } from "@get-bb/plugin/app";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  createContext,
-  useContext,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  experimental_useFixedTabTarget as useFixedTabTarget,
-  experimental_useTabVisible as useTabVisible,
-  type ExperimentalThreadTabProps,
-} from "@get-bb/plugin-sdk/app";
+  useFixedTabTarget,
+  useTabVisible,
+  type ThreadTabProps,
+} from "@get-bb/plugin/experimental-ui";
 import { Button } from "@bb/shared-ui/button";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
-import type { DiffFileEntry } from "../../contract.js";
+import { GitDiff, type DiffFileEntry } from "../../contract.js";
 import { resolveGitFileTarget } from "../file-target.js";
 import { GIT_DIFF_TAB_REFERENCE } from "../diff-tab-target.js";
 import { useMergeBase } from "../merge-base.js";
@@ -84,25 +76,7 @@ function readBorderBoxWidth(element: HTMLElement): number {
 
 const diffFiltersByEnvironment = new Map<string, DiffFileFilters>();
 
-type DiffActions = AppOutlet<{ environmentId: string }>;
-const DiffActionsContext = createContext<
-  (environmentId: string) => React.ReactNode
->(() => null);
-
-export function createDiffTab(Actions: DiffActions) {
-  const renderActions = (environmentId: string) => (
-    <Actions input={{ environmentId }} />
-  );
-  return function GitDiffTab(props: ExperimentalThreadTabProps) {
-    return (
-      <DiffActionsContext.Provider value={renderActions}>
-        <DiffTab {...props} />
-      </DiffActionsContext.Provider>
-    );
-  };
-}
-
-export function DiffTab({ threadId, environment }: ExperimentalThreadTabProps) {
+export function DiffTab({ threadId, environment }: ThreadTabProps) {
   if (environment === null) {
     return <WorktreesDiffTab key={threadId} threadId={threadId} />;
   }
@@ -346,7 +320,6 @@ function EnvironmentDiffTab({
   const navigate = useGitNavigation();
   const status = useGitStatus(environmentId);
   const isLive = useTabVisible();
-  const renderActions = useContext(DiffActionsContext);
   const environment = useEnvironmentDetails(environmentId);
   const workspacePath = environment?.path ?? null;
   const mergeBase = useMergeBase(environmentId, status.workspace, {
@@ -554,7 +527,11 @@ function EnvironmentDiffTab({
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className={DIFF_TOOLBAR_CHROME_CLASS}>
         <GitDiffToolbar
-          actions={isLive ? renderActions(environmentId) : null}
+          actions={
+            isLive ? (
+              <Outlet of={GitDiff} slot="actions" props={{ environmentId }} />
+            ) : null
+          }
           selectionValue={gitDiffSelectValue}
           selectionOptions={gitDiffSelectOptions}
           onSelectionChange={onGitDiffSelectionChange}

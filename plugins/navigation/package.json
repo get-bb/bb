@@ -6,7 +6,7 @@
   "description": "bb's sidebar navigation: the Rail and Top list layouts for New thread, Plugins, Skills, Automations, and plugin panels.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.327"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Navigation",
@@ -32,12 +32,15 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "cron-parser": "^5.10.7",
+    "hono": "4.13.23",
     "jsdom": "^29.1.1",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "7.0.2009",

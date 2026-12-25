@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PLUGIN_API_MINIMUM_SDK, PLUGIN_API_VERSION } from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   migratePluginToPackageLayout,
@@ -612,6 +613,7 @@ describe("setPluginSdkPin", () => {
     });
 
     expect(result).toEqual({
+      pluginPin: null,
       pin: { from: "0.2.0", to: SDK_VERSION },
       sdkField: "devDependencies",
       sdkRelocation: "none",
@@ -657,6 +659,7 @@ describe("setPluginSdkPin", () => {
     });
 
     expect(result).toEqual({
+      pluginPin: null,
       pin: null,
       sdkField: "devDependencies",
       sdkRelocation: "moved",
@@ -702,6 +705,7 @@ describe("setPluginSdkPin", () => {
     });
 
     expect(result).toEqual({
+      pluginPin: null,
       pin: null,
       sdkField: "dependencies",
       sdkRelocation: "deduplicated",
@@ -853,5 +857,48 @@ describe("setPluginSdkPin", () => {
       "@get-bb/plugin-sdk": SDK_VERSION,
       clsx: PLUGIN_SHIMMED_TYPE_DEPENDENCIES.clsx,
     });
+  });
+
+  it("adds @get-bb/plugin, moves it out of devDependencies and raises an old range", async () => {
+    const read = async (): Promise<{
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      engines?: Record<string, string>;
+    }> => JSON.parse(await readFile(join(rootDir, "package.json"), "utf8"));
+    const pin = (addPluginPackage?: boolean) =>
+      setPluginSdkPin({
+        rootDir,
+        sdkVersion: "0.6.330",
+        sdkInDependencies: false,
+        addPluginPackage,
+      });
+    const range = `^${PLUGIN_API_VERSION}`;
+
+    await writeFile(join(rootDir, "package.json"), "{}");
+    expect((await pin(true))?.pluginPin).toEqual({ from: null, to: range });
+    expect((await read()).dependencies).toEqual({ "@get-bb/plugin": range });
+    expect((await read()).engines).toEqual({
+      bbPluginSdk: `>=${PLUGIN_API_MINIMUM_SDK}`,
+    });
+    expect(await pin()).toBeNull();
+
+    await writeFile(
+      join(rootDir, "package.json"),
+      JSON.stringify({
+        devDependencies: { "@get-bb/plugin": "^0.9.0", vitest: "^5.0.0" },
+      }),
+    );
+    expect((await pin())?.pluginPin).toEqual({ from: "^0.9.0", to: range });
+    expect((await read()).dependencies).toEqual({ "@get-bb/plugin": range });
+    expect((await read()).devDependencies).toEqual({ vitest: "^5.0.0" });
+
+    await writeFile(
+      join(rootDir, "package.json"),
+      JSON.stringify({
+        dependencies: { "@get-bb/plugin": "workspace:*" },
+        engines: { bbPluginSdk: ">=99.0.0" },
+      }),
+    );
+    expect(await pin()).toBeNull();
   });
 });

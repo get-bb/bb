@@ -1,13 +1,17 @@
 import { toast } from "sonner";
-import type {
-  ExperimentalPluginActionContext,
-  PluginBrowserBbSdk,
-} from "@get-bb/plugin-sdk/app";
+import type { Navigate } from "@get-bb/plugin";
+import type { AppContext } from "@get-bb/plugin/app";
+import type { Sdk } from "@get-bb/plugin/experimental";
 import {
   parseSettingsFile,
   SETTINGS_FILES,
   type WorkspaceScripts,
 } from "./settings.js";
+
+type Context = Pick<
+  AppContext<readonly [typeof Navigate, typeof Sdk]>,
+  "navigate" | "sdk"
+>;
 
 const RUN_TERMINAL_TITLE = "Run";
 
@@ -26,7 +30,7 @@ function encodeBase64(text: string): string {
 }
 
 async function readWorkspaceScripts(
-  sdk: PluginBrowserBbSdk,
+  sdk: Context["sdk"],
   hostId: string,
   workspacePath: string,
 ): Promise<WorkspaceScripts | null> {
@@ -50,7 +54,7 @@ async function readWorkspaceScripts(
 }
 
 export async function runWorkspaceScript(
-  { sdk, navigate }: Pick<ExperimentalPluginActionContext, "sdk" | "navigate">,
+  { sdk, navigate }: Context,
   threadId: string,
   workspaceThreadIds: readonly string[] = [threadId],
 ): Promise<void> {
@@ -108,7 +112,7 @@ export async function runWorkspaceScript(
     title: RUN_TERMINAL_TITLE,
     start: { mode: "shell" },
   });
-  await navigate.experimental_openTerminal({
+  await navigate.openTerminal({
     terminalId: terminal.id,
   });
   await sdk.terminals.input({

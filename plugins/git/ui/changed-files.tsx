@@ -1,8 +1,5 @@
 import { useGitNavigation } from "./navigation.js";
-import {
-  experimental_InfoList as InfoList,
-  experimental_useAppPanel as useAppPanel,
-} from "@get-bb/plugin-sdk/app";
+import { InfoList, useAppPanel } from "@get-bb/plugin/experimental-ui";
 import { DiffSizeBar, DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { InfoListRow } from "@bb/shared-ui/info-list-row";
 import { Icon, type IconName } from "@bb/shared-ui/icon";

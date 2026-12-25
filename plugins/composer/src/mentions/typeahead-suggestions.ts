@@ -1,10 +1,10 @@
+import type { ComposerAttachment } from "@get-bb/plugin/ui";
 import type {
-  ComposerAttachment,
-  ExperimentalComposerCommandSuggestion,
-  ExperimentalComposerCommandSuggestionGroup,
-  ExperimentalComposerCommandTrigger,
-  ExperimentalComposerMentionSuggestion,
-} from "@get-bb/plugin-sdk/app";
+  ComposerCommandSuggestion,
+  ComposerCommandSuggestionGroup,
+  ComposerCommandTrigger,
+  ComposerMentionSuggestion,
+} from "@get-bb/plugin/experimental-ui";
 import { isImageAttachment } from "../attachments";
 import type { MentionTarget } from "../editor/composer-mentions";
 
@@ -16,7 +16,7 @@ export interface AttachmentMentionSuggestion {
 }
 
 export type MenuMentionSuggestion =
-  | ExperimentalComposerMentionSuggestion
+  | ComposerMentionSuggestion
   | AttachmentMentionSuggestion;
 
 export interface MenuMentionGroup {
@@ -27,7 +27,7 @@ export interface MenuMentionGroup {
 
 export type TypeaheadSuggestion =
   | MenuMentionSuggestion
-  | ExperimentalComposerCommandSuggestion;
+  | ComposerCommandSuggestion;
 
 export type MentionMenuState =
   | { kind: "hint" }
@@ -44,7 +44,7 @@ export type CommandMenuState =
   | { kind: "error" }
   | {
       kind: "results";
-      groups: readonly ExperimentalComposerCommandSuggestionGroup[];
+      groups: readonly ComposerCommandSuggestionGroup[];
       refreshing: boolean;
     };
 
@@ -52,7 +52,7 @@ export type TypeaheadMenuState =
   | { trigger: "mention"; state: MentionMenuState }
   | {
       trigger: "command";
-      char: ExperimentalComposerCommandTrigger;
+      char: ComposerCommandTrigger;
       state: CommandMenuState;
     };
 
@@ -98,9 +98,7 @@ export function attachmentMentionGroup(
     : { key: "attachments", label: "Attachments", suggestions };
 }
 
-function commandSuggestionKey(
-  item: ExperimentalComposerCommandSuggestion,
-): string {
+function commandSuggestionKey(item: ComposerCommandSuggestion): string {
   return JSON.stringify([
     item.kind,
     item.source,

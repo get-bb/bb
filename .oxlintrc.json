@@ -28,6 +28,9 @@
     {
       "files": [
         "packages/domain/src/native-roots.ts",
+        "packages/plugin/src/*.{ts,tsx}",
+        "packages/plugin/src/internal/*.{ts,tsx}",
+        "packages/plugin/src/testing/*.{ts,tsx}",
         "packages/plugin-sdk/src/*.{ts,tsx}",
         "packages/plugin-sdk/src/internal/*.{ts,tsx}",
         "packages/plugin-sdk/src/testing/*.{ts,tsx}"

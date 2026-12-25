@@ -1,14 +1,13 @@
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { keepAwakeHostContract } from "./contract.js";
+import { definePlugin } from "@get-bb/plugin/host";
+import { Machine } from "./contract.js";
 import { keepAwakeHost } from "./host.js";
 
 function createKeepAwakeHostEntry(deps: Parameters<typeof keepAwakeHost>[1]) {
   return definePlugin({
-    runtime: "host",
-    contract: keepAwakeHostContract,
-    apply: (ctx) => keepAwakeHost(ctx, deps),
+    provides: [Machine],
+    apply: (ctx) => void ctx.provide(Machine, keepAwakeHost(ctx, deps)),
   });
 }
 
@@ -25,6 +24,8 @@ function createChild() {
     },
   };
 }
+
+const SET_ENABLED = "svc.keep-awake.machine.setEnabled";
 
 describe("builtin Keep Awake host entry", () => {
   afterEach(() => {
@@ -44,9 +45,9 @@ describe("builtin Keep Awake host entry", () => {
     );
 
     await expect(
-      harness.experimental_call("setEnabled", { enabled: true }),
+      harness.experimental_call(SET_ENABLED, { enabled: true }),
     ).resolves.toEqual({ enabled: true, supported: true });
-    await harness.experimental_call("setEnabled", { enabled: true });
+    await harness.experimental_call(SET_ENABLED, { enabled: true });
     expect(spawn).toHaveBeenCalledOnce();
     expect(spawn).toHaveBeenCalledWith(
       "/usr/bin/caffeinate",
@@ -59,7 +60,7 @@ describe("builtin Keep Awake host entry", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(spawn).toHaveBeenCalledTimes(2);
     await expect(
-      harness.experimental_call("setEnabled", { enabled: true }),
+      harness.experimental_call(SET_ENABLED, { enabled: true }),
     ).resolves.toEqual({ enabled: true, supported: true });
     await harness.experimental_dispose();
   });
@@ -78,13 +79,13 @@ describe("builtin Keep Awake host entry", () => {
     );
 
     await expect(
-      harness.experimental_call("setEnabled", { enabled: true }),
+      harness.experimental_call(SET_ENABLED, { enabled: true }),
     ).resolves.toEqual({ enabled: false, supported: true });
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(spawn).toHaveBeenCalledTimes(2);
     await expect(
-      harness.experimental_call("setEnabled", { enabled: true }),
+      harness.experimental_call(SET_ENABLED, { enabled: true }),
     ).resolves.toEqual({ enabled: true, supported: true });
 
     await harness.experimental_dispose();
@@ -97,7 +98,7 @@ describe("builtin Keep Awake host entry", () => {
     );
 
     await expect(
-      harness.experimental_call("setEnabled", { enabled: true }),
+      harness.experimental_call(SET_ENABLED, { enabled: true }),
     ).resolves.toEqual({ enabled: true, supported: true });
     expect(spawn).toHaveBeenCalledExactlyOnceWith(
       "powershell.exe",
@@ -126,7 +127,7 @@ describe("builtin Keep Awake host entry", () => {
       createKeepAwakeHostEntry({ platform: "win32", pid: 4321, spawn }),
     );
 
-    await harness.experimental_call("setEnabled", { enabled: true });
+    await harness.experimental_call(SET_ENABLED, { enabled: true });
     children[0]?.emit("exit");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(spawn).toHaveBeenCalledTimes(2);
@@ -150,11 +151,11 @@ describe("builtin Keep Awake host entry", () => {
         createKeepAwakeHostEntry({ platform: "darwin", pid: 1234, spawn }),
       );
     const first = create();
-    await first.experimental_call("setEnabled", { enabled: true });
+    await first.experimental_call(SET_ENABLED, { enabled: true });
     children[0].emit("error");
     await first.experimental_dispose();
     const next = create();
-    await next.experimental_call("setEnabled", { enabled: true });
+    await next.experimental_call(SET_ENABLED, { enabled: true });
     children[0].emit("exit");
     await vi.advanceTimersByTimeAsync(60_000);
     expect(spawn).toHaveBeenCalledTimes(2);
@@ -171,7 +172,7 @@ describe("builtin Keep Awake host entry", () => {
     );
 
     await expect(
-      harness.experimental_call("setEnabled", { enabled: true }),
+      harness.experimental_call(SET_ENABLED, { enabled: true }),
     ).resolves.toEqual({ enabled: false, supported: false });
     expect(spawn).not.toHaveBeenCalled();
   });
@@ -187,12 +188,12 @@ describe("builtin Keep Awake host entry", () => {
       createKeepAwakeHostEntry({ platform: "darwin", pid: 1234, spawn }),
     );
 
-    await harness.experimental_call("setEnabled", { enabled: true });
-    await harness.experimental_call("setEnabled", { enabled: false });
+    await harness.experimental_call(SET_ENABLED, { enabled: true });
+    await harness.experimental_call(SET_ENABLED, { enabled: false });
     expect(firstChild.kill).toHaveBeenCalledWith("SIGTERM");
     expect(harness.experimental_getRetainedWorkerLeaseCount()).toBe(0);
 
-    await harness.experimental_call("setEnabled", { enabled: true });
+    await harness.experimental_call(SET_ENABLED, { enabled: true });
     expect(harness.experimental_getRetainedWorkerLeaseCount()).toBe(1);
     await harness.experimental_dispose();
     expect(secondChild.kill).toHaveBeenCalledWith("SIGTERM");

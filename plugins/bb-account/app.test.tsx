@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import {
-  ACCOUNT_REALTIME_CHANNEL,
-  type AccountStatus,
-  type LoginView,
-} from "@/src/schemas";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import type { AccountStatus, LoginView } from "@/src/schemas";
 
-const app = await loadPluginApp(() => import("./app"));
+const SETUP = "svc.bb-account.setup";
+
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "bb-account",
+});
 
 beforeEach(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -73,8 +73,8 @@ describe("bb account settings section", () => {
       {},
       {
         rpc: {
-          "login.poll": () => ({ login: null, status: current }),
-          signOut: () => {
+          [`${SETUP}.pollLogin`]: () => ({ login: null, status: current }),
+          [`${SETUP}.signOut`]: () => {
             current = { ...signedOut, revision: 5 };
             return { revocation: "revoked", status: current };
           },
@@ -94,9 +94,9 @@ describe("bb account settings section", () => {
     fireEvent.click(confirm);
 
     await waitFor(() =>
-      expect(slot.rpcCalls.some((call) => call.method === "signOut")).toBe(
-        true,
-      ),
+      expect(
+        slot.rpcCalls.some((call) => call.method === `${SETUP}.signOut`),
+      ).toBe(true),
     );
     await slot.findByRole("button", { name: "Sign in" });
     expect(slot.queryByText(/didn't confirm/)).toBeNull();
@@ -109,8 +109,8 @@ describe("bb account settings section", () => {
       {},
       {
         rpc: {
-          "login.poll": () => ({ login: null, status: current }),
-          signOut: () => {
+          [`${SETUP}.pollLogin`]: () => ({ login: null, status: current }),
+          [`${SETUP}.signOut`]: () => {
             current = { ...signedOut, revision: 5 };
             return {
               revocation: "failed",
@@ -140,7 +140,7 @@ describe("bb account settings section", () => {
       {},
       {
         rpc: {
-          "login.poll": () => ({
+          [`${SETUP}.pollLogin`]: () => ({
             login: null,
             status: { state: "profile-pending", revision: 6, account: null },
           }),
@@ -160,9 +160,9 @@ describe("bb account settings section", () => {
       {
         openUrl: () => true,
         rpc: {
-          "login.poll": () => ({ login: null, status: signedOut }),
-          "login.start": () => pendingLogin(),
-          "login.cancel": () => ({ login: null }),
+          [`${SETUP}.pollLogin`]: () => ({ login: null, status: signedOut }),
+          [`${SETUP}.startLogin`]: () => pendingLogin(),
+          [`${SETUP}.cancelLogin`]: () => ({ login: null }),
         },
       },
     );
@@ -170,11 +170,11 @@ describe("bb account settings section", () => {
     fireEvent.click(await slot.findByRole("button", { name: "Sign in" }));
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "login.start",
+        method: `${SETUP}.startLogin`,
         input: { baseUrl: null },
       }),
     );
-    await slot.emitRealtime(ACCOUNT_REALTIME_CHANNEL, {
+    await slot.emitRealtime(`${SETUP}.changed`, {
       status: signedOut,
       login: pendingLogin(),
     });
@@ -187,15 +187,15 @@ describe("bb account settings section", () => {
     expect(link.target).toBe("_blank");
     slot.getByText(/Waiting for you to approve it/);
 
-    await slot.emitRealtime(ACCOUNT_REALTIME_CHANNEL, {
+    await slot.emitRealtime(`${SETUP}.changed`, {
       status: signedIn,
       login: pendingLogin({ state: "signed-in" }),
     });
     await slot.findByText("Sawyer Hood");
     expect(slot.queryByText("K7QP-2M4X")).toBeNull();
-    expect(slot.rpcCalls.some((call) => call.method === "login.cancel")).toBe(
-      false,
-    );
+    expect(
+      slot.rpcCalls.some((call) => call.method === `${SETUP}.cancelLogin`),
+    ).toBe(false);
   });
 
   it("backs off the sign-in poll while bb account can't be reached", async () => {
@@ -206,7 +206,7 @@ describe("bb account settings section", () => {
       {
         openUrl: () => true,
         rpc: {
-          "login.poll": (input: unknown) => {
+          [`${SETUP}.pollLogin`]: (input: unknown) => {
             if ((input as { loginId: string | null }).loginId === null) {
               return { login: null, status: signedOut };
             }
@@ -215,15 +215,15 @@ describe("bb account settings section", () => {
               status: 503,
             });
           },
-          "login.start": () => pendingLogin(),
-          "login.cancel": () => ({ login: null }),
+          [`${SETUP}.startLogin`]: () => pendingLogin(),
+          [`${SETUP}.cancelLogin`]: () => ({ login: null }),
         },
       },
     );
     const signIn = await slot.findByRole("button", { name: "Sign in" });
     vi.useFakeTimers();
     await act(async () => fireEvent.click(signIn));
-    await slot.emitRealtime(ACCOUNT_REALTIME_CHANNEL, {
+    await slot.emitRealtime(`${SETUP}.changed`, {
       status: signedOut,
       login: pendingLogin(),
     });
@@ -245,8 +245,8 @@ describe("bb account settings section", () => {
       {},
       {
         rpc: {
-          "login.poll": () => ({ login: null, status: signedOut }),
-          "login.start": () => {
+          [`${SETUP}.pollLogin`]: () => ({ login: null, status: signedOut }),
+          [`${SETUP}.startLogin`]: () => {
             started += 1;
             return pendingLogin({ id: `login-${started}` });
           },
@@ -256,7 +256,7 @@ describe("bb account settings section", () => {
 
     fireEvent.click(await slot.findByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(started).toBe(1));
-    await slot.emitRealtime(ACCOUNT_REALTIME_CHANNEL, {
+    await slot.emitRealtime(`${SETUP}.changed`, {
       status: signedOut,
       login: pendingLogin({
         state: "denied",
@@ -275,15 +275,15 @@ describe("bb account settings section", () => {
       {},
       {
         rpc: {
-          "login.poll": () => ({ login: null, status: signedOut }),
-          "login.start": () => pendingLogin(),
-          "login.cancel": () => ({ login: null }),
+          [`${SETUP}.pollLogin`]: () => ({ login: null, status: signedOut }),
+          [`${SETUP}.startLogin`]: () => pendingLogin(),
+          [`${SETUP}.cancelLogin`]: () => ({ login: null }),
         },
       },
     );
 
     fireEvent.click(await slot.findByRole("button", { name: "Sign in" }));
-    await slot.emitRealtime(ACCOUNT_REALTIME_CHANNEL, {
+    await slot.emitRealtime(`${SETUP}.changed`, {
       status: signedOut,
       login: pendingLogin(),
     });
@@ -292,7 +292,7 @@ describe("bb account settings section", () => {
 
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "login.cancel",
+        method: `${SETUP}.cancelLogin`,
         input: { loginId: "login-1" },
       }),
     );
@@ -305,8 +305,8 @@ describe("bb account settings section", () => {
       {},
       {
         rpc: {
-          "login.poll": () => ({ login: null, status: signedOut }),
-          redeemCode: () => {
+          [`${SETUP}.pollLogin`]: () => ({ login: null, status: signedOut }),
+          [`${SETUP}.redeemCode`]: () => {
             attempts += 1;
             throw new Error("expired_code");
           },
@@ -325,7 +325,7 @@ describe("bb account settings section", () => {
     await slot.findByText(/That code has expired\./);
     expect(attempts).toBe(1);
     expect(slot.rpcCalls).toContainEqual({
-      method: "redeemCode",
+      method: `${SETUP}.redeemCode`,
       input: { code: "K7QP-2M4X", baseUrl: null },
     });
     expect(slot.queryByText("expired_code")).toBeNull();

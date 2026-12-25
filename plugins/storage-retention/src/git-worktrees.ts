@@ -2,13 +2,13 @@ import { experimental_execHostFileCallback as execFile } from "@get-bb/plugin-sd
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
-import type { hostStorageContract } from "./host-contract.js";
+import type { Machine } from "./host-contract.js";
 import { isFsErrorWithCode } from "./fs-errors.js";
 
-type ListOutput = z.infer<typeof hostStorageContract.listGitWorktrees.output>;
+type ListOutput = z.infer<typeof Machine.members.listGitWorktrees.output>;
 type Worktree = ListOutput["repositories"][number]["worktrees"][number];
 type RemoveOutput = z.infer<
-  typeof hostStorageContract.removeGitWorktrees.output
+  typeof Machine.members.removeGitWorktrees.output
 >["results"][number];
 type SkipReason = Extract<
   RemoveOutput,

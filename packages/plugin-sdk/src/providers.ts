@@ -20,9 +20,7 @@ export type ProviderDeclaration = {
   [
     K in keyof PluginProviderDeclaration as K extends `experimental_${infer Plain}`
       ? Plain
-      : K extends `internal_DO_NOT_USE_${string}`
-        ? never
-        : K
+      : K
   ]: PluginProviderDeclaration[K];
 };
 export interface Providers {

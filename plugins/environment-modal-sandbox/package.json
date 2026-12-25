@@ -6,7 +6,7 @@
   "description": "Run bb threads in on-demand, isolated sandboxes",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.4.102"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Modal Sandbox [Experimental]",
@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",

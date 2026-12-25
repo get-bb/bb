@@ -1,16 +1,17 @@
 import { toast } from "sonner";
+import type { Navigate } from "@get-bb/plugin";
+import type { AppContext } from "@get-bb/plugin/app";
 import {
-  experimental_useProviders as useProviders,
-  experimental_useThread as useThread,
-  type ExperimentalMessageActionDataInput,
-  type ExperimentalMessageActionItemInput,
-} from "@get-bb/plugin-sdk/app";
+  useProviders,
+  useThread,
+  type MessageActionDataInput,
+  type MessageActionItemInput,
+} from "@get-bb/plugin/experimental-ui";
+import type { Sdk } from "@get-bb/plugin/experimental";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
-export function useForkable({
-  threadId,
-}: ExperimentalMessageActionDataInput): boolean {
+export function useForkable({ threadId }: MessageActionDataInput): boolean {
   const { thread } = useThread(threadId);
   const { providers } = useProviders();
   return (
@@ -25,10 +26,11 @@ export function useForkable({
 }
 
 export async function forkToNewWorkspace(
-  context: Pick<
-    ExperimentalMessageActionItemInput<boolean>,
-    "message" | "sdk" | "navigate"
-  >,
+  context: Pick<MessageActionItemInput<unknown>, "message"> &
+    Pick<
+      AppContext<readonly [typeof Navigate, typeof Sdk]>,
+      "navigate" | "sdk"
+    >,
 ): Promise<void> {
   const { sdk, navigate } = context;
   const source = await sdk.threads.get({

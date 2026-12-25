@@ -8,7 +8,7 @@ import {
   cleanupInputSchema,
   entryCleanupInputSchema,
 } from "./storage-types.js";
-import { defineService, remote, state } from "@get-bb/plugin-sdk/next";
+import { defineService, event, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 
 const daysSchema = z.number().int().min(1).max(3650).nullable();
@@ -69,46 +69,44 @@ export type ColdThreadCursor = z.infer<typeof coldThreadCursorSchema>;
 export const COLD_THREAD_LIST_MAX = 200;
 const coldThreadInput = z.object({ threadId: z.string().min(1) }).strict();
 const machineInput = z.object({ hostId: z.string().min(1) }).strict();
-export const retention = defineService(
-  ":retention",
+export const Retention = defineService(
+  "bb--storage-retention",
   {
-    startEntryCleanup: remote({
-      method: "startEntryCleanup",
+    startEntryCleanup: method({
+      alias: "startEntryCleanup",
       input: entryCleanupInputSchema,
       output: z.object({ id: z.string() }),
     }),
-    startCleanup: remote({
-      method: "startCleanup",
+    startCleanup: method({
+      alias: "startCleanup",
       input: cleanupInputSchema,
       output: z.null(),
     }),
-    hosts: remote({
-      method: "hosts",
-      input: z.null(),
+    hosts: method({
+      alias: "hosts",
       output: hostStorageListResponseSchema,
     }),
-    host: remote({
-      method: "host",
+    host: method({
+      alias: "host",
       input: machineInput,
       output: hostStorageResponseSchema,
     }),
-    scanHost: remote({
-      method: "scanHost",
+    scanHost: method({
+      alias: "scanHost",
       input: machineInput,
       output: hostStorageResponseSchema,
     }),
-    scanAll: remote({
-      method: "scanAll",
-      input: z.null(),
+    scanAll: method({
+      alias: "scanAll",
       output: hostStorageListResponseSchema,
     }),
-    removeOrphans: remote({
-      method: "removeOrphans",
+    removeOrphans: method({
+      alias: "removeOrphans",
       input: machineInput,
       output: hostStorageRemoveOrphansResponseSchema,
     }),
-    retryWorktreeCleanup: remote({
-      method: "retryWorktreeCleanup",
+    retryWorktreeCleanup: method({
+      alias: "retryWorktreeCleanup",
       input: z
         .object({
           hostId: z.string().min(1),
@@ -117,8 +115,8 @@ export const retention = defineService(
         .strict(),
       output: hostStorageRetryWorktreeCleanupResponseSchema,
     }),
-    removeExternalWorktrees: remote({
-      method: "removeExternalWorktrees",
+    removeExternalWorktrees: method({
+      alias: "removeExternalWorktrees",
       input: z.union([
         z.object({ hostId: z.string().min(1), paths: z.null() }).strict(),
         z
@@ -131,8 +129,8 @@ export const retention = defineService(
       ]),
       output: hostStorageRemoveExternalWorktreesResponseSchema,
     }),
-    startRemoveExternalWorktree: remote({
-      method: "startRemoveExternalWorktree",
+    startRemoveExternalWorktree: method({
+      alias: "startRemoveExternalWorktree",
       input: z
         .object({
           hostId: z.string().min(1),
@@ -148,39 +146,39 @@ export const retention = defineService(
         }),
       ]),
     }),
-    startClearLargeFiles: remote({
-      method: "startClearLargeFiles",
+    startClearLargeFiles: method({
+      alias: "startClearLargeFiles",
       input: z.object({ hostId: z.string().min(1).nullable() }).strict(),
       output: z.null(),
     }),
-    clearLargeFiles: remote({
-      method: "clearLargeFiles",
+    clearLargeFiles: method({
+      alias: "clearLargeFiles",
       input: z.object({ hostId: z.string().min(1).nullable() }).strict(),
       output: z.object({
         clearedFiles: z.number().int().nonnegative(),
         clearedBytes: z.number().int().nonnegative(),
       }),
     }),
-    clearThread: remote({
-      method: "clearThread",
+    clearThread: method({
+      alias: "clearThread",
       input: z.object({ threadId: z.string().min(1) }).strict(),
       output: z.object({ ok: z.literal(true) }),
     }),
-    startClearArchivedFiles: remote({
-      method: "startClearArchivedFiles",
+    startClearArchivedFiles: method({
+      alias: "startClearArchivedFiles",
       input: machineInput,
       output: z.null(),
     }),
-    clearArchivedFiles: remote({
-      method: "clearArchivedFiles",
+    clearArchivedFiles: method({
+      alias: "clearArchivedFiles",
       input: machineInput,
       output: z.object({
         clearedThreads: z.number().int().nonnegative(),
         clearedBytes: z.number().int().nonnegative(),
       }),
     }),
-    removeDevInstances: remote({
-      method: "removeDevInstances",
+    removeDevInstances: method({
+      alias: "removeDevInstances",
       input: z.union([
         z.object({ hostId: z.string().min(1), names: z.null() }).strict(),
         z
@@ -199,8 +197,8 @@ export const retention = defineService(
         stoppedProcessCount: z.number().int().nonnegative(),
       }),
     }),
-    coldThreads: remote({
-      method: "coldThreads",
+    coldThreads: method({
+      alias: "coldThreads",
       input: z
         .object({
           projectId: z.string().min(1).nullable(),
@@ -211,41 +209,60 @@ export const retention = defineService(
         .strict(),
       output: coldThreadListSchema,
     }),
-    restoreColdThread: remote({
-      method: "restoreColdThread",
+    restoreColdThread: method({
+      alias: "restoreColdThread",
       input: coldThreadInput,
       output: z.object({
         threadId: z.string(),
         restoredThreadIds: z.array(z.string()),
       }),
     }),
-    deleteColdThread: remote({
-      method: "deleteColdThread",
+    deleteColdThread: method({
+      alias: "deleteColdThread",
       input: coldThreadInput,
       output: z.object({ ok: z.literal(true) }),
     }),
-    policy: state({ method: "state", input: z.null(), output: stateSchema }),
-    preview: remote({
-      method: "preview",
+    policy: state({ alias: "state", output: stateSchema }),
+    preview: method({
+      alias: "preview",
       input: policySchema,
       output: previewSchema,
     }),
-    configure: remote({
-      method: "configure",
+    configure: method({
+      alias: "configure",
       input: policySchema,
       output: stateSchema,
     }),
+    changed: event(z.null(), { alias: "changed" }),
+    policyChanged: event(z.null(), { alias: "policy-changed" }),
+    coldChanged: event(z.null(), { alias: "cold-storage-changed" }),
   },
   {
-    events: {
-      changed: z.null(),
-      policyChanged: z.null(),
-      coldChanged: z.null(),
-    },
-    channels: {
-      changed: "changed",
-      policyChanged: "policy-changed",
-      coldChanged: "cold-storage-changed",
+    formerly: {
+      "bb--storage-retention:retention": {
+        startEntryCleanup: "startEntryCleanup",
+        startCleanup: "startCleanup",
+        hosts: "hosts",
+        host: "host",
+        scanHost: "scanHost",
+        scanAll: "scanAll",
+        removeOrphans: "removeOrphans",
+        retryWorktreeCleanup: "retryWorktreeCleanup",
+        removeExternalWorktrees: "removeExternalWorktrees",
+        startRemoveExternalWorktree: "startRemoveExternalWorktree",
+        startClearLargeFiles: "startClearLargeFiles",
+        clearLargeFiles: "clearLargeFiles",
+        clearThread: "clearThread",
+        startClearArchivedFiles: "startClearArchivedFiles",
+        clearArchivedFiles: "clearArchivedFiles",
+        removeDevInstances: "removeDevInstances",
+        coldThreads: "coldThreads",
+        restoreColdThread: "restoreColdThread",
+        deleteColdThread: "deleteColdThread",
+        preview: "preview",
+        configure: "configure",
+        policy: "state",
+      },
     },
   },
 );

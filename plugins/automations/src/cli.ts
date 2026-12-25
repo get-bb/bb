@@ -1,14 +1,13 @@
-import type { Projects } from "@get-bb/plugin-sdk/next";
+import type { Cli, Client, Projects } from "@get-bb/plugin";
 import { isAbsolute } from "node:path";
 import {
-  experimental_resolveHostPath as resolveHostPath,
-  experimental_getHostPathBasename as getHostPathBasename,
-  PluginCliError,
+  resolveHostPath,
+  getHostPathBasename,
+  CliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-  type PluginCliContext,
-} from "@get-bb/plugin-sdk";
+  type CliContext,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import type { AutomationService } from "./service.js";
 import type {
@@ -251,8 +250,8 @@ type UpdateOptionValues = ExecutionOptionValues &
     name: string | undefined;
   };
 
-function cliError(message: string, code: string): PluginCliError {
-  return new PluginCliError(message, { code });
+function cliError(message: string, code: string): CliError {
+  return new CliError(message, { code });
 }
 
 function jsonOutput(value: unknown): string {
@@ -261,11 +260,11 @@ function jsonOutput(value: unknown): string {
 
 function requireProjectId(
   value: string | undefined,
-  ctx: Pick<PluginCliContext, "projectId">,
+  ctx: Pick<CliContext, "projectId">,
 ): string {
   if (value !== undefined && value !== "") return value;
   const known = ctx.projectId;
-  throw new PluginCliError("missing required option --project", {
+  throw new CliError("missing required option --project", {
     code: "missing_required",
     hint:
       known === undefined
@@ -450,14 +449,14 @@ type PlacementReads = {
   projects: {
     newThreadExecution(
       id: string,
-      options: Parameters<Projects["newThreadExecution"]>[1],
+      options: Parameters<Client<typeof Projects>["newThreadExecution"]>[1],
     ): Promise<{ providerId: string; model: string }>;
   };
   system: import("./service.js").SystemReads;
 };
 async function resolveAgentHostId(
   bb: PlacementReads,
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: Pick<CliContext, "threadId">,
   override: string | undefined,
 ): Promise<string> {
   if (override !== undefined)
@@ -482,7 +481,7 @@ async function resolveAgentHostId(
 async function buildAgentEnvironment(
   bb: PlacementReads,
   options: AgentOptionValues & { host: string | undefined },
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: Pick<CliContext, "threadId">,
 ): Promise<AgentEnvironment> {
   const environment = options.environment?.trim();
   const newEnvironment = options["new-environment"];
@@ -553,7 +552,7 @@ async function readThreadHostId(
 
 async function resolveScriptFileHostId(
   bb: PlacementReads,
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: Pick<CliContext, "threadId">,
   override: string | undefined,
 ): Promise<string | undefined> {
   if (override !== undefined) {
@@ -607,7 +606,7 @@ async function loadScriptFileSource(
   readScript: ReadScript,
   bb: PlacementReads,
   options: ScriptOptionValues,
-  ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  ctx: Pick<CliContext, "cwd" | "threadId">,
 ): Promise<ScriptFileSource | undefined> {
   const scriptFile = options["script-file"];
   const hostOverride = options.host;
@@ -647,7 +646,7 @@ type BuiltExecution = {
 async function resolveAgentExecutionSelection(
   bb: PlacementReads,
   options: AgentOptionValues,
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: Pick<CliContext, "threadId">,
   projectId: string,
   routing: ReturnType<typeof providerRoutingForEnvironment>,
 ): Promise<{ providerId: string; model: string }> {
@@ -675,7 +674,7 @@ async function buildExecution(
   providers: ProviderReads,
   bb: PlacementReads,
   options: ExecutionOptionValues,
-  ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  ctx: Pick<CliContext, "cwd" | "threadId">,
   projectId: string,
 ): Promise<BuiltExecution> {
   const prompt = options.prompt;
@@ -821,7 +820,7 @@ async function buildScriptExecutionUpdate(
   readScript: ReadScript,
   bb: PlacementReads,
   options: ScriptOptionValues,
-  ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  ctx: Pick<CliContext, "cwd" | "threadId">,
 ): Promise<{ update: ScriptExecutionUpdate; scriptSource?: ScriptFileSource }> {
   if (options.script !== undefined && options["script-file"] !== undefined) {
     throw cliError(
@@ -858,7 +857,7 @@ async function buildScriptExecutionUpdate(
 async function buildAgentExecutionUpdate(
   bb: PlacementReads,
   options: AgentOptionValues & { host: string | undefined },
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: Pick<CliContext, "threadId">,
 ): Promise<AgentExecutionUpdate | undefined> {
   if (!hasAgentOptions(options)) return undefined;
 
@@ -909,7 +908,7 @@ async function buildUpdateRequest(
   service: Pick<AutomationService, "get">,
   options: UpdateOptionValues,
   automationId: string,
-  ctx: Pick<PluginCliContext, "cwd" | "projectId" | "threadId">,
+  ctx: Pick<CliContext, "cwd" | "projectId" | "threadId">,
 ): Promise<{
   request: UpdateAutomationInput;
   scriptSource?: ScriptFileSource;
@@ -1178,7 +1177,7 @@ function printRunTable(runs: AutomationRunResponse[]): string {
 export function registerAutomationCli(args: {
   readScript: ReadScript;
   providers: ProviderReads;
-  bb: PlacementReads & Pick<BbPluginApi, "cli">;
+  bb: PlacementReads & { cli: Client<typeof Cli> };
   service: AutomationService;
 }): void {
   const { bb, service } = args;

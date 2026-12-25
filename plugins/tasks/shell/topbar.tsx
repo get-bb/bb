@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  experimental_useRpcRefresh,
-  useRealtimeConnectionState,
-} from "@get-bb/plugin-sdk/app";
+import { useRefresh } from "@get-bb/plugin/app";
+import { useRealtimeConnectionState } from "@get-bb/plugin/ui";
 import type { Project, Task } from "../shared/contract.js";
 import { groupTasksByStatus } from "../views/list/lib.js";
 import { selectTasks, useTasksQuery } from "./data.js";
@@ -53,8 +51,11 @@ function TaskPager({
   onNavigate: (route: TasksRoute) => void;
 }) {
   const siblings = useTasksQuery(
-    "listAllTasks",
-    { ...(projectId === null ? {} : { projectId }), parentTaskId: null },
+    (api) =>
+      api.listAllTasks({
+        ...(projectId === null ? {} : { projectId }),
+        parentTaskId: null,
+      }),
     selectTasks,
   );
   const position = useMemo(
@@ -125,7 +126,7 @@ function ViewToggle({
 }
 
 function useTasksRefresh() {
-  const { refresh, isRefreshing: isFetching } = experimental_useRpcRefresh();
+  const { refresh, refreshing: isFetching } = useRefresh();
   const connectionState = useRealtimeConnectionState();
   const [requested, setRequested] = useState(false);
   const wasFetching = useRef(isFetching);
@@ -145,7 +146,7 @@ function useTasksRefresh() {
     isRefreshing: requested && isFetching,
     refresh: () => {
       setRequested(true);
-      refresh();
+      void refresh();
     },
   };
 }

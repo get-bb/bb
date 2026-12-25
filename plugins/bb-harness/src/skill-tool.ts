@@ -116,10 +116,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
     signal: AbortSignal | undefined,
   ): Promise<string | null> {
     try {
-      const result = await args.client.call(
-        "read",
+      const result = await args.client.read(
+        machine.id,
         { path },
-        { hostId: machine.id, signal, timeoutMs: CALL_TIMEOUT_MS },
+        { signal, timeoutMs: CALL_TIMEOUT_MS },
       );
       return result.status === "read" && !result.truncated
         ? result.content
@@ -203,10 +203,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
     signal: AbortSignal | undefined,
   ): Promise<Found[]> {
     const machine = await args.machines.resolve(machineName);
-    const listed = await args.client.call(
-      "projectSkills",
+    const listed = await args.client.projectSkills(
+      machine.id,
       { directory },
-      { hostId: machine.id, signal, timeoutMs: CALL_TIMEOUT_MS },
+      { signal, timeoutMs: CALL_TIMEOUT_MS },
     );
     return listed.skills.map((skill): Found => ({
       name: skill.name,
@@ -214,10 +214,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
       source: "project",
       where: { machine: machine.name, path: skill.path },
       read: async (file, inner) => {
-        const result = await args.client.call(
-          "read",
+        const result = await args.client.read(
+          machine.id,
           { path: `${skill.path}/${file}` },
-          { hostId: machine.id, signal: inner, timeoutMs: CALL_TIMEOUT_MS },
+          { signal: inner, timeoutMs: CALL_TIMEOUT_MS },
         );
         if (result.status === "failed") {
           throw new Error(result.error);

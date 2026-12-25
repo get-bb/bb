@@ -9,14 +9,14 @@ bb plugin install .            # registers the directory in place (--yes to skip
 bb plugin dev                  # rebuild app/host bundles + reload on every save
 ```
 
-For the same starter with server and app Context, use `bb plugin new hello --next`.
-The page declares a `hello:extras` slot with props `{ count: number }`. Run
-`bb plugin doctor` in the directory, then `bb plugin graph` after install.
-See distribution.md for opting in just one entry.
+The starter has four files to read in this order: `contract.ts` (what the
+plugin offers), `server.ts` (storage, rules, commands), `app.tsx` (the page)
+and `server.test.ts` (run with `npm test`). plugin-api.md explains the API. Run
+`bb plugin doctor` to check the package, and `bb plugin graph` after install.
 
 `bb plugin new` needs no running server. It installs the scaffold's npm
-dependencies, including `@get-bb/plugin-sdk` pinned to this bb's exact SDK
-version, and warns when that SDK version is not on npm yet. When npm leaves a
+dependencies, including `@get-bb/plugin`, and warns when the version this bb
+supports is not on npm yet. When npm leaves a
 package out, it prints the manual `npm install --include=dev` step to run
 before `bb plugin build`.
 

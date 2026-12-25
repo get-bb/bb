@@ -5,7 +5,7 @@ import {
   type WarmPoolFoldersChange,
   type WarmPoolSizeChange,
 } from "./warm-pool-settings.js";
-import type { WarmPoolStatus } from "./warm-pools.js";
+import type { WarmPoolStatus } from "./contract.js";
 
 export default { title: "plugins/Warm worktrees" };
 

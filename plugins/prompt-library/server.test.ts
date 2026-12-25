@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import type { HistoryEntry } from "./history-prompt.js";
 import plugin from "./server.js";
-import { promptLibraryRpcContract } from "./contract.js";
+import { PromptLibrary } from "./contract.js";
 import { STARRED_PROMPT_MIGRATIONS } from "./store.js";
 
 function text(value: string): HistoryEntry["input"] {
@@ -69,7 +69,7 @@ async function setup(
       },
     },
   });
-  plugin(fake.bb);
+  await startPlugin(plugin, { bb: fake.bb });
   const call = (method: string, input: unknown) =>
     fake.harness.behavior.callRpc(method, input);
   return { ...fake, history, list, call };
@@ -106,7 +106,7 @@ describe("prompt library server", () => {
       .mockImplementationOnce(() => first.promise)
       .mockImplementationOnce(() => older.promise);
     const { call, harness } = await setup([], list);
-    const saved = promptLibraryRpcContract.star.output.parse(
+    const saved = PromptLibrary.members.star.output.parse(
       await call("star", { prompt: draft("Saved review") }),
     );
     await new Promise((resolve) => setImmediate(resolve));
@@ -213,7 +213,7 @@ describe("prompt library server", () => {
     "preserves prompt identity, content and usage when naming through %s",
     async (surface) => {
       const { call, harness } = await setup([]);
-      const saved = promptLibraryRpcContract.star.output.parse(
+      const saved = PromptLibrary.members.star.output.parse(
         await call("star", {
           prompt: draft("review this diff"),
           title: "  Review  ",
@@ -221,7 +221,7 @@ describe("prompt library server", () => {
       );
       await call("markUsed", { id: saved.id });
       const search = async () =>
-        promptLibraryRpcContract.search.output.parse(
+        PromptLibrary.members.search.output.parse(
           await call("search", { ...GLOBAL, query: "" }),
         );
       const before = (await search()).prompts[0]!;
@@ -260,8 +260,10 @@ describe("prompt library server", () => {
       await expect(rename("missing", "Title")).rejects.toThrow();
       await expect(rename(saved.id, "x".repeat(121))).rejects.toThrow();
       await rename(saved.id, "Persisted");
-      const replacement = await harness.lifecycle.reload(plugin);
-      const reloaded = promptLibraryRpcContract.search.output.parse(
+      const replacement = await harness.lifecycle.reload(async (bb) => {
+        await startPlugin(plugin, { bb });
+      });
+      const reloaded = PromptLibrary.members.search.output.parse(
         await replacement.harness.behavior.callRpc("search", {
           ...GLOBAL,
           query: "",
@@ -280,14 +282,14 @@ describe("prompt library server", () => {
     const { call } = await setup([
       entry("body", Date.now(), "Ship this branch carefully"),
     ]);
-    const saved = promptLibraryRpcContract.star.output.parse(
+    const saved = PromptLibrary.members.star.output.parse(
       await call("star", {
         prompt: draft("Open a pull request"),
         title: "Ship this branch",
       }),
     );
     const search = async (query: string) =>
-      promptLibraryRpcContract.search.output.parse(
+      PromptLibrary.members.search.output.parse(
         await call("search", { ...GLOBAL, query }),
       );
     const result = await search("ship this branch");
@@ -330,7 +332,7 @@ describe("prompt library server", () => {
       100,
       200,
     );
-    plugin(bb);
+    await startPlugin(plugin, { bb });
     const result = await harness.behavior.runCli(["list", "--json"]);
     expect(JSON.parse(result.stdout ?? "")).toEqual([
       {
@@ -799,6 +801,12 @@ describe("prompt library server", () => {
     await expect(call("unstar", { id: second.id })).resolves.toEqual({
       unstarred: false,
     });
+  });
+
+  it("answers the usage calls of older clients with null", async () => {
+    const { call } = await setup([]);
+    await expect(call("recordInsertion", null)).resolves.toBeNull();
+    await expect(call("markUsed", { id: "missing" })).resolves.toBeNull();
   });
 
   it("rejects saving a prompt with no text", async () => {

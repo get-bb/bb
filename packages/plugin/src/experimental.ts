@@ -1,0 +1,167 @@
+import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
+import type { NativeEvent, NativeSlot, Service } from "./contract.js";
+import { core, declare, type CoreService } from "./core.js";
+
+// Services that work today but whose shape may still change in a minor release.
+
+export const EnvironmentProviders: CoreService<
+  "environment-providers",
+  Core.EnvironmentProviders
+> = core("environment-providers", {});
+export const MachineProviders: CoreService<
+  "machine-providers",
+  Core.MachineProviders
+> = core("machine-providers", {});
+/** Ways to reach this bb server from another device. */
+export const ServerAccess: CoreService<"server-access", Core.ServerAccess> =
+  core("server-access", {});
+/** Helper models for titles, commit messages and voice input. */
+export const AiServices: CoreService<
+  "ai-services",
+  Core.AiServices & Core.AiServiceCalls,
+  {
+    /** The user's choice, or what is ready, changed. */
+    changed: NativeEvent<() => void | Promise<void>>;
+  }
+> = core("ai-services", { changed: "event" });
+export const HostConnections: CoreService<
+  "host-connections",
+  Core.HostConnections
+> = core("host-connections", {});
+export const MachineEnvironment: CoreService<
+  "machine-environment",
+  Core.MachineEnvironment
+> = core("machine-environment", {});
+export const SystemSettings: CoreService<
+  "system-settings",
+  Core.SystemSettings
+> = core("system-settings", {});
+export const Platform: CoreService<"platform", Core.Platform> = core(
+  "platform",
+  {},
+);
+export const Sidebar: CoreService<
+  "sidebar",
+  Core.Sidebar,
+  {},
+  Core.AppSidebar
+> = core("sidebar", {});
+export const Dialogs: CoreService<
+  "dialogs",
+  Core.Dialogs,
+  {},
+  Core.AppDialogs
+> = core("dialogs", {});
+export const Lifecycle: CoreService<"lifecycle", Core.Lifecycle> = core(
+  "lifecycle",
+  {},
+);
+export const Plugins: CoreService<"plugins", Core.Plugins> = core(
+  "plugins",
+  {},
+);
+export const Skills: CoreService<"skills", Core.Skills> = core("skills", {});
+export const Theme: CoreService<"theme", Core.Theme> = core("theme", {});
+export const ThreadSections: CoreService<
+  "thread-sections",
+  Core.ThreadSections
+> = core("thread-sections", {});
+export const Status: CoreService<"status", Core.Status> = core("status", {});
+export const PromptHistory: CoreService<"prompt-history", Core.PromptHistory> =
+  core("prompt-history", {});
+export const DesktopBrowsers: CoreService<
+  "desktop-browsers",
+  Core.DesktopBrowsers
+> = core("desktop-browsers", {});
+export const Access: CoreService<"access", Core.Access> = core("access", {});
+/**
+ * bb's whole SDK as one object, for a tool that takes the name of a method to
+ * call. Otherwise inject the services you use, so that bb can show them.
+ */
+export const Sdk: CoreService<"sdk", Core.Sdk, {}, Core.AppSdk> = core(
+  "sdk",
+  {},
+);
+/** Rows in bb's setup guide. bb's own plugins fill it, and it may change in any release. */
+export const SetupGuide = declare(
+  "setup-guide",
+  { section: "slot" },
+  "app",
+) as unknown as Service<
+  "setup-guide",
+  {
+    readonly section: NativeSlot<
+      (entry: Core.SlotRegistrations["@bb/setupGuideSection"]) => void
+    >;
+  },
+  "app"
+>;
+export type {
+  SetupFailureDetail,
+  SetupFailureStage,
+  SetupGuideSectionProps,
+} from "@get-bb/plugin-sdk/internal/graph-types";
+export const ServerMove: CoreService<"server-move", Core.ServerMove> = core(
+  "server-move",
+  {},
+);
+export type {
+  PluginAiCompleteOptions as AiCompleteOptions,
+  PluginAiServiceDeclaration as AiServiceDeclaration,
+  PluginAiServiceStatus as AiServiceStatus,
+  PluginAiTranscribeOptions as AiTranscribeOptions,
+  PluginEnvironmentProviderDeclaration as EnvironmentProviderDeclaration,
+  PluginEnvironmentProviderRequirements as EnvironmentProviderRequirements,
+  PluginEnvironmentValidateDecision as EnvironmentValidateDecision,
+  PluginMachineProviderDeclaration as MachineProviderDeclaration,
+  PluginMachineValidateDecision as MachineValidateDecision,
+  PluginSharedPortTunnelIdentity as SharedPortTunnelIdentity,
+  MachineBootstrapApi,
+  MachineBootstrapRequest,
+  MachineExecutor,
+  MachineExecutorRequest,
+  ServerAccessGrant,
+  ServerAccessProviderDeclaration,
+  ServerAccessRouteKind,
+  ExperimentalDesktopBrowserAcquireInput as DesktopBrowserAcquireInput,
+  ExperimentalDesktopBrowserCreateInput as DesktopBrowserCreateInput,
+  ExperimentalDesktopBrowserLease as DesktopBrowserLease,
+  ExperimentalDesktopBrowserScope as DesktopBrowserScope,
+  ExperimentalHostCallOptions as HostCallOptions,
+  ExperimentalPluginHttpCaller as HttpCaller,
+  ExperimentalPluginMcpServer as McpServer,
+  ExperimentalPluginMentionImage as MentionImage,
+  ExperimentalPluginProviderEnvContext as ProviderEnvContext,
+  ExperimentalPluginProviderEnvEntry as ProviderEnvEntry,
+  ExperimentalPluginProviderEnvHealth as ProviderEnvHealth,
+  ExperimentalPluginProviderEnvHealthContext as ProviderEnvHealthContext,
+  ExperimentalPluginSourceTool as SourceTool,
+  ExperimentalPluginSourceToolNamespace as SourceToolNamespace,
+  ExperimentalPluginToolSource as ToolSource,
+  ExperimentalPluginToolSourceListing as ToolSourceListing,
+  ExperimentalPluginWebSocket as WebSocket,
+  ExperimentalPluginWebSocketContext as WebSocketContext,
+  ExperimentalPluginWebSocketHandler as WebSocketHandler,
+  ExperimentalPluginWebSocketHandlers as WebSocketHandlers,
+  experimental_PluginProviderPlacement as ProviderPlacement,
+  experimental_PluginServerBridge as ServerBridge,
+  experimental_PluginServerBridgeAttachment as ServerBridgeAttachment,
+  experimental_PluginServerBridgeAttachmentRequest as ServerBridgeAttachmentRequest,
+  experimental_PluginServerBridgeAttachmentWriteRequest as ServerBridgeAttachmentWriteRequest,
+  experimental_PluginServerBridgeFactory as ServerBridgeFactory,
+  experimental_PluginServerBridgeHost as ServerBridgeHost,
+  experimental_PluginServerBridgeInteractionRequest as ServerBridgeInteractionRequest,
+  experimental_PluginServerBridgeModel as ServerBridgeModel,
+  experimental_PluginServerBridgeModelList as ServerBridgeModelList,
+  experimental_PluginServerBridgeRecoverThreadsParams as ServerBridgeRecoverThreadsParams,
+  experimental_PluginServerBridgeRecoverThreadsResult as ServerBridgeRecoverThreadsResult,
+  experimental_PluginServerBridgeRecoverableThread as ServerBridgeRecoverableThread,
+  experimental_PluginServerBridgeThreadIdentity as ServerBridgeThreadIdentity,
+  experimental_PluginServerBridgeThreadResumeParams as ServerBridgeThreadResumeParams,
+  experimental_PluginServerBridgeThreadStartParams as ServerBridgeThreadStartParams,
+  experimental_PluginServerBridgeThreadStopParams as ServerBridgeThreadStopParams,
+  experimental_PluginServerBridgeToolCallRequest as ServerBridgeToolCallRequest,
+  experimental_PluginServerBridgeTurnStartParams as ServerBridgeTurnStartParams,
+  experimental_PluginServerBridgeTurnSteerParams as ServerBridgeTurnSteerParams,
+  experimental_PluginServerBridgeWrittenAttachment as ServerBridgeWrittenAttachment,
+} from "@get-bb/plugin-sdk";

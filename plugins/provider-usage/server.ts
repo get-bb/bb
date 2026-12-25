@@ -1,19 +1,12 @@
-import {
-  definePlugin,
-  defineService,
-  remote,
-  type Context,
-  type Providers,
-  type ServiceClient,
-} from "@get-bb/plugin-sdk/next";
+import { Hosts, Providers, System, Threads, type Client } from "@get-bb/plugin";
+import { Plugins } from "@get-bb/plugin/experimental";
+import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
+import { UsageReports, type UsageRequest } from "./contract.js";
 import {
   normalizeUsageMeasurement,
   selectUsageResources,
 } from "./usage-normalization.js";
-import { defineRpcContract } from "@get-bb/plugin-sdk";
-import { z } from "zod";
 import {
-  usageSnapshotSchema,
   type ProviderUsage,
   type UsageMachine,
   type UsageProvider,
@@ -23,7 +16,10 @@ import {
 import {
   type UsageResourceList,
   type UsageMeasurement,
-  usageSource,
+  usageFetchMethod,
+  usageListMethod,
+  usageMeasurementSchema,
+  usageResourceListSchema,
   type UsageResource as Resource,
 } from "./usage-source-contract.js";
 
@@ -37,21 +33,6 @@ interface SourceResult {
 const TINT_COLOR_PATTERN =
   /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\([-+.%\w\s,/]*\)|[a-z]{3,20})$/iu;
 
-export const providerUsageRpcContract = defineRpcContract({
-  getUsage: {
-    input: z.strictObject({
-      force: z.boolean(),
-      machineIds: z.nullable(z.array(z.string().check(z.minLength(1)))),
-      providerIds: z.array(z.string().check(z.minLength(1))),
-      maxAgeMs: z.number().check(z.int(), z.nonnegative()),
-    }),
-    output: usageSnapshotSchema,
-  },
-});
-
-export type UsageRequest = z.infer<
-  typeof providerUsageRpcContract.getUsage.input
->;
 function normalizedTint(
   tint: { light: string; dark: string } | undefined,
 ): { light: string; dark: string } | null {
@@ -97,7 +78,7 @@ function normalizedUsage(
 }
 
 type Provider = NonNullable<
-  Awaited<ReturnType<Providers["catalog"]>>[number]["info"]
+  Awaited<ReturnType<Client<typeof Providers>["catalog"]>>[number]["info"]
 >;
 type ProviderMetadata = Pick<
   Provider,
@@ -162,19 +143,60 @@ function resourceProvider(
   };
 }
 
-const provides = {
-  usage: defineService("bb--provider-usage:usage", {
-    getUsage: remote({
-      ...providerUsageRpcContract.getUsage,
-      method: "getUsage",
-    }),
-  }),
-};
-const inject = ["providers", "hosts", "system"] as const;
+interface UsageSource {
+  readonly pluginId: string;
+  readonly displayName: string;
+  list(signal: AbortSignal): Promise<UsageResourceList>;
+  read(
+    request: { resourceId: string; refresh: boolean },
+    signal: AbortSignal,
+  ): Promise<UsageMeasurement>;
+}
+
+async function discoverSources(
+  plugins: Client<typeof Plugins>,
+  signal: AbortSignal,
+): Promise<UsageSource[]> {
+  signal.throwIfAborted();
+  const published = await plugins.experimental_discoverRpc({
+    method: usageListMethod,
+    signal,
+  });
+  signal.throwIfAborted();
+  return published.map(({ pluginId, displayName }) => ({
+    pluginId,
+    displayName,
+    async list(signal) {
+      const resources = await plugins.callRpc({
+        pluginId,
+        method: usageListMethod,
+        input: {},
+        outputSchema: usageResourceListSchema,
+        signal,
+      });
+      signal.throwIfAborted();
+      return resources;
+    },
+    async read(request, signal) {
+      const measurement = await plugins.callRpc({
+        pluginId,
+        method: usageFetchMethod,
+        input: request,
+        outputSchema: usageMeasurementSchema,
+        signal,
+      });
+      signal.throwIfAborted();
+      return measurement;
+    },
+  }));
+}
+
+const inject = [Hosts, Plugins, Providers, System, Threads] as const;
+const provides = [UsageReports] as const;
 export default definePlugin({ inject, provides, apply: providerUsagePlugin });
 
 function providerUsagePlugin(
-  ctx: Context<typeof inject, typeof provides>,
+  ctx: ServerContext<typeof inject, typeof provides>,
 ): void {
   const inventories = new Map<string, SourceResult>();
   const measurements = new Map<
@@ -189,7 +211,7 @@ function providerUsagePlugin(
   const keyOf = (pluginId: string, resourceId: string) =>
     JSON.stringify([pluginId, resourceId]);
   const fetchResource = async (
-    source: ServiceClient<typeof usageSource> & { pluginId: string },
+    source: UsageSource,
     resourceId: string,
     force: boolean,
   ): Promise<UsageMeasurement> => {
@@ -202,9 +224,9 @@ function providerUsagePlugin(
       return fetchResource(source, resourceId, force);
     }
     const promise = source
-      .getResource(
+      .read(
         { resourceId, refresh: force },
-        { signal: AbortSignal.timeout(45_000) },
+        AbortSignal.any([ctx.signal, AbortSignal.timeout(45_000)]),
       )
       .then((raw) => {
         const value = normalizeUsageMeasurement(raw);
@@ -231,7 +253,7 @@ function providerUsagePlugin(
       ctx.hosts
         .list({ signal })
         .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
-      ctx.discover(usageSource, { by: "listResources", signal }),
+      discoverSources(ctx.plugins, signal),
       ctx.providers.catalog().catch(() => []),
       ctx.system.config({ signal }).catch(() => null),
     ]);
@@ -255,11 +277,12 @@ function providerUsagePlugin(
       await Promise.all(
         sources.slice(offset, offset + 3).map(async (source) => {
           try {
-            const inventory = await source.listResources(
-              {},
-              {
-                signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
-              },
+            const inventory = await source.list(
+              AbortSignal.any([
+                ctx.signal,
+                signal,
+                AbortSignal.timeout(45_000),
+              ]),
             );
             inventories.set(source.pluginId, {
               pluginId: source.pluginId,
@@ -409,12 +432,12 @@ function providerUsagePlugin(
       );
     return { machines };
   };
-  ctx.provide("usage", {
+  ctx.provide(UsageReports, {
     getUsage: (request, call) => readUsage(request, call.signal),
   });
   const markDirty = () => {
     for (const value of measurements.values()) value.loadedAt = 0;
   };
-  ctx.on("thread/idle", markDirty);
-  ctx.on("thread/failed", markDirty);
+  ctx.on("threads/idle", markDirty);
+  ctx.on("threads/failed", markDirty);
 }

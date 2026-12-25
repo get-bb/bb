@@ -2,21 +2,35 @@
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageProvider } from "./usage-schema.js";
-import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type { SidebarThread } from "@get-bb/plugin/ui";
 import {
   installTestPluginRuntime,
   loadPluginApp,
   mountPluginContentScripts,
   renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 
 installTestPluginRuntime();
+
+type RemoteCall = (
+  pluginId: string,
+  method: string,
+  input: unknown,
+) => Promise<unknown>;
+
+const GET_USAGE = "svc.bb--provider-usage.usage.getUsage";
+
+function loadApp(call: RemoteCall) {
+  return loadPluginApp(() => import("./app"), {
+    pluginId: "bb--provider-usage",
+    remote: { signal: new AbortController().signal, call },
+  });
+}
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 it("identifies visible percentages as quota used across provider tabs and windows", async () => {
@@ -56,7 +70,7 @@ it("identifies visible percentages as quota used across provider tabs and window
   const slot = renderSlot(
     { component: ProviderUsageStatusContent },
     {
-      pluginId: "bb--provider-usage",
+      getUsage: async () => ({ machines: [] }),
       dismiss: () => {},
       threadMachineId: null,
       refreshEnabled: false,
@@ -102,10 +116,7 @@ it("identifies visible percentages as quota used across provider tabs and window
   }
 });
 
-function threadOnMachine(
-  hostId: string,
-  hostName: string,
-): PluginSidebarThread {
+function threadOnMachine(hostId: string, hostName: string): SidebarThread {
   return {
     id: "thread-active",
     projectId: "project-one",
@@ -186,126 +197,115 @@ describe("provider usage footer disclosure", () => {
         ],
       },
     }));
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            ok: true,
-            result: {
-              machines: [
-                {
-                  id: "host-m4",
-                  displayName: "M4",
-                  status: "connected",
-                  error: null,
-                  providers: [
-                    {
-                      id: "claude-code",
-                      providerId: "claude-code",
-                      accountLabel: null,
-                      displayName: "Claude Code",
-                      logoUrl:
-                        "/api/v1/system/providers/claude-code/logo?h=claude",
-                      icon: null,
-                      strings: {
-                        iconTint: { light: "#D97757", dark: "#E38A6E" },
-                      },
-                      signInHint: "Sign in to Claude Code.",
-                      expiredHint: "Sign in to Claude Code again.",
-                      usage: {
-                        status: "ok",
-                        accountEmail: "claude@example.com",
-                        planLabel: "Max",
-                        windows: [
-                          {
-                            label: "Five-hour limit",
-                            usedPercent: 82,
-                            resetsAt: "2099-09-02T18:42:00.000Z",
-                            cost: null,
-                          },
-                        ],
-                      },
-                    },
-                    {
-                      id: "codex",
-                      providerId: "codex",
-                      accountLabel: null,
-                      displayName: "Codex",
-                      logoUrl: "/api/v1/system/providers/codex/logo?h=codex",
-                      icon: null,
-                      strings: { iconTint: null },
-                      signInHint: "Sign in to Codex.",
-                      expiredHint: "Sign in to Codex again.",
-                      usage: {
-                        status: "ok",
-                        accountEmail: "codex@example.com",
-                        planLabel: "Plus",
-                        windows: [
-                          {
-                            label: "Weekly limit",
-                            usedPercent: 37,
-                            resetsAt: null,
-                            cost: null,
-                          },
-                        ],
-                      },
-                    },
-                  ],
-                },
-                {
-                  id: "host-m5",
-                  displayName: "M5",
-                  status: "connected",
-                  error: null,
-                  providers: [
-                    {
-                      id: "codex",
-                      providerId: "codex",
-                      accountLabel: null,
-                      displayName: "Codex",
-                      logoUrl: "/api/v1/system/providers/codex/logo?h=codex",
-                      icon: null,
-                      strings: { iconTint: null },
-                      signInHint: "Sign in to Codex.",
-                      expiredHint: "Sign in to Codex again.",
-                      usage: {
-                        status: "ok",
-                        accountEmail: "codex@example.com",
-                        planLabel: "Plus",
-                        windows: [
-                          {
-                            label: "Weekly limit",
-                            usedPercent: 97,
-                            resetsAt: null,
-                            cost: null,
-                          },
-                        ],
-                      },
-                    },
-                  ],
-                },
-                {
-                  id: "source:account-pool",
-                  displayName: "Account Pooler",
-                  status: "connected",
-                  error: null,
-                  providers: pooledAccounts,
-                },
-                {
-                  id: "host-intel",
-                  displayName: "Intel",
-                  status: "disconnected",
-                  error: null,
-                  providers: [],
-                },
-              ],
+    const call = vi.fn<RemoteCall>(async () => ({
+      machines: [
+        {
+          id: "host-m4",
+          displayName: "M4",
+          status: "connected",
+          error: null,
+          providers: [
+            {
+              id: "claude-code",
+              providerId: "claude-code",
+              accountLabel: null,
+              displayName: "Claude Code",
+              logoUrl: "/api/v1/system/providers/claude-code/logo?h=claude",
+              icon: null,
+              strings: {
+                iconTint: { light: "#D97757", dark: "#E38A6E" },
+              },
+              signInHint: "Sign in to Claude Code.",
+              expiredHint: "Sign in to Claude Code again.",
+              usage: {
+                status: "ok",
+                accountEmail: "claude@example.com",
+                planLabel: "Max",
+                windows: [
+                  {
+                    label: "Five-hour limit",
+                    usedPercent: 82,
+                    resetsAt: "2099-09-02T18:42:00.000Z",
+                    cost: null,
+                  },
+                ],
+              },
             },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const app = await loadPluginApp(() => import("./app"));
+            {
+              id: "codex",
+              providerId: "codex",
+              accountLabel: null,
+              displayName: "Codex",
+              logoUrl: "/api/v1/system/providers/codex/logo?h=codex",
+              icon: null,
+              strings: { iconTint: null },
+              signInHint: "Sign in to Codex.",
+              expiredHint: "Sign in to Codex again.",
+              usage: {
+                status: "ok",
+                accountEmail: "codex@example.com",
+                planLabel: "Plus",
+                windows: [
+                  {
+                    label: "Weekly limit",
+                    usedPercent: 37,
+                    resetsAt: null,
+                    cost: null,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          id: "host-m5",
+          displayName: "M5",
+          status: "connected",
+          error: null,
+          providers: [
+            {
+              id: "codex",
+              providerId: "codex",
+              accountLabel: null,
+              displayName: "Codex",
+              logoUrl: "/api/v1/system/providers/codex/logo?h=codex",
+              icon: null,
+              strings: { iconTint: null },
+              signInHint: "Sign in to Codex.",
+              expiredHint: "Sign in to Codex again.",
+              usage: {
+                status: "ok",
+                accountEmail: "codex@example.com",
+                planLabel: "Plus",
+                windows: [
+                  {
+                    label: "Weekly limit",
+                    usedPercent: 97,
+                    resetsAt: null,
+                    cost: null,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          id: "source:account-pool",
+          displayName: "Account Pooler",
+          status: "connected",
+          error: null,
+          providers: pooledAccounts,
+        },
+        {
+          id: "host-intel",
+          displayName: "Intel",
+          status: "disconnected",
+          error: null,
+          providers: [],
+        },
+      ],
+    }));
+    const app = await loadApp(call);
     const mounted = await mountPluginContentScripts(app, {
       pluginId: "bb--provider-usage",
     });
@@ -319,17 +319,16 @@ describe("provider usage footer disclosure", () => {
     if (item?.kind !== "disclosure") throw new Error("missing disclosure");
 
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/v1/plugins/bb--provider-usage/rpc/getUsage",
-        expect.objectContaining({
-          method: "POST",
-          body: JSON.stringify({
-            force: false,
-            machineIds: null,
-            maxAgeMs: 30 * 60_000,
-            providerIds: [],
-          }),
-        }),
+      expect(call).toHaveBeenCalledWith(
+        "bb--provider-usage",
+        GET_USAGE,
+        {
+          force: false,
+          machineIds: null,
+          maxAgeMs: 30 * 60_000,
+          providerIds: [],
+        },
+        expect.any(AbortSignal),
       ),
     );
     const dismiss = vi.fn();
@@ -369,16 +368,16 @@ describe("provider usage footer disclosure", () => {
         ),
     ).toEqual(["codex", "codex", "claude-code"]);
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/v1/plugins/bb--provider-usage/rpc/getUsage",
-        expect.objectContaining({
-          body: JSON.stringify({
-            force: false,
-            machineIds: ["source:account-pool"],
-            maxAgeMs: 2 * 60_000,
-            providerIds: ["codex", "claude-code"],
-          }),
-        }),
+      expect(call).toHaveBeenCalledWith(
+        "bb--provider-usage",
+        GET_USAGE,
+        {
+          force: false,
+          machineIds: ["source:account-pool"],
+          maxAgeMs: 2 * 60_000,
+          providerIds: ["codex", "claude-code"],
+        },
+        expect.any(AbortSignal),
       ),
     );
     fireEvent.pointerDown(
@@ -446,40 +445,32 @@ describe("provider usage footer disclosure", () => {
       name: "Reload provider usage",
     }) as HTMLButtonElement;
     await waitFor(() => expect(reloadButton.disabled).toBe(false));
-    const callsBeforeManualRefresh = fetchMock.mock.calls.length;
+    const callsBeforeManualRefresh = call.mock.calls.length;
     fireEvent.click(reloadButton);
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledTimes(callsBeforeManualRefresh + 1),
+      expect(call).toHaveBeenCalledTimes(callsBeforeManualRefresh + 1),
     );
-    expect(fetchMock.mock.calls.at(-1)?.[1]).toEqual(
-      expect.objectContaining({
-        body: JSON.stringify({
-          force: true,
-          machineIds: ["host-intel"],
-          maxAgeMs: 0,
-          providerIds: [],
-        }),
-      }),
-    );
+    expect(call.mock.calls.at(-1)?.[2]).toEqual({
+      force: true,
+      machineIds: ["host-intel"],
+      maxAgeMs: 0,
+      providerIds: [],
+    });
 
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
     window.dispatchEvent(new Event("blur"));
     now.mockReturnValue(5 * 60_000 + 1_001);
-    const callsBeforeFocus = fetchMock.mock.calls.length;
+    const callsBeforeFocus = call.mock.calls.length;
     window.dispatchEvent(new Event("focus"));
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledTimes(callsBeforeFocus + 1),
+      expect(call).toHaveBeenCalledTimes(callsBeforeFocus + 1),
     );
-    expect(fetchMock.mock.calls.at(-1)?.[1]).toEqual(
-      expect.objectContaining({
-        body: JSON.stringify({
-          force: false,
-          machineIds: null,
-          maxAgeMs: 5 * 60_000,
-          providerIds: [],
-        }),
-      }),
-    );
+    expect(call.mock.calls.at(-1)?.[2]).toEqual({
+      force: false,
+      machineIds: null,
+      maxAgeMs: 5 * 60_000,
+      providerIds: [],
+    });
 
     now.mockRestore();
     fireEvent.pointerDown(
@@ -524,9 +515,9 @@ describe("provider usage footer disclosure", () => {
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
     for (const failure of [
-      () => new Response("bb connect temporarily unavailable", { status: 503 }),
-      () => new Response("bb connect is not JSON", { status: 200 }),
-      () => Response.json({ ok: true, result: { machines: "invalid" } }),
+      () => Promise.reject(new Error("bb connect temporarily unavailable")),
+      () => Promise.reject(new SyntaxError("bb connect is not JSON")),
+      () => Promise.resolve({ machines: "invalid" }),
     ]) {
       await waitFor(() =>
         expect(
@@ -535,7 +526,7 @@ describe("provider usage footer disclosure", () => {
             .hasAttribute("disabled"),
         ).toBe(false),
       );
-      fetchMock.mockResolvedValueOnce(failure());
+      call.mockImplementationOnce(failure);
       fireEvent.click(
         slot.getByRole("button", { name: "Reload provider usage" }),
       );
@@ -610,26 +601,17 @@ it.each([
       : {}),
     usage,
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        ok: true,
-        result: {
-          machines: [
-            {
-              id: "source:pool",
-              displayName: "Review pool",
-              status: "connected",
-              providers: state === "empty" ? [] : [account],
-              error: state === "source-error" ? "private backend error" : null,
-            },
-          ],
-        },
-      }),
-    ),
-  );
-  const app = await loadPluginApp(() => import("./app"));
+  const app = await loadApp(async () => ({
+    machines: [
+      {
+        id: "source:pool",
+        displayName: "Review pool",
+        status: "connected",
+        providers: state === "empty" ? [] : [account],
+        error: state === "source-error" ? "private backend error" : null,
+      },
+    ],
+  }));
   const mounted = await mountPluginContentScripts(app, {
     pluginId: "bb--provider-usage",
   });
@@ -658,53 +640,44 @@ it.each([
 });
 
 it("shortens model-scoped window labels in the sidebar card", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        ok: true,
-        result: {
-          machines: [
-            {
-              id: "host-m4",
-              displayName: "M4",
-              status: "connected",
-              error: null,
-              providers: [
-                {
-                  id: "acp-antigravity",
-                  providerId: "acp-antigravity",
-                  accountLabel: null,
-                  displayName: "Antigravity",
-                  logoUrl: null,
-                  icon: null,
-                  strings: { iconTint: null },
-                  signInHint: "Sign in to Antigravity.",
-                  expiredHint: "Sign in to Antigravity again.",
-                  usage: {
-                    status: "ok",
-                    accountEmail: null,
-                    planLabel: null,
-                    windows: [
-                      "Five-hour limit · Gemini Models",
-                      "Daily limit · Gemini Models",
-                      "Weekly · Gemini Models",
-                    ].map((label) => ({
-                      label,
-                      usedPercent: 10,
-                      resetsAt: null,
-                      cost: null,
-                    })),
-                  },
-                },
-              ],
+  const app = await loadApp(async () => ({
+    machines: [
+      {
+        id: "host-m4",
+        displayName: "M4",
+        status: "connected",
+        error: null,
+        providers: [
+          {
+            id: "acp-antigravity",
+            providerId: "acp-antigravity",
+            accountLabel: null,
+            displayName: "Antigravity",
+            logoUrl: null,
+            icon: null,
+            strings: { iconTint: null },
+            signInHint: "Sign in to Antigravity.",
+            expiredHint: "Sign in to Antigravity again.",
+            usage: {
+              status: "ok",
+              accountEmail: null,
+              planLabel: null,
+              windows: [
+                "Five-hour limit · Gemini Models",
+                "Daily limit · Gemini Models",
+                "Weekly · Gemini Models",
+              ].map((label) => ({
+                label,
+                usedPercent: 10,
+                resetsAt: null,
+                cost: null,
+              })),
             },
-          ],
-        },
-      }),
-    ),
-  );
-  const app = await loadPluginApp(() => import("./app"));
+          },
+        ],
+      },
+    ],
+  }));
   const mounted = await mountPluginContentScripts(app, {
     pluginId: "bb--provider-usage",
   });
@@ -736,54 +709,45 @@ it("keeps a measured refresh when an older snapshot response arrives late", asyn
     expiredHint: "Sign in again.",
     usage,
   });
-  const snapshot = (usage: UsageProvider["usage"]) =>
-    Response.json({
-      ok: true,
-      result: {
-        machines: [
+  const snapshot = (usage: UsageProvider["usage"]) => ({
+    machines: [
+      {
+        id: "source:pool",
+        displayName: "Review pool",
+        status: "connected",
+        providers: [account(usage)],
+        error: null,
+      },
+    ],
+  });
+  let releaseInventory: (() => void) | null = null;
+  const call = vi.fn<RemoteCall>(async (_pluginId, _method, input) => {
+    const { providerIds } = input as { providerIds: string[] };
+    if (providerIds.length > 0)
+      return snapshot({
+        status: "ok",
+        accountEmail: "review@example.com",
+        planLabel: null,
+        windows: [
           {
-            id: "source:pool",
-            displayName: "Review pool",
-            status: "connected",
-            providers: [account(usage)],
-            error: null,
+            label: "Weekly limit",
+            usedPercent: 37,
+            resetsAt: null,
+            cost: null,
           },
         ],
-      },
-    });
-  let releaseInventory: (() => void) | null = null;
-  const fetchMock = vi.fn(
-    async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const { providerIds } = JSON.parse(String(init?.body)) as {
-        providerIds: string[];
-      };
-      if (providerIds.length > 0)
-        return snapshot({
-          status: "ok",
-          accountEmail: "review@example.com",
-          planLabel: null,
-          windows: [
-            {
-              label: "Weekly limit",
-              usedPercent: 37,
-              resetsAt: null,
-              cost: null,
-            },
-          ],
-        });
-      if (fetchMock.mock.calls.length === 1) return snapshot(null);
-      await new Promise<void>((resolve) => {
-        releaseInventory = resolve;
       });
-      return snapshot(null);
-    },
-  );
-  vi.stubGlobal("fetch", fetchMock);
-  const app = await loadPluginApp(() => import("./app"));
+    if (call.mock.calls.length === 1) return snapshot(null);
+    await new Promise<void>((resolve) => {
+      releaseInventory = resolve;
+    });
+    return snapshot(null);
+  });
+  const app = await loadApp(call);
   const mounted = await mountPluginContentScripts(app, {
     pluginId: "bb--provider-usage",
   });
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
   const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
   window.dispatchEvent(new Event("blur"));
   now.mockReturnValue(5 * 60_000 + 1_001);

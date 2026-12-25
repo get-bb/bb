@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  PluginSidebarProject,
-  PluginSidebarThread,
-} from "@get-bb/plugin-sdk/app";
+import type { SidebarProject, SidebarThread } from "@get-bb/plugin/ui";
 import {
   buildWorkspaceSidebarModel,
   findWorkspaceKeyForThread,
@@ -11,8 +8,8 @@ import {
 
 function project(
   id: string,
-  overrides: Partial<PluginSidebarProject> = {},
-): PluginSidebarProject {
+  overrides: Partial<SidebarProject> = {},
+): SidebarProject {
   return {
     id,
     name: id,
@@ -34,7 +31,7 @@ function thread(
     isArchived?: boolean;
     pinnedAt?: number | null;
   } = {},
-): PluginSidebarThread {
+): SidebarThread {
   const environmentId =
     options.environmentId === undefined ? `env-${id}` : options.environmentId;
   const pinnedAt = options.pinnedAt ?? null;

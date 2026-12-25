@@ -1,3 +1,3 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { definePlugin } from "@get-bb/plugin/server";
 
-export default function scheduledSendPlugin(_bb: BbPluginApi): void {}
+export default definePlugin({ apply() {} });

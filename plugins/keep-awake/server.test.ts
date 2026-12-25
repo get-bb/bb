@@ -2,12 +2,12 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
   makeHostResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 
-const plugin = testFactory(entry);
+const plugin = (bb: BbPluginApi) => startPlugin(entry, { bb });
 
 type HostChangedSubscription = Extract<
   Parameters<BbPluginApi["sdk"]["subscribe"]>[0],
@@ -89,10 +89,6 @@ function lifecycleSubscriptions(): {
 }
 
 describe("builtin Keep Awake server entry", () => {
-  it("declares hosts without a legacy dependency", () => {
-    expect(entry.inject).toMatchObject({ hosts: "@bb/hosts" });
-    expect(Object.values(entry.inject)).not.toContain("@bb/legacy");
-  });
   it("unsubscribes the first listener when the next subscription fails to start", async () => {
     const unsubscribe = vi.fn<() => void>();
     const host = createFakePluginHost({
@@ -141,12 +137,12 @@ describe("builtin Keep Awake server entry", () => {
     });
     expect(host.harness.experimental_hostRpcCalls).toMatchObject([
       {
-        method: "setEnabled",
+        method: "svc.keep-awake.machine.setEnabled",
         input: { enabled: true },
         hostId: "host-1",
       },
       {
-        method: "setEnabled",
+        method: "svc.keep-awake.machine.setEnabled",
         input: { enabled: true },
         hostId: "host-2",
       },

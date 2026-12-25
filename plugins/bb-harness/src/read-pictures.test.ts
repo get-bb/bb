@@ -4,9 +4,11 @@ import { join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { PNG } from "pngjs";
+import { startHost, type HostClient } from "@get-bb/plugin/testing/host";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import host from "../host.js";
 import { PICTURE_MAX_BYTES, PICTURES_PER_MESSAGE } from "./attachments.js";
+import { MachineHost } from "./machine-contract.js";
 import {
   PICTURE_DETAIL,
   pictureResult,
@@ -36,13 +38,10 @@ function drawn(width: number, height: number, noise: boolean): Uint8Array {
   return PNG.sync.write(image, { colorType: 2 });
 }
 
-type HostRead = (input: {
-  path: string;
-  picture?: PictureSight["limits"] | null;
-}) => Promise<Record<string, unknown>>;
-
-const read = (host as unknown as { handlers: { read: HostRead } }).handlers
-  .read;
+const machine = startHost(host);
+const read = (
+  input: Parameters<HostClient<typeof MachineHost>["read"]>[0],
+): Promise<Record<string, unknown>> => machine.service(MachineHost).read(input);
 
 describe("read on the machine", () => {
   let directory: string;
@@ -57,6 +56,7 @@ describe("read on the machine", () => {
   });
 
   afterAll(async () => {
+    await machine.stop();
     await rm(directory, { recursive: true, force: true });
   });
 

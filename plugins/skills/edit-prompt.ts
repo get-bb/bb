@@ -1,4 +1,4 @@
-import type { ComposerInsertPart } from "@get-bb/plugin-sdk";
+import type { ComposerInsertPart } from "@get-bb/plugin/ui";
 import { pathMentionResource } from "@bb/client-core";
 
 export function buildSkillEditThreadPrompt({

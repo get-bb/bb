@@ -1,3 +1,4 @@
+import { defineService, method, state } from "@get-bb/plugin";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { gitBranchNameSchema, isValidGitBranchName } from "@bb/domain";
@@ -221,3 +222,82 @@ export const gitRpcContract = defineRpcContract({
     output: z.object({ ok: z.literal(true) }).strict(),
   },
 });
+
+function fromV1<Input, Output>(
+  name: string,
+  {
+    input,
+    output,
+    experimental_description,
+  }: { input: Input; output: Output; experimental_description?: string },
+) {
+  return {
+    input,
+    output,
+    description: experimental_description ?? "",
+    alias: { method: name, discoverable: true },
+  };
+}
+
+export const Git = defineService(
+  "bb--git",
+  {
+    status: state({
+      ...fromV1("status", gitRpcContract.status),
+      keyTags: (key) => [gitStatusTag(key)],
+    }),
+    otherRepoChanges: state({
+      ...fromV1("otherRepoChanges", gitRpcContract.otherRepoChanges),
+      keyTags: (key) => [gitFilesTag(key)],
+    }),
+    workspaceStatus: state({
+      ...fromV1("workspaceStatus", gitRpcContract.workspaceStatus),
+      tags: ({ input }) => [gitStatusTag(input.environmentId)],
+    }),
+    diff: state({
+      ...fromV1("diff", gitRpcContract.diff),
+      tags: ({ input }) => [gitFilesTag(input.environmentId)],
+    }),
+    files: state({
+      ...fromV1("files", gitRpcContract.files),
+      tags: ({ input }) => [gitFilesTag(input.environmentId)],
+    }),
+    patches: state({
+      ...fromV1("patches", gitRpcContract.patches),
+      keyTags: () => [],
+    }),
+    repos: state({
+      ...fromV1("repos", gitRpcContract.repos),
+      tags: ({ input }) => [gitFilesTag(input.environmentId)],
+    }),
+    fileSide: method(fromV1("fileSide", gitRpcContract.fileSide)),
+    branches: state({
+      ...fromV1("branches", gitRpcContract.branches),
+      tags: ({ input }) => [gitRefsTag(input.environmentId)],
+    }),
+    fetchRemoteBranches: method(
+      fromV1("fetchRemoteBranches", gitRpcContract.fetchRemoteBranches),
+    ),
+    viewed: state({
+      ...fromV1("viewed", gitRpcContract.viewed),
+      tags: ({ input }) => [gitViewedTag(input.environmentId)],
+    }),
+    markViewed: method(fromV1("markViewed", gitRpcContract.markViewed)),
+    clearViewed: method(fromV1("clearViewed", gitRpcContract.clearViewed)),
+    setMergeBase: method(fromV1("setMergeBase", gitRpcContract.setMergeBase)),
+    refresh: method(fromV1("refresh", gitRpcContract.refresh)),
+  },
+  {
+    description:
+      "Git status, changed files, diffs and Viewed marks for bb environments.",
+    formerly: {
+      "bb--git:workingTree": {
+        status: "status",
+        files: "files",
+        diff: "diff",
+        repos: "repos",
+        otherRepoChanges: "otherRepoChanges",
+      },
+    },
+  },
+);

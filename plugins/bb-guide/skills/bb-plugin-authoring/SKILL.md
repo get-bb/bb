@@ -22,36 +22,47 @@ To find where a plugin can extend the app, open the Plugin Guide in bb or
 at https://getbb.app/plugin-guide.
 
 Use bb plugin new <name> for a new plugin. The scaffold includes frontend files.
-Use bb plugin new <name> --next to opt in to server and app Context.
-Declare core dependencies in inject. The legacy token is opt-in per entry.
+It uses `@get-bb/plugin`, the current API. Write new plugins with that.
 Remove `bb.app` and those files when the plugin is headless.
 
-New public Plugin SDK surfaces use the experimental\_ prefix except on
-`@get-bb/plugin-sdk/next`, where the path marks the preview and names are
-unprefixed. Add an entry in docs/api_to_audit.md, a Plugin Guide card and
-the API inventory in the same change.
+Two older APIs keep working for plugins that already use them: `bb.*` from
+`@get-bb/plugin-sdk` (V1), and the preview at `@get-bb/plugin-sdk/next`. Keep
+a small fix on the API that the plugin already uses. To move a V1 plugin, run
+bb plugin migrate --api.
+
+A new bb service goes in `@get-bb/plugin/experimental` until its shape is
+settled. Add an entry in docs/api_to_audit.md, a Plugin Guide card and the API
+inventory in the same change.
 
 ## Read only the relevant reference
 
 ### Start, package, and release
 
+- Read references/plugin-api.md first for every plugin that uses
+  `@get-bb/plugin`: entries, services, state, events, hooks, slots, host code
+  and tests.
 - Read references/quickstart.md for the first plugin, manifest fields,
   branding, plugin ids, builds, installs, and dependencies.
-- Read references/distribution.md for per-entry Next migration, doctor, graph,
+- Read references/distribution.md for doctor, graph,
   exact API lookup, updates, Git or npm
   release, multi-plugin repositories, getting listed on the public
   marketplace, custom marketplaces, and store text.
 
-### Backend
+### Backend on V1 (`bb.*`)
+
+The behavior described here is the same in both APIs. Names map to `ctx`
+services: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
+`ctx.storage`, `bb.cli` is `ctx.cli`.
 
 - Read references/backend-foundation.md for the factory (and which reference
   covers each `bb.*` member), logging, settings, storage, server information,
   and host entries.
-- Read references/backend-context.md for the opt-in `/next` server and host
+- Only for a plugin already on the `/next` preview, read
+  references/backend-context.md for server and host
   Context APIs, thread methods, event streams and queue actions, background workers, cron schedules, service declarations,
   effects and typed remote namespaces.
-- Read references/resources.md for injected machine and workspace resources.
-- Read references/client-context.md for React Context hooks, app services, live remote snapshots,
+- Only for the preview, read references/resources.md for injected machine and workspace resources.
+- Only for the preview, read references/client-context.md for React Context hooks, app services, live remote snapshots,
   subscriptions and server invalidation.
 - Read references/backend-sdk.md for the `bb.sdk` area map, threads, plugin
   metadata, files, terminals, attachments, calls to another plugin's RPC, and
@@ -74,7 +85,10 @@ the API inventory in the same change.
 - Read references/backend-ui-lifecycle.md for host-rendered UI, status, cleanup,
   and reload behavior.
 
-### Frontend
+### Frontend on V1 (`app.*`)
+
+The components and slots described here are the same in both APIs:
+`app.slots.navPanel(…)` is `ctx.shell.navPanel.add(…)`.
 
 - Read references/frontend-registration.md for definePluginApp, definePlugin,
   plugin-owned slots, thread header and Browser toolbar controls.

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import type {
-  ExperimentalComposerThreadLink,
-  ExperimentalComposerThreadLinkTarget,
-} from "@get-bb/plugin-sdk/app";
+  ComposerThreadLink,
+  ComposerThreadLinkTarget,
+} from "@get-bb/plugin/experimental-ui";
 import { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { promptEditorExtensions } from "./prompt-editor-extensions";
@@ -27,7 +27,7 @@ const url = `${origin}/projects/${projectId}/threads/${threadId}`;
 const secondUrl = `${origin}/projects/${projectId}/threads/${secondId}`;
 const editors: Editor[] = [];
 
-type Resolution = ExperimentalComposerThreadLink;
+type Resolution = ComposerThreadLink;
 type PasteOptions = Parameters<typeof createPromptThreadLinkPasteExtension>[0];
 type ResolveThreads = (
   threadIds: readonly string[],
@@ -42,7 +42,7 @@ function createDeferredPromise<T>() {
   return { promise, resolve };
 }
 
-function parseLink(url: string): ExperimentalComposerThreadLinkTarget | null {
+function parseLink(url: string): ComposerThreadLinkTarget | null {
   const match =
     /^https:\/\/brsbl\.getbb\.app\/(?:projects\/(proj_\w+)\/)?threads\/(thr_\w+)\/?$/u.exec(
       url,

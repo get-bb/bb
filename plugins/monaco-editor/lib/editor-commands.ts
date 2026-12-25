@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { experimental_copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import type * as MonacoNs from "monaco-editor";
 
 type Editor = MonacoNs.editor.IStandaloneCodeEditor;
@@ -62,8 +62,11 @@ function monacoAction(
   };
 }
 
-export async function copy(text: string, successMessage: string): Promise<void> {
-  if (await experimental_copyToClipboard({ text })) {
+export async function copy(
+  text: string,
+  successMessage: string,
+): Promise<void> {
+  if (await copyToClipboard({ text })) {
     toast.success(successMessage);
   } else {
     toast.error("Failed to copy");

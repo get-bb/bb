@@ -1,4 +1,3 @@
-import type { ExperimentalPluginRpcCaller } from "@get-bb/plugin-sdk";
 import { CONNECT_PLUGIN_ID } from "./contract.js";
 
 const ALLOWED_PATH = /^\/api\/[A-Za-z0-9._~\-/]*$/u;
@@ -16,14 +15,11 @@ export class FetchPathError extends Error {
   }
 }
 
-export function isConnectPlugin(caller: ExperimentalPluginRpcCaller): boolean {
-  return caller.kind === "plugin" && caller.pluginId === CONNECT_PLUGIN_ID;
+export function isConnectPlugin(plugin: string): boolean {
+  return plugin === CONNECT_PLUGIN_ID;
 }
 
-export function assertAllowedFetchPath(
-  path: string,
-  caller: ExperimentalPluginRpcCaller,
-): string {
+export function assertAllowedFetchPath(path: string, plugin: string): string {
   if (path.includes("..")) {
     throw new FetchPathError(path, 'it must not contain ".."');
   }
@@ -41,14 +37,14 @@ export function assertAllowedFetchPath(
   }
   if (path.startsWith(AI_PREFIX)) return path;
   if (path.startsWith(CONNECT_PREFIX)) {
-    if (isConnectPlugin(caller)) return path;
+    if (isConnectPlugin(plugin)) return path;
     throw new FetchPathError(
       path,
       'only the connect plugin may call "/api/connect/"',
     );
   }
   if (path.startsWith(MCP_PREFIX)) {
-    if (caller.kind === "plugin" && caller.pluginId === MCP_PLUGIN_ID) {
+    if (plugin === MCP_PLUGIN_ID) {
       return path;
     }
     throw new FetchPathError(

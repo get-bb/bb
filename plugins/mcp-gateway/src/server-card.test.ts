@@ -1,11 +1,9 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Resolve } from "./oauth/guard.js";
 import entry, { EXPERIMENT_KEY } from "./server.js";
-const plugin = testFactory(entry);
 import {
   CARD_MEDIA_TYPE,
   cardUrlFor,
@@ -567,7 +565,7 @@ describe("the connections.preview call", () => {
     });
     cleanups.push(() => host.harness.lifecycle.dispose());
     host.harness.sdk.stub("projects.list", () => []);
-    await plugin(host.bb);
+    await startPlugin(entry, { bb: host.bb });
     const url = `http://127.0.0.1:${port}/mcp`;
     const person = previewOutputSchema.parse(
       await host.harness.behavior.callRpc("connections.preview", {

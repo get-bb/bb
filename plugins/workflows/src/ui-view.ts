@@ -5,7 +5,7 @@ import type {
   WorkflowCallView,
   WorkflowPhaseView,
   WorkflowRunView,
-} from "./ui-contract.js";
+} from "../contract.js";
 
 const MAX_FALLBACK_LABEL_WIDTH = 80;
 

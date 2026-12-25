@@ -4,6 +4,8 @@ import {
   type CreateAppOutlet,
 } from "./app-slots.js";
 import type { ClientBinding } from "../client.js";
+import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
+import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
 import type { ComponentType } from "react";
 import { z } from "zod";
@@ -782,7 +784,11 @@ export function collectPluginAppRegistrations(
       children ?? null,
   transport?: Transport,
   client?: ClientBinding,
-  scope?: { pluginId: string; capture(context: object): void },
+  scope?: {
+    pluginId: string;
+    capture(context: object): void;
+    realtime?(pluginId: string): AppRealtime;
+  },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
   const sidebarFooterItems: CollectedSidebarFooterItem[] = [];
@@ -1893,6 +1899,25 @@ export function collectPluginAppRegistrations(
         ? directClient(client)
         : client,
       scope?.capture,
+    );
+  } else if ("apiVersion" in definition) {
+    const entry = parseGraphAppEntry(definition);
+    if (!scope?.realtime || !transport || !client)
+      throw new Error("This plugin needs a newer version of bb");
+    scope.capture(
+      applyGraphApp(entry, {
+        pluginId: scope.pluginId,
+        builder,
+        slots: collectAppSlots(
+          collected.appSlots,
+          createOutlet,
+          builder,
+          scope.pluginId,
+        ),
+        transport,
+        client: directClient(client),
+        realtime: (id) => scope.realtime!(id),
+      }),
     );
   } else {
     definition.setup(builder);

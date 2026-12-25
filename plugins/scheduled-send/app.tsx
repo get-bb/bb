@@ -9,12 +9,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScheduleTimeFields } from "@/components/ui/schedule-time-fields";
+import { Composer } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 import {
-  definePluginApp,
   useComposer,
-  type ComposerSendMenuItem,
-  type PluginComposerApi,
-} from "@get-bb/plugin-sdk/app";
+  type ComposerMenuItem,
+  type ComposerTarget,
+} from "@get-bb/plugin/ui";
 import {
   DEFAULT_SCHEDULE_PRESET_ID,
   defaultCustomSchedule,
@@ -39,7 +40,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function openSendLater(composer: PluginComposerApi): boolean {
+export function openSendLater(composer: ComposerTarget): boolean {
   if (composer.isEmpty) return false;
   openScopeKey = composer.key;
   notify();
@@ -234,7 +235,7 @@ function SendLaterPicker() {
   );
 }
 
-const sendLater: ComposerSendMenuItem = {
+const sendLater: ComposerMenuItem = {
   id: "send-later",
   label: "Send later…",
   icon: "Calendar",
@@ -249,11 +250,16 @@ const sendLater: ComposerSendMenuItem = {
   },
 };
 
-export default definePluginApp((app) => {
-  app.composer.customize({
-    id: "send-later",
-    scopes: ["thread", "new-thread", "threads"],
-    sendMenu: [sendLater],
-    banners: [{ id: "send-later", chrome: "bare", component: SendLaterPicker }],
-  });
+export default definePlugin({
+  inject: [Composer],
+  apply(ctx) {
+    ctx.composer.customization.add({
+      id: "send-later",
+      scopes: ["thread", "new-thread", "threads"],
+      sendMenu: [sendLater],
+      banners: [
+        { id: "send-later", chrome: "bare", component: SendLaterPicker },
+      ],
+    });
+  },
 });

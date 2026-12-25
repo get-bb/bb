@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { KeyField, keyPlaceholder, keyProblem } from "../key-field.js";
-import type { rpcContract } from "../server.js";
+import { McpGateway } from "../contract.js";
 import type { Connection } from "../service.js";
 
 export function ImportHeaders({
@@ -12,7 +12,7 @@ export function ImportHeaders({
   connection: Connection;
   onChanged(connection: Connection): void;
 }) {
-  const rpc = useRpc<typeof rpcContract>();
+  const rpc = useService(McpGateway);
   const [missing, setMissing] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
@@ -21,7 +21,7 @@ export function ImportHeaders({
   useEffect(() => {
     let active = true;
     void rpc
-      .call("imports.needsValues", { connection: connection.id })
+      .importsNeedsValues({ connection: connection.id })
       .then((names) => {
         if (active) setMissing(names);
       })
@@ -43,15 +43,12 @@ export function ImportHeaders({
     setBusy(true);
     setError("");
     try {
-      const { connection: updated } = await rpc.call(
-        "connections.setHeaderValues",
-        {
-          connection: connection.id,
-          values: Object.fromEntries(
-            missing.map((name) => [name, values[name] ?? ""]),
-          ),
-        },
-      );
+      const { connection: updated } = await rpc.connectionsSetHeaderValues({
+        connection: connection.id,
+        values: Object.fromEntries(
+          missing.map((name) => [name, values[name] ?? ""]),
+        ),
+      });
       setEditing(false);
       setMissing([]);
       setValues({});

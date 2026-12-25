@@ -1,19 +1,8 @@
-import {
-  experimental_PluginRpcRefusal,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+import type { Implementation } from "@get-bb/plugin";
+import { Refusal } from "@get-bb/plugin/server";
 import { AccountError, type AccountService } from "./account.js";
 import { normalizeOrigin, type BaseUrlAllowed } from "./base-url.js";
-import {
-  ADOPT_CONNECT_CREDENTIAL_METHOD,
-  CONFIRM_REFUSED_CREDENTIAL_METHOD,
-  CONNECT_CREDENTIAL_METHOD,
-  FETCH_METHOD,
-  STATUS_METHOD,
-  WAIT_FOR_STATUS_CHANGE_METHOD,
-  accountPrivateRpcContract,
-  accountRpcContract,
-} from "./contract.js";
+import type { Account, AccountSetup } from "./contract.js";
 import { isConnectPlugin } from "./fetch-path.js";
 import { HostedRequestError, RedeemError } from "./hosted.js";
 import type { LinkLogins } from "./login.js";
@@ -53,68 +42,55 @@ async function rethrowCoded<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerAccountRpc(args: {
-  bb: Pick<BbPluginApi, "rpc">;
+function assertConnect(plugin: string, action: string): void {
+  if (isConnectPlugin(plugin)) return;
+  throw new Refusal({
+    code: "forbidden",
+    message: `only the connect plugin can ${action}`,
+  });
+}
+
+export function accountImplementation(
+  account: AccountService,
+): Implementation<typeof Account> {
+  return {
+    status: () => account.status(),
+    waitForStatusChange: ({ afterRevision }) =>
+      account.waitForStatusChange(afterRevision),
+    fetch: (input, call) => account.fetch(input, call.plugin),
+  };
+}
+
+export function accountSetupImplementation(args: {
   account: AccountService;
   logins: LinkLogins;
   baseUrls: BaseUrlPolicy;
-}): void {
-  const { bb, account, logins, baseUrls } = args;
-  bb.rpc.register(
-    accountRpcContract,
-    {
-      [STATUS_METHOD]: () => account.status(),
-      [WAIT_FOR_STATUS_CHANGE_METHOD]: (input) =>
-        account.waitForStatusChange(input.afterRevision),
-      [FETCH_METHOD]: (input, context) =>
-        account.fetch(input, context.experimental_caller),
-    },
-    {
-      experimental_discoverable: true,
-      experimental_description:
-        "Sign-in state for this bb's getbb.app account, and authenticated requests to getbb.app made as this server.",
-    },
-  );
-  bb.rpc.register(accountPrivateRpcContract, {
-    [ADOPT_CONNECT_CREDENTIAL_METHOD]: (input, context) => {
-      if (!isConnectPlugin(context.experimental_caller)) {
-        throw new experimental_PluginRpcRefusal({
-          code: "forbidden",
-          message: "only the connect plugin can hand over its pairing",
-        });
-      }
+}): Implementation<typeof AccountSetup> {
+  const { account, logins, baseUrls } = args;
+  return {
+    adoptConnectCredential(input, call) {
+      assertConnect(call.plugin, "hand over its pairing");
       return account.adoptConnectCredential(input);
     },
-    [CONNECT_CREDENTIAL_METHOD]: (_input, context) => {
-      if (!isConnectPlugin(context.experimental_caller)) {
-        throw new experimental_PluginRpcRefusal({
-          code: "forbidden",
-          message: "only the connect plugin can read the server credential",
-        });
-      }
+    connectCredential(_input, call) {
+      assertConnect(call.plugin, "read the server credential");
       return { credential: account.connectCredential() };
     },
-    [CONFIRM_REFUSED_CREDENTIAL_METHOD]: (input, context) => {
-      if (!isConnectPlugin(context.experimental_caller)) {
-        throw new experimental_PluginRpcRefusal({
-          code: "forbidden",
-          message:
-            "only the connect plugin can report a refused server credential",
-        });
-      }
-      return account.confirmRefusedCredential(input.credential);
+    confirmRefusedCredential({ credential }, call) {
+      assertConnect(call.plugin, "report a refused server credential");
+      return account.confirmRefusedCredential(credential);
     },
-    "login.start": (input) =>
-      rethrowCoded(() => logins.start(resolveBaseUrl(input.baseUrl, baseUrls))),
-    "login.poll": (input) => ({
-      login: logins.view(input.loginId),
+    startLogin: ({ baseUrl }) =>
+      rethrowCoded(() => logins.start(resolveBaseUrl(baseUrl, baseUrls))),
+    pollLogin: ({ loginId }) => ({
+      login: logins.view(loginId),
       status: account.status(),
     }),
-    "login.cancel": (input) => ({ login: logins.cancel(input.loginId) }),
-    redeemCode: (input) =>
+    cancelLogin: ({ loginId }) => ({ login: logins.cancel(loginId) }),
+    redeemCode: ({ code, baseUrl }) =>
       rethrowCoded(() =>
-        logins.redeemCode(input.code, resolveBaseUrl(input.baseUrl, baseUrls)),
+        logins.redeemCode(code, resolveBaseUrl(baseUrl, baseUrls)),
       ),
     signOut: () => logins.signOut(),
-  });
+  };
 }

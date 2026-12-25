@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { app, renderTasks } from "../../test-app.js";
 import { makeTask } from "../../test-fixtures.js";
 import { projectTasksChangedTags, taskChangedTags } from "../../shared/tags";
-
-const app = await loadPluginApp(() => import("../../app"));
 
 afterEach(cleanup);
 
@@ -60,7 +58,7 @@ describe("Task directive card", () => {
       { key: "not a key" },
     ];
     for (const attributes of malformed) {
-      const slot = renderSlot(
+      const slot = renderTasks(
         app.messageDirectives[0]!,
         directiveProps(attributes),
         {
@@ -75,7 +73,7 @@ describe("Task directive card", () => {
 
   it("offers a retry that refetches after a transport error", async () => {
     let fail = true;
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.messageDirectives[0]!,
       directiveProps({ key: "TSK-4" }),
       {
@@ -94,7 +92,7 @@ describe("Task directive card", () => {
   });
 
   it("refetches on matching invalidations and ignores unrelated ones", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.messageDirectives[0]!,
       directiveProps({ key: "TSK-4" }),
       {
@@ -106,31 +104,29 @@ describe("Task directive card", () => {
       slot.rpcCalls.filter((call) => call.method === "getTaskByKey").length;
     const baseline = calls();
 
-    await slot.behavior.experimental_invalidateRpc(
+    await slot.refreshTags(
       taskChangedTags({
         id: "01HZZZZZZZZZZZZZZZZZZZZZT9",
         projectId: PROJECT_ID,
       }),
     );
-    await slot.behavior.experimental_invalidateRpc(
+    await slot.refreshTags(
       projectTasksChangedTags("01HZZZZZZZZZZZZZZZZZZZZZP9"),
     );
     expect(calls()).toBe(baseline);
 
-    await slot.behavior.experimental_invalidateRpc(
+    await slot.refreshTags(
       taskChangedTags({ id: TASK_ID, projectId: PROJECT_ID }),
     );
     await waitFor(() => expect(calls()).toBe(baseline + 1));
 
-    await slot.behavior.experimental_invalidateRpc(
-      projectTasksChangedTags(PROJECT_ID),
-    );
+    await slot.refreshTags(projectTasksChangedTags(PROJECT_ID));
     await waitFor(() => expect(calls()).toBe(baseline + 2));
   });
 
   it("refetches an unresolved card on any task change so new tasks appear", async () => {
     let created = false;
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.messageDirectives[0]!,
       directiveProps({ key: "TSK-4" }),
       {
@@ -139,7 +135,7 @@ describe("Task directive card", () => {
     );
     await slot.findByText("Task not found — deleted, or its key changed");
     created = true;
-    await slot.behavior.experimental_invalidateRpc(
+    await slot.refreshTags(
       taskChangedTags({ id: TASK_ID, projectId: PROJECT_ID }),
     );
     await slot.findByText("Ship task embeds");
@@ -148,7 +144,7 @@ describe("Task directive card", () => {
 
 describe("Task embed panel", () => {
   it("keeps an aliased task in the side panel until the user opens Tasks", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.threadPanelActions[0]!,
       { threadId: "thr_1", environment: null, params: { taskKey: "OLD-4" } },
       { rpc: taskDetailRpc(() => ({ task })) },
@@ -167,7 +163,7 @@ describe("Task embed panel", () => {
 
   it("resyncs the embedded task detail after reconnect", async () => {
     let title = "Stale embedded detail";
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.threadPanelActions[0]!,
       { threadId: "thr_1", environment: null, params: { taskKey: "TSK-4" } },
       {

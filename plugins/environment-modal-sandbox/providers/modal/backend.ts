@@ -5,11 +5,8 @@ import {
   type ResolvedSettings,
   type SettingsResolution,
 } from "../../configuration.js";
-import type {
-  ModalImage,
-  ModalLaunchOptionsStore,
-  SandboxPreset,
-} from "../../launch-options.js";
+import type { ModalImage, SandboxPreset } from "../../contract.js";
+import type { ModalLaunchOptionsStore } from "../../launch-options.js";
 import { PROVIDER_ID } from "../../provider-id.js";
 import { errorMessage } from "../../error-message.js";
 import {
@@ -287,7 +284,8 @@ export function createModalSandboxBackend(
         accountIdentity,
         appName: resolved.appName,
         cpu: selection.preset?.cpu ?? DEFAULT_SANDBOX_SIZE.cpu,
-        memoryMiB: selection.preset?.memoryMiB ?? DEFAULT_SANDBOX_SIZE.memoryMiB,
+        memoryMiB:
+          selection.preset?.memoryMiB ?? DEFAULT_SANDBOX_SIZE.memoryMiB,
         key: context.key,
         sandboxId: sandbox.sandboxId,
         snapshotImageId: null,

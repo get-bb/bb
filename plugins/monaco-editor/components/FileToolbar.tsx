@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { experimental_copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { cn } from "@/lib/utils";
 
@@ -116,7 +116,7 @@ function CopyablePath({ path }: { path: string }) {
   );
 
   const copy = useCallback(() => {
-    void experimental_copyToClipboard({ text: path }).then((copiedPath) => {
+    void copyToClipboard({ text: path }).then((copiedPath) => {
       if (!copiedPath) {
         toast.error("Failed to copy file path");
         return;

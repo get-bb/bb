@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { UrlLink, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
-import type { DelegationRpcContract } from "../../delegate/contract.js";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { UrlLink } from "@get-bb/plugin/ui";
 import type {
   Preset,
   TaskPullRequest,
@@ -18,7 +19,7 @@ import {
   ConfirmDeleteDialog,
   ConfirmDeleteDialogContent,
 } from "@/components/ui/confirm-delete-dialog";
-import { useTasksRpc } from "../../shell/data.js";
+import { useTasksUi } from "../../shell/data.js";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -80,7 +81,7 @@ function ThreadCard({
   busy: boolean;
   onDetach: () => void;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const meta = THREAD_STATUS_META[thread.liveStatus];
   return (
     <div className="mb-2 flex items-center gap-3 rounded-md border border-border bg-card px-3 py-2 shadow-2xs">
@@ -161,8 +162,7 @@ export function DispatchControl({
   align = "end",
   className,
 }: DispatchControlProps) {
-  const rpc = useRpc<DelegationRpcContract>();
-  const tasksRpc = useTasksRpc();
+  const api = useTasksUi();
   const [dispatching, setDispatching] = useState(false);
   const [lastPresetId, setLastPresetId] = useState(loadLastPresetId);
   const [createDialogKey, setCreateDialogKey] = useState<number | null>(null);
@@ -170,7 +170,7 @@ export function DispatchControl({
   const dispatch = async (presetId: string) => {
     setDispatching(true);
     try {
-      await rpc.call("delegate", { taskId, presetId });
+      await api.delegate({ taskId, presetId });
     } catch (error) {
       onError(errorMessage(error));
     } finally {
@@ -206,7 +206,7 @@ export function DispatchControl({
               if (!open) setCreateDialogKey(null);
             }}
             editing={null}
-            onSave={(draft) => savePresetDraft(tasksRpc, null, draft)}
+            onSave={(draft) => savePresetDraft(api, null, draft)}
           />
         ) : null}
       </>

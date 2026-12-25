@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExperimentalPanelTab } from "@get-bb/plugin-sdk/app";
+import type { PanelTab } from "@get-bb/plugin/experimental-ui";
 import { testThread as thread } from "../testing/thread.js";
 import { findDiffTabKey, tabAfterClose, workspaceChats } from "./model.js";
 
@@ -27,14 +27,14 @@ describe("workspaceChats", () => {
 });
 
 describe("findDiffTabKey", () => {
-  const info: ExperimentalPanelTab = {
+  const info: PanelTab = {
     key: "plugin-fixed:core:info",
     title: "Info",
     status: null,
     closable: false,
     detail: { kind: "info" },
   };
-  const diff: ExperimentalPanelTab = {
+  const diff: PanelTab = {
     key: "plugin-fixed:bb--git:diff",
     title: "Diff",
     status: null,
