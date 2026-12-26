@@ -1,11 +1,12 @@
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
-import { act } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   BbNavigate,
   ExperimentalFilePreviewOptions,
   ExperimentalOpenTabOptions,
   ExperimentalPanelController,
+  ExperimentalPanelSurface,
   ExperimentalPanelTabs,
   ExperimentalTabPresentation,
   ExperimentalTabReference,
@@ -68,6 +69,7 @@ export interface PanelContractSurface {
     tab: ExperimentalTabReference;
     panelTabId: (params: JsonValue | undefined) => string;
   };
+  panelSurface?: ExperimentalPanelSurface;
   fixed: { targeted: ContractTab; untargeted: ContractTab } | null;
   foreignTab: ExperimentalTabReference;
   toggleRestoresActiveTab: boolean;
@@ -112,6 +114,28 @@ export function ContractTargetedFixedTab({
 
 export function ContractActionTab({ params }: { params: JsonValue | null }) {
   return <div data-testid="contract-action-tab">{JSON.stringify(params)}</div>;
+}
+
+export const contractAnyPanelTab = {
+  id: "anywhere",
+  context: { kind: "panel" },
+  availability: "action",
+} as const;
+
+export function ContractAnyPanelTab({
+  surface,
+}: {
+  surface: ExperimentalPanelSurface;
+}) {
+  return (
+    <output data-testid="contract-panel-surface">
+      {JSON.stringify(surface)}
+    </output>
+  );
+}
+
+export function contractAction(tab: ExperimentalTabReference) {
+  return { tab, panelTabId: contractActionPanelTabId(tab.id) };
 }
 
 interface ContractLifecycleState {
@@ -229,6 +253,7 @@ export interface PanelContractSupport {
   actionTabs: boolean;
   actionTabLifecycle: boolean;
   navigation: boolean;
+  panelTab?: boolean;
 }
 
 function required<T>(value: T | null): T {
@@ -511,6 +536,17 @@ export function describePanelControllerContract(
         await callAsync(async () => surface.panel().closeTab(second));
         expect(surface.snapshot().tabIds).not.toContain(second);
         expect(surface.snapshot().tabIds).toContain(first);
+      },
+    );
+
+    it.runIf(supports.panelTab ?? false)(
+      "tells the tab which side panel it is in",
+      async () => {
+        const surface = await mount();
+        call(() => surface.panel().openTab(actionOptions(surface, { n: 1 })));
+        const text = (await screen.findByTestId("contract-panel-surface"))
+          .textContent;
+        expect(JSON.parse(text ?? "null")).toEqual(surface.panelSurface);
       },
     );
 

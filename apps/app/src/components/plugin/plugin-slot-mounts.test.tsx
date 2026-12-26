@@ -1,4 +1,13 @@
+import {
+  collectPluginAppRegistrations,
+  definePluginApp,
+} from "@/lib/plugin-app-definition";
 import { useThreadFixedTabs } from "./PluginThreadFixedTabs";
+import {
+  usePluginTabs,
+  type PluginActionTabSlot,
+  type PluginTabContext,
+} from "./PluginTabs";
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
@@ -83,7 +92,7 @@ import {
   createPanelActionDestination,
   PluginPanelTabContent,
   usePluginNewThreadPanelActions,
-  usePluginPanelActions,
+  usePluginTabActions,
   type OpenPluginPanelArgs,
 } from "./PluginPanelActions";
 import { createAppPanelController } from "@/lib/app-fixed-tab-navigation";
@@ -2071,6 +2080,12 @@ describe("plugin thread panel actions", () => {
     );
   }
 
+  function threadTabContext(threadId: string | null): PluginTabContext | null {
+    return threadId === null
+      ? null
+      : { kind: "thread", threadId, environment: null };
+  }
+
   function ActionsProbeBody({
     threadId,
     openPluginPanel,
@@ -2079,10 +2094,10 @@ describe("plugin thread panel actions", () => {
     openPluginPanel: (args: OpenPluginPanelArgs) => void;
   }) {
     const { actions } = useThreadFixedTabs({ threadId, environmentId: null });
-    const entries = usePluginPanelActions({
+    const context = useMemo(() => threadTabContext(threadId), [threadId]);
+    const entries = usePluginTabActions({
       hostRef: useHostFor(actions, openPluginPanel),
-      threadId,
-      environmentId: null,
+      context,
       actions,
     });
     return (
@@ -2282,11 +2297,11 @@ describe("plugin thread panel actions", () => {
         environmentId: null,
       });
       const newThreadPanelActions = usePluginSlotKind("newThreadPanelActions");
-      const threadEntries = usePluginPanelActions({
+      const context = useMemo(() => threadTabContext("thr_9"), []);
+      const threadEntries = usePluginTabActions({
         actions,
         hostRef: useHostFor(actions, recordOpen),
-        threadId: "thr_9",
-        environmentId: null,
+        context,
       });
       const rootEntries = usePluginNewThreadPanelActions({
         hostRef: useHostFor(newThreadPanelActions, recordOpen),
@@ -2318,6 +2333,58 @@ describe("plugin thread panel actions", () => {
       '{"source":"root"}',
       '{"source":"retired-root"}',
     ]);
+  });
+
+  it("gives a panel tab its side panel in the launcher row and run", () => {
+    const run = vi.fn();
+    setPluginSlotRegistrations(
+      "demo",
+      collectPluginAppRegistrations(
+        definePluginApp((app) => {
+          app.slots.experimental_tab({
+            id: "shell",
+            title: "Start shell",
+            icon: "Zap",
+            context: { kind: "panel" },
+            availability: "action",
+            component: () => null,
+            launcher: {
+              command: "start-shell",
+              trailing: ({ surface }) => <i>on {surface.kind}</i>,
+            },
+            run: ({ surface }) => run(surface),
+          });
+        }),
+      ),
+    );
+    const context: PluginTabContext = {
+      kind: "new-thread",
+      projectId: "proj_1",
+      location: { kind: "host", hostId: "host_1", path: "/repo" },
+    };
+    function Launcher() {
+      const registered = usePluginTabs(context, []);
+      const actions = registered.slots.filter(
+        (slot): slot is PluginActionTabSlot => slot.availability === "action",
+      );
+      const entries = usePluginTabActions({
+        hostRef: useHostFor(actions, vi.fn()),
+        context,
+        actions,
+      });
+      return entries.map((entry) => (
+        <div key={entry.id}>
+          <button type="button" onClick={entry.onSelect}>
+            {entry.title} {entry.command}
+          </button>
+          {entry.trailing}
+        </div>
+      ));
+    }
+    render(<Launcher />);
+    expect(screen.getByText("on new-thread")).toBeTruthy();
+    fireEvent.click(screen.getByText("Start shell plugin:demo/start-shell"));
+    expect(run).toHaveBeenCalledWith(context);
   });
 
   it("offers no actions outside a thread context", () => {

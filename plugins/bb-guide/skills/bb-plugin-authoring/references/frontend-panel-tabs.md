@@ -79,6 +79,49 @@ app.slots.experimental_tab({
   instead of its params: the same key focuses the open tab and gives it the new
   params and title. The key and params are saved with the tab.
 
+## One tab for every side panel
+
+An action tab with `context: { kind: "panel" }` is offered in the New tab page
+of threads, the New thread screen and every plugin's pages, not only your own:
+
+```tsx
+app.slots.experimental_tab({
+  id: "shell",
+  title: "Start shell",
+  icon: "Zap",
+  context: { kind: "panel" },
+  availability: "action",
+  component: ShellTab,
+  launcher: { command: "start-shell", trailing: MachinePicker },
+  async run({ surface, panel }) {
+    const shell = await startShell(surface.location);
+    panel.openTab({
+      tab: { id: "shell", context: { kind: "panel" }, availability: "action" },
+      key: shell.id,
+      params: { shellId: shell.id },
+    });
+  },
+});
+```
+
+- The component, `run`, `useVisible`, `usePresentation` and `onClose` get
+  `surface` instead of `threadId` or `subPath`. Its `kind` is `"thread"`
+  (`threadId`, `environment`), `"new-thread"` (`projectId`, null without a
+  project) or `"plugin-page"` (`pluginId`, `panelId`, `subPath`).
+- `surface.location` says where work the tab starts should run: `{ kind:
+  "environment", environmentId }`, or on the New thread screen `{ kind: "host",
+  hostId, path }` before an environment is picked (`path` is the project's
+  folder there, or null). It is null when nothing is picked and on plugin pages.
+- The tab keeps running while the user moves inside one plugin page, and
+  `surface` follows what they pick on the New thread screen, so save what an
+  instance belongs to in its `params`.
+- A `panel` tab cannot share its id with another action tab or New thread panel
+  action of your plugin.
+
+`launcher` works on every action tab. `command` is the id of one of your
+plugin's commands, whose shortcut the New tab row shows, and `trailing` is a
+component drawn at the end of the row with the same props as `useVisible`.
+
 ## Test the calls
 
 In `renderSlot`, pass `experimental_panelTabs` to set what the hook returns;

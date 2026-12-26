@@ -16,9 +16,15 @@ import type {
   SecondaryFileFixedPanelTab,
 } from "@/lib/fixed-panel-tabs-state";
 import { parsePersistedPluginPanelParams } from "@/lib/plugin-json-value";
-import { isNavTab, isThreadTab, usePluginSlotKind } from "@/lib/plugin-slots";
+import {
+  isAnyPanelTab,
+  isNavTab,
+  isThreadTab,
+  usePluginSlotKind,
+} from "@/lib/plugin-slots";
 import {
   findPluginActionTab,
+  pluginPanelSurface,
   PluginTabScope,
   type PluginActionTabSlot,
   type PluginTabContext,
@@ -111,6 +117,31 @@ function navHost(slot: PluginActionTabSlot) {
   return host;
 }
 
+type AnyPanelHostProps = HostProps & { context: PluginTabContext };
+const anyPanelHosts = new WeakMap<
+  PluginActionTabSlot,
+  { Presentation: ComponentType<AnyPanelHostProps> }
+>();
+
+function anyPanelHost(slot: PluginActionTabSlot) {
+  const existing = anyPanelHosts.get(slot);
+  if (existing !== undefined) return existing;
+  if (!isAnyPanelTab(slot) || slot.usePresentation === undefined) return null;
+  const { usePresentation } = slot;
+  function AnyPanelTabPresentation({
+    context,
+    params,
+    ...props
+  }: AnyPanelHostProps) {
+    const surface = useMemo(() => pluginPanelSurface(context), [context]);
+    const presentation = usePresentation({ surface, params });
+    return <ReportPresentation {...props} presentation={presentation} />;
+  }
+  const host = { Presentation: AnyPanelTabPresentation };
+  anyPanelHosts.set(slot, host);
+  return host;
+}
+
 function PresentationHost({
   slot,
   tab,
@@ -126,6 +157,18 @@ function PresentationHost({
     () => parsePersistedPluginPanelParams(tab.paramsJson),
     [tab.paramsJson],
   );
+  if (isAnyPanelTab(slot)) {
+    const host = anyPanelHost(slot);
+    return host === null ? null : (
+      <host.Presentation
+        tabId={tab.id}
+        params={params}
+        report={report}
+        context={context}
+      />
+    );
+  }
+  if (context.kind === "new-thread") return null;
   if (context.kind === "thread") {
     const host = threadHost(slot);
     return host === null ? null : (
@@ -147,6 +190,17 @@ function PresentationHost({
       subPath={context.subPath}
     />
   );
+}
+
+function pluginTabHome(context: PluginTabContext): string {
+  switch (context.kind) {
+    case "thread":
+      return context.threadId;
+    case "new-thread":
+      return "new-thread";
+    case "nav-panel":
+      return context.panelId;
+  }
 }
 
 export function usePluginTabPresentations(
@@ -184,7 +238,7 @@ export function usePluginTabPresentations(
             <PluginTabScope
               key={`${slot.generation}/${tab.id}`}
               slot={slot}
-              instanceId={`${context.kind === "thread" ? context.threadId : context.panelId}/${tab.id}/presentation`}
+              instanceId={`${pluginTabHome(context)}/${tab.id}/presentation`}
               crashFallback={null}
             >
               <PresentationHost

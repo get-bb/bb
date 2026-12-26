@@ -908,13 +908,33 @@ export function collectPluginAppRegistrations(
     const kind = "slots.experimental_tab";
     const id = requireSlotId(kind, registration?.id);
     const context = registration.context;
-    if (context?.kind !== "thread" && context?.kind !== "nav-panel") {
-      throw new Error(`${kind}: context must be thread or nav-panel`);
+    if (
+      context?.kind !== "thread" &&
+      context?.kind !== "nav-panel" &&
+      context?.kind !== "panel"
+    ) {
+      throw new Error(`${kind}: context must be thread, nav-panel or panel`);
     }
     if (context.kind === "nav-panel") requireSlotId(kind, context.panelId);
     const availability = registration.availability;
     if (availability !== "fixed" && availability !== "action") {
       throw new Error(`${kind}: availability must be fixed or action`);
+    }
+    if (context.kind === "panel" && availability !== "action") {
+      throw new Error(`${kind}: a panel tab requires action availability`);
+    }
+    if (
+      availability === "action" &&
+      (collected.tabs.some(
+        (tab) =>
+          tab.id === id &&
+          tab.availability === "action" &&
+          (tab.context.kind === "panel") !== (context.kind === "panel"),
+      ) ||
+        (context.kind === "panel" &&
+          collected.newThreadPanelActions.some((action) => action.id === id)))
+    ) {
+      throw new Error(sharedPanelTabId(kind, id));
     }
     requireUniqueId(
       kind,
@@ -932,6 +952,14 @@ export function collectPluginAppRegistrations(
       (registration.run !== undefined || registration.params !== undefined)
     ) {
       throw new Error(`${kind}: run and params require action availability`);
+    }
+    if (registration.launcher !== undefined) {
+      if (availability !== "action") {
+        throw new Error(`${kind}: launcher requires action availability`);
+      }
+      const { command, trailing } = registration.launcher;
+      if (command !== undefined) requireSlotId(kind, command);
+      if (trailing !== undefined) requireComponent(kind, trailing);
     }
     for (const name of ["usePresentation", "onClose"] as const) {
       const member: unknown = registration[name];
@@ -1314,13 +1342,20 @@ export function collectPluginAppRegistrations(
         collectTab(registration);
       },
       experimental_newThreadPanelAction(registration) {
-        collected.newThreadPanelActions.push(
-          collectPanelAction(
-            "slots.experimental_newThreadPanelAction",
-            seenIds.newThreadPanelAction,
-            registration,
-          ),
+        const kind = "slots.experimental_newThreadPanelAction";
+        const action = collectPanelAction(
+          kind,
+          seenIds.newThreadPanelAction,
+          registration,
         );
+        if (
+          collected.tabs.some(
+            (tab) => tab.id === action.id && tab.context.kind === "panel",
+          )
+        ) {
+          throw new Error(sharedPanelTabId(kind, action.id));
+        }
+        collected.newThreadPanelActions.push(action);
       },
       pendingInteraction(registration) {
         const kind = "slots.pendingInteraction";
@@ -1991,4 +2026,8 @@ function attachLegacySidebarHeaders(
       `${kind}: ignored because the plugin registers no navigation without a "headerComponent"`,
     );
   }
+}
+
+function sharedPanelTabId(kind: string, id: string): string {
+  return `${kind}: "${id}" is already the id of an action tab that shares its side panel`;
 }

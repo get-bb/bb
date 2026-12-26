@@ -135,7 +135,10 @@ export function buildAppPanelTabsState({
     });
   }
   for (const tab of tabs) {
-    const detail = panelTabDetail(tab.tab, actionContext);
+    const detail = panelTabDetail(
+      tab.tab,
+      tab.pluginTabContext ?? actionContext,
+    );
     if (detail === null) continue;
     entries.push({
       key: tab.tab.id,

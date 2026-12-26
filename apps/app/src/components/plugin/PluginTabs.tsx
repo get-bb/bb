@@ -7,15 +7,21 @@ import {
   type ReactNode,
 } from "react";
 import {
+  isAnyPanelTab,
   isNavTab,
   isThreadTab,
   useIsPluginFrontendSettled,
   usePluginSlotKind,
+  type PluginAnyPanelTabSlot,
   type PluginNavTabSlot,
   type PluginTabSlot,
   type PluginThreadTabSlot,
 } from "@/lib/plugin-slots";
-import type { ExperimentalThreadEnvironment } from "@get-bb/plugin-sdk";
+import type {
+  ExperimentalPanelLocation,
+  ExperimentalPanelSurface,
+  ExperimentalThreadEnvironment,
+} from "@get-bb/plugin-sdk";
 import { PluginSlotMount } from "./PluginSlotMount";
 
 export type PluginTabContext =
@@ -23,13 +29,65 @@ export type PluginTabContext =
       kind: "thread";
       threadId: string;
       environment: ExperimentalThreadEnvironment | null;
+      location?: ExperimentalPanelLocation | null;
+    }
+  | {
+      kind: "new-thread";
+      projectId: string | null;
+      location?: ExperimentalPanelLocation | null;
     }
   | { kind: "nav-panel"; pluginId: string; panelId: string; subPath: string };
+
+export function pluginPanelSurface(
+  context: PluginTabContext,
+): ExperimentalPanelSurface {
+  switch (context.kind) {
+    case "thread":
+      return {
+        kind: "thread",
+        threadId: context.threadId,
+        environment: context.environment,
+        location: context.location ?? null,
+      };
+    case "new-thread":
+      return {
+        kind: "new-thread",
+        projectId: context.projectId,
+        location: context.location ?? null,
+      };
+    case "nav-panel":
+      return {
+        kind: "plugin-page",
+        pluginId: context.pluginId,
+        panelId: context.panelId,
+        subPath: context.subPath,
+        location: null,
+      };
+  }
+}
 
 export type PluginActionTabSlot = Extract<
   PluginTabSlot,
   { availability: "action" }
 >;
+
+export function isPluginTabInContext(
+  slot: PluginTabSlot,
+  context: PluginTabContext,
+): boolean {
+  switch (slot.context.kind) {
+    case "panel":
+      return true;
+    case "thread":
+      return context.kind === "thread";
+    case "nav-panel":
+      return (
+        context.kind === "nav-panel" &&
+        slot.pluginId === context.pluginId &&
+        slot.context.panelId === context.panelId
+      );
+  }
+}
 
 export function findPluginActionTab(
   tabs: readonly PluginTabSlot[],
@@ -41,11 +99,7 @@ export function findPluginActionTab(
       candidate.pluginId === tab.pluginId &&
       candidate.id === tab.actionId &&
       candidate.availability === "action" &&
-      (candidate.context.kind === "thread"
-        ? context.kind === "thread"
-        : context.kind === "nav-panel" &&
-          candidate.context.panelId === context.panelId &&
-          candidate.pluginId === context.pluginId),
+      isPluginTabInContext(candidate, context),
   );
 }
 
@@ -105,6 +159,7 @@ type ThreadTabHostProps = HostProps & {
   environment: ExperimentalThreadEnvironment | null;
 };
 type NavTabHostProps = HostProps & { subPath: string };
+type AnyPanelTabHostProps = HostProps & { context: PluginTabContext };
 
 const threadTabVisibilityHosts = new WeakMap<
   PluginThreadTabSlot,
@@ -114,6 +169,28 @@ const navTabVisibilityHosts = new WeakMap<
   PluginNavTabSlot,
   { Visibility: ComponentType<NavTabHostProps> }
 >();
+
+const anyPanelTabVisibilityHosts = new WeakMap<
+  PluginAnyPanelTabSlot,
+  { Visibility: ComponentType<AnyPanelTabHostProps> }
+>();
+
+function anyPanelTabVisibilityHost(
+  slot: PluginAnyPanelTabSlot & {
+    useVisible: NonNullable<PluginAnyPanelTabSlot["useVisible"]>;
+  },
+) {
+  const existing = anyPanelTabVisibilityHosts.get(slot);
+  if (existing !== undefined) return existing;
+  function AnyPanelTabVisibility({ context, ...props }: AnyPanelTabHostProps) {
+    const surface = useMemo(() => pluginPanelSurface(context), [context]);
+    const visible = slot.useVisible({ surface }) ?? true;
+    return <VisibilityResult {...props} slot={slot} visible={visible} />;
+  }
+  const host = { Visibility: AnyPanelTabVisibility };
+  anyPanelTabVisibilityHosts.set(slot, host);
+  return host;
+}
 
 function threadTabVisibilityHost(
   slot: PluginThreadTabSlot & {
@@ -162,6 +239,11 @@ function Visibility({
   ...props
 }: Omit<VisibilityResultProps, "visible"> & { context: PluginTabContext }) {
   const { slot, ...hostProps } = props;
+  if (isAnyPanelTab(slot)) {
+    if (!hasUseVisible(slot)) return <VisibilityResult {...props} visible />;
+    const host = anyPanelTabVisibilityHost(slot);
+    return <host.Visibility {...hostProps} context={context} />;
+  }
   if (isThreadTab(slot) && context.kind === "thread") {
     if (!hasUseVisible(slot)) return <VisibilityResult {...props} visible />;
     const host = threadTabVisibilityHost(slot);
@@ -191,7 +273,9 @@ export function usePluginTabs(
       ? ""
       : context.kind === "thread"
         ? `thread/${context.threadId}`
-        : `nav-panel/${context.pluginId}/${context.panelId}/${context.subPath}`;
+        : context.kind === "new-thread"
+          ? "new-thread"
+          : `nav-panel/${context.pluginId}/${context.panelId}/${context.subPath}`;
   const kind = context?.kind;
   const panelId = context?.kind === "nav-panel" ? context.panelId : null;
   const pluginId = context?.kind === "nav-panel" ? context.pluginId : null;
@@ -200,11 +284,13 @@ export function usePluginTabs(
       contextKey === ""
         ? []
         : tabs.filter((slot) =>
-            slot.context.kind === "thread"
-              ? kind === "thread"
-              : kind === "nav-panel" &&
-                slot.pluginId === pluginId &&
-                slot.context.panelId === panelId,
+            slot.context.kind === "panel"
+              ? true
+              : slot.context.kind === "thread"
+                ? kind === "thread"
+                : kind === "nav-panel" &&
+                  slot.pluginId === pluginId &&
+                  slot.context.panelId === panelId,
           ),
     [tabs, kind, panelId, pluginId, contextKey],
   );
