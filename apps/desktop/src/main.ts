@@ -3,7 +3,11 @@ import { pathToFileURL } from "node:url";
 import { spawnHostProcess as spawn, hostToolchain } from "@bb/process-utils";
 import { openApplicationUrl } from "./application-url.js";
 import { createDesktopLogger } from "./desktop-logger.js";
-import { createDesktopQuitController } from "./desktop-quit.js";
+import {
+  createDesktopQuitController,
+  disableDesktopQuitConfirmation,
+  readDesktopQuitStatus,
+} from "./desktop-quit.js";
 import { attachServerUpdateControl } from "./server-update-control.js";
 import { registerServerChoiceIpc } from "./server-choice-ipc.js";
 import { randomUUID } from "node:crypto";
@@ -46,7 +50,6 @@ import {
 } from "@bb/connect-client";
 import {
   appCommandIdSchema,
-  appSettingsSchema,
   type AppCommandId,
   type AppKeybindings,
 } from "@bb/domain";
@@ -61,7 +64,6 @@ import {
   type BbDesktopWindowState,
 } from "@bb/desktop-contract";
 import {
-  desktopQuitStatusSchema,
   serverMessageLenientSchema,
   type ClientMessage,
 } from "@bb/server-contract";
@@ -419,7 +421,7 @@ interface ResolveDesktopUpdateFeedUrlArgs {
 }
 
 interface SystemConfigRequestArgs {
-  fetchImpl: typeof fetch;
+  fetchImpl: typeof localServerFetch;
   serverUrl: string;
 }
 
@@ -1001,7 +1003,7 @@ function readBuiltinLocalAuthorization(): string | null {
 }
 
 const localServerFetch = createLocalServerFetch({
-  fetchImpl: (input, init) => fetch(input, init),
+  fetchImpl: (input, init) => globalThis.fetch(input, init),
   readAuthorization: readBuiltinLocalAuthorization,
   serverUrl: currentLocalServerUrl,
 });
@@ -2426,7 +2428,7 @@ async function loadBbApp(serverUrl: string): Promise<void> {
   bbAppLoaded = true;
   const localSession = await ensureLocalBrowserSession({
     cookieJar: session.defaultSession.cookies,
-    fetchImpl: (input, init) => fetch(input, init),
+    fetchImpl: (input, init) => globalThis.fetch(input, init),
     label: desktopClientLabel(),
     now: Date.now,
     readAuthorization: readBuiltinLocalAuthorization,
@@ -2493,15 +2495,10 @@ const quitController = createDesktopQuitController({
     if (runtime === null || runtime.ownership !== "spawned") {
       return { confirmDesktopQuit: false, runningAgentCount: 0 };
     }
-    const response = await fetch(
-      new URL("/api/v1/system/quit-status", runtime.serverUrl),
-      {
-        signal: AbortSignal.timeout(3000),
-      },
-    );
-    if (!response.ok)
-      throw new Error(`Quit status request failed: ${response.status}`);
-    return desktopQuitStatusSchema.parse(await response.json());
+    return readDesktopQuitStatus({
+      fetchImpl: localServerFetch,
+      serverUrl: runtime.serverUrl,
+    });
   },
   async confirm(count) {
     const localServerLabel =
@@ -2540,27 +2537,10 @@ const quitController = createDesktopQuitController({
   async disableConfirmation() {
     const runtime = currentRuntime;
     if (runtime === null) return;
-    const configResponse = await fetch(formatApiUrl(runtime.serverUrl), {
-      signal: AbortSignal.timeout(3000),
+    await disableDesktopQuitConfirmation({
+      fetchImpl: localServerFetch,
+      serverUrl: runtime.serverUrl,
     });
-    if (!configResponse.ok)
-      throw new Error(
-        `Could not read general settings: ${configResponse.status}`,
-      );
-    const { generalSettings } = z
-      .object({ generalSettings: appSettingsSchema.strip() })
-      .parse(await configResponse.json());
-    const response = await fetch(
-      new URL("/api/v1/settings/general", runtime.serverUrl),
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...generalSettings, confirmDesktopQuit: false }),
-        signal: AbortSignal.timeout(3000),
-      },
-    );
-    if (!response.ok)
-      throw new Error(`Could not save quit preference: ${response.status}`);
   },
   finishQuit,
   requestQuit: () => app.quit(),

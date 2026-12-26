@@ -359,6 +359,18 @@
       "rules": {
         "bb/no-raw-activity-animation": "off"
       }
+    },
+    {
+      "files": ["apps/desktop/src/main.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Use localServerFetch, which signs the request in to the local bb server. Plain fetch gets HTTP 401 when Require sign-in is on."
+          }
+        ]
+      }
     }
   ]
 }
