@@ -4,6 +4,7 @@ import {
   omitNpmScriptPolicyEnv,
 } from "@bb/process-utils";
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -18,10 +19,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract";
+import { makeTarGzEntryExecutable } from "@bb/server-archive";
 
 const execFileAsync = execHostFile;
+const BB_CLI_PATH = "host-daemon/dist/bb";
 const HOST_DEPENDENCIES = [
   "@parcel/watcher",
   "fs-native-extensions",
@@ -248,8 +252,44 @@ async function materializePackagedHostPackage(
   return hostPackageRoot;
 }
 
-function sha256(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
+async function sha256File(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(path), hash);
+  return hash.digest("hex");
+}
+
+interface PackBbAppArgs {
+  cacheDir: string;
+  commandRunner: BbAppArtifactCommandRunner;
+  namePrefix: string;
+  npmPackArgs: readonly string[];
+  packageRoot: string;
+}
+
+export async function packBbApp(args: PackBbAppArgs): Promise<BbAppArtifact> {
+  const packDir = await mkdtemp(join(args.cacheDir, "pack-"));
+  try {
+    const stdout = await args.commandRunner(
+      "npm",
+      ["pack", ...args.npmPackArgs, "--pack-destination", packDir],
+      args.packageRoot,
+    );
+    const packedName = stdout.trim().split(/\r?\n/u).at(-1);
+    if (!packedName) {
+      throw new Error("npm pack did not report a tarball name");
+    }
+    const packedPath = join(packDir, packedName);
+    const { mode } = await stat(join(args.packageRoot, BB_CLI_PATH));
+    if ((mode & 0o111) !== 0o111) {
+      await makeTarGzEntryExecutable(packedPath, `package/${BB_CLI_PATH}`);
+    }
+    const digest = await sha256File(packedPath);
+    const path = join(args.cacheDir, `${args.namePrefix}-${digest}.tgz`);
+    await rename(packedPath, path);
+    return { digest, path, size: (await stat(path)).size };
+  } finally {
+    await rm(packDir, { force: true, recursive: true });
+  }
 }
 
 export function createBbAppArtifactService(
@@ -291,25 +331,13 @@ export function createBbAppArtifactService(
     }
 
     try {
-      const stdout = await commandRunner(
-        "npm",
-        ["pack", "--pack-destination", cacheDir],
-        hostPackageRoot,
-      );
-      const packedName = stdout.trim().split(/\r?\n/u).at(-1);
-      if (!packedName) {
-        throw new Error("npm pack did not report a tarball name");
-      }
-      const packedPath = join(cacheDir, packedName);
-      const bytes = await readFile(packedPath);
-      const digest = sha256(bytes);
-      const artifactPath = join(
+      return await packBbApp({
         cacheDir,
-        `bb-app-host-${packageJson.version}-protocol-${protocolVersion}-${digest}.tgz`,
-      );
-      await rename(packedPath, artifactPath);
-      const artifactStats = await stat(artifactPath);
-      return { digest, path: artifactPath, size: artifactStats.size };
+        commandRunner,
+        namePrefix: `bb-app-host-${packageJson.version}-protocol-${protocolVersion}`,
+        npmPackArgs: [],
+        packageRoot: hostPackageRoot,
+      });
     } finally {
       if (temporaryHostPackageRoot !== undefined) {
         await rm(temporaryHostPackageRoot, { force: true, recursive: true });

@@ -1,10 +1,8 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { mkdir, readdir, rename, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
 import {
   defaultCommandRunner,
+  packBbApp,
   resolveBbAppPackage,
   type BbAppArtifactCommandRunner,
 } from "../install/bb-app-artifact.js";
@@ -48,12 +46,6 @@ async function pathExists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-async function sha256File(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(path), hash);
-  return hash.digest("hex");
 }
 
 async function packageSizeBytes(root: string): Promise<number> {
@@ -133,27 +125,17 @@ export function createFullBbAppArtifactService(
       throw new Error(resolved.reason);
     }
     await mkdir(cacheDir, { recursive: true });
-    const stdout = await (args.commandRunner ?? defaultCommandRunner)(
-      "npm",
-      ["pack", "--ignore-scripts", "--pack-destination", cacheDir],
-      resolved.root,
-    );
-    const packedName = stdout.trim().split(/\r?\n/u).at(-1);
-    if (!packedName) {
-      throw new Error("npm pack did not report a tarball name");
-    }
-    const packedPath = join(cacheDir, packedName);
-    const sha256 = await sha256File(packedPath);
-    const artifactPath = join(
+    const packed = await packBbApp({
       cacheDir,
-      `bb-app-full-${resolved.version}-${sha256}.tgz`,
-    );
-    await rename(packedPath, artifactPath);
-    const artifactStats = await stat(artifactPath);
+      commandRunner: args.commandRunner ?? defaultCommandRunner,
+      namePrefix: `bb-app-full-${resolved.version}`,
+      npmPackArgs: ["--ignore-scripts"],
+      packageRoot: resolved.root,
+    });
     return {
-      path: artifactPath,
-      sha256,
-      sizeBytes: artifactStats.size,
+      path: packed.path,
+      sha256: packed.digest,
+      sizeBytes: packed.size,
       version: resolved.version,
     };
   }

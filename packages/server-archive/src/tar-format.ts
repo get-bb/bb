@@ -1,7 +1,7 @@
 import { Header, Pax } from "tar";
 import { ServerArchiveError } from "./errors.js";
 
-const BLOCK_BYTES = 512;
+export const BLOCK_BYTES = 512;
 const ZERO_BLOCK = Buffer.alloc(BLOCK_BYTES);
 const MAX_EXTENDED_HEADER_BYTES = 1024 * 1024;
 const MAX_TRAILING_BYTES = 1024 * 1024;

@@ -44,6 +44,7 @@ export {
   writeServerImportFile,
   writeServerMovedFile,
 } from "./markers.js";
+export { makeTarGzEntryExecutable } from "./tar-gz-executable.js";
 export {
   type ServerArchiveSourceFile,
   writeServerArchive,
