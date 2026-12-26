@@ -2426,15 +2426,28 @@ async function handleTurnSteer(
       await handleTurnStart(id, params);
       return;
     }
-    await session.connection.request({
-      method: "turn/steer",
-      params: {
-        threadId: session.codexThreadId,
-        expectedTurnId: params.expectedTurnId,
-        input: await resolveCodexSkillInput(session, params.input),
-      },
-      resultSchema: ignoredChildResultSchema,
-    });
+    const goalCommand = parseCodexGoalCommand(params.input);
+    if (goalCommand !== null) {
+      if (!session.openCodexTurnIds.has(params.expectedTurnId)) {
+        rejectStaleSteer(id, "The turn to steer is no longer active");
+        return;
+      }
+      await runCodexGoalCommand(
+        session.connection,
+        session.codexThreadId,
+        goalCommand,
+      );
+    } else {
+      await session.connection.request({
+        method: "turn/steer",
+        params: {
+          threadId: session.codexThreadId,
+          expectedTurnId: params.expectedTurnId,
+          input: await resolveCodexSkillInput(session, params.input),
+        },
+        resultSchema: ignoredChildResultSchema,
+      });
+    }
     sendThreadDeltas(session, [
       {
         kind: "input.accepted",
