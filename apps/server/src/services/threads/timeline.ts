@@ -1613,6 +1613,7 @@ function buildThreadTimelineInternal(
             memoArgs === null || !active
               ? undefined
               : keepTimelineProjectionFold(db, profile, {
+                  dataBytes: decodedSelection.dataBytes,
                   decodedRows: decodedRawEvents,
                   key: JSON.stringify([
                     thread.id,
