@@ -1,3 +1,4 @@
+import { PluginEnabledSwitch } from "@/components/plugin/PluginEnabledSwitch";
 import { ExpandableText } from "@bb/shared-ui/expandable-text";
 import { usePluginEnabledMutation } from "@/components/plugin/usePluginEnabledMutation";
 import { useId, useState, type FocusEvent } from "react";
@@ -668,12 +669,13 @@ function PluginSettingsContent({
             ) : null}
           </div>
         </div>
-        <Switch
+        <PluginEnabledSwitch
           className="mr-[17px] mt-1"
-          checked={enabled}
-          disabled={toggle.isPending}
-          onCheckedChange={(next) => toggle.mutate(next)}
-          aria-label={`${enabled ? "Disable" : "Enable"} ${plugin.id}`}
+          plugin={plugin}
+          enabled={enabled}
+          pending={toggle.isPending}
+          onChange={(next) => toggle.mutate(next)}
+          label={plugin.id}
         />
       </header>
       <ResourceDetailStack className="mt-6">

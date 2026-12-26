@@ -31,7 +31,7 @@ checks below as they land. Do not silently reinterpret installed entries.
 | 5 · Configuration | Prefer required settings and live changes. No new `ctx.status`.                                                                                                                 | R4 and R8: invalid values, waiting and V1 setup behavior.                                                   |
 | 6 · Compatibility | Keep the replay requirement. Evaluate a separate package and generation-aware adapters, not a version bump in place.                                                            | R8–R11: unmodified archives, installed upgrades, rollback and a separate release decision.                  |
 
-Sections 7 to 18 are an implementation of that design in `@get-bb/plugin`.
+Sections 7 to 19 are an implementation of that design in `@get-bb/plugin`.
 They differ from the proposal in two places, which still need a decision:
 
 | Topic         | Proposal                                        | Implemented                                                                                   |
@@ -267,6 +267,19 @@ a replacement crashes, the owner's part comes back.
 
 **Checks:** [app loader tests][app-loader], [settings tests][choices].
 
+## 19. bb can't lose a part that it can't work without
+
+The plugins that draw the navigation, the thread list and the composer are
+required: bb refuses to turn them off and says why. `requiredPluginReason` lists
+them. A person changes such a part by picking another plugin for it, which still
+leaves bb's own as the fallback.
+
+A required plugin can still be off, from before this rule, or fail to start. The
+place where it belongs then says so, with a button that turns it on or restarts
+it. That button is in core, so it works when no plugin runs.
+
+**Checks:** [safe mode tests][safe-mode], [notice tests][required].
+
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
@@ -284,3 +297,5 @@ a replacement crashes, the owner's part comes back.
 [identity]: ../../packages/plugin-sdk/src/testing/__tests__/next-install.test.ts
 [app-loader]: ../../apps/app/src/lib/plugin-frontend-reload.test.ts
 [choices]: ../../apps/app/src/components/settings/PluginChoiceSettings.test.tsx
+[safe-mode]: ../../apps/server/test/services/plugins/plugin-safe-mode.test.ts
+[required]: ../../apps/app/src/components/plugin/RequiredPluginNotice.test.tsx
