@@ -28,12 +28,13 @@ function trackedThreadFixture(
     pluginId: "tasks",
     sdk: {
       threads: {
-        get: async () =>
+        list: async () => [
           makeThreadResponse({
             id: "thr_worker",
             title: "Lifecycle worker",
             status: sdkStatus,
           }),
+        ],
         queuedMessages: { list: async () => [] },
       },
     },
@@ -147,8 +148,14 @@ describe("task thread lifecycle", () => {
 
     await startPlugin(plugin, { bb: fixture.bb });
 
-    expect(fixture.harness.sdk.callsTo("threads.get")).toEqual([
-      [expect.objectContaining({ threadId: "thr_worker" })],
+    expect(fixture.harness.sdk.callsTo("threads.list")).toEqual([
+      [
+        expect.objectContaining({
+          threadIds: ["thr_worker"],
+          includeHidden: true,
+          limit: 1,
+        }),
+      ],
     ]);
 
     await fixture.harness.dispose();
@@ -242,9 +249,7 @@ describe("task thread lifecycle", () => {
 
     await startPlugin(plugin, { bb: fixture.bb });
 
-    expect(fixture.harness.sdk.callsTo("threads.get")).toEqual([
-      [expect.objectContaining({ threadId: "thr_worker" })],
-    ]);
+    expect(fixture.harness.sdk.callsTo("threads.list")).toHaveLength(1);
     expect(
       fixture.store.tasks.getTaskThread(fixture.taskThreadId)?.liveStatus,
     ).toBe("idle");
@@ -262,13 +267,15 @@ describe("task thread lifecycle", () => {
       pluginId: "tasks",
       sdk: {
         threads: {
-          get: async () => {
+          list: async () => {
             handlersAtFirstRead =
               host.harness.registrations.threadEventHandlers;
-            return makeThreadResponse({
-              id: "thr_fast",
-              status: "starting",
-            });
+            return [
+              makeThreadResponse({
+                id: "thr_fast",
+                status: "starting",
+              }),
+            ];
           },
         },
       },
@@ -307,7 +314,7 @@ describe("task thread lifecycle", () => {
       "message.cancelled": 0,
       "thread.unarchived": 0,
     });
-    expect(host.harness.sdk.callsTo("threads.get")).toHaveLength(1);
+    expect(host.harness.sdk.callsTo("threads.list")).toHaveLength(1);
     expect(store.tasks.getTaskThread(tracked.id)?.liveStatus).toBe("starting");
 
     await host.harness.dispose();
@@ -328,7 +335,7 @@ describe("task thread lifecycle", () => {
     expect(
       fixture.store.tasks.getTaskThread(fixture.taskThreadId)?.liveStatus,
     ).toBe("working");
-    expect(fixture.harness.sdk.callsTo("threads.get")).toHaveLength(1);
+    expect(fixture.harness.sdk.callsTo("threads.list")).toHaveLength(1);
     expect(fixture.harness.sdk.callsTo("subscribe")).toEqual([]);
 
     await fixture.harness.dispose();
