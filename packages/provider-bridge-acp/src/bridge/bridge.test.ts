@@ -7251,6 +7251,30 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
     expect(notifications("session/replaced")).toHaveLength(1);
   });
 
+  it("attributes internal prompt errors to the ACP agent and keeps the details", async () => {
+    const agent = lostSessionAgentEnv({
+      code: -32603,
+      message: "Internal error: history write failed",
+      data: { operation: "append" },
+    });
+    const { providerThreadId } = await startThread({ envVars: agent.envVars });
+
+    const status = await turnStatus(providerThreadId, [
+      { type: "text", text: "first", mentions: [] },
+    ]);
+    expect(status).toBe("failed");
+    const detail = threadEventsOfType("provider/error")[0]?.["detail"];
+    expect(detail).toContain(
+      'Internal error: history write failed: {"operation":"append"}',
+    );
+    expect(detail).toContain("ACP agent");
+    expect(detail).toContain("-32603");
+    expect(detail).toMatch(/retry/i);
+    expect(notifications("error").at(-1)?.params).toMatchObject({
+      message: detail,
+    });
+  });
+
   it("keeps the session when a prompt fails for another reason", async () => {
     const agent = lostSessionAgentEnv({
       code: -32603,

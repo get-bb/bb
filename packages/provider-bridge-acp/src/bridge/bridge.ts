@@ -337,6 +337,7 @@ const SESSION_BUSY_QUIET_MS = 2_000;
 const SESSION_BUSY_MAX_WAITS = 300;
 const SESSION_BUSY_MAX_RETRIES = 3;
 const ACP_SESSION_BUSY_ERROR_CODE = -32003;
+const ACP_INTERNAL_ERROR_CODE = -32603;
 const ACP_LOST_SESSION_MESSAGE =
   /\bsession\b(?:\s+\S+)?\s+not found|\bsession lock unavailable\b/i;
 const ACP_SESSION_SETUP_TIMEOUT_MS = 300_000;
@@ -3674,6 +3675,20 @@ function isTurnOutputUpdate(update: unknown): boolean {
   return typeof kind === "string" && TURN_OUTPUT_UPDATE_KINDS.has(kind);
 }
 
+function turnErrorMessage(session: AcpThreadSession, error: unknown): string {
+  if (
+    !session.cancelRequested &&
+    error instanceof AcpAgentResponseError &&
+    error.code === ACP_INTERNAL_ERROR_CODE
+  ) {
+    const info = session.capabilities?.agentInfo;
+    const name = info?.title ?? info?.name;
+    const source = name ? `ACP agent ${name}` : "ACP agent";
+    return `${source} returned error ${error.code}: ${error.message}\nCheck for partial changes before retrying the turn.`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 function runTurn(
   session: AcpThreadSession,
   firstInput: AcpPendingTurnInput,
@@ -3772,10 +3787,9 @@ function runTurn(
           session,
           "ACP turn failed before the steer was sent",
         );
+        const message = turnErrorMessage(session, error);
         session.cancelRequested = false;
         if (!session.stopping) {
-          const message =
-            error instanceof Error ? error.message : String(error);
           if (!session.connection.exited) {
             emitSessionError(session, message);
           } else if (session.activePromptKind === "turn") {
