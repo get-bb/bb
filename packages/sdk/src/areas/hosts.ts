@@ -30,7 +30,7 @@ import type {
   UpdateHostRequest,
   SystemMachineProvider,
 } from "@bb/server-contract";
-import { waitForJob } from "../job-wait.js";
+import { waitForJob, waitForNextPoll } from "../job-wait.js";
 import { signalRequestArgs, type CreateSdkAreaArgs } from "./common.js";
 
 const JOB_POLL_INTERVAL_MS = 1_000;
@@ -295,7 +295,7 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
           throw new Error(
             host.lifecycle.message ?? "Machine creation cancelled",
           );
-        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+        await waitForNextPoll(1000, input.signal);
         host = await this.get({ hostId: host.id, signal: input.signal });
       }
     },
