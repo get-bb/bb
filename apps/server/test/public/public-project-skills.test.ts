@@ -1096,7 +1096,7 @@ describe("public project skills route", () => {
       expect(await readJson(response)).toEqual({ ok: true, filePath });
       expect(installServerRegistrySkillMock).toHaveBeenCalledWith({
         dataDir: harness.deps.config.dataDir,
-        packageRef: "vercel-labs/skills",
+        download: expect.any(Function),
         registrySkillId: "github.com/vercel-labs/skills/find-skills",
         skillId: "find-skills",
       });
@@ -1182,39 +1182,6 @@ describe("public project skills route", () => {
 
       expect(response.status).toBe(400);
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(installServerRegistrySkillMock).not.toHaveBeenCalled();
-    });
-  });
-
-  it("rejects a dash exposed by stripping the github.com prefix", async () => {
-    await withTestHarness(async (harness) => {
-      installServerRegistrySkillMock.mockClear();
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(
-          async () =>
-            new Response(
-              registryHtml({
-                source: "github.com/-x",
-                skillId: "find-skills",
-              }),
-              { status: 200 },
-            ),
-        ),
-      );
-
-      const response = await harness.app.request(
-        "/api/v1/skills-registry/install",
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            registrySkillId: "github.com/-x/find-skills",
-          }),
-        },
-      );
-
-      expect(response.status).toBe(400);
       expect(installServerRegistrySkillMock).not.toHaveBeenCalled();
     });
   });

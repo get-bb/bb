@@ -393,8 +393,8 @@ and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 May still change, from `@get-bb/plugin/experimental`: `Access`, `AiServices`,
 `DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
 `Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`, `Skills`, `Status`,
-`SystemSettings`, `Theme` and `ThreadSections`.
+`PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`,
+`SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.

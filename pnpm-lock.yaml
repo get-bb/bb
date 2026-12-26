@@ -1515,6 +1515,9 @@ importers:
       bb-plugin-bb--mcp-gateway:
         specifier: workspace:*
         version: link:../../plugins/mcp-gateway
+      bb-plugin-bb--skills:
+        specifier: workspace:*
+        version: link:../../plugins/skills
       bb-plugin-bb--terminals:
         specifier: workspace:*
         version: link:../../plugins/terminals
@@ -7059,6 +7062,9 @@ importers:
 
   plugins/skills:
     dependencies:
+      '@bb/async-cache':
+        specifier: workspace:*
+        version: link:../../packages/async-cache
       '@bb/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core

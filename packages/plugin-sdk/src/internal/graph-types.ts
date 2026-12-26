@@ -107,6 +107,31 @@ export interface Lifecycle {
 
 export type Plugins = PluginBbSdk["plugins"];
 export type Skills = PluginBbSdk["skills"];
+type Registry = Skills["registry"];
+/** Skills from elsewhere that a user can find and install. */
+export interface SkillRegistry {
+  search(input: {
+    readonly query: string;
+    readonly page: number;
+    readonly perPage: number;
+  }): ReturnType<Registry["search"]>;
+  get(input: { readonly registrySkillId: string }): ReturnType<Registry["get"]>;
+  detail(input: {
+    readonly source: string;
+    readonly skillId: string;
+  }): ReturnType<Registry["detail"]>;
+  repositoryStars(input: {
+    readonly source: string;
+  }): ReturnType<Registry["repositoryStars"]>;
+  /**
+   * Put a skill in `directory`, an empty one that bb deletes afterwards, and say
+   * which folder in it has SKILL.md. bb checks the files and installs them.
+   */
+  download(input: {
+    readonly registrySkillId: string;
+    readonly directory: string;
+  }): Promise<{ readonly directory: string }>;
+}
 export type Theme = PluginBbSdk["theme"];
 export type ThreadSections = PluginBbSdk["threadSections"];
 export type Status = PluginBbSdk["status"];

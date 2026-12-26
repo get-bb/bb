@@ -547,6 +547,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   contexts.follow("ai-services", (provider) =>
     deps.aiServices.connect(provider),
   );
+  contexts.follow("skill-registry", (provider) =>
+    deps.skillRegistry?.connect(provider),
+  );
   contexts.follow("terminals", (provider, pluginId) =>
     deps.terminalSessions?.connect(provider, pluginId),
   );

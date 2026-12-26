@@ -54,6 +54,7 @@ import {
 import { createAppVersionService } from "../../src/services/system/app-version.js";
 import { createBbAppManagedConfigReloader } from "../../src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
+import { createTestSkillRegistry } from "./skill-registry.js";
 import { createTestTerminalSessions } from "./terminals.js";
 import { TerminalShells } from "../../src/services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "../../src/lifecycle-dedupers.js";
@@ -419,6 +420,7 @@ export async function createTestAppHarness(
     aiServices,
     skillTreeRegistry,
     telemetry,
+    skillRegistry: createTestSkillRegistry(),
     terminalSessions,
     terminalShells,
     watchInterests,
