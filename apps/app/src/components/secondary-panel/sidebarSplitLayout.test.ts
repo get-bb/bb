@@ -357,6 +357,20 @@ describe("sidebar split layout", () => {
     ).toContain("terminal-a");
   });
 
+  it("fills ordered gaps without reordering an existing custom pane", () => {
+    const available = ["a", "b", "c", "d", "e"];
+    const reconcile = (ids: string[]) => {
+      const state = reconcileSidebarSplitState(
+        createSidebarSplitState(ids, ids[0]!),
+        available,
+        "c",
+      );
+      return getSidebarGroupForPane(state, state.layout.focusedPaneId)?.tabIds;
+    };
+    expect(reconcile(["b", "d"])).toEqual(available);
+    expect(reconcile(["d", "b"])).toEqual(["c", "d", "e", "a", "b"]);
+  });
+
   it("restores closed tabs to their prior visible order", () => {
     const firstTabId = "browser:first";
     const secondTabId = "browser:second";
