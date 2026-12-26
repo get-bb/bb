@@ -246,7 +246,8 @@ settings are in [configuration.md](configuration.md).
 The desktop app's Server menu lists "This Mac", every bb connect server on the
 account, and a custom URL. When you select a remote server, the app stops
 starting a bb server on this Mac. It starts one again only when you select
-"This Mac".
+"This Mac". The window stays on the remote server when the local server finishes
+its start or stops.
 
 To reach bb connect without a local server, the app enrolls itself once as a
 connect machine. That step needs the local server, so the first switch to a
