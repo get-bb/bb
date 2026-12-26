@@ -1430,6 +1430,33 @@ describe("TerminalManager", () => {
     ).toEqual(["terminal.output", "terminal.exited"]);
   });
 
+  it("keeps an oversized last chunk but never a chunk before sinceSeq", async () => {
+    const harness = createHarness();
+    const pty = await openTerminal(harness);
+    pty.emitData("latest");
+    for (const sinceSeq of [0, 1]) {
+      const requestId = "tail-" + sinceSeq;
+      await harness.manager.handleMessage({
+        type: "terminal.attach",
+        requestId,
+        terminalId: "term-1",
+        sinceSeq,
+        tailBytes: 1,
+      });
+      expect(harness.messages).toContainEqual({
+        type: "terminal.replay",
+        requestId,
+        terminalId: "term-1",
+        chunks:
+          sinceSeq === 0
+            ? [{ seq: 0, dataBase64: Buffer.from("latest").toString("base64") }]
+            : [],
+        replayStartSeq: sinceSeq,
+        nextSeq: 1,
+      });
+    }
+  });
+
   it("bounds replay to the requested tail without splitting output chunks", async () => {
     const harness = createHarness();
     const pty = await openTerminal(harness);
