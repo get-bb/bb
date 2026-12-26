@@ -538,7 +538,7 @@ const commandHandlers: CommandHandlerMap = {
     const entry = await options.runtimeManager.getOrAwait(
       command.environmentId,
     );
-    if (!entry) {
+    if (!entry || !entry.runtime.hasThread(command.threadId)) {
       return {};
     }
     await entry.runtime.renameThread({
