@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sanitizeInheritedChildProcessEnv } from "@bb/process-utils";
 import {
   createWorkspaceOpenTargetRuntime,
@@ -49,6 +49,80 @@ describe("default workspace open-target runtime", () => {
         `/Users/test/.local/bin:/usr/bin${path.delimiter}`,
       ),
     ).toBe(true);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("Linux app launches", () => {
+  async function openWithApp(root: string, source: string): Promise<void> {
+    const scriptPath = path.join(root, "app.mjs");
+    const filePath = path.join(root, "notes.md");
+    await writeFile(scriptPath, source);
+    await writeFile(filePath, "# Notes\n");
+    await writeFile(
+      path.join(root, "app.desktop"),
+      [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=App",
+        "Categories=TextEditor;",
+        `Exec="${process.execPath}" "${scriptPath}" %f`,
+        "",
+      ].join("\n"),
+    );
+    await openPathInTargetWithRuntime(
+      {
+        context: { kind: "local" },
+        columnNumber: null,
+        lineNumber: null,
+        path: filePath,
+        targetId: "desktop-app:app",
+      },
+      {
+        ...createWorkspaceOpenTargetRuntime(),
+        desktopFileDirectories: [root],
+        platform: "linux",
+      },
+    );
+  }
+
+  it("answers while the app stays open and lets it print any amount of output", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bb-app-launch-"));
+    const closedPath = path.join(root, "closed");
+    try {
+      await openWithApp(
+        root,
+        [
+          'import { existsSync, writeFileSync, writeSync } from "node:fs";',
+          'for (let line = 0; line < 2048; line += 1) writeSync(2, "x".repeat(1024));',
+          "const timer = setInterval(() => {",
+          "  if (existsSync(process.argv[2])) return;",
+          "  clearInterval(timer);",
+          `  writeFileSync(${JSON.stringify(closedPath)}, "closed normally");`,
+          "}, 20);",
+        ].join("\n"),
+      );
+
+      await expect(stat(closedPath)).rejects.toThrow();
+      await rm(path.join(root, "notes.md"));
+      await vi.waitFor(
+        async () =>
+          expect(await readFile(closedPath, "utf8")).toBe("closed normally"),
+        { timeout: 5_000 },
+      );
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("reports an app that fails to start", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bb-app-launch-"));
+    try {
+      await expect(openWithApp(root, "process.exit(3);")).rejects.toThrow(
+        "exited with code 3",
+      );
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
   });
 });
 
@@ -110,17 +184,21 @@ interface CreateRuntimeArgs {
 function createRuntime(
   args: CreateRuntimeArgs = {},
 ): WorkspaceOpenTargetRuntime {
+  const execFile: ExecFileHandler =
+    args.execFile ??
+    (async (file) => {
+      if (file === "which" || file === "where.exe") {
+        throw new Error("Executable not found");
+      }
+      return { stdout: "" };
+    });
   return {
     applicationDirectories: args.applicationDirectories ?? [],
     desktopFileDirectories: args.desktopFileDirectories ?? [],
-    execFile:
-      args.execFile ??
-      (async (file) => {
-        if (file === "which" || file === "where.exe") {
-          throw new Error("Executable not found");
-        }
-        return { stdout: "" };
-      }),
+    execFile,
+    launchApp: async (file, commandArgs, options) => {
+      await execFile(file, commandArgs, options);
+    },
     hasExecutable: async (command, env) => {
       if (!args.execFile) return false;
       try {
