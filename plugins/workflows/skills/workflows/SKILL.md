@@ -1,57 +1,52 @@
 ---
 name: workflows
-description: "Author or run durable BB workflows when the user requests workflow execution or multi-agent orchestration."
+description: "Writes and runs durable bb workflows. Use only when the user explicitly asks for a workflow or multi-agent orchestration, or to inspect, stop, or resume a run."
 ---
 
-# BB workflows
+# bb workflows
 
-Use a workflow when the user explicitly asks for multi-agent orchestration.
-Ordinary tasks do not authorize a workflow run.
+A workflow is a JavaScript script that controls ordinary bb worker threads: it
+fans work out, moves items through stages, checks results, and returns data.
+Each worker costs a full agent run, so write the smallest workflow that covers
+the request.
 
-A workflow puts deterministic control flow around normal BB worker threads. The
-script can fan out work, pipeline stages, verify results, and return structured
-data. Worker threads retain normal file tools and permissions.
+The plugin is off on fresh installations (`bb plugin enable workflows`). Runs
+and validation need a project thread with an environment. A bb harness thread
+has none and can't run or validate one, inline script or not; say so.
 
-The plugin is disabled on fresh installations; `bb plugin enable workflows`
-turns it on. Workflow run and validation require a BB project thread
-with an execution environment. A server-placed bb harness thread cannot
-run or validate a workflow yet; do not claim an inline script bypasses this.
+## Steps
 
-## Start safely
+1. Look at the task and repository before you decide on the work list.
+2. If you name a provider, model, or reasoning level, check it in the live
+   catalog. Never guess an ID or give part of the set.
 
-1. Inspect the task and repository before you choose the work list.
-2. Confirm the provider, model, and reasoning tuple from the live catalog.
-3. Write the smallest workflow that gives the requested coverage.
-4. Validate the exact source before execution.
-5. Start the background run.
-6. Emit the returned workflow preview directive exactly once.
-7. Use compact status for progress and paged history for details.
+   ```sh
+   bb provider list --environment "$BB_ENVIRONMENT_ID" --json
+   bb provider models <provider-id> --environment "$BB_ENVIRONMENT_ID" --selected-model <model-id> --json
+   ```
 
-Check an explicit model selection with:
+   `--selected-model` also discovers levels for a model that shows
+   `reasoningDiscovery: "unknown"`.
 
-```sh
-bb provider list --environment "$BB_ENVIRONMENT_ID" --json
-bb provider models <provider-id> --environment "$BB_ENVIRONMENT_ID" --json
-bb provider models <provider-id> --environment "$BB_ENVIRONMENT_ID" --selected-model <model-id> --json
-```
+3. Write the script.
+4. Validate, then run, the same source:
 
-A model with `reasoningDiscovery: "unknown"` lists no reasoning levels until
-its levels are discovered. The `--selected-model` form discovers them.
+   ```sh
+   bb workflows validate --file .bb/workflows/review-change.js
+   bb workflows run --file .bb/workflows/review-change.js --args '{"items":[]}'
+   ```
 
-Do not guess model identifiers or partial selection tuples.
+   The CLI takes `--script`, `--file`, or `--name`. The agent tool takes
+   `script`, `scriptPath`, or `name`.
 
-## Read only the required detail
+5. Copy the tool's `previewDirective` into your reply exactly once, on its own
+   line, unchanged.
+6. Follow progress with `bb workflows status`. History can hold full prompts and
+   results, so write pages of it to a file and read what you need.
+7. Report from the status or history you read, not from what you expect
+   happened.
 
-- Read references/authoring.md when you write or change workflow source,
-  schemas, agent options, or nested workflows.
-- Read references/orchestration.md when you design pipelines, barriers,
-  verification, panels, loops, or other quality controls.
-- Read references/runs.md when you validate, start, inspect, stop, or resume a
-  workflow, or change the plugin's run limits.
-
-## Minimal source
-
-Every script starts with a literal meta object:
+## Minimal script
 
 ```js
 export const meta = {
@@ -70,42 +65,21 @@ const results = await pipeline(
 return results;
 ```
 
-Workflow source is JavaScript, not TypeScript. The script has no filesystem,
-shell, network, import, clock, or random access. Worker agents can use their
-normal tools.
+- It is JavaScript, not TypeScript, and starts with a literal `meta` object.
+  Every `phase` must match one in `meta`.
+- The script has no files, shell, network, imports, clock, or randomness. The
+  workers have their normal tools and permissions.
+- Use `pipeline` for independent items with several stages. Use a parallel
+  barrier only when the next stage needs every earlier result.
+- Give an agent a schema when a later stage reads its result. It then returns
+  the value through the workflow result tool.
+- When you limit coverage, log what was left out.
 
-Use pipeline for independent multi-stage items. Use a parallel barrier only
-when the next stage needs all prior results.
+## Read when needed
 
-Use an agent schema when later stages need reliable structured data. A
-structured worker must return its value through the workflow result tool.
-
-## Execute
-
-Validate and run with the same source selector:
-
-```sh
-bb workflows validate --file .bb/workflows/review-change.js
-bb workflows run --file .bb/workflows/review-change.js --args '{"items":[]}'
-```
-
-The agent tool accepts script, scriptPath, or name. The CLI accepts --script,
---file, or --name.
-
-After a successful agent-tool call, copy its previewDirective into the
-assistant response as one standalone line. Do not edit or repeat it.
-
-Use bb workflows status for compact progress. Redirect bounded history pages
-into a file on a selected machine before inspection because history can
-contain full prompts and results. Hostless threads have no BB_THREAD_STORAGE.
-
-## Quality check
-
-- The user explicitly requested workflow orchestration.
-- The source passes bb workflows validate.
-- Every explicit provider tuple exists in the live catalog.
-- Each phase name matches its meta entry.
-- Independent items use pipeline without an unnecessary barrier.
-- Bounded coverage logs what it omits.
-- Structured consumers receive schema-validated results.
-- The final response uses status or inspected history, not assumptions.
+- [references/authoring.md](references/authoring.md): write or change source,
+  schemas, agent options, or nested workflows.
+- [references/orchestration.md](references/orchestration.md): design pipelines,
+  barriers, verification, panels, or loops.
+- [references/runs.md](references/runs.md): validate, start, inspect, stop, or
+  resume a run, or change its limits.

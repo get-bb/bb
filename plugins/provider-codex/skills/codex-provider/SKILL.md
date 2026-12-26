@@ -1,115 +1,86 @@
 ---
 name: codex-provider
-description: "Diagnose BB-specific Codex session controls, MCP elicitation and Computer Use app access, model acceptance, and durable goals."
+description: "Configures and troubleshoots Codex threads in bb: goals, Persistent reasoning, service tiers, Daybreak, and answering questions and approvals."
 ---
 
 # Codex provider
 
-The provider requires Codex CLI 0.136.0 or newer. On Codex 0.145.0 and newer,
-`Disable provider subagents` disables native subagent tools through
-`agents.enabled` and overrides `features.multi_agent_v2` to false for BB
-sessions. Older versions retain the legacy subagent settings.
+Inspect the thread before you change or recover it
+(`bb thread show <thread-id> --json`). bb needs Codex CLI 0.136.0 or newer.
 
-Codex supports structured plan requests, editing and rerunning eligible messages,
-and compaction through the corresponding core `bb thread` commands.
-Stopping a running Codex thread pauses its active Goal, as Codex's own client
-does, so later messages and clearing do not restart it. Send `/goal resume`
-to make a paused, blocked, or usage-limited Goal active again; Codex starts
-working on it in that message's turn. `/goal pause` and `/goal clear` pause or
-remove the Goal without starting a turn, and any other `/goal` text goes to
-Codex as a normal prompt. `bb thread clear-goal <id>` also removes the
-thread's Goal, whatever its status, and waits for provider confirmation.
-Inspect the thread before recovery actions.
+What Codex offers depends on the signed-in account and machine. Read it there:
 
-When switching between local Codex and Account Pooler routing, bb checks the
-provider returned by a successful resume and handles Codex's structured
-provider-mismatch and missing-pool errors. When migration is needed, bb forks
-the complete native history into the selected provider before sending a turn.
-BB retains the thread, environment, visible history, and original native session.
-A copied Goal waits for the next explicit turn. A failed migration stops the
-turn and reports the provider error. This recovery applies to BB sessions.
+```sh
+bb provider models codex --environment <environment-id> --json
+```
 
-The Codex app-server process receives the thread environment: machine and
-project variables, GitHub credentials, and plugin contributions such as the
-Account Pooler token. Codex's own `shell_environment_policy` decides which of
-them reach the agent's commands. Codex's default passes all of them, and an
-`exclude` such as `["*TOKEN*"]` removes the matching ones. bb always sets its
-non-secret context variables there, so the `bb` CLI works under any policy:
-`BB_THREAD_ID`, `BB_PROJECT_ID`, `BB_ENVIRONMENT_ID`, `BB_THREAD_STORAGE`,
-`BB_CLI`, `BB_SERVER_URL` and `BB_HOST_DAEMON_PORT`. `BB_THREAD_TOKEN` is not
-forced, so an exclude that matches it leaves the agent's `bb` calls working but
-recorded as plain CLI calls instead of calls from the thread.
+bb accepts a model ID that isn't listed, but that doesn't mean the account can
+use it.
 
-Codex questions from `request_user_input` pause the turn until answered.
-Questions from `request_user_input_async` do not pause it: the plugin opens a
-question card for each one that stays open for up to an hour after the turn
-ends. Submitting sends the answer to the thread as a message
-(steering an active turn or starting a new one); dismissing sends nothing.
-From the CLI, find it with `bb thread interactions list <thread>` and answer
-with `bb thread interactions respond <interactionId> <thread> --value
-'{"answers":{"question-1":{"selected":["option-2"]}}}'`. Questions and options
-are numbered from 1 in order; use `"freeText"` for a typed answer.
+## Goals
 
-Codex relays MCP elicitations (`mcpServer/elicitation/request`) as a
-`provider-codex/mcp-elicitation` interaction that pauses the turn. Every card
-names the requesting MCP server. Computer Use app access (only from Codex's
-`cua_repl` server; Computer Use metadata from any other server shows as a plain
-tool approval) shows the app name and native icon, keeps high-risk warnings
-visible, and offers Allow for this session or Always allow only when Codex
-offers that scope; Codex stores the grant. MCP tool-call approvals
-(`codex_approval_kind: "mcp_tool_call"`) show the tool and its arguments and
-offer Allow, plus Allow for this session or Always allow when Codex offers
-them. These are separate from macOS
-Accessibility and Screen Recording permissions. Standard forms accept text,
-numbers, integers, booleans, and single or multiple choices with defaults,
-required fields, and supported constraints; answers are validated in the UI
-and again before reaching Codex. URL requests show the destination and open
-only on user action; acceptance means the URL opened, not that the external
-flow finished. Unsupported schemas offer only Decline. Answer from the CLI with
-`bb thread interactions respond <interactionId> <thread> --value '<json>'`
-(SDK: `threads.interactions.respond`), passing
-`{"action":"accept","persist":"session"}` (or `"always"` when `scopes`
-includes it) for app access, `{"action":"accept"}` or an offered `persist` for
-tool approvals, `{"action":"accept","content":{...}}` for forms,
-`{"action":"accept"}` for URLs after the user opens them, or
-`{"action":"decline"}` / `{"action":"cancel"}`. Invalid responses never grant
-access. Stopping the turn answers the request with `cancel`.
+- Stopping a running thread pauses its goal, so later messages don't restart it.
+- `/goal resume` makes a paused, blocked, or usage-limited goal active again,
+  and Codex starts on it in that turn.
+- `/goal pause` and `/goal clear` don't start a turn. Any other `/goal` text is
+  a normal prompt.
+- `bb thread clear-goal <id>` removes the goal in any state and waits for Codex
+  to confirm.
 
-Unlisted model IDs are accepted by this provider; acceptance does not establish
-account access. Inspect models on the actual execution host with
-`bb provider models codex` using the machine or environment selector.
+## Persistent reasoning
 
-Choose **Persistent** under Reasoning on models that list `persistent` in
-`bb provider models codex`. For long-running tasks, use `--reasoning-level persistent`
-with `bb thread spawn` or `bb thread update` (SDK: `reasoningLevel: "persistent"`).
-Codex can sleep during an active turn. Steer the turn to wake it early or
-stop it to end the turn. Choose another reasoning level for subsequent turns.
-Persistent is a reasoning setting, not a `/goal` command.
+For long-running work on models that list `persistent`, pass
+`--reasoning-level persistent` to `bb thread spawn` or `bb thread update` (SDK:
+`reasoningLevel: "persistent"`). Codex can sleep during the turn: steer it to
+wake it early, or stop it to end the turn. It is a reasoning level, not a goal,
+so choose another for later turns.
 
-Service tiers are `default`, `fast`, and `ultrafast`. Codex reports the tiers
-each model accepts for the signed-in account, so the model picker and
-`bb provider models codex` (Service tiers column, `supportedServiceTiers` in
-`--json`) list Ultrafast only for eligible models and accounts. Pass the id to
-`--service-tier` on `bb thread spawn` or `bb thread tell`; bb sends an explicit
-tier to Codex as given. When the model does not list it, Codex runs the turn
-at its default tier and the thread shows its warning that the tier "is not
-advertised as supported" and was omitted.
+## Service tiers
 
-Daybreak is a session option with the id `daybreak`, offered only when the
-signed-in account's model list advertises a Daybreak program. Turn it on in the
-model picker, with `bb thread spawn --option daybreak=true`, or on an existing
-thread with `bb thread options --set daybreak=true`; it applies from the next
-turn and Codex stores the choice on its own thread. With it on, each turn asks
-for the selected model's Daybreak program (blue when the model lists it,
-otherwise red); once it has been turned off, each turn asks for the standard
-program. A thread where Daybreak was never set sends no program and leaves the
-choice to Codex.
-`bb provider models codex` lists the option, and `--json` shows per model
-whether it runs with Daybreak, without it, or both (`sessionOptions`, where
-`fixed: true` means only the listed value). A model that cannot run in the
-current state is disabled in the picker. The `gpt-daybreak-*-latest` alias
-models leave the main list when the switch is available and stay selectable
-only on threads that already use them.
+Pass `--service-tier default|fast|ultrafast` to `bb thread spawn` or
+`bb thread tell`. Each model's `supportedServiceTiers` lists what the account
+can use. An unsupported tier doesn't fail: the turn runs at the default tier,
+and the thread shows a warning that the tier "is not advertised as supported".
 
-Use the core CLI skill for command syntax and official Codex guidance for
-upstream product behavior.
+## Daybreak
+
+The `daybreak` session option appears only when the account's model list has a
+Daybreak program.
+
+```sh
+bb thread spawn --option daybreak=true ...
+bb thread options --set daybreak=true
+```
+
+It applies from the next turn, and Codex remembers it for the thread. Each turn
+then asks for the model's Daybreak program, blue when listed and otherwise red.
+After it is turned off, turns ask for the standard program. A thread that never
+set it leaves the choice to Codex.
+
+In `--json`, `sessionOptions` shows whether a model runs with Daybreak, without
+it, or both; `fixed: true` means only the listed value. The
+`gpt-daybreak-*-latest` aliases stay selectable only on threads that already use
+them.
+
+## Other behavior
+
+- **Editing, rerunning, plans, and compaction** use the core `bb thread`
+  commands.
+- **Native subagents** are turned off by `Disable provider subagents`. On Codex
+  0.145.0 and newer that sets `agents.enabled` and turns
+  `features.multi_agent_v2` off for bb sessions; older versions use the legacy
+  settings.
+- **Switching between local Codex and Account Pooler** copies the whole history
+  to the other provider before the next turn. The thread, environment, and
+  visible history stay, and so does the original session. A copied goal waits
+  for the next explicit turn. If the copy fails, the turn stops with the
+  provider's error.
+
+## Read when needed
+
+- [references/interactions.md](references/interactions.md): answering Codex
+  questions, Computer Use access, MCP tool approvals, forms, and URL requests,
+  especially from the CLI.
+- [references/environment.md](references/environment.md): a command in a Codex
+  thread is missing a variable, or its `bb` calls aren't attributed to the
+  thread.

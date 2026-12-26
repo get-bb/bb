@@ -1,67 +1,61 @@
 ---
 name: bb-account
-description: "Sign this bb in to or out of its getbb.app account with bb account, and check which account remote access and hosted services use."
+description: "Signs this bb in to or out of its getbb.app account. Use when bb says it is signed out, or to pair, switch, or delete an account."
 ---
 
 # bb account
 
-The builtin bb account plugin links this bb server to a getbb.app account and
-holds the server credential. Remote access (`bb connect`) and hosted services
-reach getbb.app through it; they never see the credential.
+The bb account plugin links this server to a getbb.app account and holds its
+credential. Remote access (`bb connect`) and hosted services go through it and
+never see the credential.
 
-## Check the account
+Sign in or out only when the user asks: both change what the whole server can
+reach.
 
-`bb account status [--json]` prints the signed-in name, GitHub login, handle,
-and this server's label and URL, or `Not signed in`. A bb that holds a
-pairing but couldn't load its account yet says so; it keeps retrying, and
-remote access and hosted services start once it succeeds. With `--json` it
-prints `{state, revision, account, login}`: `state` is `signed-in`,
-`signed-out`, or `profile-pending`, and `login` is the pending browser
-sign-in, if any.
+## Check
+
+`bb account status [--json]` prints the name, GitHub login, handle, and this
+server's label and URL, or `Not signed in`. The JSON is
+`{state, revision, account, login}`. `state` is `signed-in`, `signed-out`, or
+`profile-pending` (paired, but the account hasn't loaded yet; bb keeps
+retrying), and `login` is a browser sign-in still waiting.
 
 ## Sign in
 
-- `bb account login [--json]` starts a browser sign-in. It prints a
-  `https://getbb.app/link?code=XXXX-XXXX` link and the code, then returns.
-  Open the link on any device, sign in with GitHub, claim a handle if asked,
-  and approve. bb finishes signing in on its own; the code expires after 10
-  minutes.
-- `bb account login --wait [--json]` waits for that sign-in to be approved,
-  denied, or expire, and exits non-zero unless it signed in.
-- `bb account login --code XXXX-XXXX [--json]` pairs with a one-time code from
-  the getbb.app dashboard. `bb connect --code <code>` is an alias.
-- `--base-url <url>` points sign-in at `https://getbb.app` or
-  `https://vibecodethis.site` (staging); a development build also accepts
-  `http://bb.localhost:<port>`. Any other origin is refused. In a source
-  checkout, `pnpm dev` sets `BB_DEV_CONNECT_BASE_URL` so sign-in uses that
-  worktree's local Cloud.
+- `bb account login [--json]` prints a `https://getbb.app/link?code=XXXX-XXXX`
+  link and returns. Give the user the link; they sign in with GitHub on any
+  device and approve within 10 minutes. bb finishes on its own.
+- `bb account login --wait` blocks until that sign-in is approved, denied, or
+  expired, and exits non-zero unless it worked.
+- `bb account login --code XXXX-XXXX` pairs with a one-time code from the
+  getbb.app dashboard. `bb connect --code <code>` does the same.
+- `--base-url <url>` accepts `https://getbb.app` and `https://vibecodethis.site`
+  (staging), plus `http://bb.localhost:<port>` in a development build. In a
+  source checkout `pnpm dev` sets `BB_DEV_CONNECT_BASE_URL` for you.
 
-Signing in again replaces the account this bb is signed in to, and revokes the
-previous server on getbb.app when the new sign-in is for a different one.
-Starting a new sign-in cancels one that is still waiting for approval.
+Signing in replaces the current account, and revokes this server on the old one
+when the account differs. A new sign-in cancels one that is still waiting.
 
 ## Sign out
 
-`bb account logout [--json]` revokes this server's credential on getbb.app,
-forgets it locally, and cancels a sign-in still waiting for approval. Remote
-access and hosted services stop until you sign in again. If getbb.app can't be
-reached, bb still signs out locally and says the server wasn't revoked; remove
-it from the getbb.app dashboard. `--json` prints `{revocation, status}`. To
-stop remote access but stay signed in, use `bb connect off`.
+`bb account logout [--json]` revokes the credential, forgets it, and stops
+remote access and hosted services. If getbb.app can't be reached, bb still signs
+out locally and says so; the user then removes the server from the getbb.app
+dashboard. The JSON is `{revocation, status}`.
 
-Settings → Plugins → bb account shows the same account, a Sign in button that
-opens getbb.app, a pairing-code field, and Sign out.
+To stop only remote access and stay signed in, use `bb connect off`.
+
+In the app, Settings → Installed plugins → bb account has the same actions.
 
 ## Delete the account
 
-Deleting the bb account is only possible on the getbb.app dashboard
-(Delete account, then type the handle to confirm); there is no CLI command.
-It disconnects every bb on the account, removes all paired devices and
-connected apps, and releases the handle and addresses. Each bb keeps running
-locally, but its remote access and hosted services stop.
+Only the user can, on the getbb.app dashboard (Delete account, then type the
+handle). It disconnects every bb on the account, removes paired devices and
+connected apps, and releases the handle and addresses. Each bb keeps working
+locally.
 
 ## Imported servers
 
-A server imported with `bb server import` starts with bb account and bb
-connect held off, so a copy can't use the original server's account. Stop
-the original server, run `bb server allow-connect`, then restart bb.
+A server brought in with `bb server import` starts with bb account and bb
+connect held off, so the copy can't use the original's account. Stop the
+original, run `bb server allow-connect`, then restart bb.
