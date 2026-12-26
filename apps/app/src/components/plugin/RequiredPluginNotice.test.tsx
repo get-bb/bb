@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import type { InstalledPlugin } from "@bb/server-contract";
@@ -53,7 +59,7 @@ it("turns a required plugin back on", async () => {
     "The composer is turned off.",
   );
   fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
-  await vi.waitFor(() =>
+  await waitFor(() =>
     expect(mocks.setPluginEnabled).toHaveBeenCalledWith(
       expect.anything(),
       "bb--composer",
@@ -68,7 +74,7 @@ it("says why a required plugin did not start, and restarts it", async () => {
   const notice = screen.getByRole("status");
   expect(notice.textContent).toContain("The composer isn't running.boom");
   fireEvent.click(screen.getByRole("button", { name: "Restart" }));
-  await vi.waitFor(() => expect(notice.textContent).toContain("still broken"));
+  await waitFor(() => expect(notice.textContent).toContain("still broken"));
   expect(mocks.setPluginEnabled).not.toHaveBeenCalled();
 });
 

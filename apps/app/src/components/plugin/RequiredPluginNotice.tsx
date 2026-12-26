@@ -2,9 +2,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@bb/shared-ui/button";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { invalidatePluginList } from "@/hooks/cache-owners/plugin-cache-owner";
-import { reloadPlugin } from "@/hooks/queries/plugin-management-queries";
 import { setPluginEnabled } from "@/hooks/queries/plugin-settings-queries";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
+
+async function turnOn(pluginId: string): Promise<void> {
+  await setPluginEnabled(fetch, pluginId, true);
+}
+
+async function restart(pluginId: string): Promise<void> {
+  const { reloadPlugin } =
+    await import("@/hooks/queries/plugin-management-queries");
+  await reloadPlugin(fetch, pluginId);
+}
 
 export function RequiredPluginNotice({
   pluginId,
@@ -22,10 +31,7 @@ export function RequiredPluginNotice({
   const isOff = plugin?.enabled === false;
   const repair = useMutation({
     meta: { showErrorToast: false },
-    mutationFn: () =>
-      isOff
-        ? setPluginEnabled(fetch, pluginId, true)
-        : reloadPlugin(fetch, pluginId),
+    mutationFn: () => (isOff ? turnOn(pluginId) : restart(pluginId)),
     onSettled: () => invalidatePluginList({ queryClient }),
   });
   const detail =
