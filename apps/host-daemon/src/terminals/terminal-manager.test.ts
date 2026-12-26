@@ -4,6 +4,7 @@ import type { AgentRuntime } from "@bb/agent-runtime";
 import type { HostDaemonDaemonWsMessage } from "@bb/host-daemon-contract";
 import type { HostWorkspace } from "@bb/host-workspace";
 import { createDeferredPromise, makeTempDir } from "@bb/test-helpers";
+import * as nodePty from "node-pty";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HostDaemonLogger } from "../logger.js";
 import { RuntimeManager } from "../runtime-manager.js";
@@ -466,6 +467,49 @@ describe("TerminalManager", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  it("disposes the Windows output worker on exit without waiting for more data", async () => {
+    const worker = { dispose: vi.fn() };
+    const pty = Object.assign(new FakeTerminalPty(), {
+      _agent: { _conoutSocketWorker: worker },
+      destroy: vi.fn(),
+      clear: vi.fn(),
+      pid: 123,
+      cols: 80,
+      rows: 24,
+      process: "shell",
+      handleFlowControl: false,
+    });
+    const spawn = vi.spyOn(nodePty, "spawn").mockReturnValueOnce(pty);
+    const manager = new TerminalManager({
+      logger: createFakeLogger(),
+      resolveShell: async () => process.execPath,
+      runtimeManager: createHarness().runtimeManager,
+      sendMessage: () => true,
+    });
+    try {
+      await manager.handleMessage({
+        type: "terminal.open",
+        contributedEnv: [],
+        requestId: "open",
+        terminalId: "term",
+        threadId: "thread",
+        target: { kind: "host_path", cwd: process.cwd() },
+        cols: 80,
+        rows: 24,
+        start: DEFAULT_TERMINAL_START,
+      });
+      expect(spawn).toHaveBeenCalledOnce();
+      expect(worker.dispose).not.toHaveBeenCalled();
+      pty.emitExit(0);
+      await vi.waitFor(() => expect(pty.destroy).toHaveBeenCalledOnce());
+      expect(worker.dispose).toHaveBeenCalledOnce();
+      expect(pty.killCalls).toEqual([]);
+    } finally {
+      spawn.mockRestore();
+      manager.dispose();
+    }
   });
 
   it("opens a PTY in the workspace and keeps the environment active", async () => {

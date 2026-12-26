@@ -247,6 +247,27 @@ function disposeNodePty(pty: ReturnType<typeof spawnPty>): void {
     throw new Error("node-pty terminal does not expose resource disposal");
   }
   Reflect.apply(destroy, pty, []);
+  scheduleConoutWorkerDisposal(pty);
+}
+
+function scheduleConoutWorkerDisposal(pty: ReturnType<typeof spawnPty>): void {
+  const agent = "_agent" in pty ? pty._agent : undefined;
+  if (
+    !agent ||
+    typeof agent !== "object" ||
+    !("_conoutSocketWorker" in agent)
+  ) {
+    return;
+  }
+  const worker = agent._conoutSocketWorker;
+  if (
+    worker &&
+    typeof worker === "object" &&
+    "dispose" in worker &&
+    typeof worker.dispose === "function"
+  ) {
+    worker.dispose();
+  }
 }
 
 export function nodePtyPlatformOptions(platform: NodeJS.Platform): {
