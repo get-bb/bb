@@ -37,6 +37,7 @@ import {
 } from "./plugin-manifest.js";
 import {
   describeUnresolvedSdkImport,
+  missingDependenciesProblem,
   PLUGIN_SDK_PACKAGE_NAME,
 } from "./plugin-sdk-install.js";
 import {
@@ -398,6 +399,11 @@ export async function buildPluginServer(
         join(distDir, "package.json"),
       );
     }
+  } catch (error) {
+    if (!/could not resolve/iu.test(String(error))) throw error;
+    const problem = await missingDependenciesProblem(rootDir);
+    if (problem === null) throw error;
+    throw new Error(problem, { cause: error });
   } finally {
     await rm(stageDir, { recursive: true, force: true });
   }

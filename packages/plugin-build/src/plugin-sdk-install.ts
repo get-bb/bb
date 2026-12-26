@@ -13,12 +13,35 @@ export async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-export async function installedPluginSdkDirectory(
+export function installedPluginSdkDirectory(
   fromDir: string,
+): Promise<string | null> {
+  return installedPackageDirectory(fromDir, PLUGIN_SDK_PACKAGE_NAME);
+}
+
+export async function missingDependenciesProblem(
+  rootDir: string,
+): Promise<string | null> {
+  const manifest: unknown = JSON.parse(
+    await readFile(join(rootDir, "package.json"), "utf8"),
+  );
+  if (!isRecord(manifest) || !isRecord(manifest.dependencies)) return null;
+  const missing: string[] = [];
+  for (const name of Object.keys(manifest.dependencies))
+    if ((await installedPackageDirectory(rootDir, name)) === null)
+      missing.push(name);
+  return missing.length === 0
+    ? null
+    : `Dependencies are not installed: ${missing.join(", ")}. Run \`npm install\` in ${rootDir}, then try again.`;
+}
+
+async function installedPackageDirectory(
+  fromDir: string,
+  packageName: string,
 ): Promise<string | null> {
   let directory = fromDir;
   while (true) {
-    const candidate = join(directory, "node_modules", PLUGIN_SDK_PACKAGE_NAME);
+    const candidate = join(directory, "node_modules", packageName);
     if (await pathExists(join(candidate, "package.json"))) return candidate;
     const parent = dirname(directory);
     if (parent === directory) return null;
