@@ -11,6 +11,7 @@ import type { AppVersionService } from "./services/system/app-version.js";
 import type { BbAppManagedConfigReloader } from "./services/system/bb-app-managed-config.js";
 import type { TelemetryService } from "./services/system/telemetry.js";
 import type { TerminalSessionLifecycle } from "./services/terminals/terminal-session-lifecycle.js";
+import type { TerminalShells } from "./services/terminals/terminal-shells.js";
 import type { LifecycleDedupers } from "./lifecycle-dedupers.js";
 import type { NotificationHub } from "./ws/hub.js";
 import type { WatchInterestCoordinator } from "./ws/watch-interests.js";
@@ -60,6 +61,7 @@ export interface AppDeps {
   skillTreeRegistry: SkillTreeRegistry;
   telemetry: TelemetryService;
   terminalSessions: TerminalSessionLifecycle;
+  terminalShells: TerminalShells;
   watchInterests: WatchInterestCoordinator;
   sharedPorts: HostSharedPortCoordinator;
   walCheckpointer: WalCheckpointer;

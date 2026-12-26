@@ -6,7 +6,7 @@ import { ApiError } from "../errors.js";
 import type { AppDeps } from "../types.js";
 import { parseSocketMessage } from "./decode-payload.js";
 
-type TerminalProtocolDeps = Pick<AppDeps, "terminalSessions">;
+type TerminalProtocolDeps = Pick<AppDeps, "terminalShells">;
 
 interface TerminalSocket {
   close(code?: number, reason?: string): void;
@@ -75,7 +75,7 @@ export function onTerminalSocketOpen(
   args: TerminalSocketOpenArgs,
 ): void {
   try {
-    deps.terminalSessions.attachBrowserTerminal({
+    deps.terminalShells.attachBrowserTerminal({
       outputAcks: args.outputAcks,
       socket: args.socket,
       sinceSeq: args.sinceSeq,
@@ -100,7 +100,7 @@ export function onTerminalSocketMessage(
   }
 
   try {
-    deps.terminalSessions.handleBrowserTerminalMessage({
+    deps.terminalShells.handleBrowserTerminalMessage({
       message,
       socket: args.socket,
       terminalId: args.terminalId,
@@ -114,7 +114,7 @@ export function onTerminalSocketClose(
   deps: TerminalProtocolDeps,
   args: TerminalSocketCloseArgs,
 ): void {
-  deps.terminalSessions.detachBrowserTerminal({
+  deps.terminalShells.detachBrowserTerminal({
     socket: args.socket,
     terminalId: args.terminalId,
   });

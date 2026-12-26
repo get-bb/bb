@@ -69,6 +69,7 @@ import {
   createTelemetryService,
 } from "./services/system/telemetry.js";
 import { TerminalSessionLifecycle } from "./services/terminals/terminal-session-lifecycle.js";
+import { TerminalShells } from "./services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "./lifecycle-dedupers.js";
 import type { ServerLogger, ServerRuntimeConfig } from "./types.js";
 import { NotificationHub } from "./ws/hub.js";
@@ -249,11 +250,16 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   if (serverConfig.BB_SERVER_LAUNCH_ID !== undefined) {
     runtimeConfig.launchId = serverConfig.BB_SERVER_LAUNCH_ID;
   }
-  const terminalSessions = new TerminalSessionLifecycle({
+  const terminalShells = new TerminalShells({
     config: runtimeConfig,
     db,
     hub,
+  });
+  const terminalSessions = new TerminalSessionLifecycle({
+    db,
+    hub,
     logger,
+    shells: terminalShells,
   });
   const bbAppManagedConfig = await createBbAppManagedConfigReloader({
     config: runtimeConfig,
@@ -429,6 +435,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       skillTreeRegistry,
       telemetry,
       terminalSessions,
+      terminalShells,
       watchInterests,
       sharedPorts,
       walCheckpointer,
@@ -513,6 +520,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     plugins: pluginService,
     telemetry,
     terminalSessions,
+    terminalShells,
     walCheckpointer,
   };
   const providerModelCatalogPrewarm =
