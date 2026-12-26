@@ -159,7 +159,7 @@ function LightboxZoomableImage({
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-[max(0.5rem,env(safe-area-inset-top))] size-11 rounded-full bg-black/45 text-white hover:bg-black/60 hover:text-white"
+          className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-[max(0.5rem,var(--bb-safe-area-top,env(safe-area-inset-top)))] size-11 rounded-full bg-black/45 text-white hover:bg-black/60 hover:text-white"
           onClick={resetView}
           aria-label="Fit image to screen"
         >
@@ -358,7 +358,7 @@ export function ImageLightbox({
         type="button"
         variant="ghost"
         size="icon"
-        className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-[max(0.5rem,env(safe-area-inset-top))] size-11 rounded-full bg-black/45 text-white hover:bg-black/60 hover:text-white"
+        className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-[max(0.5rem,var(--bb-safe-area-top,env(safe-area-inset-top)))] size-11 rounded-full bg-black/45 text-white hover:bg-black/60 hover:text-white"
         onClick={onClose}
         aria-label={
           mediaType === "video" ? "Close video preview" : "Close image preview"

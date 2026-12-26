@@ -43,8 +43,8 @@ it.each([
     try {
       const computed = getComputedStyle(sidebar);
       expect(computed.paddingLeft).toBe(`${left}px`);
-      expect(computed.paddingTop).toBe("20px");
-      expect(computed.paddingBottom).toBe("30px");
+      expect(computed.paddingTop).toBe("var(--bb-safe-area-top,20px)");
+      expect(computed.paddingBottom).toBe("var(--bb-safe-area-bottom,30px)");
       expect(computed.paddingRight).toBe("0px");
     } finally {
       style.remove();
