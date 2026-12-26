@@ -5,6 +5,7 @@ import { lazy, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getLastPluginSlotCrash,
   PluginSlotMount,
   resetAllCrashedPluginSlotsForTest,
   resetCrashedPluginSlots,
@@ -86,7 +87,18 @@ describe("PluginSlotMount", () => {
       rejectChunk(new Error("Failed to fetch dynamically imported module"));
     });
 
-    expect(onCrash).toHaveBeenCalledWith("split");
+    expect(onCrash).toHaveBeenCalledWith("split", {
+      name: "Error",
+      message: "Failed to fetch dynamically imported module",
+      stack: expect.stringContaining(
+        "Failed to fetch dynamically imported module",
+      ),
+    });
+    expect(getLastPluginSlotCrash("split")).toMatchObject({
+      slotKind: "threadPanelTab",
+      slotId: "diff",
+      message: "Failed to fetch dynamically imported module",
+    });
     expect(screen.getByText("plugin split crashed")).toBeDefined();
     expect(screen.getByText("healthy slot")).toBeDefined();
   });
@@ -175,5 +187,154 @@ describe("PluginSlotMount", () => {
       </PluginSlotMount>,
     );
     expect(screen.getByText("healthy slot")).toBeDefined();
+  });
+
+  it("passes the caught exception to onCrash and keeps it after the slot is reloaded", () => {
+    const onCrash = vi.fn();
+    const first = render(
+      <PluginSlotMount
+        pluginId="broken"
+        slotKind="navPanel"
+        slotId="board"
+        onCrash={onCrash}
+      >
+        <Bomb />
+      </PluginSlotMount>,
+    );
+    const crash = {
+      name: "Error",
+      message: "kaboom",
+      stack: expect.stringContaining("kaboom"),
+    };
+    expect(onCrash).toHaveBeenCalledWith("broken", crash);
+
+    first.unmount();
+    resetCrashedPluginSlots("broken");
+    render(
+      <PluginSlotMount pluginId="broken" slotKind="navPanel" slotId="board">
+        <Healthy />
+      </PluginSlotMount>,
+    );
+
+    expect(screen.getByText("healthy slot")).toBeDefined();
+    expect(getLastPluginSlotCrash("broken")).toEqual({
+      slotKind: "navPanel",
+      slotId: "board",
+      ...crash,
+    });
+  });
+
+  it("caps the recorded stack and tolerates non-Error throws", () => {
+    function LongStackBomb(): never {
+      const error = new TypeError("deep");
+      error.stack = "x".repeat(50_000);
+      throw error;
+    }
+    function StringBomb(): never {
+      throw "plain string";
+    }
+    const onCrash = vi.fn();
+    render(
+      <>
+        <PluginSlotMount
+          pluginId="long"
+          slotKind="homepageSection"
+          slotId="a"
+          onCrash={onCrash}
+        >
+          <LongStackBomb />
+        </PluginSlotMount>
+        <PluginSlotMount
+          pluginId="string"
+          slotKind="homepageSection"
+          slotId="b"
+          onCrash={onCrash}
+        >
+          <StringBomb />
+        </PluginSlotMount>
+      </>,
+    );
+
+    const long = getLastPluginSlotCrash("long");
+    expect(long?.name).toBe("TypeError");
+    expect(long?.message).toBe("deep");
+    expect(long?.stack?.length).toBeLessThanOrEqual(4_000);
+    expect(onCrash).toHaveBeenCalledWith("string", {
+      name: "Error",
+      message: "plain string",
+      stack: null,
+    });
+    expect(screen.getByText("plugin string crashed")).toBeDefined();
+  });
+
+  it("records a safe summary when the thrown value fights back", () => {
+    function StackGetterBomb(): never {
+      const error = new Error("getter");
+      Object.defineProperty(error, "stack", {
+        get() {
+          throw new Error("no stack for you");
+        },
+      });
+      throw error;
+    }
+    function NullProtoBomb(): never {
+      throw Object.create(null);
+    }
+    function ObjectMessageBomb(): never {
+      const error = new Error("replaced");
+      Reflect.set(error, "message", { secret: "props" });
+      throw error;
+    }
+    function ForeignBomb(): never {
+      throw {
+        name: "TypeError",
+        message: "foreign",
+        stack: "TypeError: foreign",
+      };
+    }
+    const onCrash = vi.fn();
+    render(
+      <>
+        {[
+          ["getter", StackGetterBomb],
+          ["nullproto", NullProtoBomb],
+          ["objmsg", ObjectMessageBomb],
+          ["foreign", ForeignBomb],
+        ].map(([pluginId, Thrower]) => (
+          <PluginSlotMount
+            key={String(pluginId)}
+            pluginId={String(pluginId)}
+            slotKind="homepageSection"
+            slotId="a"
+            onCrash={onCrash}
+          >
+            {typeof Thrower === "function" ? <Thrower /> : null}
+          </PluginSlotMount>
+        ))}
+        <Healthy />
+      </>,
+    );
+
+    expect(screen.getByText("healthy slot")).toBeDefined();
+    expect(onCrash).toHaveBeenCalledWith("getter", {
+      name: "Error",
+      message: "getter",
+      stack: null,
+    });
+    expect(onCrash).toHaveBeenCalledWith("nullproto", {
+      name: "Error",
+      message: "Unknown error",
+      stack: null,
+    });
+    expect(onCrash).toHaveBeenCalledWith("objmsg", {
+      name: "Error",
+      message: "Error: [object Object]",
+      stack: expect.any(String),
+    });
+    expect(onCrash).toHaveBeenCalledWith("foreign", {
+      name: "TypeError",
+      message: "foreign",
+      stack: "TypeError: foreign",
+    });
   });
 });

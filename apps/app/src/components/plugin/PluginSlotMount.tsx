@@ -18,6 +18,52 @@ import {
 
 const crashedSlotInstances = new Map<string, string | undefined>();
 
+const PLUGIN_SLOT_CRASH_TEXT_LIMIT = 1_000;
+const PLUGIN_SLOT_CRASH_STACK_LIMIT = 4_000;
+
+export interface PluginSlotCrash {
+  name: string;
+  message: string;
+  stack: string | null;
+}
+
+interface RecordedPluginSlotCrash extends PluginSlotCrash {
+  slotKind: string;
+  slotId: string;
+}
+
+const lastSlotCrashByPlugin = new Map<string, RecordedPluginSlotCrash>();
+
+export function getLastPluginSlotCrash(
+  pluginId: string,
+): RecordedPluginSlotCrash | undefined {
+  return lastSlotCrashByPlugin.get(pluginId);
+}
+
+function readCrashText(read: () => unknown, limit: number): string | null {
+  try {
+    const value = read();
+    return typeof value === "string" ? value.slice(0, limit) : null;
+  } catch {
+    return null;
+  }
+}
+
+function summarizeSlotCrash(error: unknown): PluginSlotCrash {
+  const field = (key: string, limit: number) =>
+    typeof error === "object" && error !== null
+      ? readCrashText(() => Reflect.get(error, key), limit)
+      : null;
+  return {
+    name: field("name", PLUGIN_SLOT_CRASH_TEXT_LIMIT) ?? "Error",
+    message:
+      field("message", PLUGIN_SLOT_CRASH_TEXT_LIMIT) ??
+      readCrashText(() => String(error), PLUGIN_SLOT_CRASH_TEXT_LIMIT) ??
+      "Unknown error",
+    stack: field("stack", PLUGIN_SLOT_CRASH_STACK_LIMIT),
+  };
+}
+
 function isSlotInstanceCrashed(
   instanceKey: string,
   resetKey: string | undefined,
@@ -80,6 +126,7 @@ export function resetCrashedPluginSlots(pluginId: string): void {
 
 export function resetAllCrashedPluginSlotsForTest(): void {
   crashedSlotInstances.clear();
+  lastSlotCrashByPlugin.clear();
 }
 
 function CrashedPluginChip({ pluginId }: { pluginId: string }) {
@@ -97,11 +144,13 @@ function MarkSlotRevealed({ onReveal }: { onReveal: () => void }) {
 
 interface PluginSlotBoundaryProps {
   pluginId: string;
+  slotKind: string;
+  slotId: string;
   instanceKey: string;
   children: ReactNode;
   fallback?: ReactNode;
   resetKey?: string;
-  onCrash?: (pluginId: string) => void;
+  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
 }
 
 interface PluginSlotBoundaryState {
@@ -159,18 +208,24 @@ class PluginSlotBoundary extends Component<
     };
   }
 
-  override componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: unknown, info: ErrorInfo): void {
     releaseSlotInstanceOwnedState(this.props.instanceKey);
     this.ownedStateReleases.clear();
     crashedSlotInstances.set(this.props.instanceKey, this.props.resetKey);
+    const crash = summarizeSlotCrash(error);
+    lastSlotCrashByPlugin.set(this.props.pluginId, {
+      slotKind: this.props.slotKind,
+      slotId: this.props.slotId,
+      ...crash,
+    });
     console.warn(
       this.props.resetKey === undefined
-        ? `[plugin:${this.props.pluginId}] slot "${this.props.instanceKey}" crashed and is disabled for this session: ${error.message}`
-        : `[plugin:${this.props.pluginId}] slot "${this.props.instanceKey}" crashed and is disabled until its input changes: ${error.message}`,
+        ? `[plugin:${this.props.pluginId}] slot "${this.props.instanceKey}" crashed and is disabled for this session: ${crash.message}`
+        : `[plugin:${this.props.pluginId}] slot "${this.props.instanceKey}" crashed and is disabled until its input changes: ${crash.message}`,
       info.componentStack,
     );
     try {
-      this.props.onCrash?.(this.props.pluginId);
+      this.props.onCrash?.(this.props.pluginId, crash);
     } catch (notifyError) {
       console.warn(
         `[plugin:${this.props.pluginId}] slot crash notifier failed`,
@@ -225,7 +280,7 @@ interface PluginSlotMountProps {
   crashResetKey?: string;
   instanceId?: string;
   wrapRoot?: boolean;
-  onCrash?: (pluginId: string) => void;
+  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
 }
 
 export function PluginSlotMount({
@@ -245,6 +300,8 @@ export function PluginSlotMount({
     <PluginContext.Provider value={pluginId}>
       <PluginSlotBoundary
         pluginId={pluginId}
+        slotKind={slotKind}
+        slotId={slotId}
         instanceKey={pluginSlotInstanceKey(
           pluginId,
           slotKind,
