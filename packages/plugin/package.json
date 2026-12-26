@@ -61,6 +61,12 @@
       "import": "./dist/experimental.js",
       "default": "./dist/experimental.js"
     },
+    "./tables": {
+      "source": "./src/tables.ts",
+      "types": "./dist/tables.d.ts",
+      "import": "./dist/tables.js",
+      "default": "./dist/tables.js"
+    },
     "./testing": {
       "source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
@@ -78,6 +84,18 @@
       "types": "./dist/testing/host.d.ts",
       "import": "./dist/testing/host.js",
       "default": "./dist/testing/host.js"
+    },
+    "./testing/tables": {
+      "source": "./src/testing/tables.ts",
+      "types": "./dist/testing/tables.d.ts",
+      "import": "./dist/testing/tables.js",
+      "default": "./dist/testing/tables.js"
+    },
+    "./internal/tables": {
+      "source": "./src/internal/tables.ts",
+      "types": "./dist/internal/tables.d.ts",
+      "import": "./dist/internal/tables.js",
+      "default": "./dist/internal/tables.js"
     },
     "./internal/v1-api": {
       "source": "./src/internal/v1-api.ts",
@@ -108,8 +126,11 @@
     "@bb/domain": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
+    "better-sqlite3": "13.0.3",
+    "drizzle-orm": "^0.45.4",
     "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
@@ -122,6 +143,8 @@
   "peerDependencies": {
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.0.0",
+    "better-sqlite3": ">=12.0.0",
+    "drizzle-orm": "^0.45.0",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
@@ -129,6 +152,12 @@
       "optional": true
     },
     "@types/react": {
+      "optional": true
+    },
+    "better-sqlite3": {
+      "optional": true
+    },
+    "drizzle-orm": {
       "optional": true
     },
     "react": {

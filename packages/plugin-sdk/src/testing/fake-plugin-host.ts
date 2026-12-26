@@ -1645,6 +1645,11 @@ function createFakePluginHostInternal(
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
     },
+    get internal_DO_NOT_USE_database(): never {
+      throw new Error(
+        "Pass testDatabase(pluginId).service from @get-bb/plugin/testing/tables in services",
+      );
+    },
     get internal_DO_NOT_USE_terminalShells(): never {
       throw new Error("Pass fakeService(TerminalShells, ...) in services");
     },

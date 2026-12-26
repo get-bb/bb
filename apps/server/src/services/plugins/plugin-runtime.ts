@@ -2167,6 +2167,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     }
     const handle = createPluginApi({
       recordPluginUse: () => capturePluginUse(deps, row.id),
+      bundled: row.sourceKind === "builtin",
       terminalShells: (onDispose) =>
         deps.terminalSessions?.shellsFor(row.id, onDispose),
       pluginId: row.id,
