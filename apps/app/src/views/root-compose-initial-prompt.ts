@@ -1,5 +1,5 @@
+import { INITIAL_PROMPT_MAX_LENGTH } from "@bb/mobile-bridge";
 import { sliceUtf16Head } from "@bb/text-utils";
-export const INITIAL_PROMPT_MAX_LENGTH = 8000;
 
 export const INITIAL_PROMPT_SEARCH_PARAM = "initialPrompt";
 

@@ -1,3 +1,6 @@
+import { INITIAL_PROMPT_MAX_LENGTH } from "@bb/mobile-bridge";
+import { sliceUtf16Head } from "@bb/text-utils";
+
 export type ShareIntentKind = "text" | "weburl" | "media" | "file";
 
 export interface InboundShareIntent {
@@ -56,5 +59,10 @@ export function composeSeedFromShareIntent(
     (part) => part.length > 0,
   );
   if (parts.length === 0) return null;
-  return { initialPrompt: parts.join("\n\n") };
+  return {
+    initialPrompt: sliceUtf16Head(
+      parts.join("\n\n"),
+      INITIAL_PROMPT_MAX_LENGTH,
+    ).trimEnd(),
+  };
 }

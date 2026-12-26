@@ -1,6 +1,8 @@
 import {
   MOBILE_BRIDGE_VERSION,
   buildBridgeInjectionScript,
+  buildPageNavigationEvent,
+  type PageCapability,
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
 import Constants from "expo-constants";
@@ -98,7 +100,7 @@ export function ProfileWebViewScreen() {
   const session = connection?.session ?? IDLE_SESSION;
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
-  const pageNavigates = useRef(false);
+  const pageCapabilities = useRef<readonly PageCapability[]>([]);
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export function ProfileWebViewScreen() {
 
   useEffect(() => {
     canGoBack.current = false;
-    pageNavigates.current = false;
+    pageCapabilities.current = [];
   }, [loadScope, reloadKey]);
 
   useFocusEffect(
@@ -174,7 +176,7 @@ export function ProfileWebViewScreen() {
     },
     onPath: rememberPath,
     onCapabilities: (capabilities) => {
-      pageNavigates.current = capabilities.includes("navigate");
+      pageCapabilities.current = capabilities;
     },
     onOpenNative: (screen) => {
       if (screen === "device-settings") openDeviceSettings();
@@ -219,11 +221,16 @@ export function ProfileWebViewScreen() {
       const action = resolveShellOpen({
         switchingProfile,
         load,
-        pageNavigates: pageNavigates.current,
+        pageNavigates: pageCapabilities.current.includes("navigate"),
       });
       if (action === "navigate") {
-        bridge.send({ type: "navigate", path });
-        rememberPath(path);
+        const event = buildPageNavigationEvent(path, pageCapabilities.current);
+        if (event === null) {
+          toast.error("This page could not open the link or shared text.");
+          return;
+        }
+        bridge.send(event);
+        rememberPath(event.type === "navigate" ? event.path : "/");
         return;
       }
       setOpenPath(path);
@@ -512,7 +519,7 @@ export function ProfileWebViewScreen() {
               }
         }
         onLoadStart={() => {
-          pageNavigates.current = false;
+          pageCapabilities.current = [];
           bridge.resetVoice();
         }}
         onNavigationStateChange={(state) => {
