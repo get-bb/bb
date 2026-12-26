@@ -19,12 +19,36 @@ describe("terminal shell policy", () => {
     expect(terminalShellArgs({ shell: POWERSHELL_7, start })).toEqual([
       "-NoLogo",
       "-Command",
-      "pnpm dev\nif (-not $?) { if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }",
+      "pnpm dev; if (-not $?) { if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }",
     ]);
     expect(
       terminalShellArgs({ shell: "C:\\Windows\\System32\\cmd.exe", start }),
     ).toEqual(["/d", "/s", "/c", "pnpm dev"]);
   });
+
+  it.each(["git status # note", "tool.exe --% literal"])(
+    "keeps the exit check outside line-sensitive PowerShell syntax: %s",
+    (command) => {
+      const args = terminalShellArgs({
+        shell: POWERSHELL_7,
+        start: { mode: "command", command },
+      });
+      expect(args[2]).toContain(command + "\nif (-not $?)");
+    },
+  );
+
+  it.each([POWERSHELL_7, WINDOWS_POWERSHELL])(
+    "keeps single-line argv safe for the cmd.exe fallback with %s",
+    (shell) => {
+      const args = terminalShellArgs({
+        shell,
+        start: { mode: "argv", argv: ["git", "status", "--short"] },
+      });
+
+      expect(args.join(" ")).not.toMatch(/[\r\n]/u);
+      expect(args[2]).toContain("exit $LASTEXITCODE");
+    },
+  );
 
   it("starts an interactive POSIX shell as a login shell and leaves Windows shells alone", () => {
     const start = { mode: "shell" } as const;
