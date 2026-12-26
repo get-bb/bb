@@ -984,9 +984,18 @@ export function createPiDeltaTranslator(
             });
           }
         }
-        const usage = piEvent.data.settlementOnly
-          ? undefined
-          : toAssistantUsageBreakdown(lastAssistant);
+        let usage: ThreadEventTokenUsageBreakdown | undefined;
+        let reportedTtlMs: number | undefined;
+        if (!piEvent.data.settlementOnly) {
+          for (const message of piEvent.data.messages) {
+            if (message.role !== "assistant" || !message.usage) continue;
+            usage = addTokenUsage(
+              usage ?? ZERO_TOKEN_USAGE,
+              toAssistantUsageBreakdown(message.usage),
+            );
+            reportedTtlMs = toPromptCacheTtlMs(message.usage) ?? reportedTtlMs;
+          }
+        }
         if (usage && !(settlementError && usage.totalTokens === 0)) {
           const threadKey = context?.threadId ?? "";
           const total = addTokenUsage(
@@ -994,7 +1003,6 @@ export function createPiDeltaTranslator(
             usage,
           );
           cumulativeTokensByThreadId.set(threadKey, total);
-          const reportedTtlMs = toPromptCacheTtlMs(lastAssistant);
           if (reportedTtlMs !== undefined) {
             promptCacheTtlMsByThreadId.set(threadKey, reportedTtlMs);
           }
@@ -1290,10 +1298,9 @@ const PI_ONE_HOUR_CACHE_TTL_MS = 60 * 60_000;
 const PI_FIVE_MINUTE_CACHE_TTL_MS = 5 * 60_000;
 
 function toPromptCacheTtlMs(
-  lastAssistant: PiAssistantMessage | undefined,
+  usage: z.infer<typeof piAssistantUsageSchema>,
 ): number | undefined {
-  const usage = lastAssistant?.usage;
-  if (usage?.cacheWrite1h === undefined) return undefined;
+  if (usage.cacheWrite1h === undefined) return undefined;
   if (usage.cacheWrite1h > 0) return PI_ONE_HOUR_CACHE_TTL_MS;
   if (toNonNegativeNumber(usage.cacheWrite) > 0) {
     return PI_FIVE_MINUTE_CACHE_TTL_MS;
@@ -1302,11 +1309,8 @@ function toPromptCacheTtlMs(
 }
 
 function toAssistantUsageBreakdown(
-  lastAssistant: PiAssistantMessage | undefined,
+  typedUsage: z.infer<typeof piAssistantUsageSchema>,
 ) {
-  const typedUsage = lastAssistant?.usage;
-  if (!typedUsage) return undefined;
-
   const inputTokens = toNonNegativeNumber(typedUsage.input);
   const outputTokens = toNonNegativeNumber(typedUsage.output);
   const cachedInputTokens =
