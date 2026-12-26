@@ -2496,6 +2496,13 @@ function createCanUseTool(threadIdRef: ThreadIdRef): CanUseTool {
 
   return async (toolName, input, options) => {
     await new Promise<void>((resolve) => setImmediate(resolve));
+    if (options.signal.aborted) {
+      return {
+        behavior: "deny",
+        message: "Interactive request cancelled",
+        toolUseID: options.toolUseID,
+      };
+    }
 
     const threadSession = threadAttachments.get(
       threadIdRef.current,
