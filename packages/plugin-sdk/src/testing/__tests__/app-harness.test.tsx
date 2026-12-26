@@ -798,6 +798,27 @@ describe("loadPluginApp", () => {
   });
 
   it.each([
+    ["fixed", { onClose: () => undefined }, "onClose requires action"],
+    ["action", { usePresentation: "Title" }, "usePresentation must be"],
+  ])("rejects a %s tab with %o", async (availability, members, message) => {
+    await expect(
+      loadPluginApp(
+        definePluginApp((builder) => {
+          builder.slots.experimental_tab({
+            id: "details",
+            title: "Details",
+            icon: "Info",
+            context: { kind: "thread" },
+            availability,
+            component: Panel,
+            ...members,
+          } as never);
+        }),
+      ),
+    ).rejects.toThrow(message);
+  });
+
+  it.each([
     ["missing owner", {}, 1],
     ["different owner", { panelId: "other-page" }, 1],
     ["unknown options", { deprecatedSetting: true }, 1],

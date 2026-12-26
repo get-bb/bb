@@ -39,6 +39,7 @@ export interface AppTabOpenIntent {
   target?: JsonValue;
   params?: JsonValue;
   title?: string;
+  key?: string;
 }
 
 interface AppNavigationHostCapabilities {

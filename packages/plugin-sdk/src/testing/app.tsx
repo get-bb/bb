@@ -3555,6 +3555,7 @@ export function renderSlot<
       return {
         tab: tabOptions.tab,
         ...(tabOptions.title === undefined ? {} : { title: tabOptions.title }),
+        ...(tabOptions.key === undefined ? {} : { key: tabOptions.key }),
         ...(tabOptions.params === undefined
           ? {}
           : { params: strictJsonRoundTrip(tabOptions.params, "tab params") }),

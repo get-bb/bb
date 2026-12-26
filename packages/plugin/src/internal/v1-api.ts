@@ -943,6 +943,7 @@ export const v1UiExports = {
     "ExperimentalSidebarNavigationState as SidebarNavigationState",
     "ExperimentalSidebarNavigationTarget as SidebarNavigationTarget",
     "ExperimentalTabContext as TabContext",
+    "ExperimentalTabPresentation as TabPresentation",
     "ExperimentalTabReference as TabReference",
     "ExperimentalTabTargetReference as TabTargetReference",
     "ExperimentalTerminalAppearance as TerminalAppearance",

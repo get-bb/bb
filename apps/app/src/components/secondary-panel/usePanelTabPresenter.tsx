@@ -4,6 +4,7 @@ import { getEnvironmentFilePreviewSourceRef } from "@bb/client-core";
 import { COARSE_POINTER_COMPACT_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { Icon } from "@bb/shared-ui/icon";
 import { PluginIcon, PluginItemIcon } from "@/components/plugin/PluginIcon";
+import type { PluginTabPresentations } from "@/components/plugin/PluginTabPresentations";
 import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
 import { parsePluginDetailKey } from "@/components/plugin/plugin-detail-key";
 import {
@@ -121,12 +122,14 @@ export function usePanelTabPresenter({
   tabs,
   terminalsById,
   pluginActions,
+  pluginPresentations,
   workspaceTags,
   onPluginDetailTitleResolved,
 }: {
   tabs: readonly SecondaryFileFixedPanelTab[];
   terminalsById: ReadonlyMap<string, TerminalSession>;
   pluginActions: readonly PanelTabPluginAction[];
+  pluginPresentations: PluginTabPresentations;
   workspaceTags: ReadonlyMap<string, string>;
   onPluginDetailTitleResolved: (args: RenamePluginDetailTabArgs) => void;
 }): (tab: SecondaryFileFixedPanelTab) => PanelTabPresentation {
@@ -254,19 +257,20 @@ export function usePanelTabPresenter({
               candidate.pluginId === tab.pluginId &&
               candidate.id === tab.actionId,
           );
+          const presentation = pluginPresentations.get(tab.id);
           return {
             contentFillsRegion:
               tab.fileOpenerOwner !== undefined || action?.layout === "flush",
             isPinned: false,
-            label: tab.title,
+            label: presentation?.title ?? tab.title,
             leadingVisual: (
               <PluginItemIcon
                 pluginId={tab.pluginId}
-                icon={action?.icon ?? null}
+                icon={presentation?.icon ?? action?.icon ?? null}
                 className={COARSE_POINTER_COMPACT_ICON_SIZE_CLASS}
               />
             ),
-            statusLabel: null,
+            statusLabel: presentation?.status ?? null,
           };
         }
         case "plugin-detail": {
@@ -288,6 +292,12 @@ export function usePanelTabPresenter({
         }
       }
     },
-    [detailSources, pluginActions, terminalsById, workspaceTags],
+    [
+      detailSources,
+      pluginActions,
+      pluginPresentations,
+      terminalsById,
+      workspaceTags,
+    ],
   );
 }

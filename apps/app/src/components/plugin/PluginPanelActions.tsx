@@ -1,4 +1,8 @@
-import { PluginTabScope } from "./PluginTabs";
+import {
+  findPluginActionTab,
+  PluginTabScope,
+  type PluginTabContext,
+} from "./PluginTabs";
 import type {
   ExperimentalPluginActionContext,
   ExperimentalThreadEnvironment,
@@ -41,6 +45,7 @@ export interface OpenPluginPanelArgs {
   actionId: string;
   title: string;
   paramsJson: string | null;
+  key?: string;
 }
 
 export type OpenPluginPanelHandler = (args: OpenPluginPanelArgs) => void;
@@ -82,10 +87,11 @@ export function createPanelActionDestination({
       tabId: action.id,
     },
     availability: "action",
-    panelTabId(params) {
+    panelTabId(params, key) {
       try {
         return createPluginPanelFixedPanelTab({
           actionId: action.id,
+          key: key ?? null,
           paramsJson: serializeParams(params),
           pluginId: action.pluginId,
           title: action.title,
@@ -106,6 +112,7 @@ export function createPanelActionDestination({
         actionId: action.id,
         title: options?.title ?? action.title,
         paramsJson,
+        ...(options?.key === undefined ? {} : { key: options.key }),
       });
       return true;
     },
@@ -132,7 +139,7 @@ function runPanelActionLauncher(
 
 interface RunPluginPanelActionArgs {
   action: Extract<PluginTabSlot, { availability: "action" }>;
-  context: import("./PluginTabs").PluginTabContext;
+  context: PluginTabContext;
   actionContext: ExperimentalPluginActionContext;
 }
 
@@ -353,21 +360,11 @@ function RegisteredActionTabContent({
   context: Exclude<PluginPanelSurfaceContext, { kind: "new-thread" }>;
 }) {
   const tabs = usePluginSlotKind("tabs");
-  const action = tabs.find(
-    (candidate) =>
-      candidate.pluginId === tab.pluginId &&
-      candidate.id === tab.actionId &&
-      candidate.availability === "action" &&
-      (candidate.context.kind === "thread"
-        ? context.kind === "thread"
-        : context.kind === "nav-panel" &&
-          candidate.context.panelId === context.panelId &&
-          candidate.pluginId === context.pluginId),
-  );
+  const action = findPluginActionTab(tabs, tab, context);
   const params = usePersistedActionParams(tab);
   if (action === undefined && context.kind === "nav-panel")
     return <NewThreadActionTabContent tab={tab} projectId={null} />;
-  if (action === undefined || action.availability !== "action")
+  if (action === undefined)
     return <UnavailableActionTab pluginId={tab.pluginId} />;
   return (
     <PanelActionTabFrame

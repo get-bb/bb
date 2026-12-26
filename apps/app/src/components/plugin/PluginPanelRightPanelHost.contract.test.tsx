@@ -27,6 +27,7 @@ import {
   ContractStateProbe,
   ContractTargetedFixedTab,
   contractActionPanelTabId,
+  contractTabLifecycle,
   contractTarget,
   describePanelControllerContract,
   readContractNavigate,
@@ -165,6 +166,7 @@ beforeEach(() => {
           title: "Chat",
           icon: "Chat",
           component: ContractActionTab,
+          ...contractTabLifecycle,
         });
       }),
     ),
@@ -179,7 +181,12 @@ afterEach(() => {
 
 describePanelControllerContract(
   "plugin nav-panel page",
-  { fixedTabs: true, actionTabs: true, navigation: true },
+  {
+    fixedTabs: true,
+    actionTabs: true,
+    actionTabLifecycle: true,
+    navigation: true,
+  },
   async () => {
     const probe: ContractPanelRef = { current: null };
     const sink: ContractStateSink = { current: null };

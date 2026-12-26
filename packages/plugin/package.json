@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin",
-  "version": "1.0.0-rc.0",
+  "version": "1.0.0-rc.1",
   "description": "Write bb plugins: contracts, server, app and host entries, and test helpers",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
