@@ -60,6 +60,64 @@ describe("plugin build toolchain", () => {
   });
 
   describe("fetched toolchain", () => {
+    async function useFixtureInstaller(withBinary: boolean): Promise<void> {
+      const cli = join(baseDir, "install.cjs");
+      await writeFile(
+        cli,
+        `
+          const { mkdirSync, writeFileSync } = require("node:fs");
+          const { join } = require("node:path");
+          const modules = join(process.argv[process.argv.indexOf("--prefix") + 1], "node_modules");
+          for (const [name, version] of Object.entries(${JSON.stringify(PLUGIN_TOOLCHAIN_PINS)})) {
+            const dir = join(modules, name);
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version }));
+            writeFileSync(join(dir, "index.js"), "");
+          }
+          if (${withBinary}) {
+            const pkg = join(modules, "@esbuild", process.platform + "-" + process.arch);
+            mkdirSync(join(pkg, "bin"), { recursive: true });
+            writeFileSync(join(pkg, process.platform === "win32" ? "esbuild.exe" : "bin/esbuild"), "");
+          }
+        `,
+      );
+      vi.spyOn(hostToolchain, "bundledNpmCli").mockReturnValue(cli);
+    }
+
+    it("rejects a staged JS wrapper without its platform executable", async () => {
+      await useFixtureInstaller(false);
+      const onFetchDone = vi.fn();
+      await expect(
+        resolvePluginBuildToolchain(baseDir, {
+          ignoreLocal: true,
+          onFetchDone,
+        }),
+      ).rejects.toThrow(/incomplete or misversioned/);
+      expect(onFetchDone).not.toHaveBeenCalled();
+      expect(await readdir(baseDir)).toEqual(["install.cjs"]);
+    });
+
+    it("repairs a marked cache missing the executable and reuses the repair", async () => {
+      await useFixtureInstaller(true);
+      const options = { ignoreLocal: true, onFetchStart: vi.fn() };
+      await resolvePluginBuildToolchain(baseDir, options);
+      const native = join(
+        toolchainCacheDir(baseDir),
+        "node_modules",
+        "@esbuild",
+      );
+      await rm(native, { recursive: true });
+
+      await resolvePluginBuildToolchain(baseDir, options);
+      expect(options.onFetchStart).toHaveBeenCalledTimes(2);
+      expect(await readdir(native)).toContain(
+        `${process.platform}-${process.arch}`,
+      );
+
+      await resolvePluginBuildToolchain(baseDir, options);
+      expect(options.onFetchStart).toHaveBeenCalledTimes(2);
+    });
+
     it.runIf(process.env.BB_TEST_TOOLCHAIN_FETCH === "1")(
       "builds a plugin frontend with nothing resolvable locally",
       async () => {
