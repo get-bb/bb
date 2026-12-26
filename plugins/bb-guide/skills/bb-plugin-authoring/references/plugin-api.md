@@ -2,7 +2,8 @@
 
 Use this for every new plugin. `bb plugin new <name>` creates one. Plugins on
 the older `bb.*` API keep working; `bb plugin migrate --api` lists how each
-call changes.
+call changes. For an agent tool, a command, SQLite, a schedule, a thread tab or a
+page test, copy from [common-jobs.md](common-jobs.md).
 
 ## The idea
 
@@ -152,6 +153,9 @@ export default definePlugin({
 });
 ```
 
+- `ctx.provide` returns `refresh`, `refreshTags`, `emit` and `listeners`. To
+  call one of your own members from elsewhere in the plugin, write it as a
+  function and use that in both places.
 - `refresh(name, …)` tells followers to read again: one value, all values
   under an ID, or every value of that state.
 - To refresh every list that contains a changed item, give each state `tags`
@@ -270,7 +274,7 @@ function Page() {
   const navigate = useService(Navigate);
   const text = useObserve(notes.text("today"));
   const write = useMutation(notes.write);
-  if (!("data" in text)) return <p>{text.status}</p>;
+  if (text.data === undefined) return <p>{text.status}</p>;
   return (
     <>
       <p>{text.data}</p>
@@ -301,7 +305,7 @@ export default definePlugin({
 ```
 
 - A state updates by itself when the server calls `refresh`. After a failed
-  read the snapshot still has the last value, so test `"data" in snapshot`.
+  read the snapshot still has the last value, so test `snapshot.data`.
 - `useMutation(call, { optimistic })` shows a change before the server has
   answered, and takes it back when the call fails.
 - `useRefresh()` reads a value again, for a refresh button. Pass it one state
@@ -333,11 +337,11 @@ export const Toolbar = () => (
 
 export default definePlugin({
   provides: [NotesView],
-  apply(ctx) {
-    ctx.provide(NotesView, {});
-  },
+  apply() {},
 });
 ```
+
+Call `ctx.provide(NotesView, …)` only when the service has `local` members.
 
 If the page had this slot before, `slot({ alias: "toolbar" })` also accepts what
 older plugins add under that name.
@@ -439,6 +443,5 @@ it("reports the number of notes", async () => {
 
 bb's own services come from a fake bb. Pass `settings` for setting values.
 `started.offer(fake)` and `started.withdraw(Notes)` make an optional service
-come and go. To test a page, use `renderSlot` from `@get-bb/plugin/testing/app` with
-`services: [fakeService(…)]`, or with `services: started.services` to run it
-against the real server entry.
+come and go. For a page, see
+[Test a page against its server](common-jobs.md#test-a-page-against-its-server).

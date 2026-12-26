@@ -1149,7 +1149,7 @@ function TodosPage() {
   });
   const remove = useMutation(todos.remove);
   const [title, setTitle] = useState("");
-  const items = "data" in list ? list.data : undefined;
+  const items = list.data;
   const error =
     add.error ??
     setDone.error ??
@@ -1259,6 +1259,45 @@ it("adds, completes and removes todos", async () => {
 `;
 }
 
+function appTestSource(): string {
+  return `// @vitest-environment jsdom
+import { startPlugin } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { fireEvent } from "@testing-library/react";
+import { expect, it } from "vitest";
+import app from "./app";
+import server from "./server";
+
+it("shows a todo once it is added", async () => {
+  const bb = await startPlugin(server);
+  const loaded = await loadPluginApp(app);
+  const page = renderSlot(
+    loaded.navPanels[0]!,
+    { subPath: "" },
+    { services: bb.services },
+  );
+  fireEvent.change(page.getByLabelText("New todo"), {
+    target: { value: "Ship it" },
+  });
+  fireEvent.click(page.getByText("Add"));
+  expect(await page.findByText("Ship it")).toBeTruthy();
+  await bb.stop();
+});
+`;
+}
+
+function vitestConfigSource(): string {
+  return `import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: {
+    alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
+  },
+});
+`;
+}
+
 function serviceKey(id: string): string {
   return id.replace(/[-/]+(.)/gu, (_match, letter: string) =>
     letter.toUpperCase(),
@@ -1285,6 +1324,8 @@ function tsconfigSource(): string {
         "server.ts",
         "server.test.ts",
         "app.tsx",
+        "app.test.tsx",
+        "vitest.config.ts",
         "components",
         "lib",
         "hooks",
@@ -1381,6 +1422,8 @@ A BB plugin that keeps a todo list. It shows every surface a plugin can own:
 - \`app.tsx\` — the app entry: an **Example todos** page in the left sidebar
   (\`shell.navPanel.add\`) built from the vendored components.
 - \`server.test.ts\` — a test that runs the server entry against a fake bb.
+- \`app.test.tsx\` — a test that uses the page with that same server entry.
+  \`vitest.config.ts\` lets tests import from \`@/\`, as the page does.
 - \`skills/example-todos/SKILL.md\` — a skill that tells agents how to keep the list
   with \`bb ${id}\`. BB imports it into agent threads automatically.
 - \`PLUGIN_OVERVIEW.md\` — the store listing text: a longer version of
@@ -1395,7 +1438,7 @@ Try it: install the plugin, open **Example todos** in the sidebar, then run
 Everything in \`contract.ts\` is an API. Another plugin adds \`Todos\` to
 \`inject\` and calls \`ctx.${serviceKey(id)}\`; its page uses \`useService(Todos)\`.
 People can call it too: \`bb plugin services\` lists it and
-\`bb plugin call ${id}.list\` runs it. Add an \`event\` for things that happen, a
+\`bb plugin call ${id} list\` runs it. Add an \`event\` for things that happen, a
 \`hook\` to let others decide something, or a \`slot\` to let them add to your page.
 \`package.json\` exports the contract, so plugins can import it from this package.
 
@@ -1575,6 +1618,7 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
           zod: "^4.6.5",
         },
         devDependencies: {
+          "@testing-library/react": "^16.3.2",
           "@types/better-sqlite3": "^9.6.0",
           "@types/node": "^22.0.0",
           "@types/react": "^19.0.0",
@@ -1582,6 +1626,9 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
           "better-sqlite3": "^13.0.3",
           "cron-parser": "^5.5.0",
           hono: "^4.11.9",
+          jsdom: "^29.1.1",
+          react: "^19.2.0",
+          "react-dom": "^19.2.0",
           typescript: "^5.7.0",
           vitest: "^5.1.2",
           ...PLUGIN_SHIMMED_TYPE_DEPENDENCIES,
@@ -1596,6 +1643,8 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
   const id = derivePluginId(packageName);
   await writeFile(join(targetDir, "contract.ts"), contractSource(id));
   await writeFile(join(targetDir, "server.test.ts"), serverTestSource());
+  await writeFile(join(targetDir, "app.test.tsx"), appTestSource());
+  await writeFile(join(targetDir, "vitest.config.ts"), vitestConfigSource());
   await writeFile(join(targetDir, "tsconfig.json"), tsconfigSource());
   for (const file of PLUGIN_STARTER_FILES) {
     const filePath = join(targetDir, file.target);
