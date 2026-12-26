@@ -3504,6 +3504,11 @@ export interface ExperimentalTerminalRendererRegistration {
   /** Optional one-line description shown with the choice. */
   description?: string;
   component: ComponentType<ExperimentalTerminalRendererProps>;
+  /**
+   * bb calls this when the user opens a panel that can hold terminals. Start
+   * to load what you need, so that the first terminal shows sooner.
+   */
+  preload?(): void;
 }
 
 /**

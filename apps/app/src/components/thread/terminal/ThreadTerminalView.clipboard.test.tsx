@@ -10,10 +10,17 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
+import { toast } from "sonner";
 import { appToast } from "@/components/ui/app-toast";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
+import { markPluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 import { settleLazyModules } from "@/test/lazy-modules";
+import {
+  drawTerminalsWith,
+  isDrawnByPlugin,
+  TERMINALS_UNDER_TEST,
+} from "@/test/fixtures/terminals-plugin";
 
 const preferences = vi.hoisted(() => ({ terminalCopyOnSelect: true }));
 
@@ -40,6 +47,7 @@ vi.mock("@bb/client-core", async (importOriginal) => {
 });
 
 beforeEach(() => {
+  markPluginFrontendsSettled();
   preferences.terminalCopyOnSelect = true;
   vi.stubGlobal("PointerEvent", MouseEvent);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
@@ -59,6 +67,15 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+function spyOnSuccessToasts() {
+  const success = vi.fn<(message: unknown) => string>(() => "toast");
+  vi.spyOn(appToast, "success").mockImplementation(success);
+  vi.spyOn(toast, "success").mockImplementation(success);
+  return success;
+}
+
+let isPlugin = false;
 
 async function mountTerminal() {
   const open = Terminal.prototype.open;
@@ -80,6 +97,7 @@ async function mountTerminal() {
   );
   const mountedTerminal = await settleLazyModules(opened);
   expect(view.container.querySelector(".xterm-screen")).not.toBeNull();
+  expect(isDrawnByPlugin(view.container)).toBe(isPlugin);
   await act(
     () =>
       new Promise<void>((resolve) => {
@@ -89,11 +107,16 @@ async function mountTerminal() {
   return { terminal: mountedTerminal, view };
 }
 
-describe("terminal clipboard interactions", () => {
+describe.each(TERMINALS_UNDER_TEST)("clipboard in %s", (terminalUnderTest) => {
+  beforeEach(async () => {
+    isPlugin = terminalUnderTest === "the Terminals plugin";
+    await drawTerminalsWith(terminalUnderTest);
+  });
+
   it("copies only the finished drag selection and shows one success notification", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const success = vi.spyOn(appToast, "success");
+    const success = spyOnSuccessToasts();
     const { terminal, view } = await mountTerminal();
     const terminalScreen = view.container.querySelector(".xterm-screen");
     if (terminalScreen === null) {
@@ -131,7 +154,7 @@ describe("terminal clipboard interactions", () => {
     preferences.terminalCopyOnSelect = false;
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const success = vi.spyOn(appToast, "success");
+    const success = spyOnSuccessToasts();
     const { terminal } = await mountTerminal();
     act(() => terminal.select(0, 0, 5));
     await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));

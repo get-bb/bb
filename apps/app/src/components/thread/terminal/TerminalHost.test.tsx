@@ -5,14 +5,19 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
 } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import type { ExperimentalTerminalRendererProps } from "@get-bb/plugin-sdk";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppNavigationHostProvider } from "@/lib/app-navigation-host";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { resetCrashedPluginSlots } from "@/components/plugin/PluginSlotMount";
+import {
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
 import {
   removePluginSlotRegistrations,
   setPluginSlotRegistrations,
@@ -20,11 +25,16 @@ import {
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
-import { terminalRendererProviderAtom } from "./terminal-renderer";
+import { preloadTerminalModules } from "./terminal-modules";
+import {
+  terminalRendererProviderAtom,
+  usePreloadTerminal,
+} from "./terminal-renderer";
 
 vi.mock("./ThreadTerminalView", () => ({
   ThreadTerminalView: () => <p>bb's own terminal</p>,
 }));
+vi.mock("./terminal-modules", () => ({ preloadTerminalModules: vi.fn() }));
 vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({
     data: { generalSettings: { terminalCopyOnSelect: true } },
@@ -33,8 +43,14 @@ vi.mock("@/hooks/queries/system-queries", () => ({
 
 const session = makeTerminalSession({ status: "running" });
 
+beforeEach(() => {
+  window.localStorage.clear();
+  markPluginFrontendsSettled();
+});
+
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   removePluginSlotRegistrations("neon");
   resetCrashedPluginSlots("neon");
   getDefaultStore().set(terminalRendererProviderAtom, "__automatic__");
@@ -43,11 +59,12 @@ afterEach(() => {
 
 function drawWith(
   component: (props: ExperimentalTerminalRendererProps) => React.ReactNode,
+  preload?: () => void,
 ) {
   setPluginSlotRegistrations(
     "neon",
     makePluginRegistrationSet({
-      terminalRenderers: [{ id: "neon", title: "Neon", component }],
+      terminalRenderers: [{ id: "neon", title: "Neon", component, preload }],
     }),
   );
 }
@@ -72,6 +89,32 @@ it("draws bb's own terminal until a plugin draws it, and again when the user pic
   expect(screen.getByText(`Neon ${session.id}`)).toBeTruthy();
   act(() => getDefaultStore().set(terminalRendererProviderAtom, "__builtin__"));
   expect(screen.getByText("bb's own terminal")).toBeTruthy();
+});
+
+it("waits for the plugins to load before it draws bb's own terminal", () => {
+  resetPluginFrontendBootStateForTest();
+  show();
+  expect(screen.queryByText("bb's own terminal")).toBeNull();
+  act(markPluginFrontendsSettled);
+  expect(screen.getByText("bb's own terminal")).toBeTruthy();
+});
+
+it("preloads only the terminal that will be drawn, and survives a broken one", () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const preload = vi.fn(() => {
+    throw new Error("offline");
+  });
+  const view = renderHook(({ isLikely }) => usePreloadTerminal(isLikely), {
+    initialProps: { isLikely: false },
+  });
+  act(() => drawWith(() => null, preload));
+  expect(preload).not.toHaveBeenCalled();
+  view.rerender({ isLikely: true });
+  expect(preload).toHaveBeenCalledOnce();
+  expect(error).toHaveBeenCalledOnce();
+  expect(preloadTerminalModules).not.toHaveBeenCalled();
+  act(() => getDefaultStore().set(terminalRendererProviderAtom, "__builtin__"));
+  expect(preloadTerminalModules).toHaveBeenCalledOnce();
 });
 
 it("goes back to bb's own terminal when the plugin's one crashes", () => {

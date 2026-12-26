@@ -41,6 +41,7 @@
     "plugins/side-chat",
     "plugins/task-dependencies",
     "plugins/tasks",
+    "plugins/terminals",
     "plugins/theme-preview",
     "plugins/thread-list",
     "plugins/workflows"
