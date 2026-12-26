@@ -15,6 +15,7 @@ import {
 } from "@bb/domain";
 import {
   COMPETING_TURN_ERROR_CODE,
+  PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE,
   STEER_UNCONFIRMED_ERROR_CODE,
   TURN_START_UNCONFIRMED_ERROR_CODE,
 } from "@bb/host-daemon-contract";
@@ -642,6 +643,9 @@ function answerRequest(
   }
 }
 
+const MISSING_SESSION_RECOVERY =
+  "Clear context (/clear or bb thread clear) for a new session, then resend; history is kept.";
+
 function refuseRequest(
   draft: Draft,
   request: ThreadTurnRequestState,
@@ -668,7 +672,10 @@ function refuseRequest(
     kind: "append-system-error",
     code: "thread_command_failed",
     message: `Command ${answer.commandType} failed`,
-    detail: answer.message,
+    detail:
+      answer.code === PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE
+        ? `${answer.message} ${MISSING_SESSION_RECOVERY}`
+        : answer.message,
     turnId: answer.scopeTurnId,
   });
   draft.move("run.failed");

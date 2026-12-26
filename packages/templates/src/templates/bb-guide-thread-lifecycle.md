@@ -29,7 +29,10 @@ Lifecycle:
   stay visible above that boundary. It is also the recovery for a send refused
   with `provider_session_unavailable` (`details.reason` foreign, ambiguous, or
   invalid: the recorded provider session belongs to another thread or has no
-  usable identity).
+  usable identity), and for a turn rejected with that reason because the
+  provider no longer has the session. Claude Code deletes a session that was not
+  used for `cleanupPeriodDays` (30 days by default). Clear the context, then
+  send the message again.
 
 Background tasks:
 

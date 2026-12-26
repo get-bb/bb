@@ -69,6 +69,23 @@ it("preserves the archived-session error text verbatim on a rejected resume", as
   expect(readFileSync(processLogPath, "utf8")).toContain("exit:");
 }, 30_000);
 
+it("rejects a resume as not restorable when Codex no longer has the rollout", async () => {
+  harness.sendRequest(3, "thread/resume", {
+    threadId: THREAD_ID,
+    providerThreadId: "missing-prov-1",
+    cwd: workspaceDir,
+    instructionMode: "append",
+    options: { ...FULL_ACCESS_SESSION_OPTIONS },
+  });
+  const response = await harness.waitForResponse(3);
+
+  expect(response.error).toEqual({
+    code: BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE,
+    message:
+      "Codex no longer has this thread's session (no rollout found for thread id missing-prov-1).",
+  });
+}, 30_000);
+
 it("attaches the sessionArchived hint to a fork whose source is archived", async () => {
   harness.sendRequest(2, "thread/fork", {
     threadId: THREAD_ID,
