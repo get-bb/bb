@@ -210,7 +210,7 @@ export function resolveSingleStartTouch(event: TouchEvent): Touch | null {
   return result;
 }
 
-export function isHorizontallyScrollableElement(element: Element): boolean {
+function isHorizontallyScrollableElement(element: Element): boolean {
   const view = element.ownerDocument.defaultView;
   if (view === null || !(element instanceof view.HTMLElement)) return false;
   const overflowX = view.getComputedStyle(element).overflowX;
@@ -220,6 +220,18 @@ export function isHorizontallyScrollableElement(element: Element): boolean {
       overflowX === "overlay") &&
     element.scrollWidth > element.clientWidth + 1
   );
+}
+
+export function startsInHorizontalScroller(
+  startPath: readonly EventTarget[],
+  isBoundary: (element: Element) => boolean,
+): boolean {
+  for (const element of startPath) {
+    if (!(element instanceof Element)) continue;
+    if (isHorizontallyScrollableElement(element)) return true;
+    if (isBoundary(element)) return false;
+  }
+  return false;
 }
 
 export function hasTextSelectionWithin(root: Element): boolean {
