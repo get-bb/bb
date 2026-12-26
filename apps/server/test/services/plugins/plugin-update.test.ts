@@ -584,6 +584,40 @@ describe("plugin update service and routes", () => {
     expect(materializationCount).toBeGreaterThan(installedMaterializations);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "compares the target tree of a symlinked plugin directory on branch updates",
+    async () => {
+      await git(repo, ["config", "uploadpack.allowFilter", "true"]);
+      await symlink("updater", join(repo, "selected"));
+      const root = join(repo, "updater");
+      await commitPlugin(root, "1.1.0");
+      await service.install(`git:${repo}@main`, {
+        kind: "subdirectory",
+        path: "selected",
+      });
+      const installedMaterializations = materializationCount;
+      await writeFile(join(repo, "notes.txt"), "unrelated");
+      await git(repo, ["add", "notes.txt"]);
+      await git(repo, ["commit", "-qm", "Change unrelated file"]);
+      expect(await service.checkForUpdates("updater")).toMatchObject([
+        { outcome: "current" },
+      ]);
+      expect(materializationCount).toBe(installedMaterializations);
+
+      const nextCommit = await commitPlugin(root, "1.2.0");
+      expect(await service.checkForUpdates("updater")).toMatchObject([
+        { outcome: "update-available", candidate: { version: nextCommit } },
+      ]);
+      await expect(service.applyUpdate("updater")).resolves.toMatchObject({
+        ok: true,
+        result: { applied: true },
+      });
+      expect(getInstalledPlugin(db, "updater")?.gitResolvedCommit).toBe(
+        nextCommit,
+      );
+    },
+  );
+
   it("checks a subdirectory update when its installed commit is missing remotely", async () => {
     const installedCommit = await installSubdirectoryUpdater();
     await rm(join(repo, ".git"), { recursive: true, force: true });
