@@ -1543,6 +1543,7 @@ function connectMovedMachine(args: {
       logPath,
       move: args.move,
       noticeStore: args.noticeStore,
+      platform: process.platform,
       showNotice: showServerMovedNotice,
       stopLocalRuntime: stopOwnedRuntime,
     });
