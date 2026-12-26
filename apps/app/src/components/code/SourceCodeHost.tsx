@@ -24,6 +24,7 @@ export function SourceCodeHost({
   highlightedLines = null,
   className,
   scrollToHighlightedLines,
+  filePreview,
   onSelectionAddToChat,
 }: SourceCodeHostProps) {
   const replacement = useSourceCodeRendererReplacement();
@@ -37,6 +38,7 @@ export function SourceCodeHost({
       highlightedLines={highlightedLines}
       className={className}
       scrollToHighlightedLines={scrollToHighlightedLines}
+      filePreview={filePreview}
       onSelectionAddToChat={onSelectionAddToChat}
     />
   );

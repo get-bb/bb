@@ -2,6 +2,7 @@ import { SourceLoadingSkeleton } from "@/components/code/code-loading-skeletons"
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -38,7 +39,7 @@ import {
   truncateSourceCode,
   type SourceCodeTruncation,
 } from "./source-code-budget";
-import type { BbSourceCodeProps } from "./code-rendering";
+import type { BbSourceCodeProps, SourceCodePosition } from "./code-rendering";
 
 interface SourceCodeWorkerPoolStats {
   managerState: "waiting" | "initializing" | "initialized";
@@ -108,22 +109,38 @@ function findTargetLine(
   return null;
 }
 
-function findVirtualizedViewport(container: HTMLElement): HTMLElement | null {
-  return container.querySelector<HTMLElement>("[data-bb-source-code-viewport]");
+function getWrapAnchor(viewport: HTMLElement) {
+  if (viewport.scrollTop === 0) return null;
+  const top = viewport.getBoundingClientRect().top;
+  for (const root of getTargetRoots(viewport)) {
+    for (const line of root.querySelectorAll<HTMLElement>(
+      "[data-line][data-line-index]",
+    )) {
+      const offset = line.getBoundingClientRect().top - top;
+      if (offset >= 0) {
+        return {
+          lineNumber: Number(line.dataset.line),
+          offset,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function unwrappedLineTop(lineNumber: number) {
+  return SOURCE_GAP_BLOCK_PX + (lineNumber - 1) * SOURCE_LINE_HEIGHT_PX;
 }
 
 function approachVirtualizedTargetLine(
-  container: HTMLElement,
+  viewport: HTMLElement,
   lineNumber: number,
 ) {
-  const viewport = findVirtualizedViewport(container);
-  if (viewport === null) return;
   const viewportRect = viewport.getBoundingClientRect();
   const centerOffset = viewportRect.height / 2;
-  const renderedBounds = getRenderedLineBounds(container);
+  const renderedBounds = getRenderedLineBounds(viewport);
   if (renderedBounds === null) {
-    const estimatedTop =
-      SOURCE_GAP_BLOCK_PX + (lineNumber - 1) * SOURCE_LINE_HEIGHT_PX;
+    const estimatedTop = unwrappedLineTop(lineNumber);
     viewport.scrollTop = Math.max(0, estimatedTop - centerOffset);
     return;
   }
@@ -187,9 +204,7 @@ function getRenderedLineBounds(
   return bounds;
 }
 
-function scrollTargetLine(container: HTMLElement, line: HTMLElement) {
-  const viewport = findVirtualizedViewport(container);
-  if (viewport === null) return;
+function scrollTargetLine(viewport: HTMLElement, line: HTMLElement) {
   if (viewport.scrollHeight <= viewport.clientHeight) {
     line.scrollIntoView({ block: "nearest" });
     return;
@@ -250,6 +265,7 @@ function BbSourceCode({
   highlightedLines,
   className,
   scrollToHighlightedLines = false,
+  filePreview,
   onSelectionAddToChat,
 }: BbSourceCodeProps) {
   const fileCacheKey = useMemo(
@@ -275,9 +291,9 @@ function BbSourceCode({
   const [workerPoolVersion, setWorkerPoolVersion] = useState(0);
   const fileIdentity = fileCacheKey;
   const truncation = useMemo(() => truncateSourceCode(content), [content]);
-  const [fullFileRequestedFor, setFullFileRequestedFor] = useState<
-    string | null
-  >(null);
+  const [fullFileRequestedFor, setFullFileRequestedFor] = useState(
+    () => filePreview?.position.current?.expandedFileKey ?? null,
+  );
   const buildSelectionText = useCallback(
     (range: SelectedLineRange) =>
       buildLineSelectionText({ contents: content, path, range }),
@@ -329,8 +345,9 @@ function BbSourceCode({
       ? null
       : { start: highlightedLines.start, end: highlightedLines.end };
   }, [highlightedLines, lineSelectionActions.selectedRange]);
+  const localPosition = useRef<SourceCodePosition | null>(null);
   const targetLineNumber = scrollToHighlightedLines
-    ? (selectedLines?.start ?? null)
+    ? (highlightedLines?.start ?? null)
     : null;
   const showsFullFile =
     truncation === null ||
@@ -351,30 +368,6 @@ function BbSourceCode({
     showsFullFile || truncation === null
       ? fileCacheKey
       : `${fileCacheKey}:head`;
-  const pendingViewportScrollTopRef = useRef<number | null>(null);
-  const handleLoadFullFile = () => {
-    const viewport =
-      containerRef.current === null
-        ? null
-        : findVirtualizedViewport(containerRef.current);
-    pendingViewportScrollTopRef.current = viewport?.scrollTop ?? null;
-    setFullFileRequestedFor(fileIdentity);
-  };
-  useLayoutEffect(() => {
-    const scrollTop = pendingViewportScrollTopRef.current;
-    if (scrollTop === null) return;
-    pendingViewportScrollTopRef.current = null;
-    const viewport =
-      containerRef.current === null
-        ? null
-        : findVirtualizedViewport(containerRef.current);
-    if (viewport === null) return;
-    viewport.scrollTop = scrollTop;
-    const frame = window.requestAnimationFrame(() => {
-      viewport.scrollTop = scrollTop;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [renderedFileMountKey]);
 
   if (!workerPool && workerPoolStats !== null) {
     setWorkerPoolStats(null);
@@ -422,57 +415,7 @@ function BbSourceCode({
       ),
     );
   }
-  const workerHighlightCacheState = workerPoolRender.highlightCacheState;
   const pierreFile = workerPoolRender.pierreFile;
-
-  useEffect(() => {
-    const cleanupContainer = containerRef.current;
-    let animationFrame: number | null = null;
-    let attempts = 0;
-
-    function scheduleRetry() {
-      animationFrame = window.requestAnimationFrame(scrollToLine);
-    }
-
-    function scrollToLine() {
-      const container = containerRef.current;
-      if (!container) return;
-      clearTargetLine(container);
-      if (targetLineNumber === null) return;
-
-      const line = findTargetLine(container, targetLineNumber);
-      if (line) {
-        line.setAttribute("data-bb-source-code-target-line", "");
-        line.setAttribute("data-selected-line", "single");
-        scrollTargetLine(container, line);
-        return;
-      }
-
-      approachVirtualizedTargetLine(container, targetLineNumber);
-      attempts += 1;
-      if (attempts < TARGET_LINE_MAX_ATTEMPTS) {
-        scheduleRetry();
-      }
-    }
-
-    scrollToLine();
-    return () => {
-      if (cleanupContainer) {
-        clearTargetLine(cleanupContainer);
-      }
-      if (animationFrame !== null) {
-        window.cancelAnimationFrame(animationFrame);
-      }
-    };
-  }, [
-    highlightedLines,
-    renderedFile.contents,
-    renderedFile.name,
-    renderedFileMountKey,
-    shouldWaitForWorkerPool,
-    targetLineNumber,
-    workerHighlightCacheState,
-  ]);
 
   if (shouldWaitForWorkerPool || !isWorkerPoolReady) {
     return <SourceLoadingSkeleton />;
@@ -489,9 +432,18 @@ function BbSourceCode({
       onPointerUpCapture={lineSelectionActions.onPointerUpCapture}
     >
       <PierreWorkerPoolBoundary>
-        <SourceCodeViewport>
+        <SourceCodeViewport
+          key={renderedFileMountKey}
+          expandedFileKey={
+            fullFileRequestedFor === fileIdentity ? fileIdentity : null
+          }
+          path={path}
+          overflow={overflow}
+          position={filePreview?.position ?? localPosition}
+          target={filePreview?.lineRange ?? highlightedLines}
+          targetLineNumber={targetLineNumber}
+        >
           <PierreFile
-            key={renderedFileMountKey}
             disableWorkerPool={workerPoolStats?.workersFailed === true}
             file={pierreFile}
             metrics={SOURCE_VIRTUAL_FILE_METRICS}
@@ -501,7 +453,7 @@ function BbSourceCode({
           {truncation !== null && !showsFullFile ? (
             <SourceCodeTruncationNotice
               truncation={truncation}
-              onLoadFullFile={handleLoadFullFile}
+              onLoadFullFile={() => setFullFileRequestedFor(fileIdentity)}
             />
           ) : null}
         </SourceCodeViewport>
@@ -516,7 +468,6 @@ interface WorkerPoolRender {
   workerPool: WorkerPoolManager | undefined;
   version: number;
   pierreFile: PierreFileContents;
-  highlightCacheState: "highlighted" | "plain";
 }
 
 function readWorkerPoolRender(
@@ -530,19 +481,96 @@ function readWorkerPoolRender(
     workerPool,
     version,
     pierreFile: previous?.file === file ? { ...file } : file,
-    highlightCacheState:
-      workerPool?.getFileResultCache(file) !== undefined
-        ? "highlighted"
-        : "plain",
   };
 }
 
 const TARGET_LINE_MAX_ATTEMPTS = 40;
 
-function SourceCodeViewport({ children }: { children: ReactNode }) {
+function SourceCodeViewport({
+  children,
+  expandedFileKey,
+  path,
+  overflow,
+  position,
+  target,
+  targetLineNumber,
+}: {
+  children: ReactNode;
+  expandedFileKey: string | null;
+  path: string;
+  overflow: BbSourceCodeProps["overflow"];
+  position: RefObject<SourceCodePosition | null>;
+  target: SourceCodePosition["target"];
+  targetLineNumber: number | null;
+}) {
   const [virtualizer] = useState(() =>
     typeof window === "undefined" ? undefined : new PierreVirtualizer(),
   );
+  useLayoutEffect(() => {
+    const viewport = virtualizer?.getRoot();
+    if (!(viewport instanceof HTMLElement)) return;
+    const saved = position.current?.path === path ? position.current : null;
+    const navigate = targetLineNumber !== null && target !== saved?.target;
+    const anchor = saved?.anchor;
+    let frame: number | undefined;
+    let attempts = 0;
+    const reveal = (lineNumber: number, offset: number | null) => {
+      frame = undefined;
+      const line = findTargetLine(viewport, lineNumber);
+      if (line) {
+        if (offset === null) {
+          line.setAttribute("data-bb-source-code-target-line", "");
+          line.setAttribute("data-selected-line", "single");
+          scrollTargetLine(viewport, line);
+        } else {
+          viewport.scrollTop +=
+            line.getBoundingClientRect().top -
+            viewport.getBoundingClientRect().top -
+            offset;
+        }
+        return;
+      }
+      approachVirtualizedTargetLine(viewport, lineNumber);
+      attempts += 1;
+      if (attempts < TARGET_LINE_MAX_ATTEMPTS) {
+        frame = window.requestAnimationFrame(() => reveal(lineNumber, offset));
+      }
+    };
+
+    if (navigate) {
+      reveal(targetLineNumber, null);
+    } else if (anchor && overflow === "wrap") {
+      reveal(anchor.lineNumber, anchor.offset);
+    } else {
+      viewport.scrollTop =
+        anchor && saved.overflow === "wrap"
+          ? unwrappedLineTop(anchor.lineNumber) -
+            Math.min(anchor.offset, SOURCE_LINE_HEIGHT_PX)
+          : (saved?.scrollTop ?? 0);
+    }
+    virtualizer?.markDOMDirty();
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      position.current = {
+        path,
+        expandedFileKey,
+        overflow,
+        target: navigate && frame !== undefined ? null : target,
+        scrollTop: viewport.scrollTop,
+        anchor: getWrapAnchor(viewport),
+      };
+      if (navigate) clearTargetLine(viewport);
+    };
+  }, [
+    virtualizer,
+    path,
+    overflow,
+    position,
+    target,
+    targetLineNumber,
+    expandedFileKey,
+  ]);
+
   const viewportRef = useCallback(
     (node: HTMLDivElement | null) => {
       if (node !== null) {
