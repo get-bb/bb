@@ -267,7 +267,7 @@ export class TunnelSession {
   private setRemoteClients(next: number): void {
     const prev = this.remoteClientCount;
     this.remoteClientCount = next;
-    if ((prev === 0) !== (next === 0)) {
+    if (prev !== next) {
       this.options.onRemoteClientsChange?.(next);
     }
   }
