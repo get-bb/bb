@@ -125,6 +125,8 @@ import {
   LazyWorkspaceFilePreviewTabContent,
 } from "@/components/secondary-panel/lazySecondaryPanelComponents";
 import { usePanelTabPresenter } from "@/components/secondary-panel/usePanelTabPresenter";
+import type { PluginTabContext } from "@/components/plugin/PluginTabs";
+import { usePluginTabPresentations } from "@/components/plugin/PluginTabPresentations";
 import { createFileOpenerOriginalTab } from "@/components/plugin/file-opener-tabs";
 import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import {
@@ -319,6 +321,13 @@ function ThreadDetailViewInternal(
       threadTabEnvironmentId === null ? null : { id: threadTabEnvironmentId },
     [threadTabEnvironmentId],
   );
+  const pluginTabContext = useMemo<PluginTabContext | null>(
+    () =>
+      threadId === undefined
+        ? null
+        : { kind: "thread", threadId, environment: threadTabEnvironment },
+    [threadId, threadTabEnvironment],
+  );
   const threadFixedTabs = useThreadFixedTabs({
     threadId: thread?.id ?? null,
     environmentId: threadTabEnvironmentId,
@@ -418,6 +427,7 @@ function ThreadDetailViewInternal(
     onCloseLastTab: secondaryPanelDrawerVisibility.closeDrawer,
     storageFiles: threadStorageFiles,
     terminalSessions: terminalsListQuery.data?.sessions,
+    pluginTabContext,
   });
   const panelBrowser = usePanelBrowser({
     available: isDesktopBrowserAvailable(),
@@ -516,10 +526,15 @@ function ThreadDetailViewInternal(
           }),
     [loadedTerminalSessions, orderedSecondaryFileTabs, pendingTerminalIds],
   );
+  const pluginTabPresentations = usePluginTabPresentations(
+    syncedOrderedSecondaryFileTabs,
+    pluginTabContext,
+  );
   const presentPanelTab = usePanelTabPresenter({
     tabs: syncedOrderedSecondaryFileTabs,
     terminalsById,
     pluginActions: registeredThreadActions,
+    pluginPresentations: pluginTabPresentations.byTabId,
     workspaceTags,
     onPluginDetailTitleResolved: renamePluginDetailTab,
   });
@@ -1709,6 +1724,7 @@ function ThreadDetailViewInternal(
               tabs={panelTabs}
             />
             {threadFixedTabs.observers}
+            {pluginTabPresentations.observers}
             <ThreadDetailSecondaryContent
               header={timelineHeader}
               main={threadScreen}

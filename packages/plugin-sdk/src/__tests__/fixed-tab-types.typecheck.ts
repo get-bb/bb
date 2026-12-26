@@ -48,7 +48,19 @@ if (false) {
       // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
       void context.environment?.id;
     },
+    usePresentation: ({ threadId, params }) => ({
+      title: `${threadId}: ${JSON.stringify(params)}`,
+      status: null,
+      icon: "Chat",
+    }),
+    async onClose({ threadId, params }) {
+      // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
+      void [threadId, params];
+    },
   });
+  panel.openTab({ tab: actionTab, key: "one", params: null });
+  // @ts-expect-error Fixed tabs have one instance, so no key.
+  panel.openTab({ tab: fixedThreadTab, key: "one" });
   panel.openTab({ tab: fixedNavTab, target: { recordId: "issue-42" } });
   panel.openTab({ tab: fixedThreadTab, target: ["any", "json"] });
   panel.toggleTab({ tab: fixedThreadTab });

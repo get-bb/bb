@@ -344,7 +344,12 @@ describe("New thread screen homepage sections", () => {
 
 describePanelControllerContract(
   "New thread screen",
-  { fixedTabs: false, actionTabs: true, navigation: true },
+  {
+    fixedTabs: false,
+    actionTabs: true,
+    actionTabLifecycle: false,
+    navigation: true,
+  },
   async () => {
     const sink: ContractStateSink = { current: null };
     renderNewThreadScreen(sink);

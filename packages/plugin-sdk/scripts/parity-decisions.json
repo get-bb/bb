@@ -71,7 +71,10 @@
     "note": "Keep bb.status.needsConfiguration on V1. Reconsider whether settings validation and plugin-owned setup UI can cover these cases before adding a Context service.",
     "entries": [
       "method bb.status.needsConfiguration",
+      "member .#ExperimentalTabRegistration.onClose",
+      "member .#ExperimentalTabRegistration.usePresentation",
       "member .#PluginStatusApi.needsConfiguration",
+      "type .#ExperimentalTabPresentation",
       "type .#PluginStatusApi"
     ]
   },
@@ -2220,6 +2223,8 @@
       "member ./app#ExperimentalComposerRendererApi.attachmentSrc",
       "member ./app#ExperimentalComposerRendererApi.dispatchAppCommandKey",
       "member ./app#ExperimentalComposerRendererApi.showError",
+      "member ./app#ExperimentalTabRegistration.onClose",
+      "member ./app#ExperimentalTabRegistration.usePresentation",
       "member ./app#ExperimentalTerminalConnectOptions.onNotice",
       "member ./app#ExperimentalTerminalConnectOptions.onOutput",
       "member ./app#ExperimentalTerminalConnectOptions.onReset",
@@ -2720,6 +2725,7 @@
       "type ./app#ExperimentalSidebarNavigationState",
       "type ./app#ExperimentalSidebarNavigationTarget",
       "type ./app#ExperimentalTabContext",
+      "type ./app#ExperimentalTabPresentation",
       "type ./app#ExperimentalTabReference",
       "type ./app#ExperimentalTabRegistration",
       "type ./app#ExperimentalTabTargetReference",

@@ -10,7 +10,11 @@ import { createPortal } from "react-dom";
 import { atom, useAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import type { Host } from "@bb/domain";
-import { PluginTabScope, usePluginTabs } from "./PluginTabs";
+import {
+  PluginTabScope,
+  usePluginTabs,
+  type PluginTabContext,
+} from "./PluginTabs";
 import type { PluginNavTabSlot } from "@/lib/plugin-slots";
 import {
   createPanelActionDestination,
@@ -108,6 +112,7 @@ import {
   NO_WORKSPACE_TAGS,
   usePanelTabPresenter,
 } from "@/components/secondary-panel/usePanelTabPresenter";
+import { usePluginTabPresentations } from "./PluginTabPresentations";
 
 const EMPTY_TERMINAL_HOSTS: readonly Host[] = [];
 
@@ -224,12 +229,15 @@ export function PluginPanelRightPanelHost({
         candidate.pluginId === pluginId && candidate.path === panelPath,
     ) ?? null;
   const awaitedPluginIds = useMemo(() => [pluginId], [pluginId]);
-  const registeredTabs = usePluginTabs(
-    panel === null
-      ? null
-      : { kind: "nav-panel", panelId: panel.id, pluginId, subPath },
-    awaitedPluginIds,
+  const panelId = panel?.id ?? null;
+  const pluginTabContext = useMemo<PluginTabContext | null>(
+    () =>
+      panelId === null
+        ? null
+        : { kind: "nav-panel", panelId, pluginId, subPath },
+    [panelId, pluginId, subPath],
   );
+  const registeredTabs = usePluginTabs(pluginTabContext, awaitedPluginIds);
   const pageTabs = useMemo(
     () =>
       registeredTabs.slots.filter(
@@ -339,6 +347,7 @@ export function PluginPanelRightPanelHost({
     preserveWorkspaceTabsAcrossContexts: true,
     storageFiles: undefined,
     terminalSessions: undefined,
+    pluginTabContext,
   });
   const hostsQuery = useHosts();
   const primaryHostId = useSystemConfig().data?.primaryHostId ?? null;
@@ -773,10 +782,15 @@ export function PluginPanelRightPanelHost({
       terminals,
     ],
   );
+  const pluginTabPresentations = usePluginTabPresentations(
+    orderedSecondaryFileTabs,
+    pluginTabContext,
+  );
   const presentPanelTab = usePanelTabPresenter({
     tabs: orderedSecondaryFileTabs,
     terminalsById,
     pluginActions: pageActions,
+    pluginPresentations: pluginTabPresentations.byTabId,
     workspaceTags: NO_WORKSPACE_TAGS,
     onPluginDetailTitleResolved: renamePluginDetailTab,
   });
@@ -1002,6 +1016,7 @@ export function PluginPanelRightPanelHost({
           onOpenPluginDetail={openPluginDetailTab}
         >
           {registeredTabs.observers}
+          {pluginTabPresentations.observers}
           {routedPage}
         </PluginDetailRouteNavigationProvider>
       </AppNavigationSurfaceProvider>

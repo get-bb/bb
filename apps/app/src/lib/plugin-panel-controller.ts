@@ -35,6 +35,7 @@ function toAppTabIntent(
     ...(options.target === undefined ? {} : { target: options.target }),
     ...(options.params === undefined ? {} : { params: options.params }),
     ...(options.title === undefined ? {} : { title: options.title }),
+    ...(options.key === undefined ? {} : { key: options.key }),
   };
 }
 

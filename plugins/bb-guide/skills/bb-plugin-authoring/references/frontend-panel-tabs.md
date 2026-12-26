@@ -44,5 +44,42 @@ function OpenTerminals() {
 }
 ```
 
+## Tabs that change while open
+
+An action tab (`availability: "action"`) can keep its strip entry current and
+clean up after itself:
+
+```tsx
+app.slots.experimental_tab({
+  id: "build",
+  title: "Build",
+  icon: "Zap",
+  context: { kind: "thread" },
+  availability: "action",
+  component: BuildTab,
+  usePresentation({ params }) {
+    const build = useBuild(params);
+    return { title: build?.name, status: build?.done ? "done" : null };
+  },
+  async onClose({ params }) {
+    await stopBuild(params);
+  },
+});
+```
+
+- `usePresentation` is a hook that returns `{ title?, status?, icon? }` for one
+  open instance. bb runs it also while another tab is showing or the panel is
+  closed, so read only what the strip needs. An omitted title keeps the one the
+  tab was opened with. If the hook throws, the tab goes back to that title until
+  the plugin reloads.
+- `onClose` runs after the user or `closeTab` closes an instance. When it
+  rejects, bb puts the tab back. It does not run when bb drops the tab itself or
+  while the plugin is not loaded, and "Reopen closed tab" skips these tabs.
+- `openTab({ tab, key, params, title })` identifies the instance by `key`
+  instead of its params: the same key focuses the open tab and gives it the new
+  params and title. The key and params are saved with the tab.
+
+## Test the calls
+
 In `renderSlot`, pass `experimental_panelTabs` to set what the hook returns;
 `selectTab` and `closeTab` calls are logged in `experimental_panelCalls`.

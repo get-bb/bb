@@ -26,6 +26,29 @@ export type PluginTabContext =
     }
   | { kind: "nav-panel"; pluginId: string; panelId: string; subPath: string };
 
+export type PluginActionTabSlot = Extract<
+  PluginTabSlot,
+  { availability: "action" }
+>;
+
+export function findPluginActionTab(
+  tabs: readonly PluginTabSlot[],
+  tab: { pluginId: string; actionId: string },
+  context: PluginTabContext,
+): PluginActionTabSlot | undefined {
+  return tabs.find(
+    (candidate): candidate is PluginActionTabSlot =>
+      candidate.pluginId === tab.pluginId &&
+      candidate.id === tab.actionId &&
+      candidate.availability === "action" &&
+      (candidate.context.kind === "thread"
+        ? context.kind === "thread"
+        : context.kind === "nav-panel" &&
+          candidate.context.panelId === context.panelId &&
+          candidate.pluginId === context.pluginId),
+  );
+}
+
 export function PluginTabScope({
   slot,
   instanceId,

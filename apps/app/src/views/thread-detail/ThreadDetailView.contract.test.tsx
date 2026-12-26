@@ -54,6 +54,7 @@ import {
   ContractStateProbe,
   ContractTargetedFixedTab,
   contractActionPanelTabId,
+  contractTabLifecycle,
   contractTarget,
   describePanelControllerContract,
   readContractNavigate,
@@ -377,6 +378,7 @@ async function mountThreadView(
 const FULL_SUPPORT = {
   fixedTabs: true,
   actionTabs: true,
+  actionTabLifecycle: true,
   navigation: true,
 } as const;
 
@@ -474,6 +476,7 @@ beforeEach(() => {
           title: "Chat",
           icon: "Chat",
           component: ContractActionTab,
+          ...contractTabLifecycle,
         });
         app.slots.experimental_threadHeaderRow({
           id: "probe",

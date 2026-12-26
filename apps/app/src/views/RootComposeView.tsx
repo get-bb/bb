@@ -93,6 +93,7 @@ import {
   NO_WORKSPACE_TAGS,
   usePanelTabPresenter,
 } from "@/components/secondary-panel/usePanelTabPresenter";
+import { NO_PLUGIN_TAB_PRESENTATIONS } from "@/components/plugin/PluginTabPresentations";
 import { usePanelBrowser } from "@/components/secondary-panel/usePanelBrowser";
 import {
   NO_PANEL_FILE_WORKTREES,
@@ -906,6 +907,7 @@ function RootComposeSurface({
     tabs: syncedOrderedSecondaryFileTabs,
     terminalsById,
     pluginActions: rootPanelNewThreadPanelActions,
+    pluginPresentations: NO_PLUGIN_TAB_PRESENTATIONS,
     workspaceTags: NO_WORKSPACE_TAGS,
     onPluginDetailTitleResolved: renamePluginDetailTab,
   });

@@ -30,9 +30,9 @@ export interface AppFixedTabDestination {
   availability?: "fixed" | "action";
   open(
     target: JsonValue | undefined,
-    options?: { params?: JsonValue; title?: string },
+    options?: { params?: JsonValue; title?: string; key?: string },
   ): boolean;
-  panelTabId(params: JsonValue | undefined): string | null;
+  panelTabId(params: JsonValue | undefined, key?: string): string | null;
   tab: AppFixedTabReference;
 }
 
@@ -121,11 +121,18 @@ function resolveAppTabIntent(
   const { availability } = intent;
   if (
     availability === "fixed"
-      ? intent.params !== undefined || intent.title !== undefined
+      ? intent.params !== undefined ||
+        intent.title !== undefined ||
+        intent.key !== undefined
       : intent.target !== undefined
   )
     return null;
   if (intent.title !== undefined && typeof intent.title !== "string")
+    return null;
+  if (
+    intent.key !== undefined &&
+    (typeof intent.key !== "string" || intent.key.length === 0)
+  )
     return null;
   const params =
     intent.params === undefined
@@ -148,18 +155,20 @@ function resolveAppTabIntent(
     params: params?.success ? params.data : undefined,
     target: target?.success ? target.data : undefined,
     title: intent.title,
+    key: intent.key,
   };
 }
 
 function openResolvedTab(
   resolved: NonNullable<ReturnType<typeof resolveAppTabIntent>>,
 ): boolean {
-  const { destination, params, target, title } = resolved;
+  const { destination, key, params, target, title } = resolved;
   return (destination.availability ?? "fixed") === "fixed"
     ? destination.open(target)
     : destination.open(undefined, {
         ...(params === undefined ? {} : { params }),
         ...(title === undefined ? {} : { title }),
+        ...(key === undefined ? {} : { key }),
       });
 }
 
@@ -173,7 +182,8 @@ function toggleSurfaceTab(surface: AppPanelSurface, intent: AppTabOpenIntent) {
   if (resolved === null) return false;
   if (
     surface.activeTabId !== null &&
-    surface.activeTabId === resolved.destination.panelTabId(resolved.params)
+    surface.activeTabId ===
+      resolved.destination.panelTabId(resolved.params, resolved.key)
   ) {
     surface.close();
     return true;

@@ -933,6 +933,16 @@ export function collectPluginAppRegistrations(
     ) {
       throw new Error(`${kind}: run and params require action availability`);
     }
+    for (const name of ["usePresentation", "onClose"] as const) {
+      const member: unknown = registration[name];
+      if (member === undefined) continue;
+      if (availability !== "action") {
+        throw new Error(`${kind}: ${name} requires action availability`);
+      }
+      if (typeof member !== "function") {
+        throw new Error(`${kind}: ${name} must be a function`);
+      }
+    }
     const target = registration.experimental_target;
     if (
       target !== undefined &&
