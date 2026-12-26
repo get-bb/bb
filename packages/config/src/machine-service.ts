@@ -1,5 +1,7 @@
-import { readdir, readFile, realpath } from "node:fs/promises";
+import { access, readdir, readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { execHostFile } from "@bb/process-utils";
+import { z } from "zod";
 
 export const MACHINE_INSTALLER_ENV_NAME = "BB_MACHINE_INSTALLER";
 export const HOST_DAEMON_RESTART_EXIT_CODE = 75;
@@ -123,10 +125,58 @@ async function listServiceFiles(
     .map((name) => join(directory.directory, name));
 }
 
+const windowsService = z.object({
+  hostId: z.string().min(1),
+  serverUrl: z.url(),
+  npmPrefix: z.string().min(1),
+  hostDaemonPort: z.int().min(1).max(65535),
+});
+
+function quotePowerShell(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+async function findWindowsMachineService(
+  dataDir: string,
+): Promise<string | null> {
+  const path = join(dataDir, "machine-service.json");
+  const installer = join(dataDir, "install-machine-windows.mjs");
+  try {
+    const service = windowsService.parse(
+      JSON.parse(await readFile(path, "utf8")),
+    );
+    await access(installer);
+
+    const server = new URL(service.serverUrl).host.replace(
+      /[^a-zA-Z0-9.-]/gu,
+      "-",
+    );
+    const host = service.hostId.replace(/[^a-zA-Z0-9_.-]/gu, "-");
+    const name = `bb-host-daemon-${server}-${host}`.replaceAll(".", "-");
+    const { stdout } = await execHostFile(
+      join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe"),
+      [
+        "query",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "/v",
+        name,
+      ],
+      { timeout: 3000, windowsHide: true },
+    );
+    const suffix = ` ${quotePowerShell(installer)} --start --host-id ${quotePowerShell(service.hostId)} --data-dir ${quotePowerShell(dataDir)}"`;
+    return stdout.trimEnd().endsWith(suffix) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function findMachineServiceFile(
   args: FindMachineServiceFileArgs,
 ): Promise<string | null> {
   const expectedDataDir = await canonicalPath(args.dataDir);
+  if (args.platform === "win32") {
+    return findWindowsMachineService(expectedDataDir);
+  }
   for (const directory of serviceDirectories(args)) {
     for (const path of await listServiceFiles(directory)) {
       let content: string;

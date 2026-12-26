@@ -1,8 +1,18 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { execHostFile } from "@bb/process-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findMachineServiceFile } from "../src/machine-service.js";
+
+vi.mock("@bb/process-utils", () => ({ execHostFile: vi.fn() }));
 
 const tempDirs: string[] = [];
 
@@ -149,6 +159,59 @@ describe("findMachineServiceFile", () => {
     await expect(
       findMachineServiceFile({ dataDir, homeDir, platform: "linux" }),
     ).resolves.toBe(systemUnit);
+  });
+
+  it("matches only a Windows startup registration for this installation", async () => {
+    const root = await createRoot();
+    const dataDir = join(root.dataDir, "O'Brien");
+    await mkdir(dataDir);
+    const canonical = await realpath(dataDir);
+    const record = join(canonical, "machine-service.json");
+    const installer = join(canonical, "install-machine-windows.mjs");
+    const find = () =>
+      findMachineServiceFile({
+        dataDir,
+        homeDir: root.homeDir,
+        platform: "win32",
+      });
+    const query = vi.mocked(execHostFile);
+    query.mockReset();
+    await writeFile(installer, "");
+    await writeFile(record, "{");
+    await expect(find()).resolves.toBeNull();
+    expect(query).not.toHaveBeenCalled();
+
+    await writeFile(
+      record,
+      JSON.stringify({
+        hostId: "host_1",
+        serverUrl: "https://bb.example.com:444",
+        hostDaemonPort: 42001,
+        npmPrefix: join(canonical, "npm"),
+      }),
+    );
+    query.mockRejectedValueOnce(new Error("value not found"));
+    await expect(find()).resolves.toBeNull();
+
+    const name = "bb-host-daemon-bb-example-com-444-host_1";
+    const registration = (dir: string) => ({
+      stdout: `    ${name}    REG_SZ    powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "& 'node.exe' '${installer.replaceAll("'", "''")}' --start --host-id 'host_1' --data-dir '${dir.replaceAll("'", "''")}'"\r\n`,
+      stderr: "",
+    });
+    query.mockResolvedValueOnce(registration(join(canonical, "other")));
+    await expect(find()).resolves.toBeNull();
+    query.mockResolvedValueOnce(registration(canonical));
+    await expect(find()).resolves.toBe(record);
+    expect(query).toHaveBeenLastCalledWith(
+      expect.stringMatching(/reg\.exe$/iu),
+      [
+        "query",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "/v",
+        name,
+      ],
+      expect.anything(),
+    );
   });
 
   it("returns null when no service runs a daemon for the data directory", async () => {

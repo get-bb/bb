@@ -23,6 +23,7 @@ import {
   setupCommandOutputTestEnvironment,
 } from "../helpers/command-output-harness.js";
 import type { CommandRegistrar } from "../helpers/command-output-harness.js";
+import { formatMachineServiceRemoval } from "../../commands/server-machine-service.js";
 import { registerServerCommands } from "../../commands/server.js";
 
 const tempDirs: string[] = [];
@@ -127,6 +128,14 @@ afterAll(async () => {
   await Promise.all(
     tempDirs.splice(0).map((dir) => rm(dir, { force: true, recursive: true })),
   );
+});
+
+it("does not suggest systemd or deleting machine data for a Windows service", () => {
+  const advice = formatMachineServiceRemoval(
+    join("data", "machine-service.json"),
+  );
+  expect(advice).toContain("Windows startup entry");
+  expect(advice).not.toMatch(/systemctl|rm '/u);
 });
 
 describe("bb server install-machine-service", () => {
