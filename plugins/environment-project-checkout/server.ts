@@ -222,7 +222,7 @@ function checkoutPlugin(ctx: ServerContext<typeof inject>) {
       if (foreignEnvironmentId !== null) {
         return {
           action: "refuse",
-          message: `This directory belongs to environment ${foreignEnvironmentId}; reuse that environment instead.`,
+          message: `This directory belongs to another environment. To reuse it with bb thread spawn, pass --environment ${foreignEnvironmentId} without --machine or --host.`,
         };
       }
       if (branch === undefined) {
