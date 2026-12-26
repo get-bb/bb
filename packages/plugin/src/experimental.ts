@@ -66,7 +66,7 @@ export const Plugins: CoreService<"plugins", Core.Plugins> = core(
   {},
 );
 export const Skills: CoreService<"skills", Core.Skills> = core("skills", {});
-/** Where bb finds skills to install. The bundled Skills plugin provides it from skills.sh. */
+/** Where bb finds skills to install. The bundled Skills marketplace plugin provides it from skills.sh. */
 export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
   core("skill-registry", {});
 export const Theme: CoreService<"theme", Core.Theme> = core("theme", {});

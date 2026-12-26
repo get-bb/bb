@@ -1,7 +1,7 @@
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import { createProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import { SkillRegistry as Contract } from "@get-bb/plugin/experimental";
-import { createRegistry } from "bb-plugin-bb--skills/registry";
+import { createRegistry } from "bb-plugin-bb--skills-marketplace/registry";
 import {
   createSkillRegistry,
   type SkillRegistry,
@@ -14,7 +14,7 @@ export function createTestSkillRegistry(): SkillRegistry {
     Contract as unknown as GraphService,
     createRegistry({ log: { warn: () => {} }, signal }),
     {
-      plugin: "bb--skills",
+      plugin: "bb--skills-marketplace",
       signal,
       live: () => true,
       whenLive: (start) => start(),

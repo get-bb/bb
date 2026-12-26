@@ -6,7 +6,7 @@ import {
   type TestAppHarness,
 } from "../../helpers/test-app.js";
 
-const PLUGIN = "bb--skills";
+const PLUGIN = "bb--skills-marketplace";
 
 describe("the skill registry from the bundled plugin", () => {
   let harness: TestAppHarness;
@@ -37,7 +37,9 @@ describe("the skill registry from the bundled plugin", () => {
     );
     vi.stubEnv("VERCEL_OIDC_TOKEN", "token");
     expect(
-      await harness.pluginService.install("builtin:skills", { kind: "root" }),
+      await harness.pluginService.install("builtin:skills-marketplace", {
+        kind: "root",
+      }),
     ).toMatchObject({ id: PLUGIN, status: "running" });
   });
 
@@ -55,7 +57,7 @@ describe("the skill registry from the bundled plugin", () => {
     const off = {
       code: "not_configured",
       message:
-        "The skill registry is off. Turn on the Skills plugin to find and install skills.",
+        "The skill registry is off. Turn on the Skills marketplace plugin to find and install skills.",
     };
     const post = (path: string, body: object) =>
       harness.app.request("/api/v1/skills-registry" + path, {

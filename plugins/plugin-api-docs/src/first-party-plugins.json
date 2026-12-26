@@ -105,6 +105,11 @@
     "icon": "Zap"
   },
   {
+    "id": "bb--skills-marketplace",
+    "name": "Skills marketplace",
+    "icon": "Search"
+  },
+  {
     "id": "navigation",
     "name": "Navigation",
     "icon": "PanelLeft"

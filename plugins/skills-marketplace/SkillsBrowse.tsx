@@ -20,8 +20,8 @@ import {
 } from "./skills-registry";
 import type { RegistrySkill, RegistrySkillDetail } from "./skills-registry";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { SkillFile } from "./skill-file";
-import { SkillDetailView } from "./SkillDetailView";
+import { SkillFile } from "bb-plugin-bb--skills/skill-file";
+import { SkillDetailView } from "bb-plugin-bb--skills/detail-view";
 
 function RegistrySkillActions({
   skillName,

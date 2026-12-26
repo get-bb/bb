@@ -9,7 +9,9 @@ import {
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { parseSkillsPage } from "./routes";
+import { Outlet } from "@get-bb/plugin/app";
+import { SkillsView } from "./contract";
+import { useSkillsPage } from "./use-skills-page";
 import { SkillsLibrary } from "./SkillsLibrary";
 import { skillsQueryClient } from "./detail-queries";
 
@@ -64,21 +66,35 @@ function ResourceScrollPage({
 
 export default function SkillsPanel({ subPath }: NavPanelProps) {
   const sdk = useSdk();
-  const page = parseSkillsPage(subPath);
+  const { page } = useSkillsPage(subPath);
   return (
     <QueryClientProvider client={skillsQueryClient(sdk)}>
       <div className="h-full min-h-0 w-full overflow-hidden">
         <ResourceScrollPage
           fillViewport={page.kind === "library" || page.kind === "browse"}
         >
-          {page.kind === "not-found" ? (
+          {page.kind === "browse" || page.kind === "registry" ? (
+            <Outlet
+              of={SkillsView}
+              slot="browse"
+              props={{
+                registrySkillId: page.kind === "registry" ? page.id : null,
+              }}
+            />
+          ) : page.kind === "library" || page.kind === "skill" ? (
+            <SkillsLibrary
+              skillId={page.kind === "skill" ? page.id : undefined}
+            />
+          ) : page.kind === "loading" ? null : (
             <ResourceListState
               state="empty"
-              message="Skill not found."
+              message={
+                page.kind === "not-found"
+                  ? "Skill not found."
+                  : "The Skills marketplace plugin is off. Turn it on in Settings → Plugins to browse skills."
+              }
               layout="detail"
             />
-          ) : (
-            <SkillsLibrary page={page} />
           )}
         </ResourceScrollPage>
       </div>
