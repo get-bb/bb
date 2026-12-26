@@ -160,8 +160,9 @@ function GitDiffFileFilterInput({
   const isPointerCoarse = usePointerCoarse();
 
   useEffect(() => {
-    if (!isPointerCoarse) {
-      inputRef.current?.focus();
+    const input = inputRef.current;
+    if (!isPointerCoarse && input?.value === "") {
+      input.focus();
     }
   }, [isPointerCoarse]);
 
