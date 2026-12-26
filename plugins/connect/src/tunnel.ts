@@ -1,10 +1,5 @@
-import type { IncomingMessage } from "node:http";
-import { isIP, type createConnection } from "node:net";
-import {
-  connect as tlsConnect,
-  type ConnectionOptions,
-  type TLSSocket,
-} from "node:tls";
+import http, { type ClientRequest, type IncomingMessage } from "node:http";
+import https from "node:https";
 import { WebSocket as NodeWebSocket } from "ws";
 import {
   PROTOCOL_VERSION,
@@ -445,12 +440,15 @@ export class ConnectTunnel {
     };
     let tunnel: NodeWebSocket;
     try {
+      const secure = tunnelUrl.startsWith("wss:");
       tunnel = new NodeWebSocket(tunnelUrl, {
         headers: { authorization: `Bearer ${credential}` },
         handshakeTimeout: TUNNEL_HANDSHAKE_TIMEOUT_MS,
-        createConnection: tunnelUrl.startsWith("wss:")
-          ? timedTlsConnection(dialStartedAt, diagnostics)
-          : undefined,
+        agent: secure ? https.globalAgent : http.globalAgent,
+        finishRequest(request) {
+          if (secure) observeTlsTimings(request, dialStartedAt, diagnostics);
+          request.end();
+        },
       });
     } catch (error) {
       this.lastError = `cannot dial ${tunnelUrl}: ${
@@ -588,22 +586,13 @@ interface DialDiagnostics {
   colo: string | null;
 }
 
-function timedTlsConnection(
+function observeTlsTimings(
+  request: ClientRequest,
   startedAt: number,
   diagnostics: DialDiagnostics,
-): typeof createConnection {
-  const connect = (options: ConnectionOptions): TLSSocket => {
-    const host = options.host ?? "";
-    const socket = tlsConnect({
-      ...options,
-      path: undefined,
-      servername:
-        options.servername === undefined
-          ? isIP(host)
-            ? ""
-            : host
-          : options.servername,
-    });
+): void {
+  request.once("socket", (socket) => {
+    if (request.reusedSocket) return;
     socket.once("lookup", () => {
       diagnostics.lookupMs = Date.now() - startedAt;
     });
@@ -613,9 +602,7 @@ function timedTlsConnection(
     socket.once("secureConnect", () => {
       diagnostics.tlsMs = Date.now() - startedAt;
     });
-    return socket;
-  };
-  return connect as typeof createConnection;
+  });
 }
 
 function connectApexHost(identity: ConnectIdentity): string {

@@ -1,3 +1,5 @@
+import http from "node:http";
+import https from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { ShareHostResolver } from "./hosts.js";
@@ -7,6 +9,7 @@ import { TEST_ACCOUNT } from "./testing/fake-account.js";
 import { HEARTBEAT_RESPONSE } from "@bb/tunnel-contract";
 
 interface FakeWebSocketOptions {
+  agent?: http.Agent;
   handshakeTimeout?: number;
   headers?: Record<string, string>;
 }
@@ -140,6 +143,28 @@ describe("ConnectTunnel socket lifecycle", () => {
       await fakeHost.harness.dispose();
     }
   });
+
+  it.each([
+    ["https", https.globalAgent],
+    ["http", http.globalAgent],
+  ] as const)(
+    "uses Node's proxy-aware agent for %s accounts",
+    async (scheme, agent) => {
+      const { fakeHost, tunnel } = createTunnelFixture();
+      try {
+        tunnel.setAccount({
+          ...TEST_ACCOUNT,
+          serverUrl: `${scheme}://gate.invalid`,
+        });
+        await tunnel.start();
+        await socketCount(1);
+        expect(fakeWebSockets.options[0]?.agent).toBe(agent);
+      } finally {
+        tunnel.stop();
+        await fakeHost.harness.dispose();
+      }
+    },
+  );
 
   it("ignores events from a socket after the tunnel stops", async () => {
     const { fakeHost, onStatusChange, tunnel } = await createTunnelFixture();
