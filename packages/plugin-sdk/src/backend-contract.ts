@@ -2579,6 +2579,11 @@ export interface BbPluginApi {
   readonly internal_DO_NOT_USE_terminalShells: import("./terminals.js").TerminalShells;
   /** Internal: opens this plugin's tables in bb's database. `@get-bb/plugin/tables` has its type. */
   readonly internal_DO_NOT_USE_database: object;
+  /** Internal: runs a listener inside the transaction that changes a thread. */
+  internal_DO_NOT_USE_onThreadWrite(
+    event: string,
+    listener: (payload: unknown) => unknown,
+  ): () => void;
   /** The plugin's own id (namespaces storage, routes, commands). */
   readonly pluginId: string;
   /** Leveled, plugin-scoped logger. */

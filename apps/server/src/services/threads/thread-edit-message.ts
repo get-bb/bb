@@ -1,3 +1,4 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   deleteThreadEventSuffixInTransaction,
@@ -643,6 +644,11 @@ export async function editThreadMessage(
             oldMaxSequence: target.oldMaxSequence,
             threadId: editableThread.id,
           });
+          emitThreadWrite(tx, "rewound", () => ({
+            threadId: editableThread.id,
+            from: target.requestSequence,
+            to: target.oldMaxSequence,
+          }));
           appendThreadEventsInTransaction(tx, carriedSettlements);
         },
         historyReplacement: {

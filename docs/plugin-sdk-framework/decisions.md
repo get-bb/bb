@@ -298,6 +298,22 @@ update restores a plugin's own files, and it does not restore shared tables yet.
 
 **Checks:** [table tests][tables], [a bundled plugin with tables][plugin-tables].
 
+## 21. A plugin can save its rows together with bb's change
+
+A plugin that records messages would lose one when bb stops between saving the
+message and telling the plugin. `ctx.on("thread-writes/messageSent")` runs while
+bb saves, in the same transaction, so both are saved or neither is. We chose this
+over a queue of undelivered events: it needs no retries, no event comes twice,
+and the plugin's rows are there as soon as the message is.
+
+The cost is that a listener runs inside bb's write. So it is synchronous, only
+plugins that ship with bb can use it for now, and when it throws, bb undoes what
+that listener wrote and saves the message anyway. The other events of threads
+still arrive after the change.
+
+**Checks:** [thread write tests][thread-writes].
+
+[thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
 [tables]: ../../packages/plugin/src/__tests__/tables.test.ts
 [plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md

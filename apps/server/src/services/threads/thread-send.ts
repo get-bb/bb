@@ -1,3 +1,4 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import { getEnvironment, getThread } from "@bb/db";
 import type { DbConnection, DbTransaction, EnvironmentRow } from "@bb/db";
 import type {
@@ -459,6 +460,16 @@ export function appendAndQueueSendThreadMessageInTransaction({
           requestSequence: appended.sequence,
         },
       );
+      emitThreadWrite(tx, "messageSent", () => ({
+        threadId: thread.id,
+        projectId: thread.projectId,
+        parentThreadId: thread.parentThreadId,
+        sequence: appended.sequence,
+        opening: target.kind === "thread-start",
+        initiator,
+        input,
+        hostId: threadTargetHostId({ db }, thread),
+      }));
       const queueResult = queueInTransaction({
         requestEventSequence: appended.sequence,
         tx,
