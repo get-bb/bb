@@ -4017,6 +4017,21 @@ describe("acp bridge", () => {
     expect(forwardedPermissions()).toHaveLength(askedAfterGrant + 2);
   });
 
+  it.each([
+    ["missing.md", -32002],
+    [".", -32603],
+  ] as const)("reports the ACP read error for %s", async (name, code) => {
+    const envVars = { FAKE_ACP_READ_PATH: join(workspaceDir, name) };
+    const { providerThreadId } = await startThread({ envVars });
+    expect(
+      await completeTurnWith(
+        providerThreadId,
+        "read-file",
+        executionOptions({ envVars }),
+      ),
+    ).toBe(`read error: ${code}`);
+  });
+
   it.each(["add", "update"])("acknowledges fs %s writes", async (kind) => {
     const targetPath = join(workspaceDir, "agent-output.txt");
     if (kind === "update") {

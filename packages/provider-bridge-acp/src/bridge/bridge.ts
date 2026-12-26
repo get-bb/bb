@@ -2520,8 +2520,10 @@ async function handleFsReadTextFile(
       content: sliceFileContent(content, parsed.data.line, parsed.data.limit),
     });
   } catch (error) {
+    const missing =
+      error instanceof Error && "code" in error && error.code === "ENOENT";
     responder.error(
-      -32603,
+      missing ? ACP_RESOURCE_NOT_FOUND_CODE : -32603,
       error instanceof Error ? error.message : String(error),
     );
   }
