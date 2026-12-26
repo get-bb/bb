@@ -1,4 +1,3 @@
-import { HttpError } from "@get-bb/plugin/server";
 import type { TasksServices, ThreadRecord } from "../services";
 import {
   invalidateComments,
@@ -9,9 +8,12 @@ import type { TaskThread, TaskThreadLiveStatus } from "../db";
 import { createSystemComment } from "../delegate";
 import { errorMessage } from "../shared/errors";
 
+const THREAD_LIST_BATCH_SIZE = 200;
 const TERMINAL_LIVE_STATUSES = new Set<TaskThreadLiveStatus>(["completed"]);
 
-function liveStatusFromThread(thread: ThreadRecord): TaskThreadLiveStatus {
+function liveStatusFromThread(
+  thread: Pick<ThreadRecord, "status" | "deletedAt">,
+): TaskThreadLiveStatus {
   if (thread.status === "error") return "failed";
   if (thread.deletedAt !== null) return "completed";
 
@@ -73,16 +75,6 @@ async function liveStatusAfterCancelledMessage(
   }
 }
 
-function trackedThreads(store: TasksApiStore): TaskThread[] {
-  const tracked: TaskThread[] = [];
-  for (const task of store.tasks.listTasks()) {
-    for (const thread of store.tasks.listTaskThreads(task.id)) {
-      tracked.push(thread);
-    }
-  }
-  return tracked;
-}
-
 function statusCommentBody(
   thread: TaskThread,
   liveStatus: Extract<TaskThreadLiveStatus, "completed" | "failed">,
@@ -132,42 +124,47 @@ function transitionTrackedThread(
   }
 }
 
-async function reconcileTrackedThread(
-  services: TasksServices,
-  store: TasksApiStore,
-  trackedThread: TaskThread,
-): Promise<void> {
-  try {
-    const thread = await services.threads.get(trackedThread.threadId);
-    transitionThread(
-      services,
-      store,
-      trackedThread,
-      liveStatusFromThread(thread),
-    );
-  } catch (error) {
-    if (error instanceof HttpError && error.code === "thread_not_found") {
-      transitionThread(services, store, trackedThread, "completed");
-      return;
-    }
-    services.log.warn(
-      `Could not reconcile task thread ${trackedThread.threadId}: ${errorMessage(
-        error,
-      )}`,
-    );
-  }
-}
-
 async function reconcileTrackedThreads(
   services: TasksServices,
   store: TasksApiStore,
 ): Promise<void> {
-  const nonTerminalThreads = trackedThreads(store).filter(
-    (thread) => !TERMINAL_LIVE_STATUSES.has(thread.liveStatus),
-  );
+  const byThread = new Map<string, TaskThread[]>();
+  for (const row of store.tasks.listNonTerminalTaskThreads()) {
+    const rows = byThread.get(row.threadId);
+    if (rows) rows.push(row);
+    else byThread.set(row.threadId, [row]);
+  }
 
-  for (const trackedThread of nonTerminalThreads) {
-    await reconcileTrackedThread(services, store, trackedThread);
+  const ids = [...byThread.keys()];
+  for (let offset = 0; offset < ids.length; offset += THREAD_LIST_BATCH_SIZE) {
+    const threadIds = ids.slice(offset, offset + THREAD_LIST_BATCH_SIZE);
+    const statuses = new Map<string, TaskThreadLiveStatus>();
+    try {
+      const threads = await services.threads.list({
+        threadIds,
+        includeHidden: true,
+        limit: threadIds.length,
+      });
+      for (const thread of threads) {
+        statuses.set(thread.id, liveStatusFromThread(thread));
+      }
+    } catch (error) {
+      services.log.warn(`Could not list task threads: ${errorMessage(error)}`);
+      continue;
+    }
+
+    for (const id of threadIds) {
+      const status = statuses.get(id) ?? "completed";
+      for (const row of byThread.get(id)!) {
+        try {
+          transitionThread(services, store, row, status);
+        } catch (error) {
+          services.log.warn(
+            `Could not reconcile task thread ${id}: ${errorMessage(error)}`,
+          );
+        }
+      }
+    }
   }
 }
 
