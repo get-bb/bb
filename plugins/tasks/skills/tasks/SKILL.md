@@ -1,6 +1,6 @@
 ---
 name: tasks
-description: "Reads, works on, creates, and updates records in bb Tasks, the user's task tracker. Use when a prompt mentions a task key such as ABC-12, when starting, reporting on, or finishing tracked work, or when asked to file, list, move, or hand off tasks."
+description: "Reads, creates, and updates records in bb Tasks. Use when a prompt mentions a task key such as ABC-12, or to file, list, hand off, or finish tracked work."
 ---
 
 # Tasks

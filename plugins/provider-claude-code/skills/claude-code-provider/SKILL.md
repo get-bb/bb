@@ -1,6 +1,6 @@
 ---
 name: claude-code-provider
-description: "Configures and troubleshoots Claude Code threads in bb: sandbox and approval behavior, subagents, 1M context, Chrome, artifacts, Fast mode, headless login, slash commands, and MCP requests. Use when a Claude Code thread asks too often or not at all, lacks a tool or command, or needs one of these settings changed."
+description: "Configures and troubleshoots Claude Code threads in bb: approvals, sandbox, subagents, Fast mode, login, and slash commands."
 ---
 
 # Claude Code provider

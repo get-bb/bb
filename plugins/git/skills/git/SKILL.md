@@ -1,6 +1,6 @@
 ---
 name: git
-description: "Reads git status, changed files, diffs, and branches of any bb environment, including one on another machine, and marks files Viewed in the Diff tab. Use to review what another thread changed, or when a plugin needs git status. In your own checkout, plain git is simpler."
+description: "Reads git status, diffs, and branches of any bb environment, even on another machine. Use to review another thread's changes. In your own checkout, use plain git."
 ---
 
 # Git

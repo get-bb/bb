@@ -1,6 +1,6 @@
 ---
 name: mcp-gateway
-description: "Uses tools, resources, prompts, and skills from the MCP servers connected to bb, and adds, imports, signs in to, tests, or removes those connections. Use when a task needs an outside service such as Linear or Notion, when a tool name looks like server__tool, or when the user mentions an MCP server or connection in bb. To let ChatGPT or Claude control bb, use mcp instead."
+description: "Uses, adds, imports, signs in to, and removes MCP servers connected to bb. Use when a task needs an outside service such as Linear, or a tool named like server__tool."
 ---
 
 # MCP connections

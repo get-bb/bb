@@ -1,6 +1,6 @@
 ---
 name: release-themes
-description: "Groups several bb releases into themes based on docs/VISION.md and the release notes, written in the notes' plain voice. Use for a release roundup or team update, or when asked what bb shipped over a month or a range of versions. For the monthly email itself, start with monthly-release-email."
+description: "Groups several bb releases into themes in the release notes' plain voice. Use for a release roundup, or when asked what bb shipped over a period."
 ---
 
 # Release themes

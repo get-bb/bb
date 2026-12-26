@@ -1,6 +1,6 @@
 ---
 name: concurrency-limit
-description: "Inspects and changes how many bb threads may run at once, overall and per machine. Use when threads stay queued instead of starting, when a machine is overloaded, or when asked to cap, pause, or lift concurrent threads."
+description: "Changes how many bb threads run at once, overall or per machine. Use when threads stay queued or a machine is overloaded."
 ---
 
 # Concurrency limits

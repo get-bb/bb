@@ -1,6 +1,6 @@
 ---
 name: mcp
-description: "Connects ChatGPT, Claude, or another MCP client to this bb, and lists or disconnects the apps that have access. Use when the user wants to control bb from another AI app. To use an MCP server's tools from inside bb, use mcp-gateway instead."
+description: "Lets ChatGPT, Claude, or another MCP client control this bb, and disconnects them. To use an MCP server's tools from bb, use mcp-gateway."
 ---
 
 # bb MCP server

@@ -1,6 +1,6 @@
 ---
 name: github-pr-status
-description: "Shows the GitHub pull request of a bb environment and marks it ready, returns it to draft, or merges it. Use to check a thread's PR state, checks, reviews, or mergeability, to act on that PR, or when a plugin needs PR status."
+description: "Shows a bb environment's GitHub pull request, and marks it ready or draft or merges it. Use to check or act on a thread's PR."
 ---
 
 # GitHub PR status

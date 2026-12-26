@@ -1,6 +1,6 @@
 ---
 name: thread-list
-description: "Reads and changes the sidebar thread list's preferences: how threads are grouped, sorted, and filtered, which groups are hidden or collapsed, and what each row shows. Use when the user wants the sidebar organized differently, can't find a thread or project in it, or asks why it is ordered the way it is."
+description: "Changes how the sidebar thread list is grouped, sorted, and filtered. Use to reorganize it, or when a thread or project is missing from it."
 ---
 
 # Thread list preferences

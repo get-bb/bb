@@ -1,6 +1,6 @@
 ---
 name: worktree
-description: "Manages a project's pool of warm worktrees, which are set up ahead of time so new worktree threads start without waiting, and starts worktree threads that branch several repositories. Use when worktree threads are slow to start, when changing or debugging the pool, or when a thread needs its own copy of more than one repository."
+description: "Manages warm worktrees, which let new worktree threads start without waiting. Use when they start slowly, or when a thread needs copies of several repositories."
 ---
 
 # Warm worktrees

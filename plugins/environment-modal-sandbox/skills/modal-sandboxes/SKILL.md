@@ -1,6 +1,6 @@
 ---
 name: modal-sandboxes
-description: "Connects Modal and runs bb threads and machines in Modal cloud sandboxes, including their image, size, pausing, and removal. Use when the user wants a cloud sandbox or Modal machine, when one fails to build, start, pause, or resume, or when changing or debugging the sandbox image."
+description: "Runs bb threads and machines in Modal cloud sandboxes. Use to create or remove one, change its image, or fix one that won't build, start, pause, or resume."
 ---
 
 # Modal machines

@@ -1,6 +1,6 @@
 ---
 name: bb-plugin-authoring
-description: "Builds and changes bb plugins with the plugin SDK: server code, CLI commands, agent tools, providers, machine and environment providers, and UI in the app. Use when asked to make or fix a bb plugin, add something to bb's interface, extend what agents can do in bb, or move a plugin to the current API. To publish one, use publish-a-plugin."
+description: "Builds and changes bb plugins: server code, CLI commands, agent tools, providers, and app UI. Use to make, fix, or migrate a plugin. To publish one, use publish-a-plugin."
 ---
 
 # Author bb plugins

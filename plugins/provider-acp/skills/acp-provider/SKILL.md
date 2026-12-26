@@ -1,6 +1,6 @@
 ---
 name: acp-provider
-description: "Adds, configures, and troubleshoots ACP agents in bb: OpenCode, Grok Build, Antigravity, omp, Hermes, fx, agents from the ACP registry, and custom ones. Use when one is missing or fails to start, when its models, modes, reasoning levels, permissions, tools, or usage look wrong, or when adding an agent bb doesn't ship."
+description: "Adds, configures, and troubleshoots ACP agents: OpenCode, Grok Build, Antigravity, omp, Hermes, fx, and custom ones. Use when one is missing, fails, or shows wrong models or permissions."
 ---
 
 # ACP providers

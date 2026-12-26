@@ -1,6 +1,6 @@
 ---
 name: codex-provider
-description: "Explains bb-specific behavior of Codex threads: goals, Persistent reasoning, service tiers, Daybreak, questions and app approvals, and account routing. Use when configuring or troubleshooting a Codex thread in bb, answering its pending requests from the CLI, or finding out why a model, tier, or goal didn't apply."
+description: "Configures and troubleshoots Codex threads in bb: goals, Persistent reasoning, service tiers, Daybreak, and answering questions and approvals."
 ---
 
 # Codex provider

@@ -1,6 +1,6 @@
 ---
 name: bb-theme-authoring
-description: "Creates and edits bb color themes (theme.css) and checks them in the Theme Preview panel. Use when the user wants bb to look different, to match a palette or brand, or to fix colors or contrast in a theme, and when adding a theme to a plugin."
+description: "Creates and edits bb color themes and checks them in Theme Preview. Use to change bb's colors, match a brand, or fix contrast."
 ---
 
 # Authoring a bb theme

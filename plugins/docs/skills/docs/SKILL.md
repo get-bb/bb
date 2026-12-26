@@ -1,6 +1,6 @@
 ---
 name: docs
-description: "Reads, edits, proposes changes to, and links documents in the user's bb Docs vaults. Use when a prompt includes a Docs mention, when the user asks to find, save, or update a plan, spec, or write-up in Docs, or when revising a pending proposal."
+description: "Reads, edits, and proposes changes to documents in bb Docs vaults. Use for Docs mentions, or to find, save, or update a plan, spec, or write-up in Docs."
 ---
 
 # Docs

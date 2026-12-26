@@ -1,6 +1,6 @@
 ---
 name: automations
-description: "Schedules recurring or one-shot bb work, either an agent prompt or a server-side script, on a cron schedule or at a set time. Use when something should run later, repeat, or watch for a condition, or when listing, changing, pausing, or debugging an existing automation."
+description: "Schedules recurring or one-shot agent prompts and scripts. Use when something should run later, repeat, or watch for a condition, or to change or debug an automation."
 ---
 
 # Automations

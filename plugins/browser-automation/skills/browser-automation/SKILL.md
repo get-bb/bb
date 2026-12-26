@@ -1,6 +1,6 @@
 ---
 name: browser-automation
-description: "Drives a real browser page, in headless Chrome on a chosen machine or a tab in the bb desktop app, to navigate, read, click, fill forms, and take screenshots. Use when a task needs a rendered or interactive page: testing a web UI, checking a change visually, or working on a site that needs clicks or the user's sign-in. For plain page content, a web fetch or search is cheaper."
+description: "Drives a real browser, headless or in the bb desktop app. Use to test a web UI, take screenshots, or work on a site that needs clicks or the user's sign-in."
 ---
 
 # Browser automation

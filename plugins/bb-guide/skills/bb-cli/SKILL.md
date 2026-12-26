@@ -1,6 +1,6 @@
 ---
 name: bb-cli
-description: "Uses the bb CLI to inspect and manage bb itself: threads, projects, environments, machines, providers, settings, terminals, and plugins. Use when asked to spawn, message, check on, or clean up threads or agents, to run something on another machine, to configure bb, or whenever you are about to run a bb command you haven't checked."
+description: "Uses the bb CLI to manage threads, projects, environments, machines, providers, and settings. Use to spawn, message, or check on threads and agents, or before any unfamiliar bb command."
 ---
 
 # bb CLI

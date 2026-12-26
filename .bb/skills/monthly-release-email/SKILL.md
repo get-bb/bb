@@ -1,6 +1,6 @@
 ---
 name: monthly-release-email
-description: 'Builds bb''s monthly "What''s new in bb" email from a month of releases: copy, graphics, accuracy checks, and the Resend broadcast. Use for "the monthly email" or "the November email", or to review, check, or send one in Resend.'
+description: "Builds, checks, and sends bb's monthly 'What's new in bb' email in Resend. Use for 'the monthly email' or 'the November email'."
 ---
 
 # Monthly release email

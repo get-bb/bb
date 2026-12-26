@@ -1,6 +1,6 @@
 ---
 name: secrets
-description: "Asks the user for API keys, tokens, or passwords through a secure form that writes them to a dotenv file, so the values never reach the agent. Use whenever a task needs a credential the user has to supply, and instead of asking them to paste one into chat."
+description: "Asks the user for API keys, tokens, or passwords through a secure form that writes a dotenv file. Use instead of asking for a credential in chat."
 ---
 
 # Request secrets securely

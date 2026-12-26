@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: "Creates and improves bb skills: their triggers, instructions, references, and scripts. Use when asked to write, fix, shorten, or review a skill, to turn a repeated workflow into one, or when a skill doesn't load when it should or loads when it shouldn't."
+description: "Creates and improves bb skills. Use to write, shorten, or review a skill, or when one doesn't load when it should or loads when it shouldn't."
 ---
 
 # Skill creator

@@ -1,6 +1,6 @@
 ---
 name: workflows
-description: "Writes and runs durable bb workflows: scripts that fan work out to many agent threads, run it in stages, and check the results. Use only when the user explicitly asks for a workflow or multi-agent orchestration, or when inspecting, stopping, or resuming a run. An ordinary task, even a large one, isn't a reason to start one."
+description: "Writes and runs durable bb workflows. Use only when the user explicitly asks for a workflow or multi-agent orchestration, or to inspect, stop, or resume a run."
 ---
 
 # bb workflows

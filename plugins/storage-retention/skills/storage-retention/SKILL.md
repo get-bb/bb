@@ -1,6 +1,6 @@
 ---
 name: storage-retention
-description: "Reports what uses disk space on bb machines, cleans up thread files, dev instances, and leftover worktrees, and sets policies that archive, cold-store, or delete old threads. Use when a machine is low on disk, when asked to free space or find large files, or to change how long threads are kept or restore one from cold storage."
+description: "Reports and frees disk space on bb machines, and sets when old threads are archived, cold-stored, or deleted. Use for a full disk or thread retention."
 ---
 
 # Storage & retention

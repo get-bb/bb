@@ -1,6 +1,6 @@
 ---
 name: provider-usage
-description: "Finds how much of a provider subscription is used, with quota windows, percentages, and reset times, for accounts on a machine or in an Account Pooler pool. Use when asked how much Claude, Codex, or other quota is left or when it resets, or before starting a lot of work on one account."
+description: "Finds how much Claude, Codex, or other provider quota is used and when it resets, on a machine or in a pool."
 ---
 
 # Provider usage

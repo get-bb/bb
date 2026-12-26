@@ -1,6 +1,6 @@
 ---
 name: prompt-library
-description: "Searches prompts the user sent before and manages their starred, reusable prompts. Use when the user wants to find, reuse, save, name, or remove a prompt, or asks how the Prompts picker works."
+description: "Searches prompts the user sent before and manages starred ones. Use to find, reuse, save, or name a prompt."
 ---
 
 # Prompt library

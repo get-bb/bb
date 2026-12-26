@@ -1,6 +1,6 @@
 ---
 name: agent-annotations
-description: "Explains element annotations made in desktop Browser tabs and updates the saved comment on one. Use when a prompt contains a numbered page annotation, when asked to change an annotation's comment, or when the user asks how to annotate an element on a page."
+description: "Explains numbered element annotations from desktop Browser tabs and updates their comments. Use when a prompt contains one or the user asks how to annotate a page."
 ---
 
 # Agent annotations

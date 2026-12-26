@@ -1,6 +1,6 @@
 ---
 name: publish-a-plugin
-description: "Publishes a bb plugin to the public marketplace (bb-community) or updates its listing: checks, screenshots, release tag or npm version, and confirming that it went live. Use when the user asks to publish, list, release, or submit a plugin, or when a published plugin doesn't show up. To build the plugin itself, use bb-plugin-authoring."
+description: "Publishes a bb plugin to the public marketplace or updates its listing. Use to publish, list, or release a plugin, or when a published one doesn't show up."
 ---
 
 # Publish a plugin

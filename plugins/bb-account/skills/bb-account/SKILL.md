@@ -1,6 +1,6 @@
 ---
 name: bb-account
-description: "Signs this bb in to or out of its getbb.app account and checks which account it uses. Use when remote access or bb cloud says it is signed out, when pairing or switching accounts, when asked how to delete a bb account, or after importing a server from another machine."
+description: "Signs this bb in to or out of its getbb.app account. Use when bb says it is signed out, or to pair, switch, or delete an account."
 ---
 
 # bb account

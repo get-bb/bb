@@ -1,6 +1,6 @@
 ---
 name: pi-provider
-description: "Covers what bb supports on Pi threads: editing sent messages and compacting context. Use when editing, rerunning, or compacting a Pi thread, or when one of those fails."
+description: "Covers editing sent messages and compacting context on Pi threads. Use when doing either, or when one fails."
 ---
 
 # Pi provider

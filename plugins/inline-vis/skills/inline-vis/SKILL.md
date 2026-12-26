@@ -1,6 +1,6 @@
 ---
 name: inline-vis
-description: "Shows an HTML chart, table, diagram, mockup, demo, or report, or a Markdown document, inline in the bb chat reply. Use when the user asks to see or visualize something, or when a picture or interactive page explains it better than text."
+description: "Shows an HTML chart, diagram, mockup, or report, or a Markdown file, inline in the reply. Use when the user asks to see something or a visual explains it better."
 ---
 
 # Inline previews

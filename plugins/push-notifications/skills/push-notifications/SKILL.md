@@ -1,6 +1,6 @@
 ---
 name: push-notifications
-description: "Sends bb notifications to the user's phone, browser, or desktop, and controls which threads and devices notify. Use when asked to notify or ping the user, to mute or change alerts for a thread, to register or remove a device, or to find out why a notification didn't arrive."
+description: "Sends notifications to the user's phone, browser, or desktop. Use to notify them, mute a thread, manage devices, or find out why one didn't arrive."
 ---
 
 # Push notifications

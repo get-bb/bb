@@ -1,6 +1,6 @@
 ---
 name: provider-retry
-description: "Explains and controls bb's automatic retries of failed Codex and Claude Code turns after overloads, server or connection errors, and subscription limits. Use when a turn failed or is waiting to retry, when asked why it did or didn't retry, or before retrying a failed thread by hand."
+description: "Explains and controls automatic retries of failed Codex and Claude Code turns. Use when a turn failed or is waiting to retry, or before retrying one by hand."
 ---
 
 # Provider retry

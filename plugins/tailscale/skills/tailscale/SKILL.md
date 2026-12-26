@@ -1,6 +1,6 @@
 ---
 name: tailscale
-description: "Sets up, checks, and removes access to this bb over the user's tailnet through Tailscale Serve. Use when the user wants to reach bb over Tailscale or at a ts.net address, or when that address stops working."
+description: "Sets up, checks, and removes access to this bb over Tailscale. Use when the user wants a ts.net address for bb, or it stops working."
 ---
 
 # Tailscale

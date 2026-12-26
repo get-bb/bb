@@ -1,6 +1,6 @@
 ---
 name: share-server-links
-description: "Gives the user a remotely reachable URL for a local HTTP server through bb connect, and manages port shares and remote access. Use after starting a dev server, preview, or report the user should open, when a localhost link doesn't work for them, or when asked to share, list, or revoke ports or turn remote access on or off."
+description: "Gives the user a remote URL for a local HTTP server. Use after starting a server they should open, or to manage port shares and remote access."
 ---
 
 # Share local server links

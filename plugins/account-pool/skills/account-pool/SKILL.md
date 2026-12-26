@@ -1,6 +1,6 @@
 ---
 name: account-pool
-description: "Configures and diagnoses Account Pooler, which spreads Claude and Codex threads across several signed-in accounts. Use when adding, re-signing in, ordering, or removing pooled accounts, when a pooled thread hits quota, 429, or login errors, or when changing pool routing, failover, or nested-server behavior."
+description: "Configures and diagnoses Account Pooler. Use to add, re-sign in, or order pooled Claude and Codex accounts, or when a pooled thread hits quota, 429, or login errors."
 ---
 
 # Account Pooler

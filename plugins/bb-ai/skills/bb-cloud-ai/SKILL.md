@@ -1,6 +1,6 @@
 ---
 name: bb-cloud-ai
-description: "Checks, turns on or off, and troubleshoots bb cloud, the hosted service behind thread titles, commit messages, and voice input. Use when titles, generated commit messages, or the microphone are missing or fall back, when a daily limit is reached, or when the user asks what bb sends to getbb.app."
+description: "Checks and controls bb cloud, which writes thread titles and commit messages and transcribes voice. Use when those are missing or limited, or the user asks what it sends."
 ---
 
 # bb cloud AI

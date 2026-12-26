@@ -1,6 +1,6 @@
 ---
 name: memory
-description: "Searches, reads, and saves durable memories shared by future bb threads. Use when an entry in the injected memory index looks relevant, when you learn something costly to rediscover, when the user states a lasting preference or says to remember or forget something, or when a stored memory proves wrong."
+description: "Searches and saves memories shared by future bb threads. Use when an indexed memory looks relevant, or for a lasting preference or hard-won fact to remember, fix, or forget."
 ---
 
 # bb memory
