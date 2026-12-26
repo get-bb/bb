@@ -63,7 +63,6 @@ import {
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
 import { finishThreadLifecycleInBackground } from "./lifecycle/finish.js";
 import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
-import { recordAcceptedPromptHistoryEntry } from "../prompt-history.js";
 
 interface RequestThreadProvisionArgs {
   author: DispatchAuthor;
@@ -328,13 +327,6 @@ export function requestThreadProvision(
       source: "spawn",
       target,
     });
-    recordAcceptedPromptHistoryEntry(deps, {
-      thread: args.thread,
-      input: args.input,
-      initiator,
-      target,
-      requestSequence: request.sequence,
-    });
     emitThreadWrite(deps.db, "messageSent", () => ({
       threadId: args.thread.id,
       projectId: args.thread.projectId,
@@ -492,16 +484,6 @@ function appendReprovisionTurnRequest(
             requestId,
           },
         );
-      recordAcceptedPromptHistoryEntry(
-        { db: tx },
-        {
-          thread: args.thread,
-          input: args.input,
-          initiator: args.initiator,
-          target: { kind: "new-turn" },
-          requestSequence: request.sequence,
-        },
-      );
       emitThreadWrite(tx, "messageSent", () => ({
         threadId: args.thread.id,
         projectId: args.thread.projectId,

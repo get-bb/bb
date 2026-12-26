@@ -1,15 +1,16 @@
+import {
+  insertPromptHistoryEntry,
+  rememberedSequences,
+} from "../helpers/prompt-history.js";
 import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
 import {
   claimQueuedThreadMessageGroup,
   createQueuedThreadMessage,
   createPendingInteraction,
-  createPromptHistoryEntry,
   getThread,
   listActiveBackgroundTaskCountsByThreadIds,
   listOpenBackgroundTaskItemRowsForThread,
   listQueuedThreadMessages,
-  listStoredProjectPromptHistoryRows,
-  listStoredThreadPromptHistoryRows,
 } from "@bb/db";
 import {
   encodeClientTurnRequestIdNumber,
@@ -265,7 +266,7 @@ function seedEditableThread(
         }
       : {}),
   });
-  createPromptHistoryEntry(harness.db, {
+  insertPromptHistoryEntry(harness.db, {
     input: [{ type: "text", text: "First message", mentions: [] }],
     projectId: project.id,
     requestSequence: 2,
@@ -282,7 +283,7 @@ function seedEditableThread(
       turnId: "turn-last",
       providerCheckpointId: "checkpoint-last",
     });
-    createPromptHistoryEntry(harness.db, {
+    insertPromptHistoryEntry(harness.db, {
       input: [{ type: "text", text: "Original last message", mentions: [] }],
       projectId: project.id,
       requestSequence: 7,
@@ -664,18 +665,8 @@ describe("editThreadMessage", () => {
             },
           ],
         ]);
-        expect(
-          listStoredProjectPromptHistoryRows(harness.db, {
-            projectId: thread.projectId,
-            limit: 10,
-          }).map((entry) => entry.requestSequence),
-        ).toEqual([8]);
-        expect(
-          listStoredThreadPromptHistoryRows(harness.db, {
-            threadId: thread.id,
-            limit: 10,
-          }),
-        ).toEqual([]);
+        expect(rememberedSequences(harness.db, "project")).toEqual([8]);
+        expect(rememberedSequences(harness.db, "thread")).toEqual([]);
       });
     },
   );
@@ -779,18 +770,8 @@ describe("editThreadMessage", () => {
       expect(
         listQueuedThreadCommands(harness, "thread.start", thread.id),
       ).toHaveLength(0);
-      expect(
-        listStoredProjectPromptHistoryRows(harness.db, {
-          projectId: thread.projectId,
-          limit: 10,
-        }).map((entry) => entry.requestSequence),
-      ).toEqual([2]);
-      expect(
-        listStoredThreadPromptHistoryRows(harness.db, {
-          threadId: thread.id,
-          limit: 10,
-        }).map((entry) => entry.requestSequence),
-      ).toEqual([13]);
+      expect(rememberedSequences(harness.db, "project")).toEqual([2]);
+      expect(rememberedSequences(harness.db, "thread")).toEqual([13]);
     });
   });
 
@@ -988,7 +969,7 @@ describe("editThreadMessage", () => {
         threadId: thread.id,
         turnId: "turn-last",
       });
-      createPromptHistoryEntry(harness.db, {
+      insertPromptHistoryEntry(harness.db, {
         input: [{ type: "text", text: "Original last message", mentions: [] }],
         projectId: thread.projectId,
         requestSequence: 8,

@@ -1,3 +1,4 @@
+import type { PromptHistory } from "./services/prompt-history.js";
 import type { CustomProviderModel } from "@bb/config/bb-app-managed-config";
 import type { DbConnection, WalCheckpointer } from "@bb/db";
 import type { FeatureFlags, ProviderNativeSkillRoots } from "@bb/domain";
@@ -62,6 +63,7 @@ export interface AppDeps {
   aiServices: AiServices;
   agentSkills: AgentSkills;
   skillRegistry: SkillRegistry;
+  promptHistory: PromptHistory;
   skillTreeRegistry: SkillTreeRegistry;
   telemetry: TelemetryService;
   terminalSessions: TerminalSessions;

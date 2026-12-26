@@ -30,11 +30,16 @@ export const tablesOf = (pluginId: string) =>
 export const threads = sqliteTable("threads", {
   id: text("id").primaryKey(),
   projectId: text("project_id").notNull(),
+  environmentId: text("environment_id"),
   /** When the thread was deleted. Its rows stay until bb has cleaned up. */
   deletedAt: integer("deleted_at"),
 });
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),
+});
+export const environments = sqliteTable("environments", {
+  id: text("id").primaryKey(),
+  hostId: text("host_id").notNull(),
 });
 
 type Queries = Pick<
@@ -61,6 +66,8 @@ export const Database: CoreService<"database", DatabaseApi> = core(
   {},
 );
 
+export type MessageSent = Core.MessageSent;
+export type ThreadRewound = Core.ThreadRewound;
 /**
  * What happens to a thread, as part of saving it. Whatever a listener writes to
  * its own tables is saved together with the change, or not at all. So a listener
@@ -72,7 +79,7 @@ export const ThreadWrites: CoreService<
   "thread-writes",
   {},
   {
-    messageSent: NativeEvent<(message: Core.MessageSent) => void>;
-    rewound: NativeEvent<(rewind: Core.ThreadRewound) => void>;
+    messageSent: NativeEvent<(message: MessageSent) => void>;
+    rewound: NativeEvent<(rewind: ThreadRewound) => void>;
   }
 > = core("thread-writes", { messageSent: "event", rewound: "event" });

@@ -1,11 +1,8 @@
 import type { DbConnection } from "../../src/connection.js";
 import { bumpThreadEventRewriteGeneration } from "../../src/data/event-rewrite-generation.js";
-import {
-  createPromptHistoryEntry,
-  listPromptHistoryPage,
-  listStoredProjectPromptHistoryRows,
-  listStoredThreadPromptHistoryRows,
-} from "../../src/data/prompt-history.js";
+import { openTables } from "../../../plugin/src/internal/tables.js";
+import { HistoryStore } from "../../../../plugins/prompt-history/store.js";
+import { entries } from "../../../../plugins/prompt-history/table.js";
 import {
   getThreadConversationOutlineRecord,
   upsertThreadConversationOutlineRecord,
@@ -148,7 +145,7 @@ const OUTLINES = "packages/db/src/data/thread-conversation-outlines.ts";
 const PRUNING = "packages/db/src/data/thread-pruning.ts";
 const PRUNING_WORK = "packages/db/src/data/thread-pruning-work.ts";
 const PURGES = "packages/db/src/data/thread-purges.ts";
-const PROMPT_HISTORY = "packages/db/src/data/prompt-history.ts";
+const PROMPT_HISTORY = "plugins/prompt-history/store.ts";
 const PROJECTS = "packages/db/src/data/projects.ts";
 const ENVIRONMENTS = "packages/db/src/data/environments.ts";
 const LEGACY_DEFERRED =
@@ -885,41 +882,78 @@ const PURGE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   },
 ];
 
+const promptHistories = new WeakMap<DbConnection, HistoryStore>();
+function promptHistory(db: DbConnection): HistoryStore {
+  const store =
+    promptHistories.get(db) ??
+    new HistoryStore(
+      openTables({
+        pluginId: "bb--prompt-history",
+        database: db,
+        adopted: ["prompt_history_entries"],
+        assertLive() {},
+      }).open(entries),
+    );
+  promptHistories.set(db, store);
+  return store;
+}
+
 const PROMPT_HISTORY_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   {
-    name: `${PROMPT_HISTORY}#createPromptHistoryEntry`,
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.add`,
     run: (db, fixture) =>
-      createPromptHistoryEntry(db, {
+      promptHistory(db).add({
+        id: "phist_cost",
         projectId: fixture.projectId,
         threadId: fixture.threadId,
         scope: "thread",
-        requestSequence: fixture.latestSequence,
-        input: [{ type: "text", text: "Then update the docs.", mentions: [] }],
+        sequence: fixture.latestSequence,
+        input: '[{"type":"text","text":"Then update the docs."}]',
+        createdAt: Date.now(),
       }),
   },
   {
-    name: `${PROMPT_HISTORY}#listStoredProjectPromptHistoryRows`,
-    run: (db, _fixture, seed) =>
-      listStoredProjectPromptHistoryRows(db, {
-        projectId: seed.busiestProjectId,
-        limit: PROMPT_HISTORY_ENTRY_LIMIT,
-      }),
-  },
-  {
-    name: `${PROMPT_HISTORY}#listStoredThreadPromptHistoryRows`,
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.remove`,
     run: (db, fixture) =>
-      listStoredThreadPromptHistoryRows(db, {
-        threadId: fixture.threadId,
-        limit: PROMPT_HISTORY_ENTRY_LIMIT,
-      }),
+      promptHistory(db).remove(
+        fixture.threadId,
+        fixture.latestSequence,
+        fixture.latestSequence,
+      ),
   },
   {
-    name: `${PROMPT_HISTORY}#listPromptHistoryPage`,
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.ofProject`,
     run: (db, _fixture, seed) =>
-      listPromptHistoryPage(db, {
-        before: seed.promptHistoryCursor,
-        limit: PROMPT_HISTORY_PAGE_MAX_LIMIT + 1,
-      }),
+      promptHistory(db).ofProject(
+        seed.busiestProjectId,
+        PROMPT_HISTORY_ENTRY_LIMIT * 2,
+      ),
+  },
+  {
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.ofThread`,
+    run: (db, fixture) =>
+      promptHistory(db).ofThread(
+        fixture.threadId,
+        PROMPT_HISTORY_ENTRY_LIMIT * 2,
+      ),
+  },
+  {
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.page`,
+    run: (db, _fixture, { promptHistoryCursor: at }) =>
+      promptHistory(db).page(
+        { createdAt: at.createdAt, sequence: at.requestSequence, id: at.id },
+        PROMPT_HISTORY_PAGE_MAX_LIMIT + 1,
+      ),
+  },
+  {
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.thread`,
+    run: (db, fixture) => promptHistory(db).thread(fixture.threadId),
   },
 ];
 

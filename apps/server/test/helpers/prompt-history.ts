@@ -1,78 +1,112 @@
-import { and, desc, eq } from "drizzle-orm";
-import { type DbConnection, events, promptHistoryEntries } from "@bb/db";
 import {
-  arePromptHistoryInputsEqual,
-  promptInputSchema,
-  turnRequestEventDataSchema,
-  type PromptHistoryScope,
-  type PromptInput,
-} from "@bb/domain";
-import { z } from "zod";
-import { expect } from "vitest";
+  listQueuedThreadMessages,
+  promptHistoryEntries,
+  type DbConnection,
+} from "@bb/db";
+import type { PromptHistoryScope, PromptInput } from "@bb/domain";
+import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
+import { createProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
+import type {
+  MessageSent,
+  ThreadRewound,
+} from "@get-bb/plugin-sdk/internal/graph-types";
+import { PromptHistory as Contract } from "@get-bb/plugin/experimental";
+import { openTables } from "@get-bb/plugin/internal/tables";
+import { createHistory } from "bb-plugin-bb--prompt-history/history";
+import { HistoryStore } from "bb-plugin-bb--prompt-history/store";
+import { entries } from "bb-plugin-bb--prompt-history/table";
+import {
+  createPromptHistory,
+  type PromptHistory,
+} from "../../src/services/prompt-history.js";
+import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
+import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 
-const storedPromptHistoryInputSchema = z.array(promptInputSchema).min(1);
+const stopOf = new WeakMap<DbConnection, () => void>();
 
-interface AssertPromptHistoryForTurnRequestArgs {
-  db: DbConnection;
-  input: PromptInput[];
-  scope: PromptHistoryScope;
-  threadId: string;
+/** Prompt history as the bundled plugin keeps it, without starting plugins. */
+export function createTestPromptHistory(db: DbConnection): PromptHistory {
+  const plugin = "bb--prompt-history";
+  const history = createHistory(
+    new HistoryStore(
+      openTables({
+        pluginId: plugin,
+        database: db,
+        adopted: ["prompt_history_entries"],
+        assertLive() {},
+      }).open(entries),
+    ),
+    async (threadId) =>
+      listQueuedThreadMessages(db, threadId).map(toThreadQueuedMessage),
+  );
+  const onError = (error: unknown) => {
+    throw error;
+  };
+  stopOf.get(db)?.();
+  const stopSent = listenToThreadWrites(db, {
+    event: "messageSent",
+    listener: (message) => history.record(message as MessageSent),
+    onError,
+  });
+  const stopRewound = listenToThreadWrites(db, {
+    event: "rewound",
+    listener: (rewind) => history.rewind(rewind as ThreadRewound),
+    onError,
+  });
+  stopOf.set(db, () => {
+    stopSent();
+    stopRewound();
+  });
+  const { provider } = createProvider(
+    Contract as unknown as GraphService,
+    history.service,
+    {
+      plugin,
+      signal: new AbortController().signal,
+      live: () => true,
+      whenLive: (start) => start(),
+      invoke: async (_label, run) => run(),
+      invalidate: () => {},
+      publish: () => {},
+    },
+  );
+  const link = createPromptHistory();
+  link.connect(provider);
+  return link;
 }
 
-export function assertPromptHistoryForTurnRequest(
-  args: AssertPromptHistoryForTurnRequestArgs,
-): void {
-  const turnRequestRows = args.db
-    .select({
-      data: events.data,
-      sequence: events.sequence,
-      threadId: events.threadId,
+export function insertPromptHistoryEntry(
+  db: DbConnection,
+  entry: {
+    projectId: string;
+    threadId: string;
+    scope: PromptHistoryScope;
+    requestSequence: number;
+    input: PromptInput[];
+    createdAt?: number;
+  },
+) {
+  return db
+    .insert(promptHistoryEntries)
+    .values({
+      createdAt: Date.now(),
+      ...entry,
+      id: `phist_${crypto.randomUUID()}`,
+      input: JSON.stringify(entry.input),
     })
-    .from(events)
-    .where(
-      and(
-        eq(events.threadId, args.threadId),
-        eq(events.type, "client/turn/requested"),
-      ),
-    )
-    .orderBy(desc(events.sequence))
-    .all();
-
-  const turnRequestRow = turnRequestRows.find((row) => {
-    const event = turnRequestEventDataSchema.parse(JSON.parse(row.data));
-    return arePromptHistoryInputsEqual(event.input, args.input);
-  });
-  expect(turnRequestRow).toBeDefined();
-  if (!turnRequestRow) {
-    return;
-  }
-  expect(turnRequestRow.threadId).toBe(args.threadId);
-
-  const historyRow = args.db
-    .select({
-      input: promptHistoryEntries.input,
-      requestSequence: promptHistoryEntries.requestSequence,
-      scope: promptHistoryEntries.scope,
-      threadId: promptHistoryEntries.threadId,
-    })
-    .from(promptHistoryEntries)
-    .where(
-      and(
-        eq(promptHistoryEntries.threadId, args.threadId),
-        eq(promptHistoryEntries.scope, args.scope),
-        eq(promptHistoryEntries.requestSequence, turnRequestRow.sequence),
-      ),
-    )
+    .returning()
     .get();
+}
 
-  expect(historyRow).toBeDefined();
-  if (!historyRow) {
-    return;
-  }
-  expect(historyRow.threadId).toBe(args.threadId);
-  expect(historyRow.scope).toBe(args.scope);
-  expect(historyRow.requestSequence).toBe(turnRequestRow.sequence);
-  expect(
-    storedPromptHistoryInputSchema.parse(JSON.parse(historyRow.input)),
-  ).toEqual(args.input);
+export function rememberedSequences(
+  db: DbConnection,
+  scope: PromptHistoryScope,
+): number[] {
+  return db
+    .select()
+    .from(promptHistoryEntries)
+    .all()
+    .filter((entry) => entry.scope === scope)
+    .map((entry) => entry.requestSequence)
+    .sort((left, right) => right - left);
 }

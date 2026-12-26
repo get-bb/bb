@@ -35,6 +35,7 @@ type Contracts = ServerContracts<typeof Stable> &
 const moved = [
   "agent-skills",
   "ai-services",
+  "prompt-history",
   "skill-registry",
   "terminals",
 ] as const;
@@ -108,8 +109,6 @@ const services: CoreServices = {
   theme: ({ api }) => later(() => api.sdk.theme),
   "thread-sections": ({ api }) => later(() => api.sdk.threadSections),
   status: ({ api }) => later(() => api.sdk.status),
-  "prompt-history": ({ api }) =>
-    later(() => api.sdk.experimental_promptHistory),
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
   access: ({ api }) => later(() => api.sdk.experimental_access),

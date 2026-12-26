@@ -880,6 +880,7 @@ export function createApp(
     aiServices: deps.aiServices,
     agentSkills: deps.agentSkills,
     skillRegistry: deps.skillRegistry,
+    promptHistory: deps.promptHistory,
     terminalSessions: deps.terminalSessions,
     ensureSharedPortTunnel: (hostId) =>
       deps.sharedPorts.ensureTunnelIdentity(hostId, () =>

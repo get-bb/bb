@@ -31,6 +31,17 @@ export function listenToThreadWrites(
   return () => void listeners.delete(listener);
 }
 
+const startingOf = new WeakMap<DbConnection, Promise<void>>();
+
+/** While bb starts, a message waits until the plugins that record it are ready. */
+export function holdMessagesUntil(db: DbConnection, ready: Promise<void>) {
+  startingOf.set(db, ready);
+}
+
+export async function threadWritesHeard(db: DbConnection): Promise<void> {
+  await startingOf.get(db);
+}
+
 export function emitThreadWrite<E extends keyof ThreadWriteEvents>(
   db: DbTransaction | DbQueryConnection,
   event: E,

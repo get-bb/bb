@@ -541,6 +541,10 @@ export function experimentValue(db: DbConnection, key: string): boolean {
   return experiments[key] === true;
 }
 
+const TABLES_FROM_CORE: Readonly<Record<string, readonly string[]>> = {
+  "bb--prompt-history": ["prompt_history_entries"],
+};
+
 export function createPluginApi(options: {
   recordPluginUse: () => void;
   /** Only plugins that ship with bb keep tables in its database. */
@@ -1445,7 +1449,12 @@ export function createPluginApi(options: {
         throw new Error(
           "Only plugins that ship with bb can keep tables in its database for now. Use Storage.",
         );
-      return openTables({ pluginId, database: db, assertLive });
+      return openTables({
+        pluginId,
+        database: db,
+        adopted: TABLES_FROM_CORE[pluginId],
+        assertLive,
+      });
     },
     internal_DO_NOT_USE_onThreadWrite(event, listener) {
       assertLive();

@@ -32,7 +32,6 @@ export * from "./project-execution-defaults.js";
 export * from "./project-sources.js";
 export * from "./project-source-folders.js";
 export * from "./projects.js";
-export * from "./prompt-history.js";
 export * from "./provider-model-catalogs.js";
 export * from "./queued-thread-messages.js";
 export * from "./retained-event-outputs.js";
