@@ -45,6 +45,7 @@ import {
   BB_DESKTOP_FOCUS_WINDOW_CHANNEL,
   BB_DESKTOP_GET_WINDOW_STATE_CHANNEL,
   BB_DESKTOP_OPEN_NEW_TAB_CHANNEL,
+  BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG,
   BB_DESKTOP_WINDOW_STATE_CHANGED_CHANNEL,
 } from "../src/desktop-window-command-ipc.js";
 const electronMock = vi.hoisted(() => {
@@ -657,5 +658,19 @@ describe("desktop preload browser API", () => {
       channel: BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
       payload: false,
     });
+  });
+
+  it("exposes inheritSplitLayout from process.argv", async () => {
+    expect(electronMock.exposedApi?.inheritSplitLayout).toBe(true);
+
+    vi.resetModules();
+    const originalArgv = process.argv;
+    process.argv = [...originalArgv, BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG];
+    try {
+      await import("../src/preload.js");
+      expect(electronMock.exposedApi?.inheritSplitLayout).toBe(false);
+    } finally {
+      process.argv = originalArgv;
+    }
   });
 });

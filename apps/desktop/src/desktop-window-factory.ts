@@ -25,6 +25,7 @@ import {
   MACOS_TRAFFIC_LIGHT_TOP_INSET_PX,
 } from "@bb/desktop-contract";
 import { BB_DESKTOP_ZOOM_CHANGED_CHANNEL } from "./desktop-update-ipc.js";
+import { BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG } from "./desktop-window-command-ipc.js";
 
 type DesktopWindowIcon = BrowserWindowConstructorOptions["icon"];
 
@@ -133,6 +134,7 @@ interface CreateDesktopWindowFactoryArgs {
 }
 
 interface CreateDesktopWindowArgs {
+  inheritSplitLayout: boolean;
   initialUrl: string | null;
   stateKey: WindowStateKey | null;
 }
@@ -176,6 +178,7 @@ interface CreateWindowOptionsArgs {
   backgroundColor: string;
   bounds: WindowBounds;
   icon: DesktopWindowIcon;
+  inheritSplitLayout: boolean;
   isLinuxTransparent: boolean;
   isMac: boolean;
   isLinuxFrameless: boolean;
@@ -228,6 +231,9 @@ function createWindowOptions(
     show: false,
     title: "bb",
     webPreferences: {
+      ...(!args.inheritSplitLayout
+        ? { additionalArguments: [BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG] }
+        : {}),
       contextIsolation: true,
       nodeIntegration: false,
       preload: args.preloadPath,
@@ -367,6 +373,7 @@ export function createDesktopWindowFactory(
           backgroundColor: args.shouldUseDarkColors() ? "#151515" : "#ffffff",
           bounds: restoredState.bounds,
           icon: args.icon,
+          inheritSplitLayout: createArgs.inheritSplitLayout,
           isLinuxTransparent: args.isLinuxTransparent,
           isMac: args.isMac,
           isLinuxFrameless: args.isLinuxFrameless,
@@ -481,6 +488,7 @@ export function createDesktopWindowFactory(
     if (entries.length === 0) {
       return [
         await createWindow({
+          inheritSplitLayout: true,
           initialUrl: restoreArgs.initialUrl,
           stateKey: PRIMARY_WINDOW_STATE_KEY,
         }),
@@ -490,6 +498,7 @@ export function createDesktopWindowFactory(
     return Promise.all(
       entries.map((entry) =>
         createWindow({
+          inheritSplitLayout: true,
           initialUrl: restoreArgs.initialUrl,
           stateKey: entry.stateKey,
         }),

@@ -363,6 +363,7 @@ interface LoadWindowUrlArgs {
 }
 
 interface CreateApplicationWindowArgs {
+  inheritSplitLayout: boolean;
   initialUrl: string | null;
   stateKey: WindowStateKey | null;
 }
@@ -880,6 +881,7 @@ function refreshApplicationMenu(): void {
     isMac: process.platform === "darwin",
     createNewWindow() {
       void createApplicationWindow({
+        inheritSplitLayout: false,
         initialUrl: currentWindowUrl,
         stateKey: null,
       });
@@ -2456,6 +2458,7 @@ async function createApplicationWindow(
   }
 
   const browserWindow = await desktopWindowFactory.createWindow({
+    inheritSplitLayout: args.inheritSplitLayout,
     initialUrl: args.initialUrl,
     stateKey: args.stateKey,
   });
@@ -3199,6 +3202,7 @@ async function runDesktopApp(): Promise<void> {
       return;
     }
     void createApplicationWindow({
+      inheritSplitLayout: true,
       initialUrl: currentWindowUrl,
       stateKey: null,
     });
@@ -3215,6 +3219,7 @@ async function runDesktopApp(): Promise<void> {
   app.on("activate", () => {
     if (desktopWindowFactory?.hasOpenWindows() === false) {
       void createApplicationWindow({
+        inheritSplitLayout: true,
         initialUrl: currentWindowUrl,
         stateKey: null,
       });
