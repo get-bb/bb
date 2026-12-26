@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { experimental_createDescendantPipe } from "@get-bb/plugin-sdk/testing";
+import { experimental_createDescendantPipe } from "@get-bb/plugin/testing";
 import {
   afterEach,
   beforeEach,

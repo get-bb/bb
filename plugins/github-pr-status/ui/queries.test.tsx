@@ -1,36 +1,29 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { cleanup, render, renderHook } from "@testing-library/react";
 import type { EnvironmentPullRequest, PullRequest } from "../contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePullRequestActions, useEnvironmentPullRequest } from "./queries";
+import { useEnvironmentPullRequest } from "./queries";
 
 const keyedQuery = vi.hoisted(() => ({
-  markReady: vi.fn(async (_input: { environmentId: string }) => ({
-    message: "Ready",
-  })),
   data: {} as Record<string, EnvironmentPullRequest>,
+  keys: [] as readonly string[],
   refetch: vi.fn(async (_keys: readonly string[]) => {}),
   refresh: vi.fn(async (_input: { environmentId: string }) => ({
     ok: true as const,
   })),
 }));
 
-vi.mock("@get-bb/plugin-sdk/app", () => ({
-  experimental_useRpcKeyedQuery: (options: { keys: readonly string[] }) => ({
-    data: keyedQuery.data,
-    error: null,
-    isLoading: false,
-    isFetching: false,
-    refetch: () => keyedQuery.refetch(options.keys),
-  }),
-}));
-vi.mock("@get-bb/plugin-sdk/next/react", () => ({
-  usePluginContext: () => ({
-    status: {
-      refresh: keyedQuery.refresh,
-      markReady: keyedQuery.markReady,
-    },
+vi.mock("@get-bb/plugin/app", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/app")>()),
+  useService: () => ({ refresh: keyedQuery.refresh }),
+  useObserveKeys: (_state: unknown, keys: readonly string[]) => {
+    keyedQuery.keys = keys;
+    return { data: keyedQuery.data, error: null, loading: false };
+  },
+  useRefresh: () => ({
+    refresh: () => keyedQuery.refetch(keyedQuery.keys),
+    refreshing: false,
   }),
 }));
 
@@ -79,33 +72,6 @@ afterEach(() => {
   keyedQuery.refetch.mockClear();
   keyedQuery.refresh.mockClear();
   keyedQuery.data = {};
-});
-
-it("clears pending state after a refused command and only retries on a new action", async () => {
-  let refuse!: (error: Error) => void;
-  keyedQuery.markReady.mockImplementationOnce(
-    () =>
-      new Promise((_resolve, reject) => {
-        refuse = reject;
-      }),
-  );
-  const { result } = renderHook(() => usePullRequestActions("env_draft"));
-  let first!: Promise<void>;
-  act(() => {
-    first = result.current.markReady();
-  });
-  expect(result.current.isPending).toBe(true);
-  await act(async () => {
-    refuse(new Error("not a draft"));
-    await first;
-  });
-  expect(result.current.isPending).toBe(false);
-  expect(keyedQuery.markReady.mock.calls).toEqual([
-    [{ environmentId: "env_draft" }],
-  ]);
-  await act(async () => result.current.markReady());
-  expect(keyedQuery.markReady).toHaveBeenCalledTimes(2);
-  expect(result.current.isPending).toBe(false);
 });
 
 describe("useEnvironmentPullRequest refreshes", () => {

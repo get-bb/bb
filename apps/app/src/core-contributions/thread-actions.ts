@@ -176,10 +176,9 @@ export default definePluginApp((app) => {
     order: 30,
     title: "New thread in environment",
     icon: "MessageSquarePlus",
-    useData: useIsCompactViewport,
-    item: ({ thread, data: isCompact, navigate }) => {
+    item: ({ thread, navigate }) => {
       const environment = thread.environment;
-      if (!isCompact || !acceptsNewThreads(environment)) return null;
+      if (!acceptsNewThreads(environment)) return null;
       return {
         label: "New thread in environment",
         icon: "MessageSquarePlus",

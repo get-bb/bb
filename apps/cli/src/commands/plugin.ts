@@ -9,6 +9,8 @@ import { z } from "zod";
 import {
   derivePluginId,
   jsonValueSchema,
+  type JsonValue,
+  PLUGIN_API_VERSION,
   PLUGIN_SDK_VERSION,
 } from "@bb/domain";
 import { pluginCliCall, RESERVED_BB_CLI_COMMANDS } from "@bb/domain/plugin-cli";
@@ -16,13 +18,14 @@ import {
   pluginInstallBadge,
   type PluginInstallBadge,
 } from "@bb/domain/plugin-install-badge";
-import type {
-  InstalledPlugin as PluginEntry,
-  PluginApplyUpdateResult,
-  PluginCatalogInstallPlan,
-  PluginCatalogResolvedSource,
-  PluginCatalogSearchResult,
-  PluginUpdateCheckEntry as PluginUpdateResult,
+import {
+  needsProviderChoice,
+  type InstalledPlugin as PluginEntry,
+  type PluginApplyUpdateResult,
+  type PluginCatalogInstallPlan,
+  type PluginCatalogResolvedSource,
+  type PluginCatalogSearchResult,
+  type PluginUpdateCheckEntry as PluginUpdateResult,
 } from "@bb/server-contract";
 import { BbHttpError, pluginMutationResponseSchema } from "@bb/sdk";
 import { parseDataDirEnvValue, resolveProdDataDir } from "@bb/config/runtime";
@@ -180,12 +183,15 @@ const pluginManifestSchema = z.object({
       host: z.unknown().optional(),
     })
     .optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+  devDependencies: z.record(z.string(), z.string()).optional(),
 });
+type PluginManifest = z.infer<typeof pluginManifestSchema>;
 const secretSettingValueSchema = z.object({ set: z.boolean().optional() });
 
 async function readPluginManifest(
   rootDir: string,
-): Promise<z.infer<typeof pluginManifestSchema> | null> {
+): Promise<PluginManifest | null> {
   try {
     const raw: unknown = JSON.parse(
       await readFile(join(rootDir, "package.json"), "utf8"),
@@ -209,6 +215,38 @@ async function checkPluginSdkLayout(rootDir: string): Promise<void> {
   console.warn(LEGACY_PLUGIN_SDK_LAYOUT_MESSAGE);
 }
 
+function declaredPlugin(manifest: PluginManifest): string | undefined {
+  return (
+    manifest.dependencies?.["@get-bb/plugin"] ??
+    manifest.devDependencies?.["@get-bb/plugin"]
+  );
+}
+
+function describePackages(
+  manifest: PluginManifest,
+  sdkPin: string | null,
+): string {
+  const plugin = declaredPlugin(manifest);
+  return [
+    ...(plugin === undefined
+      ? []
+      : [
+          `This plugin uses @get-bb/plugin ${plugin}; bb supports ${PLUGIN_API_VERSION}.`,
+        ]),
+    ...(plugin !== undefined && sdkPin === null
+      ? []
+      : [
+          `This plugin uses the npm package @get-bb/plugin-sdk; pin is ${sdkPin ?? "not declared"}, host is ${PLUGIN_SDK_VERSION}.`,
+        ]),
+  ].join(" ");
+}
+
+function describeDeclarations(manifest: PluginManifest): string {
+  return declaredPlugin(manifest) === undefined
+    ? "The declarations are in node_modules/@get-bb/plugin-sdk/bundled-types/ — read them for exact signatures."
+    : "The declarations are in node_modules/@get-bb/plugin/dist/ — read them for exact signatures.";
+}
+
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)*$/;
 
 function warnIfSdkPinIsStale(pin: string | null): void {
@@ -216,6 +254,78 @@ function warnIfSdkPinIsStale(pin: string | null): void {
   if (pin === PLUGIN_SDK_VERSION) return;
   console.warn(
     `This plugin pins @get-bb/plugin-sdk ${pin}; this bb's SDK is ${PLUGIN_SDK_VERSION} — \`bb plugin types\` updates the pin.`,
+  );
+}
+
+interface MigrateOptions extends JsonOutputOptions {
+  yes?: boolean;
+  api?: boolean;
+}
+
+async function migratePluginApi(
+  rootDir: string,
+  opts: MigrateOptions,
+): Promise<void> {
+  const layout = await resolvePluginSdkLayout(rootDir);
+  if (layout.kind === "vendored")
+    throw new CliExitError(LEGACY_PLUGIN_SDK_LAYOUT_MESSAGE, 1);
+  const { planApiMigration } = await import("../plugin-api-migration.js");
+  const plan = await planApiMigration(rootDir);
+  const imports = await findPluginSdkInstallImports(rootDir);
+  const manifestArgs = {
+    rootDir,
+    sdkVersion: PLUGIN_SDK_VERSION,
+    sdkInDependencies: imports.length > 0,
+    addPluginPackage: true,
+  };
+  const manifest = await setPluginSdkPin({ ...manifestArgs, dryRun: true });
+  const changes = manifest !== null || plan.files.length > 0;
+  const { files, steps } = plan;
+  const text = [
+    ...(manifest?.pluginPin
+      ? [`package.json: add @get-bb/plugin ${manifest.pluginPin.to}`]
+      : []),
+    ...files.map(
+      ({ file, imports }) =>
+        `${file}: move ${imports.length} ${imports.length === 1 ? "import" : "imports"}`,
+    ),
+    ...(steps.length === 0
+      ? ["Nothing is left to change by hand."]
+      : [
+          `Change these by hand (${steps.length}):`,
+          ...steps.map(
+            ({ file, line, from, to, note }) =>
+              `  ${file}:${line}  ${from} → ${to}${note === undefined ? "" : `  (${note})`}`,
+          ),
+        ]),
+  ];
+  if (!opts.json) reportCommandResult(opts, plan, { text, failure: null });
+  const apply =
+    changes &&
+    (opts.json
+      ? (opts.yes ?? false)
+      : (await confirmPluginAction(
+          "Make the import and package.json changes?",
+          "Nothing was changed. Run it again with --yes to make the import and package.json changes.",
+          opts.yes ?? false,
+        ),
+        true));
+  if (apply) {
+    await plan.apply();
+    await setPluginSdkPin(manifestArgs);
+  }
+  if (opts.json) {
+    reportCommandResult(
+      opts,
+      { applied: apply, files, steps },
+      { text: [], failure: null },
+    );
+    return;
+  }
+  if (!apply) return;
+  await warnIfUnpublished("@get-bb/plugin", PLUGIN_API_VERSION);
+  console.log(
+    "Run `npm install` in the plugin directory, then `bb guide plugins` for the new API.",
   );
 }
 
@@ -299,9 +409,7 @@ function samePlan(
   return JSON.stringify(approved) === JSON.stringify(current);
 }
 
-async function requirePluginManifest(
-  rootDir: string,
-): Promise<z.infer<typeof pluginManifestSchema>> {
+async function requirePluginManifest(rootDir: string): Promise<PluginManifest> {
   const manifest = await readPluginManifest(rootDir);
   if (!manifest) {
     throw new CliExitError(
@@ -386,32 +494,31 @@ async function recordPluginCreationStarted(
   }
 }
 
-async function warnIfSdkVersionUnpublished(): Promise<void> {
-  const status = await probeSdkVersionPublished();
+async function warnIfUnpublished(name: string, version: string): Promise<void> {
+  const status = await probePublished(name, version);
   if (status === "published") return;
   if (status === "unknown") {
     console.warn(
-      `Warning: could not reach the npm registry to verify that @get-bb/plugin-sdk ${PLUGIN_SDK_VERSION} — this bb's SDK version — is published.`,
+      `Warning: could not reach the npm registry to verify that ${name} ${version} — the version this bb supports — is published.`,
     );
     console.warn(
       "  If `npm install` fails to resolve it, the version may not be on your registry yet.",
     );
     return;
   }
+  const directory = name.slice(name.indexOf("/") + 1);
   console.warn(
-    `Warning: @get-bb/plugin-sdk ${PLUGIN_SDK_VERSION} — this bb's SDK version — was not found on npm.`,
+    `Warning: ${name} ${version} — the version this bb supports — was not found on npm.`,
   );
   console.warn(
-    "  `npm install` in the new plugin will fail until that version publishes.",
+    "  `npm install` in the plugin will fail until that version publishes.",
   );
   console.warn(
-    "  To work around it, pack the SDK from a bb checkout and point the",
+    "  To work around it, pack it from a bb checkout and install the tarball:",
   );
-  console.warn("  devDependency at the tarball:");
-  console.warn("    (cd <bb-repo>/packages/plugin-sdk && npm pack)");
+  console.warn(`    (cd <bb-repo>/packages/${directory} && pnpm pack)`);
   console.warn(
-    '    npm pkg set devDependencies.@get-bb/plugin-sdk="file:/abs/path/to/get-bb-plugin-sdk-' +
-      `${PLUGIN_SDK_VERSION}.tgz"`,
+    `    npm install <bb-repo>/packages/${directory}/get-bb-${directory}-${version}.tgz`,
   );
 }
 
@@ -423,12 +530,13 @@ async function execNpm(
   return execHostFile("npm", args, options);
 }
 
-async function probeSdkVersionPublished(): Promise<
-  "published" | "missing" | "unknown"
-> {
+async function probePublished(
+  name: string,
+  version: string,
+): Promise<"published" | "missing" | "unknown"> {
   try {
     const { stdout } = await execNpm(
-      ["view", `@get-bb/plugin-sdk@${PLUGIN_SDK_VERSION}`, "version", "--json"],
+      ["view", `${name}@${version}`, "version", "--json"],
       { timeout: 5_000, killSignal: "SIGKILL" },
     );
     return stdout.trim().length === 0 ? "missing" : "published";
@@ -1089,6 +1197,127 @@ export function registerPluginCommands(
     );
 
   plugin
+    .command("services [service]")
+    .description(
+      "List the services that plugins provide, who provides each one, and what you can call",
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(async (service: string | undefined, opts: JsonOutputOptions) => {
+        const services = (
+          await createCliBbSdk(getUrl()).plugins.listServices()
+        ).filter(({ id }) => service === undefined || id === service);
+        if (service !== undefined && services.length === 0)
+          throw new CliExitError(`No installed plugin provides ${service}`, 1);
+        if (outputJson(opts, { services })) return;
+        if (services.length === 0) console.log("No plugin provides a service.");
+        for (const entry of services) {
+          console.log(
+            `${entry.id}${entry.version === null ? "" : ` ${entry.version}`}  provided by ${entry.active ?? "nobody"}${entry.on === "host" ? " on each machine" : ""}`,
+          );
+          if (entry.description !== null) console.log(`  ${entry.description}`);
+          const standby = entry.plugins.filter((id) => id !== entry.active);
+          if (standby.length) console.log(`  standby: ${standby.join(", ")}`);
+          if (needsProviderChoice(entry))
+            console.log(
+              `  choose one with: bb plugin use ${entry.id} <plugin-id>`,
+            );
+          for (const member of entry.members) {
+            const args = [
+              ...(member.id ? ["id"] : []),
+              ...(member.inputSchema !== null &&
+              member.inputSchema.type !== "null"
+                ? ["input"]
+                : []),
+            ];
+            console.log(
+              `  ${member.kind} ${member.name}${args.length ? `(${args.join(", ")})` : ""}${member.description === null ? "" : `  ${member.description}`}`,
+            );
+          }
+        }
+      }),
+    );
+
+  plugin
+    .command("use <service> <plugin-id>")
+    .description(
+      'Choose which plugin provides a service. "default" goes back to bb\'s choice',
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(
+        async (service: string, pluginId: string, opts: JsonOutputOptions) => {
+          const services = await createCliBbSdk(getUrl()).plugins.chooseService(
+            {
+              service,
+              pluginId: pluginId === "default" ? null : pluginId,
+            },
+          );
+          const entry = services.find(({ id }) => id === service);
+          if (outputJson(opts, { service: entry ?? null })) return;
+          console.log(`${service} is provided by ${entry?.active ?? "nobody"}`);
+        },
+      ),
+    );
+
+  plugin
+    .command("call <service> <member>")
+    .description(
+      "Call a method, or read a state, of a service that a plugin provides",
+    )
+    .option("--id <id>", "The id argument, when the member takes one")
+    .option("--input <json>", "The input argument as JSON")
+    .option("--input-file <path>", "Read the input argument from a JSON file")
+    .option("--host <machine-id>", "The machine, for a service that runs there")
+    .action(
+      action(
+        async (
+          service: string,
+          member: string,
+          opts: {
+            id?: string;
+            input?: string;
+            inputFile?: string;
+            host?: string;
+          },
+        ) => {
+          if (opts.input !== undefined && opts.inputFile !== undefined)
+            throw new CliExitError("Pass --input or --input-file, not both", 1);
+          const text =
+            opts.inputFile === undefined
+              ? opts.input
+              : await readFile(opts.inputFile, "utf8");
+          let input: JsonValue | undefined;
+          if (text !== undefined) {
+            try {
+              input = jsonValueSchema.parse(JSON.parse(text));
+            } catch {
+              throw new CliExitError("The input is not valid JSON", 1);
+            }
+          }
+          const result = await createCliBbSdk(getUrl())
+            .plugins.callService({
+              service,
+              member,
+              ...(opts.id === undefined ? {} : { id: opts.id }),
+              ...(input === undefined ? {} : { input }),
+              ...(opts.host === undefined ? {} : { hostId: opts.host }),
+              outputSchema: jsonValueSchema,
+            })
+            .catch((error: unknown) => {
+              if (error instanceof BbHttpError && error.code !== null)
+                throw new CliExitError(`${error.code}: ${error.message}`, 1, {
+                  code: error.code,
+                  hint: null,
+                });
+              throw error;
+            });
+          printJsonResult(result);
+        },
+      ),
+    );
+
+  plugin
     .command("search <query>")
     .description(
       "Search every plugin the store lists: the plugins bundled with the app, the reserved bb-community marketplace catalog, and any third-party marketplace added on this host. The Marketplace column names the source; BB does not review bb-community or third-party listings",
@@ -1200,7 +1429,7 @@ export function registerPluginCommands(
   plugin
     .command("doctor [path]")
     .description(
-      "Check local plugin entries, SDK imports, dependency placement and Next floors without running plugin code",
+      "Check a local plugin's entries, API and SDK imports, dependency placement and version floors without running plugin code",
     )
     .option("--json", "Output JSON")
     .action(
@@ -1210,7 +1439,16 @@ export function registerPluginCommands(
         );
         reportCommandResult(opts, report, {
           text: [
-            `SDK: ${report.pin ?? "not declared"} (${report.layout}), bb: ${report.sdkVersion}`,
+            ...(report.pluginPackage
+              ? [
+                  `API: @get-bb/plugin ${report.pluginPackage}, bb: ${report.pluginApiVersion}`,
+                ]
+              : []),
+            ...(report.pluginPackage && !report.pin
+              ? []
+              : [
+                  `SDK: ${report.pin ?? "not declared"} (${report.layout}), bb: ${report.sdkVersion}`,
+                ]),
             ...(report.linkedVersion
               ? [
                   `Local SDK ${report.linkedVersion}; use a registry pin in dependencies before release.`,
@@ -1226,15 +1464,13 @@ export function registerPluginCommands(
             ...(report.minimumNextSdk
               ? ["Minimum detected Next SDK: " + report.minimumNextSdk]
               : []),
-            ...(report.ok
-              ? ["No SDK packaging problems found."]
-              : report.problems),
+            ...(report.ok ? ["No packaging problems found."] : report.problems),
           ],
           failure: report.ok
             ? null
             : {
                 code: "plugin-doctor",
-                message: "Plugin SDK checks failed.",
+                message: "Plugin checks failed.",
                 hint: null,
               },
         });
@@ -1779,9 +2015,8 @@ export function registerPluginCommands(
     .description(
       "Scaffold a plugin in ./bb-plugin-<name>; accepts @scope/bb-plugin-<name>",
     )
-    .option("--next", "Use the opt-in Plugin SDK Next server and app Contexts")
     .action(
-      action(async (name: string, opts: { next?: boolean }) => {
+      action(async (name: string) => {
         const target = resolveNewPluginTarget(name);
         if (target === null) {
           throw new CliExitError(
@@ -1796,10 +2031,9 @@ export function registerPluginCommands(
           targetDir,
           packageName,
           bbVersion: resolveBbCliVersion(),
-          next: opts.next ?? false,
         });
         console.log(`Created ${directoryName}/ (${packageName}).`);
-        await warnIfSdkVersionUnpublished();
+        await warnIfUnpublished("@get-bb/plugin", PLUGIN_API_VERSION);
         const installed = await installScaffoldDependencies(targetDir);
         console.log("Next steps:");
         console.log(`  cd ${directoryName}`);
@@ -1835,9 +2069,7 @@ export function registerPluginCommands(
           const minimumSdk = minimumNextSdk(imports) ?? undefined;
           const sdkInDependencies = installImport !== undefined;
           if (opts.check) {
-            console.log(
-              `This plugin uses the npm package @get-bb/plugin-sdk; pin is ${layout.pin ?? "not declared"}, host is ${PLUGIN_SDK_VERSION}.`,
-            );
+            console.log(describePackages(manifest, layout.pin));
             const pending = await setPluginSdkPin({
               rootDir,
               sdkVersion: PLUGIN_SDK_VERSION,
@@ -1846,20 +2078,23 @@ export function registerPluginCommands(
               dryRun: true,
             });
             if (pending === null) {
-              console.log(
-                "The declarations are in node_modules/@get-bb/plugin-sdk/bundled-types/ — read them for exact signatures.",
-              );
+              console.log(describeDeclarations(manifest));
               return;
             }
             const sdkPinFix = describePendingSdkPin(pending, installImport);
             throw new CliExitError(
               [
+                ...(pending.pluginPin === null
+                  ? []
+                  : [
+                      `Set @get-bb/plugin to ${pending.pluginPin.to} in dependencies (\`bb plugin types\` does it for you).`,
+                    ]),
                 ...(sdkPinFix === null ? [] : [sdkPinFix]),
                 ...(pending.enginesFloor
                   ? [
                       "Set engines.bbPluginSdk to " +
                         pending.enginesFloor.to +
-                        " for Next imports (bb plugin types does it for you).",
+                        " for the API this plugin imports (bb plugin types does it for you).",
                     ]
                   : []),
                 ...pending.shimmedTypePins.map((shim) =>
@@ -1879,18 +2114,20 @@ export function registerPluginCommands(
           });
           if (changed === null) {
             console.log(
-              `@get-bb/plugin-sdk is already pinned to ${PLUGIN_SDK_VERSION} — this bb's SDK version${hasApp ? ", and the declared runtime-shimmed packages are at this bb's versions" : ""}.`,
+              `${describePackages(manifest, layout.pin)} Already current${hasApp ? ", and so are the declared runtime-shimmed packages" : ""}.`,
             );
-            console.log(
-              "The declarations are in node_modules/@get-bb/plugin-sdk/bundled-types/ — read them for exact signatures.",
-            );
+            console.log(describeDeclarations(manifest));
             return;
           }
           if (changed.enginesFloor)
             console.log(
               "engines.bbPluginSdk: " +
                 changed.enginesFloor.to +
-                " for Next imports.",
+                " for the API this plugin imports.",
+            );
+          if (changed.pluginPin !== null)
+            console.log(
+              `@get-bb/plugin: ${changed.pluginPin.from ?? "(not declared)"} → ${changed.pluginPin.to} in dependencies.`,
             );
           if (changed.pin !== null) {
             console.log(
@@ -1911,7 +2148,10 @@ export function registerPluginCommands(
               `${shim.name}: ${shim.from ?? "(not declared)"} → ${shim.to} in devDependencies${shim.movedFromDependencies ? " (moved from dependencies)" : ""}.`,
             );
           }
-          await warnIfSdkVersionUnpublished();
+          if (changed.pluginPin !== null)
+            await warnIfUnpublished("@get-bb/plugin", PLUGIN_API_VERSION);
+          if (changed.pin !== null)
+            await warnIfUnpublished("@get-bb/plugin-sdk", PLUGIN_SDK_VERSION);
           console.log(
             "Run `npm install` in the plugin directory to install the pinned declarations.",
           );
@@ -1923,13 +2163,17 @@ export function registerPluginCommands(
   plugin
     .command("migrate [path]")
     .description(
-      "Switch a plugin that vendors types/ to the @get-bb/plugin-sdk npm package (default: cwd): pin the SDK where `bb plugin types` would, drop the tsconfig path map, delete the vendored declarations, and rewrite pre-rename @bb/plugin-sdk imports in the plugin's sources; prints the plan and asks first",
+      "Switch a plugin that vendors types/ to the @get-bb/plugin-sdk npm package (default: cwd): pin the SDK where `bb plugin types` would, drop the tsconfig path map, delete the vendored declarations, and rewrite pre-rename @bb/plugin-sdk imports in the plugin's sources; prints the plan and asks first. With --api, move to the @get-bb/plugin API instead: add the package, rewrite component imports that only changed name, and list every other call with its replacement",
     )
     .option("--yes", "Skip the confirmation prompt")
+    .option("--api", "Move a V1 plugin to the @get-bb/plugin API")
+    .option("--json", "With --api: print the plan as JSON")
     .action(
-      action(async (path: string | undefined, opts: { yes?: boolean }) => {
+      action(async (path: string | undefined, opts: MigrateOptions) => {
         const rootDir = resolve(process.cwd(), path ?? ".");
         await requirePluginManifest(rootDir);
+        if (opts.api) return migratePluginApi(rootDir, opts);
+        if (opts.json) throw new CliExitError("--json needs --api.", 1);
         const layout = await resolvePluginSdkLayout(rootDir);
         const sdkInDependencies =
           (await findPluginSdkInstallImports(rootDir)).length > 0;
@@ -1981,7 +2225,7 @@ export function registerPluginCommands(
             `Warning: ${join(rootDir, "types")} still exists — a file appeared in it during the migration, so it was left in place along with the tsconfig "types" include.`,
           );
         }
-        await warnIfSdkVersionUnpublished();
+        await warnIfUnpublished("@get-bb/plugin-sdk", PLUGIN_SDK_VERSION);
         console.log(
           "Run `npm install` in the plugin directory to install the pinned declarations.",
         );

@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import { z } from "zod";
 
 export const idSchema = z.string().min(1).max(160);
@@ -77,18 +77,29 @@ export const previewOutputSchema = z
   .object({ session: sessionSchema, frame: previewFrameSchema.nullable() })
   .strict();
 export type PreviewOutput = z.infer<typeof previewOutputSchema>;
-export const rpcContract = defineRpcContract({
-  open: { input: openSchema, output: sessionSchema },
-  list: {
-    input: z.object({ threadId: idSchema }).strict(),
-    output: z.array(sessionSchema).max(64),
-  },
-  run: { input: runSchema, output: outputSchema },
-  pages: { input: ownedSchema, output: outputSchema },
-  screenshot: { input: screenshotSchema, output: outputSchema },
-  preview: { input: previewSchema, output: previewOutputSchema },
-  stop: { input: ownedSchema, output: sessionSchema },
-  close: { input: ownedSchema, output: sessionSchema },
+export const listSchema = z.object({ threadId: idSchema }).strict();
+export const sessionsSchema = z.array(sessionSchema).max(64);
+export const BrowserAutomation = defineService("browser-automation", {
+  open: method({ input: openSchema, output: sessionSchema, alias: "open" }),
+  list: method({
+    input: listSchema,
+    output: sessionsSchema,
+    alias: "list",
+  }),
+  run: method({ input: runSchema, output: outputSchema, alias: "run" }),
+  pages: method({ input: ownedSchema, output: outputSchema, alias: "pages" }),
+  screenshot: method({
+    input: screenshotSchema,
+    output: outputSchema,
+    alias: "screenshot",
+  }),
+  preview: method({
+    input: previewSchema,
+    output: previewOutputSchema,
+    alias: "preview",
+  }),
+  stop: method({ input: ownedSchema, output: sessionSchema, alias: "stop" }),
+  close: method({ input: ownedSchema, output: sessionSchema, alias: "close" }),
 });
 export const runtimeStateSchema = z.discriminatedUnion("status", [
   z
@@ -101,42 +112,49 @@ export const runtimeStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("installing"), detail: z.string() }).strict(),
 ]);
 export type RuntimeState = z.infer<typeof runtimeStateSchema>;
-export const hostContract = defineRpcContract({
-  prepare: { input: z.object({}).strict(), output: runtimeStateSchema },
-  open: {
-    input: z
-      .object({
-        sessionId: sessionIdSchema,
-        connectionUrl: z.string().url().optional(),
-        expiresAt: z.number().int(),
-        idleTimeoutMs: z.number().int().positive(),
-      })
-      .strict(),
-    output: z.null(),
+export const BrowserHost = defineService(
+  "browser-automation/host",
+  {
+    prepare: method({
+      input: z.object({}).strict(),
+      output: runtimeStateSchema,
+    }),
+    open: method({
+      input: z
+        .object({
+          sessionId: sessionIdSchema,
+          connectionUrl: z.string().url().optional(),
+          expiresAt: z.number().int(),
+          idleTimeoutMs: z.number().int().positive(),
+        })
+        .strict(),
+      output: z.null(),
+    }),
+    run: method({
+      input: z
+        .object({
+          sessionId: sessionIdSchema,
+          script: z.string().min(1).max(128_000),
+          timeoutMs: z.number().int().min(1000).max(120_000),
+        })
+        .strict(),
+      output: outputSchema,
+    }),
+    preview: method({
+      input: z
+        .object({
+          sessionId: sessionIdSchema,
+          afterSequence: z.number().int().nonnegative(),
+          waitMs: z.number().int().min(0).max(10_000),
+          size: previewSizeSchema,
+        })
+        .strict(),
+      output: z.object({ frame: previewFrameSchema.nullable() }).strict(),
+    }),
+    close: method({
+      input: z.object({ sessionId: sessionIdSchema }).strict(),
+      output: z.null(),
+    }),
   },
-  run: {
-    input: z
-      .object({
-        sessionId: sessionIdSchema,
-        script: z.string().min(1).max(128_000),
-        timeoutMs: z.number().int().min(1000).max(120_000),
-      })
-      .strict(),
-    output: outputSchema,
-  },
-  preview: {
-    input: z
-      .object({
-        sessionId: sessionIdSchema,
-        afterSequence: z.number().int().nonnegative(),
-        waitMs: z.number().int().min(0).max(10_000),
-        size: previewSizeSchema,
-      })
-      .strict(),
-    output: z.object({ frame: previewFrameSchema.nullable() }).strict(),
-  },
-  close: {
-    input: z.object({ sessionId: sessionIdSchema }).strict(),
-    output: z.null(),
-  },
-});
+  { on: "host" },
+);

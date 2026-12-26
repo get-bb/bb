@@ -399,9 +399,13 @@ export function createProducts(
           follow(api, handlers, resourceId(threadId), lifetime, options),
       },
       timeline: {
-        async list(threadId, options) {
-          return api().timeline(request(threadId, options));
-        },
+        list: (async (
+          threadId: string,
+          options?: Omit<Parameters<Api["timeline"]>[0], "threadId">,
+        ) =>
+          api().timeline(
+            request(threadId, options),
+          )) as ThreadOperations["timeline"]["list"],
         async outline(threadId, options) {
           return api().conversationOutline(request(threadId, options));
         },

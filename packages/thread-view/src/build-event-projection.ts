@@ -868,12 +868,13 @@ function buildFlatProjectionData(
   for (const event of args.events) {
     foldProjectionEvent(state, lookups, args.options, event);
   }
-  state.messages.push(
-    ...collectItemRecordMessages(
-      state.items,
-      shouldSettleStreamingText(args.options),
-    ),
+  const itemMessages = collectItemRecordMessages(
+    state.items,
+    shouldSettleStreamingText(args.options),
   );
+  for (const item of itemMessages) {
+    state.messages.push(item);
+  }
   return finishFlatProjection(
     state,
     args.events,
@@ -1021,7 +1022,9 @@ function copyProjectionStateForFinish(
     interruptedTurnFinalizationChangesState(state, itemMessages)
   ) {
     const copy: ProjectionState = { ...structuredClone(rest), items };
-    copy.messages.push(...itemMessages.map((message) => ({ ...message })));
+    for (const item of itemMessages) {
+      copy.messages.push({ ...item });
+    }
     return copy;
   }
   return {

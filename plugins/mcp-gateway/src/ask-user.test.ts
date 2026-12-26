@@ -1,21 +1,20 @@
 import type {
-  PluginInteractionRequest,
-  PluginInteractionResult,
-} from "@get-bb/plugin-sdk";
+  InteractionRequest,
+  InteractionResult,
+} from "@get-bb/plugin/server";
 import { describe, expect, it } from "vitest";
+import { fakeInteractions } from "./testing/fake-interactions.js";
 import { createAskUser } from "./ask-user.js";
 
 const connection = { id: "mcpc_1", slug: "docs", name: "Docs" };
 
-function asking(result: PluginInteractionResult) {
-  const requests: PluginInteractionRequest[] = [];
+function asking(result: InteractionResult) {
+  const requests: InteractionRequest[] = [];
   const ask = createAskUser(
-    {
-      requestInput: (request) => {
-        requests.push(request);
-        return Promise.resolve(result);
-      },
-    },
+    fakeInteractions((request) => {
+      requests.push(request);
+      return Promise.resolve(result);
+    }),
     { timeoutMs: 1_000 },
   );
   return { ask, requests };

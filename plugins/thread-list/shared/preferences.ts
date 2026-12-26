@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const PLUGIN_ID = "thread-list";
+
 const STRING_MAX_LENGTH = 1_024;
 const LIST_MAX_LENGTH = 10_000;
 

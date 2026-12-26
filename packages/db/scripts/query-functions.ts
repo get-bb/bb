@@ -6,6 +6,7 @@ const DATA_DIR = "packages/db/src/data";
 export const PLUGIN_QUERY_MODULES: readonly string[] = [
   "plugins/account-pool/src/store.ts",
   "plugins/automations/src/data.ts",
+  "plugins/prompt-history/store.ts",
   "plugins/workflows/src/data.ts",
 ];
 const QUERY_METHODS = new Set([
@@ -29,6 +30,7 @@ const CONNECTION_NAMES = new Set([
   "connection",
   "client",
   "sqlite",
+  "queries",
 ]);
 const CACHED_QUERY_HELPERS = new Set([
   "prepareCachedQuery",
@@ -53,7 +55,7 @@ function receiverRoot(expression: ts.Expression): ts.Expression {
     if (
       ts.isPropertyAccessExpression(current) &&
       current.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      CONNECTION_NAMES.has(current.name.text)
+      CONNECTION_NAMES.has(current.name.text.replace(/^#/u, ""))
     ) {
       return current.name;
     }
@@ -73,8 +75,9 @@ function buildsQuery(call: ts.CallExpression): boolean {
   }
   const root = receiverRoot(callee.expression);
   return (
-    ts.isIdentifier(root) &&
-    (CONNECTION_NAMES.has(root.text) || CACHED_QUERY_HELPERS.has(root.text))
+    (ts.isIdentifier(root) || ts.isPrivateIdentifier(root)) &&
+    (CONNECTION_NAMES.has(root.text.replace(/^#/u, "")) ||
+      CACHED_QUERY_HELPERS.has(root.text))
   );
 }
 

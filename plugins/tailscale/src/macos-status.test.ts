@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { expect, it, vi } from "vitest";
 import { createTailscalePlugin } from "./plugin.js";
 import { systemTailscale, TAILSCALE_CLI_ENV } from "./tailscale-cli.js";
@@ -36,12 +36,15 @@ esac
 `,
         { mode: 0o755 },
       );
-      await createTailscalePlugin({
-        locate: systemTailscale({
-          platform: "darwin",
-          env: { [TAILSCALE_CLI_ENV]: cli },
+      await startPlugin(
+        createTailscalePlugin({
+          locate: systemTailscale({
+            platform: "darwin",
+            env: { [TAILSCALE_CLI_ENV]: cli },
+          }),
         }),
-      })(bb);
+        { bb },
+      );
 
       const result = await harness.behavior.runCli(["status"]);
       expect(result.stdout).toContain("Tailscale: not set up");

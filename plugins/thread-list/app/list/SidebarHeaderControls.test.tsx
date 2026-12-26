@@ -14,7 +14,7 @@ import { CompactViewportOverrideProvider } from "@/components/ui/hooks/use-compa
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 import {
   sidebarThreadLifecyclesAtom,
   sidebarChronologicalSortAtom,

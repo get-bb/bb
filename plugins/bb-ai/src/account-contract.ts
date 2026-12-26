@@ -1,4 +1,4 @@
-import type { JsonValue } from "@get-bb/plugin-sdk";
+import type { JsonValue } from "@get-bb/plugin/ui";
 import { z } from "zod";
 
 export const ACCOUNT_PLUGIN_ID = "bb-account";

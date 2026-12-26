@@ -1,12 +1,15 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
+  startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
+import { type BbPluginApi } from "@get-bb/plugin-sdk";
 import { makeWorkspaceMergeBase, makeWorkspaceStatus } from "../testing.js";
 import { describe, expect, it } from "vitest";
 import entry from "../server.js";
+
+const HOST = "svc.bb--git.host.";
 
 type Environment = Awaited<
   ReturnType<BbPluginApi["sdk"]["environments"]["get"]>
@@ -89,7 +92,7 @@ async function setup(
     },
     experimental_callHostRpc: host,
   });
-  await testFactory(entry)(fake.bb);
+  await startPlugin(entry, { bb: fake.bb });
   return { fake, fileReads };
 }
 
@@ -190,7 +193,7 @@ describe("bb git", () => {
       ].join("\n"),
     );
     expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
-      { method: "status", input: { mergeBaseBranch: "main" } },
+      { method: `${HOST}status`, input: { mergeBaseBranch: "main" } },
     ]);
   });
 
@@ -275,7 +278,7 @@ describe("bb git", () => {
 
   it("lists local and remote branches with truncation", async () => {
     const { fake } = await setup((call) =>
-      call.method === "fetchRemoteBranches"
+      call.method === `${HOST}fetchRemoteBranches`
         ? { ok: true }
         : {
             branches: ["main", "release"],
@@ -306,8 +309,8 @@ describe("bb git", () => {
       ].join("\n"),
     );
     expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
-      { method: "fetchRemoteBranches", input: { path: "/work/env-1" } },
-      { method: "branches", input: { query: "main", limit: 20 } },
+      { method: `${HOST}fetchRemoteBranches`, input: { path: "/work/env-1" } },
+      { method: `${HOST}branches`, input: { query: "main", limit: 20 } },
     ]);
   });
 
@@ -336,7 +339,7 @@ describe("bb git", () => {
     );
     expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
       {
-        method: "diff",
+        method: `${HOST}diff`,
         input: { target: { type: "all", mergeBaseBranch: "main" } },
       },
     ]);
@@ -605,7 +608,7 @@ describe("bb git", () => {
     );
     expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
       {
-        method: "patches",
+        method: `${HOST}patches`,
         input: {
           paths: ["src/a.ts", "src/b.ts", "src/c.ts"],
           ignoreWhitespace: true,
@@ -685,7 +688,7 @@ describe("bb git errors", () => {
       sdk: {
         environments: {
           get: async () => {
-            throw new experimental_BbHttpError({
+            throw new HttpError({
               status: 404,
               code: null,
               message: "Environment not found",
@@ -695,7 +698,7 @@ describe("bb git errors", () => {
         },
       },
     });
-    await testFactory(entry)(fake.bb);
+    await startPlugin(entry, { bb: fake.bb });
     const result = await fake.harness.runCli(["status", "env-gone", "--json"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe("Error: Environment not found\n");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import plugin, { MAX_CUSTOM_INSTRUCTIONS_LENGTH } from "./server";
 
 describe("custom instructions plugin", () => {
@@ -9,7 +9,7 @@ describe("custom instructions plugin", () => {
     });
     await bb.storage.kv.set("customInstructions", "Use concise answers.");
 
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
 
     expect(harness.registrations.settingsDescriptors).toEqual({
       instructions: {
@@ -37,7 +37,7 @@ describe("custom instructions plugin", () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "custom-instructions",
     });
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
 
     await expect(
       harness.runCli(["set", "Prefer", "small", "commits.", "--json"]),
@@ -58,7 +58,7 @@ describe("custom instructions plugin", () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "custom-instructions",
     });
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
 
     expect(
       harness.registrations.instructionProvider?.({
@@ -78,7 +78,7 @@ describe("custom instructions plugin", () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "custom-instructions",
     });
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
 
     const help = (await harness.runCli(["set", "--help"])).stdout;
     expect(help).toContain("bb instructions set");

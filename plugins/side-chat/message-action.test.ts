@@ -1,30 +1,23 @@
 import {
   experimental_makeActionContext,
   experimental_makePanelController,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
+import { loadPluginApp } from "@get-bb/plugin/testing/app";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 
-const app = await loadPluginApp(() => import("./app"));
+const rpc =
+  vi.fn<
+    (pluginId: string, method: string, input: unknown) => Promise<unknown>
+  >();
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "side-chat",
+  remote: { signal: new AbortController().signal, call: rpc },
+});
 const { parsePanelParams } = await import("./app");
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  rpc.mockReset();
 });
-
-function rpcResponse(result: unknown): Response {
-  return new Response(JSON.stringify({ ok: true, result }), { status: 200 });
-}
-
-function stubRpcFetch(handler: (method: string, input: unknown) => unknown) {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const method = String(url).split("/rpc/")[1] ?? "";
-    const input: unknown = init?.body ? JSON.parse(String(init.body)) : null;
-    return rpcResponse(handler(decodeURIComponent(method), input));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
 
 function panelStub() {
   return experimental_makePanelController({
@@ -89,27 +82,21 @@ describe("parsePanelParams", () => {
 
 describe("reply-in-side-chat message action", () => {
   it("creates the fork then opens the panel tab pointing at it", async () => {
-    const inputs: unknown[] = [];
-    const fetchMock = stubRpcFetch((method, input) => {
-      expect(method).toBe("createSideChat");
-      inputs.push(input);
-      return { threadId: "thr_fork" };
-    });
+    rpc.mockResolvedValue({ threadId: "thr_fork" });
     const panel = panelStub();
 
     await reply(panel);
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/plugins/side-chat/rpc/createSideChat",
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(inputs).toEqual([
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      "side-chat",
+      "svc.side-chat.createSideChat",
       {
         sourceThreadId: "thr_src",
         sourceSeqEnd: 42,
         anchorText: "whole message text",
       },
-    ]);
+      expect.any(AbortSignal),
+    );
     expect(panel.openTab).toHaveBeenCalledWith({
       tab: {
         id: "side-chat",
@@ -131,28 +118,27 @@ describe("reply-in-side-chat message action", () => {
     const deferred = new Promise<void>((resolve) => {
       resolveRpc = resolve;
     });
-    const fetchMock = vi.fn(async () => {
+    rpc.mockImplementation(async () => {
       await deferred;
-      return rpcResponse({ threadId: "thr_fork" });
+      return { threadId: "thr_fork" };
     });
-    vi.stubGlobal("fetch", fetchMock);
     const panel = panelStub();
     const first = reply(panel);
     const second = reply(panel);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
 
     resolveRpc();
     await Promise.all([first, second]);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(1);
     expect(panel.openTab).toHaveBeenCalledTimes(1);
 
     await reply(panel);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it("anchors on the selection when invoked from the selection menu", async () => {
-    stubRpcFetch(() => ({ threadId: "thr_fork" }));
+    rpc.mockResolvedValue({ threadId: "thr_fork" });
     const panel = panelStub();
 
     const action = app.messageActions[0]!.experimental_selectionItem!({

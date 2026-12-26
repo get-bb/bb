@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { collectPluginAppRegistrations } from "@/lib/plugin-app-definition";
+import { collectFixturePlugin } from "@/test/fixtures/plugin-context";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   setPluginSlotRegistrations,
@@ -19,8 +19,11 @@ import { ThreadPendingInteractionBanners } from "./ThreadPendingInteractionBanne
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
 import { loadPluginAppDefinition } from "../../../../.ladle/plugin-app-module";
 
-const secretsApp = await loadPluginAppDefinition(
-  import.meta.glob<unknown>("../../../../../../plugins/secrets/app.tsx"),
+const { appContext, pendingInteractions } = collectFixturePlugin(
+  "secrets",
+  await loadPluginAppDefinition(
+    import.meta.glob<unknown>("../../../../../../plugins/secrets/app.tsx"),
+  ),
 );
 
 export default { title: "thread/Pending Interaction/Additional States" };
@@ -29,10 +32,7 @@ export function Overview() {
   useEffect(() => {
     setPluginSlotRegistrations(
       "secrets",
-      makePluginRegistrationSet({
-        pendingInteractions:
-          collectPluginAppRegistrations(secretsApp).pendingInteractions,
-      }),
+      makePluginRegistrationSet({ appContext, pendingInteractions }),
     );
     markPluginFrontendsSettled();
     return () => {
@@ -156,10 +156,7 @@ function useSecretsFormRegistered(): void {
   useEffect(() => {
     setPluginSlotRegistrations(
       "secrets",
-      makePluginRegistrationSet({
-        pendingInteractions:
-          collectPluginAppRegistrations(secretsApp).pendingInteractions,
-      }),
+      makePluginRegistrationSet({ appContext, pendingInteractions }),
     );
     return () => removePluginSlotRegistrations("secrets");
   }, []);

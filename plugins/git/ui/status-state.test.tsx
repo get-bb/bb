@@ -2,14 +2,11 @@
 
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import { makeWorkspaceStatus } from "../testing.js";
-import { gitRpcContract } from "../rpc-contract.js";
 import { gitStatusTag } from "../contract.js";
 import { useGitStatus } from "./queries.js";
+import { gitApp, gitService } from "./test-thread-context.js";
 
 afterEach(cleanup);
 
@@ -24,35 +21,41 @@ function Status() {
 
 it("keeps the last known status when a refresh fails", async () => {
   let fail = false;
+  const service = gitService({
+    status: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key) => [
+          key,
+          fail
+            ? { outcome: "failed" as const, message: "git timed out" }
+            : {
+                outcome: "available" as const,
+                workspace: makeWorkspaceStatus({
+                  branch: {
+                    currentBranch: "feature",
+                    defaultBranch: "main",
+                  },
+                }),
+              },
+        ]),
+      ),
+  });
   const rendered = renderSlot(
     { component: Status },
     {},
     {
-      rpc: {
-        status: ({ keys }) =>
-          Object.fromEntries(
-            keys.map((key) => [
-              key,
-              fail
-                ? { outcome: "failed" as const, message: "git timed out" }
-                : {
-                    outcome: "available" as const,
-                    workspace: makeWorkspaceStatus({
-                      branch: { currentBranch: "feature", defaultBranch: "main" },
-                    }),
-                  },
-            ]),
-          ),
-      } as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
+      services: [service],
       pluginId: "bb--git",
+      appContext: gitApp,
     },
   );
-  const status = () => screen.getByRole("status", { name: "status" }).textContent;
+  const status = () =>
+    screen.getByRole("status", { name: "status" }).textContent;
   await waitFor(() => expect(status()).toBe("feature|ok"));
 
   fail = true;
-  await rendered.experimental_invalidateRpc([gitStatusTag("env-1")]);
+  service.refreshTags([gitStatusTag("env-1")]);
+  await rendered.settled();
 
   await waitFor(() => expect(status()).toBe("feature|git timed out"));
 });

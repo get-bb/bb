@@ -1,7 +1,8 @@
+import { withServices } from "../test-services";
 import {
   createFakePluginHost,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { createTasksStore } from "../db";
 import { deliverCommentToLatestAgent } from ".";
@@ -82,7 +83,10 @@ describe("comment notification delivery", () => {
     );
 
     await expect(
-      deliverCommentToLatestAgent(bb, store, { taskId: task.id, ...input }),
+      deliverCommentToLatestAgent(await withServices(bb), store, {
+        taskId: task.id,
+        ...input,
+      }),
     ).resolves.toBe(1);
     expect(harness.sdk.callsTo("threads.send")).toEqual([
       [
@@ -116,7 +120,10 @@ describe("comment notification delivery", () => {
     });
 
     await expect(
-      deliverCommentToLatestAgent(bb, store, { taskId: task.id, ...input }),
+      deliverCommentToLatestAgent(await withServices(bb), store, {
+        taskId: task.id,
+        ...input,
+      }),
     ).resolves.toBe(1);
     expect(harness.sdk.callsTo("threads.send")).toEqual([
       [
@@ -132,7 +139,10 @@ describe("comment notification delivery", () => {
     const { bb, harness, store, task } = setup();
 
     await expect(
-      deliverCommentToLatestAgent(bb, store, { taskId: task.id, ...input }),
+      deliverCommentToLatestAgent(await withServices(bb), store, {
+        taskId: task.id,
+        ...input,
+      }),
     ).resolves.toBe(0);
     expect(harness.sdk.callsTo("threads.get")).toEqual([]);
     expect(harness.sdk.callsTo("threads.send")).toEqual([]);
@@ -155,7 +165,10 @@ describe("comment notification delivery", () => {
     });
 
     await expect(
-      deliverCommentToLatestAgent(bb, store, { taskId: task.id, ...input }),
+      deliverCommentToLatestAgent(await withServices(bb), store, {
+        taskId: task.id,
+        ...input,
+      }),
     ).resolves.toBe(0);
     expect(harness.sdk.callsTo("threads.get")).toEqual([]);
     expect(harness.sdk.callsTo("threads.send")).toEqual([]);
@@ -180,10 +193,13 @@ describe("comment notification delivery", () => {
     });
 
     await expect(
-      deliverCommentToLatestAgent(bb, store, { taskId: task.id, ...input }),
+      deliverCommentToLatestAgent(await withServices(bb), store, {
+        taskId: task.id,
+        ...input,
+      }),
     ).resolves.toBe(0);
     expect(harness.sdk.callsTo("threads.get")).toEqual([
-      [{ threadId: "thr_side_chat" }],
+      [expect.objectContaining({ threadId: "thr_side_chat" })],
     ]);
     expect(harness.sdk.callsTo("threads.send")).toEqual([]);
   });
@@ -204,7 +220,10 @@ describe("comment notification delivery", () => {
     });
 
     await expect(
-      deliverCommentToLatestAgent(bb, store, { taskId: task.id, ...input }),
+      deliverCommentToLatestAgent(await withServices(bb), store, {
+        taskId: task.id,
+        ...input,
+      }),
     ).resolves.toBe(0);
     expect(harness.sdk.callsTo("threads.send")).toHaveLength(1);
     expect(harness.logEntries).toContainEqual({

@@ -22,11 +22,19 @@
     "category": "cloud-and-remote",
     "screenshots": []
   },
+  "ai-services": {
+    "category": "cloud-and-remote",
+    "screenshots": []
+  },
   "bb-ai": {
     "category": "cloud-and-remote",
     "screenshots": []
   },
   "connect": {
+    "category": "cloud-and-remote",
+    "screenshots": []
+  },
+  "local-network": {
     "category": "cloud-and-remote",
     "screenshots": []
   },
@@ -122,6 +130,10 @@
     "category": "agents-and-providers",
     "screenshots": []
   },
+  "skills-marketplace": {
+    "category": "agents-and-providers",
+    "screenshots": []
+  },
   "navigation": {
     "category": "thread-management",
     "screenshots": []
@@ -132,6 +144,10 @@
   },
   "composer": {
     "category": "thread-management",
+    "screenshots": []
+  },
+  "terminals": {
+    "category": "utilities",
     "screenshots": []
   },
   "concurrency-limit": {
@@ -177,6 +193,10 @@
     "category": "tasks-and-workflows",
     "screenshots": []
   },
+  "task-dependencies": {
+    "category": "tasks-and-workflows",
+    "screenshots": []
+  },
   "theme-preview": {
     "category": "themes-and-appearance",
     "screenshots": []
@@ -207,6 +227,10 @@
   },
   "environment-modal-sandbox": {
     "category": "cloud-and-remote",
+    "screenshots": []
+  },
+  "prompt-history": {
+    "category": "memory-and-context",
     "screenshots": []
   },
   "prompt-library": {

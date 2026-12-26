@@ -1,5 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { PluginAiServiceDeclaration } from "@get-bb/plugin-sdk";
+import type { AiServiceDeclaration } from "@get-bb/plugin/experimental";
 import { WHERE_TO_SIGN_IN, type AgentModels } from "./models.js";
 
 export const AI_SERVICE_ID = "bb-harness";
@@ -28,7 +28,7 @@ export function cheapestModel(
 
 export function aiServiceDeclaration(
   agentModels: AgentModels,
-): PluginAiServiceDeclaration {
+): AiServiceDeclaration {
   return {
     id: AI_SERVICE_ID,
     displayName: "bb harness",

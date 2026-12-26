@@ -8,10 +8,7 @@ import {
 } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import {
   gitPatchKey,
   type DiffFileEntry,
@@ -21,7 +18,6 @@ import {
   type GitViewedFile,
   type WorkspaceDiffTarget,
 } from "../../contract.js";
-import { gitRpcContract } from "../../rpc-contract.js";
 import {
   DEFAULT_DIFF_FILE_FILTERS,
   type DiffFileFilters,
@@ -30,6 +26,12 @@ import type { DiffPatchState } from "./diff-data.js";
 import { DiffFilesPanel } from "./DiffFilesPanel.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";
 import { useDiffFilesCollapseControls } from "./diffFilesStore.js";
+import {
+  gitService,
+  wire,
+  gitApp,
+  type GitHandlers,
+} from "../test-thread-context.js";
 
 const offsetForIndex = vi.hoisted(() =>
   vi.fn((index: number) => [index * 40, "start"]),
@@ -104,7 +106,7 @@ function resolveWorkspaceFileTarget(path: string) {
 }
 const TARGET: WorkspaceDiffTarget = { type: "uncommitted" };
 
-type Handlers = Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
+type Handlers = GitHandlers;
 
 function renderPanel(
   props: {
@@ -149,9 +151,9 @@ function renderPanel(
     </>
   );
   const rendered = renderSlot({ component: Panel }, props, {
-    rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-    experimental_rpcContract: gitRpcContract,
+    services: [gitService(rpc)],
     pluginId: "bb--git",
+    appContext: gitApp,
   });
   return {
     ...rendered,
@@ -176,7 +178,7 @@ function patchOf(path: string) {
 
 function requestedPatchKeys(calls: { method: string; input: unknown }[]) {
   return calls
-    .filter((call) => call.method === "patches")
+    .filter((call) => call.method === wire("patches"))
     .map((call) => (call.input as { keys: string[] }).keys);
 }
 
@@ -236,8 +238,8 @@ it("shows Viewed only for files whose stored revision matches and marks the curr
     { files: files("rev-b-new") },
     {
       viewed: () => ({ files: viewed }),
-      markViewed,
-      clearViewed,
+      markViewed: (input) => markViewed(input),
+      clearViewed: (input) => clearViewed(input),
       patches: ({ keys }) => availablePatches(keys),
     },
     <CollapseControls />,
@@ -345,7 +347,7 @@ it("does not carry the scroll offset into the next file when hiding a Viewed fil
   const viewport = checkbox.closest(".overflow-y-auto");
   if (!viewport) throw new Error("Missing diff scroll container");
   const secondFileStart = 40;
-  expect(viewport.scrollTop).toBe(secondFileStart);
+  await waitFor(() => expect(viewport.scrollTop).toBe(secondFileStart));
   rerenderPanel({ files, filters, view: "split" });
   fireEvent.wheel(viewport);
   viewport.scrollTop = secondFileStart + 25;
@@ -503,9 +505,9 @@ it("requests an edited file and a newly added file in one batch", async () => {
     { component: LivePanel },
     {},
     {
-      rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
+      services: [gitService(rpc)],
       pluginId: "bb--git",
+      appContext: gitApp,
     },
   );
   await waitFor(() => expect(patchOf("a.ts").textContent).toBe("patch:a.ts"));

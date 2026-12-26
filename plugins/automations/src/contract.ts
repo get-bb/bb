@@ -14,65 +14,80 @@ import {
   updateAutomationInputSchema,
 } from "./schemas.js";
 import * as v from "valibot";
-import { defineService, remote } from "@get-bb/plugin-sdk/next";
+import { defineService, event, method } from "@get-bb/plugin";
 const change = v.object({
   projectId: v.string(),
   kind: v.picklist(["automations-changed", "automation-runs-changed"]),
 });
 export type AutomationChange = v.InferOutput<typeof change>;
-export const automations = defineService(
-  ":automations",
+export const Automations = defineService(
+  "automations",
   {
-    overview: remote({
-      method: "automations_overview",
-      input: v.null(),
+    overview: method({
+      alias: "automations_overview",
       output: automationsOverviewResponseSchema,
     }),
-    list: remote({
-      method: "automations_list",
+    list: method({
+      alias: "automations_list",
       input: listAutomationsInputSchema,
       output: automationListResponseSchema,
     }),
-    get: remote({
-      method: "automations_get",
+    get: method({
+      alias: "automations_get",
       input: projectAutomationInputSchema,
       output: automationDetailReadResultSchema,
     }),
-    create: remote({
-      method: "automations_create",
+    create: method({
+      alias: "automations_create",
       input: createAutomationInputSchema,
       output: automationDetailResponseSchema,
     }),
-    update: remote({
-      method: "automations_update",
+    update: method({
+      alias: "automations_update",
       input: updateAutomationInputSchema,
       output: automationDetailResponseSchema,
     }),
-    delete: remote({
-      method: "automations_delete",
+    delete: method({
+      alias: "automations_delete",
       input: projectAutomationInputSchema,
       output: v.strictObject({ ok: v.literal(true) }),
     }),
-    pause: remote({
-      method: "automations_pause",
+    pause: method({
+      alias: "automations_pause",
       input: projectAutomationInputSchema,
       output: automationResponseSchema,
     }),
-    resume: remote({
-      method: "automations_resume",
+    resume: method({
+      alias: "automations_resume",
       input: projectAutomationInputSchema,
       output: automationResponseSchema,
     }),
-    run: remote({
-      method: "automations_run",
+    run: method({
+      alias: "automations_run",
       input: runAutomationInputSchema,
       output: automationRunRpcResponseSchema,
     }),
-    runs: remote({
-      method: "automations_runs",
+    runs: method({
+      alias: "automations_runs",
       input: automationRunsInputSchema,
       output: automationRunListResponseSchema,
     }),
+    changed: event(change, { alias: "automations" }),
   },
-  { events: { changed: change }, channels: { changed: "automations" } },
+  {
+    formerly: {
+      "automations:automations": {
+        overview: "overview",
+        list: "list",
+        get: "get",
+        create: "create",
+        update: "update",
+        delete: "delete",
+        pause: "pause",
+        resume: "resume",
+        run: "run",
+        runs: "runs",
+      },
+    },
+  },
 );

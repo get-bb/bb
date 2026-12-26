@@ -4,7 +4,7 @@ import {
   SHORT_LIVED_STATUS_DELAY_MS,
   useSustainedFlag,
 } from "@/hooks/useSustainedFlag";
-import { ThreadTerminalView } from "./ThreadTerminalView";
+import { TerminalHost } from "./TerminalHost";
 import type { ThreadTerminalController } from "./useThreadTerminalController";
 
 interface ThreadTerminalContentProps {
@@ -94,7 +94,7 @@ export function ThreadTerminalContent({
   }
 
   return (
-    <ThreadTerminalView
+    <TerminalHost
       autoFocus={autoFocus}
       isPanelOpen={controller.isPanelOpen}
       onAutoFocusHandled={onAutoFocusHandled}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { createPullRequestPersistence } from "./persistence.js";
 import type { EnvironmentPullRequest, PullRequest } from "./contract.js";
 import { createPullRequestStore } from "./store.js";
@@ -49,12 +49,19 @@ const pending = pullRequest({
 const owners: ReturnType<typeof createFakePluginHost>[] = [];
 const stores: ReturnType<typeof createPullRequestStore>[] = [];
 
+function openPersistence({ bb }: ReturnType<typeof createFakePluginHost>) {
+  return createPullRequestPersistence({
+    sqlite: bb.storage.database,
+    migrate: bb.storage.migrate,
+  });
+}
+
 function setup(
   results: EnvironmentPullRequest[],
   owner = createFakePluginHost({ pluginId: "bb--github-pr-status" }),
 ) {
   owners.push(owner);
-  const persistence = createPullRequestPersistence(owner.bb.storage);
+  const persistence = openPersistence(owner);
   const load = vi.fn(async (_id: string, _url: string | null) =>
     results.length > 1 ? results.shift()! : results[0]!,
   );
@@ -264,7 +271,7 @@ describe("shared pull request refresh", () => {
     const { store, owner } = setup([available(pullRequest())]);
     await store.read("a", { viewer: true });
     owner.bb.storage.database().pragma("user_version = 0");
-    const reopened = createPullRequestPersistence(owner.bb.storage);
+    const reopened = openPersistence(owner);
     expect(reopened.snapshots()).toEqual([]);
     expect(reopened.links()).toEqual([]);
   });

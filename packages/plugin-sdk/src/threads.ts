@@ -7,6 +7,7 @@ type Action<K extends keyof Api> = Api[K] extends (...args: never[]) => infer R
   ? (threadId: string, options?: Options<K>) => R
   : never;
 type Messages = Api["queuedMessages"];
+type Timeline = Awaited<ReturnType<Api["timeline"]>>;
 export type RetryOptions = Omit<Parameters<Api["retry"]>[0], "threadId">;
 export type QueueRow = Awaited<ReturnType<Api["queue"]["list"]>>[number];
 export type QueueTarget = Pick<QueueRow, "threadId" | "id">;
@@ -181,7 +182,13 @@ export interface ThreadOperations {
     ): AsyncIterable<EventRow>;
   };
   readonly timeline: {
-    list: Action<"timeline">;
+    list: {
+      (
+        id: string,
+        options?: Options<"timeline"> & { afterTag?: undefined },
+      ): Promise<Exclude<Timeline, { delta: unknown }>>;
+      (id: string, options: Options<"timeline">): Promise<Timeline>;
+    };
     outline: Action<"conversationOutline">;
     turnSummary(
       threadId: string,

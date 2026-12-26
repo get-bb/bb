@@ -1,7 +1,7 @@
 import { open, readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
+import { definePlugin } from "@get-bb/plugin/host";
 import {
   experimental_hostToolchain as toolchain,
   experimental_spawnHostProcess as spawn,
@@ -12,9 +12,10 @@ import {
 } from "./src/change-journal.js";
 import { createCommandStore, type CommandStore } from "./src/command-store.js";
 import { createFilePuts, type FilePuts } from "./src/file-put.js";
+import { createFileQueue } from "./src/file-queue.js";
 import { findProjectSkills } from "./src/host-skills.js";
 import {
-  machineHostContract,
+  MachineHost,
   MAX_READ_CHARS,
   PICTURE_FILE_MAX_BYTES,
 } from "./src/machine-contract.js";
@@ -83,6 +84,7 @@ async function readPicture(path: string, limits: ImageLimits | null) {
   };
 }
 
+const files = createFileQueue();
 const commandStores = new Map<string, CommandStore>();
 const changeJournals = new Map<string, ChangeJournal>();
 const filePuts = new Map<string, FilePuts>();
@@ -103,7 +105,10 @@ function commandsIn(dataDir: string): CommandStore {
 function changesIn(dataDir: string): ChangeJournal {
   let journal = changeJournals.get(dataDir);
   if (journal === undefined) {
-    journal = createChangeJournal({ directory: join(dataDir, "changes") });
+    journal = createChangeJournal({
+      directory: join(dataDir, "changes"),
+      files,
+    });
     changeJournals.set(dataDir, journal);
   }
   return journal;
@@ -112,83 +117,85 @@ function changesIn(dataDir: string): ChangeJournal {
 function putsIn(dataDir: string): FilePuts {
   let puts = filePuts.get(dataDir);
   if (puts === undefined) {
-    puts = createFilePuts({ directory: join(dataDir, "puts") });
+    puts = createFilePuts({ directory: join(dataDir, "puts"), files });
     filePuts.set(dataDir, puts);
   }
   return puts;
 }
 
-export default experimental_defineHostEntry({
-  contract: machineHostContract,
-  handlers: {
-    describe: () => ({
-      hostname: hostname(),
-      platform: process.platform,
-      homeDirectory: homedir(),
-    }),
-
-    commandStart: (input, context) =>
-      commandsIn(context.experimental_paths.dataDir).start({
-        id: input.id,
-        command: input.command,
-        cwd: resolvePath(input.cwd ?? "~"),
-        env: input.env,
-        timeoutMs: input.timeoutMs,
+export default definePlugin({
+  provides: [MachineHost],
+  apply(ctx) {
+    const { dataDir } = ctx.paths;
+    ctx.provide(MachineHost, {
+      describe: () => ({
+        hostname: hostname(),
+        platform: process.platform,
+        homeDirectory: homedir(),
       }),
 
-    commandRead: (input, context) =>
-      commandsIn(context.experimental_paths.dataDir).read(
-        input,
-        context.signal,
-      ),
+      commandStart: (input) =>
+        commandsIn(dataDir).start({
+          id: input.id,
+          command: input.command,
+          cwd: resolvePath(input.cwd ?? "~"),
+          env: input.env,
+          timeoutMs: input.timeoutMs,
+        }),
 
-    commandKill: (input, context) =>
-      commandsIn(context.experimental_paths.dataDir).kill(input),
+      commandRead: (input, { signal }) =>
+        commandsIn(dataDir).read(input, signal),
 
-    read: async (input) => {
-      const path = resolvePath(input.path);
-      try {
-        const head = await readHead(path);
-        if (pictureType(head) !== null) {
-          return await readPicture(path, input.picture ?? null);
+      commandKill: (input) => commandsIn(dataDir).kill(input),
+
+      read: async (input) => {
+        const path = resolvePath(input.path);
+        try {
+          const head = await readHead(path);
+          if (pictureType(head) !== null) {
+            return await readPicture(path, input.picture ?? null);
+          }
+          const whole = await readFile(path, "utf8");
+          const offset = input.offset ?? 0;
+          const content = whole.slice(offset, offset + MAX_READ_CHARS);
+          return {
+            status: "read" as const,
+            path,
+            content,
+            truncated: offset + content.length < whole.length,
+            chars: whole.length,
+            bytes: (await stat(path)).size,
+          };
+        } catch (error) {
+          return {
+            status: "failed" as const,
+            error: error instanceof Error ? error.message : String(error),
+          };
         }
-        const content = await readFile(path, "utf8");
-        return {
-          status: "read" as const,
-          path,
-          content: content.slice(0, MAX_READ_CHARS),
-          truncated: content.length > MAX_READ_CHARS,
-          bytes: (await stat(path)).size,
-        };
-      } catch (error) {
-        return {
-          status: "failed" as const,
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    },
+      },
 
-    projectSkills: (input) => findProjectSkills(resolvePath(input.directory)),
+      projectSkills: (input) => findProjectSkills(resolvePath(input.directory)),
 
-    write: (input, context) =>
-      changesIn(context.experimental_paths.dataDir).write({
-        id: input.id,
-        path: resolvePath(input.path),
-        content: input.content,
-      }),
+      write: (input) =>
+        changesIn(dataDir).write({
+          id: input.id,
+          path: resolvePath(input.path),
+          content: input.content,
+        }),
 
-    putFile: (input, context) =>
-      putsIn(context.experimental_paths.dataDir).put({
-        ...input,
-        path: resolvePath(input.path),
-      }),
+      putFile: (input) =>
+        putsIn(dataDir).put({
+          ...input,
+          path: resolvePath(input.path),
+        }),
 
-    edit: (input, context) =>
-      changesIn(context.experimental_paths.dataDir).edit({
-        id: input.id,
-        path: resolvePath(input.path),
-        oldText: input.oldText,
-        newText: input.newText,
-      }),
+      edit: (input) =>
+        changesIn(dataDir).edit({
+          id: input.id,
+          path: resolvePath(input.path),
+          oldText: input.oldText,
+          newText: input.newText,
+        }),
+    });
   },
 });

@@ -1,5 +1,4 @@
-import type { BbPluginApi, PluginMentionItem } from "@get-bb/plugin-sdk";
-
+import type { PluginDatabase, TasksServices } from "../services";
 import type { TasksApiStore } from "../api";
 import {
   escapeLike,
@@ -13,7 +12,11 @@ import { displayName } from "../shared/display-name";
 const SEARCH_LIMIT = 10;
 const RECENT_COMMENT_LIMIT = 5;
 
-type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;
+interface MentionItem {
+  id: string;
+  title: string;
+  subtitle: string;
+}
 
 interface MentionTaskRow {
   id: string;
@@ -32,7 +35,7 @@ function searchTasks(
   database: PluginDatabase,
   query: string,
   bbProjectId: string | null,
-): PluginMentionItem[] {
+): MentionItem[] {
   const normalizedQuery = query.trim();
   const search = `%${escapeLike(normalizedQuery)}%`;
   const rows = database
@@ -188,10 +191,13 @@ You can act on this task with the bb tasks CLI. If you begin working on it, firs
 `;
 }
 
-export function registerMentions(bb: BbPluginApi, store: TasksApiStore): void {
-  const database = bb.storage.database();
+export function registerMentions(
+  services: TasksServices,
+  store: TasksApiStore,
+): void {
+  const database = services.storage.sqlite();
 
-  bb.ui.registerMentionProvider({
+  services.mentions.register({
     id: "task",
     label: "Tasks",
     search({ query, projectId }) {

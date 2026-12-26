@@ -78,9 +78,14 @@ it("tracks adoption by package and runtime and blocks grant swaps, not entry fil
       { ...host, kind: "context-preview.1", usesLegacy: true },
     ]),
   ).toEqual([
-    "Lost Next entry: sample:server (server.ts)",
-    "Lost Next entry: sample:app (app.ts)",
+    "Moved back to an older API: sample:server (server.ts)",
+    "Moved back to an older API: sample:app (app.ts)",
     "New legacy grant: worker.ts",
+  ]);
+  const converted = { ...server, kind: "plugin.1" };
+  expect(compareEntries([server], [converted])).toEqual([]);
+  expect(compareEntries([converted], [server])).toEqual([
+    "Moved back to an older API: sample:server (server.ts)",
   ]);
   expect(
     compareEntries(

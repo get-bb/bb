@@ -1,3 +1,4 @@
+import { defineService, event, method } from "@get-bb/plugin";
 import { z } from "zod";
 import { environmentHostProgressSchema } from "bb-environment-provider-host/progress";
 
@@ -63,37 +64,36 @@ export const checkoutInspectionSchema = z.union([
 ]);
 export type CheckoutInspection = z.infer<typeof checkoutInspectionSchema>;
 
-export const checkoutHostContract = {
-  attach: {
-    input: z
-      .object({
-        operationId: z.string().min(1),
-        path: z.string().min(1),
-        branch: checkoutBranchSchema.nullable(),
-      })
-      .strict(),
-    output: z.discriminatedUnion("status", [
-      z
+export const ProjectCheckout = defineService(
+  "environment-project-checkout/checkout",
+  {
+    attach: method({
+      input: z
         .object({
-          status: z.literal("attached"),
+          operationId: z.string().min(1),
           path: z.string().min(1),
-          branchName: z.string().min(1).nullable(),
-          mergeBaseBranch: z.string().min(1).nullable(),
+          branch: checkoutBranchSchema.nullable(),
         })
         .strict(),
-      z
-        .object({ status: z.literal("failed"), message: z.string().min(1) })
-        .strict(),
-    ]),
+      output: z.discriminatedUnion("status", [
+        z
+          .object({
+            status: z.literal("attached"),
+            path: z.string().min(1),
+            branchName: z.string().min(1).nullable(),
+            mergeBaseBranch: z.string().min(1).nullable(),
+          })
+          .strict(),
+        z
+          .object({ status: z.literal("failed"), message: z.string().min(1) })
+          .strict(),
+      ]),
+    }),
+    inspectCheckout: method({
+      input: z.object({ path: z.string().min(1) }).strict(),
+      output: checkoutInspectionSchema,
+    }),
+    progress: event(environmentHostProgressSchema),
   },
-  inspectCheckout: {
-    input: z.object({ path: z.string().min(1) }).strict(),
-    output: checkoutInspectionSchema,
-  },
-};
-
-export const checkoutHostSignals = {
-  progress: {
-    payload: environmentHostProgressSchema,
-  },
-} as const;
+  { on: "host" },
+);

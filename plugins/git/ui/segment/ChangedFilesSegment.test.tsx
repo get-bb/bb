@@ -1,17 +1,13 @@
 // @vitest-environment jsdom
 
-import { threadContext } from "../test-thread-context.js";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
-  ExperimentalEnvironmentState,
-  ExperimentalThreadContextSegmentProps,
-  ExperimentalThreadState,
-} from "@get-bb/plugin-sdk/app";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
+  EnvironmentState,
+  ThreadContextSegmentProps,
+  ThreadState,
+} from "@get-bb/plugin/experimental-ui";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import {
   makeEnvironment,
   makeThreadWithRuntime,
@@ -23,7 +19,6 @@ import {
   type GitDiffRepo,
   type GitStatusRow,
 } from "../../contract.js";
-import { gitRpcContract } from "../../rpc-contract.js";
 import { countOtherRepoChanges } from "../../server/other-repo-changes.js";
 import {
   makeWorkspaceStatus,
@@ -35,6 +30,12 @@ import {
   changedFilesSegmentPart,
   useChangedFilesSegmentVisible,
 } from "./ChangedFilesSegment.js";
+import {
+  gitService,
+  threadContext,
+  wire,
+  type GitHandlers,
+} from "../test-thread-context.js";
 
 afterEach(cleanup);
 
@@ -134,7 +135,7 @@ afterEach(() => laterEdits.clear());
 
 function thread(
   workEnvironmentIds: readonly string[],
-): Record<string, ExperimentalThreadState> {
+): Record<string, ThreadState> {
   return {
     [THREAD_ID]: {
       status: "ready",
@@ -146,9 +147,9 @@ function thread(
   };
 }
 
-function environments(): Record<string, ExperimentalEnvironmentState> {
+function environments(): Record<string, EnvironmentState> {
   return Object.fromEntries(
-    Object.keys(STATUS).map((id): [string, ExperimentalEnvironmentState] => [
+    Object.keys(STATUS).map((id): [string, EnvironmentState] => [
       id,
       {
         status: "ready",
@@ -184,7 +185,7 @@ function uncommittedFiles(environmentId: string) {
 }
 
 function options(workEnvironmentIds: readonly string[]) {
-  const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
+  const rpc: GitHandlers = {
     status: ({ keys }) =>
       Object.fromEntries(
         keys.map((key): [string, GitStatusRow] => [
@@ -225,8 +226,7 @@ function options(workEnvironmentIds: readonly string[]) {
     }),
   };
   return {
-    rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-    experimental_rpcContract: gitRpcContract,
+    services: [gitService(rpc)],
     pluginId: "bb--git",
     settings: { [GIT_SHOW_CHANGES_SETTING]: true },
     appContext: threadContext(thread(workEnvironmentIds)),
@@ -247,7 +247,7 @@ const Details = changedFilesSegmentPart("details");
 const Action = changedFilesSegmentPart("action");
 
 function Segment({ expanded }: { expanded: boolean }) {
-  const props: ExperimentalThreadContextSegmentProps = {
+  const props: ThreadContextSegmentProps = {
     threadId: THREAD_ID,
     projectId: "proj-1",
     environment: null,
@@ -279,7 +279,7 @@ function renderSegment(workEnvironmentIds: readonly string[], expanded = true) {
 
 describe("the changed-files line of a thread that runs in an environment", () => {
   it("reads that environment alone, as before, and draws the usual line and card row, whatever worktrees the thread also made", async () => {
-    const props: ExperimentalThreadContextSegmentProps = {
+    const props: ThreadContextSegmentProps = {
       threadId: THREAD_ID,
       projectId: "proj-1",
       environment: { id: "env-b" },
@@ -321,7 +321,10 @@ describe("the changed-files line of a thread that runs in an environment", () =>
       rendered.rpcCalls
         .map((call) => [call.method, JSON.stringify(call.input)].join(" "))
         .sort(),
-    ).toEqual(['repos {"environmentId":"env-b"}', 'status {"keys":["env-b"]}']);
+    ).toEqual([
+      `${wire("repos")} {"environmentId":"env-b"}`,
+      `${wire("status")} {"keys":["env-b"]}`,
+    ]);
   });
 });
 
@@ -413,7 +416,7 @@ describe("the changed-files line of a thread that runs in no environment", () =>
     expect(
       paused.rpcCalls.filter(
         (call) =>
-          call.method !== "status" &&
+          call.method !== wire("status") &&
           JSON.stringify(call.input).includes("env-paused"),
       ),
     ).toEqual([]);
@@ -506,7 +509,9 @@ describe("worktrees whose environments hold several git repositories", () => {
     expect(segmentVisible()).toBe("false");
 
     laterEdits.set("env-later-other", SHARED_UNCOMMITTED);
-    await rendered.experimental_invalidateRpc([gitFilesTag("env-later-other")]);
+    await rendered.experimental_invalidateRpc([
+      `svc.bb--git.tag:${gitFilesTag("env-later-other")}`,
+    ]);
 
     expect(
       await screen.findByRole("button", {

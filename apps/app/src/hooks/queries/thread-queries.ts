@@ -3,6 +3,7 @@ import { useThreadQueuedMessages } from "./thread-panel-queries";
 import {
   infiniteQueryOptions,
   queryOptions,
+  skipToken,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -327,23 +328,17 @@ async function listEveryThread(
 }
 
 export function useThreads(filters: UseThreadsFilters, options?: QueryOptions) {
-  const { projectId, ...rest } = filters;
-  const enabled = (options?.enabled ?? true) && Boolean(projectId);
+  const enabled =
+    (options?.enabled ?? true) &&
+    Boolean(filters.projectId || filters.parentThreadId);
   useThreadListRealtimeSubscription({ enabled });
-  const queryKey =
-    enabled && projectId
-      ? threadListQueryKey({ ...rest, projectId })
-      : disabledThreadListQueryKey(projectId ? { ...rest, projectId } : rest);
-
   return useQuery<ThreadListResponse>({
-    queryKey,
-    queryFn: ({ signal }) =>
-      listEveryThread({
-        ...rest,
-        projectId: requireThreadId(projectId ?? "", "useThreads"),
-        signal,
-      }),
-    enabled,
+    queryKey: enabled
+      ? threadListQueryKey(filters)
+      : disabledThreadListQueryKey(filters),
+    queryFn: enabled
+      ? ({ signal }) => listEveryThread({ ...filters, signal })
+      : skipToken,
     staleTime: THREAD_LIST_STALE_TIME_MS,
   });
 }

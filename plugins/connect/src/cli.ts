@@ -1,9 +1,5 @@
-import {
-  PluginCliError,
-  cliCommand,
-  defineCli,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+import type { Cli, Client } from "@get-bb/plugin";
+import { CliError, cliCommand, defineCli } from "@get-bb/plugin/server";
 import {
   deriveConnectBaseUrl,
   mobilePairingPayload,
@@ -95,38 +91,38 @@ function asJson(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-function notPairedError(): PluginCliError {
-  return new PluginCliError(
+function notPairedError(): CliError {
+  return new CliError(
     "this bb isn't signed in to a bb account — run `bb account login`",
     { code: "not_paired" },
   );
 }
 
-function pairError(error: unknown): PluginCliError {
+function pairError(error: unknown): CliError {
   if (error instanceof AccountUnavailableError) {
-    return new PluginCliError(
+    return new CliError(
       "the bb account plugin isn't running — enable it in Settings → Plugins, then try again",
       { code: "account_unavailable" },
     );
   }
   const code = accountErrorCode(error);
-  return new PluginCliError(PAIR_ERROR_TEXT[code] ?? code, { code });
+  return new CliError(PAIR_ERROR_TEXT[code] ?? code, { code });
 }
 
 function machineCodeError(
   error: MachineCodeError,
   dashboardUrl: string,
-): PluginCliError {
+): CliError {
   switch (error.code) {
     case "not_paired":
       return notPairedError();
     case "machine_limit":
-      return new PluginCliError(
+      return new CliError(
         `this account has reached its connect machine limit — revoke a device you no longer use at ${dashboardUrl}, then try again`,
         { code: "machine_limit" },
       );
     case "network":
-      return new PluginCliError(
+      return new CliError(
         "could not reach the connect service to mint a machine code — check the connection and try again",
         { code: "network" },
       );
@@ -152,15 +148,15 @@ function formatMachineCode(payload: MobilePairingPayload): string {
 }
 
 export function registerConnectCli(args: {
-  bb: Pick<BbPluginApi, "cli">;
+  cli: Client<typeof Cli>;
   tunnel: ConnectTunnel;
   account: AccountClient;
   hosted: HostedConnectApi;
   hostResolver: ShareHostResolver;
   remoteAccess: RemoteAccessSwitch;
 }): void {
-  const { bb, tunnel, account, hosted, hostResolver, remoteAccess } = args;
-  bb.cli.register(
+  const { cli, tunnel, account, hosted, hostResolver, remoteAccess } = args;
+  cli.register(
     defineCli({
       name: "connect",
       summary:

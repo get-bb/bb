@@ -332,7 +332,9 @@ export function AppRoutes() {
   }, [isRootComposeView]);
   return (
     <AppLayout>
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={<RouteLoadingSkeleton isBoundedPane={false} variant="page" />}
+      >
         <Routes>
           <Route
             path="/settings/usage"

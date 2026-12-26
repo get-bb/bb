@@ -35,6 +35,50 @@ CLI the same flags as for any agent say it (`bb thread spawn --machine`,
 `--environment`, `--new-environment`, `--environment-provider`); from the
 SDK, `environment` on `threads.spawn`.
 
+## Remote chat models
+
+The server uses bundled Pi providers immediately, restores the last validated
+catalog from `model-catalog-v1.json` in plugin storage and checks
+`https://getbb.app/models/v1/catalog.json` at startup and every 27–33 minutes.
+Only the catalog ETag is sent for revalidation, not accounts or selected models.
+A successful refresh updates the picker without restarting threads. Set
+`BB_HARNESS_REMOTE_MODELS=0` on the server to use only bundled providers.
+
+The web Worker checks the latest npm release of `@earendil-works/pi-ai` on
+demand, at most once every 15 minutes after success. It verifies the archive
+against npm's SHA-512 integrity value and reads only JSON, never package code.
+The first request populates R2. Later requests serve the previous snapshot
+while one conditional R2 writer refreshes it. A failed check leaves that
+snapshot in place and another request can retry after a minute.
+
+To ship an early model, edit `apps/web/src/server/models/extra-models.ts` on
+main. Example entry for `extraModels` (illustrative ID):
+
+```ts
+{
+  provider: "anthropic",
+  extends: "claude-sonnet-5-6",
+  id: "claude-sonnet-example",
+  name: "Claude Sonnet Example",
+}
+```
+
+The next web deploy and refresh pick up the edit even if Pi hasn't changed.
+Native entries win over extras. Use `overrides` for explicit metadata changes
+and `disabledModels` to withdraw a model. Omission alone doesn't delete a
+bundled model. To roll back an edit, revert it and redeploy the web Worker.
+
+Only chat metadata is accepted. New IDs need a bundled sibling with the same
+provider and API in the upstream compatibility group. Credentials, URLs,
+headers and streaming implementations stay local, including for pooled
+accounts. Providers with their own dynamic refresh stay under Pi's control.
+New protocols and auth flows still require a runtime release.
+
+Before the first Worker deploy, provision the private `MODEL_CATALOG` buckets
+`bb-models-staging` and `bb-models` in the respective Cloudflare environments.
+Check the endpoint for a 200, then repeat with its ETag in `If-None-Match`
+for a 304. No scheduled workflow is needed.
+
 ## Web search
 
 `web_search({ query })` runs in the server and needs no machine. It tries, in
@@ -163,8 +207,10 @@ a minute.
 
 - **The end.** When a background script ends by itself the thread is told
   once, in a message that begins `[bb background script j_12]`: it joins the
-  running turn or opens one. Nothing is sent when the agent already read the
-  result, or when the script was stopped.
+  running turn or opens one. What the script printed before it went to the
+  background was in the reply of its call and is not repeated; a long rest
+  keeps its start and, mostly, its end. Nothing is sent when the agent already
+  read the result, or when the script was stopped.
 - **Tools.** `jobs_list` lists the thread's background scripts,
   `jobs_output` reads what one printed by `offset` and `max_bytes` (with an
   optional short `wait_ms`), and `jobs_stop` stops one. The output is kept
@@ -177,7 +223,10 @@ a minute.
   on a server (the setting "Scripts running at once", about 14 MB each);
   past it a script is refused, not queued. `store` and `load` keep both
   sides' writes, and a script whose key something else also changed says so
-  in its result.
+  in its result. What a script stores is there for others once it has ended:
+  until then `load` of a key that is missing, and that a running script of the
+  thread names in a `store("key", ...)`, throws and names that script instead
+  of returning `undefined`.
 - **Restarts.** A script is a pi-durable task of its conversation
   (`src/script-jobs.ts`) that owns the journaled run, so it outlives the turn
   that started it. After a restart of the server it is run again from its
@@ -191,9 +240,10 @@ a minute.
   `bb thread background-tasks`. Stopping the thread's turn does not stop it;
   deleting the thread does.
 
-pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.10.0.patch`):
+pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.12.0.patch`):
 a run reports its output as it is produced, and `notify` and `yieldControl`
-reach the host.
+reach the host, and `load` of a key the host says is still to be stored
+throws.
 
 ## Compaction
 
@@ -331,7 +381,11 @@ either.
   `BB_PROJECT_ID` are set to the calling thread and its project, so the `bb`
   command line knows them. The command is over when its shell exits: a
   process left in the background keeps running, but nothing reads what it
-  still writes to the command's own output. A `read` of a picture (PNG,
+  still writes to the command's own output. Changes to one file are made one
+  after another (`src/file-queue.ts`), so edits a script makes together all
+  land. A `read` of a text file over 200,000 characters is refused unless it
+  asks for a part with `offset`, so a script cannot take a part for the whole
+  and write it back. A `read` of a picture (PNG,
   JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
   thread's model takes (`src/pictures.ts`) and shown to the model as an image;
   in a script the picture follows the script's output and the script gets a

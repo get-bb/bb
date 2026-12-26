@@ -1,16 +1,20 @@
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
+import { THREAD_ACTION_GROUPS } from "@get-bb/plugin/experimental-ui";
 import {
-  experimental_THREAD_ACTION_GROUPS,
-  experimental_useRpcKeyedQuery,
-  experimental_useRpcMutation,
   useSettings,
-} from "@get-bb/plugin-sdk/app";
-import type {
-  ThreadActionDataInput,
-  ThreadActionRegistration,
-} from "@get-bb/plugin-sdk/next/app";
-import { notificationQueries } from "./contract.js";
+  type ThreadAction,
+  type ThreadActionBulkItemInput,
+  type ThreadActionDataInput,
+  type ThreadActionItemInput,
+} from "@get-bb/plugin/ui";
+import {
+  useMutation,
+  useObserveKeys,
+  useRefresh,
+  useService,
+} from "@get-bb/plugin/app";
+import { Notifications } from "./contract.js";
 import {
   NOTIFICATION_LEVEL_LABELS,
   notificationLevelSchema,
@@ -46,7 +50,7 @@ function parseDefaults(
 }
 
 function selectNotificationRows(
-  rows: Record<string, ThreadNotificationInputs>,
+  rows: Readonly<Record<string, ThreadNotificationInputs>>,
 ) {
   return {
     levels: Object.fromEntries(
@@ -61,35 +65,37 @@ function selectNotificationRows(
 function useThreadNotificationsData({
   threadIds,
 }: ThreadActionDataInput): ThreadNotificationsData {
-  const { mutate: saveLevel } = experimental_useRpcMutation({
-    contract: notificationQueries,
-    method: "threadNotifications.set",
-    optimistic: ({ threadId, level }, cache) => {
-      cache.updateKey("threadNotifications.keyed", threadId, (current) => ({
-        ...current,
-        own: level,
-      }));
+  const notifications = useService(Notifications);
+  const { run: saveLevel } = useMutation(notifications.setLevel, {
+    optimistic(predict, { threadId, level }) {
+      predict(notifications.levels({ keys: [threadId] }), (rows) => {
+        const current = rows[threadId];
+        return current === undefined
+          ? rows
+          : { ...rows, [threadId]: { ...current, own: level } };
+      });
     },
   });
   const { values } = useSettings();
-  const query = experimental_useRpcKeyedQuery({
-    contract: notificationQueries,
-    method: "threadNotifications.keyed",
-    keys: threadIds,
+  const query = useObserveKeys(notifications.levels, threadIds, {
     select: selectNotificationRows,
   });
-  const retry = query.refetch;
+  const { refresh } = useRefresh();
+  const retry = useCallback(
+    () => refresh(notifications.levels({ keys: [...threadIds] })),
+    [refresh, notifications, threadIds],
+  );
   const error = query.error?.message ?? null;
   const unloadedThreadIds = useMemo(
     () =>
       error === null
         ? null
-        : new Set(threadIds.filter((id) => query.data?.loaded[id] !== true)),
+        : new Set(threadIds.filter((id) => query.data.loaded[id] !== true)),
     [error, query.data, threadIds],
   );
   const levels = useMemo(
-    () => new Map(Object.entries(query.data?.levels ?? {})),
-    [query.data?.levels],
+    () => new Map(Object.entries(query.data.levels)),
+    [query.data.levels],
   );
   const setLevels = useCallback(
     async (threadIds: readonly string[], level: OwnNotificationLevel) => {
@@ -126,132 +132,136 @@ function capHint(row: ThreadNotifications): string | undefined {
   return undefined;
 }
 
-export const notificationsThreadAction: ThreadActionRegistration<ThreadNotificationsData> =
-  {
-    id: "notifications",
-    title: "Notifications",
-    icon: "BellDot",
-    group: experimental_THREAD_ACTION_GROUPS.state,
-    order: 50,
-    useData: useThreadNotificationsData,
-    item: ({ thread, data }) => {
-      if (thread.archivedAt !== null) return null;
-      const stored = data.levels.get(thread.id) ?? UNSET_THREAD_NOTIFICATIONS;
-      const resolved =
-        data.defaults === null
-          ? null
-          : resolveThreadNotifications(
-              stored,
-              { parentThreadId: thread.parentThreadId },
-              data.defaults,
-            );
-      const unavailable = data.unloadedThreadIds?.has(thread.id) ?? false;
-      const hint =
-        data.error ?? (resolved === null ? undefined : capHint(resolved));
-      return {
-        label: "Notifications",
-        ...(unavailable
-          ? { detail: "Notifications unavailable" }
-          : resolved === null
-            ? {}
-            : { detail: NOTIFICATION_LEVEL_LABELS[resolved.effective] }),
-        icon: resolved === null ? "BellDot" : LEVEL_ICONS[resolved.effective],
-        choices: {
-          ...(hint === undefined ? {} : { hint }),
-          items: [
-            ...(unavailable
-              ? []
-              : ownNotificationLevelSchema.options.map((id) => ({
-                  id,
-                  label: NOTIFICATION_LEVEL_LABELS[id],
-                  selected: id === stored.own,
-                }))),
-            ...(data.error === null ? [] : [{ id: "retry", label: "Retry" }]),
-          ],
-        },
-        run: async ({ value }) => {
-          if (value === "retry") {
-            await data.retry();
-            return;
-          }
-          const level = ownNotificationLevelSchema.safeParse(value);
-          if (!level.success) return;
-          await data.setLevels([thread.id], level.data);
-        },
-      };
-    },
-    bulkItem: ({ threads, data }) => {
-      const active = threads.filter((thread) => thread.archivedAt === null);
-      const [first] = active;
-      if (first === undefined) return null;
-      const stored = active.map(
-        (thread) => data.levels.get(thread.id) ?? UNSET_THREAD_NOTIFICATIONS,
-      );
-      const sharedOwn = stored.every((row) => row.own === stored[0]?.own)
-        ? (stored[0]?.own ?? null)
-        : null;
-      const defaults = data.defaults;
-      const resolved =
-        defaults === null
-          ? null
-          : active.map((thread, index) =>
-              resolveThreadNotifications(
-                stored[index] ?? UNSET_THREAD_NOTIFICATIONS,
-                { parentThreadId: thread.parentThreadId },
-                defaults,
-              ),
-            );
-      const sharedEffective =
-        resolved !== null &&
-        resolved.every((row) => row.effective === resolved[0]?.effective)
-          ? (resolved[0]?.effective ?? null)
-          : null;
-      const unavailable = active.some(
-        (thread) => data.unloadedThreadIds?.has(thread.id) ?? false,
-      );
-      const capped = resolved?.some((row) => capHint(row) !== undefined);
-      const hint =
-        data.error ??
-        (capped ? "Some threads are limited by a parent thread" : undefined);
-      return {
-        label: "Notifications",
-        ...(unavailable
-          ? { detail: "Notifications unavailable" }
-          : resolved === null
-            ? {}
-            : {
-                detail:
-                  sharedEffective === null
-                    ? "Mixed"
-                    : NOTIFICATION_LEVEL_LABELS[sharedEffective],
-              }),
-        icon:
-          sharedEffective === null ? "BellDot" : LEVEL_ICONS[sharedEffective],
-        choices: {
-          ...(hint === undefined ? {} : { hint }),
-          items: [
-            ...(unavailable
-              ? []
-              : ownNotificationLevelSchema.options.map((id) => ({
-                  id,
-                  label: NOTIFICATION_LEVEL_LABELS[id],
-                  selected: id === sharedOwn,
-                }))),
-            ...(data.error === null ? [] : [{ id: "retry", label: "Retry" }]),
-          ],
-        },
-        run: async ({ value }) => {
-          if (value === "retry") {
-            await data.retry();
-            return;
-          }
-          const level = ownNotificationLevelSchema.safeParse(value);
-          if (!level.success) return;
-          await data.setLevels(
-            active.map((thread) => thread.id),
-            level.data,
+export const notificationsThreadAction = {
+  id: "notifications",
+  title: "Notifications",
+  icon: "BellDot",
+  group: THREAD_ACTION_GROUPS.state,
+  order: 50,
+  useData: useThreadNotificationsData,
+  item: ({
+    thread,
+    data,
+  }: ThreadActionItemInput<ThreadNotificationsData>): ThreadAction | null => {
+    if (thread.archivedAt !== null) return null;
+    const stored = data.levels.get(thread.id) ?? UNSET_THREAD_NOTIFICATIONS;
+    const resolved =
+      data.defaults === null
+        ? null
+        : resolveThreadNotifications(
+            stored,
+            { parentThreadId: thread.parentThreadId },
+            data.defaults,
           );
-        },
-      };
-    },
-  };
+    const unavailable = data.unloadedThreadIds?.has(thread.id) ?? false;
+    const hint =
+      data.error ?? (resolved === null ? undefined : capHint(resolved));
+    return {
+      label: "Notifications",
+      ...(unavailable
+        ? { detail: "Notifications unavailable" }
+        : resolved === null
+          ? {}
+          : { detail: NOTIFICATION_LEVEL_LABELS[resolved.effective] }),
+      icon: resolved === null ? "BellDot" : LEVEL_ICONS[resolved.effective],
+      choices: {
+        ...(hint === undefined ? {} : { hint }),
+        items: [
+          ...(unavailable
+            ? []
+            : ownNotificationLevelSchema.options.map((id) => ({
+                id,
+                label: NOTIFICATION_LEVEL_LABELS[id],
+                selected: id === stored.own,
+              }))),
+          ...(data.error === null ? [] : [{ id: "retry", label: "Retry" }]),
+        ],
+      },
+      run: async ({ value }) => {
+        if (value === "retry") {
+          await data.retry();
+          return;
+        }
+        const level = ownNotificationLevelSchema.safeParse(value);
+        if (!level.success) return;
+        await data.setLevels([thread.id], level.data);
+      },
+    };
+  },
+  bulkItem: ({
+    threads,
+    data,
+  }: ThreadActionBulkItemInput<ThreadNotificationsData>): ThreadAction | null => {
+    const active = threads.filter((thread) => thread.archivedAt === null);
+    const [first] = active;
+    if (first === undefined) return null;
+    const stored = active.map(
+      (thread) => data.levels.get(thread.id) ?? UNSET_THREAD_NOTIFICATIONS,
+    );
+    const sharedOwn = stored.every((row) => row.own === stored[0]?.own)
+      ? (stored[0]?.own ?? null)
+      : null;
+    const defaults = data.defaults;
+    const resolved =
+      defaults === null
+        ? null
+        : active.map((thread, index) =>
+            resolveThreadNotifications(
+              stored[index] ?? UNSET_THREAD_NOTIFICATIONS,
+              { parentThreadId: thread.parentThreadId },
+              defaults,
+            ),
+          );
+    const sharedEffective =
+      resolved !== null &&
+      resolved.every((row) => row.effective === resolved[0]?.effective)
+        ? (resolved[0]?.effective ?? null)
+        : null;
+    const unavailable = active.some(
+      (thread) => data.unloadedThreadIds?.has(thread.id) ?? false,
+    );
+    const capped = resolved?.some((row) => capHint(row) !== undefined);
+    const hint =
+      data.error ??
+      (capped ? "Some threads are limited by a parent thread" : undefined);
+    return {
+      label: "Notifications",
+      ...(unavailable
+        ? { detail: "Notifications unavailable" }
+        : resolved === null
+          ? {}
+          : {
+              detail:
+                sharedEffective === null
+                  ? "Mixed"
+                  : NOTIFICATION_LEVEL_LABELS[sharedEffective],
+            }),
+      icon: sharedEffective === null ? "BellDot" : LEVEL_ICONS[sharedEffective],
+      choices: {
+        ...(hint === undefined ? {} : { hint }),
+        items: [
+          ...(unavailable
+            ? []
+            : ownNotificationLevelSchema.options.map((id) => ({
+                id,
+                label: NOTIFICATION_LEVEL_LABELS[id],
+                selected: id === sharedOwn,
+              }))),
+          ...(data.error === null ? [] : [{ id: "retry", label: "Retry" }]),
+        ],
+      },
+      run: async ({ value }) => {
+        if (value === "retry") {
+          await data.retry();
+          return;
+        }
+        const level = ownNotificationLevelSchema.safeParse(value);
+        if (!level.success) return;
+        await data.setLevels(
+          active.map((thread) => thread.id),
+          level.data,
+        );
+      },
+    };
+  },
+};

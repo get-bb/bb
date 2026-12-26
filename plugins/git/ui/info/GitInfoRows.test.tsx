@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
+import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { makeWorkspaceMergeBase, makeWorkspaceStatus } from "../../testing.js";
 import { GitStatusRowView } from "./GitInfoRows.js";

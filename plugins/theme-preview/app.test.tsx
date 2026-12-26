@@ -9,21 +9,17 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import {
-  loadPluginApp,
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
+import type { z } from "zod";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 
-import type { rpcContract } from "./server";
+import { ThemePreview, type catalogSchema } from "./contract";
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-type Catalog = Awaited<
-  ReturnType<PluginRpcTestHandlers<typeof rpcContract>["themeCatalog"]>
->;
+type Catalog = z.infer<typeof catalogSchema>;
 
 const DEFAULT_CATALOG: Catalog = {
   activeThemeId: "default",
@@ -131,7 +127,9 @@ beforeAll(async () => {
   };
   for (const [name, value] of Object.entries(tokens))
     root.setProperty(`--${name}`, value);
-  const app = await loadPluginApp(() => import("./app"));
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "theme-preview",
+  });
   const registered = app.navPanels.find(({ id }) => id === "preview");
   if (!registered) throw new Error("Theme Preview panel was not registered");
   panel = registered;
@@ -146,10 +144,17 @@ afterEach(() => {
 });
 
 function renderPreview(
-  rpc: PluginRpcTestHandlers<typeof rpcContract>,
+  handlers: Parameters<typeof fakeService<typeof ThemePreview>>[1],
   subPath = "thread",
 ) {
-  return renderSlot(panel, { subPath }, { rpc });
+  return renderSlot(
+    panel,
+    { subPath },
+    {
+      pluginId: "theme-preview",
+      services: [fakeService(ThemePreview, handlers)],
+    },
+  );
 }
 
 function themeControl(): HTMLButtonElement {
@@ -257,8 +262,14 @@ describe("Theme Preview", () => {
     });
 
     await waitFor(() => expect(catalogCalls).toBe(1));
-    await slot.behavior.emitRealtime("theme-preview:changed", null);
-    await slot.behavior.emitRealtime("theme-preview:changed", null);
+    await slot.behavior.emitRealtime("svc.theme-preview.changed", {
+      revision: 1,
+      at: 1,
+    });
+    await slot.behavior.emitRealtime("svc.theme-preview.changed", {
+      revision: 1,
+      at: 1,
+    });
 
     await act(async () => stale.resolve(DEFAULT_CATALOG));
 

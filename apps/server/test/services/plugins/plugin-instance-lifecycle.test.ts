@@ -8,7 +8,7 @@ import WebSocket from "ws";
 import { createPendingInteraction, getPendingInteraction } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   invokeServerAccessProvider,
   listServerAccessProviders,
@@ -495,7 +495,7 @@ describe("plugin instance lifecycle without cooperation", () => {
     globalThis.__lifecycle = created.control;
     await writeFixture(join(workDir, "lifecycle"));
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db: createMigratedConnection(),
       hub: {

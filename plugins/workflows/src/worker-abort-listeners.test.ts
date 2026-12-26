@@ -1,8 +1,8 @@
 import { getEventListeners } from "node:events";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { expect, it } from "vitest";
-import { migrations } from "./data.js";
 import { createWorkflowService } from "./service.js";
+import { testServices } from "./test-services.js";
 
 async function eventually(assertion: () => void): Promise<void> {
   const deadline = Date.now() + 1_000;
@@ -19,18 +19,8 @@ async function eventually(assertion: () => void): Promise<void> {
 
 it("does not retain abort listeners from completed worker polls", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "workflows" });
-  const db = bb.storage.database();
-  bb.storage.migrate(db, migrations);
-  const service = createWorkflowService(
-    {
-      legacy: bb,
-      refresh: () => {},
-      pluginId: bb.pluginId,
-      readDecision: async () => "absent" as const,
-      providers: bb.sdk.providers,
-    },
-    db,
-  );
+  const { context, db } = await testServices(bb);
+  const service = createWorkflowService(context, db);
   const controller = new AbortController();
   const worker = service.runWorker(controller.signal);
 
@@ -67,18 +57,8 @@ it("removes the worker abort listener after a run finishes", async () => {
       },
     },
   });
-  const db = bb.storage.database();
-  bb.storage.migrate(db, migrations);
-  const service = createWorkflowService(
-    {
-      legacy: bb,
-      refresh: () => {},
-      pluginId: bb.pluginId,
-      readDecision: async () => "absent" as const,
-      providers: bb.sdk.providers,
-    },
-    db,
-  );
+  const { context, db } = await testServices(bb);
+  const service = createWorkflowService(context, db);
   const run = await service.start({
     projectId: "project-test",
     originThreadId: "origin",

@@ -1,8 +1,6 @@
-import type { Agents } from "@get-bb/plugin-sdk/next";
-import type {
-  ExperimentalPluginToolSourceListing,
-  PluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk";
+import type { Agents, Client } from "@get-bb/plugin";
+import type { ToolSourceListing } from "@get-bb/plugin/experimental";
+import type { AgentConfigurationContext } from "@get-bb/plugin/server";
 import type { Scope } from "./access.js";
 import { callThroughGateway } from "./agent-tools.js";
 import type { Gateway } from "./engine/gateway.js";
@@ -32,8 +30,8 @@ export function listSourceTools(
     service: Pick<ConnectionService, "visible">;
     snapshots: ToolSnapshots;
   },
-  context: PluginAgentConfigurationContext,
-): ExperimentalPluginToolSourceListing | null {
+  context: AgentConfigurationContext,
+): ToolSourceListing | null {
   const scope: Scope = {
     threadId: context.thread.id,
     projectId: context.project.id,
@@ -83,7 +81,7 @@ export function listSourceTools(
 }
 
 export function registerToolSource(
-  agents: Partial<Pick<Agents, "toolSource">>,
+  agents: Partial<Pick<Client<typeof Agents>, "toolSource">>,
   deps: {
     service: Pick<ConnectionService, "visible">;
     gateway: Pick<Gateway, "callTool">;

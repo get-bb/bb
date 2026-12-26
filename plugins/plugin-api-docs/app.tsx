@@ -1,12 +1,8 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { navigation } from "@get-bb/plugin-sdk/next/app";
+import { Navigate, Shell } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
 import { PluginBrandIcon } from "@/components/ui/plugin-icon";
 import { useCallback, useEffect, useState } from "react";
-import {
-  useBbNavigate,
-  useSdk,
-  type PluginBrowserBbSdk,
-} from "@get-bb/plugin-sdk/app";
+import { useSdk } from "@get-bb/plugin/ui";
 import { copyPluginSurfaceAgentReference } from "./src/agent-reference";
 import { firstPartyPluginId } from "./src/plugin-icons";
 import { ProductMap } from "./src/product-map";
@@ -19,7 +15,7 @@ export interface PluginReference {
 }
 
 export async function loadPluginReferences(
-  sdk: Pick<PluginBrowserBbSdk, "plugins">,
+  sdk: Pick<ReturnType<typeof useSdk>, "plugins">,
   signal: AbortSignal,
 ): Promise<ReadonlyMap<string, PluginReference>> {
   const [installed, catalog] = await Promise.all([
@@ -68,7 +64,7 @@ function usePluginReferences(): ReadonlyMap<string, PluginReference> {
 
 function PluginApiMapPage({ subPath }: { subPath: string }) {
   const plugins = usePluginReferences();
-  const bbNavigate = useBbNavigate();
+  const bbNavigate = useService(Navigate);
   const pluginPageHref = useCallback(
     (displayName: string) => {
       const id = firstPartyPluginId(displayName);
@@ -121,10 +117,9 @@ function PluginApiMapPage({ subPath }: { subPath: string }) {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Navigate, Shell],
   apply(ctx) {
-    ctx.slots.register(navigation, {
+    ctx.shell.navPanel.add({
       id: "plugin-api",
       title: "Plugin Guide",
       icon: "plugin-api-docs/guide",

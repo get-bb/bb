@@ -7,9 +7,18 @@ import {
   createFakePluginHost,
   makeHostResponse,
 } from "@get-bb/plugin-sdk/testing";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+import { startPlugin } from "@get-bb/plugin/testing";
 import entry, { createDocsPlugin } from "./server";
-const simpleNotes = testFactory(entry);
+
+type PluginApi = ReturnType<typeof createFakePluginHost>["bb"];
+
+async function simpleNotes(bb: PluginApi) {
+  await startPlugin(entry, { bb });
+}
+
+function published(...tags: string[]): string[] {
+  return tags.flatMap((tag) => [`svc.simple-notes.tag:${tag}`, tag]);
+}
 
 const temporaryDirectories: string[] = [];
 const searchSignal = new AbortController().signal;
@@ -75,7 +84,7 @@ async function loadNotebook(
       hosts: { list: async () => [] },
     },
   });
-  await testFactory(createDocsPlugin(watchVault))(host.bb);
+  await startPlugin(createDocsPlugin(watchVault), { bb: host.bb });
   host.bb.storage
     .database()
     .prepare("UPDATE vaults SET root_path = ? WHERE id = 'personal'")
@@ -122,7 +131,7 @@ async function loadVirtualSyncVault(initial: Record<string, VirtualFile>) {
     });
   };
   const host = createFakePluginHost({
-    pluginId: "simple-notes-sync",
+    pluginId: "simple-notes",
     sdk: {
       files: {
         async listPaths(args) {
@@ -1508,7 +1517,7 @@ describe("Docs vault operations", () => {
       }),
     ).rejects.toThrow("This project has no folder on the selected host");
 
-    expect(host.harness.sdk.callsTo("projects.get")).toEqual([
+    expect(host.harness.sdk.callsTo("projects.get")).toMatchObject([
       [{ projectId: "project_1" }],
       [{ projectId: "project_1" }],
       [{ projectId: "project_1" }],
@@ -1627,10 +1636,9 @@ describe("Docs vault operations", () => {
         sha256: "updated-thread-sha",
       });
 
-      expect(host.harness.sdk.callsTo("threads.storageLocation")).toEqual([
-        [{ threadId: "thread_1" }],
-        [{ threadId: "thread_1" }],
-      ]);
+      expect(host.harness.sdk.callsTo("threads.storageLocation")).toMatchObject(
+        [[{ threadId: "thread_1" }], [{ threadId: "thread_1" }]],
+      );
       expect(host.harness.sdk.callsTo("files.read")).toMatchObject([
         [
           {
@@ -1671,7 +1679,7 @@ describe("Docs vault operations", () => {
         path: "../outside.md",
       }),
     ).rejects.toThrow("Invalid thread-storage path");
-    expect(harness.sdk.callsTo("threads.storageLocation")).toEqual([]);
+    expect(harness.sdk.callsTo("threads.storageLocation")).toMatchObject([]);
   });
 
   function fakeWatchers() {
@@ -1719,7 +1727,7 @@ describe("Docs vault operations", () => {
     watchers[0]!.onChange("plan.md");
     await vi.waitFor(() =>
       expect(harness.experimental_rpcInvalidations).toEqual([
-        ["doc:personal:plan.md", "folder:personal:plan.md"],
+        published("doc:personal:plan.md", "folder:personal:plan.md"),
         [expect.stringMatching(/^read:readDocument:/)],
       ]),
     );
@@ -1729,7 +1737,11 @@ describe("Docs vault operations", () => {
     watchers[0]!.onChange(".plan.md.tmp-1");
     await vi.waitFor(() =>
       expect(harness.experimental_rpcInvalidations).toEqual([
-        ["tree:personal", "doc:personal:plan.md", "folder:personal:plan.md"],
+        published(
+          "tree:personal",
+          "doc:personal:plan.md",
+          "folder:personal:plan.md",
+        ),
         [
           expect.stringMatching(/^read:listNotes:/),
           expect.stringMatching(/^read:readDocument:/),
@@ -1780,6 +1792,46 @@ describe("Docs vault operations", () => {
     await harness.dispose();
   });
 
+  it("answers readNote, createNote, syncSnapshot, uploadAttachment, readDocument and preparePreview under their plugin RPC names", async () => {
+    const { harness } = await loadNotebook({ "plan.md": "# Plan" });
+    const note = { vaultId: "personal", path: "plan.md" };
+    expect(await harness.callRpc("readNote", note)).toMatchObject({
+      path: "plan.md",
+      content: "# Plan",
+    });
+    expect(
+      await harness.callRpc("createNote", {
+        vaultId: "personal",
+        name: "Ideas",
+      }),
+    ).toEqual({ path: "Ideas.md" });
+    expect(
+      await harness.callRpc("syncSnapshot", {
+        vaultId: "personal",
+        scope: { kind: "all" },
+      }),
+    ).toMatchObject({ files: [{ remotePath: "plan.md", content: "# Plan" }] });
+    expect(
+      await harness.callRpc("uploadAttachment", {
+        vaultId: "personal",
+        notePath: "plan.md",
+        name: "chart.png",
+        content: "AAAA",
+      }),
+    ).toMatchObject({
+      path: expect.stringMatching(/^_attachments\/chart-.+\.png$/),
+      result: { outcome: "written" },
+    });
+    expect(await harness.callRpc("readDocument", note)).toMatchObject({
+      vaultId: "personal",
+      path: "plan.md",
+      content: "# Plan",
+    });
+    expect(await harness.callRpc("preparePreview", note)).toMatchObject({
+      baseUrl: "/api/v1/file-previews/test",
+    });
+  });
+
   it("moves an implicit list watch when the vault selected by the read changes", async () => {
     const { watchVault, watchers } = fakeWatchers();
     const { harness, watchRead } = await loadNotebook({}, watchVault);
@@ -1826,7 +1878,7 @@ describe("Docs vault operations", () => {
       renameToTitle: false,
     });
     expect(harness.experimental_rpcInvalidations).toEqual([
-      ["doc:personal:plan.md"],
+      published("doc:personal:plan.md"),
       [expect.stringMatching(/^read:readDocument:/)],
     ]);
     harness.experimental_rpcInvalidations.length = 0;

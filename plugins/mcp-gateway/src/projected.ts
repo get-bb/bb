@@ -1,4 +1,4 @@
-import type { PluginAgentConfigurationContext } from "@get-bb/plugin-sdk";
+import type { AgentConfigurationContext } from "@get-bb/plugin/server";
 import type { Tool } from "@modelcontextprotocol/client";
 import type { Scope } from "./access.js";
 import type { CatalogTool } from "./engine/gateway.js";
@@ -35,7 +35,7 @@ const DESCRIPTION_MAX = 1_024;
 const NAMESPACE_PREFIX = "Tools of the MCP connection ";
 
 export function projectionModeOf(
-  context: Pick<PluginAgentConfigurationContext, "environment" | "host">,
+  context: Pick<AgentConfigurationContext, "environment" | "host">,
 ): ProjectionMode {
   return context.environment === null && context.host === null
     ? "namespaced"

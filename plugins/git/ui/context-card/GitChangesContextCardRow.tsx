@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import {
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
-  experimental_useAppPanel as useAppPanel,
-  type ExperimentalThreadContextCardProps,
-} from "@get-bb/plugin-sdk/app";
+  ThreadContextCardRow,
+  useAppPanel,
+  type ThreadContextCardProps,
+} from "@get-bb/plugin/experimental-ui";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import {
   formatChangeSummary,
@@ -128,7 +128,7 @@ function WorktreesChangesRow({ threadId }: { threadId: string }) {
 export function GitChangesContextCardRow({
   threadId,
   environment,
-}: ExperimentalThreadContextCardProps) {
+}: ThreadContextCardProps) {
   const environmentId = useShowGitChanges() ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
   if (environment === null) return <WorktreesChangesRow threadId={threadId} />;

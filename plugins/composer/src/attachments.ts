@@ -1,4 +1,4 @@
-import type { ComposerAttachment } from "@get-bb/plugin-sdk/app";
+import type { ComposerAttachment } from "@get-bb/plugin/ui";
 
 export function isImageAttachment(attachment: ComposerAttachment): boolean {
   return (

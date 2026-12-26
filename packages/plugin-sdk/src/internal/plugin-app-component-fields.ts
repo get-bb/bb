@@ -85,6 +85,7 @@ export const PLUGIN_APP_COMPONENT_FIELDS: {
   browserToolbarActions: ["component"],
   fileOpeners: ["component"],
   sourceCodeRenderers: ["component"],
+  terminalRenderers: ["component"],
   diffRenderers: ["component"],
   composers: ["component"],
   messageDirectives: ["component"],

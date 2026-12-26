@@ -1,7 +1,4 @@
-import type {
-  PluginSidebarProject,
-  PluginSidebarThread,
-} from "@get-bb/plugin-sdk/app";
+import type { SidebarProject, SidebarThread } from "@get-bb/plugin/ui";
 import { workspaceChats } from "./tabs/model.js";
 
 export interface WorkspaceSummary {
@@ -10,7 +7,7 @@ export interface WorkspaceSummary {
   projectName: string;
   label: string;
   branchName: string | null;
-  chats: PluginSidebarThread[];
+  chats: SidebarThread[];
 }
 
 const THREAD_ID_SUFFIX = /-thr_[a-z0-9]+$/;
@@ -27,7 +24,7 @@ function pathLeaf(path: string): string {
 }
 
 export function workspaceLabel(
-  environment: NonNullable<PluginSidebarThread["environment"]>,
+  environment: NonNullable<SidebarThread["environment"]>,
 ): string | null {
   if (environment.name !== null && environment.name.trim().length > 0) {
     return environment.name;
@@ -38,13 +35,13 @@ export function workspaceLabel(
   return environment.path === null ? null : pathLeaf(environment.path);
 }
 
-export function projectDisplayName(project: PluginSidebarProject): string {
+export function projectDisplayName(project: SidebarProject): string {
   return project.isPersonal ? "Personal" : project.name;
 }
 
 export function findWorkspace(
-  threads: readonly PluginSidebarThread[],
-  projects: readonly PluginSidebarProject[],
+  threads: readonly SidebarThread[],
+  projects: readonly SidebarProject[],
   environmentId: string,
   currentThreadId: string | null,
 ): WorkspaceSummary | null {

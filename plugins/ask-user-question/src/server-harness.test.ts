@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakePluginHost,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import entry, { TOOL_NAME } from "./server.js";
+} from "@get-bb/plugin/testing";
+import plugin, { TOOL_NAME } from "./server.js";
 import { TOO_FEW_OPTIONS_MESSAGE } from "./tool-definition.js";
 import {
   ASK_USER_QUESTION_RENDERER_ID,
@@ -15,10 +15,9 @@ import {
   type ToolResult,
 } from "./contracts.js";
 
-const plugin = testFactory(entry);
 async function createHost(): Promise<FakePluginHost> {
   const host = createFakePluginHost({ pluginId: "ask-user-question" });
-  await plugin(host.bb);
+  await startPlugin(plugin, { bb: host.bb });
   return host;
 }
 
@@ -351,7 +350,7 @@ describe("asking a question", () => {
     const host = createFakePluginHost({ pluginId: "ask-user-question" });
     host.bb.ui.requestInput = () =>
       Promise.reject(new Error("Thread does not exist"));
-    await plugin(host.bb);
+    await startPlugin(plugin, { bb: host.bb });
 
     const result = await host.harness.callAgentTool(TOOL_NAME, { questions });
 

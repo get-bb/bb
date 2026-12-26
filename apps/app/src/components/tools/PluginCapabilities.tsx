@@ -280,6 +280,13 @@ function pluginAppSurfaceItems(
     ),
     ...namedSlotItems(
       pluginId,
+      slots.terminalRenderers,
+      "terminal-renderer",
+      "Can draw bb's terminals; configured in Appearance.",
+      () => getSettingsTargetPath({ section: "appearance" }),
+    ),
+    ...namedSlotItems(
+      pluginId,
       slots.composers,
       "composer",
       "Can replace the thread composer; configured in Appearance.",
@@ -604,7 +611,8 @@ export function PluginIncludes({
 
   const live =
     plugin.status === "running" ||
-    plugin.status === "degraded" ||
+    (plugin.status === "degraded" &&
+      (plugin.context === undefined || plugin.context?.state === "active")) ||
     plugin.status === "needs-configuration";
   const liveCapabilitiesNote =
     "This plugin isn't running, so its commands, settings, agent tools, app surfaces, and thread integrations can't be listed.";
@@ -651,6 +659,8 @@ export function PluginIncludes({
   );
 }
 
+const isMissingSetting = (missing: string) => missing.startsWith("setting ");
+
 function PluginRuntimeStatusAlert({
   plugin,
   runtimeStatus,
@@ -668,8 +678,12 @@ function PluginRuntimeStatusAlert({
   const hasSettingsPage =
     plugin.hasSettings ||
     settingsSections.some((section) => section.pluginId === plugin.id);
+  const waiting =
+    plugin.status === "degraded" && plugin.context?.state === "waiting";
   const canOpenSettings =
-    plugin.status === "needs-configuration" && hasSettingsPage;
+    hasSettingsPage &&
+    (plugin.status === "needs-configuration" ||
+      (waiting && plugin.context?.missing.some(isMissingSetting) === true));
   const canReload =
     plugin.status === "error" ||
     plugin.status === "degraded" ||
@@ -688,7 +702,7 @@ function PluginRuntimeStatusAlert({
       tone={runtimeStatus.tone === "error" ? "destructive" : runtimeStatus.tone}
       icon={runtimeStatus.icon}
       title={runtimeStatus.label}
-      detail={canOpenSettings ? undefined : detail}
+      detail={canOpenSettings && !waiting ? undefined : detail}
       separator={plugin.status !== "degraded"}
       action={
         canOpenSettings || canReload ? (

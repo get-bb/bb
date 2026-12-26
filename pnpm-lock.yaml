@@ -206,8 +206,8 @@ overrides:
 patchedDependencies:
   '@better-auth/api-key@1.7.29': 094e27a25227a4e458dec39a3dd51a2b99f04a338f0ec185033b1aa20c49a099
   '@dnd-kit/core@6.3.1': 9fe7d7425432fc0cc1f1b43033b0093c7062fde936711342ed6f21b70fdaf45d
-  '@earendil-works/pi-ai@1.10.0': 7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103
-  '@earendil-works/pi-codemode@1.10.0': df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d
+  '@earendil-works/pi-ai@1.12.0': 35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d
+  '@earendil-works/pi-codemode@1.12.0': 9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf
   '@react-native-cookies/cookies@6.2.1': 75a985785e2321a6dcf41dee560a5cda43b81d901a465705b0a976363062e590
   app-builder-lib@26.18.0: 063838a05d054ad0d7763a909eb006a71f9da33585448e8549dce938de627945
   eventsource@3.0.7: b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a
@@ -367,6 +367,9 @@ importers:
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -620,6 +623,9 @@ importers:
       bb-plugin-bb--github-pr-status:
         specifier: workspace:*
         version: link:../../plugins/github-pr-status
+      bb-plugin-bb--terminals:
+        specifier: workspace:*
+        version: link:../../plugins/terminals
       bb-plugin-bb-guide:
         specifier: workspace:*
         version: link:../../plugins/bb-guide
@@ -632,6 +638,9 @@ importers:
       bb-plugin-provider-pi:
         specifier: workspace:*
         version: link:../../plugins/provider-pi
+      bb-plugin-push-notifications:
+        specifier: workspace:*
+        version: link:../../plugins/push-notifications
       bb-plugin-secrets:
         specifier: workspace:*
         version: link:../../plugins/secrets
@@ -719,6 +728,9 @@ importers:
       '@bb/thread-view':
         specifier: workspace:*
         version: link:../../packages/thread-view
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       bb-plugin-bb--git:
         specifier: workspace:*
         version: link:../../plugins/git
@@ -1394,6 +1406,9 @@ importers:
       '@better-auth/drizzle-adapter':
         specifier: ^1.7.29
         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.15)(kysely@0.29.8)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.15)(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.0.3)(kysely@0.29.8)(pg@8.23.1))
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -1406,6 +1421,9 @@ importers:
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
+      bb-plugin-bb--ai-services:
+        specifier: workspace:*
+        version: link:../../plugins/ai-services
       bb-plugin-bb--git:
         specifier: workspace:*
         version: link:../../plugins/git
@@ -1491,9 +1509,24 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+      bb-plugin-bb--local-network:
+        specifier: workspace:*
+        version: link:../../plugins/local-network
       bb-plugin-bb--mcp-gateway:
         specifier: workspace:*
         version: link:../../plugins/mcp-gateway
+      bb-plugin-bb--prompt-history:
+        specifier: workspace:*
+        version: link:../../plugins/prompt-history
+      bb-plugin-bb--skills:
+        specifier: workspace:*
+        version: link:../../plugins/skills
+      bb-plugin-bb--skills-marketplace:
+        specifier: workspace:*
+        version: link:../../plugins/skills-marketplace
+      bb-plugin-bb--terminals:
+        specifier: workspace:*
+        version: link:../../plugins/terminals
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -1542,6 +1575,9 @@ importers:
       '@bb/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@bb/model-catalog':
+        specifier: workspace:*
+        version: link:../../packages/model-catalog
       '@bb/shared-ui':
         specifier: workspace:*
         version: link:../../packages/shared-ui
@@ -1587,6 +1623,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.15)(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.0.3)(kysely@0.29.8)(pg@8.23.1)
+      modern-tar:
+        specifier: 0.8.7
+        version: 0.8.7
       posthog-js:
         specifier: ^1.457.11
         version: 1.457.11(@types/react@19.3.3)(react@19.3.1)
@@ -1819,6 +1858,9 @@ importers:
       '@bb/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../plugin-sdk
@@ -1961,6 +2003,9 @@ importers:
       bb-plugin-automations:
         specifier: workspace:*
         version: link:../../plugins/automations
+      bb-plugin-bb--ai-services:
+        specifier: workspace:*
+        version: link:../../plugins/ai-services
       bb-plugin-bb--composer:
         specifier: workspace:*
         version: link:../../plugins/composer
@@ -1976,12 +2021,18 @@ importers:
       bb-plugin-bb--harness:
         specifier: workspace:*
         version: link:../../plugins/bb-harness
+      bb-plugin-bb--local-network:
+        specifier: workspace:*
+        version: link:../../plugins/local-network
       bb-plugin-bb--mcp:
         specifier: workspace:*
         version: link:../../plugins/mcp
       bb-plugin-bb--mcp-gateway:
         specifier: workspace:*
         version: link:../../plugins/mcp-gateway
+      bb-plugin-bb--prompt-history:
+        specifier: workspace:*
+        version: link:../../plugins/prompt-history
       bb-plugin-bb--prompt-library:
         specifier: workspace:*
         version: link:../../plugins/prompt-library
@@ -1994,12 +2045,21 @@ importers:
       bb-plugin-bb--skills:
         specifier: workspace:*
         version: link:../../plugins/skills
+      bb-plugin-bb--skills-marketplace:
+        specifier: workspace:*
+        version: link:../../plugins/skills-marketplace
       bb-plugin-bb--storage-retention:
         specifier: workspace:*
         version: link:../../plugins/storage-retention
       bb-plugin-bb--tailscale:
         specifier: workspace:*
         version: link:../../plugins/tailscale
+      bb-plugin-bb--task-dependencies:
+        specifier: workspace:*
+        version: link:../../plugins/task-dependencies
+      bb-plugin-bb--terminals:
+        specifier: workspace:*
+        version: link:../../plugins/terminals
       bb-plugin-bb-account:
         specifier: workspace:*
         version: link:../../plugins/bb-account
@@ -2630,6 +2690,77 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/model-catalog:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@bb/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+
+  packages/plugin:
+    dependencies:
+      '@get-bb/plugin-sdk':
+        specifier: workspace:^
+        version: link:../plugin-sdk
+    devDependencies:
+      '@bb/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@bb/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.15)(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.0.3)(kysely@0.29.8)(pg@8.23.1)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@2.4.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/plugin-build:
     dependencies:
@@ -3690,6 +3821,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -3757,6 +3891,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -3809,6 +3946,37 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
+  plugins/ai-services:
+    dependencies:
+      '@bb/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@bb/templates':
+        specifier: workspace:*
+        version: link:../../packages/templates
+    devDependencies:
+      '@bb/plugin-build':
+        specifier: workspace:*
+        version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
   plugins/ask-user-question:
     dependencies:
       '@bb/shared-ui':
@@ -3821,6 +3989,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -3897,6 +4068,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -3918,6 +4092,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-provider-retry:
+        specifier: workspace:*
+        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -3964,6 +4141,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -3979,6 +4159,12 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -4010,12 +4196,21 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4031,6 +4226,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4061,6 +4259,12 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4082,24 +4286,27 @@ importers:
 
   plugins/bb-harness:
     dependencies:
+      '@bb/model-catalog':
+        specifier: workspace:*
+        version: link:../../packages/model-catalog
       '@bb/shared-ui':
         specifier: workspace:*
         version: link:../../packages/shared-ui
       '@earendil-works/chord':
-        specifier: 1.10.0
-        version: 1.10.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
+        specifier: 1.12.0
+        version: 1.12.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
       '@earendil-works/pi-ai':
-        specifier: 1.10.0
-        version: 1.10.0(patch_hash=7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+        specifier: 1.12.0
+        version: 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-codemode':
-        specifier: 1.10.0
-        version: 1.10.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)
+        specifier: 1.12.0
+        version: 1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)
       '@earendil-works/pi-durable':
-        specifier: 1.10.0
-        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+        specifier: 1.12.0
+        version: 1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-schema':
-        specifier: 1.10.0
-        version: 1.10.0
+        specifier: 1.12.0
+        version: 1.12.0
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
@@ -4113,6 +4320,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4134,6 +4344,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -4165,6 +4381,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4229,6 +4448,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4338,6 +4560,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4359,9 +4584,15 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
       cross-env:
         specifier: ^10.1.0
         version: 10.1.0
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -4396,6 +4627,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4463,6 +4697,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4481,6 +4718,15 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -4545,6 +4791,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4569,6 +4818,12 @@ importers:
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -4597,6 +4852,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4685,6 +4943,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4745,6 +5006,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4815,6 +5079,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4827,6 +5094,12 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -4864,6 +5137,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4916,6 +5192,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4962,6 +5241,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -4974,6 +5256,12 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5038,6 +5326,9 @@ importers:
       '@bb/test-helpers':
         specifier: workspace:*
         version: link:../../packages/test-helpers
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5059,6 +5350,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5093,6 +5390,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5163,6 +5463,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5181,6 +5484,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5215,6 +5524,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5282,6 +5594,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5346,6 +5661,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5398,6 +5716,45 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
+  plugins/local-network:
+    devDependencies:
+      '@bb/plugin-build':
+        specifier: workspace:*
+        version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
   plugins/mcp:
     dependencies:
       '@jitl/quickjs-singlefile-cjs-release-sync':
@@ -5416,6 +5773,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5477,6 +5837,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5513,6 +5876,9 @@ importers:
       cors:
         specifier: 2.8.6
         version: 2.8.6
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
       hono:
         specifier: 4.13.23
         version: 4.13.23
@@ -5553,6 +5919,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5620,6 +5989,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5687,6 +6059,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5705,6 +6080,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5741,6 +6122,9 @@ importers:
       '@bb/shared-ui':
         specifier: workspace:*
         version: link:../../packages/shared-ui
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5759,6 +6143,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5796,6 +6186,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5814,6 +6207,15 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5841,6 +6243,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5859,6 +6264,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -5881,6 +6292,52 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
+  plugins/prompt-history:
+    dependencies:
+      '@bb/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261203.1)(@electric-sql/pglite@0.5.15)(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.0.3)(kysely@0.29.8)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@bb/plugin-build':
+        specifier: workspace:*
+        version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
   plugins/prompt-library:
     dependencies:
       '@bb/shared-ui':
@@ -5893,6 +6350,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -5966,6 +6426,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6039,6 +6502,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6103,6 +6569,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6168,11 +6637,14 @@ importers:
         specifier: workspace:*
         version: link:../../packages/plugin-build
       '@earendil-works/pi-ai':
-        specifier: 1.10.0
-        version: 1.10.0(patch_hash=7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+        specifier: 1.12.0
+        version: 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-coding-agent':
-        specifier: 1.10.0
-        version: 1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: 1.12.0
+        version: 1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6234,6 +6706,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6277,6 +6752,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6344,6 +6822,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6405,6 +6886,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6423,6 +6907,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -6466,6 +6956,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6515,6 +7008,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6533,6 +7029,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -6567,6 +7069,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6639,6 +7144,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@bb/plugin-build':
         specifier: workspace:*
@@ -6649,6 +7157,9 @@ importers:
       '@bb/test-helpers':
         specifier: workspace:*
         version: link:../../packages/test-helpers
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6667,6 +7178,94 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@2.4.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      sonner:
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  plugins/skills-marketplace:
+    dependencies:
+      '@bb/async-cache':
+        specifier: workspace:*
+        version: link:../../packages/async-cache
+      '@bb/client-core':
+        specifier: workspace:*
+        version: link:../../packages/client-core
+      '@bb/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@bb/server-contract':
+        specifier: workspace:*
+        version: link:../../packages/server-contract
+      '@bb/shared-ui':
+        specifier: workspace:*
+        version: link:../../packages/shared-ui
+      '@tanstack/react-query':
+        specifier: ^5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      bb-plugin-bb--skills:
+        specifier: workspace:*
+        version: link:../skills
+    devDependencies:
+      '@bb/plugin-build':
+        specifier: workspace:*
+        version: link:../../packages/plugin-build
+      '@bb/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@bb/test-helpers':
+        specifier: workspace:*
+        version: link:../../packages/test-helpers
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@testing-library/dom':
+        specifier: ^10.4.2
+        version: 10.4.2
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -6707,6 +7306,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6722,6 +7324,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -6756,6 +7364,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6768,6 +7379,12 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -6786,6 +7403,76 @@ importers:
       typescript:
         specifier: npm:@typescript/typescript6@^6.0.2
         version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  plugins/task-dependencies:
+    dependencies:
+      '@bb/shared-ui':
+        specifier: workspace:*
+        version: link:../../packages/shared-ui
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@bb/plugin-build':
+        specifier: workspace:*
+        version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@testing-library/dom':
+        specifier: ^10.4.2
+        version: 10.4.2
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-tasks:
+        specifier: workspace:*
+        version: link:../tasks
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      cron-parser:
+        specifier: ^5.10.7
+        version: 5.10.7
+      hono:
+        specifier: 4.13.23
+        version: 4.13.23
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@2.4.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
@@ -6844,6 +7531,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6896,6 +7586,88 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
+  plugins/terminals:
+    dependencies:
+      '@bb/shared-ui':
+        specifier: workspace:*
+        version: link:../../packages/shared-ui
+      '@radix-ui/react-popover':
+        specifier: ^1.3.2
+        version: 1.3.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@xterm/addon-fit':
+        specifier: 0.12.0-beta.292
+        version: 0.12.0-beta.292(@xterm/xterm@6.1.0-beta.292)
+      '@xterm/addon-search':
+        specifier: 0.17.0-beta.292
+        version: 0.17.0-beta.292(@xterm/xterm@6.1.0-beta.292)
+      '@xterm/addon-unicode11':
+        specifier: ^0.9.0
+        version: 0.9.0
+      '@xterm/addon-web-links':
+        specifier: 0.13.0-beta.292
+        version: 0.13.0-beta.292(@xterm/xterm@6.1.0-beta.292)
+      '@xterm/addon-webgl':
+        specifier: 0.20.0-beta.291
+        version: 0.20.0-beta.291(@xterm/xterm@6.1.0-beta.292)
+      '@xterm/xterm':
+        specifier: 6.1.0-beta.292
+        version: 6.1.0-beta.292
+    devDependencies:
+      '@bb/plugin-build':
+        specifier: workspace:*
+        version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@testing-library/dom':
+        specifier: ^10.4.2
+        version: 10.4.2
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@2.4.0)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      sonner:
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
   plugins/theme-preview:
     dependencies:
       '@bb/shared-ui':
@@ -6914,6 +7686,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6999,6 +7774,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -7087,6 +7865,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -7108,6 +7889,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-provider-retry:
+        specifier: workspace:*
+        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -7156,12 +7940,6 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
-      bb-plugin-keep-awake:
-        specifier: workspace:*
-        version: link:../../plugins/keep-awake
-      bb-plugin-provider-retry:
-        specifier: workspace:*
-        version: link:../../plugins/provider-retry
       cordis:
         specifier: 4.0.0-rc.15
         version: 4.0.0-rc.15
@@ -8267,8 +9045,8 @@ packages:
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
 
-  '@earendil-works/chord@1.10.0':
-    resolution: {integrity: sha512-RSRSoswPhKkkSTTjQ7l7P0HfG+SDwbvLxWUmvZDu27AAhO4uHt1aZWxgXNSdhPMtuK5zKTMscU/vi/MEw7nWfg==}
+  '@earendil-works/chord@1.12.0':
+    resolution: {integrity: sha512-kwUoDBw6HjViPe3fcKn3Pkz4V0Hd0Su10juUu6qEm2m6HDnI8iJ22++GQKe6gQGJmb0CjR4p7Hvx+epXVqaTEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       esbuild: ^0.28.2
@@ -8282,46 +9060,46 @@ packages:
       ws:
         optional: true
 
-  '@earendil-works/pi-agent-core@1.10.0':
-    resolution: {integrity: sha512-dxsOeeJIWmTJyWPFvQkfCZcQCLlmqcmRRNnxjzJ6RbgedqqPqs1XfxyXgKd1zllgk7oXAk54Iw6tFb+1F6GC5g==}
+  '@earendil-works/pi-agent-core@1.12.0':
+    resolution: {integrity: sha512-lOE6giImdk6Wi4WIPCSqBVJMtSuUhl7ws+eJRfskunHcZQ0bbWCXqRYEdMj0e01iJNZ+4O/pSUa3MLXSdug9ow==}
     engines: {node: '>=22.19.0'}
 
-  '@earendil-works/pi-ai@1.10.0':
-    resolution: {integrity: sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g==}
-    engines: {node: '>=22.19.0'}
-    hasBin: true
-
-  '@earendil-works/pi-codemode@1.10.0':
-    resolution: {integrity: sha512-IRnv8LrzH/6W7Eb84MZpOMZiMazBX6BrOvOeOGOoFVF09Aan7nAvv4RuFJ68PB33Jpt+GeZsdWKLqdA0ymXXBA==}
-    engines: {node: '>=22.19.0'}
-
-  '@earendil-works/pi-coding-agent@1.10.0':
-    resolution: {integrity: sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg==}
+  '@earendil-works/pi-ai@1.12.0':
+    resolution: {integrity: sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw==}
     engines: {node: '>=22.19.0'}
     hasBin: true
 
-  '@earendil-works/pi-durable@1.10.0':
-    resolution: {integrity: sha512-CrKWDomWRsxL+ees2uGbxNr31buKq+Pe1e4+dXMUwuH+MJfWloUQ+hB4Kb4ZmiclHG8UJYWBnwn25bV8mJA3bQ==}
+  '@earendil-works/pi-codemode@1.12.0':
+    resolution: {integrity: sha512-A3P5B7VwJIIa3MC+dLklNwKu6JIp4UYK5a+Ue8/a3bCIfmDXZgRYp0KeBGB7AVuC5zyRTsoW2xO3pFfIPH3/Ag==}
+    engines: {node: '>=22.19.0'}
+
+  '@earendil-works/pi-coding-agent@1.12.0':
+    resolution: {integrity: sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==}
+    engines: {node: '>=22.19.0'}
+    hasBin: true
+
+  '@earendil-works/pi-durable@1.12.0':
+    resolution: {integrity: sha512-WMCKXDROU+RbGkhF1MNXImY31ZvoLAEfjuBEAk4O2tOkWI83y7CwlJI/I3UA2qpYfVeRNo5a9LmzLQEnTfhJPw==}
     engines: {node: '>=22.19.0'}
 
   '@earendil-works/pi-images@0.1.1':
     resolution: {integrity: sha512-VJ9BmagUew162uPN8fpHbqeCwNmAzrolbrTtssw8L+Lt+U6MKPjadfGywrLrj1XMxLD56kEXID+2fS6sQYjmvw==}
     engines: {node: '>=22.19.0'}
 
-  '@earendil-works/pi-mcp@1.10.0':
-    resolution: {integrity: sha512-GI0f3pUrA1i2wk3kVlMslHeRwc+euBygW2EiZTWrUxRdRxgVZUSy4Z8sq87YwDpzYnUd0y22Atmm9ZGvzQJyVA==}
+  '@earendil-works/pi-mcp@1.12.0':
+    resolution: {integrity: sha512-9efq6eZL3w/mLIyXODxvvWI4aKY/S7eEi5YibPTMdY2mWcpldDf4HXl0Xqp5HShI9ECWEPSwdr6TS376lR6Wtw==}
     engines: {node: '>=22.19.0'}
 
-  '@earendil-works/pi-schema@1.10.0':
-    resolution: {integrity: sha512-G3moKAoiX9rrv6OXdT4JFyOuzJB7rqbqWE2iYFS+gu0brg+vttdL3iitEoTqztcmPBVMHwtmCSt0fDE1f7WCBQ==}
+  '@earendil-works/pi-schema@1.12.0':
+    resolution: {integrity: sha512-S2EtyTUr3yatxbGNEOebOCQz7hY9UaRK7xps6Zmn00J2RYrkjejaqGWOxQRTMYOBWvn4HU0DGuT2JlPrS9IN6g==}
     engines: {node: '>=22.19.0'}
 
-  '@earendil-works/pi-telemetry@1.10.0':
-    resolution: {integrity: sha512-70R8gy/oSRns1e58w1JJQiQjOtWcUdd7+uw5JJmtwRXkPZRsQGsJsmrZVs2qzlzadUKv8eNS9H7E4odUTXIqHw==}
+  '@earendil-works/pi-telemetry@1.12.0':
+    resolution: {integrity: sha512-URzs3Soo/BSWxmqT4A+TsrLGwnI7IzD6PQaNinovlsdeHbtrWq904gLtaEQkhqG1z0QSpBTa0lPUfuFhFjPEFw==}
     engines: {node: '>=22.19.0'}
 
-  '@earendil-works/pi-tui@1.10.0':
-    resolution: {integrity: sha512-EGXnXCExtIJ8Zl0VjSyeFz64rJ7Zu4Myheknr53R2AsfcPOrnoKbC1NlrNFK5H92B8S9SInXbOQVCMOWcsPIdg==}
+  '@earendil-works/pi-tui@1.12.0':
+    resolution: {integrity: sha512-9fq9QGixJvZU2nxIepPf47mbSbgMywbS3Gal9mu/7Z5nSZSz8UV2zoJJvj+DPYUHCqh2H/Yas2j+pW1RMeQEww==}
     engines: {node: '>=22.19.0'}
 
   '@electric-sql/pglite@0.5.15':
@@ -16356,6 +17134,10 @@ packages:
   modal@0.10.1:
     resolution: {integrity: sha512-nnsWoVZ4XNLHtCV5/wuu2avQsFkGK6e/KazGPil3VwXI1aKh8jJkpP++lMPKwKQhMpe4N6WJtSRR6NwiolCEkw==}
 
+  modern-tar@0.8.7:
+    resolution: {integrity: sha512-q17gyzLiCw2wf/Rcl5c3EA5ynB2hOHb5+qMpbaILOQBaTiBx9bumfXC5sMk0wQrVoLtlBhW77dJTnLArlczsGg==}
+    engines: {node: '>=18.0.0'}
+
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
 
@@ -17851,11 +18633,6 @@ packages:
 
   semver@7.7.4:
     resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
-    engines: {node: '>=10'}
-    hasBin: true
-
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -20268,19 +21045,19 @@ snapshots:
 
   '@drizzle-team/brocli@0.10.2': {}
 
-  '@earendil-works/chord@1.10.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)':
+  '@earendil-works/chord@1.12.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)':
     dependencies:
-      '@earendil-works/pi-schema': 1.10.0
-      '@earendil-works/pi-telemetry': 1.10.0
+      '@earendil-works/pi-schema': 1.12.0
+      '@earendil-works/pi-telemetry': 1.12.0
     optionalDependencies:
       esbuild: 0.28.2
       react: 19.3.1
       ws: 8.23.1
 
-  '@earendil-works/pi-agent-core@1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)':
+  '@earendil-works/pi-agent-core@1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@earendil-works/pi-ai': 1.10.0(patch_hash=7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-schema': 1.10.0
+      '@earendil-works/pi-ai': 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+      '@earendil-works/pi-schema': 1.12.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@smithy/hash-node'
@@ -20294,13 +21071,13 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@1.10.0(patch_hash=7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)':
+  '@earendil-works/pi-ai@1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
       '@aws-sdk/client-bedrock-runtime': 3.1127.0
       '@aws-sdk/credential-provider-node': 3.972.82
-      '@earendil-works/pi-schema': 1.10.0
-      '@earendil-works/pi-telemetry': 1.10.0
+      '@earendil-works/pi-schema': 1.12.0
+      '@earendil-works/pi-telemetry': 1.12.0
       '@google/genai': 3.6.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
       '@smithy/node-http-handler': 4.12.1
       http-proxy-agent: 9.1.0(supports-color@10.2.2)
@@ -20320,18 +21097,18 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-codemode@1.10.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)':
+  '@earendil-works/pi-codemode@1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)':
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
+  '@earendil-works/pi-coding-agent@1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@earendil-works/pi-agent-core': 1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-ai': 1.10.0(patch_hash=7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-codemode': 1.10.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)
-      '@earendil-works/pi-mcp': 1.10.0
-      '@earendil-works/pi-schema': 1.10.0
-      '@earendil-works/pi-tui': 1.10.0
+      '@earendil-works/pi-agent-core': 1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+      '@earendil-works/pi-ai': 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+      '@earendil-works/pi-codemode': 1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)
+      '@earendil-works/pi-mcp': 1.12.0
+      '@earendil-works/pi-schema': 1.12.0
+      '@earendil-works/pi-tui': 1.12.0
       '@silvia-odwyer/photon-node': 0.3.4
       brace-expansion: 5.0.12
       chalk: 6.0.0
@@ -20345,7 +21122,7 @@ snapshots:
       minimatch: 11.0.10
       proper-lockfile: 4.1.2
       quickjs-wasi: 3.6.2
-      semver: 7.8.5
+      semver: 7.8.6
       typebox: 1.3.27
       undici: 8.12.4
       yaml: 2.9.0
@@ -20361,14 +21138,14 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-durable@1.10.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)':
+  '@earendil-works/pi-durable@1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@earendil-works/chord': 1.10.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
-      '@earendil-works/pi-ai': 1.10.0(patch_hash=7fc7d91ec527d0cffaeddf3f3afd0be4a6c141973723437a2fc6b7eb9c9dd103)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-codemode': 1.10.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)
+      '@earendil-works/chord': 1.12.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
+      '@earendil-works/pi-ai': 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
+      '@earendil-works/pi-codemode': 1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)
       '@earendil-works/pi-images': 0.1.1
-      '@earendil-works/pi-schema': 1.10.0
-      '@earendil-works/pi-telemetry': 1.10.0
+      '@earendil-works/pi-schema': 1.12.0
+      '@earendil-works/pi-telemetry': 1.12.0
       '@silvia-odwyer/photon': 0.3.3
       diff: 8.0.4
     transitivePeerDependencies:
@@ -20388,16 +21165,16 @@ snapshots:
 
   '@earendil-works/pi-images@0.1.1': {}
 
-  '@earendil-works/pi-mcp@1.10.0':
+  '@earendil-works/pi-mcp@1.12.0':
     dependencies:
-      '@earendil-works/pi-schema': 1.10.0
+      '@earendil-works/pi-schema': 1.12.0
       cross-spawn: 7.1.2
 
-  '@earendil-works/pi-schema@1.10.0': {}
+  '@earendil-works/pi-schema@1.12.0': {}
 
-  '@earendil-works/pi-telemetry@1.10.0': {}
+  '@earendil-works/pi-telemetry@1.12.0': {}
 
-  '@earendil-works/pi-tui@1.10.0':
+  '@earendil-works/pi-tui@1.12.0':
     dependencies:
       get-east-asian-width: 1.6.0
       marked: 18.0.11
@@ -29455,6 +30232,8 @@ snapshots:
       smol-toml: 1.9.1
       uuid: 11.1.1
 
+  modern-tar@0.8.7: {}
+
   moment@2.31.0:
     optional: true
 
@@ -31121,8 +31900,6 @@ snapshots:
       lru-cache: 6.0.0
 
   semver@7.7.4: {}
-
-  semver@7.8.5: {}
 
   semver@7.8.6: {}
 

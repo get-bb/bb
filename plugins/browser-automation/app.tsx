@@ -23,12 +23,15 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { MessageDirectiveProps } from "@get-bb/plugin/ui";
+import { sliceUtf16Head } from "@get-bb/plugin/experimental-ui";
+import { Shell, ThreadsView } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
 import {
-  definePluginApp,
-  useRpc,
-  type PluginMessageDirectiveProps,
-} from "@get-bb/plugin-sdk/app";
-import type { PreviewFrame, PreviewSize, rpcContract } from "./contracts.js";
+  BrowserAutomation,
+  type PreviewFrame,
+  type PreviewSize,
+} from "./contracts.js";
 import {
   closeLightbox,
   openLightbox,
@@ -36,7 +39,6 @@ import {
   type LightboxTarget,
 } from "./lightbox-store.js";
 import { PREVIEW_DIRECTIVE_ID } from "./preview-directive.js";
-import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk/app";
 
 const MIN_POLL_INTERVAL_MS = 400;
 const MAX_RETRY_INTERVAL_MS = 15_000;
@@ -116,7 +118,7 @@ function useLivePreview(args: {
   initialFrame: PreviewFrame | null;
 }): { frame: PreviewFrame | null; status: PreviewStatus } {
   const { threadId, sessionId, enabled, size, initialFrame } = args;
-  const rpc = useRpc<typeof rpcContract>();
+  const browsers = useService(BrowserAutomation);
   const [frame, setFrame] = useState<PreviewFrame | null>(initialFrame);
   const [status, setStatus] = useState<PreviewStatus>(
     initialFrame ? "live" : "connecting",
@@ -133,7 +135,7 @@ function useLivePreview(args: {
       const startedAt = Date.now();
       let delayMs: number;
       try {
-        const result = await rpc.call("preview", {
+        const result = await browsers.preview({
           threadId,
           sessionId,
           afterSequence,
@@ -172,7 +174,7 @@ function useLivePreview(args: {
       cancelled = true;
       if (timeout !== null) window.clearTimeout(timeout);
     };
-  }, [enabled, rpc, sessionId, settled, size, threadId]);
+  }, [browsers, enabled, sessionId, settled, size, threadId]);
 
   return { frame, status };
 }
@@ -247,7 +249,7 @@ function BrowserPreviewDirective({
   attributes,
   source,
   message,
-}: PluginMessageDirectiveProps) {
+}: MessageDirectiveProps) {
   const sessionId = attributes.session?.trim() ?? "";
   if (!SESSION_ID_PATTERN.test(sessionId)) {
     return (
@@ -448,13 +450,16 @@ function BrowserPreviewLightbox() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.messageDirective({
-    id: PREVIEW_DIRECTIVE_ID,
-    component: BrowserPreviewDirective,
-  });
-  app.slots.experimental_appOverlay({
-    id: "browser-preview-lightbox",
-    component: BrowserPreviewLightbox,
-  });
+export default definePlugin({
+  inject: [BrowserAutomation, Shell, ThreadsView],
+  apply(ctx) {
+    ctx.threadsView.messageDirective.add({
+      id: PREVIEW_DIRECTIVE_ID,
+      component: BrowserPreviewDirective,
+    });
+    ctx.shell.appOverlay.add({
+      id: "browser-preview-lightbox",
+      component: BrowserPreviewLightbox,
+    });
+  },
 });

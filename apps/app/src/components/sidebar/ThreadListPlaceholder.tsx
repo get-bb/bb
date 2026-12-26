@@ -1,3 +1,4 @@
+import { RequiredPluginNotice } from "@/components/plugin/RequiredPluginNotice";
 import { Button } from "@bb/shared-ui/button";
 import { Skeleton } from "@bb/shared-ui/skeleton";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -46,12 +47,12 @@ export function ThreadListPlaceholder({
   }
   if (state.kind === "missing") {
     return (
-      <div
-        role="status"
-        data-thread-list-placeholder="missing"
-        className="flex flex-col gap-2 px-4 py-2 text-sm text-muted-foreground"
-      >
-        <span>No thread list plugin is enabled.</span>
+      <div data-thread-list-placeholder="missing">
+        <RequiredPluginNotice
+          pluginId="thread-list"
+          part="thread list"
+          className="px-4 py-2"
+        />
       </div>
     );
   }

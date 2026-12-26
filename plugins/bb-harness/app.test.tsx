@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type {
-  SignInProvider,
-  SignInStepView,
-  SignInsList,
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import {
+  SignInsService,
+  type SignInProvider,
+  type SignInStepView,
+  type SignInsList,
 } from "./src/sign-ins/contract.js";
 
 const app = await loadPluginApp(() => import("./app"));
@@ -100,6 +102,7 @@ interface Server {
   steps: SignInStepView[];
   answered: string[];
   cancelled: string[];
+  calls: { method: string; input: unknown }[];
 }
 
 function render(server: Server, experiments: string[] = ["bbHarness"]) {
@@ -148,62 +151,70 @@ function render(server: Server, experiments: string[] = ["bbHarness"]) {
     app.settingsSections[0]!,
     {},
     {
-      rpc: {
-        "signIns.list": list,
-        "signIns.start": () => next(),
-        "signIns.step": async () => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          return server.steps[0]!.rev === 1 ? server.steps[0]! : next();
-        },
-        "signIns.answer": (input: unknown) => {
-          server.answered.push((input as { value: string }).value);
-          return next();
-        },
-        "signIns.cancel": (input: unknown) => {
-          server.cancelled.push((input as { id: string }).id);
-          return step({ status: "cancelled" });
-        },
-        "signIns.setKey": (input: unknown) => {
-          const { provider: id, key } = input as {
-            provider: string;
-            key: string;
-          };
-          if (key === "refused") {
-            throw new Error("That key was not taken.");
-          }
-          server.answered.push(key);
-          return signIn(id, "key");
-        },
-        "signIns.signOut": (input: unknown) => {
-          const { provider: id, account: accountId } = input as {
-            provider: string;
-            account?: string;
-          };
-          const found = server.providers.find((one) => one.id === id)!;
-          found.accounts = found.accounts.filter(
-            (one) => accountId !== undefined && one.id !== accountId,
-          );
-          if (
-            found.accounts.length > 0 &&
-            !found.accounts.some((one) => one.isDefault)
-          ) {
-            found.accounts[0]!.isDefault = true;
-          }
-          return settle(found);
-        },
-        "signIns.rename": (input: unknown) => {
-          const { found, kept } = accountOf(input);
-          kept.label = (input as { label: string }).label;
-          return settle(found);
-        },
-        "signIns.setDefault": (input: unknown) => {
-          const { found, kept } = accountOf(input);
-          for (const one of found.accounts) {
-            one.isDefault = one === kept;
-          }
-          return settle(found);
-        },
-      },
+      services: [
+        fakeService(SignInsService, {
+          list,
+          start: (input) => {
+            server.calls.push({ method: "start", input });
+            return next();
+          },
+          step: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            return server.steps[0]!.rev === 1 ? server.steps[0]! : next();
+          },
+          answer: (input: unknown) => {
+            server.answered.push((input as { value: string }).value);
+            return next();
+          },
+          cancel: (input: unknown) => {
+            server.cancelled.push((input as { id: string }).id);
+            return step({ status: "cancelled" });
+          },
+          setKey: (input: unknown) => {
+            const { provider: id, key } = input as {
+              provider: string;
+              key: string;
+            };
+            if (key === "refused") {
+              throw new Error("That key was not taken.");
+            }
+            server.answered.push(key);
+            return signIn(id, "key");
+          },
+          signOut: (input: unknown) => {
+            server.calls.push({ method: "signOut", input });
+            const { provider: id, account: accountId } = input as {
+              provider: string;
+              account?: string;
+            };
+            const found = server.providers.find((one) => one.id === id)!;
+            found.accounts = found.accounts.filter(
+              (one) => accountId !== undefined && one.id !== accountId,
+            );
+            if (
+              found.accounts.length > 0 &&
+              !found.accounts.some((one) => one.isDefault)
+            ) {
+              found.accounts[0]!.isDefault = true;
+            }
+            return settle(found);
+          },
+          rename: (input: unknown) => {
+            server.calls.push({ method: "rename", input });
+            const { found, kept } = accountOf(input);
+            kept.label = (input as { label: string }).label;
+            return settle(found);
+          },
+          setDefault: (input: unknown) => {
+            server.calls.push({ method: "setDefault", input });
+            const { found, kept } = accountOf(input);
+            for (const one of found.accounts) {
+              one.isDefault = one === kept;
+            }
+            return settle(found);
+          },
+        }),
+      ],
       experiments,
     },
   );
@@ -221,6 +232,7 @@ function fresh(): Server {
     steps: [],
     answered: [],
     cancelled: [],
+    calls: [],
   };
 }
 
@@ -381,8 +393,8 @@ describe("bb harness's settings page", () => {
     await slot.findByRole("button", { name: "Sign in to Anthropic" });
     await slot.findByText(/Not signed in to any model provider yet/u);
     expect(
-      slot.rpcCalls
-        .filter((call) => call.method === "signIns.signOut")
+      server.calls
+        .filter((call) => call.method === "signOut")
         .map((call) => call.input),
     ).toEqual([{ provider: "anthropic" }]);
   });
@@ -435,27 +447,19 @@ describe("bb harness's settings page", () => {
     );
     slot.getByText("Anthropic");
     slot.getByRole("button", { name: "Sign out" });
-    const asked = new Set([
-      "signIns.start",
-      "signIns.rename",
-      "signIns.setDefault",
-      "signIns.signOut",
-    ]);
+    const asked = new Set(["start", "rename", "setDefault", "signOut"]);
     expect(
-      slot.rpcCalls
+      server.calls
         .filter((call) => asked.has(call.method))
         .map((call) => [call.method, call.input]),
     ).toEqual([
+      ["start", { provider: "anthropic", kind: "subscription", add: true }],
       [
-        "signIns.start",
-        { provider: "anthropic", kind: "subscription", add: true },
-      ],
-      [
-        "signIns.rename",
+        "rename",
         { provider: "anthropic", account: "anthropic#2", label: "Work" },
       ],
-      ["signIns.setDefault", { provider: "anthropic", account: "anthropic#2" }],
-      ["signIns.signOut", { provider: "anthropic", account: "anthropic" }],
+      ["setDefault", { provider: "anthropic", account: "anthropic#2" }],
+      ["signOut", { provider: "anthropic", account: "anthropic" }],
     ]);
   });
 
@@ -481,8 +485,8 @@ describe("bb harness's settings page", () => {
     );
     await slot.findByLabelText("Paste the code");
     expect(
-      slot.rpcCalls
-        .filter((call) => call.method === "signIns.start")
+      server.calls
+        .filter((call) => call.method === "start")
         .map((call) => call.input),
     ).toEqual([
       { provider: "anthropic", kind: "subscription", account: "anthropic#2" },

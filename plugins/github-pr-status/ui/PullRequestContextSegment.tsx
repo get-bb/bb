@@ -4,13 +4,14 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import {
-  useBbNavigate,
-  useSettings,
-  type ExperimentalThreadContextSegmentInput,
-  type ExperimentalThreadContextSegmentProps,
-  type ExperimentalThreadContextSegmentReference,
-} from "@get-bb/plugin-sdk/app";
+import { useSettings } from "@get-bb/plugin/ui";
+import type {
+  ThreadContextSegmentInput,
+  ThreadContextSegmentProps,
+  ThreadContextSegmentReference,
+} from "@get-bb/plugin/experimental-ui";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { CONTEXT_CARD_SEGMENT_CLASS } from "@bb/shared-ui/chrome-style-tokens";
 import {
   DropdownMenu,
@@ -63,7 +64,7 @@ const CHANGED_FILES_SEGMENT_KEY = "bb--git/changed-files";
 export function useOpenUrlClick(
   url: string,
 ): (event: MouseEvent<HTMLAnchorElement>) => void {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   return (event) => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -74,7 +75,7 @@ export function useOpenUrlClick(
 }
 
 export function usePullRequestSegmentVisible(
-  input: ExperimentalThreadContextSegmentInput,
+  input: ThreadContextSegmentInput,
 ): boolean {
   const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   return useThreadPullRequests(input, { enabled }).length > 0;
@@ -92,7 +93,7 @@ function shouldShowAttentionLabel(pullRequest: PullRequest): boolean {
 }
 
 function isChangedFilesSegment(
-  segment: ExperimentalThreadContextSegmentReference,
+  segment: ThreadContextSegmentReference,
 ): boolean {
   return segment.key === CHANGED_FILES_SEGMENT_KEY;
 }
@@ -102,7 +103,7 @@ export function PullRequestLink({
   segments,
 }: {
   pullRequest: PullRequest;
-  segments: readonly ExperimentalThreadContextSegmentReference[];
+  segments: readonly ThreadContextSegmentReference[];
 }) {
   const isAlone = segments.length === 1;
   const showLabel =
@@ -358,7 +359,7 @@ export function PullRequestsMenu({
   segments,
 }: {
   entries: readonly EnvironmentPullRequestEntry[];
-  segments: readonly ExperimentalThreadContextSegmentReference[];
+  segments: readonly ThreadContextSegmentReference[];
 }) {
   const summary = summarizePullRequests(
     entries.map((entry) => entry.pullRequest),
@@ -407,9 +408,7 @@ export function PullRequestsMenu({
   );
 }
 
-export function PullRequestSegmentSummary(
-  props: ExperimentalThreadContextSegmentProps,
-) {
+export function PullRequestSegmentSummary(props: ThreadContextSegmentProps) {
   const entries = useThreadPullRequests(props);
   const [only] = entries;
   if (only === undefined) return null;
@@ -420,9 +419,7 @@ export function PullRequestSegmentSummary(
   );
 }
 
-export function PullRequestSegmentAction(
-  props: ExperimentalThreadContextSegmentProps,
-) {
+export function PullRequestSegmentAction(props: ThreadContextSegmentProps) {
   const entries = useThreadPullRequests(props);
   const [only] = entries;
   if (only === undefined || entries.length > 1) return null;

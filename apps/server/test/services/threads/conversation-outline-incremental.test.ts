@@ -244,6 +244,34 @@ function countSelectedEventRows(
 }
 
 describe("incremental conversation outlines", () => {
+  it("omits system notices from the whole-thread outline but keeps replies", () => {
+    withTestThread((testThread) => {
+      const notice = request("creq_abcdefghij");
+      appendRows(testThread, [
+        request("creq_aaaaaaaaaa"),
+        started("prompt"),
+        accepted("creq_aaaaaaaaaa", "prompt"),
+        completed("prompt"),
+        {
+          ...notice,
+          data: {
+            ...notice.data,
+            initiator: "system",
+            systemMessageKind: "child-completed",
+            input: [{ type: "text", text: "Worker finished" }],
+          },
+        },
+        started("update"),
+        accepted("creq_abcdefghij", "update"),
+        message("update", "Review ready"),
+        completed("update"),
+      ]);
+      expect(
+        expectMatchesFull(testThread).items.map((item) => item.preview),
+      ).toEqual(["User request", "Review ready"]);
+    });
+  });
+
   it.each(["collapse", "flat"] as const)(
     "retains completed nested history while updating the live tail (%s)",
     (display) => {

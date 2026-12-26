@@ -46,6 +46,7 @@ export interface SkillSource {
 }
 
 export interface SkillToolArgs {
+  enabled: () => boolean;
   skills: () => SkillSource;
   projectOf: (conversationId: ConversationId) => Promise<string | undefined>;
   machines: Machines;
@@ -116,10 +117,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
     signal: AbortSignal | undefined,
   ): Promise<string | null> {
     try {
-      const result = await args.client.call(
-        "read",
+      const result = await args.client.read(
+        machine.id,
         { path },
-        { hostId: machine.id, signal, timeoutMs: CALL_TIMEOUT_MS },
+        { signal, timeoutMs: CALL_TIMEOUT_MS },
       );
       return result.status === "read" && !result.truncated
         ? result.content
@@ -203,10 +204,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
     signal: AbortSignal | undefined,
   ): Promise<Found[]> {
     const machine = await args.machines.resolve(machineName);
-    const listed = await args.client.call(
-      "projectSkills",
+    const listed = await args.client.projectSkills(
+      machine.id,
       { directory },
-      { hostId: machine.id, signal, timeoutMs: CALL_TIMEOUT_MS },
+      { signal, timeoutMs: CALL_TIMEOUT_MS },
     );
     return listed.skills.map((skill): Found => ({
       name: skill.name,
@@ -214,10 +215,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
       source: "project",
       where: { machine: machine.name, path: skill.path },
       read: async (file, inner) => {
-        const result = await args.client.call(
-          "read",
+        const result = await args.client.read(
+          machine.id,
           { path: `${skill.path}/${file}` },
-          { hostId: machine.id, signal: inner, timeoutMs: CALL_TIMEOUT_MS },
+          { signal: inner, timeoutMs: CALL_TIMEOUT_MS },
         );
         if (result.status === "failed") {
           throw new Error(result.error);
@@ -228,7 +229,7 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           );
         }
         return result.truncated
-          ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool)`
+          ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool, from offset ${result.content.length})`
           : result.content;
       },
       files: () => Promise.resolve(skill.files),
@@ -266,6 +267,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
       files: opt(arr(str())),
     }),
     execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      if (!args.enabled())
+        return failed(
+          "Skills are off in this bb: its Skills plugin is turned off.",
+        );
       const signal = context.abortSignal;
       if ((input.machine === undefined) !== (input.directory === undefined)) {
         return failed(

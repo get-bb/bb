@@ -1,8 +1,9 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { fileOpener, type FileOpenerProps } from "@get-bb/plugin-sdk/next/app";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import type { FileOpenerProps } from "@get-bb/plugin/ui";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityMotion } from "@/components/ui/activity-motion";
-import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { loadPdfBlob, resolvePdfUrl } from "./pdf-source.js";
 
 type PreviewState =
@@ -132,10 +133,9 @@ function PdfFileOpener({ path, source, Original }: FileOpenerProps) {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Shell],
   apply(ctx) {
-    ctx.slots.register(fileOpener, {
+    ctx.shell.fileOpener.add({
       id: "pdf",
       title: "PDF viewer",
       extensions: ["pdf"],

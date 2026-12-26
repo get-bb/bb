@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import {
   TASK_SORTS,
@@ -121,7 +121,7 @@ const projectSchema = z
   })
   .strict();
 
-const taskSchema = z
+export const taskSchema = z
   .object({
     id: idSchema,
     projectId: idSchema,
@@ -298,9 +298,8 @@ const taskLabelsSchema = z
     "must not contain duplicates",
   );
 
-const updateTaskInputSchema = z
+const taskChangeFields = z
   .object({
-    taskId: idSchema,
     title: nonBlankStringSchema.optional(),
     description: z.string().optional(),
     status: taskStatusSchema.optional(),
@@ -308,20 +307,25 @@ const updateTaskInputSchema = z
     dueDate: dueDateSchema.nullable().optional(),
     parentTaskId: idSchema.nullable().optional(),
     labelIds: taskLabelsSchema.optional(),
-    authorName: nonBlankStringSchema.default("You"),
   })
+  .strict();
+type TaskChanges = z.infer<typeof taskChangeFields>;
+const TASK_CHANGE_KEYS = Object.keys(taskChangeFields.shape) as Array<
+  keyof TaskChanges
+>;
+const changesSomething = (input: TaskChanges) =>
+  TASK_CHANGE_KEYS.some((key) => input[key] !== undefined);
+const NOTHING_CHANGED = { message: "at least one task field must be updated" };
+
+export const taskChangesSchema = taskChangeFields.refine(
+  changesSomething,
+  NOTHING_CHANGED,
+);
+
+const updateTaskInputSchema = taskChangeFields
+  .extend({ taskId: idSchema, authorName: nonBlankStringSchema.default("You") })
   .strict()
-  .refine(
-    (input) =>
-      input.title !== undefined ||
-      input.description !== undefined ||
-      input.status !== undefined ||
-      input.priority !== undefined ||
-      input.dueDate !== undefined ||
-      input.parentTaskId !== undefined ||
-      input.labelIds !== undefined,
-    { message: "at least one task field must be updated" },
-  );
+  .refine(changesSomething, NOTHING_CHANGED);
 
 const updateProjectInputSchema = z
   .object({
@@ -406,7 +410,7 @@ const updatePresetInputSchema = z
     }
   });
 
-const taskFilterSchema = z
+export const taskFilterSchema = z
   .object({
     projectId: idSchema.optional(),
     statuses: z.array(taskStatusSchema).optional(),
@@ -419,8 +423,24 @@ const taskFilterSchema = z
   })
   .strict();
 
-export const tasksRpcContract = defineRpcContract({
-  createFolder: {
+export const createTaskInputSchema = z
+  .object({
+    projectId: idSchema,
+    title: nonBlankStringSchema,
+    description: z.string().default(""),
+    status: taskStatusSchema.default("backlog"),
+    priority: taskPrioritySchema.default("none"),
+    dueDate: dueDateSchema.nullable().default(null),
+    parentTaskId: idSchema.nullable().default(null),
+    labelIds: taskLabelsSchema.default([]),
+  })
+  .strict();
+
+const threadIdSchema = z.string().startsWith("thr_");
+
+export const TasksUi = defineService("tasks/ui", {
+  createFolder: method({
+    alias: "createFolder",
     input: z
       .object({
         name: nonBlankStringSchema,
@@ -428,20 +448,23 @@ export const tasksRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ folder: folderSchema }).strict(),
-  },
-  renameFolder: {
+  }),
+  renameFolder: method({
+    alias: "renameFolder",
     input: z
       .object({ folderId: idSchema, name: nonBlankStringSchema })
       .strict(),
     output: z.object({ folder: folderSchema }).strict(),
-  },
-  moveFolder: {
+  }),
+  moveFolder: method({
+    alias: "moveFolder",
     input: z
       .object({ folderId: idSchema, parentFolderId: idSchema.nullable() })
       .strict(),
     output: z.object({ folder: folderSchema }).strict(),
-  },
-  deleteFolder: {
+  }),
+  deleteFolder: method({
+    alias: "deleteFolder",
     input: z.object({ folderId: idSchema }).strict(),
     output: z
       .object({
@@ -450,13 +473,14 @@ export const tasksRpcContract = defineRpcContract({
         movedFolderIds: z.array(idSchema),
       })
       .strict(),
-  },
-  listFolders: {
+  }),
+  listFolders: state({
+    alias: "listFolders",
     tags: () => [FOLDERS_TAG],
-    input: z.null(),
     output: z.object({ folders: z.array(folderSchema) }).strict(),
-  },
-  createProject: {
+  }),
+  createProject: method({
+    alias: "createProject",
     input: z
       .object({
         name: nonBlankStringSchema,
@@ -471,63 +495,62 @@ export const tasksRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ project: projectSchema }).strict(),
-  },
-  updateProject: {
+  }),
+  updateProject: method({
+    alias: "updateProject",
     input: updateProjectInputSchema,
     output: z.object({ project: projectSchema }).strict(),
-  },
-  renameProjectPrefix: {
+  }),
+  renameProjectPrefix: method({
+    alias: "renameProjectPrefix",
     input: z
       .object({ projectId: idSchema, prefix: projectPrefixSchema })
       .strict(),
     output: projectMutationResultSchema,
-  },
-  deleteProject: {
+  }),
+  deleteProject: method({
+    alias: "deleteProject",
     input: z
       .object({ projectId: idSchema, force: z.boolean().default(false) })
       .strict(),
     output: projectDeleteResultSchema,
-  },
-  listProjects: {
+  }),
+  listProjects: state({
+    alias: "listProjects",
     tags: () => [PROJECTS_TAG],
     input: z.object({ folderId: idSchema.nullable().optional() }).strict(),
     output: z.object({ projects: z.array(projectSchema) }).strict(),
-  },
-  createTask: {
-    input: z
-      .object({
-        projectId: idSchema,
-        title: nonBlankStringSchema,
-        description: z.string().default(""),
-        status: taskStatusSchema.default("backlog"),
-        priority: taskPrioritySchema.default("none"),
-        dueDate: dueDateSchema.nullable().default(null),
-        parentTaskId: idSchema.nullable().default(null),
-        labelIds: taskLabelsSchema.default([]),
-      })
-      .strict(),
+  }),
+  createTask: method({
+    alias: "createTask",
+    input: createTaskInputSchema,
     output: taskMutationResultSchema,
-  },
-  getTask: {
-    tags: (_input, output) => taskReadTags(output.task),
+  }),
+  getTask: state({
+    alias: "getTask",
+    tags: ({ output }) => taskReadTags(output.task),
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ task: taskSchema.nullable() }).strict(),
-  },
-  getTaskByKey: {
-    tags: (_input, output) => taskReadTags(output.task),
+  }),
+  getTaskByKey: state({
+    alias: "getTaskByKey",
+    tags: ({ output }) => taskReadTags(output.task),
     input: z.object({ taskKey: nonBlankStringSchema }).strict(),
     output: z.object({ task: taskSchema.nullable() }).strict(),
-  },
-  updateTask: {
+  }),
+  updateTask: method({
+    alias: "updateTask",
     input: updateTaskInputSchema,
     output: taskMutationResultSchema,
-  },
-  deleteTask: {
+  }),
+  deleteTask: method({
+    alias: "deleteTask",
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }).strict(),
-  },
-  listTasks: {
-    tags: (input) => taskListTags(input),
+  }),
+  listTasks: state({
+    alias: "listTasks",
+    tags: ({ input }) => taskListTags(input),
     input: taskFilterSchema
       .extend({
         limit: z
@@ -545,15 +568,17 @@ export const tasksRpcContract = defineRpcContract({
         nextCursor: z.string().nullable(),
       })
       .strict(),
-  },
-  listAllTasks: {
-    experimental_description:
+  }),
+  listAllTasks: state({
+    alias: "listAllTasks",
+    description:
       "Every task matching the filters, unpaged, for views that show a whole project or filter.",
-    tags: (input) => taskListTags(input),
+    tags: ({ input }) => taskListTags(input),
     input: taskFilterSchema,
     output: z.object({ tasks: z.array(taskSchema) }).strict(),
-  },
-  boardMove: {
+  }),
+  boardMove: method({
+    alias: "boardMove",
     input: z
       .object({
         taskId: idSchema,
@@ -564,8 +589,9 @@ export const tasksRpcContract = defineRpcContract({
       })
       .strict(),
     output: taskMutationResultSchema,
-  },
-  moveTaskToProject: {
+  }),
+  moveTaskToProject: method({
+    alias: "moveTaskToProject",
     input: z
       .object({
         taskId: idSchema,
@@ -574,8 +600,9 @@ export const tasksRpcContract = defineRpcContract({
       })
       .strict(),
     output: taskMutationResultSchema,
-  },
-  createLabel: {
+  }),
+  createLabel: method({
+    alias: "createLabel",
     input: z
       .object({
         projectId: idSchema,
@@ -584,28 +611,33 @@ export const tasksRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ label: labelSchema }).strict(),
-  },
-  updateLabel: {
+  }),
+  updateLabel: method({
+    alias: "updateLabel",
     input: updateLabelInputSchema,
     output: z.object({ label: labelSchema }).strict(),
-  },
-  deleteLabel: {
+  }),
+  deleteLabel: method({
+    alias: "deleteLabel",
     input: z.object({ labelId: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }).strict(),
-  },
-  listLabels: {
-    tags: (input) => [labelsTag(input.projectId)],
+  }),
+  listLabels: state({
+    alias: "listLabels",
+    tags: ({ input }) => [labelsTag(input.projectId)],
     input: z.object({ projectId: idSchema }).strict(),
     output: z.object({ labels: z.array(labelSchema) }).strict(),
-  },
-  labelsByProject: {
-    experimental_description:
+  }),
+  labelsByProject: state({
+    alias: "labelsByProject",
+    description:
       "Each project's labels, keyed by project id. Unknown projects have no labels.",
-    input: z.object({ keys: z.array(idSchema).min(1).max(500) }).strict(),
+    input: z.object({ keys: z.array(idSchema).min(1).max(10_000) }).strict(),
     output: z.record(z.string(), z.array(labelSchema)),
-    keyTags: (key) => [labelsTag(key)],
-  },
-  createComment: {
+    tags: ({ input }) => input.keys.map(labelsTag),
+  }),
+  createComment: method({
+    alias: "createComment",
     input: z
       .object({
         taskId: idSchema,
@@ -619,14 +651,16 @@ export const tasksRpcContract = defineRpcContract({
         message: "Comment body cannot be empty",
       }),
     output: z.object({ comment: commentSchema }).strict(),
-  },
-  listComments: {
-    tags: (input) => [commentsTag(input.taskId)],
+  }),
+  listComments: state({
+    alias: "listComments",
+    tags: ({ input }) => [commentsTag(input.taskId)],
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ comments: z.array(displayCommentSchema) }).strict(),
-  },
-  listAttachments: {
-    tags: (input) =>
+  }),
+  listAttachments: state({
+    alias: "listAttachments",
+    tags: ({ input }) =>
       "taskId" in input
         ? [attachmentsTag(input.taskId)]
         : "commentId" in input
@@ -638,8 +672,9 @@ export const tasksRpcContract = defineRpcContract({
       z.object({ commentsOfTaskId: idSchema }).strict(),
     ]),
     output: z.object({ attachments: z.array(attachmentSchema) }).strict(),
-  },
-  deleteAttachment: {
+  }),
+  deleteAttachment: method({
+    alias: "deleteAttachment",
     input: z
       .object({
         attachmentId: idSchema,
@@ -647,14 +682,16 @@ export const tasksRpcContract = defineRpcContract({
       })
       .strict(),
     output: attachmentDeleteResultSchema,
-  },
-  listTaskThreads: {
-    tags: (input) => [threadsTag(input.taskId)],
+  }),
+  listTaskThreads: state({
+    alias: "listTaskThreads",
+    tags: ({ input }) => [threadsTag(input.taskId)],
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ taskThreads: z.array(taskThreadSchema) }).strict(),
-  },
-  listTaskCardMeta: {
-    experimental_description:
+  }),
+  listTaskCardMeta: state({
+    alias: "listTaskCardMeta",
+    description:
       "Attachment counts and starting or working agent threads of top-level tasks, in one project or all projects. Tasks with neither are omitted.",
     tags: () => [TASK_META_TAG],
     input: z.object({ projectId: idSchema.optional() }).strict(),
@@ -671,9 +708,13 @@ export const tasksRpcContract = defineRpcContract({
         ),
       })
       .strict(),
-  },
-  listTaskPullRequests: {
-    tags: (input) => [threadsTag(input.taskId), pullRequestsTag(input.taskId)],
+  }),
+  listTaskPullRequests: state({
+    alias: "listTaskPullRequests",
+    tags: ({ input }) => [
+      threadsTag(input.taskId),
+      pullRequestsTag(input.taskId),
+    ],
     input: z.object({ taskId: idSchema }).strict(),
     output: z
       .object({
@@ -681,8 +722,9 @@ export const tasksRpcContract = defineRpcContract({
         unavailableThreadIds: z.array(z.string().startsWith("thr_")),
       })
       .strict(),
-  },
-  createPreset: {
+  }),
+  createPreset: method({
+    alias: "createPreset",
     input: z
       .object({
         name: nonBlankStringSchema,
@@ -720,21 +762,24 @@ export const tasksRpcContract = defineRpcContract({
         }
       }),
     output: z.object({ preset: presetSchema }).strict(),
-  },
-  updatePreset: {
+  }),
+  updatePreset: method({
+    alias: "updatePreset",
     input: updatePresetInputSchema,
     output: z.object({ preset: presetSchema }).strict(),
-  },
-  deletePreset: {
+  }),
+  deletePreset: method({
+    alias: "deletePreset",
     input: z.object({ presetId: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }).strict(),
-  },
-  listPresets: {
+  }),
+  listPresets: state({
+    alias: "listPresets",
     tags: () => [PRESETS_TAG],
-    input: z.null(),
     output: z.object({ presets: z.array(presetSchema) }).strict(),
-  },
-  listMachines: {
+  }),
+  listMachines: state({
+    alias: "listMachines",
     input: z.object({}).strict(),
     output: z
       .object({
@@ -743,8 +788,9 @@ export const tasksRpcContract = defineRpcContract({
         ),
       })
       .strict(),
-  },
-  searchThreads: {
+  }),
+  searchThreads: method({
+    alias: "searchThreads",
     input: z
       .object({
         query: z.string(),
@@ -764,9 +810,9 @@ export const tasksRpcContract = defineRpcContract({
         ),
       })
       .strict(),
-  },
-  listBbProjects: {
-    input: z.null(),
+  }),
+  listBbProjects: state({
+    alias: "listBbProjects",
     output: z
       .object({
         bbProjects: z.array(
@@ -776,17 +822,17 @@ export const tasksRpcContract = defineRpcContract({
         ),
       })
       .strict(),
-  },
-  sidebarOpenTaskCount: {
+  }),
+  sidebarOpenTaskCount: state({
+    alias: "sidebarOpenTaskCount",
     tags: () => [ALL_TASKS_TAG],
-    input: z.null(),
     output: z
       .object({ openTaskCount: z.number().int().nonnegative() })
       .strict(),
-  },
-  sidebarSummary: {
+  }),
+  sidebarSummary: state({
+    alias: "sidebarSummary",
     tags: () => [ALL_TASKS_TAG, ACTIVE_TASKS_TAG, PROJECTS_TAG],
-    input: z.null(),
     output: z
       .object({
         projects: z.array(
@@ -800,15 +846,41 @@ export const tasksRpcContract = defineRpcContract({
         ),
       })
       .strict(),
-  },
+  }),
+  delegate: method({
+    alias: "delegate",
+    input: z
+      .object({
+        taskId: idSchema,
+        presetId: idSchema,
+        extraInstructions: z.string().optional(),
+      })
+      .strict(),
+    output: z.object({ threadId: threadIdSchema }).strict(),
+  }),
+  taskThreadsAttach: method({
+    alias: "taskThreadsAttach",
+    input: z.object({ taskId: idSchema, threadId: threadIdSchema }).strict(),
+    output: z.object({ threadId: threadIdSchema }).strict(),
+  }),
+  taskThreadsDetach: method({
+    alias: "taskThreadsDetach",
+    input: z.object({ taskId: idSchema, threadId: threadIdSchema }).strict(),
+    output: z.object({ threadId: threadIdSchema }).strict(),
+  }),
+  ping: method({
+    alias: "ping",
+    output: z.object({ ok: z.literal(true), version: z.string() }),
+  }),
 });
 
-export type TasksRpcContract = typeof tasksRpcContract;
+export const rpc = TasksUi.members;
 export type Folder = z.infer<typeof folderSchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type Task = z.infer<typeof taskSchema>;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export type TaskFilter = z.input<typeof taskFilterSchema>;
 export type Label = z.infer<typeof labelSchema>;
 export type Comment = z.infer<typeof commentSchema>;
 export type CommentProvider = z.infer<typeof commentProviderSchema>;
@@ -820,11 +892,11 @@ export type Preset = z.infer<typeof presetSchema>;
 export type TasksDomainError = z.infer<typeof tasksDomainErrorSchema>;
 export type TaskMutationResult = z.infer<typeof taskMutationResultSchema>;
 export type BbProjectOption = z.infer<
-  (typeof tasksRpcContract)["listBbProjects"]["output"]
+  (typeof rpc)["listBbProjects"]["output"]
 >["bbProjects"][number];
 export type TaskCardMeta = z.infer<
-  (typeof tasksRpcContract)["listTaskCardMeta"]["output"]
+  (typeof rpc)["listTaskCardMeta"]["output"]
 >["cards"][number];
 export type SidebarProjectSummary = z.infer<
-  (typeof tasksRpcContract)["sidebarSummary"]["output"]
+  (typeof rpc)["sidebarSummary"]["output"]
 >["projects"][number];

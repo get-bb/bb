@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  useRealtime,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import type { Client } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -20,12 +17,10 @@ import {
 import { overrideLabel } from "./access-text.js";
 import type { ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 
-type Contract = typeof rpcContract;
-type ProjectAccess = StandardSchemaV1InferOutput<
-  Contract["access.project"]["output"]
->;
+type Contract = Client<typeof McpGateway, "app">;
+type ProjectAccess = Awaited<ReturnType<Contract["accessProject"]>>;
 type Entry = ProjectAccess["connections"][number];
 
 const CHOICES = ["default", "on", "off"] as const;
@@ -86,7 +81,7 @@ export function ProjectAccessView({
   onBack(): void;
   onAddForProject(projectId: string): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [projectId, setProjectId] = useState<string | null>(
     initialProjectId ?? projects[0]?.id ?? null,
   );
@@ -97,7 +92,7 @@ export function ProjectAccessView({
   const load = useCallback(
     (wanted: string): void => {
       rpc
-        .call("access.project", { projectId: wanted })
+        .accessProject({ projectId: wanted })
         .then((access) => {
           setLoaded(access);
           setError(null);
@@ -111,7 +106,7 @@ export function ProjectAccessView({
     if (projectId !== null) load(projectId);
   }, [load, projectId]);
 
-  useRealtime("access", () => {
+  useEvent(McpGateway, "accessChanged", () => {
     if (projectId !== null) load(projectId);
   });
 
@@ -135,7 +130,7 @@ export function ProjectAccessView({
           },
     );
     try {
-      await rpc.call("access.setProject", {
+      await rpc.accessSetProject({
         projectId,
         connection: entry.id,
         override,

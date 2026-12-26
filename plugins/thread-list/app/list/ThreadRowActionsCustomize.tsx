@@ -22,10 +22,9 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
-  experimental_Icon as RegisteredIcon,
-  experimental_useThreadActionRegistrations,
-  type PluginThreadActionRegistrationInfo,
-} from "@get-bb/plugin-sdk/app";
+  Icon as RegisteredIcon,
+  useThreadActionRegistrations,
+} from "@get-bb/plugin/experimental-ui";
 import { THREAD_ROW_ACTION_LIMIT } from "../../shared/preferences.js";
 import { arrayMove } from "../model/array-move.js";
 import { threadRowActionsAtom } from "../preferences/atoms.js";
@@ -91,7 +90,7 @@ export function ThreadRowActionsEditor({
   onDone: (restoreFocus: boolean) => void;
 }) {
   const [enabled, setEnabled] = useAtom(threadRowActionsAtom);
-  const registrations = experimental_useThreadActionRegistrations();
+  const registrations = useThreadActionRegistrations();
   const slots = getRowActionSlots(enabled);
   const groupRef = useRef<HTMLDivElement>(null);
   const focusSlot = useRef<number | null>(null);
@@ -234,7 +233,7 @@ function RowActionSlotPicker({
 }: {
   index: number;
   value: RowActionSlot;
-  registrations: readonly PluginThreadActionRegistrationInfo[];
+  registrations: ReturnType<typeof useThreadActionRegistrations>;
   reorderDisabled: boolean;
   onChange: (value: RowActionSlot) => boolean;
 }) {

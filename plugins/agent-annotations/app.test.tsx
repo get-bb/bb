@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  ExperimentalPluginBrowserPage,
-  ExperimentalPluginBrowserPageEvaluateOptions,
-  ExperimentalPluginBrowserToolbarActionProps,
-  JsonValue,
-} from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+  BrowserPage,
+  BrowserPageEvaluateOptions,
+} from "@get-bb/plugin/experimental-ui";
+import type { JsonValue } from "@get-bb/plugin/ui";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { AgentAnnotations } from "./contract";
 
 const app = await loadPluginApp(() => import("./app"));
-const { useComposer } = await import("@get-bb/plugin-sdk/app");
+const { useComposer } = await import("@get-bb/plugin/ui");
 
 afterEach(cleanup);
 
@@ -37,7 +39,7 @@ function createFakePage() {
   const evaluate = vi.fn(
     async (
       expression: string,
-      options?: ExperimentalPluginBrowserPageEvaluateOptions,
+      options?: BrowserPageEvaluateOptions,
     ): Promise<JsonValue> => {
       if (options?.world === "main") {
         return {
@@ -51,7 +53,7 @@ function createFakePage() {
         : { active: false, count: 0 };
     },
   );
-  const page: ExperimentalPluginBrowserPage = {
+  const page: BrowserPage = {
     evaluate,
     onMessage(listener) {
       listeners.add(listener);
@@ -92,10 +94,12 @@ describe("AnnotateAction", () => {
         experimental_page: fake.page,
       },
       {
-        rpc: {
-          save: () => ({ id: "ann_saved" }),
-          update: () => ({ id: pageAnnotation.id }),
-        },
+        services: [
+          fakeService(AgentAnnotations, {
+            save: () => ({ id: "ann_saved" }),
+            update: () => ({ id: pageAnnotation.id }),
+          }),
+        ],
       },
     );
 
@@ -127,7 +131,7 @@ describe("AnnotateAction", () => {
     });
     expect(slot.inspection.rpcCalls).toEqual([
       {
-        method: "save",
+        method: "svc.agent-annotations.save",
         input: {
           ...pageAnnotation,
           components: [
@@ -150,7 +154,7 @@ describe("AnnotateAction", () => {
     });
     await waitFor(() => {
       expect(slot.inspection.rpcCalls.at(-1)).toEqual({
-        method: "update",
+        method: "svc.agent-annotations.update",
         input: { id: pageAnnotation.id, comment: "Make this blue" },
       });
     });
@@ -172,7 +176,7 @@ describe("AnnotateAction", () => {
     const action = registration();
     const AnnotateAction = action.component;
     const AnnotateWithSubmit = (
-      props: ExperimentalPluginBrowserToolbarActionProps,
+      props: ComponentProps<typeof AnnotateAction>,
     ) => {
       const composer = useComposer();
       return (
@@ -200,7 +204,12 @@ describe("AnnotateAction", () => {
         experimental_page: fake.page,
       },
       {
-        rpc: { save: () => ({ id: pageAnnotation.id }) },
+        services: [
+          fakeService(AgentAnnotations, {
+            save: () => ({ id: pageAnnotation.id }),
+          }),
+        ],
+        appContext: app,
         composer: {
           text: "🙂 @keep ",
           mentions: [
@@ -266,7 +275,11 @@ describe("AnnotateAction", () => {
         isCompactViewport: false,
         experimental_page: fake.page,
       },
-      { rpc: { save: () => ({ id: "ann_saved" }) } },
+      {
+        services: [
+          fakeService(AgentAnnotations, { save: () => ({ id: "ann_saved" }) }),
+        ],
+      },
     );
 
     act(() => {

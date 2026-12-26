@@ -9,6 +9,7 @@ import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-o
 import { composerRendererProviderAtom } from "@/components/promptbox/composer-provider";
 import { sidebarNavigationProviderAtom } from "@/components/sidebar/sidebarNavigationProvider";
 import { threadListProviderAtom } from "@/components/sidebar/threadListProvider";
+import { terminalRendererProviderAtom } from "@/components/thread/terminal/terminal-renderer";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import {
   fileOpenerByFilenameAtom,
@@ -17,6 +18,7 @@ import {
 import {
   codeFencePicksAtom,
   messageDirectivePicksAtom,
+  pluginPartPickAtom,
   MARKDOWN_SETTINGS_TITLE,
   FILE_OPENERS_TITLE,
 } from "@/lib/plugin-choice-picks";
@@ -101,11 +103,48 @@ export function usePluginChoices(): PluginChoices {
   const composers = usePluginSlotKind("composers");
   const diffRenderers = usePluginSlotKind("diffRenderers");
   const sourceCodeRenderers = usePluginSlotKind("sourceCodeRenderers");
+  const terminalRenderers = usePluginSlotKind("terminalRenderers");
   const threadHeaderTitles = usePluginSlotKind("threadHeaderTitles");
   const threadRailOutlines = usePluginSlotKind("threadRailOutlines");
   const fileOpenerSlots = usePluginSlotKind("fileOpeners");
   const codeFenceRenderers = usePluginSlotKind("codeFenceRenderers");
   const messageDirectives = usePluginSlotKind("messageDirectives");
+
+  const appSlots = usePluginSlotKind("appSlots");
+
+  const parts = appSlots.flatMap((part): SlotChoice[] => {
+    if (part.kind !== "outlet" || part.replaceable === undefined) return [];
+    const target = `${part.pluginId}:${part.id}`;
+    const owner = getPluginDisplayName(part.pluginId);
+    const { title, description } = part.replaceable;
+    return [
+      {
+        kind: "slot",
+        label: `${owner}: ${title}`,
+        description: description ?? `A part of ${owner}.`,
+        claimants: appSlots.flatMap((slot) =>
+          slot.kind === "contribution" && slot.target === target
+            ? [
+                {
+                  pluginId: slot.pluginId,
+                  id: slot.id,
+                  title: slot.title ?? getPluginDisplayName(slot.pluginId),
+                  ...(slot.description !== undefined && {
+                    description: slot.description,
+                  }),
+                },
+              ]
+            : [],
+        ),
+        atom: pluginPartPickAtom(target),
+        rule: REPLACEMENT_RULE,
+        builtIn: {
+          title: `${owner} (original)`,
+          description: `The one that comes with ${owner}.`,
+        },
+      },
+    ];
+  });
 
   const slots: SlotChoice[] = [
     {
@@ -153,6 +192,18 @@ export function usePluginChoices(): PluginChoices {
     },
     {
       kind: "slot",
+      label: "Terminal",
+      description: "The inside of each terminal: its text, colors and search.",
+      claimants: terminalRenderers,
+      atom: terminalRendererProviderAtom,
+      rule: REPLACEMENT_RULE,
+      builtIn: {
+        title: BB_BUILT_IN,
+        description: "bb's own terminal.",
+      },
+    },
+    {
+      kind: "slot",
       label: "Composer",
       description:
         "The prompt box in threads, the New thread screen, and message editors.",
@@ -193,6 +244,7 @@ export function usePluginChoices(): PluginChoices {
         description: "A rail of your messages that jumps to each one.",
       },
     },
+    ...parts,
   ];
 
   const fileOpeners: KeyedChoice = {

@@ -17,11 +17,11 @@ Serve, and offers that address as the `tailscale` server access provider.
   `availability()`, which never waits for the HTTPS probe), setup, and
   teardown, the only two Serve writes; stopping or disabling the plugin
   changes nothing. Writes are serialized. It records the mapping it created in
-  `bb.storage.kv` (`owned-serve-mapping`: `{ port, target }`) and only ever
+  `ctx.storage.kv` (`owned-serve-mapping`: `{ port, target }`) and only ever
   turns off a mapping that still matches that record.
 - `src/plugin.ts` registers the provider, the RPC (`status`, `setup`,
   `teardown`), the CLI, a 30 s poll that publishes changes on the `tailscale`
-  realtime channel and calls `bb.experimental_serverAccess.recheck()` when
+  realtime channel and calls `ctx.serverAccess.recheck()` when
   availability changes.
 
 ## Tests

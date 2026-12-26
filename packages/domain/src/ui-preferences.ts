@@ -71,12 +71,14 @@ export const UI_PREFERENCE_KEYS = [
   "composer.provider",
   "diff.provider",
   "sourceCode.provider",
+  "terminal.provider",
   "threadHeader.titleProvider",
   "threadRail.outlineProvider",
   "fileOpener.byExtension",
   "fileOpener.byFilename",
   "codeFence.byLanguage",
   "messageDirective.byName",
+  "pluginPart.byName",
   "infoPanel.collapsedSections",
   "threadContextCard.pinned",
   "threadContextCard.collapsedSections",
@@ -204,6 +206,11 @@ export const uiPreferenceDefinitions = {
     "__automatic__",
     `Plugin that renders source files: a plugin key, __builtin__ for bb's own viewer, or __automatic__ for the first source code renderer from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in one. ${EXCLUSIVE_PICK_RULE}`,
   ),
+  "terminal.provider": defineUiPreference(
+    uiPreferenceStringSchema,
+    "__automatic__",
+    `Plugin that draws terminals: a plugin key, __builtin__ for bb's own terminal, or __automatic__ for the first terminal from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in one. ${EXCLUSIVE_PICK_RULE}`,
+  ),
   "threadHeader.titleProvider": defineUiPreference(
     uiPreferenceStringSchema,
     "__automatic__",
@@ -233,6 +240,11 @@ export const uiPreferenceDefinitions = {
     pickMapSchema,
     {},
     `Message directive renderer per directive name, as JSON such as {"task":"tasks/task"}. A directive that one plugin claims needs no entry. A directive that several plugins claim has no automatic winner: it shows a plugin picker in the message, with its text, until it is listed here. ${EXCLUSIVE_PICK_RULE}`,
+  ),
+  "pluginPart.byName": defineUiPreference(
+    pickMapSchema,
+    {},
+    `Which plugin draws each replaceable part of another plugin's UI, as JSON such as {"tasks:view_header":"team-tasks/header"}: a plugin key or __builtin__ for the owner's own part. A part that is not listed uses Automatic: the first replacement from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then the owner's part. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "threadContextCard.pinned": defineUiPreference(
     z.boolean(),

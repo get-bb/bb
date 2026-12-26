@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { Background, Cli, Storage } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
 import { AccountService } from "./account.js";
 import {
   isAllowedBaseUrl,
@@ -7,13 +8,13 @@ import {
   type BaseUrlAllowed,
 } from "./base-url.js";
 import { registerAccountCli } from "./cli.js";
-import { ACCOUNT_REALTIME_CHANNEL } from "./contract.js";
+import { Account, AccountSetup } from "./contract.js";
 import {
   DEFAULT_LINK_POLL_TIMING,
   LinkLogins,
   type LinkPollTiming,
 } from "./login.js";
-import { registerAccountRpc } from "./rpc.js";
+import { accountImplementation, accountSetupImplementation } from "./rpc.js";
 import { createKvAccountStore } from "./store.js";
 
 const CLIENT_NAME_MAX_LENGTH = 100;
@@ -34,42 +35,49 @@ export function createBbAccountPlugin(
     allowedBaseUrl: (origin) => isAllowedBaseUrl(origin, process.env),
   },
 ) {
-  return async function plugin(bb: BbPluginApi): Promise<void> {
-    const baseUrls = {
-      defaultBaseUrl: resolveDefaultBaseUrl(process.env),
-      allowed: options.allowedBaseUrl,
-    };
-    let logins!: LinkLogins;
-    const publish = () => {
-      bb.realtime.publish(ACCOUNT_REALTIME_CHANNEL, {
-        status: account.status(),
-        login: logins.view(null),
+  return definePlugin({
+    inject: [Background, Cli, Storage],
+    provides: [Account, AccountSetup],
+    async apply(ctx) {
+      const baseUrls = {
+        defaultBaseUrl: resolveDefaultBaseUrl(process.env),
+        allowed: options.allowedBaseUrl,
+      };
+      const publish = () => {
+        void setup.emit("changed", {
+          status: account.status(),
+          login: logins.view(null),
+        });
+      };
+      const account = new AccountService({
+        store: createKvAccountStore(ctx.storage.kv),
+        log: ctx.log,
+        onChange: publish,
       });
-    };
-    const account = new AccountService({
-      store: createKvAccountStore(bb.storage.kv),
-      log: bb.log,
-      onChange: publish,
-    });
-    await account.load();
-    logins = new LinkLogins({
-      account,
-      clientName: clientName(),
-      log: bb.log,
-      timing: options.timing,
-      onChange: publish,
-    });
+      await account.load();
+      const logins = new LinkLogins({
+        account,
+        clientName: clientName(),
+        log: ctx.log,
+        timing: options.timing,
+        onChange: publish,
+      });
 
-    registerAccountRpc({ bb, account, logins, baseUrls });
-    registerAccountCli({ bb, account, logins, baseUrls });
+      ctx.provide(Account, accountImplementation(account));
+      const setup = ctx.provide(
+        AccountSetup,
+        accountSetupImplementation({ account, logins, baseUrls }),
+      );
+      registerAccountCli({ cli: ctx.cli, account, logins, baseUrls });
 
-    bb.background.service("profile-refresh", {
-      start: (signal) => account.runProfileRefresh(signal),
-    });
+      ctx.background.service("profile-refresh", ({ signal }) =>
+        account.runProfileRefresh(signal),
+      );
 
-    bb.onDispose(() => {
-      logins.dispose();
-      account.dispose();
-    });
-  };
+      ctx.effect(() => () => {
+        logins.dispose();
+        account.dispose();
+      });
+    },
+  });
 }

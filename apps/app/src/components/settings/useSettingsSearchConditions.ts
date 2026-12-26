@@ -36,6 +36,7 @@ export function useSettingsSearchConditions(): ReadonlySet<SettingsSearchConditi
   const hasComposers = choiceLabels.has("Composer");
   const hasDiffRenderers = choiceLabels.has("Diffs");
   const hasSourceCodeRenderers = choiceLabels.has("Source code");
+  const hasTerminalRenderers = choiceLabels.has("Terminal");
   const hasThreadLists = choiceLabels.has("Sidebar thread list");
   const hasSidebarNavigations = choiceLabels.has("Navigation");
   const hasThreadHeaderTitles = choiceLabels.has("Thread header title");
@@ -57,6 +58,7 @@ export function useSettingsSearchConditions(): ReadonlySet<SettingsSearchConditi
       ["pluginUpdates", pluginUpdatesEnabled],
       ["sidebarNavigations", hasSidebarNavigations],
       ["sourceCodeRenderers", hasSourceCodeRenderers],
+      ["terminalRenderers", hasTerminalRenderers],
       ["threadHeaderTitles", hasThreadHeaderTitles],
       ["threadRailOutlines", hasThreadRailOutlines],
       ["threadLists", hasThreadLists],
@@ -75,6 +77,7 @@ export function useSettingsSearchConditions(): ReadonlySet<SettingsSearchConditi
     hasFilePreferences,
     hasSidebarNavigations,
     hasSourceCodeRenderers,
+    hasTerminalRenderers,
     hasThreadHeaderTitles,
     hasThreadRailOutlines,
     hasThreadLists,

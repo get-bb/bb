@@ -6,7 +6,7 @@ import { makeTurnFailedEvent } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { definePlugin, defineService, slots } from "@get-bb/plugin-sdk/next";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
-import { decisions } from "bb-plugin-provider-retry/src/diagnostics.js";
+import { decisions } from "./fixtures/provider-retry/diagnostics.js";
 import { diagnostics, readDecision } from "./retry.js";
 import { setup } from "./fixture.js";
 

@@ -457,6 +457,7 @@ interface CreatePluginDetailFixedPanelTabArgs {
 
 interface CreatePluginPanelFixedPanelTabArgs {
   actionId: string;
+  key?: string | null;
   paramsJson: string | null;
   pluginId: string;
   title: string;
@@ -676,19 +677,39 @@ export function createPluginDetailFixedPanelTab({
   };
 }
 
+const PLUGIN_PANEL_TAB_KEY_PREFIX = "key:";
+
+function pluginPanelTabKey(tabId: string): string | null {
+  const segments = tabId.split(":");
+  if (segments.length !== 3 || segments[0] !== "plugin-panel") return null;
+  const owner = decodeStorageSegment(segments[2] ?? "");
+  return owner.startsWith(PLUGIN_PANEL_TAB_KEY_PREFIX)
+    ? owner.slice(PLUGIN_PANEL_TAB_KEY_PREFIX.length)
+    : null;
+}
+
 export function createPluginPanelFixedPanelTab({
   actionId,
+  key = null,
   paramsJson,
   pluginId,
   title,
 }: CreatePluginPanelFixedPanelTabArgs): PluginPanelFixedPanelTab {
   return {
     actionId,
-    id: buildFixedPanelTabId({
-      environmentId: null,
-      kind: "plugin-panel",
-      path: `${pluginId}:${actionId}:${paramsJson ?? ""}`,
-    }),
+    id: buildFixedPanelTabId(
+      key === null
+        ? {
+            environmentId: null,
+            kind: "plugin-panel",
+            path: `${pluginId}:${actionId}:${paramsJson ?? ""}`,
+          }
+        : {
+            environmentId: `${PLUGIN_PANEL_TAB_KEY_PREFIX}${key}`,
+            kind: "plugin-panel",
+            path: `${pluginId}:${actionId}`,
+          },
+    ),
     kind: "plugin-panel",
     paramsJson,
     pluginId,
@@ -904,6 +925,7 @@ function normalizeFixedPanelTab(legacyTab: FixedPanelTab): FixedPanelTab {
     case "plugin-panel": {
       const id = createPluginPanelFixedPanelTab({
         actionId: tab.actionId,
+        key: pluginPanelTabKey(tab.id),
         paramsJson: tab.paramsJson,
         pluginId: tab.pluginId,
         title: tab.title,

@@ -66,15 +66,6 @@ import type { PluginService } from "../services/plugins/plugin-service.js";
 import { ApiError } from "../errors.js";
 import { readMultipartFormData } from "./multipart-form-data.js";
 import {
-  buildAiServicesView,
-  testAiService,
-  updateAiServiceSelection,
-} from "../services/ai/ai-services-view.js";
-import {
-  resolveVoiceTranscriptionEnabled,
-  transcribeVoiceInput,
-} from "../services/ai/voice-transcription.js";
-import {
   listSystemProviderInfos,
   resolveSystemExecutionOptions,
 } from "../services/system/execution-options.js";
@@ -248,7 +239,7 @@ export function registerSystemRoutes(
         primaryHostId === null
           ? null
           : deps.hub.getDaemonPlatformForHost(primaryHostId),
-      voiceTranscriptionEnabled: resolveVoiceTranscriptionEnabled(deps),
+      voiceTranscriptionEnabled: deps.aiServices.available("voice"),
       dataDir: deps.config.dataDir,
     };
   }
@@ -703,20 +694,15 @@ export function registerSystemRoutes(
   );
 
   get(routes.aiServices, async (context) =>
-    context.json(await buildAiServicesView(deps)),
+    context.json(await deps.aiServices.list()),
   );
 
   put(routes.setAiServiceSelection, async (context, payload) =>
-    context.json(await updateAiServiceSelection(deps, payload)),
+    context.json(await deps.aiServices.select(payload)),
   );
 
   post(routes.testAiService, async (context, payload) =>
-    context.json(
-      await testAiService(deps, {
-        task: payload.task,
-        signal: context.req.raw.signal,
-      }),
-    ),
+    context.json(await deps.aiServices.test({ task: payload.task })),
   );
 
   post(routes.voiceTranscription, async (context) => {
@@ -725,16 +711,14 @@ export function registerSystemRoutes(
     if (!(file instanceof File)) {
       throw new ApiError(400, "invalid_request", "Audio file is required");
     }
-    return context.json({
-      text: await transcribeVoiceInput(deps, {
+    const prompt = formData.get("prompt");
+    return context.json(
+      await deps.aiServices.transcribe({
         file,
-        prompt:
-          typeof formData.get("prompt") === "string"
-            ? String(formData.get("prompt"))
-            : undefined,
+        ...(typeof prompt === "string" ? { prompt } : {}),
         signal: context.req.raw.signal,
       }),
-    });
+    );
   });
 
   get(routes.version, async (context, query) =>

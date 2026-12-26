@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
-import type { UsageRequest } from "./server.js";
+import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
+import type { UsageRequest } from "./contract.js";
 import { loadUsage, UsageSettingsContent } from "./settings.js";
 import type {
   UsageMachine,

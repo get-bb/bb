@@ -5,13 +5,13 @@ import { afterEach, expect, it } from "vitest";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 import { makePluginProject, makeSidebarThread } from "../model/fixtures.js";
 import { resetPreferencesSyncForTest } from "../preferences/preferences-sync.js";
 
 installTestPluginRuntime();
-const { experimental_ThreadActionsContextMenu: ThreadActionsContextMenu } =
-  await import("@get-bb/plugin-sdk/app");
+const { ThreadActionsContextMenu } =
+  await import("@get-bb/plugin/experimental-ui");
 const { useThreadSelectionMenu } = await import("./useThreadSelectionMenu.js");
 const {
   ThreadSelectionProvider,

@@ -1,72 +1,29 @@
 import {
-  buildOutput,
-  runOutput,
-  execInput,
-  execOutput,
   sandboxInput,
-  type DebugSandbox,
-} from "./debug-sandbox.js";
+  execInput,
+  machineInput,
+  machineOutput,
+  dockerfileSchema,
+  ModalSandbox,
+} from "./contract.js";
+import type { ModalContext } from "./context.js";
+import type { DebugSandbox } from "./debug-sandbox.js";
 import {
-  defineRpcContract,
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-  type PluginCliContext,
-} from "@get-bb/plugin-sdk";
+  type CliContext,
+} from "@get-bb/plugin/server";
 import path from "node:path";
-import { z } from "zod";
-import { dockerfileSchema, type ImageDefinition } from "./image-definition.js";
-import {
-  modalLaunchOptionsSchema,
-  type ModalLaunchOptionsStore,
-} from "./launch-options.js";
-
-const machineInput = z.object({ hostId: z.string().min(1) }).strict();
-const machineOutput = z.object({
-  summary: z.string(),
-  values: z.object({
-    state: z.enum(["running", "suspended", "missing"]),
-    expiresAt: z.number().nullable(),
-    snapshotImageId: z.string().nullable(),
-  }),
-});
-
-const definitionSchema = z.object({
-  dockerfile: z.string(),
-  customized: z.boolean(),
-});
-export const modalRpcContract = defineRpcContract({
-  "machine.inspect": { input: machineInput, output: machineOutput },
-  "image.build": { input: z.object({}).strict(), output: buildOutput },
-  "sandbox.run": { input: z.object({}).strict(), output: runOutput },
-  "sandbox.exec": { input: execInput, output: execOutput },
-  "sandbox.stop": { input: sandboxInput, output: sandboxInput },
-  "image.definition": {
-    input: z.object({}).strict(),
-    output: definitionSchema,
-  },
-  "image.set": {
-    input: z.object({ dockerfile: dockerfileSchema }).strict(),
-    output: definitionSchema,
-  },
-  "image.reset": { input: z.object({}).strict(), output: definitionSchema },
-  "launch.options": {
-    input: z.object({}).strict(),
-    output: modalLaunchOptionsSchema,
-  },
-  "launch.options.set": {
-    input: modalLaunchOptionsSchema,
-    output: modalLaunchOptionsSchema,
-  },
-  "account.inspect": {
-    input: z.object({}).strict(),
-    output: z.object({ available: z.boolean(), message: z.string() }),
-  },
-});
+import type { z } from "zod";
+import type { ImageDefinition } from "./image-definition.js";
+import type { ModalLaunchOptionsStore } from "./launch-options.js";
 
 export function registerRpcAndCli(
-  bb: BbPluginApi,
+  ctx: Pick<
+    ModalContext,
+    "cli" | "environments" | "files" | "provide" | "threads"
+  >,
   image: ImageDefinition,
   launchOptions: ModalLaunchOptionsStore,
   inspect: () => Promise<{ available: boolean; message: string }>,
@@ -75,36 +32,35 @@ export function registerRpcAndCli(
     input: z.infer<typeof machineInput>,
   ) => Promise<z.infer<typeof machineOutput>>,
 ) {
-  bb.rpc.register(modalRpcContract, {
-    "machine.inspect": inspectMachine,
-    "image.build": () => debug.build(),
-    "sandbox.run": () => debug.run(),
-    "sandbox.exec": (input) => debug.exec(input),
-    "sandbox.stop": debug.stop,
-    "account.inspect": inspect,
-    "image.definition": image.get,
-    "image.set": ({ dockerfile }) => image.set(dockerfile),
-    "image.reset": image.reset,
-    "launch.options": launchOptions.get,
-    "launch.options.set": launchOptions.set,
+  ctx.provide(ModalSandbox, {
+    inspectMachine: (input) => inspectMachine(input),
+    buildImage: () => debug.build(),
+    runSandbox: () => debug.run(),
+    execSandbox: (input) => debug.exec(input),
+    stopSandbox: (input) => debug.stop(input),
+    inspectAccount: () => inspect(),
+    image: () => image.get(),
+    setImage: ({ dockerfile }) => image.set(dockerfile),
+    resetImage: () => image.reset(),
+    launchOptions: () => launchOptions.get(),
+    setLaunchOptions: (value) => launchOptions.set(value),
   });
-  async function readDockerfile(file: string, context: PluginCliContext) {
+  async function readDockerfile(file: string, context: CliContext) {
     let hostId: string | undefined;
     if (context.threadId) {
-      const thread = await bb.sdk.threads.get({ threadId: context.threadId });
+      const thread = await ctx.threads.get(context.threadId);
       if (!thread.environmentId)
         throw new Error("The current thread has no machine folder");
-      const environment = await bb.sdk.environments.get({
-        environmentId: thread.environmentId,
-      });
+      const environment = await ctx.environments.get(thread.environmentId);
       if (!environment.hostId)
         throw new Error("The current thread has no machine folder");
       hostId = environment.hostId;
     }
     if (!path.isAbsolute(file) && !context.cwd)
       throw new Error("A relative --file requires the CLI working directory");
-    const result = await bb.sdk.files.read({
-      hostId,
+    const files =
+      hostId === undefined ? ctx.files.defaultHost() : ctx.files.onHost(hostId);
+    const result = await files.read({
       path: path.resolve(context.cwd ?? "/", file),
       signal: context.signal,
     });
@@ -118,7 +74,7 @@ export function registerRpcAndCli(
       description: "Emit the raw result as JSON instead of readable text",
     },
   } as const;
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "modal",
       summary: "Configure, build and debug Modal images",
@@ -189,7 +145,7 @@ export function registerRpcAndCli(
           options: jsonOption,
           async run(input, context) {
             if (input.passthrough.length === 0) {
-              throw new PluginCliError(
+              throw new CliError(
                 "bb modal sandbox exec requires a command after --",
                 {
                   code: "missing_command",

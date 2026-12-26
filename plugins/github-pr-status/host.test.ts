@@ -4,7 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { experimental_hostToolchain as hostToolchain } from "@get-bb/plugin-sdk/process";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import { runGit } from "bb-environment-provider-host/git";
 import {
   afterAll,
@@ -15,6 +15,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { PullRequestHost } from "./contract.js";
 import hostEntry from "./host.js";
 import { installFakeGh, makeTempDir } from "./test/fake-gh.js";
 
@@ -209,10 +210,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const harness = experimental_createHostEntryHarness(hostEntry);
+const host = startHost(hostEntry).service(PullRequestHost);
 
 async function view(read: { path: string; refresh: boolean }) {
-  const [result] = await harness.experimental_call("views", {
+  const [result] = await host.views({
     reads: [{ ...read, known: null }],
   });
   return result?.lookup;
@@ -255,7 +256,7 @@ describe("pull request lookup for differently named upstream branches", () => {
     const head = await runGit(["rev-parse", "HEAD"], { cwd: workspacePath });
     const refs = { oid: head.stdout.trim(), branchName: localBranch };
 
-    const views = await harness.experimental_call("views", {
+    const views = await host.views({
       reads: [localBranch, "bb/previous-branch"].map((branchName) => ({
         path: workspacePath,
         known: { url, branchName },
@@ -491,7 +492,7 @@ describe("pull request lookup for differently named upstream branches", () => {
       const url = "https://github.com/upstream-owner/bb/pull/1236";
 
       await expect(
-        harness.experimental_call("act", { path: workspacePath, url, action }),
+        host.act({ path: workspacePath, url, action }),
       ).resolves.toEqual({ ok: true });
 
       expect(await gh.readCalls()).toEqual([[...command, url, ...flags]]);
@@ -566,9 +567,10 @@ describe("workspace state", () => {
     await runGit(["commit", "--allow-empty", "-m", "Local only"], {
       cwd: workspacePath,
     });
-    await expect(
-      harness.experimental_call("upstream", { path: workspacePath }),
-    ).resolves.toEqual({ oid, branchName: localBranch });
+    await expect(host.upstream({ path: workspacePath })).resolves.toEqual({
+      oid,
+      branchName: localBranch,
+    });
     expect(await gh.readCalls()).toEqual([]);
   });
 

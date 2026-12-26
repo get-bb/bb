@@ -269,7 +269,7 @@ export const installedPluginSchema = z.object({
   handlerStats: pluginHandlerStatsSchema,
   context: z
     .object({
-      state: z.enum(["active", "waiting"]),
+      state: z.enum(["active", "waiting", "standby"]),
       provides: z.array(z.string()),
       requires: z.array(z.string()),
       missing: z.array(z.string()),
@@ -878,3 +878,45 @@ export type PublishedPluginRpcMethod = z.infer<
 export const pluginRpcDiscoveryResponseSchema = z.array(
   publishedPluginRpcMethodSchema,
 );
+
+export const pluginServiceInfoSchema = z.object({
+  id: z.string(),
+  on: z.enum(["server", "host"]),
+  version: z.string().nullable(),
+  description: z.string().nullable(),
+  plugins: z.array(z.string()),
+  core: z.boolean(),
+  active: z.string().nullable(),
+  selected: z.string().nullable(),
+  members: z.array(
+    z.object({
+      name: z.string(),
+      kind: z.enum(["method", "state", "event", "hook", "slot", "local"]),
+      description: z.string().nullable(),
+      id: z.boolean(),
+      inputSchema: z.record(z.string(), jsonValueSchema).nullable(),
+      outputSchema: z.record(z.string(), jsonValueSchema).nullable(),
+    }),
+  ),
+});
+export type PluginServiceInfo = z.infer<typeof pluginServiceInfoSchema>;
+export function needsProviderChoice(service: PluginServiceInfo): boolean {
+  return service.active === null && service.plugins.length > 1;
+}
+export const pluginServicesResponseSchema = z.object({
+  services: z.array(pluginServiceInfoSchema),
+});
+export const pluginServiceUseRequestSchema = z.object({
+  service: z.string().min(1),
+  pluginId: z.string().min(1).nullable(),
+});
+export const pluginServiceCallRequestSchema = z.object({
+  service: z.string().min(1),
+  member: z.string().min(1),
+  id: jsonValueSchema.optional(),
+  input: jsonValueSchema.optional(),
+  hostId: z.string().min(1).optional(),
+});
+export type PluginServiceCallRequest = z.infer<
+  typeof pluginServiceCallRequestSchema
+>;

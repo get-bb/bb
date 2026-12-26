@@ -25,6 +25,10 @@ export function composerTarget(api: PluginComposerApi): ComposerTarget {
     get isEmpty() {
       return api.isEmpty;
     },
+    get isSubmittingBlocked() {
+      return api.isSubmittingBlocked;
+    },
+    submit: (options) => api.submit(options),
     replace: (next) => api.replace(next),
     insert: (...args) => api.insert(...args),
     focus: () => api.focus(),

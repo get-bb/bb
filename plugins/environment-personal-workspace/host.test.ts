@@ -12,8 +12,9 @@ import {
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import { afterEach, describe, expect, it } from "vitest";
+import { PersonalFolders } from "./contract.js";
 import { createPersonalWorkspaceHostEntry } from "./host.js";
 import { removeTree } from "./host/remove-tree.js";
 
@@ -25,13 +26,10 @@ async function createDataDir(): Promise<string> {
   return join(root, "plugin-data");
 }
 
-function createHarness(dataDir: string) {
-  return experimental_createHostEntryHarness(
-    createPersonalWorkspaceHostEntry(),
-    {
-      experimental_paths: { dataDir, tempDir: join(dataDir, "tmp") },
-    },
-  );
+function startFolders(dataDir: string) {
+  return startHost(createPersonalWorkspaceHostEntry(), {
+    paths: { dataDir, tempDir: join(dataDir, "tmp") },
+  }).service(PersonalFolders);
 }
 
 afterEach(async () => {
@@ -47,8 +45,8 @@ describe("personal workspace host entry", () => {
       "killProcessesWithCwdUnder does not enumerate process working directories on Windows",
     );
     const dataDir = await createDataDir();
-    const harness = createHarness(dataDir);
-    const created = await harness.experimental_call("createWorkspace", {
+    const folders = startFolders(dataDir);
+    const created = await folders.create({
       pathKey: "thr_busy",
     });
     const child = spawn(
@@ -63,7 +61,7 @@ describe("personal workspace host entry", () => {
     child.unref();
 
     try {
-      const removed = await harness.experimental_call("removeWorkspace", {
+      const removed = await folders.remove({
         pathKey: "thr_busy",
         path: created.path,
       });
@@ -80,29 +78,27 @@ describe("personal workspace host entry", () => {
 
   it("creates a thread's workspace under the plugin data dir and removes it with its contents", async () => {
     const dataDir = await createDataDir();
-    const harness = createHarness(dataDir);
+    const folders = startFolders(dataDir);
 
-    const created = await harness.experimental_call("createWorkspace", {
+    const created = await folders.create({
       pathKey: "thr_a",
     });
     expect(created.path).toBe(join(dataDir, "workspaces", "thr_a"));
     expect(existsSync(created.path)).toBe(true);
     await writeFile(join(created.path, "notes.md"), "hello\n");
 
-    expect(
-      await harness.experimental_call("createWorkspace", { pathKey: "thr_a" }),
-    ).toEqual(created);
+    expect(await folders.create({ pathKey: "thr_a" })).toEqual(created);
     expect(existsSync(join(created.path, "notes.md"))).toBe(true);
 
     expect(
-      await harness.experimental_call("removeWorkspace", {
+      await folders.remove({
         pathKey: "thr_a",
         path: created.path,
       }),
     ).toEqual({ removed: true });
     expect(existsSync(created.path)).toBe(false);
     expect(
-      await harness.experimental_call("removeWorkspace", {
+      await folders.remove({
         pathKey: "thr_a",
         path: created.path,
       }),
@@ -111,7 +107,7 @@ describe("personal workspace host entry", () => {
 
   it("removes a workspace core made, so a migrated environment can retire", async () => {
     const dataDir = await createDataDir();
-    const harness = createHarness(dataDir);
+    const folders = startFolders(dataDir);
     const legacyPath = join(
       dataDir,
       "..",
@@ -122,7 +118,7 @@ describe("personal workspace host entry", () => {
     await writeFile(join(legacyPath, "notes.md"), "hello\n");
 
     expect(
-      await harness.experimental_call("removeWorkspace", {
+      await folders.remove({
         pathKey: "env_migrated",
         path: legacyPath,
       }),
@@ -132,13 +128,13 @@ describe("personal workspace host entry", () => {
 
   it("finds an interrupted workspace from its path key when the path is unknown", async () => {
     const dataDir = await createDataDir();
-    const harness = createHarness(dataDir);
-    const created = await harness.experimental_call("createWorkspace", {
+    const folders = startFolders(dataDir);
+    const created = await folders.create({
       pathKey: "thr_interrupted",
     });
 
     expect(
-      await harness.experimental_call("removeWorkspace", {
+      await folders.remove({
         pathKey: "thr_interrupted",
         path: null,
       }),
@@ -150,8 +146,8 @@ describe("personal workspace host entry", () => {
     "removes a read-only Go module cache without changing permissions outside the workspace",
     async () => {
       const dataDir = await createDataDir();
-      const harness = createHarness(dataDir);
-      const created = await harness.experimental_call("createWorkspace", {
+      const folders = startFolders(dataDir);
+      const created = await folders.create({
         pathKey: "thr_readonly",
       });
       const outside = join(dataDir, "..", "outside");
@@ -170,7 +166,7 @@ describe("personal workspace host entry", () => {
       await chmod(module, 0o555);
 
       expect(
-        await harness.experimental_call("removeWorkspace", {
+        await folders.remove({
           pathKey: "thr_readonly",
           path: created.path,
         }),
@@ -185,17 +181,17 @@ describe("personal workspace host entry", () => {
 
   it("refuses a path outside the personal folder roots", async () => {
     const dataDir = await createDataDir();
-    const harness = createHarness(dataDir);
+    const folders = startFolders(dataDir);
     const outside = join(dataDir, "..", "checkouts", "bb");
 
     await expect(
-      harness.experimental_call("removeWorkspace", {
+      folders.remove({
         pathKey: "outside",
         path: outside,
       }),
     ).rejects.toThrow(/outside the personal folder roots/);
-    await expect(
-      harness.experimental_call("createWorkspace", { pathKey: "../escape" }),
-    ).rejects.toThrow(/single path segment/);
+    await expect(folders.create({ pathKey: "../escape" })).rejects.toThrow(
+      /single path segment/,
+    );
   });
 });

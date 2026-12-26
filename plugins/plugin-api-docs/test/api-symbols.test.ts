@@ -9,31 +9,28 @@ import { SURFACE_GROUPS } from "../src/surfaces";
 const pluginDir = path
   .dirname(path.dirname(fileURLToPath(import.meta.url)))
   .replaceAll("\\", "/");
-const sdkManifestPath = path.posix.join(
-  pluginDir,
-  "node_modules/@get-bb/plugin-sdk/package.json",
-);
-const sdkManifest: { exports: Record<string, unknown> } = JSON.parse(
-  readFileSync(sdkManifestPath, "utf8"),
-);
 
-const PUBLIC_SUBPATHS = Object.keys(sdkManifest.exports)
-  .filter((subpath) => !subpath.startsWith("./internal/"))
-  .map((subpath) =>
-    subpath === "."
-      ? "@get-bb/plugin-sdk"
-      : `@get-bb/plugin-sdk/${subpath.slice(2)}`,
+function publicSubpaths(packageName: string): string[] {
+  const manifest: { exports: Record<string, unknown> } = JSON.parse(
+    readFileSync(
+      path.posix.join(pluginDir, "node_modules", packageName, "package.json"),
+      "utf8",
+    ),
   );
+  return Object.keys(manifest.exports)
+    .filter((subpath) => !subpath.startsWith("./internal/"))
+    .map((subpath) => packageName + subpath.slice(1));
+}
 
-function createSdkResolver() {
+function createResolver(packageName: string) {
   const probePath = path.posix.join(
     pluginDir,
     "test",
     "__api-symbols-probe__.ts",
   );
-  const probeSource = PUBLIC_SUBPATHS.map(
-    (specifier, index) => `import * as m${index} from "${specifier}";`,
-  ).join("\n");
+  const probeSource = publicSubpaths(packageName)
+    .map((specifier, index) => `import * as m${index} from "${specifier}";`)
+    .join("\n");
   const options: ts.CompilerOptions = {
     strict: true,
     target: ts.ScriptTarget.ES2022,
@@ -113,18 +110,30 @@ function createSdkResolver() {
 }
 
 describe("Plugin Guide SDK symbols", () => {
-  it("names only symbols the public SDK exports", { timeout: 60_000 }, () => {
-    const resolver = createSdkResolver();
-    expect(resolver.unresolvedSubpaths).toEqual([]);
-    expect(resolver.exportCount).toBeGreaterThan(500);
+  it.each([
+    { packageName: "@get-bb/plugin-sdk", atLeast: 500 },
+    { packageName: "@get-bb/plugin", atLeast: 200 },
+  ])(
+    "names only symbols $packageName exports",
+    { timeout: 60_000 },
+    ({ packageName, atLeast }) => {
+      const resolver = createResolver(packageName);
+      expect(resolver.unresolvedSubpaths).toEqual([]);
+      expect(resolver.exportCount).toBeGreaterThan(atLeast);
 
-    const missing = SURFACE_GROUPS.flatMap((group) =>
-      group.surfaces.flatMap((surface) =>
+      const surfaces = SURFACE_GROUPS.flatMap((group) =>
+        group.surfaces.filter(
+          (surface) =>
+            (surface.package ?? "@get-bb/plugin-sdk") === packageName,
+        ),
+      );
+      expect(surfaces.length).toBeGreaterThan(0);
+      const missing = surfaces.flatMap((surface) =>
         surface.apiSymbols
           .filter((apiSymbol) => !resolver.resolves(apiSymbol))
           .map((apiSymbol) => `${surface.id}: ${apiSymbol}`),
-      ),
-    );
-    expect(missing).toEqual([]);
-  });
+      );
+      expect(missing).toEqual([]);
+    },
+  );
 });

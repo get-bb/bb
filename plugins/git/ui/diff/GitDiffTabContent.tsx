@@ -1,4 +1,4 @@
-import type { ExperimentalLiveFileTarget } from "@get-bb/plugin-sdk/app";
+import type { LiveFileTarget } from "@get-bb/plugin/experimental-ui";
 import { type ReactNode, useEffect } from "react";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import { Skeleton } from "@bb/shared-ui/skeleton";
@@ -97,7 +97,7 @@ interface GitDiffTabContentProps {
   onOpenFilePreview?: (path: string) => void;
   pendingGitDiffScrollPath?: string | null;
   workspaceRootPath?: string | null;
-  resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
+  resolveFileTarget: (path: string) => LiveFileTarget;
 }
 
 export function GitDiffTabContent({

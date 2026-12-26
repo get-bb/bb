@@ -1,46 +1,13 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { z } from "zod";
 import type { ImageDefinition } from "./image-definition.js";
-import { dockerfileSchema } from "./image-definition.js";
+import {
+  modalImageSchema,
+  modalLaunchOptionsSchema,
+  sandboxPresetSchema,
+  type ModalLaunchOptions,
+} from "./contract.js";
 import { readStandardImage } from "./standard-image.js";
-
-const nameSchema = z.string().trim().min(1).max(80);
-
-export const sandboxPresetSchema = z
-  .object({
-    name: nameSchema,
-    cpu: z.number().positive(),
-    memoryMiB: z.number().int().positive(),
-  })
-  .strict();
-
-export const modalImageSchema = z.discriminatedUnion("source", [
-  z
-    .object({
-      name: nameSchema,
-      source: z.literal("dockerfile"),
-      dockerfile: dockerfileSchema,
-    })
-    .strict(),
-  z
-    .object({
-      name: nameSchema,
-      source: z.literal("image-id"),
-      imageId: z.string().trim().min(1).max(200),
-    })
-    .strict(),
-]);
-
-export const modalLaunchOptionsSchema = z
-  .object({
-    presets: z.array(sandboxPresetSchema).max(20),
-    images: z.array(modalImageSchema).min(1).max(20),
-  })
-  .strict();
-
-export type SandboxPreset = z.infer<typeof sandboxPresetSchema>;
-export type ModalImage = z.infer<typeof modalImageSchema>;
-export type ModalLaunchOptions = z.infer<typeof modalLaunchOptionsSchema>;
 
 const PRESETS_KEY = "sandbox-size-presets";
 const EXTRA_IMAGES_KEY = "named-images";
@@ -60,13 +27,13 @@ function requireUniqueNames(
 }
 
 export function modalLaunchOptions(
-  bb: Pick<BbPluginApi, "storage">,
+  ctx: { storage: Pick<StorageApi, "kv"> },
   image: ImageDefinition,
 ) {
   async function get(): Promise<ModalLaunchOptions> {
     const [storedPresets, storedImages, standard] = await Promise.all([
-      bb.storage.kv.get<unknown>(PRESETS_KEY),
-      bb.storage.kv.get<unknown>(EXTRA_IMAGES_KEY),
+      ctx.storage.kv.get<unknown>(PRESETS_KEY),
+      ctx.storage.kv.get<unknown>(EXTRA_IMAGES_KEY),
       image.get(),
     ]);
     const presets =
@@ -112,8 +79,8 @@ export function modalLaunchOptions(
     );
     await image.set(standard.dockerfile);
     await Promise.all([
-      bb.storage.kv.set(PRESETS_KEY, parsed.presets),
-      bb.storage.kv.set(EXTRA_IMAGES_KEY, extraImages),
+      ctx.storage.kv.set(PRESETS_KEY, parsed.presets),
+      ctx.storage.kv.set(EXTRA_IMAGES_KEY, extraImages),
     ]);
     return get();
   }

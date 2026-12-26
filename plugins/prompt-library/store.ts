@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { BbPluginApi, ComposerDraft } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
+import type { ComposerDraft } from "@get-bb/plugin/ui";
 import { promptSchema } from "./contract.js";
 
-type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;
+type PluginDatabase = ReturnType<StorageApi["sqlite"]>;
 
 export const STARRED_PROMPT_MIGRATIONS = [
   `CREATE TABLE starred_prompts (

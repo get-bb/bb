@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  type PluginPendingInteractionProps,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import type { PendingInteractionProps } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -115,7 +113,7 @@ export function ApprovalCard({
   interaction,
   submit,
   cancel,
-}: PluginPendingInteractionProps) {
+}: PendingInteractionProps) {
   const parsed = useMemo(
     () => approvalPayloadSchema.safeParse(interaction.payload),
     [interaction.payload],
@@ -275,7 +273,7 @@ export function SecretCard({
   interaction,
   submit,
   cancel,
-}: PluginPendingInteractionProps) {
+}: PendingInteractionProps) {
   const parsed = useMemo(
     () => secretPayloadSchema.safeParse(interaction.payload),
     [interaction.payload],

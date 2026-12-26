@@ -1304,6 +1304,22 @@ function seedKeepAwakePluginConfiguration(db: DbConnection): void {
   `);
 }
 
+function moveAiServiceSelections(db: DbConnection): void {
+  if (
+    !tableExists(db, "app_settings_values") ||
+    !tableExists(db, "plugin_kv")
+  ) {
+    return;
+  }
+  db.$client.exec(`
+    INSERT INTO plugin_kv (plugin_id, key, value, updated_at)
+    SELECT 'bb--ai-services', 'selections', value, updated_at
+    FROM app_settings_values
+    WHERE key = 'aiServiceSelections'
+    ON CONFLICT (plugin_id, key) DO NOTHING
+  `);
+}
+
 function warnAboutFutureAppliedMigrations(
   db: DbConnection,
   options: MigrateOptions,
@@ -1462,6 +1478,7 @@ export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
     }
     applyReorderedCleanupMigrations(db, migrationsFolder);
     seedKeepAwakePluginConfiguration(db);
+    moveAiServiceSelections(db);
   } finally {
     sqlite.pragma("foreign_keys = ON");
   }

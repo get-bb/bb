@@ -48,13 +48,11 @@ import {
   hosts,
   pendingInteractions,
   projects,
-  terminalSessions,
   threadPurges,
   threadSearchSegments,
   threads,
 } from "../schema.js";
 import { createThreadId } from "../ids.js";
-import { NON_TERMINAL_SESSION_STATUSES } from "./terminal-sessions.js";
 import { createOrderKeyBetween } from "./order-keys.js";
 import { insertThreadPluginMetadata } from "./thread-plugin-metadata.js";
 
@@ -1773,6 +1771,7 @@ export interface ArchivedTeardownThreadRow {
 
 export function listArchivedThreadsPendingTeardown(
   db: DbQueryConnection,
+  threadIdsWithOpenTerminals: readonly string[],
 ): ArchivedTeardownThreadRow[] {
   const selection = {
     archivedAt: threads.archivedAt,
@@ -1800,18 +1799,7 @@ export function listArchivedThreadsPendingTeardown(
         .where(
           and(
             archived,
-            inArray(
-              threads.id,
-              db
-                .select({ threadId: terminalSessions.threadId })
-                .from(terminalSessions)
-                .where(
-                  inArray(
-                    terminalSessions.status,
-                    NON_TERMINAL_SESSION_STATUSES,
-                  ),
-                ),
-            ),
+            inArray(threads.id, [...threadIdsWithOpenTerminals]),
           ),
         ),
     )

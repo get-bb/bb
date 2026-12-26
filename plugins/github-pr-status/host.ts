@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin/host";
 import { getCurrentBranch, runGit } from "bb-environment-provider-host/git";
-import { githubPrStatusHostContract, type HostRefs } from "./contract.js";
+import { PullRequestHost, type HostRefs } from "./contract.js";
 import {
   prepareCurrentBranchRead,
   prepareUrlRead,
@@ -83,10 +83,9 @@ async function prepareView({
 }
 
 export default definePlugin({
-  runtime: "host",
-  contract: githubPrStatusHostContract,
-  apply() {
-    return {
+  provides: [PullRequestHost],
+  apply(ctx) {
+    ctx.provide(PullRequestHost, {
       async views({ reads }) {
         const prepared = reads.map(prepareView);
         const lookups = await readPullRequests(
@@ -102,6 +101,6 @@ export default definePlugin({
       act({ path, url, action }) {
         return runPullRequestAction({ cwd: path, url, action });
       },
-    };
+    });
   },
 });

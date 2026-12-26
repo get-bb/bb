@@ -8,8 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopVerifiedProcess } from "@bb/config/verified-process-stop";
@@ -29,7 +28,10 @@ import {
 } from "../helpers/server-placed.js";
 import {
   endNaps,
+  hostMethodName,
+  importHostHandlers,
   installBbHarnessPlugin,
+  loadHostHandlers,
   nap,
   setToolMode,
   sleeping,
@@ -42,27 +44,8 @@ import {
   type TestAppHarness,
 } from "../helpers/test-app.js";
 
-const PLUGIN_ROOT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../../plugins/bb-harness",
-);
 const PROVIDER_ID = "bb-harness";
-const HOST_ENTRY_PATH = join(PLUGIN_ROOT, "host.ts");
 const SLOW = 30_000;
-
-type HostHandler = (
-  input: unknown,
-  context: unknown,
-) => unknown | Promise<unknown>;
-
-let hostHandlers: Record<string, HostHandler> = {};
-
-async function loadHostHandlers(): Promise<void> {
-  const entry = (await import(HOST_ENTRY_PATH)) as {
-    default: { handlers: Record<string, HostHandler> };
-  };
-  hostHandlers = entry.default.handlers;
-}
 
 interface Machine {
   hostId: string;
@@ -85,7 +68,7 @@ function connectMachine(
   });
   const running = new Map<string, AbortController>();
   const lifecycle = new AbortController();
-  const handlers = hostHandlers;
+  const handlers = importHostHandlers();
   const dataDir = options.dataDir ?? join(tmpdir(), `bb-machine-${host.id}`);
   const stopped = new Promise<never>((_resolve, reject) => {
     lifecycle.signal.addEventListener("abort", () => {
@@ -127,12 +110,13 @@ function connectMachine(
       if (command.type !== "plugin.host.call") {
         throw new Error(`Unexpected RPC ${command.type}`);
       }
-      const handler = handlers[command.method];
+      const handler = (await handlers)[command.method];
       if (handler === undefined) {
         throw new Error(`The host entry has no method ${command.method}`);
       }
-      machine.methods.push(command.method);
-      if (machine.failing.has(command.method)) {
+      const method = hostMethodName(command.method);
+      machine.methods.push(method);
+      if (machine.failing.has(method)) {
         return {
           ok: false,
           errorCode: "plugin_host_call_failed",
@@ -141,8 +125,7 @@ function connectMachine(
       }
       const abort = new AbortController();
       running.set(command.callId, abort);
-      const hold =
-        machine.hold?.method === command.method ? machine.hold : null;
+      const hold = machine.hold?.method === method ? machine.hold : null;
       try {
         if (hold?.when === "before") {
           machine.held += 1;

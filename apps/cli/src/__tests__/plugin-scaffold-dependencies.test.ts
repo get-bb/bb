@@ -25,7 +25,10 @@ async function generatedSourceFiles(rootDir: string): Promise<string[]> {
         if (!DIRS_WITHOUT_BUNDLED_SOURCE.has(entry.name)) {
           await walk(entryPath);
         }
-      } else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
+      } else if (
+        /\.tsx?$/.test(entry.name) &&
+        !/\.(?:d|test)\.tsx?$/.test(entry.name)
+      ) {
         files.push(entryPath);
       }
     }

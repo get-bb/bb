@@ -64,7 +64,10 @@ const shimmedTypeDeps = new Set(SHIMMED_TYPE_PACKAGES);
       await readFile(path.join(registryDir, `${itemName}.json`), "utf8"),
     );
     for (const file of item.files ?? []) {
-      starterFiles.push({ target: file.target, content: file.content });
+      starterFiles.push({
+        target: file.target,
+        content: usePluginPackage(file.target, file.content),
+      });
     }
     for (const dep of item.dependencies ?? []) {
       if (SHIMMED_SPECIFIERS.has(dep)) {
@@ -89,6 +92,17 @@ starterFiles.sort((a, b) => {
   if (a.target > b.target) return 1;
   return 0;
 });
+function usePluginPackage(target, content) {
+  const next = content
+    .replaceAll("@get-bb/plugin-sdk/app", "@get-bb/plugin/experimental-ui")
+    .replaceAll(/\bexperimental_Icon,/g, "Icon as BbIcon,")
+    .replaceAll(/\bexperimental_Icon\b/g, "BbIcon")
+    .replaceAll("type ExperimentalIconProps,", "type IconProps as BbIconProps,")
+    .replaceAll("ExperimentalIconProps", "BbIconProps");
+  if (/plugin-sdk|experimental_/.test(next))
+    throw new Error(`${target} still uses the V1 plugin SDK`);
+  return next;
+}
 function versionedDeps(names) {
   return Object.fromEntries(
     [...names].sort().map((name) => {

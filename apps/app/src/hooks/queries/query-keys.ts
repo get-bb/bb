@@ -1199,6 +1199,10 @@ export function pluginShellSummaryQueryKey() {
   return [PLUGIN_LIST_QUERY_KEY, "shell-summary"] as const;
 }
 
+export function pluginServicesQueryKey() {
+  return [PLUGIN_LIST_QUERY_KEY, "services"] as const;
+}
+
 export function allPluginListQueryKeyPrefix() {
   return [PLUGIN_LIST_QUERY_KEY] as const;
 }

@@ -1,16 +1,12 @@
 // @vitest-environment jsdom
 
-import { threadContext } from "./test-thread-context.js";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  ExperimentalEnvironmentState,
-  ExperimentalThreadState,
-} from "@get-bb/plugin-sdk/app";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
+  EnvironmentState,
+  ThreadState,
+} from "@get-bb/plugin/experimental-ui";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import {
   makeEnvironment,
   makeThreadWithRuntime,
@@ -21,7 +17,6 @@ import {
   type GitDiffRepo,
   type GitStatusRow,
 } from "../contract.js";
-import { gitRpcContract } from "../rpc-contract.js";
 import { countOtherRepoChanges } from "../server/other-repo-changes.js";
 import { makeWorkspaceStatus, makeWorkspaceWorkingTree } from "../testing.js";
 import { WorktreesContextCardSection } from "./context-card/WorktreesContextCardSection.js";
@@ -29,6 +24,12 @@ import { DiffTab } from "./diff/DiffTab.js";
 import { useDiffTabVisible } from "./diff/diff-tab-visible.js";
 import { WorktreesInfoSection } from "./info/WorktreesInfoSection.js";
 import { branchLabel } from "./worktrees.js";
+import {
+  gitService,
+  threadContext,
+  wire,
+  type GitHandlers,
+} from "./test-thread-context.js";
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -157,10 +158,10 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
   },
 };
 
-function environments(): Record<string, ExperimentalEnvironmentState> {
+function environments(): Record<string, EnvironmentState> {
   return Object.fromEntries(
     Object.entries(FIXTURES).map(
-      ([id, fixture]): [string, ExperimentalEnvironmentState] => [
+      ([id, fixture]): [string, EnvironmentState] => [
         id,
         {
           status: "ready",
@@ -192,7 +193,7 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
 
 function threads(
   workEnvironmentIds: readonly string[],
-): Record<string, ExperimentalThreadState> {
+): Record<string, ThreadState> {
   return {
     [THREAD_ID]: {
       status: "ready",
@@ -217,7 +218,7 @@ function uncommittedFiles(environmentId: string) {
 }
 
 function options(workEnvironmentIds: readonly string[]) {
-  const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
+  const rpc: GitHandlers = {
     status: ({ keys }) =>
       Object.fromEntries(
         keys.map((key): [string, GitStatusRow] => [
@@ -265,8 +266,7 @@ function options(workEnvironmentIds: readonly string[]) {
     }),
   };
   return {
-    rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-    experimental_rpcContract: gitRpcContract,
+    services: [gitService(rpc)],
     pluginId: "bb--git",
     sdk: {
       hosts: { experimental_resume: resume },
@@ -381,12 +381,14 @@ describe("the Worktrees section of the thread context card", () => {
       options(["env-flaky", "env-multi"]),
     );
     await waitFor(() =>
-      expect(rendered.rpcCalls.map((call) => call.method)).toContain("status"),
+      expect(rendered.rpcCalls.map((call) => call.method)).toContain(
+        wire("status"),
+      ),
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.getByRole("status").textContent).toBe("true");
     expect(rendered.rpcCalls).toEqual([
-      { method: "status", input: { keys: ["env-ui"] } },
+      { method: wire("status"), input: { keys: ["env-ui"] } },
     ]);
   });
 });
@@ -399,7 +401,9 @@ describe("a worktree whose environment holds several git repositories", () => {
       expect(rows()).toEqual(["feature+22 -3", "repos+7 -1", "Auth UI+48 -6"]),
     );
     expect(
-      callsAbout(rendered, "env-ui").filter((call) => call.method === "files"),
+      callsAbout(rendered, "env-ui").filter(
+        (call) => call.method === wire("files"),
+      ),
     ).toEqual([]);
   });
 

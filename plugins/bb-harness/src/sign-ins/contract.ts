@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 
 const kindSchema = z.enum(["subscription", "key"]);
@@ -92,13 +92,14 @@ export type SignInsList = z.infer<typeof signInsListSchema>;
 
 export const SIGN_INS_TAG = "sign-ins";
 
-export const signInsRpcContract = defineRpcContract({
-  "signIns.list": {
+export const SignInsService = defineService("bb--harness", {
+  list: state({
+    alias: "signIns.list",
     tags: () => [SIGN_INS_TAG],
-    input: z.null(),
     output: signInsListSchema,
-  },
-  "signIns.start": {
+  }),
+  start: method({
+    alias: "signIns.start",
     input: z.object({
       provider: z.string().min(1),
       kind: kindSchema,
@@ -106,28 +107,32 @@ export const signInsRpcContract = defineRpcContract({
       add: z.boolean().optional(),
     }),
     output: signInStepSchema,
-  },
-  "signIns.step": {
+  }),
+  step: method({
+    alias: "signIns.step",
     input: z.object({
       id: z.string().min(1),
       rev: z.number().optional(),
       waitMs: z.number().min(0).max(25_000).optional(),
     }),
     output: signInStepSchema,
-  },
-  "signIns.answer": {
+  }),
+  answer: method({
+    alias: "signIns.answer",
     input: z.object({
       id: z.string().min(1),
       promptId: z.string().min(1),
       value: z.string().max(8_192),
     }),
     output: signInStepSchema,
-  },
-  "signIns.cancel": {
+  }),
+  cancel: method({
+    alias: "signIns.cancel",
     input: z.object({ id: z.string().min(1) }),
     output: signInStepSchema,
-  },
-  "signIns.setKey": {
+  }),
+  setKey: method({
+    alias: "signIns.setKey",
     input: z.object({
       provider: z.string().min(1),
       key: z.string().min(1).max(8_192),
@@ -135,27 +140,30 @@ export const signInsRpcContract = defineRpcContract({
       add: z.boolean().optional(),
     }),
     output: signInProviderSchema,
-  },
-  "signIns.signOut": {
+  }),
+  signOut: method({
+    alias: "signIns.signOut",
     input: z.object({
       provider: z.string().min(1),
       account: z.string().min(1).optional(),
     }),
     output: signInProviderSchema,
-  },
-  "signIns.rename": {
+  }),
+  rename: method({
+    alias: "signIns.rename",
     input: z.object({
       provider: z.string().min(1),
       account: z.string().min(1),
       label: z.string().max(80),
     }),
     output: signInProviderSchema,
-  },
-  "signIns.setDefault": {
+  }),
+  setDefault: method({
+    alias: "signIns.setDefault",
     input: z.object({
       provider: z.string().min(1),
       account: z.string().min(1),
     }),
     output: signInProviderSchema,
-  },
+  }),
 });

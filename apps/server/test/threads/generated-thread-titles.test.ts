@@ -1,9 +1,4 @@
-import {
-  createThread,
-  getThread,
-  setAiServiceSelection,
-  getOwnerUserId,
-} from "@bb/db";
+import { createThread, getThread, getOwnerUserId } from "@bb/db";
 import {
   type ResolvedThreadExecutionOptions,
   systemThreadProvisioningEventDataSchema,
@@ -58,7 +53,6 @@ function registerTitleService(harness: TestAppHarness): TestAppHarness {
   registerFakeAiService(harness.deps.aiServices, {
     id: "codex",
     pluginId: "provider-codex",
-    builtin: true,
     complete: (prompt) => completeTitle(prompt),
   });
   return harness;
@@ -343,7 +337,6 @@ describe("generated thread titles", () => {
       const cloud = registerFakeAiService(harness.deps.aiServices, {
         id: "bb",
         pluginId: "bb-ai",
-        builtin: true,
         complete: async () => {
           throw new Error("bb cloud is overloaded");
         },
@@ -846,7 +839,10 @@ describe("generated thread titles", () => {
   });
   it("skips generation when thread titles are turned off", async () => {
     await withTestHarness(async (harness) => {
-      setAiServiceSelection(harness.db, "thread-title", { mode: "off" });
+      await harness.deps.aiServices.select({
+        task: "thread-title",
+        selection: { mode: "off" },
+      });
       await expect(
         generateThreadMetadataWithOutcome(harness.deps, {
           input: textInput("Improve the generated title fallback path"),

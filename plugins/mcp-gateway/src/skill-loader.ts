@@ -11,6 +11,7 @@ import type {
 } from "./engine/gateway.js";
 import { exposedUri, parseExposedUri } from "./engine/names.js";
 import type { Principal } from "./tokens.js";
+import type { ConnectionSkills } from "./skill-schemas.js";
 
 const TEXT_MAX = 60_000;
 
@@ -22,19 +23,7 @@ export interface SkillSummary {
   files: number | null;
 }
 
-export const connectionSkillSchema = z.strictObject({
-  uri: z.string(),
-  name: z.string(),
-  description: z.string(),
-  files: z.number().nullable(),
-});
-export type ConnectionSkill = z.infer<typeof connectionSkillSchema>;
-
-export const connectionSkillsSchema = z.strictObject({
-  skills: z.array(connectionSkillSchema),
-  error: z.string().nullable(),
-});
-export type ConnectionSkills = z.infer<typeof connectionSkillsSchema>;
+export * from "./skill-schemas.js";
 
 export interface SkillContext {
   threadId: string | null;

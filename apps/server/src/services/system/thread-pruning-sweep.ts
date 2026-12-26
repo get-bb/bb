@@ -41,15 +41,9 @@ export function threadPruningSweep(
     name: "thread-event-pruning",
     concurrency: 1,
     list: ({ excludedKeys }) => {
-      const items: ThreadPruningItem[] = [];
-      if (!withinBudget()) return items;
-      const visited = new Set<string>(finishedPolicies);
-      for (
-        let policy = getNextThreadPruningPolicy(deps.db, visited);
-        policy !== null;
-        policy = getNextThreadPruningPolicy(deps.db, visited)
-      ) {
-        visited.add(policy);
+      while (withinBudget()) {
+        const policy = getNextThreadPruningPolicy(deps.db, finishedPolicies);
+        if (policy === null) break;
         const prefix = `${policy}:`;
         const excludedThreadIds = new Set(
           [...excludedKeys]
@@ -60,14 +54,14 @@ export function threadPruningSweep(
           excludedThreadIds,
           policy,
         });
-        if (threadId === null) finishedPolicies.add(policy);
-        else items.push({ policy, threadId });
+        if (threadId !== null) return [{ policy, threadId }];
+        finishedPolicies.add(policy);
       }
-      return items;
+      return [];
     },
     key: pruningItemKey,
     process: async (item) => {
-      while (withinBudget()) {
+      do {
         const advanceStartedAt = performance.now();
         const result = advanceThreadPruning(deps.db, item.policy);
         const advanceElapsedMs = performance.now() - advanceStartedAt;
@@ -84,7 +78,7 @@ export function threadPruningSweep(
         if (result.threadId !== item.threadId || result.action !== "advanced")
           return;
         await new Promise<void>((resolve) => setImmediate(resolve));
-      }
+      } while (withinBudget());
     },
   });
 }

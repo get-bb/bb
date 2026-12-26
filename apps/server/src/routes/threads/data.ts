@@ -1,3 +1,4 @@
+import type { PromptHistoryEntry } from "@bb/domain";
 import {
   getAppSettings,
   getDatabaseDataVersion,
@@ -59,7 +60,6 @@ import {
   getLatestTurnFinalOutput,
   listThreadEventRows,
 } from "../../services/threads/thread-data.js";
-import { listThreadPromptHistory } from "../../services/prompt-history.js";
 import { tryResolveExistingThreadExecutionPlan } from "../../services/threads/thread-execution-plan.js";
 import {
   parseBoundedPositiveOptionalInteger,
@@ -350,7 +350,7 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  get(routes.promptHistory, (context, query) => {
+  get(routes.promptHistory, async (context, query) => {
     const threadId = context.req.param("id");
     requirePublicThread(deps.db, threadId);
     const limit = parseBoundedPositiveOptionalInteger({
@@ -361,10 +361,10 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     });
 
     return context.json(
-      listThreadPromptHistory(deps, {
-        threadId,
-        limit,
-      }),
+      await deps.promptHistory.use<PromptHistoryEntry[]>(
+        (history) => history.ofThread(threadId, { limit }),
+        () => [],
+      ),
     );
   });
 

@@ -104,7 +104,11 @@ export async function updateProjectSourceFolder(
   const existing = listProjectSourceFolders(deps.db, args.source.id);
   const current = existing.find((folder) => folder.id === args.folderId);
   if (current === undefined) {
-    throw new ApiError(404, "invalid_request", "Project source folder not found");
+    throw new ApiError(
+      404,
+      "invalid_request",
+      "Project source folder not found",
+    );
   }
   if (current.path === args.path) {
     return current;

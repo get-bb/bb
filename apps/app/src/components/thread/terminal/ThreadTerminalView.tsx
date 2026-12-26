@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   type TouchEvent as ReactTouchEvent,
@@ -14,7 +13,6 @@ import "@xterm/xterm/css/xterm.css";
 import type {
   IDisposable,
   ITerminalAddon,
-  ITheme,
   Terminal as XTermTerminal,
 } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
@@ -26,20 +24,12 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@bb/shared-ui/context-menu";
-import { TERMINAL_DATA_MAX_BYTES } from "@bb/domain";
+import type {
+  ExperimentalTerminalConnection,
+  ExperimentalTerminalRendererProps,
+} from "@get-bb/plugin-sdk";
 import { useMediaQuery } from "@bb/shared-ui/hooks/use-media-query";
 import { appToast } from "@/components/ui/app-toast";
-import type {
-  TerminalServerMessage,
-  TerminalSession,
-} from "@bb/server-contract";
-import { useAppThemeEpoch } from "@/hooks/useAppTheme";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
-import { usePreferredTheme } from "@/hooks/useTheme";
-import type { MarkdownPreviewLinkHandler } from "@/components/ui/markdown-link";
-import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
-import { decodeBase64Bytes } from "@/lib/base64-bytes";
-import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
 import {
@@ -50,17 +40,10 @@ import {
   type SelectionAnchorPoint,
 } from "@/components/thread/timeline/SelectableMessageProse.js";
 import { TimelineSelectionMenu } from "@/components/thread/timeline/TimelineSelectionMenu.js";
-import { buildTerminalWebSocketUrl } from "./terminal-websocket-url";
 import {
   importTerminalModules,
   importTerminalWebglAddon,
 } from "./terminal-modules";
-import { TerminalWebSocketTransport } from "@bb/client-core";
-import {
-  useAppCommandHandler,
-  useAppCommandKeyDispatch,
-  useAppCommandRunner,
-} from "@/components/commands/AppCommandProvider";
 import { createTerminalAppCommandKeyHandler } from "./terminal-app-command-keys";
 import { TerminalFindBar } from "./TerminalFindBar";
 import {
@@ -86,9 +69,6 @@ import {
   type TerminalLinkTarget,
 } from "./terminal-links";
 
-export const TERMINAL_FONT_FAMILY =
-  '"JetBrainsMono Nerd Font Mono", "MesloLGS NF", "Symbols Nerd Font Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace';
-const TERMINAL_FONT_CSS_VARIABLE = "--font-terminal";
 const TERMINAL_UNICODE_VERSION = "11";
 export const TERMINAL_ALLOW_PROPOSED_API = true;
 const TERMINAL_TOUCH_FOCUS_MAX_DURATION_MS = 700;
@@ -270,82 +250,6 @@ interface HasVisibleTerminalSizeArgs {
   entries?: readonly ResizeObserverEntry[];
 }
 
-function readResolvedCssColor(
-  probe: HTMLElement,
-  varName: string,
-): string | undefined {
-  const raw = getComputedStyle(document.documentElement)
-    .getPropertyValue(varName)
-    .trim();
-  if (!raw) {
-    return undefined;
-  }
-  probe.style.color = raw;
-  return getComputedStyle(probe).color;
-}
-
-type TerminalCssVariableReader = (name: string) => string | undefined;
-
-export function resolveTerminalFontFamily(
-  get: TerminalCssVariableReader,
-): string {
-  const value = get(TERMINAL_FONT_CSS_VARIABLE)?.trim();
-  return value || TERMINAL_FONT_FAMILY;
-}
-
-export function buildTerminalThemeFromCssColors(
-  get: TerminalCssVariableReader,
-): ITheme {
-  return {
-    background: get("--sidebar"),
-    foreground: get("--foreground"),
-    cursor: get("--foreground"),
-    cursorAccent: get("--sidebar"),
-    selectionBackground: get("--muted"),
-    selectionInactiveBackground: get("--muted"),
-    black: get("--ansi-0"),
-    red: get("--ansi-1"),
-    green: get("--ansi-2"),
-    yellow: get("--ansi-3"),
-    blue: get("--ansi-4"),
-    magenta: get("--ansi-5"),
-    cyan: get("--ansi-6"),
-    white: get("--ansi-7"),
-    brightBlack: get("--ansi-8"),
-    brightRed: get("--ansi-9"),
-    brightGreen: get("--ansi-10"),
-    brightYellow: get("--ansi-11"),
-    brightBlue: get("--ansi-12"),
-    brightMagenta: get("--ansi-13"),
-    brightCyan: get("--ansi-14"),
-    brightWhite: get("--ansi-15"),
-  };
-}
-
-function buildTerminalTheme(): ITheme {
-  if (typeof document === "undefined") {
-    return {};
-  }
-  const probe = document.createElement("span");
-  probe.style.position = "absolute";
-  probe.style.visibility = "hidden";
-  probe.style.pointerEvents = "none";
-  document.body.appendChild(probe);
-  const get = (name: string) => readResolvedCssColor(probe, name);
-  const theme = buildTerminalThemeFromCssColors(get);
-  probe.remove();
-  return theme;
-}
-
-function readTerminalFontFamily(): string {
-  if (typeof document === "undefined") {
-    return TERMINAL_FONT_FAMILY;
-  }
-  return resolveTerminalFontFamily((name) =>
-    getComputedStyle(document.documentElement).getPropertyValue(name),
-  );
-}
-
 export function fitTerminalPreservingScrollback(
   terminal: XTermTerminal,
   fitAddon: Pick<FitAddon, "fit">,
@@ -430,54 +334,10 @@ export function observeTerminalFontLoading(
   };
 }
 
-interface ThreadTerminalViewProps {
-  autoFocus: boolean;
-  isPanelOpen: boolean;
-  onAutoFocusHandled?: () => void;
-  onOpenLink?: MarkdownPreviewLinkHandler;
-  onSelectionAddToChat?: (text: string) => void;
-  onSessionChange?: (session: TerminalSession) => void;
-  onTitleChange?: TerminalTitleChangeHandler;
-  session: TerminalSession;
-}
-
-type TerminalTitleChangeHandler = (title: string) => void;
-
 type TerminalConnectionNotice = "reconnecting" | "reconnected";
 
 const TERMINAL_RECONNECTING_NOTICE_DELAY_MS = 1_000;
 const TERMINAL_RECONNECTED_NOTICE_DURATION_MS = 1_500;
-
-interface WriteTerminalStatusArgs {
-  terminal: XTermTerminal;
-  text: string;
-}
-
-interface WriteTerminalSessionStatusNoticeArgs {
-  lastNotice: TerminalSessionStatusNoticeRef;
-  session: TerminalSession;
-  terminal: XTermTerminal;
-}
-
-interface TerminalOutputWriteArgs {
-  data: string | Uint8Array;
-  isReplay: boolean;
-  onParsed: () => void;
-  replayWriteState: TerminalReplayWriteState;
-  terminal: XTermTerminal;
-}
-
-interface ForwardTerminalDataArgs {
-  data: string;
-  onInput: (dataBase64: string) => void;
-  replayWriteState: TerminalReplayWriteState;
-  sessionStatus: TerminalSession["status"];
-}
-
-interface OpenTerminalWebLinkArgs {
-  onOpenLink: MarkdownPreviewLinkHandler;
-  uri: string;
-}
 
 interface TerminalContextMenuState {
   link: TerminalLinkTarget | null;
@@ -487,71 +347,6 @@ interface TerminalContextMenuState {
 interface CaptureTerminalContextMenuStateArgs {
   link: TerminalLinkTarget | null;
   terminal: Pick<XTermTerminal, "getSelection"> | null;
-}
-
-interface TerminalReplayWriteState {
-  suppressedWriteCount: number;
-}
-
-type TerminalSessionStatusNotice = "exited";
-type TerminalSessionStatusNoticeRef = {
-  current: TerminalSessionStatusNotice | null;
-};
-
-interface HandleTerminalServerMessageArgs {
-  acknowledgeOutput: (nextSeq: number) => void;
-  message: TerminalServerMessage;
-  onSessionChange?: (session: TerminalSession) => void;
-  replayNextSeq: number | null;
-  replayWriteState: TerminalReplayWriteState;
-  setReplayNextSeq: (nextSeq: number) => void;
-  terminal: XTermTerminal;
-}
-
-function encodeBytesBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary);
-}
-
-export function encodeTerminalInputChunks(value: string): string[] {
-  const bytes = new TextEncoder().encode(value);
-  const chunks: string[] = [];
-  for (
-    let offset = 0;
-    offset < bytes.byteLength;
-    offset += TERMINAL_DATA_MAX_BYTES
-  ) {
-    chunks.push(
-      encodeBytesBase64(
-        bytes.subarray(
-          offset,
-          Math.min(offset + TERMINAL_DATA_MAX_BYTES, bytes.byteLength),
-        ),
-      ),
-    );
-  }
-  return chunks;
-}
-
-export function forwardTerminalData({
-  data,
-  onInput,
-  replayWriteState,
-  sessionStatus,
-}: ForwardTerminalDataArgs): void {
-  if (
-    replayWriteState.suppressedWriteCount > 0 ||
-    sessionStatus !== "running"
-  ) {
-    return;
-  }
-
-  for (const dataBase64 of encodeTerminalInputChunks(data)) {
-    onInput(dataBase64);
-  }
 }
 
 function hasVisibleTerminalSize({
@@ -592,50 +387,6 @@ function buildTerminalSelection({
   return selection;
 }
 
-function writeTerminalStatus({
-  terminal,
-  text,
-}: WriteTerminalStatusArgs): void {
-  terminal.write(`\r\n\x1b[2m${text}\x1b[0m\r\n`);
-}
-
-function writeTerminalSessionStatusNotice({
-  lastNotice,
-  session,
-  terminal,
-}: WriteTerminalSessionStatusNoticeArgs): void {
-  switch (session.status) {
-    case "exited":
-      if (lastNotice.current === "exited") {
-        return;
-      }
-      lastNotice.current = "exited";
-      writeTerminalStatus({
-        terminal,
-        text:
-          session.exitCode === null
-            ? "Terminal exited"
-            : `Terminal exited with code ${session.exitCode}`,
-      });
-      return;
-    case "starting":
-    case "running":
-    case "disconnected":
-      lastNotice.current = null;
-      return;
-  }
-}
-
-function openTerminalWebLink({
-  onOpenLink,
-  uri,
-}: OpenTerminalWebLinkArgs): void {
-  if (onOpenLink({ href: uri })) {
-    return;
-  }
-  openUrlInExternalBrowser(uri);
-}
-
 export function captureTerminalContextMenuState({
   link,
   terminal,
@@ -646,97 +397,17 @@ export function captureTerminalContextMenuState({
   };
 }
 
-export function writeTerminalOutput({
-  data,
-  isReplay,
-  onParsed,
-  replayWriteState,
-  terminal,
-}: TerminalOutputWriteArgs): void {
-  if (!isReplay) {
-    terminal.write(data, onParsed);
-    return;
-  }
-
-  replayWriteState.suppressedWriteCount += 1;
-  terminal.write(data, () => {
-    replayWriteState.suppressedWriteCount -= 1;
-    onParsed();
-  });
-}
-
-function handleTerminalServerMessage({
-  acknowledgeOutput,
-  message,
-  onSessionChange,
-  replayNextSeq,
-  replayWriteState,
-  setReplayNextSeq,
-  terminal,
-}: HandleTerminalServerMessageArgs): void {
-  switch (message.type) {
-    case "attached":
-      onSessionChange?.(message.session);
-      setReplayNextSeq(message.nextSeq);
-      return;
-    case "pong":
-      return;
-    case "session-updated":
-      onSessionChange?.(message.session);
-      return;
-    case "output": {
-      const nextSeq = message.chunk.seq + 1;
-      writeTerminalOutput({
-        data: decodeBase64Bytes(message.chunk.dataBase64),
-        isReplay: replayNextSeq !== null && message.chunk.seq < replayNextSeq,
-        onParsed: () => acknowledgeOutput(nextSeq),
-        replayWriteState,
-        terminal,
-      });
-      return;
-    }
-    case "error":
-      writeTerminalStatus({
-        terminal,
-        text: `Terminal error: ${message.message}`,
-      });
-      return;
-    case "exited":
-      onSessionChange?.(message.session);
-      writeTerminalStatus({
-        terminal,
-        text:
-          message.session.exitCode === null
-            ? "Terminal exited"
-            : `Terminal exited with code ${message.session.exitCode}`,
-      });
-      return;
-  }
-}
-
 interface MountThreadTerminalOptions {
   container: HTMLDivElement;
-  appNavigationRef: RefObject<ReturnType<typeof useAppNavigationHost>>;
-  autoFocusRef: RefObject<boolean>;
   controlActiveRef: RefObject<boolean>;
   copyTerminalContextValue: (text: string, successMessage: string) => void;
-  dispatchAppCommandKeyRef: RefObject<(event: KeyboardEvent) => boolean>;
-  isPanelOpenRef: RefObject<boolean>;
   lastPointerReleaseAnchorRef: RefObject<SelectionAnchor | null>;
-  lastStatusNoticeRef: RefObject<TerminalSessionStatusNotice | null>;
-  onAutoFocusHandledRef: RefObject<(() => void) | undefined>;
-  onSessionChangeRef: RefObject<
-    ((session: TerminalSession) => void) | undefined
-  >;
-  onTitleChangeRef: RefObject<TerminalTitleChangeHandler | undefined>;
   pasteFromClipboard: () => void;
   pointerIsDownRef: RefObject<boolean>;
+  propsRef: RefObject<ExperimentalTerminalRendererProps>;
   reportTerminalSelection: (anchor: SelectionAnchor | null) => void;
   requestOpenTerminalLink: (target: TerminalLinkTarget) => void;
   scheduleFitRef: RefObject<TerminalFitScheduler | null>;
-  sessionId: string;
-  sessionRef: RefObject<TerminalSession>;
-  sessionStatusRef: RefObject<TerminalSession["status"]>;
   setConnectionNotice: (notice: TerminalConnectionNotice | null) => void;
   setControlActive: (active: boolean) => void;
   setSearchAddon: (addon: SearchAddon | null) => void;
@@ -747,25 +418,15 @@ interface MountThreadTerminalOptions {
 
 function mountThreadTerminal({
   container,
-  appNavigationRef,
-  autoFocusRef,
   controlActiveRef,
   copyTerminalContextValue,
-  dispatchAppCommandKeyRef,
-  isPanelOpenRef,
   lastPointerReleaseAnchorRef,
-  lastStatusNoticeRef,
-  onAutoFocusHandledRef,
-  onSessionChangeRef,
-  onTitleChangeRef,
   pasteFromClipboard,
   pointerIsDownRef,
+  propsRef,
   reportTerminalSelection,
   requestOpenTerminalLink,
   scheduleFitRef,
-  sessionId,
-  sessionRef,
-  sessionStatusRef,
   setConnectionNotice,
   setControlActive,
   setSearchAddon,
@@ -776,13 +437,9 @@ function mountThreadTerminal({
   const activeElementAtMount = document.activeElement;
 
   let disposed = false;
-  let transport: TerminalWebSocketTransport | null = null;
+  let connection: ExperimentalTerminalConnection | null = null;
   let terminal: XTermTerminal | null = null;
   let fitAddon: FitAddon | null = null;
-  let replayNextSeq: number | null = null;
-  const replayWriteState: TerminalReplayWriteState = {
-    suppressedWriteCount: 0,
-  };
   let resizeAnimationFrame: number | null = null;
   let connectionNoticeTimeout: ReturnType<typeof setTimeout> | null = null;
   let selectionAnimationFrame: number | null = null;
@@ -790,9 +447,6 @@ function mountThreadTerminal({
   let selectionChangeDisposable: { dispose: () => void } | null = null;
   let lateImeInputDisposable: { dispose: () => void } | null = null;
   let stopObservingFonts: (() => void) | null = null;
-  const reportDocumentVisibility = () => {
-    transport?.setVisible(document.visibilityState === "visible");
-  };
 
   async function mountTerminal(
     containerElement: HTMLDivElement,
@@ -826,11 +480,11 @@ function mountThreadTerminal({
       allowProposedApi: TERMINAL_ALLOW_PROPOSED_API,
       convertEol: true,
       cursorBlink: true,
-      fontFamily: readTerminalFontFamily(),
+      fontFamily: propsRef.current.appearance.fontFamily,
       fontSize: 12,
       linkHandler: osc8LinkHandler,
       scrollback: 10_000,
-      theme: buildTerminalTheme(),
+      theme: propsRef.current.appearance.colors,
     });
     terminalRef.current = terminal;
     const handleClipboardKey = createTerminalClipboardKeyHandler({
@@ -839,7 +493,7 @@ function mountThreadTerminal({
       paste: pasteFromClipboard,
     });
     const handleAppCommandKey = createTerminalAppCommandKeyHandler((event) =>
-      dispatchAppCommandKeyRef.current(event),
+      propsRef.current.dispatchAppCommandKey(event),
     );
     terminal.attachCustomKeyEventHandler(
       (event) => handleClipboardKey(event) && handleAppCommandKey(event),
@@ -855,11 +509,8 @@ function mountThreadTerminal({
     terminal.registerLinkProvider(
       createTerminalFileLinkProvider({
         terminal,
-        getCwd: () => reportedCwd ?? sessionRef.current.initialCwd,
-        hostId: sessionRef.current.hostId,
-        openFile: (intent) => {
-          appNavigationRef.current.openFilePreview(intent);
-        },
+        getCwd: () => reportedCwd,
+        openFile: (file) => propsRef.current.openFile(file),
       }),
     );
     fitAddon = new LoadedFitAddon();
@@ -892,11 +543,6 @@ function mountThreadTerminal({
     }
     terminal.open(containerElement);
     lateImeInputDisposable = forwardLateImeInput(terminal);
-    writeTerminalSessionStatusNotice({
-      lastNotice: lastStatusNoticeRef,
-      session: sessionRef.current,
-      terminal,
-    });
     const fitTerminal = () => {
       if (!fitAddon || !terminal) {
         return;
@@ -905,7 +551,7 @@ function mountThreadTerminal({
         return;
       }
       fitTerminalPreservingScrollback(terminal, fitAddon);
-      transport?.sendResize(terminal.cols, terminal.rows);
+      connection?.resize(terminal);
     };
     const scheduleFit: TerminalFitScheduler = () => {
       if (resizeAnimationFrame !== null) {
@@ -935,13 +581,13 @@ function mountThreadTerminal({
           currentActiveElement !== null &&
           currentActiveElement !== document.body &&
           currentActiveElement.isConnected,
-        hasExplicitFocusRequest: autoFocusRef.current,
+        hasExplicitFocusRequest: propsRef.current.autoFocus,
         focusMovedDuringMount: currentActiveElement !== activeElementAtMount,
-        isPanelOpen: isPanelOpenRef.current,
+        isPanelOpen: propsRef.current.isOpen,
       })
     ) {
       terminal.focus();
-      onAutoFocusHandledRef.current?.();
+      propsRef.current.onAutoFocusHandled();
     }
 
     const activeTerminal = terminal;
@@ -953,11 +599,13 @@ function mountThreadTerminal({
         connectionNoticeTimeout = null;
       }
     };
-    const activeTransport = new TerminalWebSocketTransport({
-      onConnectionState: (state) => {
-        if (disposed) {
-          return;
-        }
+    const activeConnection = propsRef.current.connect({
+      cols: activeTerminal.cols,
+      rows: activeTerminal.rows,
+      onOutput: (data, drawn) => activeTerminal.write(data, drawn),
+      onReset: () => activeTerminal.reset(),
+      onNotice: (text) => activeTerminal.write(`\r\n\x1b[2m${text}\x1b[0m\r\n`),
+      onStateChange: (state) => {
         if (state === "reconnecting") {
           if (reconnecting) {
             return;
@@ -985,73 +633,20 @@ function mountThreadTerminal({
         }
         reconnectingNoticeVisible = false;
       },
-      onInputOverflow: (maxBytes) => {
-        writeTerminalStatus({
-          terminal: activeTerminal,
-          text: `Terminal input queue is full (${maxBytes} bytes); input was not sent`,
-        });
-      },
-      onInvalidMessage: () => {
-        writeTerminalStatus({
-          terminal: activeTerminal,
-          text: "Terminal received an invalid server message",
-        });
-      },
-      onMessage: (message) => {
-        handleTerminalServerMessage({
-          acknowledgeOutput: (nextSeq) =>
-            activeTransport.acknowledgeOutput(nextSeq),
-          message,
-          onSessionChange: onSessionChangeRef.current,
-          replayNextSeq,
-          replayWriteState,
-          setReplayNextSeq: (nextSeq) => {
-            replayNextSeq = nextSeq;
-          },
-          terminal: activeTerminal,
-        });
-      },
-      onSequenceGap: () => {
-        activeTerminal.reset();
-        writeTerminalStatus({
-          terminal: activeTerminal,
-          text: "Some terminal output was unavailable after reconnect",
-        });
-      },
-      shouldReconnect: () =>
-        !disposed && sessionStatusRef.current === "running",
-      url: buildTerminalWebSocketUrl({ terminalId: sessionId }),
     });
-    transport = activeTransport;
-    activeTransport.sendResize(activeTerminal.cols, activeTerminal.rows);
-    reportDocumentVisibility();
-    document.addEventListener("visibilitychange", reportDocumentVisibility);
-    activeTransport.start();
-    const sendTerminalInput = (dataBase64: string) =>
-      activeTransport.sendInput(dataBase64);
+    connection = activeConnection;
     activeTerminal.onData((data) => {
       if (controlActiveRef.current) {
         data = applyTerminalControl(data);
         controlActiveRef.current = false;
         setControlActive(false);
       }
-      forwardTerminalData({
-        data,
-        onInput: sendTerminalInput,
-        replayWriteState,
-        sessionStatus: sessionStatusRef.current,
-      });
+      activeConnection.send(data);
     });
     setTerminalReady(true);
-    activeTerminal.onTitleChange((title) => {
-      if (replayWriteState.suppressedWriteCount > 0) {
-        return;
-      }
-      if (sessionStatusRef.current !== "running") {
-        return;
-      }
-      onTitleChangeRef.current?.(title);
-    });
+    activeTerminal.onTitleChange((title) =>
+      propsRef.current.onTitleChange(title),
+    );
     const scheduleSelectionReport = () => {
       if (pointerIsDownRef.current || selectionAnimationFrame !== null) {
         return;
@@ -1103,8 +698,7 @@ function mountThreadTerminal({
     unobserveResize?.();
     selectionChangeDisposable?.dispose();
     lateImeInputDisposable?.dispose();
-    document.removeEventListener("visibilitychange", reportDocumentVisibility);
-    transport?.dispose();
+    connection?.close();
     terminal?.dispose();
     terminalRef.current = null;
     setSearchAddon(null);
@@ -1112,16 +706,17 @@ function mountThreadTerminal({
   };
 }
 
-export function ThreadTerminalView({
-  autoFocus,
-  isPanelOpen,
-  onAutoFocusHandled,
-  onOpenLink,
-  onSelectionAddToChat,
-  onSessionChange,
-  onTitleChange,
-  session,
-}: ThreadTerminalViewProps) {
+export function ThreadTerminalView(props: ExperimentalTerminalRendererProps) {
+  const {
+    addToChat,
+    appearance,
+    autoFocus,
+    findRequest,
+    isOpen,
+    openUrl,
+    session,
+    tapFeedback,
+  } = props;
   const isTouchDevice = useMediaQuery("(pointer: coarse)");
   const [controlActive, setControlActive] = useState(false);
   const controlActiveRef = useRef(false);
@@ -1142,9 +737,8 @@ export function ThreadTerminalView({
       selectionText: "",
     });
   const [searchAddon, setSearchAddon] = useState<SearchAddon | null>(null);
-  const [findFocusRequest, setFindFocusRequest] = useState<number | null>(null);
-  const findOpenRef = useRef(false);
-  const viewRef = useRef<HTMLDivElement | null>(null);
+  const [closedFindRequest, setClosedFindRequest] = useState(findRequest);
+  const isFindOpen = findRequest > closedFindRequest;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XTermTerminal | null>(null);
   const hoveredTerminalLinkRef = useRef<TerminalLinkTarget | null>(null);
@@ -1152,55 +746,12 @@ export function ThreadTerminalView({
   const pointerStartPointRef = useRef<SelectionAnchorPoint | null>(null);
   const touchFocusGestureRef = useRef<TerminalTouchFocusGesture | null>(null);
   const lastPointerReleaseAnchorRef = useRef<SelectionAnchor | null>(null);
-  const onSessionChangeRef = useRef<
-    ((session: TerminalSession) => void) | undefined
-  >(onSessionChange);
-  const onTitleChangeRef = useRef<TerminalTitleChangeHandler | undefined>(
-    onTitleChange,
-  );
-  const onAutoFocusHandledRef = useRef<(() => void) | undefined>(
-    onAutoFocusHandled,
-  );
-  const autoFocusRef = useRef(autoFocus);
-  const isPanelOpenRef = useRef(isPanelOpen);
-  const sessionStatusRef = useRef<TerminalSession["status"]>(session.status);
-  const sessionRef = useRef(session);
-  const lastStatusNoticeRef = useRef<TerminalSessionStatusNotice | null>(null);
   const scheduleFitRef = useRef<TerminalFitScheduler | null>(null);
-  const systemConfig = useSystemConfig();
-  const copyOnSelectRef = useRef(false);
-  const copyOnSelect =
-    systemConfig.data?.generalSettings.terminalCopyOnSelect === true;
-  const preferredTheme = usePreferredTheme();
-  const appThemeEpoch = useAppThemeEpoch();
-  const appNavigation = useAppNavigationHost();
-  const appNavigationRef = useRef(appNavigation);
-  useEffect(() => {
-    appNavigationRef.current = appNavigation;
-  }, [appNavigation]);
-  const commandRunner = useAppCommandRunner();
-  const dispatchAppCommandKey = useAppCommandKeyDispatch();
-  const dispatchAppCommandKeyRef = useRef(dispatchAppCommandKey);
+  const propsRef = useRef(props);
+  const isFindOpenRef = useRef(isFindOpen);
   useLayoutEffect(() => {
-    dispatchAppCommandKeyRef.current = dispatchAppCommandKey;
-  }, [dispatchAppCommandKey]);
-  const handleOpenLinkByPreference = useCallback<MarkdownPreviewLinkHandler>(
-    ({ href }) => appNavigation.openUrl({ url: href }),
-    [appNavigation],
-  );
-  const effectiveOnOpenLink = onOpenLink ?? handleOpenLinkByPreference;
-  const onOpenLinkRef = useRef<MarkdownPreviewLinkHandler>(effectiveOnOpenLink);
-
-  useLayoutEffect(() => {
-    copyOnSelectRef.current = copyOnSelect;
-    autoFocusRef.current = autoFocus;
-    isPanelOpenRef.current = isPanelOpen;
-    sessionStatusRef.current = session.status;
-    sessionRef.current = session;
-    onAutoFocusHandledRef.current = onAutoFocusHandled;
-    onOpenLinkRef.current = effectiveOnOpenLink;
-    onSessionChangeRef.current = onSessionChange;
-    onTitleChangeRef.current = onTitleChange;
+    propsRef.current = props;
+    isFindOpenRef.current = isFindOpen;
   });
 
   const copySelectedText = useMemo(
@@ -1222,11 +773,11 @@ export function ThreadTerminalView({
         setActiveSelection(null);
         return;
       }
-      if (pointerIsDownRef.current || findOpenRef.current) {
+      if (pointerIsDownRef.current || isFindOpenRef.current) {
         return;
       }
       const text = terminal.getSelection();
-      if (copyOnSelectRef.current) {
+      if (propsRef.current.copyOnSelect) {
         copySelectedText(text);
       }
       setActiveSelection(
@@ -1245,44 +796,13 @@ export function ThreadTerminalView({
     setActiveSelection(null);
   }, []);
 
-  const isTerminalCommandAvailable = ({
-    target,
-  }: {
-    target: EventTarget | null;
-  }) =>
-    terminalRef.current !== null &&
-    (target === null ||
-      (target instanceof Node && viewRef.current?.contains(target) === true));
-  useAppCommandHandler(
-    "terminal.find",
-    () => {
-      findOpenRef.current = true;
-      setActiveSelection(null);
-      setFindFocusRequest((request) => (request ?? 0) + 1);
-      return true;
-    },
-    0,
-    isPanelOpen,
-    isTerminalCommandAvailable,
-  );
   const closeFind = () => {
-    findOpenRef.current = false;
+    isFindOpenRef.current = false;
     searchAddon?.clearDecorations();
     clearTerminalSelection();
-    setFindFocusRequest(null);
+    setClosedFindRequest(findRequest);
     terminalRef.current?.focus();
   };
-  const handleTerminalCommandKeyDown = (event: ReactKeyboardEvent) => {
-    const command = commandRunner.getShortcutCommand(event.nativeEvent, [
-      "terminal.find",
-    ]);
-    if (command === null || !commandRunner.dispatch(command, event.target)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
   const updateHoveredTerminalLink = useCallback(
     (target: TerminalLinkTarget | null) => {
       hoveredTerminalLinkRef.current = target;
@@ -1290,31 +810,21 @@ export function ThreadTerminalView({
     [],
   );
 
-  const openTerminalLink = useCallback((uri: string) => {
-    openTerminalWebLink({
-      onOpenLink: onOpenLinkRef.current,
-      uri,
-    });
-  }, []);
-
   const confirmTerminalLinkOpen = useCallback(
     (target: TerminalLinkTarget) => {
       setPendingTerminalLink(null);
-      openTerminalLink(target.uri);
+      openUrl(target.uri);
     },
-    [openTerminalLink],
+    [openUrl],
   );
 
-  const requestOpenTerminalLink = useCallback(
-    (target: TerminalLinkTarget) => {
-      requestTerminalLinkOpen({
-        openLink: openTerminalLink,
-        requestConfirmation: setPendingTerminalLink,
-        target,
-      });
-    },
-    [openTerminalLink],
-  );
+  const requestOpenTerminalLink = useCallback((target: TerminalLinkTarget) => {
+    requestTerminalLinkOpen({
+      openLink: propsRef.current.openUrl,
+      requestConfirmation: setPendingTerminalLink,
+      target,
+    });
+  }, []);
 
   const captureTerminalContextMenu = useCallback(() => {
     setContextMenuState(
@@ -1337,7 +847,7 @@ export function ThreadTerminalView({
 
   const pasteFromClipboard = useCallback(() => {
     const terminal = terminalRef.current;
-    if (terminal === null || sessionStatusRef.current !== "running") {
+    if (terminal === null || propsRef.current.session.status !== "running") {
       return;
     }
     void pasteTerminalClipboard({
@@ -1345,7 +855,7 @@ export function ThreadTerminalView({
       readText: () => navigator.clipboard.readText(),
       isActive: () =>
         terminalRef.current === terminal &&
-        sessionStatusRef.current === "running",
+        propsRef.current.session.status === "running",
     }).catch(() => {
       appToast.error(
         "Unable to read clipboard. Use your keyboard’s Paste action.",
@@ -1355,10 +865,10 @@ export function ThreadTerminalView({
 
   const handleSelectionAddToChat = useCallback(
     (text: string) => {
-      onSelectionAddToChat?.(text);
+      addToChat?.(text);
       clearTerminalSelection();
     },
-    [clearTerminalSelection, onSelectionAddToChat],
+    [addToChat, clearTerminalSelection],
   );
 
   const handleTerminalPointerDown = useCallback(
@@ -1465,7 +975,7 @@ export function ThreadTerminalView({
     setStateSessionId(session.id);
     setActiveSelection(null);
     setPendingTerminalLink(null);
-    setFindFocusRequest(null);
+    setClosedFindRequest(findRequest);
     setContextMenuState({ link: null, selectionText: "" });
   }
 
@@ -1473,7 +983,6 @@ export function ThreadTerminalView({
     copySelectedText("");
     touchFocusGestureRef.current = null;
     updateHoveredTerminalLink(null);
-    findOpenRef.current = false;
   }, [copySelectedText, session.id, updateHoveredTerminalLink]);
 
   useEffect(() => {
@@ -1484,25 +993,15 @@ export function ThreadTerminalView({
 
     return mountThreadTerminal({
       container,
-      appNavigationRef,
-      autoFocusRef,
       controlActiveRef,
       copyTerminalContextValue,
-      dispatchAppCommandKeyRef,
-      isPanelOpenRef,
       lastPointerReleaseAnchorRef,
-      lastStatusNoticeRef,
-      onAutoFocusHandledRef,
-      onSessionChangeRef,
-      onTitleChangeRef,
       pasteFromClipboard,
       pointerIsDownRef,
+      propsRef,
       reportTerminalSelection,
       requestOpenTerminalLink,
       scheduleFitRef,
-      sessionId: session.id,
-      sessionRef,
-      sessionStatusRef,
       setConnectionNotice,
       setControlActive,
       setSearchAddon,
@@ -1521,39 +1020,27 @@ export function ThreadTerminalView({
   ]);
 
   useEffect(() => {
-    if (!isPanelOpen || !autoFocus) {
+    if (!isOpen || !autoFocus) {
       return;
     }
     const terminal = terminalRef.current;
     if (terminal !== null) {
       terminal.focus();
-      onAutoFocusHandledRef.current?.();
+      propsRef.current.onAutoFocusHandled();
     }
     scheduleFitRef.current?.();
-  }, [autoFocus, isPanelOpen]);
+  }, [autoFocus, isOpen]);
 
   useEffect(() => {
     const terminal = terminalRef.current;
     if (!terminal) {
       return;
     }
-    writeTerminalSessionStatusNotice({
-      lastNotice: lastStatusNoticeRef,
-      session,
-      terminal,
-    });
-  }, [session]);
-
-  useEffect(() => {
-    const terminal = terminalRef.current;
-    if (!terminal) {
-      return;
-    }
-    applyTerminalFontFamily(terminal, readTerminalFontFamily(), () =>
+    applyTerminalFontFamily(terminal, appearance.fontFamily, () =>
       scheduleFitRef.current?.(),
     );
-    terminal.options.theme = buildTerminalTheme();
-  }, [preferredTheme, appThemeEpoch]);
+    terminal.options.theme = appearance.colors;
+  }, [appearance]);
 
   const connectionNoticeText =
     session.status === "disconnected"
@@ -1566,15 +1053,11 @@ export function ThreadTerminalView({
   const contextMenuLink = contextMenuState.link;
   const contextMenuSelectionText = contextMenuState.selectionText;
   return (
-    <div
-      ref={viewRef}
-      className="flex h-full min-h-0 flex-col"
-      onKeyDownCapture={handleTerminalCommandKeyDown}
-    >
-      {findFocusRequest !== null && searchAddon !== null ? (
+    <div className="flex h-full min-h-0 flex-col">
+      {isFindOpen && searchAddon !== null ? (
         <TerminalFindBar
           addon={searchAddon}
-          focusRequest={findFocusRequest}
+          focusRequest={findRequest}
           onClose={closeFind}
         />
       ) : null}
@@ -1660,11 +1143,9 @@ export function ThreadTerminalView({
           </ContextMenuItem>
         </ContextMenuContent>
         <TimelineSelectionMenu
-          selection={activeSelection}
+          selection={isFindOpen ? null : activeSelection}
           onAddToChat={
-            onSelectionAddToChat === undefined
-              ? undefined
-              : handleSelectionAddToChat
+            addToChat === null ? undefined : handleSelectionAddToChat
           }
           onDismiss={clearTerminalSelection}
         />
@@ -1681,6 +1162,7 @@ export function ThreadTerminalView({
       {isTouchDevice ? (
         <TerminalMobileControls
           controlActive={controlActive}
+          tapFeedback={tapFeedback}
           disabled={!terminalReady || session.status !== "running"}
           onControlChange={(active) => {
             changeControlActive(active);

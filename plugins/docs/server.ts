@@ -1,36 +1,41 @@
 import {
-  definePlugin,
-  defineService,
-  state,
-  type Context,
-  type HostFiles,
-} from "@get-bb/plugin-sdk/next";
+  Cli,
+  Environments,
+  Files,
+  Hosts,
+  Http,
+  Mentions,
+  Projects,
+  Storage,
+  System,
+  Threads,
+  type Client,
+  type Implementation,
+} from "@get-bb/plugin";
 import {
-  experimental_normalizeHostPath as normalizeHostPath,
-  experimental_resolveHostPath as resolvePath,
-  experimental_joinHostPath as joinPath,
-  experimental_getHostPathDirname as getHostPathDirname,
-  experimental_getRelativeHostPath as getRelativeHostPath,
-  experimental_sliceUtf16Head as sliceUtf16Head,
-} from "@get-bb/plugin-sdk";
+  CliError,
+  Refusal,
+  cliCommand,
+  defineCli,
+  definePlugin,
+  getHostPathDirname,
+  getRelativeHostPath,
+  joinHostPath as joinPath,
+  normalizeHostPath,
+  resolveHostPath as resolvePath,
+  sliceUtf16Head,
+  type CliContext,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import { proposalSchema, type Proposal } from "./proposals.js";
 import os from "node:os";
 import path from "node:path";
 import { isRecord, parseMarkdownDocument } from "./markdown-document.js";
-import {
-  experimental_PluginRpcRefusal,
-  PluginCliError,
-  cliCommand,
-  defineCli,
-  type BbPluginApi,
-  type PluginCliContext,
-  type PluginRpcHandlers,
-} from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
+  Docs,
   MAX_TREE_ENTRIES,
   VAULTS_TAG,
-  docsRpcContract,
   documentTag,
   documentTags,
   errorMessage,
@@ -65,7 +70,7 @@ const MENTION_SUMMARY_TTL_MS = 10_000;
 const PREVIEW_RENEW_BEFORE_MS = 2 * 60_000;
 const SUMMARY_READ_CONCURRENCY = 8;
 
-class CliUsageError extends PluginCliError {
+class CliUsageError extends CliError {
   constructor(message: string) {
     super(message, { code: "usage_error", exitCode: 2 });
   }
@@ -231,7 +236,7 @@ function hostPathDirname(filePath: string): string {
 
 function syncEntryFromFile(
   relativePath: string,
-  file: Awaited<ReturnType<BbPluginApi["sdk"]["files"]["read"]>>,
+  file: HostFile,
 ): SyncStateEntry {
   return {
     remotePath: relativePath,
@@ -353,23 +358,42 @@ function waitForDelay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-const inject = ["http", "legacy", "files", "system"] as const;
+const inject = [
+  Cli,
+  Environments,
+  Files,
+  Hosts,
+  Http,
+  Mentions,
+  Projects,
+  Storage,
+  System,
+  Threads,
+] as const;
+type HostFile = Awaited<
+  ReturnType<ReturnType<Client<typeof Files>["defaultHost"]>["read"]>
+>;
+
 export function createDocsPlugin(watchVault: WatchVault = watchNativeVault) {
   return definePlugin({
     inject,
+    provides: [Docs],
     apply(ctx) {
       return register(ctx, watchVault);
     },
   });
 }
 export default createDocsPlugin();
-async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
-  const { legacy: bb, files, system: info } = ctx;
+async function register(
+  ctx: ServerContext<typeof inject, readonly [typeof Docs]>,
+  watchVault: WatchVault,
+) {
+  const { files, system: info } = ctx;
   function fs(hostId: string | null | undefined) {
     return hostId == null ? files.defaultHost() : files.onHost(hostId);
   }
-  const db = bb.storage.database();
-  bb.storage.migrate(db, [
+  const db = ctx.storage.sqlite();
+  ctx.storage.migrate(db, [
     `CREATE TABLE IF NOT EXISTS vaults (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -439,7 +463,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     try {
       await fs(vault.hostId).mkdir({ path: vault.rootPath, recursive: true });
     } catch (error) {
-      bb.log.warn(`could not create default vault: ${errorMessage(error)}`);
+      ctx.log.warn(`could not create default vault: ${errorMessage(error)}`);
     }
   }
 
@@ -573,9 +597,9 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
       }
       return changed;
     },
-    warn: (message) => bb.log.warn(message),
+    warn: (message) => ctx.log.warn(message),
   });
-  bb.onDispose(() => {
+  ctx.effect(() => () => {
     mentionLifetime.abort();
     mentionSummaries.clear();
     watches.stopAll();
@@ -625,7 +649,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     try {
       const [{ entries, truncated }, hosts] = await Promise.all([
         listEntries(vault),
-        bb.sdk.hosts.list(),
+        ctx.hosts.list(),
       ]);
       const notes = await listNoteSummaries(vault, entries);
       treeSummaries.set(
@@ -646,7 +670,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
       return {
         vaults: listVaults(),
         vault,
-        hosts: await bb.sdk.hosts.list().catch(() => []),
+        hosts: await ctx.hosts.list().catch(() => []),
         entries: [],
         entryOrder: listEntryOrder(vault.id),
         notes: [],
@@ -730,7 +754,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     const changed = new Set(tags);
     for (const tag of changed)
       for (const refresh of observers.get(tag) ?? []) refresh();
-    bb.rpc.experimental_invalidate([...changed]);
+    documents.refreshTags([...changed]);
   }
 
   function treeChangedBy(
@@ -823,17 +847,11 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
           source.experimental_hostId ??
           (source.environmentId === null
             ? null
-            : (
-                await bb.sdk.environments.get({
-                  environmentId: source.environmentId,
-                })
-              ).hostId),
+            : (await ctx.environments.get(source.environmentId)).hostId),
       };
     }
     if (source.kind === "workspace" && source.environmentId) {
-      const environment = await bb.sdk.environments.get({
-        environmentId: source.environmentId,
-      });
+      const environment = await ctx.environments.get(source.environmentId);
       if (!environment.path) {
         throw new Error("This environment has no folder path");
       }
@@ -849,9 +867,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
       if (!hostId) {
         throw new Error("This bb has no server machine yet");
       }
-      const project = await bb.sdk.projects.get({
-        projectId: source.projectId,
-      });
+      const project = await ctx.projects.get(source.projectId);
       const matchingSources = project.sources.filter(
         (projectSource) => projectSource.hostId === hostId,
       );
@@ -881,9 +897,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
         throw new Error("Thread-storage files require a thread ID");
       }
       const relativePath = requireThreadStoragePath(filePath);
-      const storage = await bb.sdk.threads.storageLocation({
-        threadId: source.threadId,
-      });
+      const storage = await ctx.threads.storage.location(source.threadId);
       if (!isAbsoluteHostPath(storage.storageRootPath)) {
         throw new Error("This thread has no absolute storage path");
       }
@@ -1017,7 +1031,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
   async function readExistingFile(
     vault: Vault,
     relativePath: string,
-  ): Promise<Awaited<ReturnType<HostFiles["read"]>> | null> {
+  ): Promise<HostFile | null> {
     try {
       return await fs(vault.hostId).read({
         path: localFilePath(vault.rootPath, relativePath),
@@ -1560,7 +1574,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
         const [file, preview] = await Promise.all([
           readFile(vault.id, input.path).catch((error: unknown) => {
             if (!isMissingFileError(error)) throw error;
-            throw new experimental_PluginRpcRefusal({
+            throw new Refusal({
               code: "not_found",
               message: `Path does not exist: ${input.path}`,
             });
@@ -1587,7 +1601,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
           expectedSha256: input.expectedSha256,
         });
         if (result.outcome === "conflict")
-          throw new experimental_PluginRpcRefusal({
+          throw new Refusal({
             code: "conflict",
             message: "This document changed elsewhere.",
           });
@@ -1801,23 +1815,8 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
       }
       return result;
     },
-  } satisfies PluginRpcHandlers<typeof docsRpcContract>;
+  } satisfies Implementation<typeof Docs>;
 
-  const { listNotes, readDocument, preparePreview, openFile, ...otherMethods } =
-    docsRpcContract;
-  const {
-    listNotes: readList,
-    readDocument: readDoc,
-    preparePreview: preview,
-    openFile: open,
-    ...otherHandlers
-  } = handlers;
-  const documents = defineService(`${ctx.pluginId}:documents`, {
-    listNotes: state({ ...listNotes, method: "listNotes" }),
-    readDocument: state({ ...readDocument, method: "readDocument" }),
-    preparePreview: state({ ...preparePreview, method: "preparePreview" }),
-    openFile: state({ ...openFile, method: "openFile" }),
-  });
   function watchVaultRead(
     vaultId: string | undefined,
     refresh: () => void,
@@ -1861,36 +1860,36 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
       release?.();
     };
   }
-  ctx.provide(documents, {
+  const documents = ctx.provide(Docs, {
+    ...handlers,
     listNotes: {
-      read: readList,
-      watch({ input, refresh }) {
+      read: handlers.listNotes,
+      watch(input, { refresh }) {
         return watchVaultRead(input.vaultId, refresh);
       },
     },
     readDocument: {
-      read: readDoc,
-      watch({ input, refresh }) {
+      read: handlers.readDocument,
+      watch(input, { refresh }) {
         return watchVaultRead(input.vaultId, refresh, input.path, true);
       },
     },
     preparePreview: {
-      read: preview,
-      watch({ input, refresh }) {
+      read: handlers.preparePreview,
+      watch(input, { refresh }) {
         return watchVaultRead(input.vaultId, refresh, input.path);
       },
     },
     openFile: {
-      read: open,
-      watch({ input, refresh }) {
+      read: handlers.openFile,
+      watch(input, { refresh }) {
         return follow([openedFileTag(input.source, input.path)], refresh);
       },
     },
   });
-  bb.rpc.register(otherMethods, otherHandlers);
 
   async function readHttpInput<Schema extends z.ZodType>(
-    context: Parameters<Parameters<BbPluginApi["http"]["route"]>[2]>[0],
+    context: Parameters<Parameters<Client<typeof Http>["route"]>[2]>[0],
     schema: Schema,
   ): Promise<
     { ok: true; value: z.output<Schema> } | { ok: false; response: Response }
@@ -1951,7 +1950,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     );
   }
 
-  routeRpc("/list", docsRpcContract.listNotes.input, handlers.listNotes);
+  routeRpc("/list", Docs.members.listNotes.input, handlers.listNotes);
 
   function resolveHostPath(rootPath: string, candidate: string): string {
     const resolved = resolvePath({ rootPath, path: candidate });
@@ -1962,18 +1961,16 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
 
   async function resolveWorkspaceHostId(
     args: SyncCliArgs,
-    context: PluginCliContext,
+    context: CliContext,
   ): Promise<string | undefined> {
     if (args.workspaceHostId) return args.workspaceHostId;
     if (!context.threadId) return undefined;
-    const thread = await bb.sdk.threads.get({ threadId: context.threadId });
+    const thread = await ctx.threads.get(context.threadId);
     if (!thread.environmentId)
       throw new CliUsageError(
         "This thread has no environment for local files; pass --host <machine>.",
       );
-    const environment = await bb.sdk.environments.get({
-      environmentId: thread.environmentId,
-    });
+    const environment = await ctx.environments.get(thread.environmentId);
     return environment.hostId;
   }
 
@@ -1981,7 +1978,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     rootPath: string,
     hostId: string | undefined,
     relativePath: string,
-  ): Promise<Awaited<ReturnType<HostFiles["read"]>> | null> {
+  ): Promise<HostFile | null> {
     try {
       return await fs(hostId).read({
         path: localFilePath(rootPath, relativePath),
@@ -2137,7 +2134,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     ].join("\n");
   }
 
-  async function runPull(args: SyncCliArgs, context: PluginCliContext) {
+  async function runPull(args: SyncCliArgs, context: CliContext) {
     const scope = parsePullScope(args);
     const snapshot = await syncSnapshot(args.vaultId, scope);
     const cwd = context.cwd ?? process.cwd();
@@ -2329,7 +2326,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
 
   async function runPushPlan(
     args: SyncCliArgs,
-    context: PluginCliContext,
+    context: CliContext,
     apply: boolean,
   ) {
     const cwd = context.cwd ?? process.cwd();
@@ -2383,10 +2380,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
           return false;
         }
       });
-    const localFiles = new Map<
-      string,
-      Awaited<ReturnType<HostFiles["read"]>>
-    >();
+    const localFiles = new Map<string, HostFile>();
     for (const entry of localPaths) {
       if (entry.kind !== "file") continue;
       const file = await readWorkspaceFile(rootPath, hostId, entry.path);
@@ -2689,17 +2683,17 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     }
     return JSON.stringify(result, null, 2);
   }
-  routeRpc("/read", docsRpcContract.readNote.input, handlers.readNote);
-  routeRpc("/write", docsRpcContract.saveNote.input, handlers.saveNote);
-  routeRpc("/mkdir", docsRpcContract.createFolder.input, handlers.createFolder);
-  routeRpc("/move", docsRpcContract.movePath.input, handlers.movePath);
-  routeRpc("/remove", docsRpcContract.deletePath.input, handlers.deletePath);
+  routeRpc("/read", Docs.members.readNote.input, handlers.readNote);
+  routeRpc("/write", Docs.members.saveNote.input, handlers.saveNote);
+  routeRpc("/mkdir", Docs.members.createFolder.input, handlers.createFolder);
+  routeRpc("/move", Docs.members.movePath.input, handlers.movePath);
+  routeRpc("/remove", Docs.members.deletePath.input, handlers.deletePath);
   routeRpc(
     "/sync/snapshot",
-    docsRpcContract.syncSnapshot.input,
+    Docs.members.syncSnapshot.input,
     handlers.syncSnapshot,
   );
-  routeRpc("/sync/apply", docsRpcContract.syncApply.input, handlers.syncApply);
+  routeRpc("/sync/apply", Docs.members.syncApply.input, handlers.syncApply);
 
   function renderCliResult(
     command: string,
@@ -2800,7 +2794,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     ]),
   );
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "docs",
       summary: "Discover and safely sync Docs vaults",
@@ -3284,15 +3278,15 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     }),
   );
 
-  bb.ui.registerMentionProvider({
+  ctx.mentions.register({
     id: "note",
     label: "Docs",
-    async search({ query, experimental_signal }) {
+    async search({ query, signal }) {
       const needle = query.trim().toLowerCase();
       const matches = [];
       for (const vault of listVaults()) {
         const notes = await mentionNoteSummaries(vault);
-        experimental_signal.throwIfAborted();
+        signal.throwIfAborted();
         for (const note of notes) {
           if (
             needle &&

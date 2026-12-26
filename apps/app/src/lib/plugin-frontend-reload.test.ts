@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
 
+import { settleLazyModules } from "@/test/lazy-modules";
 import {
   definePlugin,
   defineService,
   legacy as legacyBuilder,
   slots,
 } from "@get-bb/plugin-sdk/next";
+import * as graph from "@get-bb/plugin";
+import { getDefaultStore } from "jotai";
+import { pluginPartPickAtom } from "@/lib/plugin-choice-picks";
+import {
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
+import * as graphApp from "@get-bb/plugin/app";
+import { z } from "zod";
 import { defineSlot, homepageSection } from "@get-bb/plugin-sdk/next/app";
 import {
   usePluginContext,
@@ -557,6 +567,249 @@ describe("Context child slots", () => {
     expect(root.textContent).toBe("a:early a:z a:a /");
     await act(async () => {
       await reconcile([]);
+    });
+  });
+});
+
+describe("@get-bb/plugin app entries", () => {
+  it("fills another plugin's slot, follows its state and calls it", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    const Tasks = graph.defineService("tasks", {
+      blockers: graph.state({ id: z.string(), output: z.array(z.string()) }),
+      close: graph.method({ id: z.string(), output: z.boolean() }),
+      changed: graph.event(z.object({ id: z.string() })),
+    });
+    const TasksView = graph.defineService(
+      "tasks/view",
+      {
+        detail: graph.slot<{ taskId: string }>(),
+        format: graph.local<(id: string) => string>(),
+      },
+      { on: "app" },
+    );
+    const requests: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        requests.push([url, JSON.parse(String(init.body))]);
+        return jsonResponse({
+          ok: true,
+          result: url.endsWith("close") ? true : ["A", "B"],
+        });
+      }),
+    );
+    const trace: unknown[] = [];
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [TasksView],
+      apply(ctx) {
+        ctx.provide(TasksView, { format: (id) => `#${id}` });
+        ctx.shell.homepageSection.add({
+          id: "tasks",
+          title: "Tasks",
+          component: () =>
+            createElement(graphApp.Outlet<typeof TasksView, "detail">, {
+              of: TasksView,
+              slot: "detail",
+              props: { taskId: "1" },
+              children: "nothing",
+            }),
+        });
+      },
+    });
+    const reader = graphApp.definePlugin({
+      inject: [Tasks, TasksView],
+      apply(ctx) {
+        ctx.effect(() => {
+          trace.push("start");
+          return () => void trace.push("stop");
+        });
+        ctx.on("tasks/changed", ({ id }) => void trace.push(id));
+        ctx.tasksView.detail.add({
+          id: "blockers",
+          component: function Blockers({ taskId }) {
+            const tasks = graphApp.useService(Tasks);
+            const view = graphApp.useService(TasksView);
+            const blockers = graphApp.useObserve(tasks.blockers(taskId));
+            return createElement(
+              "button",
+              {
+                onClick: () =>
+                  void tasks.close(taskId).then((done) => trace.push(done)),
+              },
+              blockers.status === "ready"
+                ? view.format(taskId) + ":" + blockers.data.join()
+                : blockers.status,
+            );
+          },
+        });
+      },
+    });
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) => ({
+      default: url.includes("/tasks/") ? owner : reader,
+    }));
+    await act(async () => await reconcile([candidate("tasks", "1")]));
+    expect(root.textContent).toBe("nothing");
+    await act(
+      async () =>
+        await reconcile([candidate("tasks", "1"), candidate("links", "1")]),
+    );
+    await settleLazyModules();
+    await vi.waitFor(() => expect(root.textContent).toBe("#1:A,B"));
+    await act(async () => root.querySelector("button")?.click());
+    await settleLazyModules();
+    await vi.waitFor(() => expect(trace).toEqual(["start", true]));
+    expect(requests).toEqual([
+      ["/api/v1/plugins/tasks/rpc/svc.tasks.blockers", "1"],
+      ["/api/v1/plugins/tasks/rpc/svc.tasks.close", "1"],
+    ]);
+    await act(async () => await reconcile([candidate("tasks", "1")]));
+    expect(root.textContent).toBe("nothing");
+    expect(trace).toEqual(["start", true, "stop"]);
+    await act(async () => await reconcile([]));
+  });
+
+  it("lets another plugin draw a replaceable part, and keeps the original running as its owner", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const BoardView = graph.defineService(
+      "board/view",
+      {
+        card: graph.slot<{ taskId: string }>({
+          replaceable: { title: "Card" },
+        }),
+      },
+      { on: "app" },
+    );
+    const BoardLabels = graph.defineService(
+      "board/labels",
+      { label: graph.local<(id: string) => string>() },
+      { on: "app" },
+    );
+    const OwnCard = () =>
+      createElement("b", null, graphApp.useService(BoardLabels).label("1"));
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [BoardView, BoardLabels],
+      apply(ctx) {
+        ctx.provide(BoardLabels, { label: (id) => "own " + id });
+        ctx.shell.homepageSection.add({
+          id: "board",
+          title: "Board",
+          component: () =>
+            createElement(graphApp.Outlet<typeof BoardView, "card">, {
+              of: BoardView,
+              slot: "card",
+              props: { taskId: "1" },
+              children: createElement(OwnCard),
+            }),
+        });
+      },
+    });
+    let broken = false;
+    const replacement = (name: string) =>
+      graphApp.definePlugin({
+        inject: [BoardView],
+        apply(ctx) {
+          ctx.boardView.card.add({
+            id: "card",
+            title: name,
+            component: ({ taskId, Original }) => {
+              if (broken) throw new Error("broken card");
+              return createElement(
+                "div",
+                null,
+                name + " " + taskId + " [",
+                createElement(Original),
+                "]",
+              );
+            },
+          });
+        },
+      });
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) => ({
+      default: url.includes("/board/")
+        ? owner
+        : replacement(url.includes("/alpha/") ? "alpha" : "beta"),
+    }));
+    const load = async (...ids: string[]) => {
+      await act(
+        async () => await reconcile(ids.map((id) => candidate(id, "1"))),
+      );
+      await settleLazyModules();
+    };
+    await load("board");
+    expect(root.textContent).toBe("own 1");
+
+    await load("board", "alpha", "beta");
+    expect(root.textContent).toBe("alpha 1 [own 1]");
+    expect(root.querySelector("b")?.closest("[data-bb-plugin]")).toHaveProperty(
+      "dataset.bbPlugin",
+      "board",
+    );
+
+    const pick = pluginPartPickAtom("board:view_card");
+    const store = getDefaultStore();
+    act(() => store.set(pick, "beta/card"));
+    expect(root.textContent).toBe("beta 1 [own 1]");
+    act(() => store.set(pick, "__builtin__"));
+    expect(root.textContent).toBe("own 1");
+    act(() => store.set(pick, "beta/card"));
+    await load("board", "alpha");
+    expect(root.textContent).toBe("");
+    act(markPluginFrontendsSettled);
+    cleanups.push(resetPluginFrontendBootStateForTest);
+    expect(root.textContent).toBe("alpha 1 [own 1]");
+
+    broken = true;
+    await load("board", "alpha", "beta");
+    expect(root.textContent).toBe("own 1");
+    act(() => store.set(pick, "__automatic__"));
+    await load();
+  });
+
+  it("asks a replacement for the title that Settings shows", async () => {
+    const BoardView = graph.defineService(
+      "board/view",
+      { card: graph.slot({ replaceable: { title: "Card" } }) },
+      { on: "app" },
+    );
+    const { state, deps, reconcile } = reconcileHarness([]);
+    deps.importModule.mockResolvedValue({
+      default: graphApp.definePlugin({
+        inject: [BoardView],
+        apply: (ctx) =>
+          ctx.boardView.card.add({
+            id: "card",
+            title: " ",
+            component: () => null,
+          }),
+      }),
+    });
+    await reconcile([candidate("alpha", "1")]);
+    expect(state.records.get("alpha")).toMatchObject({
+      status: "failed",
+      error: '"board/view.card" needs a title to show in Settings',
+    });
+  });
+
+  it("explains a service that the entry did not inject", async () => {
+    const { state, deps, reconcile } = reconcileHarness([]);
+    deps.importModule.mockResolvedValue({
+      default: graphApp.definePlugin({
+        apply: (ctx) => void Reflect.get(ctx, "shell"),
+      }),
+    });
+    await reconcile([candidate("loner", "1")]);
+    expect(state.records.get("loner")).toMatchObject({
+      status: "failed",
+      error: "ctx.shell is not available. Add its contract to inject.",
     });
   });
 });

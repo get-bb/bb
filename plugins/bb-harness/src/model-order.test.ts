@@ -49,8 +49,8 @@ describe("bb harness model ordering", () => {
 
     expect(primaryIds.slice(0, 4)).toEqual([
       "claude-fable-5-2",
-      "claude-opus-5-5",
-      "claude-sonnet-5-5",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
       "claude-haiku-5-5",
     ]);
     expect(primaryIds.indexOf("claude-fable-5-1")).toBeLessThan(
@@ -137,6 +137,7 @@ describe("bb harness model ordering", () => {
       "gemini-4-carbon",
       "gemini-4-hydrogen",
       "gemini-3.5-flash-lite",
+      "gemini-helium",
     ]);
 
     const xaiIds = inOfferedOrder(xaiProvider().getModels()).map(

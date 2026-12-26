@@ -16,9 +16,9 @@ import type {
   TaskId,
 } from "@earendil-works/pi-durable";
 import type {
-  experimental_PluginServerBridge,
-  experimental_PluginServerBridgeHost,
-} from "@get-bb/plugin-sdk";
+  ServerBridge,
+  ServerBridgeHost,
+} from "@get-bb/plugin/experimental";
 import {
   isStandaloneBuiltinCompactCommand,
   type ThreadDelta,
@@ -73,9 +73,7 @@ function pauseFor(ms: number): Promise<void> {
   });
 }
 
-type TurnStartParams = Parameters<
-  experimental_PluginServerBridge["turnStart"]
->[0];
+type TurnStartParams = Parameters<ServerBridge["turnStart"]>[0];
 
 interface RunStart {
   conversationId: ConversationId;
@@ -89,7 +87,7 @@ interface Run extends RunStart {
   lastView: RunView | null;
 }
 
-export interface PiBridge extends experimental_PluginServerBridge {
+export interface PiBridge extends ServerBridge {
   threadDeleted(threadId: string): Promise<void>;
   notice(threadId: string, key: string, text: string): Promise<void>;
   showJob(threadId: string, view: JobView, opening: boolean): Promise<void>;
@@ -101,7 +99,7 @@ export interface PiBridge extends experimental_PluginServerBridge {
 
 export interface PiBridgeArgs {
   harness: ServerHarness;
-  host: experimental_PluginServerBridgeHost;
+  host: ServerBridgeHost;
   log: (message: string, detail?: unknown) => void;
   presenters: ReadonlyMap<string, ToolPresenter>;
   stops?: StopLedger;

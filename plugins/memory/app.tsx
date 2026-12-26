@@ -1,19 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import {
-  definePluginApp,
-  useRpc,
-  type PluginRpcResult,
-} from "@get-bb/plugin-sdk/app";
-import type { memoryRpcContract } from "./server.js";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { Memory, type MemoryRecord } from "./contract.js";
 import { isMemoryKind, MEMORY_KINDS } from "./memory-kinds.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-
-type MemoryRecord = PluginRpcResult<
-  (typeof memoryRpcContract)["listMemories"]
->["memories"][number];
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -28,7 +21,7 @@ function MemoryEditor({
   onCancel: () => void;
   onSaved: (memory: MemoryRecord) => void;
 }) {
-  const rpc = useRpc<typeof memoryRpcContract>();
+  const service = useService(Memory);
   const [draft, setDraft] = useState(memory);
   const [tags, setTags] = useState(memory.tags.join(", "));
   const [saving, setSaving] = useState(false);
@@ -127,8 +120,8 @@ function MemoryEditor({
           onClick={() => {
             setSaving(true);
             setError(null);
-            void rpc
-              .call("updateMemory", {
+            void service
+              .updateMemory({
                 id: draft.id,
                 expectedVersion: draft.version,
                 summary: draft.summary,
@@ -155,7 +148,7 @@ function MemoryEditor({
 }
 
 function MemorySettings() {
-  const rpc = useRpc<typeof memoryRpcContract>();
+  const service = useService(Memory);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,13 +159,13 @@ function MemorySettings() {
     setLoading(true);
     setError(null);
     try {
-      setMemories((await rpc.call("listMemories")).memories);
+      setMemories((await service.listMemories()).memories);
     } catch (loadError) {
       setError(errorMessage(loadError));
     } finally {
       setLoading(false);
     }
-  }, [rpc]);
+  }, [service]);
 
   useEffect(() => {
     void load();
@@ -268,8 +261,8 @@ function MemorySettings() {
                             }
                             setDeletingId(memory.id);
                             setError(null);
-                            void rpc
-                              .call("deleteMemory", {
+                            void service
+                              .deleteMemory({
                                 id: memory.id,
                                 expectedVersion: memory.version,
                               })
@@ -322,12 +315,15 @@ function MemorySettings() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "memory",
-    title: "Memory",
-    description:
-      "Review and manage provider-independent global and project memories.",
-    component: MemorySettings,
-  });
+export default definePlugin({
+  inject: [Memory, Shell],
+  apply(ctx) {
+    ctx.shell.settingsSection.add({
+      id: "memory",
+      title: "Memory",
+      description:
+        "Review and manage provider-independent global and project memories.",
+      component: MemorySettings,
+    });
+  },
 });

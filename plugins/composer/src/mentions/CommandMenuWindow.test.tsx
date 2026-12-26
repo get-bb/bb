@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ExperimentalComposerCommandSuggestion } from "@get-bb/plugin-sdk/app";
+import type { ComposerCommandSuggestion } from "@get-bb/plugin/experimental-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MentionMenu } from "./MentionMenu";
 
@@ -10,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function skills(count: number): ExperimentalComposerCommandSuggestion[] {
+function skills(count: number): ComposerCommandSuggestion[] {
   return Array.from({ length: count }, (_, index) => ({
     kind: "command",
     name: `local-skill-${index + 1}`,
@@ -23,7 +23,7 @@ function skills(count: number): ExperimentalComposerCommandSuggestion[] {
 }
 
 function skillMenu(
-  suggestions: readonly ExperimentalComposerCommandSuggestion[],
+  suggestions: readonly ComposerCommandSuggestion[],
   selectedIndex: number,
   onApply = vi.fn(),
 ) {

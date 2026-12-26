@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Checkbox } from "@bb/shared-ui/checkbox";
 import {
   Select,
@@ -15,10 +15,8 @@ import {
   SettingsListMessage,
   type SettingsListMeta,
 } from "@bb/shared-ui/settings-section";
-import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
-import { WARM_POOLS_CHANGED_CHANNEL } from "./channels.js";
-import type { worktreeRpcContract } from "./server.js";
-import type { WarmPoolStatus } from "./warm-pools.js";
+import { useObserve, useService } from "@get-bb/plugin/app";
+import { Worktrees, type WarmPoolStatus } from "./contract.js";
 
 const SIZE_OPTIONS = ["0", "1", "2", "3", "4"] as const;
 const FOLLOW_PROJECT = "project";
@@ -290,7 +288,8 @@ export function WarmPoolSettingsContent(props: {
 }
 
 export function WarmPoolSettings() {
-  const rpc = useRpc<typeof worktreeRpcContract>();
+  const client = useService(Worktrees);
+  const pools = useObserve(client.warmPoolStatus({}));
   const [status, setStatus] = useState<WarmPoolStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
@@ -299,27 +298,19 @@ export function WarmPoolSettings() {
   >(new Map());
   const activeRef = useRef(true);
 
-  const refetch = useCallback(() => {
-    rpc.call("warmPoolStatus", {}).then(
-      (next) => {
-        if (!activeRef.current) return;
-        setStatus(next);
-        setError(null);
-      },
-      (fetchError: unknown) => {
-        if (activeRef.current) setError(errorMessage(fetchError));
-      },
-    );
-  }, [rpc]);
+  useEffect(() => {
+    if (pools.status === "ready") {
+      setStatus(pools.data);
+      setError(null);
+    } else if (pools.status === "error") setError(errorMessage(pools.error));
+  }, [pools]);
 
   useEffect(() => {
     activeRef.current = true;
-    refetch();
     return () => {
       activeRef.current = false;
     };
-  }, [refetch]);
-  useRealtime(WARM_POOLS_CHANGED_CHANNEL, refetch);
+  }, []);
 
   const activeCheckouts = (status?.pools ?? [])
     .flatMap((pool) =>
@@ -339,8 +330,8 @@ export function WarmPoolSettings() {
       });
     void Promise.all(
       targets.map((target) =>
-        rpc
-          .call("listBranchableFolders", {
+        client
+          .listBranchableFolders({
             projectId: target.projectId,
             hostId: target.hostId,
           })
@@ -358,12 +349,12 @@ export function WarmPoolSettings() {
     return () => {
       active = false;
     };
-  }, [activeCheckouts, rpc]);
+  }, [activeCheckouts, client]);
 
   async function changeFolders(next: WarmPoolFoldersChange): Promise<void> {
     setError(null);
     try {
-      const updated = await rpc.call("setWarmPoolFolders", next);
+      const updated = await client.setWarmPoolFolders(next);
       if (activeRef.current) setStatus(updated);
     } catch (saveError) {
       if (activeRef.current) setError(errorMessage(saveError));
@@ -377,11 +368,11 @@ export function WarmPoolSettings() {
     try {
       const updated =
         next.hostId === null
-          ? await rpc.call("setWarmPoolSize", {
+          ? await client.setWarmPoolSize({
               projectId: next.projectId,
               size: next.size,
             })
-          : await rpc.call("setWarmPoolHostSize", {
+          : await client.setWarmPoolHostSize({
               projectId: next.projectId,
               hostId: next.hostId,
               size: next.size,

@@ -1,12 +1,13 @@
-import type { BbPluginApi, ExperimentalHostClient } from "@get-bb/plugin-sdk";
+import type { Environments, Hosts, Projects, Storage } from "@get-bb/plugin";
+import type { ServerContext } from "@get-bb/plugin/server";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { WARM_POOLS_CHANGED_CHANNEL } from "./channels.js";
 import {
-  MAX_POOL_SIZE,
+  poolFoldersSchema,
+  poolSizeSchema,
   type RemoteBase,
-  worktreeHostContract,
-  worktreeHostSignals,
+  type WarmPoolStatus,
+  type WorktreeHost,
 } from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 
@@ -23,9 +24,6 @@ const CLAIM_TIMEOUT_MS = 15 * 60 * 1000;
 const LIST_PAGE_SIZE = 500;
 const SETTLE_POLL_MS = 2_000;
 
-const MAX_POOL_FOLDERS = 64;
-const poolSizeSchema = z.number().int().min(0).max(MAX_POOL_SIZE);
-const poolFoldersSchema = z.array(z.string().min(1)).max(MAX_POOL_FOLDERS);
 const configurationSchema = z.array(
   z
     .object({
@@ -37,47 +35,19 @@ const configurationSchema = z.array(
     .strict(),
 );
 
-export const warmPoolStatusSchema = z
-  .object({
-    pools: z.array(
-      z
-        .object({
-          projectId: z.string().min(1),
-          projectName: z.string(),
-          size: poolSizeSchema,
-          handedOff: z.number().int().min(0),
-          missed: z.number().int().min(0),
-          checkouts: z.array(
-            z
-              .object({
-                hostId: z.string().min(1),
-                hostName: z.string(),
-                path: z.string().min(1),
-                size: poolSizeSchema,
-                hostSize: poolSizeSchema.nullable(),
-                folders: poolFoldersSchema,
-                ready: z.number().int().min(0),
-                preparing: z.number().int().min(0),
-                base: z.string().nullable(),
-                lastError: z.string().nullable(),
-              })
-              .strict(),
-          ),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
-export type WarmPoolStatus = z.infer<typeof warmPoolStatusSchema>;
+type WarmPoolsContext = ServerContext<
+  readonly [
+    typeof Environments,
+    typeof Hosts,
+    typeof Projects,
+    typeof Storage,
+    typeof WorktreeHost,
+  ]
+>;
 
 type Environment = Awaited<
-  ReturnType<BbPluginApi["sdk"]["environments"]["list"]>
+  ReturnType<WarmPoolsContext["environments"]["list"]>
 >[number];
-
-type WorktreeHostClient = ExperimentalHostClient<
-  typeof worktreeHostContract,
-  typeof worktreeHostSignals
->;
 
 interface Checkout {
   projectId: string;
@@ -141,7 +111,7 @@ export interface WarmPools {
     adopt(environmentId: string, handOff: WarmHandOff): Promise<void>;
     signal: AbortSignal;
   }): Promise<WarmHandOff | null>;
-  dispose(): void;
+  start(): () => void;
 }
 
 function checkoutKey(hostId: string, sourcePath: string): string {
@@ -196,13 +166,14 @@ function createSerialQueue() {
 }
 
 export async function createWarmPools(args: {
-  bb: BbPluginApi;
-  host: WorktreeHostClient;
+  ctx: WarmPoolsContext;
+  onChange: () => void;
 }): Promise<WarmPools> {
-  const { bb, host } = args;
-  const holder = `plugin:${bb.pluginId}` as const;
+  const { ctx, onChange } = args;
+  const host = ctx.environmentGitWorktreeHost;
+  const holder = `plugin:${ctx.pluginId}` as const;
   const stored = configurationSchema.safeParse(
-    await bb.storage.kv.get<unknown>(CONFIGURATION_KEY),
+    await ctx.storage.kv.get<unknown>(CONFIGURATION_KEY),
   );
   const configuration = stored.success ? stored.data : [];
   const sizes = new Map(
@@ -232,7 +203,6 @@ export async function createWarmPools(args: {
   const reserved = new Map<string, number>();
   const refilling = new Set<string>();
   const queues = new Map<string, ReturnType<typeof createSerialQueue>>();
-  const lifetime = new AbortController();
   let reconciling: Promise<void> | null = null;
   let reconcileAgain = false;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -289,7 +259,7 @@ export async function createWarmPools(args: {
   }
 
   async function saveConfiguration(): Promise<void> {
-    await bb.storage.kv.set(
+    await ctx.storage.kv.set(
       CONFIGURATION_KEY,
       configuredProjects()
         .sort((left, right) => left.localeCompare(right))
@@ -316,13 +286,13 @@ export async function createWarmPools(args: {
   }): Promise<Environment[]> {
     const members: Environment[] = [];
     for (let offset = 0; ; offset += LIST_PAGE_SIZE) {
-      const page = await bb.sdk.environments.list({
+      const page = await ctx.environments.list({
         ...filter,
         heldBy: holder,
         environmentProviderId: GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID,
         limit: LIST_PAGE_SIZE,
         offset,
-        signal: lifetime.signal,
+        signal: ctx.signal,
       });
       members.push(...page);
       if (page.length < LIST_PAGE_SIZE) return members;
@@ -332,11 +302,11 @@ export async function createWarmPools(args: {
   async function discard(member: Environment, why: string): Promise<void> {
     if (reserved.has(member.id)) return;
     try {
-      await bb.sdk.environments.delete({ environmentId: member.id });
-      bb.log.info(`Discarded warm worktree ${member.id}: ${why}`);
+      await ctx.environments.delete(member.id);
+      ctx.log.info(`Discarded warm worktree ${member.id}: ${why}`);
     } catch (error) {
       if (!isNotFound(error))
-        bb.log.warn(
+        ctx.log.warn(
           `Could not discard warm worktree ${member.id}: ${errorMessage(error)}`,
         );
     }
@@ -351,12 +321,9 @@ export async function createWarmPools(args: {
     for (const projectId of configuredProjects()) {
       let project;
       try {
-        project = await bb.sdk.projects.get({
-          projectId,
-          signal: lifetime.signal,
-        });
+        project = await ctx.projects.get(projectId, { signal: ctx.signal });
       } catch (error) {
-        if (lifetime.signal.aborted) throw error;
+        if (ctx.signal.aborted) throw error;
         if (isNotFound(error)) {
           sizes.delete(projectId);
           hostSizes.delete(projectId);
@@ -364,7 +331,7 @@ export async function createWarmPools(args: {
           await saveConfiguration();
         } else {
           unreachable.add(projectId);
-          bb.log.warn(
+          ctx.log.warn(
             `Warm worktrees skipped project ${projectId}: ${errorMessage(error)}`,
           );
         }
@@ -378,12 +345,13 @@ export async function createWarmPools(args: {
         let folders: string[] = [];
         if (configuredFolders.length > 0) {
           try {
-            const sourceFolders =
-              await bb.sdk.projects.sources.experimental_folders.list({
-                projectId,
+            const sourceFolders = await ctx.projects.sources.folders.list(
+              projectId,
+              {
                 sourceId: source.id,
-                signal: lifetime.signal,
-              });
+                signal: ctx.signal,
+              },
+            );
             folders = configuredFolders.flatMap((folder) => {
               const match = sourceFolders.find((entry) =>
                 samePath(entry.path, folder),
@@ -391,9 +359,9 @@ export async function createWarmPools(args: {
               return match === undefined ? [] : [match.path];
             });
           } catch (error) {
-            if (lifetime.signal.aborted) throw error;
+            if (ctx.signal.aborted) throw error;
             unreachable.add(projectId);
-            bb.log.warn(
+            ctx.log.warn(
               `Warm worktrees skipped project ${projectId}: ${errorMessage(error)}`,
             );
             continue;
@@ -417,7 +385,7 @@ export async function createWarmPools(args: {
     refilling.add(checkout.hostId);
     let created: Environment;
     try {
-      created = await bb.sdk.environments.experimental_create({
+      created = await ctx.environments.create({
         projectId: checkout.projectId,
         hostId: checkout.hostId,
         provider: {
@@ -427,20 +395,20 @@ export async function createWarmPools(args: {
         hold: "plugin",
       });
     } catch (error) {
-      if (lifetime.signal.aborted) return;
+      if (ctx.signal.aborted) return;
       const state = checkouts.get(key);
       if (state !== undefined) {
         state.lastError = `Could not create a warm worktree, trying again in 10 minutes: ${errorMessage(error)}`;
         state.retryAt = Date.now() + FAILURE_BACKOFF_MS;
       }
-      bb.log.warn(
+      ctx.log.warn(
         `Warm worktree for ${checkout.sourcePath} on ${checkout.hostId} failed: ${errorMessage(error)}`,
       );
       return;
     } finally {
       refilling.delete(checkout.hostId);
     }
-    bb.realtime.publish(WARM_POOLS_CHANGED_CHANNEL, {});
+    onChange();
     await untilSettled(created);
   }
 
@@ -448,14 +416,13 @@ export async function createWarmPools(args: {
     let current = member;
     while (isPreparing(current)) {
       try {
-        await delay(SETTLE_POLL_MS, undefined, { signal: lifetime.signal });
-        current = await bb.sdk.environments.get({
-          environmentId: member.id,
-          signal: lifetime.signal,
+        await delay(SETTLE_POLL_MS, undefined, { signal: ctx.signal });
+        current = await ctx.environments.get(member.id, {
+          signal: ctx.signal,
         });
       } catch (error) {
-        if (lifetime.signal.aborted || isNotFound(error)) return;
-        bb.log.warn(
+        if (ctx.signal.aborted || isNotFound(error)) return;
+        ctx.log.warn(
           `Could not check warm worktree ${member.id}: ${errorMessage(error)}`,
         );
         return;
@@ -485,20 +452,19 @@ export async function createWarmPools(args: {
       if (worktrees.length === 0) continue;
       let refreshed;
       try {
-        refreshed = await host.call(
-          "refreshPoolBase",
+        refreshed = await host.refreshPoolBase(
+          checkout.hostId,
           {
             sourcePath: folder,
             memberPaths: worktrees.map((worktree) => worktree.path),
           },
           {
-            hostId: checkout.hostId,
-            signal: lifetime.signal,
+            signal: ctx.signal,
             timeoutMs: REFRESH_TIMEOUT_MS,
           },
         );
       } catch (error) {
-        if (lifetime.signal.aborted) throw error;
+        if (ctx.signal.aborted) throw error;
         state.lastError = `Could not check ${folder} for updates, trying again in 2 minutes.`;
         continue;
       }
@@ -537,8 +503,8 @@ export async function createWarmPools(args: {
     );
     let refreshed;
     try {
-      refreshed = await host.call(
-        "refreshPoolBase",
+      refreshed = await host.refreshPoolBase(
+        checkout.hostId,
         {
           sourcePath: checkout.sourcePath,
           memberPaths: ready.flatMap((member) =>
@@ -546,14 +512,13 @@ export async function createWarmPools(args: {
           ),
         },
         {
-          hostId: checkout.hostId,
-          signal: lifetime.signal,
+          signal: ctx.signal,
           timeoutMs: REFRESH_TIMEOUT_MS,
         },
       );
     } catch (error) {
-      if (lifetime.signal.aborted) throw error;
-      bb.log.warn(
+      if (ctx.signal.aborted) throw error;
+      ctx.log.warn(
         `Could not check ${checkout.sourcePath} on ${checkout.hostId} for updates: ${errorMessage(error)}`,
       );
       state.lastError =
@@ -582,22 +547,21 @@ export async function createWarmPools(args: {
         )
           continue;
         try {
-          const restored = await host.call(
-            "restorePoolMember",
+          const restored = await host.restorePoolMember(
+            checkout.hostId,
             {
               sourcePath: checkout.sourcePath,
               path: member.path,
               placeholder: member.branchName,
             },
             {
-              hostId: checkout.hostId,
-              signal: lifetime.signal,
+              signal: ctx.signal,
               timeoutMs: REFRESH_TIMEOUT_MS,
             },
           );
           if (restored.status === "used") used.add(member.id);
         } catch (error) {
-          if (lifetime.signal.aborted) throw error;
+          if (ctx.signal.aborted) throw error;
           used.add(member.id);
         }
       }
@@ -664,7 +628,7 @@ export async function createWarmPools(args: {
     }
     const { desired, unreachable } = await desiredCheckouts();
     const connected = new Set(
-      (await bb.sdk.hosts.list({ signal: lifetime.signal }))
+      (await ctx.hosts.list({ signal: ctx.signal }))
         .filter((entry) => entry.status === "connected")
         .map((entry) => entry.id),
     );
@@ -699,7 +663,7 @@ export async function createWarmPools(args: {
       )
         checkouts.delete(key);
     }
-    bb.realtime.publish(WARM_POOLS_CHANGED_CHANNEL, {});
+    onChange();
   }
 
   function reconcile(): Promise<void> {
@@ -713,10 +677,12 @@ export async function createWarmPools(args: {
         try {
           await reconcileOnce();
         } catch (error) {
-          if (lifetime.signal.aborted) return;
-          bb.log.warn(`Warm worktree reconcile failed: ${errorMessage(error)}`);
+          if (ctx.signal.aborted) return;
+          ctx.log.warn(
+            `Warm worktree reconcile failed: ${errorMessage(error)}`,
+          );
         }
-      } while (reconcileAgain && !lifetime.signal.aborted);
+      } while (reconcileAgain && !ctx.signal.aborted);
     })().finally(() => {
       reconciling = null;
     });
@@ -724,7 +690,7 @@ export async function createWarmPools(args: {
   }
 
   function schedule(delayMs: number): void {
-    if (lifetime.signal.aborted || pendingTimer !== null) return;
+    if (ctx.signal.aborted || pendingTimer !== null) return;
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
       void reconcile();
@@ -732,16 +698,10 @@ export async function createWarmPools(args: {
     pendingTimer.unref?.();
   }
 
-  const interval = setInterval(() => {
-    if (enabled()) void reconcile();
-  }, RECONCILE_INTERVAL_MS);
-  interval.unref?.();
-  schedule(STARTUP_DELAY_MS);
-
   async function status(): Promise<WarmPoolStatus> {
     const [hosts, projects, members] = await Promise.all([
-      bb.sdk.hosts.list(),
-      bb.sdk.projects.list(),
+      ctx.hosts.list(),
+      ctx.projects.list(),
       listMembers({}),
     ]);
     const hostNames = new Map(hosts.map((entry) => [entry.id, entry.name]));
@@ -816,8 +776,7 @@ export async function createWarmPools(args: {
   async function handOff(
     request: Parameters<WarmPools["handOff"]>[0],
   ): Promise<WarmHandOff | null> {
-    const creating = await bb.sdk.environments.get({
-      environmentId: request.environmentId,
+    const creating = await ctx.environments.get(request.environmentId, {
       signal: request.signal,
     });
     if (creating.heldBy !== null) return null;
@@ -830,11 +789,10 @@ export async function createWarmPools(args: {
       placeholder: string;
       base: RemoteBase | null;
     }) =>
-      host.call(
-        "claimPoolMember",
+      host.claimPoolMember(
+        request.hostId,
         { ...target, checkTimeoutMs: HANDOFF_CHECK_TIMEOUT_MS },
         {
-          hostId: request.hostId,
           signal: request.signal,
           timeoutMs: CLAIM_TIMEOUT_MS,
         },
@@ -848,7 +806,7 @@ export async function createWarmPools(args: {
         discard(member, "its claim failed and it may have moved"),
       );
       if (request.signal.aborted) throw error;
-      bb.log.warn(
+      ctx.log.warn(
         `Warm worktree ${member.id} could not be handed off: ${errorMessage(error)}`,
       );
     };
@@ -880,7 +838,7 @@ export async function createWarmPools(args: {
         claimed.status === "base-unavailable"
       ) {
         reserved.delete(member.id);
-        bb.log.warn(
+        ctx.log.warn(
           `Warm worktree ${member.id} could not be handed off: ${claimed.status === "timed-out" ? checkTimedOut : claimed.reason}`,
         );
         break;
@@ -946,7 +904,7 @@ export async function createWarmPools(args: {
           folderClaimed.status === "timed-out" ||
           folderClaimed.status === "base-unavailable"
         )
-          bb.log.warn(
+          ctx.log.warn(
             `Warm worktree ${member.id} could not be handed off: its worktree of ${folder.sourcePath}: ${folderClaimed.status === "timed-out" ? checkTimedOut : folderClaimed.reason}`,
           );
         folderProblem = { discard: null };
@@ -979,7 +937,7 @@ export async function createWarmPools(args: {
             discard(member, "it moved to a new base but was not adopted"),
           );
         if (request.signal.aborted) throw error;
-        bb.log.warn(
+        ctx.log.warn(
           `Warm worktree ${member.id} could not be adopted: ${errorMessage(error)}`,
         );
         continue;
@@ -1001,14 +959,14 @@ export async function createWarmPools(args: {
     status,
     async setSize(projectId, size) {
       const parsed = poolSizeSchema.parse(size);
-      await bb.sdk.projects.get({ projectId });
+      await ctx.projects.get(projectId);
       if (parsed === 0) sizes.delete(projectId);
       else sizes.set(projectId, parsed);
       await saveAndReconcile();
     },
     async setHostSize(projectId, hostId, size) {
       const parsed = poolSizeSchema.nullable().parse(size);
-      const project = await bb.sdk.projects.get({ projectId });
+      const project = await ctx.projects.get(projectId);
       if (
         !project.sources.some(
           (source) => source.type === "local_path" && source.hostId === hostId,
@@ -1026,7 +984,7 @@ export async function createWarmPools(args: {
     },
     async setFolders(projectId, hostId, folders) {
       const requested = poolFoldersSchema.parse([...folders]);
-      const project = await bb.sdk.projects.get({ projectId });
+      const project = await ctx.projects.get(projectId);
       const source = project.sources.find(
         (candidate) =>
           candidate.type === "local_path" && candidate.hostId === hostId,
@@ -1036,8 +994,7 @@ export async function createWarmPools(args: {
           `Project ${projectId} has no checkout on machine ${hostId}`,
         );
       const known = (
-        await bb.sdk.projects.sources.experimental_folders.list({
-          projectId,
+        await ctx.projects.sources.folders.list(projectId, {
           sourceId: source.id,
         })
       ).map((entry) => entry.path);
@@ -1063,16 +1020,22 @@ export async function createWarmPools(args: {
         return await handOff(request);
       } catch (error) {
         if (request.signal.aborted) throw error;
-        bb.log.warn(`Warm worktree handoff failed: ${errorMessage(error)}`);
+        ctx.log.warn(`Warm worktree handoff failed: ${errorMessage(error)}`);
         return null;
       } finally {
         schedule(AFTER_HANDOFF_DELAY_MS);
       }
     },
-    dispose() {
-      lifetime.abort();
-      clearInterval(interval);
-      if (pendingTimer !== null) clearTimeout(pendingTimer);
+    start() {
+      const interval = setInterval(() => {
+        if (enabled()) void reconcile();
+      }, RECONCILE_INTERVAL_MS);
+      interval.unref?.();
+      schedule(STARTUP_DELAY_MS);
+      return () => {
+        clearInterval(interval);
+        if (pendingTimer !== null) clearTimeout(pendingTimer);
+      };
     },
   };
 }

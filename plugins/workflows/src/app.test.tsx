@@ -8,7 +8,37 @@ import {
   type CapturedPluginApp,
   type RenderSlotOptions,
 } from "@get-bb/plugin-sdk/testing/app";
-import type { WorkflowRunView } from "./ui-contract.js";
+import { definePlugin } from "@get-bb/plugin/server";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { threadRunsTag, Workflows, type WorkflowRunView } from "../contract.js";
+
+async function refreshTags(threadId: string): Promise<string[]> {
+  const { bb, harness } = createFakePluginHost({ pluginId: "workflows" });
+  const unused = () => {
+    throw new Error("This provider only refreshes");
+  };
+  await startPlugin(
+    definePlugin({
+      provides: [Workflows],
+      apply(ctx) {
+        const provided = ctx.provide(Workflows, {
+          active: unused,
+          view: unused,
+          stop: unused,
+        });
+        ctx.effect(() => {
+          provided.refreshTags([threadRunsTag(threadId)]);
+        });
+      },
+    }),
+    { bb },
+  );
+  const tags = harness.experimental_rpcInvalidations.flatMap(
+    (tags) => tags ?? [],
+  );
+  await harness.dispose();
+  return tags;
+}
 
 async function mount<Props extends object>(
   select: (app: CapturedPluginApp) => { component: ComponentType<Props> },
@@ -46,7 +76,8 @@ async function mount<Props extends object>(
     ...renderSlot(registration, props, options),
     Component: registration.component,
     calls,
-    refresh: async (tags: string[]) => {
+    refresh: async (threadId: string) => {
+      const tags = await refreshTags(threadId);
       await act(async () => invalidate(tags));
     },
   };
@@ -151,7 +182,7 @@ describe("workflow composer banner", () => {
             environmentId: null,
           },
         },
-        rpc: { workflowActiveRuns: () => ({ runs: current }) },
+        rpc: { "svc.workflows.active": () => ({ runs: current }) },
       },
     );
 
@@ -165,7 +196,7 @@ describe("workflow composer banner", () => {
     ).toBeTruthy();
 
     current = [];
-    await slot.refresh(["runs:thr_scope"]);
+    await slot.refresh("thr_scope");
     await waitFor(() =>
       expect(
         slot.queryByRole("button", { name: "Collapse 2 workflows" }),
@@ -173,7 +204,7 @@ describe("workflow composer banner", () => {
     );
 
     current = runs;
-    await slot.refresh(["runs:thr_scope"]);
+    await slot.refresh("thr_scope");
     expect(
       await slot.findByRole("button", {
         name: "2 workflows running. Show all",
@@ -196,7 +227,7 @@ describe("workflow composer banner", () => {
           },
         },
         rpc: {
-          workflowActiveRuns: () => {
+          "svc.workflows.active": () => {
             reads += 1;
             return {
               runs: [
@@ -214,7 +245,7 @@ describe("workflow composer banner", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
-    await slot.refresh(["runs:thr_scope"]);
+    await slot.refresh("thr_scope");
     expect(reads).toBe(2);
     expect(toggle.isConnected).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -236,7 +267,7 @@ describe("workflow composer banner", () => {
           },
         },
         rpc: {
-          workflowActiveRuns: () => {
+          "svc.workflows.active": () => {
             if (failing) throw new Error("outage");
             return { runs };
           },
@@ -245,22 +276,22 @@ describe("workflow composer banner", () => {
     );
 
     await waitFor(() => expect(slot.calls).toHaveLength(1));
-    await slot.refresh(["runs:thr_other"]);
+    await slot.refresh("thr_other");
     expect(slot.calls).toHaveLength(1);
 
     runs = [run];
-    await slot.refresh(["runs:thr_idle"]);
+    await slot.refresh("thr_idle");
     expect(await slot.findByText("Review the release")).toBeTruthy();
     expect(slot.calls).toHaveLength(2);
 
     failing = true;
-    await slot.refresh(["runs:thr_idle"]);
+    await slot.refresh("thr_idle");
     await waitFor(() => expect(slot.calls).toHaveLength(3));
     expect(slot.getByText("Review the release")).toBeTruthy();
 
     failing = false;
     runs = [];
-    await slot.refresh(["runs:thr_idle"]);
+    await slot.refresh("thr_idle");
     await waitFor(() =>
       expect(slot.queryByText("Review the release")).toBeNull(),
     );
@@ -282,7 +313,7 @@ describe("workflow composer banner", () => {
         },
         experimental_panel: { openTab },
         rpc: {
-          workflowActiveRuns: () => ({ runs: [run] }),
+          "svc.workflows.active": () => ({ runs: [run] }),
         },
       },
     );
@@ -301,9 +332,9 @@ describe("workflow composer banner", () => {
       title: "Review the release",
       params: { runId: run.id },
     });
-    expect(slot.calls.some((call) => call.method === "workflowStopRun")).toBe(
-      false,
-    );
+    expect(
+      slot.calls.some((call) => call.method === "svc.workflows.stop"),
+    ).toBe(false);
   });
 });
 
@@ -344,7 +375,7 @@ describe("workflow-preview directive", () => {
         message,
         openWorkspaceFile: null,
       },
-      { rpc: { workflowRunView: () => ({ run: runWithInertWorker }) } },
+      { rpc: { "svc.workflows.view": () => ({ run: runWithInertWorker }) } },
     );
 
     await slot.findByText("Adversarial review");
@@ -390,7 +421,7 @@ describe("workflow-preview directive", () => {
         message,
         openWorkspaceFile: null,
       },
-      { rpc: { workflowRunView: () => ({ run: unphasedRun }) } },
+      { rpc: { "svc.workflows.view": () => ({ run: unphasedRun }) } },
     );
 
     await slot.findByText("Other work");
@@ -422,7 +453,7 @@ describe("workflow-preview directive", () => {
       },
       {
         rpc: {
-          workflowRunView: () => {
+          "svc.workflows.view": () => {
             attempt += 1;
             if (attempt === 1) throw new Error("initial outage");
             if (attempt === 3) throw new Error("refresh outage");
@@ -436,17 +467,17 @@ describe("workflow-preview directive", () => {
       /initial outage/i,
     );
 
-    await slot.refresh(["runs:thr_origin"]);
+    await slot.refresh("thr_origin");
     expect(await slot.findByText("Review the release")).toBeTruthy();
     expect(slot.queryByText("Complete")).toBeNull();
 
-    await slot.refresh(["runs:thr_origin"]);
+    await slot.refresh("thr_origin");
     expect((await slot.findByRole("status")).textContent).toBe(
       "Could not refresh: refresh outage.",
     );
     expect(slot.getByText("Review the release")).toBeTruthy();
 
-    await slot.refresh(["runs:thr_origin"]);
+    await slot.refresh("thr_origin");
     expect(await slot.findByText("Complete")).toBeTruthy();
     expect(slot.queryByRole("status")).toBeNull();
     expect(attempt).toBe(4);
@@ -464,7 +495,7 @@ describe("workflow-preview directive", () => {
       },
       {
         rpc: {
-          workflowRunView: () => {
+          "svc.workflows.view": () => {
             if (failing) throw new Error("server unavailable");
             return { run: null };
           },
@@ -476,7 +507,7 @@ describe("workflow-preview directive", () => {
       "Workflow run not found.",
     );
     failing = true;
-    await slot.refresh(["runs:thr_origin"]);
+    await slot.refresh("thr_origin");
     await waitFor(() =>
       expect(slot.getByRole("alert").textContent).toBe("server unavailable"),
     );
@@ -491,11 +522,14 @@ describe("workflow thread panel", () => {
       { threadId: "thr_origin", environment: null, params: { runId: run.id } },
       {
         rpc: {
-          workflowRunView: () => ({
+          "svc.workflows.view": () => ({
             run: stopped ? { ...run, status: "cancelled" as const } : run,
           }),
-          workflowStopRun: (input) => {
-            expect(input).toEqual({ threadId: "thr_origin", runId: run.id });
+          "svc.workflows.stop": (input) => {
+            expect(input).toEqual({
+              id: "thr_origin",
+              input: { runId: run.id },
+            });
             stopped = true;
             return {
               stopped: true,
@@ -527,8 +561,8 @@ describe("workflow thread panel", () => {
     fireEvent.click(button);
     await slot.findByText("Cancelled");
     expect(slot.calls.map((call) => call.method)).toEqual([
-      "workflowRunView",
-      "workflowStopRun",
+      "svc.workflows.view",
+      "svc.workflows.stop",
     ]);
   });
 
@@ -541,7 +575,7 @@ describe("workflow thread panel", () => {
     let attempts = 0;
     const slot = await mount((app) => app.threadPanelActions[0]!, props, {
       rpc: {
-        workflowRunView: () => {
+        "svc.workflows.view": () => {
           attempts++;
           if (attempts === 2) throw new Error("new thread unavailable");
           return { run: attempts === 1 ? run : null };
@@ -554,13 +588,13 @@ describe("workflow thread panel", () => {
     expect((await slot.findByRole("alert")).textContent).toMatch(
       /new thread unavailable/,
     );
-    await slot.refresh(["runs:thr_other"]);
+    await slot.refresh("thr_other");
     await slot.findByText("No workflow runs were found for this thread.");
-    await slot.refresh(["runs:thr_origin"]);
+    await slot.refresh("thr_origin");
     expect(slot.calls.map(({ input }) => input)).toEqual([
-      { threadId: props.threadId, runId: run.id },
-      { threadId: "thr_other", runId: run.id },
-      { threadId: "thr_other", runId: run.id },
+      { id: props.threadId, input: { runId: run.id } },
+      { id: "thr_other", input: { runId: run.id } },
+      { id: "thr_other", input: { runId: run.id } },
     ]);
     expect(slot.queryByText("Review the release")).toBeNull();
   });

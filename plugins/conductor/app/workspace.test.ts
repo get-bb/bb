@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { PluginSidebarProject } from "@get-bb/plugin-sdk/app";
+import type { SidebarProject } from "@get-bb/plugin/ui";
 import { testThread } from "./testing/thread.js";
 import { findWorkspace } from "./workspace.js";
 
-const projects: PluginSidebarProject[] = [
+const projects: SidebarProject[] = [
   {
     id: "p1",
     name: "wowza",

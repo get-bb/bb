@@ -29,7 +29,9 @@ const workspacePackageNames = new Set(
     )
     .filter((manifestPath) => existsSync(manifestPath))
     .map((manifestPath) => JSON.parse(readFileSync(manifestPath, "utf8")).name)
-    .filter((name) => name !== "@get-bb/plugin-sdk"),
+    .filter(
+      (name) => name !== "@get-bb/plugin-sdk" && name !== "@get-bb/plugin",
+    ),
 );
 
 function isWorkspacePackage(specifier) {
@@ -196,14 +198,15 @@ const forkablePluginImports = {
     function check(node) {
       if (node?.type !== "Literal" || typeof node.value !== "string") return;
       const specifier = node.value;
+      if (/^bb-plugin-[^/]+\/contract$/u.test(specifier)) return;
       if (isWorkspacePackage(specifier)) {
         context.report({
           node,
-          message: `${specifier} is a bb workspace package, which a copy of this plugin cannot install. Forkable plugins import only @get-bb/plugin-sdk, npm packages, their own files, and registry components through @/ (for example @/components/ui/button) (scripts/forkable-plugins.json).`,
+          message: `${specifier} is a bb workspace package, which a copy of this plugin cannot install. Forkable plugins import only @get-bb/plugin, @get-bb/plugin-sdk, the contract of another plugin (bb-plugin-<id>/contract), npm packages, their own files, and registry components through @/ (for example @/components/ui/button) (scripts/forkable-plugins.json).`,
         });
         return;
       }
-      if (specifier.startsWith("@get-bb/plugin-sdk/internal/")) {
+      if (/^@get-bb\/plugin(?:-sdk)?\/internal\//u.test(specifier)) {
         context.report({
           node,
           message: `${specifier} is an internal SDK module that bb can change in any release. Forkable plugins import only the SDK's public entry points (scripts/forkable-plugins.json).`,

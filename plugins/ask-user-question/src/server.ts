@@ -1,7 +1,9 @@
-import type {
-  PluginAgentToolResult,
-  PluginInteractionCancelReason,
-} from "@get-bb/plugin-sdk";
+import { Agents, Interactions } from "@get-bb/plugin";
+import {
+  definePlugin,
+  type AgentToolResult,
+  type InteractionCancelReason,
+} from "@get-bb/plugin/server";
 import { question, toolInputSchema } from "./contracts.js";
 import { TOOL_DESCRIPTION, buildTimeoutMessage } from "./tool-definition.js";
 import {
@@ -12,8 +14,6 @@ import {
   describeAnswers,
   validateToolInput,
 } from "./translate.js";
-
-import { definePlugin } from "@get-bb/plugin-sdk/next";
 
 export const TOOL_NAME = "AskUserQuestion";
 
@@ -36,7 +36,7 @@ function questionTimeoutMs(value: string): number {
 }
 
 function cancelledMessage(
-  reason: PluginInteractionCancelReason,
+  reason: InteractionCancelReason,
   askedAt: number,
 ): string {
   switch (reason) {
@@ -53,24 +53,24 @@ function cancelledMessage(
   }
 }
 
-function errorResult(message: string): PluginAgentToolResult {
+function errorResult(message: string): AgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
 export default definePlugin({
-  inject: ["agents", "agent/configure", "settings", "interactions"],
+  inject: [Agents, Interactions],
+  settings: {
+    questionTimeout: {
+      type: "select",
+      label: "Question timeout",
+      description:
+        "How long a question card stays open waiting for your answer.",
+      options: [...QUESTION_TIMEOUT_OPTIONS.keys()],
+      default: "30 minutes",
+      live: true,
+    },
+  },
   apply(ctx) {
-    const settings = ctx.settings.define({
-      questionTimeout: {
-        type: "select",
-        label: "Question timeout",
-        description:
-          "How long a question card stays open waiting for your answer.",
-        options: [...QUESTION_TIMEOUT_OPTIONS.keys()],
-        default: "30 minutes",
-      },
-    });
-
     ctx.agents.tool({
       name: TOOL_NAME,
       description: TOOL_DESCRIPTION,
@@ -94,7 +94,7 @@ export default definePlugin({
           );
         }
 
-        const { questionTimeout } = await settings.get();
+        const { questionTimeout } = ctx.settings;
         const askedAt = Date.now();
         let result;
         try {
@@ -138,7 +138,7 @@ export default definePlugin({
       },
     });
 
-    ctx.on("agent/configure", (context) => {
+    ctx.on("agents/configure", (context) => {
       if (context.provider.capabilities.supportsNativeUserQuestion) {
         return { tools: [], skills: [] };
       }

@@ -1,19 +1,17 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 import {
-  sidebarFooter,
+  hasServers,
+  useServers,
+  type Server,
   type SidebarFooterDisclosureProps,
-} from "@get-bb/plugin-sdk/next/app";
+} from "@get-bb/plugin/experimental-ui";
 import type { ReactNode } from "react";
-import {
-  experimental_hasServers,
-  experimental_useServers,
-  type ExperimentalServer,
-} from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-const SERVER_KIND_ICON: Record<ExperimentalServer["kind"], string> = {
+const SERVER_KIND_ICON: Record<Server["kind"], string> = {
   local: "Laptop",
   account: "Cloud",
   custom: "Globe",
@@ -33,7 +31,7 @@ function focusOnMount(row: HTMLButtonElement | null): void {
 }
 
 function ServerSwitcher({ dismiss }: SidebarFooterDisclosureProps) {
-  const choices = experimental_useServers();
+  const choices = useServers();
   if (choices === null) return null;
   const focusedServer =
     choices.servers.find((server) => server.active) ?? choices.servers[0];
@@ -149,11 +147,10 @@ function ServerAction({
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Shell],
   apply(ctx) {
-    if (!experimental_hasServers()) return;
-    ctx.slots.register(sidebarFooter, {
+    if (!hasServers()) return;
+    ctx.shell.sidebarFooter.add({
       kind: "disclosure",
       id: "servers",
       label: "Servers",

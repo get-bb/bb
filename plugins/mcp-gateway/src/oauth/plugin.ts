@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Http, Server, System } from "@get-bb/plugin";
 import type { Context } from "hono";
 import type { ConnectionStore, ResolvedConnection } from "../connections.js";
 import type { Gateway } from "../engine/gateway.js";
@@ -15,11 +15,7 @@ import {
   createOrigins,
 } from "./origins.js";
 import { callbackPage } from "./pages.js";
-import {
-  ORGANIZATION_ID,
-  SIGN_IN_CHANNEL,
-  createSignInService,
-} from "./sign-in.js";
+import { ORGANIZATION_ID, createSignInService } from "./sign-in.js";
 import type { SignInEvent, SignInService } from "./sign-in.js";
 import { createOAuthStore } from "./store.js";
 
@@ -63,8 +59,14 @@ function requestOrigins(context: Context): string[] {
 }
 
 export function setUpSignIn(
-  bb: Pick<BbPluginApi, "http" | "pluginId" | "realtime" | "sdk" | "server">,
+  bb: {
+    http: Client<typeof Http>;
+    pluginId: string;
+    server: Client<typeof Server>;
+    system: Client<typeof System>;
+  },
   deps: {
+    publish(event: SignInEvent): void;
     db: Parameters<typeof createOAuthStore>[0];
     box: SecretBox;
     connections: ConnectionStore;
@@ -79,11 +81,11 @@ export function setUpSignIn(
     store,
     log: deps.log,
     onEnded: () =>
-      bb.realtime.publish(SIGN_IN_CHANNEL, {
+      deps.publish({
         connectionId: ORGANIZATION_ID,
         outcome: "ended",
         message: null,
-      } satisfies SignInEvent),
+      }),
   });
   const oauth = createOAuthManager({
     store,
@@ -92,11 +94,11 @@ export function setUpSignIn(
     clientDocument: async () =>
       origins.reachableClientDocument(await origins.pick(undefined)),
     onLapsed: (connection) =>
-      bb.realtime.publish(SIGN_IN_CHANNEL, {
+      deps.publish({
         connectionId: connection.id,
         outcome: "ended",
         message: null,
-      } satisfies SignInEvent),
+      }),
   });
   const listeners = new Set<(event: SignInEvent) => void>();
   const target = (connection: ResolvedConnection): UpstreamTarget =>
@@ -109,7 +111,7 @@ export function setUpSignIn(
     gateway: deps.gateway,
     target,
     changed: (event) => {
-      bb.realtime.publish(SIGN_IN_CHANNEL, event);
+      deps.publish(event);
       for (const listener of [...listeners]) listener(event);
     },
   });

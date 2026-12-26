@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import { z } from "zod";
 
 export const codexAiFailureCodeSchema = z.enum([
@@ -54,17 +54,18 @@ export const codexAiStatusSchema = z.discriminatedUnion("ready", [
 ]);
 export type CodexAiStatus = z.infer<typeof codexAiStatusSchema>;
 
-export const codexAiHostContract = defineRpcContract({
-  "codex.ai.complete": {
-    input: codexAiCompleteInputSchema,
-    output: textResultSchema,
+export const CodexAi = defineService(
+  "provider-codex/ai",
+  {
+    complete: method({
+      input: codexAiCompleteInputSchema,
+      output: textResultSchema,
+    }),
+    transcribe: method({
+      input: codexAiTranscribeInputSchema,
+      output: textResultSchema,
+    }),
+    status: method({ output: codexAiStatusSchema }),
   },
-  "codex.ai.transcribe": {
-    input: codexAiTranscribeInputSchema,
-    output: textResultSchema,
-  },
-  "codex.ai.status": {
-    input: z.object({}).strict(),
-    output: codexAiStatusSchema,
-  },
-});
+  { on: "host" },
+);

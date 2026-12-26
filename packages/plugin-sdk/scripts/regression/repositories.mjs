@@ -4,6 +4,34 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+const memberName = (wire) => wire.slice(wire.lastIndexOf(".") + 1);
+
+function memberContract({ contract }) {
+  return Object.fromEntries(
+    Object.entries(contract).map(([wire, member]) => [
+      memberName(wire),
+      { ...member, wire },
+    ]),
+  );
+}
+
+function memberWorker(entry, worker) {
+  const contract = memberContract(entry);
+  return {
+    contract,
+    call: (name, ...args) =>
+      worker.experimental_call(contract[name].wire, ...args),
+    dispose: () => worker.experimental_dispose(),
+  };
+}
+
+const publicMethods = (harness) =>
+  harness.registrations.experimental_publishedRpcMethods
+    .filter(({ method }) => !method.startsWith("svc."))
+    .sort((a, b) => (a.method < b.method ? -1 : 1));
+
+const publicTags = (tags) => tags?.filter((tag) => !tag.startsWith("svc."));
+
 export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
   const tempDir = await mkdtemp(join(tmpdir(), "bb-replay-repos-"));
   const path = join(tempDir, "checkout");
@@ -24,8 +52,8 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
       { cwd: path, stdio: "pipe" },
     );
   const options = { experimental_paths: { tempDir, dataDir: tempDir } };
-  const worker = createWorker(gitHost, options);
-  const pr = createWorker(prHost, options);
+  const worker = memberWorker(gitHost, createWorker(gitHost, options));
+  const pr = memberWorker(prHost, createWorker(prHost, options));
   try {
     await mkdir(path);
     git("init", "--initial-branch=main");
@@ -40,12 +68,12 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
       knownPatches: [],
     };
     await assert.rejects(
-      worker.experimental_call("status", input, {
+      worker.call("status", input, {
         signal: AbortSignal.abort(),
       }),
       { name: "AbortError" },
     );
-    const clean = await worker.experimental_call("status", input);
+    const clean = await worker.call("status", input);
     assert.equal(clean.outcome, "available");
     assert.equal(clean.value.workingTree.fileCount, 0);
     await writeFile(file, "two\n");
@@ -54,7 +82,7 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
       freshness: { work: "two", refs: "main" },
       files: [query],
     };
-    const snapshot = await worker.experimental_call("snapshot", request);
+    const snapshot = await worker.call("snapshot", request);
     assert.equal(snapshot.outcome, "available");
     const {
       status,
@@ -65,7 +93,7 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
     assert.deepEqual(names, ["example.txt"]);
     const patch = listed.value.initialPatches[0].patch;
     assert.match(patch, /\+two/);
-    const repeat = await worker.experimental_call("snapshot", {
+    const repeat = await worker.call("snapshot", {
       ...request,
       statusUnless: status.fingerprint,
       files: [{ ...query, unless: listed.fingerprint }],
@@ -74,24 +102,24 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
       status: { outcome: "unchanged" },
       files: [{ outcome: "unchanged" }],
     });
-    const refs = await pr.experimental_call("upstream", { path });
+    const refs = await pr.call("upstream", { path });
     assert.deepEqual(refs, { branchName: "main", oid: null });
     git("checkout", "--detach");
     const read = { path, refresh: false, known: null };
-    const views = await pr.experimental_call("views", {
+    const views = await pr.call("views", {
       reads: [read, { ...read, path: join(tempDir, "missing") }],
     });
     const outcomes = views.map((row) => row.lookup.outcome);
     assert.deepEqual(outcomes, ["none", "unavailable"]);
     assert.equal(views[0].refs.branchName, null);
     assert.equal(views[1].refs, null);
-    assert.equal(prHost.contract.views.experimental_retryable, true);
-    assert.notEqual(prHost.contract.act.experimental_retryable, true);
-    await worker.experimental_dispose();
-    await assert.rejects(worker.experimental_call("status", input), /disposed/);
+    assert.equal(pr.contract.views.experimental_retryable, true);
+    assert.notEqual(pr.contract.act.experimental_retryable, true);
+    await worker.dispose();
+    await assert.rejects(worker.call("status", input), /disposed/);
     return [
-      Object.keys(gitHost.contract),
-      Object.keys(prHost.contract),
+      Object.keys(worker.contract).sort(),
+      Object.keys(pr.contract).sort(),
       clean.value.workingTree.fileCount,
       status.value.workingTree.fileCount,
       names,
@@ -101,10 +129,7 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
       outcomes,
     ];
   } finally {
-    await Promise.all([
-      worker.experimental_dispose(),
-      pr.experimental_dispose(),
-    ]);
+    await Promise.all([worker.dispose(), pr.dispose()]);
     await rm(tempDir, { recursive: true, force: true });
   }
 }
@@ -158,7 +183,8 @@ export async function pullRequestStatus({
           }),
       },
     },
-    experimental_callHostRpc: ({ method, input, hostId, timeoutMs }) => {
+    experimental_callHostRpc: ({ method: wire, input, hostId, timeoutMs }) => {
+      const method = memberName(wire);
       assert.equal(hostId, "machine");
       if (method === "views") {
         batches.push(input.reads.map((read) => read.path));
@@ -186,7 +212,7 @@ export async function pullRequestStatus({
   const call = (method, input = env) => current.callRpc(method, input);
   try {
     await mount(bb);
-    const methods = current.registrations.experimental_publishedRpcMethods;
+    const methods = publicMethods(current);
     assert.deepEqual(methods.map((m) => m.method).sort(), [
       "markDraft",
       "markReady",
@@ -292,7 +318,8 @@ export async function gitWorkingTree({
         }),
       },
     },
-    experimental_callHostRpc: ({ method, input, hostId }) => {
+    experimental_callHostRpc: ({ method: wire, input, hostId }) => {
+      const method = memberName(wire);
       assert.equal(hostId, "machine");
       assert.equal(input.path, "/workspace/work");
       calls.push(method);
@@ -329,7 +356,7 @@ export async function gitWorkingTree({
   const call = (method, input) => current.callRpc(method, input);
   try {
     await mount(bb);
-    const methods = current.registrations.experimental_publishedRpcMethods;
+    const methods = publicMethods(current);
     assert.equal(new Set(methods.map((entry) => entry.method)).size, 15);
     const keys = ["work", "plain", "starting"];
     const status = await call("status", { keys });
@@ -350,12 +377,12 @@ export async function gitWorkingTree({
     assert.deepEqual(branches.branches, ["main"]);
     const patches = await call("patches", { keys: [patch] });
     assert.equal(patches[patch].patch.path, "file.ts");
-    const frames = current.experimental_rpcInvalidations.slice();
+    const frames = current.experimental_rpcInvalidations.map(publicTags);
     assert.deepEqual(frames, []);
     for (const stop of watches) stop();
     const refreshed = await call("refresh", env);
     assert.deepEqual(refreshed, { ok: true });
-    const change = current.experimental_rpcInvalidations.at(-1);
+    const change = publicTags(current.experimental_rpcInvalidations.at(-1));
     assert.deepEqual(change, ["status:work", "files:work", "refs:work"]);
     await assert.rejects(
       call("markViewed", { ...input, path: "", revision: "r1" }),

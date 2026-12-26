@@ -1,9 +1,7 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import entry, { EXPERIMENT_KEY } from "../server.js";
-const plugin = testFactory(entry);
 import {
   createFakeAuthServer,
   protectServer,
@@ -104,7 +102,7 @@ async function world() {
     projectId: "proj_1",
     archivedAt: null,
   }));
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   await host.harness.behavior.runCli(["add", url, "--name", "Notes"]);
 
   const shown: string[] = [];

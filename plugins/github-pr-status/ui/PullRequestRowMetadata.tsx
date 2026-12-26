@@ -1,19 +1,22 @@
 import { useState } from "react";
 import { useMemo } from "react";
-import {
-  experimental_useRpcKeyedQuery,
-  type ExperimentalThreadRowMetadataDataInput,
-  type ExperimentalThreadRowMetadataProps,
-  type PluginSidebarThread,
-} from "@get-bb/plugin-sdk/app";
+import type {
+  ThreadRowMetadataDataInput,
+  ThreadRowMetadataProps,
+} from "@get-bb/plugin/experimental-ui";
+import type { SidebarThread } from "@get-bb/plugin/ui";
+import { useObserveKeys, useRefresh, useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { EnvironmentPullRequest, PullRequest } from "../contract";
-import { pullRequestsReadContract } from "../read-contract";
+import {
+  PullRequestStatus,
+  type EnvironmentPullRequest,
+  type PullRequest,
+} from "../contract";
 import {
   PULL_REQUEST_STATE_DISPLAY,
   describePullRequestStatus,
@@ -116,9 +119,11 @@ export function PullRequestBadge({
   );
 }
 
-type PullRequestRows = Record<string, EnvironmentPullRequest> | undefined;
+type PullRequestRows =
+  | Readonly<Record<string, EnvironmentPullRequest>>
+  | undefined;
 
-function rowEnvironmentIds(thread: PluginSidebarThread): readonly string[] {
+function rowEnvironmentIds(thread: SidebarThread): readonly string[] {
   if (thread.environment === null) {
     return thread.experimental_workEnvironmentIds;
   }
@@ -128,29 +133,28 @@ function rowEnvironmentIds(thread: PluginSidebarThread): readonly string[] {
 
 export function usePullRequestRows({
   threads,
-}: ExperimentalThreadRowMetadataDataInput): PullRequestRows {
+}: ThreadRowMetadataDataInput): PullRequestRows {
   const keys = useMemo(
     () => [...new Set(threads.flatMap(rowEnvironmentIds))],
     [threads],
   );
-  const query = experimental_useRpcKeyedQuery({
-    contract: pullRequestsReadContract,
-    method: "pullRequests",
+  const { data } = useObserveKeys(
+    useService(PullRequestStatus).pullRequests,
     keys,
-    enabled: keys.length > 0,
-  });
+  );
+  const { refresh } = useRefresh();
   useRefetchOnShowAndFocus({
     shown: keys.length > 0 ? "thread-row-metadata" : null,
-    loaded: query.data !== undefined && Object.keys(query.data).length > 0,
-    refetch: query.refetch,
+    loaded: Object.keys(data).length > 0,
+    refetch: async () => refresh(),
   });
-  return query.data;
+  return data;
 }
 
 export function PullRequestRowMetadata({
   thread,
   data,
-}: ExperimentalThreadRowMetadataProps<PullRequestRows>) {
+}: ThreadRowMetadataProps<PullRequestRows>) {
   const seen = new Set<string>();
   const pullRequests = rowEnvironmentIds(thread).flatMap((environmentId) => {
     const row = data?.[environmentId];

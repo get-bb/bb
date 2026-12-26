@@ -1,8 +1,8 @@
 # Browser Automation for BB
 
 Thread-owned browser scripts, desktop attachment, and local headless Chrome
-on enrolled hosts. Requires the public
-`bb.sdk.experimental_desktopBrowsers` API (SDK 0.4.48 or newer).
+on enrolled hosts. Reaches the desktop app through `experimental_desktopBrowsers`
+on the `Sdk` service from `@get-bb/plugin/experimental`.
 
 Browser Automation is optional and disabled by default. Enable it in plugin
 settings when you want to use it.
@@ -119,7 +119,7 @@ bb browser-automation close <session-id> --json
 
 Outside a thread, supply `--thread <thread-id>`. Calls from an existing thread
 cannot override its ownership. `--script-file` requires `--script-host <host-id>` naming the source host
-explicitly and is read through `bb.sdk.files`, then transferred as script text to the
+explicitly and is read through the `Files` service, then transferred as script text to the
 browser host. Relative paths use the invoking CLI working directory. Browser
 file reads/writes still occur on the browser's host; scripts are not run in the
 thread's folder.

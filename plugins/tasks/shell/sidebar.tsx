@@ -6,7 +6,7 @@ import type {
   SidebarProjectSummary,
   Task,
 } from "../shared/contract.js";
-import { useTasksRpc } from "./data.js";
+import { useTasksUi } from "./data.js";
 import type { TasksRoute } from "./routes.js";
 import {
   PresetDialog,
@@ -183,7 +183,7 @@ export function TasksSidebar({
   const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const [presetDialog, setPresetDialog] = useState<{
     key: number;
     editing: Preset | null;
@@ -370,7 +370,7 @@ export function TasksSidebar({
             if (!open) setPresetDialog(null);
           }}
           editing={presetDialog.editing}
-          onSave={(draft) => savePresetDraft(rpc, presetDialog.editing, draft)}
+          onSave={(draft) => savePresetDraft(api, presetDialog.editing, draft)}
         />
       ) : null}
     </div>

@@ -1,4 +1,4 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import plugin from "./server.js";
 
@@ -40,7 +40,7 @@ async function load(account: AccountBehaviour) {
       },
     },
   });
-  await plugin(host.bb);
+  await startPlugin(plugin, { bb: host.bb });
   return { host, calls };
 }
 

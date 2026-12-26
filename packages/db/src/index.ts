@@ -1,4 +1,8 @@
-export { afterCommit, createConnection } from "./connection.js";
+export {
+  afterCommit,
+  createConnection,
+  rootConnectionOf,
+} from "./connection.js";
 export type {
   DbConnection,
   DbQueryConnection,
@@ -27,6 +31,7 @@ export {
   createQueuedThreadMessageId,
   createEventId,
   createHostId,
+  createTerminalSessionId,
   createThreadProvisioningId,
 } from "./ids.js";
 

@@ -371,6 +371,9 @@ export async function resolveThreadRuntimeCommandConfig(
   markTurnTraceSpan("runtimeConfig.env");
   const injectedSkillSources = (
     await resolveSkillCatalog(deps, {
+      threadId: args.thread.id,
+      projectId: args.thread.projectId,
+      providerId: args.thread.providerId,
       projectSkillSources: workspaceAgentContext.projectSkillSources,
       sharedSkillSources: workspaceAgentContext.sharedSkills.runtimeSources,
       pluginSkillSelections: conditionalConfiguration.selectedSkillIdsByPlugin,

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { InlineVis } from "./contract";
 
 let app: Awaited<ReturnType<typeof loadPluginApp>>;
 
@@ -146,30 +148,35 @@ describe("InlineVisDirective", () => {
         openWorkspaceFile: null,
       };
       const first = renderSlot(app.messageDirectives[0]!, props, {
-        rpc: {
-          preparePreview: () => ({
-            kind: "markdown",
-            file: "notes.md",
-            source: "workspace",
-            target: {
-              kind: "workspace",
-              environmentId: "env_1",
-              path: "notes.md",
-            },
-            rootPath: "/work/repo",
-            content: "Previously loaded notes",
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: () => ({
+              kind: "markdown",
+              file: "notes.md",
+              source: "workspace",
+              target: {
+                kind: "workspace",
+                environmentId: "env_1",
+                path: "notes.md",
+              },
+              rootPath: "/work/repo",
+              content: "Previously loaded notes",
+            }),
           }),
-        },
+        ],
       });
       await first.findByText("Previously loaded notes");
       first.unmount();
       const options = {
-        rpc: {
-          preparePreview: () => {
-            if (failure === "disconnected") throw new Error("Connection lost");
-            return { kind: "not-found", file: "notes.md" };
-          },
-        },
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: () => {
+              if (failure === "disconnected")
+                throw new Error("Connection lost");
+              return { kind: "not-found", file: "notes.md" };
+            },
+          }),
+        ],
       };
       const second = renderSlot(app.messageDirectives[0]!, props, options);
       if (failure === "not-found") {
@@ -198,7 +205,7 @@ describe("InlineVisDirective", () => {
         message,
         openWorkspaceFile: null,
       },
-      { rpc: {} },
+      { services: [fakeService(InlineVis)] },
     );
 
     await slot.findByRole("alert");
@@ -216,38 +223,16 @@ describe("InlineVisDirective", () => {
         openWorkspaceFile: null,
       },
       {
-        rpc: {
-          preparePreview: (input) => {
-            expect(input).toEqual({
-              threadId: "thr_1",
-              file: "demo.html",
-              source: "project",
-              embedAssets: false,
-            });
-            throw new Error(
-              'Invalid option: expected "workspace"|"thread-storage"',
-            );
-          },
-        },
+        services: [fakeService(InlineVis)],
       },
     );
 
     const alert = await slot.findByRole("alert");
     expect(alert.textContent).toMatch(
-      /expected "workspace"\|"thread-storage"/i,
+      /expected one of "workspace"\|"thread-storage"/i,
     );
     expect(slot.container.querySelector("iframe")).toBeNull();
-    expect(slot.rpcCalls).toEqual([
-      {
-        method: "preparePreview",
-        input: {
-          threadId: "thr_1",
-          file: "demo.html",
-          source: "project",
-          embedAssets: false,
-        },
-      },
-    ]);
+    expect(slot.rpcCalls).toEqual([]);
   });
 
   it("renders an HTML page in a borderless opaque-origin frame built from its content", async () => {
@@ -256,18 +241,20 @@ describe("InlineVisDirective", () => {
       directiveProps({ file: "charts/demo file.html" }),
       {
         experiments: ["inlineVisEmbedAssets"],
-        rpc: {
-          preparePreview: (input) => {
-            expect(input).toEqual({
-              threadId: "thr_1",
-              file: "charts/demo file.html",
-              embedAssets: true,
-            });
-            return htmlPreview("charts/demo file.html", {
-              content: "<h1>Quarterly chart</h1>",
-            });
-          },
-        },
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: (input) => {
+              expect(input).toEqual({
+                threadId: "thr_1",
+                file: "charts/demo file.html",
+                embedAssets: true,
+              });
+              return htmlPreview("charts/demo file.html", {
+                content: "<h1>Quarterly chart</h1>",
+              });
+            },
+          }),
+        ],
       },
     );
 
@@ -320,7 +307,7 @@ describe("InlineVisDirective", () => {
     ]);
     expect(slot.rpcCalls).toEqual([
       {
-        method: "preparePreview",
+        method: "svc.inline-vis.preparePreview",
         input: {
           threadId: "thr_1",
           file: "charts/demo file.html",
@@ -338,29 +325,31 @@ describe("InlineVisDirective", () => {
         file: "reports/result file.html",
       }),
       {
-        rpc: {
-          preparePreview: (input) => {
-            expect(input).toEqual({
-              threadId: "thr_1",
-              file: "reports/result file.html",
-              source: "thread-storage",
-              embedAssets: false,
-            });
-            return {
-              kind: "html",
-              file: "reports/result file.html",
-              source: "thread-storage",
-              target: {
-                kind: "thread-storage",
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: (input) => {
+              expect(input).toEqual({
                 threadId: "thr_1",
-                path: "reports/result file.html",
-              },
-              url: "/api/v1/threads/thr_1/thread-storage/files/reports/result%20file.html",
-              content: "<p>report</p>",
-              sha256: "sha-thread-storage-report",
-            };
-          },
-        },
+                file: "reports/result file.html",
+                source: "thread-storage",
+                embedAssets: false,
+              });
+              return {
+                kind: "html",
+                file: "reports/result file.html",
+                source: "thread-storage",
+                target: {
+                  kind: "thread-storage",
+                  threadId: "thr_1",
+                  path: "reports/result file.html",
+                },
+                url: "/api/v1/threads/thr_1/thread-storage/files/reports/result%20file.html",
+                content: "<p>report</p>",
+                sha256: "sha-thread-storage-report",
+              };
+            },
+          }),
+        ],
       },
     );
 
@@ -393,7 +382,13 @@ describe("InlineVisDirective", () => {
     const slot = renderSlot(
       app.messageDirectives[0]!,
       directiveProps({ file: "demo.html" }),
-      { rpc: { preparePreview: () => htmlPreview("demo.html") } },
+      {
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: () => htmlPreview("demo.html"),
+          }),
+        ],
+      },
     );
 
     const open = await slot.findByRole("link", {
@@ -428,9 +423,11 @@ describe("InlineVisDirective", () => {
 
   it("fits the frame to the height its own page reports, remembers it, and honours a height cap", async () => {
     const options = {
-      rpc: {
-        preparePreview: () => htmlPreview("fit.html", { sha256: "sha-fit" }),
-      },
+      services: [
+        fakeService(InlineVis, {
+          preparePreview: () => htmlPreview("fit.html", { sha256: "sha-fit" }),
+        }),
+      ],
     };
     const first = renderSlot(
       app.messageDirectives[0]!,
@@ -476,7 +473,13 @@ describe("InlineVisDirective", () => {
     const slot = renderSlot(
       app.messageDirectives[0]!,
       directiveProps({ file: "links.html" }),
-      { rpc: { preparePreview: () => htmlPreview("links.html") } },
+      {
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: () => htmlPreview("links.html"),
+          }),
+        ],
+      },
     );
     const iframe = await findFrame(slot);
     const request = {
@@ -510,7 +513,11 @@ describe("InlineVisDirective", () => {
   it("clamps a tall Markdown document to a preview, expands it in place, and keeps the choice across a remount", async () => {
     const heights = observeDocumentHeights();
     const options = {
-      rpc: { preparePreview: () => markdownPreview("plan.md", "# Plan") },
+      services: [
+        fakeService(InlineVis, {
+          preparePreview: () => markdownPreview("plan.md", "# Plan"),
+        }),
+      ],
     };
     const props = directiveProps({ file: "plan.md" });
     const first = renderSlot(app.messageDirectives[0]!, props, options);
@@ -551,7 +558,13 @@ describe("InlineVisDirective", () => {
     const slot = renderSlot(
       app.messageDirectives[0]!,
       directiveProps({ file: "short.md" }),
-      { rpc: { preparePreview: () => markdownPreview("short.md", "# Short") } },
+      {
+        services: [
+          fakeService(InlineVis, {
+            preparePreview: () => markdownPreview("short.md", "# Short"),
+          }),
+        ],
+      },
     );
     await slot.findByTestId("bb-markdown");
     expect(documentBody(slot).style.maxHeight).toBe("256px");
@@ -577,7 +590,7 @@ describe("InlineVisDirective", () => {
       const slot = renderSlot(
         app.messageDirectives[0]!,
         directiveProps({ file, height }),
-        { rpc: {} },
+        { services: [fakeService(InlineVis)] },
       );
 
       expect((await slot.findByRole("alert")).textContent).toMatch(
@@ -683,14 +696,17 @@ describe("expanded page opener", () => {
             ? { content: '<h1>Report</h1><img src="chart.png">', url }
             : null,
         experiments: ["inlineVisEmbedAssets"],
-        rpc: {
-          inlineAssets: (input) => {
-            inlineRequests.push(input);
-            return {
-              content: '<h1>Report</h1><img src="data:image/png;base64,AA==">',
-            };
-          },
-        },
+        services: [
+          fakeService(InlineVis, {
+            inlineAssets: (input) => {
+              inlineRequests.push(input);
+              return {
+                content:
+                  '<h1>Report</h1><img src="data:image/png;base64,AA==">',
+              };
+            },
+          }),
+        ],
       },
     );
 

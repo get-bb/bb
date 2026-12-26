@@ -20,11 +20,10 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import {
-  experimental_useProviders,
-  useBbNavigate,
-  useSdk,
-} from "@get-bb/plugin-sdk/app";
+import { useProviders } from "@get-bb/plugin/experimental-ui";
+import { useSdk } from "@get-bb/plugin/ui";
+import { Composer } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
   SidebarRenameProvider,
   useSidebarRename,
@@ -1305,8 +1304,8 @@ function ProjectListComponent({
   onProjectSelect,
 }: ProjectListProps) {
   const sdk = useSdk();
-  const navigate = useBbNavigate();
-  const { providers } = experimental_useProviders();
+  const composer = useService(Composer);
+  const { providers } = useProviders();
   const {
     status,
     sections,
@@ -1355,9 +1354,9 @@ function ProjectListComponent({
     },
     [sdk],
   );
-  const latestComposeTarget = useRef({ navigate, onProjectSelect });
+  const latestComposeTarget = useRef({ composer, onProjectSelect });
   useLayoutEffect(() => {
-    latestComposeTarget.current = { navigate, onProjectSelect };
+    latestComposeTarget.current = { composer, onProjectSelect };
   });
   const openRootComposeForProject = useCallback(
     ({
@@ -1375,7 +1374,7 @@ function ProjectListComponent({
     }) => {
       const target = latestComposeTarget.current;
       target.onProjectSelect?.();
-      target.navigate.toCompose({
+      target.composer.open({
         ...(projectId !== null ? { projectId } : {}),
         placement: { sectionId, pinned },
         ...(hostId ? { hostId } : {}),

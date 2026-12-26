@@ -108,5 +108,3 @@ export const loginPollOutputSchema = z
     status: accountStatusSchema,
   })
   .strict();
-
-export const accountRealtimePayloadSchema = loginPollOutputSchema;

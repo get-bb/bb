@@ -7,7 +7,7 @@ import { ThreadTerminalContent } from "./ThreadTerminalContent";
 import type { ThreadTerminalController } from "./useThreadTerminalController";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 
-const threadTerminalView = vi.hoisted(() =>
+const terminalHost = vi.hoisted(() =>
   vi.fn((props: { autoFocus: boolean; isPanelOpen: boolean }) => (
     <div
       data-testid="terminal-view"
@@ -16,8 +16,8 @@ const threadTerminalView = vi.hoisted(() =>
   )),
 );
 
-vi.mock("./ThreadTerminalView", () => ({
-  ThreadTerminalView: threadTerminalView,
+vi.mock("./TerminalHost", () => ({
+  TerminalHost: terminalHost,
 }));
 
 const session: TerminalSession = makeTerminalSession({

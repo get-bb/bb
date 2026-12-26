@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
-  experimental_Icon as RegisteredIcon,
-  type PluginThreadActionEntry,
-} from "@get-bb/plugin-sdk/app";
+  Icon as RegisteredIcon,
+  type useThreadActions,
+} from "@get-bb/plugin/experimental-ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,11 +21,13 @@ import {
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { cn } from "@/lib/utils";
 
+export type ThreadActionEntry = ReturnType<typeof useThreadActions>[number];
+
 function ThreadQuickActionButton({
   entry,
   className,
 }: {
-  entry: PluginThreadActionEntry;
+  entry: ThreadActionEntry;
   className?: string;
 }) {
   const [isRunning, setIsRunning] = useState(false);
@@ -64,7 +66,7 @@ function ThreadQuickActionChoices({
   className,
   onOpenChange,
 }: {
-  entry: PluginThreadActionEntry;
+  entry: ThreadActionEntry;
   className?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -153,7 +155,7 @@ export function ThreadRowQuickActions({
   className,
   onMenuOpenChange,
 }: {
-  entries: readonly PluginThreadActionEntry[];
+  entries: readonly ThreadActionEntry[];
   className?: string;
   onMenuOpenChange?: (open: boolean) => void;
 }) {

@@ -77,6 +77,7 @@ describe("the generated catalog of the bb SDK", () => {
       "callback experimental_access.pairDevice",
       "subscribe experimental_desktopBrowsers.subscribe",
       "binary experimental_server.export",
+      "callback plugins.callService",
       "binary projects.attachments.read",
       "binary projects.attachments.upload",
       "subscribe subscribe",

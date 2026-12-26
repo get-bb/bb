@@ -1,14 +1,13 @@
-import type entry from "./app";
-import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
-const useEntry = createContextHook<typeof entry>();
+import { Hosts, Navigate, System } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import type { ReactNode } from "react";
 
 import {
-  experimental_useCanOpenFileExternally,
-  type ExperimentalLiveFileTarget,
-} from "@get-bb/plugin-sdk/app";
+  useCanOpenFileExternally,
+  type LiveFileTarget,
+} from "@get-bb/plugin/experimental-ui";
 
-type HostFile = Extract<ExperimentalLiveFileTarget, { kind: "host" }>;
+type HostFile = Extract<LiveFileTarget, { kind: "host" }>;
 interface SkillFileAccess {
   hostId: string | null;
   canOpen: boolean;
@@ -28,8 +27,8 @@ function ConnectedFile({
   target: HostFile;
   children: (file: SkillFileAccess) => ReactNode;
 }) {
-  const navigate = useEntry().navigate;
-  const canOpen = experimental_useCanOpenFileExternally(target);
+  const navigate = useService(Navigate);
+  const canOpen = useCanOpenFileExternally(target);
   return children({
     hostId: target.hostId,
     canOpen,
@@ -44,9 +43,8 @@ export function SkillFile({
   path: string;
   children: (file: SkillFileAccess) => ReactNode;
 }) {
-  const ctx = useEntry();
-  const hosts = useObserve(ctx.hosts.observe());
-  const config = useObserve(ctx.system.observe());
+  const hosts = useObserve(useService(Hosts).observe());
+  const config = useObserve(useService(System).observe());
   if (!config.data) return children(unavailable);
   const persistent = hosts.data?.filter((host) => host.type !== "ephemeral");
   const preferred = config.data.primaryHostId;

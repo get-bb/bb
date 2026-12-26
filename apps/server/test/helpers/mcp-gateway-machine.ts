@@ -70,7 +70,7 @@ export async function connectGatewayMachine(
     calls,
     started: () =>
       calls
-        .filter((call) => call.method === "stdio.start")
+        .filter((call) => call.method === "svc.bb--mcp-gateway.stdio.start")
         .map((call) => call.input),
   };
 }

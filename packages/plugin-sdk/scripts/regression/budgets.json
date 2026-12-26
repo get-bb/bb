@@ -31,7 +31,7 @@
     ]
   },
   "./next/app": {
-    "maxBytes": 3400,
+    "maxBytes": 3500,
     "values": [
       "appOverlay",
       "browserToolbarAction",
@@ -65,6 +65,7 @@
       "sidebarNavigation",
       "sourceCodeRenderer",
       "tab",
+      "terminalRenderer",
       "threadAction",
       "threadContextCardRow",
       "threadContextCardSection",

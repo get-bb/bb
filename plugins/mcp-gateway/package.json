@@ -6,7 +6,7 @@
   "description": "Connect MCP servers to bb once and use them from every agent.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.325"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "MCP connections [Early access]",
@@ -31,7 +31,7 @@
     "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
     "prepare:bundled": "bb-plugin-build prepare-bundled",
     "secret-scan": "node --import tsx scripts/secret-scan.ts",
-    "conformance": "pnpm --filter @get-bb/plugin-sdk run build && node --conditions=source --import tsx conformance/run.ts",
+    "conformance": "pnpm -w exec turbo run build --filter=@get-bb/plugin-sdk --filter=@get-bb/plugin --output-logs=errors-only && node --conditions=source --import tsx conformance/run.ts",
     "load": "node --conditions=source --import tsx src/testing/load-run.ts"
   },
   "dependencies": {
@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/conformance": "0.2.0-alpha.12",
@@ -57,6 +58,7 @@
     "@types/react-dom": "^19.3.0",
     "better-sqlite3": "13.0.3",
     "cors": "2.8.6",
+    "cron-parser": "^5.10.7",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",

@@ -18,12 +18,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import {
-  Markdown,
-  experimental_SourceCode as SourceCode,
-  experimental_copyToClipboard,
-  type MarkdownProps,
-} from "@get-bb/plugin-sdk/app";
+import { Markdown, type MarkdownProps } from "@get-bb/plugin/ui";
+import { SourceCode, copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { toast } from "sonner";
 import { ProvenancePill } from "./ProvenancePill";
@@ -58,7 +54,7 @@ interface SkillDetailViewProps {
 function SkillPath({ path, href }: { path: string; href?: string }) {
   const { copied, markCopied } = useCopiedFeedback();
   const copy = async () => {
-    if (await experimental_copyToClipboard({ text: path })) markCopied();
+    if (await copyToClipboard({ text: path })) markCopied();
     else toast.error("Failed to copy path.");
   };
   const displayPath = formatHomePathForDisplay(path);

@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type { PreviewFrame, Session } from "./contracts.js";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import {
+  BrowserAutomation,
+  type PreviewFrame,
+  type Session,
+} from "./contracts.js";
 import { closeLightbox } from "./lightbox-store.js";
 
 const app = await loadPluginApp(() => import("./app"));
@@ -47,7 +52,7 @@ const previewInputs = (slot: {
   rpcCalls: { method: string; input: unknown }[];
 }) =>
   slot.rpcCalls
-    .filter((call) => call.method === "preview")
+    .filter((call) => call.method === "svc.browser-automation.preview")
     .map((call) => call.input);
 
 describe("inline browser preview", () => {
@@ -62,20 +67,22 @@ describe("inline browser preview", () => {
       deliverSecond = resolve;
     });
     const slot = renderSlot(directive, props(), {
-      rpc: {
-        preview: async () => {
-          polls += 1;
-          if (polls === 1) {
-            await firstReady;
-            return { session, frame: frame(4) };
-          }
-          if (polls === 2) {
-            await secondReady;
-            return { session, frame: frame(5, "Checkout") };
-          }
-          return hang();
-        },
-      },
+      services: [
+        fakeService(BrowserAutomation, {
+          preview: async () => {
+            polls += 1;
+            if (polls === 1) {
+              await firstReady;
+              return { session, frame: frame(4) };
+            }
+            if (polls === 2) {
+              await secondReady;
+              return { session, frame: frame(5, "Checkout") };
+            }
+            return hang();
+          },
+        }),
+      ],
     });
     expect(await slot.findByRole("status")).toBeTruthy();
     expect(slot.getByText("Connecting")).toBeTruthy();
@@ -107,11 +114,13 @@ describe("inline browser preview", () => {
     vi.useFakeTimers();
     try {
       const slot = renderSlot(directive, props(), {
-        rpc: {
-          preview: () => {
-            throw new Error("Session does not belong to this thread");
-          },
-        },
+        services: [
+          fakeService(BrowserAutomation, {
+            preview: () => {
+              throw new Error("Session does not belong to this thread");
+            },
+          }),
+        ],
       });
       for (let attempt = 0; attempt < 8; attempt++)
         await act(() => vi.advanceTimersByTimeAsync(16_000));
@@ -127,18 +136,24 @@ describe("expanded browser preview", () => {
   it("stays open and live when the inline card is paginated out of the timeline", async () => {
     let overlayPolls = 0;
     const card = renderSlot(directive, props(), {
-      rpc: { preview: () => ({ session, frame: frame(1) }) },
+      services: [
+        fakeService(BrowserAutomation, {
+          preview: () => ({ session, frame: frame(1) }),
+        }),
+      ],
     });
     const lightbox = renderSlot(
       overlay,
       {},
       {
-        rpc: {
-          preview: () => {
-            overlayPolls += 1;
-            return { session, frame: frame(100 + overlayPolls) };
-          },
-        },
+        services: [
+          fakeService(BrowserAutomation, {
+            preview: () => {
+              overlayPolls += 1;
+              return { session, frame: frame(100 + overlayPolls) };
+            },
+          }),
+        ],
       },
     );
     await card.findByAltText("Live view of Cart");

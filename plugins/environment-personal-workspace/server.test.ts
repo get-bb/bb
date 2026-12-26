@@ -1,4 +1,4 @@
-import type { PluginEnvironmentProviderRequirements } from "@get-bb/plugin-sdk";
+import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
 import type {
   PluginEnvironmentProviderCreateContext,
   PluginEnvironmentProviderInputsSchema,
@@ -6,15 +6,14 @@ import type {
 } from "@get-bb/plugin-sdk/environment-provider";
 import {
   createFakePluginHost,
+  fakeService,
   makeHostResponse,
-  type FakePluginHarness,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import plugin from "./server.js";
 type Project = PluginEnvironmentProviderCreateContext["project"];
-type HostRpcCall = FakePluginHarness["experimental_hostRpcCalls"][number];
-import { personalWorkspaceHostContract } from "./contract.js";
+import { PersonalFolders } from "./contract.js";
 import { PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 const HOST_ID = "host_a";
 const PROJECT_ID = "personal";
@@ -42,41 +41,25 @@ function createFakeWorkspaceHost() {
   const directories = new Set<string>();
   return {
     directories,
-    async call(request: HostRpcCall): Promise<unknown> {
-      switch (request.method) {
-        case "createWorkspace": {
-          const input =
-            personalWorkspaceHostContract.createWorkspace.input.parse(
-              request.input,
-            );
-          const path = workspacePathFor(input.pathKey);
-          directories.add(path);
-          return { path };
-        }
-        case "removeWorkspace": {
-          const input =
-            personalWorkspaceHostContract.removeWorkspace.input.parse(
-              request.input,
-            );
-          return {
-            removed: directories.delete(
-              input.path ?? workspacePathFor(input.pathKey),
-            ),
-          };
-        }
-        default:
-          throw new Error(`unexpected host method ${request.method}`);
-      }
-    },
+    service: fakeService(PersonalFolders, {
+      async create(_hostId, { pathKey }) {
+        const path = workspacePathFor(pathKey);
+        directories.add(path);
+        return { path };
+      },
+      async remove(_hostId, { pathKey, path }) {
+        return {
+          removed: directories.delete(path ?? workspacePathFor(pathKey)),
+        };
+      },
+    }),
   };
 }
 
 async function setup() {
   const host = createFakeWorkspaceHost();
-  const { bb, harness } = createFakePluginHost({
-    experimental_callHostRpc: (call) => host.call(call),
-  });
-  await testFactory(plugin)(bb);
+  const { bb, harness } = createFakePluginHost();
+  await startPlugin(plugin, { bb, services: [host.service] });
   const provider = harness.registrations.environmentProviders.get(
     PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID,
   );
@@ -88,7 +71,7 @@ async function setup() {
     log: (text) => logs.push(text),
   };
   const context: PluginEnvironmentProviderCreateContext<
-    PluginEnvironmentProviderRequirements,
+    EnvironmentProviderRequirements,
     PluginEnvironmentProviderInputsSchema
   > = {
     environment: { id: "env_test", name: null, projectId: PROJECT_ID },

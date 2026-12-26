@@ -6,7 +6,7 @@
   "description": "Run bb threads with ACP agents (supports Grok Build, opencode, omp and more).",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.4.90"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "ACP providers",
@@ -115,6 +115,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",

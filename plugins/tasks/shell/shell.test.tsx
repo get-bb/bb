@@ -1,7 +1,4 @@
-import type {
-  ExperimentalTabRegistration,
-  PluginCommandContext,
-} from "@get-bb/plugin-sdk";
+import type { ExperimentalTabRegistration } from "@get-bb/plugin-sdk";
 // @vitest-environment jsdom
 import {
   act,
@@ -11,13 +8,11 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import { app, renderTasks } from "../test-app.js";
 import { labelsByProject, makeTask, rpcInput } from "../test-fixtures.js";
 import type { Task } from "../shared/contract.js";
 import { PROJECTS_TAG, commentsTag } from "../shared/tags";
 
-const app = await loadPluginApp(() => import("../app"));
 const { parseTasksRoute, tasksRouteToSubPath } = await import("./routes.js");
 const { pagerPosition } = await import("./topbar.js");
 const { loadViewMode } = await import("./view-preference.js");
@@ -122,7 +117,7 @@ describe("tasks route grammar", () => {
 
 describe("project view preference", () => {
   const openProject = (subPath: string) =>
-    renderSlot(
+    renderTasks(
       app.navPanels[0]!,
       { subPath },
       { rpc: seededRpc({ listLabels: () => ({ labels: [] }) }) },
@@ -152,7 +147,7 @@ describe("project view preference", () => {
     expect(loadViewMode(PROJECT_ID)).toBe("board");
     expect(loadViewMode(OTHER_PROJECT_ID)).toBe("board");
 
-    const other = renderSlot(
+    const other = renderTasks(
       app.navPanels[0]!,
       { subPath: `${OTHER_PROJECT_ID}?view=list` },
       { rpc: seededRpc() },
@@ -178,7 +173,7 @@ describe("project view preference", () => {
 
 function pagerTask(key: string, status: Task["status"], position: number) {
   return makeTask({
-    id: `01HZZZZZZZZZZZZZZZZZZZZ${key.replace("-", "")}`,
+    id: `01HZZZZZZZZZZZZZZZZZZZ${key.replace("-", "")}`,
     projectId: PROJECT_ID,
     number: position,
     key,
@@ -223,7 +218,7 @@ describe("tasks app shell", () => {
       description: "",
       labelIds: [],
     };
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
       {
@@ -241,9 +236,9 @@ describe("tasks app shell", () => {
       },
     );
     await waitFor(() =>
-      expect(
-        slot.inspection.rpcCalls.some((call) => call.method === "listAllTasks"),
-      ).toBe(true),
+      expect(slot.rpcCalls.some((call) => call.method === "listAllTasks")).toBe(
+        true,
+      ),
     );
     expect(slot.queryByText("Loaded after existing outage")).toBeNull();
 
@@ -260,7 +255,7 @@ describe("tasks app shell", () => {
       description: "",
       labelIds: [],
     };
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
       {
@@ -293,7 +288,7 @@ describe("tasks app shell", () => {
     let releaseProjects: (() => void) | undefined;
     const Shell = tasksRegistration.component;
     const Navigation = navigationRegistration.component;
-    const page = renderSlot(
+    const page = renderTasks(
       {
         component: (props: { subPath: string }) => (
           <>
@@ -363,7 +358,7 @@ describe("tasks app shell", () => {
       description: "",
       labelIds: [],
     };
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
       {
@@ -456,7 +451,7 @@ describe("tasks app shell", () => {
       description: "",
       labelIds: [],
     };
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
       {
@@ -502,7 +497,7 @@ describe("tasks app shell", () => {
       description: "",
       labelIds: [],
     };
-    const slot = renderSlot(
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "task/TSK-4" },
       {
@@ -553,7 +548,7 @@ describe("tasks app shell", () => {
 
     it("never paints the empty state while projects are unknown", async () => {
       const projects = deferred<{ projects: never[] }>();
-      const slot = renderSlot(
+      const slot = renderTasks(
         app.navPanels[0]!,
         { subPath: "" },
         {
@@ -573,7 +568,7 @@ describe("tasks app shell", () => {
       window.localStorage.setItem(foldersKey, JSON.stringify([]));
       window.localStorage.setItem(summaryKey, JSON.stringify([]));
       const projects = deferred<{ projects: never[] }>();
-      const slot = renderSlot(
+      const slot = renderTasks(
         app.navPanels[0]!,
         { subPath: "" },
         {
@@ -592,12 +587,12 @@ describe("tasks app shell", () => {
       window.localStorage.setItem(summaryKey, JSON.stringify([summary]));
       const projects = deferred<{ projects: (typeof project)[] }>();
       const rpc = seededRpc({ listProjects: () => projects.promise });
-      const panel = renderSlot(
+      const panel = renderTasks(
         navigationRegistration,
         { subPath: "" },
         { rpc },
       );
-      const page = renderSlot(app.navPanels[0]!, { subPath: "" }, { rpc });
+      const page = renderTasks(app.navPanels[0]!, { subPath: "" }, { rpc });
       expect(panel.getByText(project.name)).toBeTruthy();
       expect(page.queryByText("No projects yet")).toBeNull();
       projects.resolve({ projects: [project] });
@@ -611,7 +606,7 @@ describe("tasks app shell", () => {
         summaryKey,
         JSON.stringify([{ projectId: 1 }]),
       );
-      const slot = renderSlot(
+      const slot = renderTasks(
         app.navPanels[0]!,
         { subPath: "" },
         { rpc: emptyRpc },
@@ -626,7 +621,7 @@ describe("tasks app shell", () => {
         "bb-tasks:query-snapshot:v0:projects",
         JSON.stringify([]),
       );
-      const slot = renderSlot(
+      const slot = renderTasks(
         navigationRegistration,
         { subPath: "" },
         { rpc: seededRpc() },
@@ -639,7 +634,7 @@ describe("tasks app shell", () => {
     });
 
     it("records the fetched projects and counts for the next mount", async () => {
-      const slot = renderSlot(
+      const slot = renderTasks(
         navigationRegistration,
         { subPath: "" },
         { rpc: seededRpc() },
@@ -658,42 +653,28 @@ describe("tasks app shell", () => {
       });
     });
 
-    it("keeps the newer projects snapshot when an older request resolves later", async () => {
-      const olderProject = { ...project, name: "Older truth" };
-      const newerProject = { ...project, name: "Newer truth" };
-      const older = deferred<{ projects: (typeof project)[] }>();
-      let calls = 0;
-      const rpc = seededRpc({
-        listProjects: () => {
-          calls += 1;
-          return calls === 1 ? older.promise : { projects: [newerProject] };
-        },
-      });
-      renderSlot(navigationRegistration, { subPath: "" }, { rpc });
-      const second = renderSlot(
+    it("reads the projects once for two views that are open together", async () => {
+      const listProjects = vi.fn(() => ({ projects: [project] }));
+      const rpc = seededRpc({ listProjects });
+      const first = renderTasks(
         navigationRegistration,
         { subPath: "" },
         { rpc },
       );
-      await second.findByText("Newer truth");
-      await waitFor(() =>
-        expect(
-          JSON.parse(window.localStorage.getItem(projectsKey) ?? "null"),
-        ).toEqual([newerProject]),
+      const second = renderTasks(
+        navigationRegistration,
+        { subPath: "" },
+        { rpc },
       );
-      older.resolve({ projects: [olderProject] });
-      await act(async () => {
-        await older.promise;
-      });
-      expect(
-        JSON.parse(window.localStorage.getItem(projectsKey) ?? "null"),
-      ).toEqual([newerProject]);
+      await within(first.container).findByText(project.name);
+      await within(second.container).findByText(project.name);
+      expect(listProjects).toHaveBeenCalledTimes(1);
     });
 
     it.each(["listFolders", "sidebarSummary"])(
       "keeps loaded projects navigable when %s fails",
       async (method) => {
-        const slot = renderSlot(
+        const slot = renderTasks(
           navigationRegistration,
           { subPath: "all" },
           {
@@ -729,7 +710,7 @@ describe("tasks app shell", () => {
           : { tasks },
     });
     const Panel = app.navPanels[0]!.component;
-    const slot = renderSlot(app.navPanels[0]!, { subPath: "all" }, { rpc });
+    const slot = renderTasks(app.navPanels[0]!, { subPath: "all" }, { rpc });
     await slot.findByText("Scope truth");
 
     slot.lifecycle.rerender(<Panel subPath="active" />);
@@ -769,7 +750,7 @@ describe("tasks app shell", () => {
         return { tasks: [activeSolo, idleParent, activeChild] };
       },
     });
-    const navSlot = renderSlot(
+    const navSlot = renderTasks(
       navigationRegistration,
       { subPath: "active" },
       {
@@ -780,7 +761,7 @@ describe("tasks app shell", () => {
     expect(activeButton).toBeTruthy();
     expect(await within(activeButton!).findByText("2")).toBeTruthy();
 
-    const slot = renderSlot(app.navPanels[0]!, { subPath: "active" }, { rpc });
+    const slot = renderTasks(app.navPanels[0]!, { subPath: "active" }, { rpc });
     expect(await slot.findByText("2 tasks")).toBeTruthy();
   });
 
@@ -811,7 +792,7 @@ describe("tasks app shell", () => {
       },
     });
     const Panel = app.navPanels[0]!.component;
-    const slot = renderSlot(app.navPanels[0]!, { subPath: "active" }, { rpc });
+    const slot = renderTasks(app.navPanels[0]!, { subPath: "active" }, { rpc });
     await slot.findByText("No agents working right now");
 
     deferAll = true;
@@ -826,7 +807,7 @@ describe("tasks app shell", () => {
   });
 
   it("replaces an old task key with its canonical key on the full Tasks page", async () => {
-    const slot = renderSlot(
+    const slot = renderTasks(
       tasksRegistration,
       { subPath: "task/OLD-4" },
       {
@@ -849,7 +830,7 @@ describe("tasks app shell", () => {
 
   it("does not mount New project queries until the dialog opens", async () => {
     let bbProjectCalls = 0;
-    const slot = renderSlot(
+    const slot = renderTasks(
       navigationRegistration,
       { subPath: "all" },
       {
@@ -871,18 +852,10 @@ describe("tasks app shell", () => {
   });
 
   it("opens quick-create from the new-task command, opening the Tasks page first when it is not mounted", async () => {
-    const actionContext = experimental_makeActionContext();
-    const context: PluginCommandContext = {
-      ...actionContext,
-      threadId: null,
-      projectId: null,
-    };
-
-    requestNewTask(context);
-    expect(actionContext.calls).toEqual([
-      { member: "navigate.toPluginPanel", args: ["tasks"] },
-    ]);
-    const slot = renderSlot(
+    const openTasksPage = vi.fn();
+    requestNewTask(openTasksPage);
+    expect(openTasksPage).toHaveBeenCalledOnce();
+    const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
       {
@@ -893,15 +866,14 @@ describe("tasks app shell", () => {
     fireEvent.keyDown(slot.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(slot.queryByRole("dialog")).toBeNull());
 
-    actionContext.calls.length = 0;
-    act(() => requestNewTask(context));
+    act(() => requestNewTask(openTasksPage));
     await slot.findByRole("dialog");
-    expect(actionContext.calls).toEqual([]);
+    expect(openTasksPage).toHaveBeenCalledOnce();
   });
 
   it("refetches sidebar data only for matching invalidations", async () => {
     let projectCalls = 0;
-    const slot = renderSlot(
+    const slot = renderTasks(
       navigationRegistration,
       { subPath: "all" },
       {
@@ -915,10 +887,10 @@ describe("tasks app shell", () => {
     );
     await slot.findByText("Tasks Plugin");
     const before = projectCalls;
-    await slot.behavior.experimental_invalidateRpc([PROJECTS_TAG]);
+    await slot.refreshTags([PROJECTS_TAG]);
     await waitFor(() => expect(projectCalls).toBeGreaterThan(before));
     const settled = projectCalls;
-    await slot.behavior.experimental_invalidateRpc([commentsTag("x")]);
+    await slot.refreshTags([commentsTag("x")]);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 150));
     });

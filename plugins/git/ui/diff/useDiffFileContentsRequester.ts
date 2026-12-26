@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { useService } from "@get-bb/plugin/app";
 import type {
   DiffFileContentsResult,
   RequestDiffFileContents,
@@ -9,7 +9,7 @@ import type {
   GitFileSideQuery,
   WorkspaceDiffTarget,
 } from "../../contract.js";
-import type { gitRpcContract } from "../../rpc-contract.js";
+import { Git } from "../../rpc-contract.js";
 
 const FILE_SIDE_FRESH_MS = 5_000;
 
@@ -70,7 +70,7 @@ export function useDiffFileContentsRequester({
   target,
   mergeBaseRef,
 }: UseDiffFileContentsRequesterArgs): RequestDiffFileContents | undefined {
-  const rpc = useRpc<typeof gitRpcContract>();
+  const git = useService(Git);
   const fileTarget = useMemo(
     () => buildDiffFileTarget(target, mergeBaseRef),
     [target, mergeBaseRef],
@@ -83,14 +83,14 @@ export function useDiffFileContentsRequester({
       const result = await loadFileSide(
         JSON.stringify([environmentId, query]),
         async () => {
-          const side = await rpc.call("fileSide", { environmentId, query });
+          const side = await git.fileSide({ environmentId, query });
           if (side.outcome === "unavailable") throw new Error(side.message);
           return side.file;
         },
       );
       return toDiffFileContentsResult(path, result);
     };
-  }, [environmentId, fileTarget, rpc]);
+  }, [environmentId, fileTarget, git]);
 }
 
 function buildFileSideQuery(
@@ -103,7 +103,12 @@ function buildFileSideQuery(
       return { target: "uncommitted", path, side };
     case "branch_committed":
     case "all":
-      return { target: target.target, mergeBaseRef: target.mergeBaseRef, path, side };
+      return {
+        target: target.target,
+        mergeBaseRef: target.mergeBaseRef,
+        path,
+        side,
+      };
     case "commit":
       return { target: "commit", sha: target.sha, path, side };
   }

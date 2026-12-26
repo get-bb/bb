@@ -940,7 +940,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                 className={cn(
                   "ml-auto inline-flex shrink-0 items-center gap-0.5 text-2xs text-subtle-foreground opacity-70 transition-opacity duration-[120ms] ease-out",
                   !isProcessing &&
-                    "max-md:mr-12 md:group-hover/dispatch-row:opacity-0 md:group-focus-within/dispatch-row:opacity-0",
+                    "max-md:mr-12 md:group-[:hover]/dispatch-row:opacity-0 md:group-focus-within/dispatch-row:opacity-0",
                   !isProcessing && mobileActionsExpanded && "max-md:opacity-0",
                 )}
                 role="img"
@@ -1017,7 +1017,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                   mobileActionsExpanded
                     ? "flex max-md:pointer-events-auto max-md:opacity-100"
                     : "max-md:hidden",
-                  "group-hover/dispatch-row:pointer-events-auto group-hover/dispatch-row:opacity-100",
+                  "group-[:hover]/dispatch-row:pointer-events-auto group-[:hover]/dispatch-row:opacity-100",
                   "group-focus-within/dispatch-row:pointer-events-auto group-focus-within/dispatch-row:opacity-100",
                 )}
               >

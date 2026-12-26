@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginRpcMethodContract } from "@get-bb/plugin-sdk";
+import { envelopeTags, refreshedTags } from "../test-services";
 import {
   createFakePluginHost,
   makeThreadResponse,
   type FakePluginHarness,
-} from "@get-bb/plugin-sdk/testing";
-import { registerAttachments } from "../attachments";
-import { registerTasksCli } from "../cli";
-import { registerDelegation } from "../delegate";
-import { delegationRpcContract } from "../delegate/contract";
-import { tasksRpcContract } from "../shared/contract";
-import { createStore, registerTasksApi } from ".";
+  startPlugin,
+} from "@get-bb/plugin/testing";
+import { rpc } from "../shared/contract";
+import plugin from "../server";
+import { createStore } from ".";
 
 const harnesses: FakePluginHarness[] = [];
 
@@ -19,7 +17,7 @@ afterEach(async () => {
   await Promise.all(harnesses.splice(0).map((harness) => harness.dispose()));
 });
 
-function setup() {
+async function setup() {
   const { bb, harness } = createFakePluginHost({
     pluginId: "tasks",
     sdk: {
@@ -30,11 +28,8 @@ function setup() {
     },
   });
   harnesses.push(harness);
-  const store = createStore(bb);
-  registerTasksApi(bb, store);
-  registerAttachments(bb, store.tasks);
-  registerDelegation(bb, store);
-  registerTasksCli(bb, store, { name: "tasks", version: "test" });
+  const store = createStore(bb.storage.database());
+  await startPlugin(plugin, { bb });
   const project = store.tasks.createProject({
     name: "Review",
     prefix: "REV",
@@ -57,23 +52,9 @@ function setup() {
   });
 
   async function readTags(method: string, input: unknown) {
-    const declaration: PluginRpcMethodContract | undefined =
-      method in tasksRpcContract
-        ? tasksRpcContract[method as keyof typeof tasksRpcContract]
-        : undefined;
-    if (declaration === undefined) throw new Error(`unknown read ${method}`);
-    const parsed = await declaration.input["~standard"].validate(input);
-    if (parsed.issues !== undefined) throw new Error(`bad input ${method}`);
-    const output = await harness.callRpc(method, input);
-    const keyed =
-      declaration.keyTags === undefined ||
-      typeof output !== "object" ||
-      output === null
-        ? []
-        : Object.entries(output).flatMap(
-            ([key, value]) => declaration.keyTags?.(key, value) ?? [],
-          );
-    return [...(declaration.tags?.(parsed.value, output) ?? []), ...keyed];
+    const member = rpc[method as keyof typeof rpc];
+    const parsed = "input" in member ? member.input.parse(input) : undefined;
+    return envelopeTags(member, parsed, await harness.callRpc(method, input));
   }
 
   async function refreshes(
@@ -81,9 +62,9 @@ function setup() {
     write: () => Promise<unknown>,
   ): Promise<boolean> {
     const tags = await readTags(...read);
-    const before = harness.experimental_rpcInvalidations.length;
+    const before = refreshedTags(harness).length;
     await write();
-    return harness.experimental_rpcInvalidations
+    return refreshedTags(harness)
       .slice(before)
       .some((invalidated) =>
         invalidated === null
@@ -97,7 +78,7 @@ function setup() {
 
 describe("Tasks live reads", () => {
   it("refreshes a task's detail and lists when the task is edited", async () => {
-    const { harness, project, task, refreshes } = setup();
+    const { harness, project, task, refreshes } = await setup();
     const edit = () =>
       harness.callRpc("updateTask", { taskId: task.id, title: "Renamed" });
 
@@ -112,7 +93,7 @@ describe("Tasks live reads", () => {
   });
 
   it("leaves other tasks, other projects and comments alone on a title edit", async () => {
-    const { harness, other, task, refreshes } = setup();
+    const { harness, other, task, refreshes } = await setup();
     const edit = () =>
       harness.callRpc("updateTask", { taskId: task.id, title: "Renamed" });
 
@@ -134,7 +115,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes activity when an edit writes a system comment", async () => {
-    const { harness, task, refreshes } = setup();
+    const { harness, task, refreshes } = await setup();
 
     expect(
       await refreshes(["listComments", { taskId: task.id }], () =>
@@ -153,7 +134,7 @@ describe("Tasks live reads", () => {
   });
 
   it("resolves a task-key miss once a matching task is created", async () => {
-    const { harness, project, refreshes } = setup();
+    const { harness, project, refreshes } = await setup();
 
     expect(
       await refreshes(["getTaskByKey", { taskKey: "REV-03" }], () =>
@@ -166,7 +147,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes task keys when the project prefix changes", async () => {
-    const { harness, project, refreshes } = setup();
+    const { harness, project, refreshes } = await setup();
     const rename = () =>
       harness.callRpc("renameProjectPrefix", {
         projectId: project.id,
@@ -182,7 +163,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes both projects' boards when a task moves", async () => {
-    const { harness, other, project, task, refreshes } = setup();
+    const { harness, other, project, task, refreshes } = await setup();
     const move = (projectId: string) => () =>
       harness.callRpc("moveTaskToProject", { taskId: task.id, projectId });
 
@@ -202,7 +183,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes card counts and attachment lists on upload", async () => {
-    const { harness, project, task, refreshes } = setup();
+    const { harness, project, task, refreshes } = await setup();
     const upload = () =>
       harness.fetchHttp(
         "POST",
@@ -219,7 +200,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes working agents when a thread is attached", async () => {
-    const { harness, project, task, refreshes } = setup();
+    const { harness, project, task, refreshes } = await setup();
     const attach = (threadId: string) => () =>
       harness.callRpc("taskThreadsAttach", { taskId: task.id, threadId });
 
@@ -241,11 +222,10 @@ describe("Tasks live reads", () => {
         attach("thr_three"),
       ),
     ).toBe(true);
-    expect(Object.keys(delegationRpcContract)).toContain("taskThreadsAttach");
   });
 
   it("refreshes card metadata when a subtask becomes a top-level task", async () => {
-    const { harness, project, store, task, refreshes } = setup();
+    const { harness, project, store, task, refreshes } = await setup();
     const child = () =>
       store.tasks.createTask({
         projectId: project.id,
@@ -275,7 +255,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes keyed project labels and labelled tasks", async () => {
-    const { harness, label, project, refreshes } = setup();
+    const { harness, label, project, refreshes } = await setup();
 
     expect(
       await refreshes(["labelsByProject", { keys: [project.id] }], () =>
@@ -294,7 +274,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes folders, projects and presets", async () => {
-    const { harness, refreshes, store } = setup();
+    const { harness, refreshes, store } = await setup();
     const folder = store.tasks.createFolder({ name: "Old" });
 
     expect(
@@ -321,7 +301,7 @@ describe("Tasks live reads", () => {
   });
 
   it("refreshes reads after a CLI edit", async () => {
-    const { harness, refreshes, store, task } = setup();
+    const { harness, refreshes, store, task } = await setup();
 
     expect(
       await refreshes(["getTaskByKey", { taskKey: "REV-1" }], () =>
@@ -334,11 +314,11 @@ describe("Tasks live reads", () => {
 
 describe("listAllTasks and listTaskCardMeta", () => {
   it("returns every matching task past one page", async () => {
-    const { harness, project, store } = setup();
+    const { harness, project, store } = await setup();
     for (let index = 0; index < 600; index += 1)
       store.tasks.createTask({ projectId: project.id, title: `Bulk ${index}` });
 
-    const result = tasksRpcContract.listAllTasks.output.parse(
+    const result = rpc.listAllTasks.output.parse(
       await harness.callRpc("listAllTasks", { projectId: project.id }),
     );
 
@@ -346,7 +326,7 @@ describe("listAllTasks and listTaskCardMeta", () => {
   });
 
   it("counts top-level attachments and lists only working agents", async () => {
-    const { harness, project, store, task, sibling } = setup();
+    const { harness, project, store, task, sibling } = await setup();
     const subtask = store.tasks.createTask({
       projectId: project.id,
       title: "Child",
@@ -371,7 +351,7 @@ describe("listAllTasks and listTaskCardMeta", () => {
         { body: "a" },
       );
 
-    const { cards } = tasksRpcContract.listTaskCardMeta.output.parse(
+    const { cards } = rpc.listTaskCardMeta.output.parse(
       await harness.callRpc("listTaskCardMeta", { projectId: project.id }),
     );
 

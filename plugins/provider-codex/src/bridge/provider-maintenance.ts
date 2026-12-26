@@ -257,6 +257,15 @@ const codexUsageWindowSchema = z.object({
 
 const codexUsageResponseSchema = z.object({
   plan_type: z.string().nullish(),
+  spend_control: z
+    .object({
+      individual_limit: z.object({
+        remaining_percent: z.number().min(0).max(100),
+        reset_at: z.number().nullish(),
+      }),
+    })
+    .nullish()
+    .catch(null),
   rate_limit: z
     .object({
       primary_window: codexUsageWindowSchema.nullish(),
@@ -315,9 +324,19 @@ function normalizeUsage(raw: unknown, email: string | null): ProviderUsage {
       accountEmail: email,
     };
   }
+  const individual = parsed.data.spend_control?.individual_limit;
   const windows = [
     usageWindow(parsed.data.rate_limit?.primary_window, "Current session"),
     usageWindow(parsed.data.rate_limit?.secondary_window, "Weekly limit"),
+    usageWindow(
+      individual
+        ? {
+            used_percent: 100 - individual.remaining_percent,
+            reset_at: individual.reset_at,
+          }
+        : null,
+      "Individual credit limit",
+    ),
   ].filter((window): window is ProviderUsageWindow => window !== null);
   return {
     status: "ok",

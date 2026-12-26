@@ -1,18 +1,16 @@
-import { useCallback } from "react";
-import type {
-  PluginMessageDirectiveProps,
-  ExperimentalThreadActionTabProps,
-} from "@get-bb/plugin-sdk";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_useAppPanel,
-  experimental_useRpcQuery,
-  useBbNavigate,
-} from "@get-bb/plugin-sdk/app";
+  useAppPanel,
+  type ThreadActionTabProps,
+} from "@get-bb/plugin/experimental-ui";
+import type { MessageDirectiveProps } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
-import { tasksRpcContract, type Task } from "../../shared/contract.js";
+import type { Task } from "../../shared/contract.js";
 import { PANEL_PATH, tasksRouteToSubPath } from "../../shell/routes.js";
+import { selectTask, useTasksQuery } from "../../shell/data.js";
 import { DetailView } from "../detail/index.js";
 import { PRIORITY_LABELS, STATUS_LABELS } from "../list/lib.js";
 import { PriorityIcon, StatusIcon } from "../list/icons.js";
@@ -29,25 +27,19 @@ function useTaskEmbed(taskKey: string): {
   state: TaskEmbedState;
   retry: () => void;
 } {
-  const query = experimental_useRpcQuery({
-    contract: tasksRpcContract,
-    method: "getTaskByKey",
-    input: { taskKey },
-    enabled: taskKey !== "",
-  });
-  const { refetch } = query;
-  const retry = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+  const { data, error, refresh } = useTasksQuery(
+    (api) => (taskKey === "" ? undefined : api.getTaskByKey({ taskKey })),
+    selectTask,
+  );
   const state: TaskEmbedState =
-    query.error !== null
+    error !== null
       ? { kind: "error" }
-      : query.data === undefined
+      : data === undefined
         ? { kind: "loading" }
-        : query.data.task
-          ? { kind: "found", task: query.data.task }
+        : data
+          ? { kind: "found", task: data }
           : { kind: "not_found" };
-  return { state, retry };
+  return { state, retry: refresh };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -65,7 +57,7 @@ function OpenInTasksButton({
   label: string;
   subPath?: string;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   return (
     <Button
       className="relative z-10 size-8 shrink-0"
@@ -117,9 +109,9 @@ function embedAriaLabel(task: Task): string {
   return `${parts.join(", ")} — open in side panel`;
 }
 
-export function TaskDirectiveCard({ attributes }: PluginMessageDirectiveProps) {
-  const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+export function TaskDirectiveCard({ attributes }: MessageDirectiveProps) {
+  const navigate = useService(Navigate);
+  const panel = useAppPanel();
   const taskKey = attributes.key?.trim() ?? "";
   const fallbackTitle = attributes.title?.trim() || null;
   const validKey = TASK_KEY_PATTERN.test(taskKey);
@@ -249,7 +241,7 @@ export function TaskDirectiveCard({ attributes }: PluginMessageDirectiveProps) {
   );
 }
 
-function TaskEmbedPanelContent({ params }: ExperimentalThreadActionTabProps) {
+function TaskEmbedPanelContent({ params }: ThreadActionTabProps) {
   const taskKey =
     isRecord(params) && typeof params.taskKey === "string"
       ? params.taskKey
@@ -279,6 +271,6 @@ function TaskEmbedPanelContent({ params }: ExperimentalThreadActionTabProps) {
   );
 }
 
-export function TaskEmbedPanel(props: ExperimentalThreadActionTabProps) {
+export function TaskEmbedPanel(props: ThreadActionTabProps) {
   return <TaskEmbedPanelContent {...props} />;
 }

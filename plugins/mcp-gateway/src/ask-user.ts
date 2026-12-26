@@ -3,9 +3,9 @@ import {
   experimental_mcpElicitationResponseSchema,
   experimental_normalizeMcpElicitation,
 } from "@get-bb/plugin-sdk/provider-bridge";
-import type { PluginUi } from "@get-bb/plugin-sdk";
+import type { Client, Interactions } from "@get-bb/plugin";
 import type { AskUser } from "./engine/interact.js";
-import { ELICITATION_RENDERER_ID } from "./renderer-ids.js";
+import { elicitationCard } from "./renderer-ids.js";
 
 const ROW_LABEL_MAX_LENGTH = 80;
 
@@ -16,7 +16,7 @@ function clamp(text: string): string {
 }
 
 export function createAskUser(
-  ui: Pick<PluginUi, "requestInput">,
+  interactions: Client<typeof Interactions>,
   options: { timeoutMs: number },
 ): AskUser {
   return async ({ threadId, connection, params, signal }) => {
@@ -36,22 +36,18 @@ export function createAskUser(
             requestedSchema: params.requestedSchema,
           },
     );
-    const result = await ui.requestInput(
-      {
-        threadId,
-        rendererId: ELICITATION_RENDERER_ID,
-        title: clamp(`${connection.name} is asking`),
-        payload: elicitation,
-        timeoutMs: options.timeoutMs,
-        presentation: {
-          label: {
-            pending: clamp(`${connection.name} is asking`),
-            completed: clamp(`Answered ${connection.name}`),
-          },
+    const result = await interactions.request(elicitationCard, elicitation, {
+      threadId,
+      title: clamp(`${connection.name} is asking`),
+      timeoutMs: options.timeoutMs,
+      presentation: {
+        label: {
+          pending: clamp(`${connection.name} is asking`),
+          completed: clamp(`Answered ${connection.name}`),
         },
       },
-      { signal },
-    );
+      signal,
+    });
     if (result.outcome === "cancelled") return { action: "cancel" };
     const response = experimental_mcpElicitationResponseSchema.safeParse(
       result.value,

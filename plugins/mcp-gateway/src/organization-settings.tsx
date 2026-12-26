@@ -1,26 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  useBbNavigate,
-  useRealtime,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Navigate } from "@get-bb/plugin";
+import type { Client } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import {
   pastedCallbackUrl,
   signInCallbackOrigin,
   signInEvent,
 } from "./settings-text.js";
 
-type Contract = typeof rpcContract;
-type Status = StandardSchemaV1InferOutput<
-  Contract["organization.status"]["output"]
->;
+type Contract = Client<typeof McpGateway, "app">;
+type Status = Awaited<ReturnType<Contract["organizationStatus"]>>;
 
 type Phase =
   | { kind: "idle" }
@@ -58,8 +53,8 @@ export function organizationState(status: Status): string {
 }
 
 export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
-  const rpc = useRpc<Contract>();
-  const navigate = useBbNavigate();
+  const rpc = useService(McpGateway);
+  const navigate = useService(Navigate);
   const [status, setStatus] = useState<Status | null>(null);
   const [editing, setEditing] = useState(false);
   const [issuer, setIssuer] = useState("");
@@ -72,7 +67,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
-      const next = await rpc.call("organization.status", callbackOrigin());
+      const next = await rpc.organizationStatus(callbackOrigin());
       if (active.current) setStatus(next);
     } catch (statusError) {
       if (active.current) setError(errorMessage(statusError));
@@ -81,7 +76,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
 
   useEffect(() => {
     active.current = true;
-    void rpc.call("organization.status", callbackOrigin()).then(
+    void rpc.organizationStatus(callbackOrigin()).then(
       (next) => {
         if (active.current) setStatus(next);
       },
@@ -94,7 +89,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     };
   }, [rpc]);
 
-  useRealtime("sign-in", (payload) => {
+  useEvent(McpGateway, "signInChanged", (payload) => {
     const event = signInEvent(payload);
     if (event === null || event.connectionId !== ORGANIZATION_ID) return;
     setPhase({ kind: "idle" });
@@ -122,7 +117,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     setError(null);
     try {
       const asked = callbackOrigin();
-      const started = await rpc.call("organization.signIn", asked);
+      const started = await rpc.organizationSignIn(asked);
       navigate.openUrl(started.authorizationUrl);
       setPasted("");
       setPhase({
@@ -149,7 +144,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     setPhase({ kind: "finishing", url, needsPaste });
     setError(null);
     try {
-      await rpc.call("connections.finishSignIn", { callbackUrl });
+      await rpc.connectionsFinishSignIn({ callbackUrl });
     } catch (finishError) {
       setError(errorMessage(finishError));
       setPhase((current) =>
@@ -164,7 +159,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     setPhase({ kind: "saving" });
     setError(null);
     try {
-      const next = await rpc.call("organization.set", {
+      const next = await rpc.organizationSet({
         issuer: issuer.trim(),
         clientId: clientId.trim(),
         ...(secret === "" ? {} : { clientSecret: secret }),
@@ -184,10 +179,9 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     setPhase({ kind });
     setError(null);
     try {
-      const next = await rpc.call(
-        kind === "forgetting" ? "organization.forget" : "organization.signOut",
-        callbackOrigin(),
-      );
+      const next = await (kind === "forgetting"
+        ? rpc.organizationForget(callbackOrigin())
+        : rpc.organizationSignOut(callbackOrigin()));
       setStatus(next);
       onChanged();
     } catch (leaveError) {

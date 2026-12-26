@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   codeFencePicksAtom,
   messageDirectivePicksAtom,
+  pluginPartPickAtom,
 } from "@/lib/plugin-choice-picks";
 import {
   resetPluginSlotStoreForTest,
@@ -81,6 +82,49 @@ describe("plugin choice settings", () => {
       Object.fromEntries(
         SHELLS.map((language) => [language, "inline-terminal/run"]),
       ),
+    );
+  });
+
+  it("lets the user choose who draws a part of another plugin", async () => {
+    const part = {
+      kind: "outlet",
+      id: "view_card",
+      mode: "list",
+      token: Symbol("card"),
+      replaceable: { title: "Card" },
+    } as const;
+    setPluginSlotRegistrations(
+      "board",
+      makePluginRegistrationSet({ appSlots: [part] }),
+    );
+    const store = renderChoices();
+    expect(screen.queryByRole("button", { name: /: Card$/u })).toBeNull();
+    act(() =>
+      setPluginSlotRegistrations(
+        "compact",
+        makePluginRegistrationSet({
+          appSlots: [
+            {
+              kind: "contribution",
+              target: "board:view_card",
+              id: "card",
+              order: 0,
+              title: "Compact card",
+              component: () => null,
+            },
+          ],
+        }),
+      ),
+    );
+    const row = screen.getByRole("button", { name: /: Card$/u });
+    expect(row.textContent).toContain("Automatic");
+    await choose(row, /\(original\)/u);
+    expect(store.get(pluginPartPickAtom("board:view_card"))).toBe(
+      "__builtin__",
+    );
+    await choose(row, /^Automatic/u);
+    expect(store.get(pluginPartPickAtom("board:view_card"))).toBe(
+      "__automatic__",
     );
   });
 

@@ -1,29 +1,15 @@
-import {
-  experimental_BbHttpError,
-  type BbPluginApi,
-  type JsonValue,
-  type PluginLogger,
-} from "@get-bb/plugin-sdk";
+import type { Client } from "@get-bb/plugin";
+import type { Logger } from "@get-bb/plugin/server";
 import type { z } from "zod";
-import {
-  ADOPT_CONNECT_CREDENTIAL_METHOD,
-  adoptOutputSchema,
-  CONFIRM_REFUSED_CREDENTIAL_METHOD,
-  CONNECT_CREDENTIAL_METHOD,
+import type {
+  Account as AccountService,
+  AccountFetchResult,
+  AccountSetup,
+  AdoptResult,
   connectCredentialOutputSchema,
-  FETCH_METHOD,
-  fetchOutputSchema,
-  STATUS_METHOD,
-  WAIT_FOR_STATUS_CHANGE_METHOD,
-  type AccountFetchResult,
-  type AdoptResult,
+  JsonValue,
 } from "./contract.js";
-import {
-  ACCOUNT_PLUGIN_ID,
-  accountStatusSchema,
-  type Account,
-  type AccountStatus,
-} from "./schemas.js";
+import type { Account, AccountStatus } from "./schemas.js";
 
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
@@ -66,73 +52,54 @@ export interface AccountClient {
   }): Promise<AccountStatus>;
 }
 
+export interface AccountServices {
+  account: Client<typeof AccountService>;
+  setup: Client<typeof AccountSetup>;
+}
+
 export function createAccountClient(
-  getSdk: () => BbPluginApi["sdk"],
+  current: () => AccountServices | null,
 ): AccountClient {
   async function call<T>(
-    method: string,
-    input: { [key: string]: JsonValue },
-    outputSchema: z.ZodType<T>,
-    signal?: AbortSignal,
+    run: (services: AccountServices) => Promise<T>,
   ): Promise<T> {
+    const services = current();
+    if (services === null) throw new AccountUnavailableError("plugin is off");
     try {
-      return await getSdk().plugins.callRpc({
-        pluginId: ACCOUNT_PLUGIN_ID,
-        method,
-        input,
-        outputSchema,
-        ...(signal === undefined ? {} : { signal }),
-      });
+      return await run(services);
     } catch (error) {
-      if (
-        error instanceof experimental_BbHttpError &&
-        (error.code === "plugin_not_found" ||
-          error.code === "plugin_not_running")
-      ) {
-        throw new AccountUnavailableError(error.message);
+      if (current() === null) {
+        throw new AccountUnavailableError(
+          error instanceof Error ? error.message : String(error),
+        );
       }
       throw error;
     }
   }
+  const options = (signal?: AbortSignal) =>
+    signal === undefined ? {} : { signal };
 
   return {
-    status: (signal) => call(STATUS_METHOD, {}, accountStatusSchema, signal),
+    status: (signal) =>
+      call(({ account }) => account.status(undefined, options(signal))),
     waitForStatusChange: (afterRevision, signal) =>
-      call(
-        WAIT_FOR_STATUS_CHANGE_METHOD,
-        { afterRevision },
-        accountStatusSchema,
-        signal,
+      call(({ account }) =>
+        account.waitForStatusChange({ afterRevision }, options(signal)),
       ),
-    fetch: (request) =>
-      call(
-        FETCH_METHOD,
-        {
-          target: request.target,
-          method: request.method,
-          path: request.path,
-          body: request.body,
-        },
-        fetchOutputSchema,
-      ),
+    fetch: (request) => call(({ account }) => account.fetch(request)),
     adoptConnectCredential: (input) =>
-      call(ADOPT_CONNECT_CREDENTIAL_METHOD, input, adoptOutputSchema),
+      call(({ setup }) => setup.adoptConnectCredential(input)),
     connectCredential: async () =>
-      (await call(CONNECT_CREDENTIAL_METHOD, {}, connectCredentialOutputSchema))
-        .credential,
+      (await call(({ setup }) => setup.connectCredential())).credential,
     confirmRefusedCredential: (credential) =>
-      call(
-        CONFIRM_REFUSED_CREDENTIAL_METHOD,
-        { credential },
-        accountStatusSchema,
-      ),
-    redeemCode: (input) => call("redeemCode", input, accountStatusSchema),
+      call(({ setup }) => setup.confirmRefusedCredential({ credential })),
+    redeemCode: (input) => call(({ setup }) => setup.redeemCode(input)),
   };
 }
 
 export interface WatchAccountOptions {
   account: AccountClient;
-  log: PluginLogger;
+  log: Logger;
   onAccount(account: Account | null): void;
   sync?(status: AccountStatus): Promise<boolean>;
   retryMinMs?: number;

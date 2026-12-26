@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
+import { gatewayRpc } from "../testing/gateway-app.js";
 
-const app = await loadPluginApp(() => import("../../app"));
+const app = await loadPluginApp(() => import("../../app"), {
+  pluginId: "bb--mcp-gateway",
+});
 
 afterEach(cleanup);
 
@@ -50,12 +54,12 @@ function renderRow(
     },
     {
       experiments,
-      rpc: {
-        "apps.get": (input: unknown) => {
+      rpc: gatewayRpc({
+        appsGet: (input: unknown) => {
           calls.push(input);
           return { app: snapshot };
         },
-      },
+      }),
     },
   );
 }
@@ -100,11 +104,13 @@ describe("a mounted app", () => {
   it("binds only the original document's port and closes on pagehide without another load", async () => {
     renderRow(["mcpGateway"], [], {
       appId: "board",
-      connection: { name: "Board" },
+      connection: { slug: "board", name: "Board" },
       tool: { name: "show_board", title: null },
       html: "<p>Board</p>",
+      digest: "d",
       ui: {},
       input: {},
+      result: null,
     });
     const frame = await screen.findByTitle<HTMLIFrameElement>("Board app");
     const source = frame.contentWindow!;

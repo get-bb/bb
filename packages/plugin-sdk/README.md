@@ -1,5 +1,9 @@
 # @get-bb/plugin-sdk
 
+> Write new plugins with [`@get-bb/plugin`](https://github.com/get-bb/bb/tree/main/packages/plugin).
+> This package has the V1 API and the `/next` preview. Plugins that use them
+> keep working. `bb plugin migrate --api` lists how to move one.
+
 The typed facade BB plugin authors compile against. The root preserves the
 complete `BbPluginApi` and `BbSdk` contract; `./app` is the frontend runtime
 that `bb plugin build` replaces with BB's shared implementation.
@@ -229,12 +233,9 @@ SDK 0.6.324 provides app snapshots for the same `threads` token.
 Call `useObserve(ctx.threads.observe(id))` in a mounted component
 or subscribe to the store outside React. See [observable thread methods](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md#observable-thread-methods-sdk-06324).
 
-`bb plugin new hello` still creates a stable plugin. To try the preview,
-add `--next` or migrate one entry at a time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
-declared floors with `bb plugin doctor` and inspect required services after
-install with `bb plugin graph` or `(await bb.sdk.plugins.list()).plugins`
-(optional `context` field since SDK 0.6.267). See the
-[migration checklist](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/distribution.md#migrating-one-entry-to-next).
+The SDK belongs in `dependencies` for bundled `/next` helpers. Check declared
+floors with `bb plugin doctor` and inspect required services after install with
+`bb plugin graph`.
 
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries
@@ -480,8 +481,7 @@ The testing declarations reuse that public `@get-bb/plugin-sdk` root instead of
 embedding a second copy, and no declaration depends on unpublished `@bb/*`
 packages. Genuine npm types (`hono`, `better-sqlite3`, React, and Testing
 Library) remain peer imports. Zod is a runtime dependency of the SDK, so
-plugins only declare it when their own source imports it. Scaffolded plugins depend on this package —
-`bb plugin new` pins it exactly in `devDependencies` — and read the root/app
+plugins only declare it when their own source imports it. Installed plugins read the root/app
 declarations straight from `node_modules/@get-bb/plugin-sdk/bundled-types/`,
 the same files the testing subpaths reuse. Plugins scaffolded before that
 switch still vendor a copy of the root/app declarations in `types/` and map

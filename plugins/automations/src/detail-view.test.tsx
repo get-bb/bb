@@ -4,25 +4,25 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  ExperimentalPermissionModePickerProps,
-  ExperimentalProviderModelPickerProps,
-} from "@get-bb/plugin-sdk/app";
-import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
+  PermissionModePickerProps,
+  ProviderModelPickerProps,
+} from "@get-bb/plugin/experimental-ui";
+import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
 import type {
   AgentExecutionUpdate,
   AutomationDetailResponse,
 } from "./schemas.js";
 import { AutomationDetailView as AutomationDetailViewBase } from "../detail-view.js";
 
-vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
+vi.mock("@get-bb/plugin/experimental-ui", async (importOriginal) => ({
   ...(await importOriginal()),
-  experimental_ProviderModelPicker: ({
+  ProviderModelPicker: ({
     value,
     onChange,
     routing,
     allowProviderChange,
     disabled,
-  }: ExperimentalProviderModelPickerProps) => (
+  }: ProviderModelPickerProps) => (
     <button
       type="button"
       data-testid="bb-provider-model-picker"
@@ -54,13 +54,13 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
       {value.reasoningLevel}
     </button>
   ),
-  experimental_PermissionModePicker: ({
+  PermissionModePicker: ({
     providerId,
     value,
     onChange,
     routing,
     disabled,
-  }: ExperimentalPermissionModePickerProps) => (
+  }: PermissionModePickerProps) => (
     <button
       type="button"
       aria-label="Permission mode"

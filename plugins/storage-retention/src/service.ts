@@ -14,7 +14,7 @@ const DEFAULT_POLICY: Policy = {
 const BATCH_LIMIT = 50;
 
 export function createService(
-  ctx: Pick<RetentionContext, "signal" | "threads" | "storage" | "logger">,
+  ctx: Pick<RetentionContext, "signal" | "threads" | "storage" | "log">,
   coldStorage: ColdStorage,
   updated: (policyChanged: boolean) => void,
 ) {
@@ -118,7 +118,7 @@ export function createService(
           } catch (error) {
             if (ctx.signal.aborted) return;
             run.failedCount++;
-            ctx.logger.warn(
+            ctx.log.warn(
               `Could not ${action === "coldStore" ? "move to cold storage" : action} ${candidate.rootId}: ${error instanceof Error ? error.message : String(error)}`,
             );
           }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { experimental_createProcessLifeline } from "@get-bb/plugin-sdk/testing";
+import { experimental_createProcessLifeline } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { execute, supervise } from "./process.js";
 

@@ -35,7 +35,7 @@ export interface SdkSessionOptions {
   sessionId?: string;
   permissionMode?: ClaudePermissionMode;
   allowBypassPermissions: boolean;
-  sandbox?: Options["sandbox"];
+  sandbox?: Options["sandbox"] & Settings["sandbox"];
   hooks?: Options["hooks"];
   mcpServers?: Record<
     string,
