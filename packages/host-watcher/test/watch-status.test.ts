@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import parcelWatcher from "@parcel/watcher";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeferredPromise, initRepo, makeTempDir } from "@bb/test-helpers";
+import { EVENTS_DROPPED_MESSAGE } from "../src/watch-recovery.js";
 import { watchWorkspaceStatus as watchWorkspaceStatusImpl } from "../src/watch-status.js";
 
 type WatchWorkspaceStatus = typeof watchWorkspaceStatusImpl;
@@ -564,6 +565,72 @@ describe("watchWorkspaceStatus", () => {
       await stopWatching();
     }
   });
+
+  it.each([
+    { message: EVENTS_DROPPED_MESSAGE, refreshes: 1 },
+    { message: FSEVENTS_DROPPED_EVENTS_ERROR_MESSAGE, refreshes: 2 },
+  ])(
+    "rechecks late directories after $message",
+    async ({ message, refreshes }) => {
+      const repoPath = await initRepo(
+        await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+      );
+      const rules = path.join(repoPath, ".gitignore");
+      await fs.writeFile(rules, "dist/\n");
+      const {
+        emitWorkspaceRootError,
+        emitWorkspaceRootEvents,
+        ready,
+        watchWorkspaceStatus,
+      } = await importWatchWorkspaceStatusWithManualWorkspaceEvents(repoPath);
+      const changes: WorkspaceStatusChangeEvent[] = [];
+      const stopWatching = watchWorkspaceStatus(repoPath, {
+        onChange: (change) => {
+          changes.push(change);
+        },
+        onWatchError: ignoreWatchError,
+      });
+
+      try {
+        await ready;
+        const dist = path.join(repoPath, "dist", "a.js");
+        const out = path.join(repoPath, "out", "a.js");
+        for (const file of [dist, out]) {
+          await fs.mkdir(path.dirname(file));
+          await fs.writeFile(file, "a\n");
+        }
+        emitWorkspaceRootEvents([
+          { path: dist, type: "create" },
+          { path: out, type: "create" },
+        ]);
+        await waitForCallCount(() => changes.length, 1, WATCH_TEST_TIMEOUT_MS);
+        expect(changes[0]?.changedPaths).toEqual([out]);
+
+        await fs.writeFile(rules, "out/\n");
+        emitWorkspaceRootError(new Error(message));
+        await waitForCallCount(
+          () => changes.length,
+          1 + refreshes,
+          WATCH_TEST_TIMEOUT_MS,
+        );
+
+        await fs.appendFile(dist, "edit\n");
+        await fs.appendFile(out, "edit\n");
+        emitWorkspaceRootEvents([
+          { path: dist, type: "update" },
+          { path: out, type: "update" },
+        ]);
+        await waitForCallCount(
+          () => changes.length,
+          2 + refreshes,
+          WATCH_TEST_TIMEOUT_MS,
+        );
+        expect(changes.at(-1)?.changedPaths).toEqual([dist]);
+      } finally {
+        await stopWatching();
+      }
+    },
+  );
 
   it("does not retry workspace subscriptions after Parcel inotify poll interruptions", async () => {
     const repoPath = await initRepo(
