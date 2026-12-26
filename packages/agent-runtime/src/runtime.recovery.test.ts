@@ -1492,4 +1492,39 @@ describe("runtime recovery hints", () => {
     expect(record.last("thread/unarchive")).toBeUndefined();
     expect(countRequests(record, "thread/resume")).toBe(1);
   });
+
+  it("settles open background tasks without ownerStopped when stopThread releases a session", async () => {
+    const { events, runtime } = createRecoveryRuntime();
+    await startThread(runtime, "t-bg-stop");
+
+    await runtime.runTurn({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      clientRequestId: "creq_rcvrbgstqp",
+      input: [promptTextInput({ text: "bg_task" })],
+      options: fullRuntimeOptions,
+      threadId: "t-bg-stop",
+    });
+    await waitForThreadTurnCompleted({ events, threadId: "t-bg-stop" });
+    expect(runtime.hasOpenBackgroundWork()).toBe(true);
+
+    events.splice(0, events.length);
+    await runtime.stopThread({ threadId: "t-bg-stop" });
+
+    expect(runtime.hasOpenBackgroundWork()).toBe(false);
+    const completions = events.filter(
+      (
+        event,
+      ): event is Extract<
+        ThreadEvent,
+        { type: "item/backgroundTask/completed" }
+      > => event.type === "item/backgroundTask/completed",
+    );
+    expect(completions).toHaveLength(1);
+    expect(completions[0]?.item).toMatchObject({
+      status: "interrupted",
+      taskStatus: "stopped",
+    });
+    expect(completions[0]?.item).not.toHaveProperty("ownerStopped");
+  });
 });

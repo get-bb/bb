@@ -72,6 +72,7 @@ import {
 import { getAuthenticatedDaemon } from "./auth.js";
 import { validateExtensionPayloads } from "./extension-payloads.js";
 import { validatePresentationIcons } from "./presentation-icons.js";
+import { interruptOpenParentCommand } from "../services/threads/background-task-reconciliation.js";
 import {
   observeStreamTraceEventBatch,
   observeTurnTraceEventBatch,
@@ -113,6 +114,7 @@ interface NotifyInsertedEventThreadsDeps {
 interface NotifyInsertedEventThreadsArgs {
   eventInputs: AppendDaemonEventInput[];
   insertedInputIndexes: number[];
+  interruptedParentCommandThreadIds: ReadonlySet<string>;
 }
 
 function preserveTerminalProvisioningStatus(
@@ -304,6 +306,12 @@ function notifyInsertedEventThreads(
         backgroundActivityThreadIds.add(eventInput.threadId);
       }
     }
+  }
+  for (const threadId of args.interruptedParentCommandThreadIds) {
+    const eventTypes =
+      eventTypesByThreadId.get(threadId) ?? new Set<ThreadEventType>();
+    eventTypes.add("item/completed");
+    eventTypesByThreadId.set(threadId, eventTypes);
   }
   for (const [threadId, eventTypes] of eventTypesByThreadId) {
     deps.hub.notifyThread(threadId, ["events-appended"], {
@@ -842,9 +850,33 @@ export async function ingestThreadEvents(
   });
   const postableEvents = labelledEntries.map((entry) => entry.envelope);
   let appendResult: AppendDaemonEventsResult;
+  const interruptedParentCommandThreadIds = new Set<string>();
   try {
     appendResult = deps.db.transaction(
-      (tx) => appendDaemonEventsInTransaction(tx, eventInputs),
+      (tx) => {
+        const result = appendDaemonEventsInTransaction(tx, eventInputs);
+        for (const index of result.insertedInputIndexes) {
+          const entry = labelledEntries[index];
+          if (!entry) {
+            continue;
+          }
+          const { event } = entry.envelope;
+          if (
+            event.type === "item/backgroundTask/completed" &&
+            event.item.status === "interrupted" &&
+            event.item.parentToolCallId !== undefined &&
+            interruptOpenParentCommand(tx, {
+              commandItemId: event.item.parentToolCallId,
+              environmentId: entry.environmentId,
+              providerThreadId: event.providerThreadId,
+              threadId: event.threadId,
+            })
+          ) {
+            interruptedParentCommandThreadIds.add(event.threadId);
+          }
+        }
+        return result;
+      },
       { behavior: "immediate" },
     );
   } catch (error) {
@@ -876,6 +908,7 @@ export async function ingestThreadEvents(
   notifyInsertedEventThreads(deps, {
     eventInputs,
     insertedInputIndexes: appendResult.insertedInputIndexes,
+    interruptedParentCommandThreadIds,
   });
   const turnTraceBatch = {
     committedAt,

@@ -367,12 +367,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       threadIdentityRegistry.clearThread(threadId);
       clearThreadRuntimeConfig(threadId);
       turnState.clearThread(threadId);
-      const settlements = backgroundWorkState.settleThread(threadId);
-      if (!suppressedThreadEventIds.has(threadId)) {
-        for (const event of settlements) {
-          options.onEvent(event);
-        }
-      }
+      settleThreadBackgroundWork(threadId, { ownerStopped: true });
       threadEventGrammar.clearThread(threadId);
     },
     onStderr: options.onStderr,
@@ -853,6 +848,21 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       threadId,
       providerThreadId,
     });
+  }
+
+  function settleThreadBackgroundWork(
+    threadId: string,
+    settleOptions: { ownerStopped: boolean },
+  ): void {
+    const settlements = backgroundWorkState.settleThread(
+      threadId,
+      settleOptions,
+    );
+    if (!suppressedThreadEventIds.has(threadId)) {
+      for (const event of settlements) {
+        options.onEvent(event);
+      }
+    }
   }
 
   function forgetThreadRuntimeStateForProviderState(
@@ -2515,6 +2525,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                 `Adapter "${pid}" returned no provider request for thread/stop with active turn: ${cmd.reason}`,
               );
             }
+            settleThreadBackgroundWork(threadId, { ownerStopped: false });
             forgetThreadRuntimeStateForProviderState(proc.identity, threadId);
             await releaseIdleProviderProcess(proc);
             return { providerCheckpointId: null };
@@ -2525,6 +2536,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             message: cmd,
             resultSchema: providerThreadStopResultSchema,
           });
+          settleThreadBackgroundWork(threadId, { ownerStopped: false });
           forgetThreadRuntimeStateForProviderState(proc.identity, threadId);
           await releaseIdleProviderProcess(proc);
           return {

@@ -371,6 +371,9 @@ export async function ensureThreadRuntime(
       `Thread ${command.threadId} still runs a turn in environment ${busyEnvironmentId}`,
     );
   }
+  if (released.releasedEnvironmentIds.length > 0) {
+    await options.eventSink.flush();
+  }
   await resumeThreadRuntimeIfMissing({ command, entry, options });
   markTurnSubmitTraceSpan("runtime.ready");
   return entry;

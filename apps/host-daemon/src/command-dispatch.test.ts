@@ -919,12 +919,13 @@ describe("dispatchCommand", () => {
       target: { mode: "start" },
     };
 
+    const flush = vi.fn(async () => undefined);
     const result = await dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
       eventSink: {
         emit: vi.fn(),
-        flush: vi.fn(async () => undefined),
+        flush,
       },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
@@ -939,6 +940,13 @@ describe("dispatchCommand", () => {
     expect(oldRuntime.stopThread).toHaveBeenCalledWith({
       threadId: "thread-1",
     });
+    expect(flush).toHaveBeenCalled();
+    expect(
+      (oldRuntime.stopThread as unknown as Mock).mock.invocationCallOrder[0],
+    ).toBeLessThan(flush.mock.invocationCallOrder[0]!);
+    expect(flush.mock.invocationCallOrder[0]).toBeLessThan(
+      (newRuntime.resumeThread as unknown as Mock).mock.invocationCallOrder[0]!,
+    );
     expect(createRuntimeSpy).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
