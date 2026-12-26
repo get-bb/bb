@@ -1645,6 +1645,9 @@ function createFakePluginHostInternal(
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
     },
+    get internal_DO_NOT_USE_terminalShells(): never {
+      throw new Error("Pass fakeService(TerminalShells, ...) in services");
+    },
     pluginId,
     log,
     settings,

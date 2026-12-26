@@ -80,9 +80,10 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
   {
     rule: "full-scan",
     table: "terminal_sessions",
-    caller: "packages/db/src/data/terminal-sessions.ts#listTerminalSessions",
+    caller:
+      "packages/db/src/data/terminal-sessions.ts#listTerminalSessionsChangedSince",
     reason:
-      "The unfiltered unscoped listing runs only in tests; production's unscoped caller filters by visible status through the status index",
+      "Runs once when the Terminals plugin starts, to copy what an older bb listed; exited rows go after seven days",
   },
   {
     rule: "correlated-subquery",

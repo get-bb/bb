@@ -68,7 +68,7 @@ import {
   appInstallFromServerConfig,
   createTelemetryService,
 } from "./services/system/telemetry.js";
-import { TerminalSessionLifecycle } from "./services/terminals/terminal-session-lifecycle.js";
+import { TerminalSessions } from "./services/terminals/terminal-sessions.js";
 import { TerminalShells } from "./services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "./lifecycle-dedupers.js";
 import type { ServerLogger, ServerRuntimeConfig } from "./types.js";
@@ -255,7 +255,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     db,
     hub,
   });
-  const terminalSessions = new TerminalSessionLifecycle({
+  const terminalSessions = new TerminalSessions({
     db,
     hub,
     logger,
@@ -605,6 +605,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         "This server already moved before it restarted; retiring without starting plugins",
       );
       providerRegistry.markRegistrationsSettled();
+      terminalSessions.pluginsStarted();
     } else {
       void startServerPlugins({
         dataDir: serverConfig.BB_DATA_DIR,
@@ -612,6 +613,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         pluginService,
         providerRegistry,
       }).finally(() => {
+        terminalSessions.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
       });
@@ -629,6 +631,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       { moveId: pendingServerMove.moveId },
       "Server started in pending move mode; waiting for the target machine to activate it",
     );
+    terminalSessions.pluginsStarted();
   }
 
   let shutdownPromise: Promise<void> | null = null;

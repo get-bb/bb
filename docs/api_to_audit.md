@@ -2603,6 +2603,17 @@ sends nothing for non-public plugins or when usage data is off. Each plugin's
 use is sent at most once per day. Forks of these plugins inherit the call, so
 removing it later means leaving a no-op stub.
 
+## `bb.internal_DO_NOT_USE_terminalShells`
+
+Internal to bb's bundled Terminals plugin, which reaches it as the experimental
+service `TerminalShells` from `@get-bb/plugin/experimental`. bb runs the
+shells and decides what happened to them; the plugin keeps the list. The plugin
+connects its list once, gets the terminals of an older bb, and from then on
+opens, closes and types into shells through it.
+
+**Audit before stabilizing.** Decide whether another plugin may keep the list,
+and drop the import of older terminals once the old table is gone.
+
 ## `bb.server.experimental_tunnelMarker`
 
 Returns `{ header, value }`: the header name (`x-bb-tunnel-marker`) and a

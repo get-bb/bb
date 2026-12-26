@@ -537,6 +537,9 @@ export function experimentValue(db: DbConnection, key: string): boolean {
 
 export function createPluginApi(options: {
   recordPluginUse: () => void;
+  terminalShells: (
+    onDispose: (dispose: () => void) => void,
+  ) => BbPluginApi["internal_DO_NOT_USE_terminalShells"] | undefined;
   pluginId: string;
   pluginLog: PluginEventLog;
   db: DbConnection;
@@ -1416,6 +1419,14 @@ export function createPluginApi(options: {
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
       options.recordPluginUse();
+    },
+    get internal_DO_NOT_USE_terminalShells() {
+      assertLive();
+      const shells = options.terminalShells((dispose) => {
+        disposeHooks.push(dispose);
+      });
+      if (shells === undefined) throw new Error("This bb runs no terminals");
+      return shells;
     },
     pluginId,
     log,

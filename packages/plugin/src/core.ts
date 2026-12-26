@@ -202,6 +202,7 @@ export const Workspace: CoreService<
 
 export const Files: CoreService<"files", Next.Files> = core("files", {});
 
+/** Shells in bb. The bundled Terminals plugin provides this, so put it in `optional` when your plugin also works without terminals. */
 export const Terminals: CoreService<
   "terminals",
   Next.Terminals,

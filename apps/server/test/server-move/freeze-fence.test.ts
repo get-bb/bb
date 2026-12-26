@@ -1,12 +1,15 @@
 import {
-  createTerminalSession,
   getEnvironment,
   getStoredThreadTabs,
-  getTerminalSession,
   listPendingInteractionsByThread,
-  updateTerminalSession,
   type DbConnection,
 } from "@bb/db";
+import {
+  createTerminalSession,
+  getTerminalSession,
+  updateTerminalSession,
+  stopTestTerminalPlugin,
+} from "../helpers/terminals.js";
 import { threadScope } from "@bb/domain";
 import {
   groupHostDaemonEvents,
@@ -559,6 +562,7 @@ describe("writes while a server move is frozen", () => {
         threadId: thread.id,
       });
 
+      stopTestTerminalPlugin(harness.db);
       setSnapshotFence(harness.db, true);
       try {
         onDaemonSocketMessage(harness.deps, {
@@ -613,6 +617,7 @@ describe("writes while a server move is frozen", () => {
         threadId: thread.id,
       });
 
+      stopTestTerminalPlugin(harness.db);
       setSnapshotFence(harness.db, true);
       try {
         onDaemonSocketMessage(harness.deps, {

@@ -1,6 +1,7 @@
 import type { EnvironmentRemoval, DynamicToolNamespace } from "@bb/domain";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
 import type { AiServices } from "../ai/ai-services.js";
+import type { TerminalSessions } from "../terminals/terminal-sessions.js";
 import type { DbConnection, HostRow, WalCheckpointer } from "@bb/db";
 import type {
   DynamicTool,
@@ -91,6 +92,7 @@ export interface PluginServiceDeps {
   };
   pluginHostArtifacts?: PluginHostArtifactRegistry;
   aiServices: AiServices;
+  terminalSessions?: Pick<TerminalSessions, "connect" | "shellsFor">;
   onSettingsChanged?: (pluginId: string) => void;
   onPluginsChanged?: () => void;
   /**

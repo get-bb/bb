@@ -9,6 +9,7 @@ import type { PluginProviderIconRegistration } from "../app-contract.js";
 
 type ExpectedBbPluginApiKey =
   | "internal_DO_NOT_USE_recordPluginUse"
+  | "internal_DO_NOT_USE_terminalShells"
   | "agents"
   | "background"
   | "cli"

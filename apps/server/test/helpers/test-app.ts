@@ -54,7 +54,7 @@ import {
 import { createAppVersionService } from "../../src/services/system/app-version.js";
 import { createBbAppManagedConfigReloader } from "../../src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
-import { TerminalSessionLifecycle } from "../../src/services/terminals/terminal-session-lifecycle.js";
+import { createTestTerminalSessions } from "./terminals.js";
 import { TerminalShells } from "../../src/services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "../../src/lifecycle-dedupers.js";
 import type { ServerAppDeps, ServerRuntimeConfig } from "../../src/types.js";
@@ -289,7 +289,7 @@ export async function createTestAppHarness(
     hub,
     openTimeoutMs: terminalOpenTimeoutMs,
   });
-  const terminalSessions = new TerminalSessionLifecycle({
+  const terminalSessions = createTestTerminalSessions({
     ...(terminalCloseTimeoutMs === undefined
       ? {}
       : { closeTimeoutMs: terminalCloseTimeoutMs }),

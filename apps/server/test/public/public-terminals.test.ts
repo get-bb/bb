@@ -1,16 +1,18 @@
 import { replaceMachineEnvironment } from "../../src/services/machines/environment-settings.js";
 import * as gitCredentials from "../../src/services/machines/git-credentials.js";
 import {
-  createTerminalSession,
   environments,
   getAppSettings,
-  getTerminalSession,
   linkThreadEnvironment,
-  listTerminalSessions,
   setAppSettings,
+} from "@bb/db";
+import {
+  createTerminalSession,
+  getTerminalSession,
+  listTerminalSessions,
   updateTerminalSession,
   updateTerminalSessions,
-} from "@bb/db";
+} from "../helpers/terminals.js";
 import { threadEnvironmentHolder } from "@bb/domain";
 import type { EnvironmentStatus, TerminalSessionCloseReason } from "@bb/domain";
 import { eq } from "drizzle-orm";
@@ -97,7 +99,6 @@ function getThreadlessTerminalSessionForEnvironment(
 function listTerminalSessionsByThread(db: TestDb, threadId: string) {
   return listTerminalSessions(db, {
     scope: { kind: "thread", threadId },
-    visible: false,
   });
 }
 
@@ -469,7 +470,6 @@ describe("public terminal routes", () => {
           JSON.stringify(
             listTerminalSessions(fixture.harness.db, {
               scope: { threadId: fixture.thread.id, kind: "thread" },
-              visible: true,
             }),
           ),
         ).not.toContain("terminal-secret");
@@ -2265,7 +2265,7 @@ describe("public terminal routes", () => {
     await runThreadPurges(fixture.harness.deps);
     expect(
       listTerminalSessionsByThread(fixture.harness.db, fixture.thread.id),
-    ).toEqual([]);
+    ).toMatchObject([{ closeReason: "thread-deleted", status: "exited" }]);
     expect(readBrowserMessages(browserSocket)).toContainEqual(
       expect.objectContaining({
         type: "exited",
