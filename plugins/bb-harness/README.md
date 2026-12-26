@@ -207,8 +207,10 @@ a minute.
 
 - **The end.** When a background script ends by itself the thread is told
   once, in a message that begins `[bb background script j_12]`: it joins the
-  running turn or opens one. Nothing is sent when the agent already read the
-  result, or when the script was stopped.
+  running turn or opens one. What the script printed before it went to the
+  background was in the reply of its call and is not repeated; a long rest
+  keeps its start and, mostly, its end. Nothing is sent when the agent already
+  read the result, or when the script was stopped.
 - **Tools.** `jobs_list` lists the thread's background scripts,
   `jobs_output` reads what one printed by `offset` and `max_bytes` (with an
   optional short `wait_ms`), and `jobs_stop` stops one. The output is kept
@@ -221,7 +223,10 @@ a minute.
   on a server (the setting "Scripts running at once", about 14 MB each);
   past it a script is refused, not queued. `store` and `load` keep both
   sides' writes, and a script whose key something else also changed says so
-  in its result.
+  in its result. What a script stores is there for others once it has ended:
+  until then `load` of a key that is missing, and that a running script of the
+  thread names in a `store("key", ...)`, throws and names that script instead
+  of returning `undefined`.
 - **Restarts.** A script is a pi-durable task of its conversation
   (`src/script-jobs.ts`) that owns the journaled run, so it outlives the turn
   that started it. After a restart of the server it is run again from its
@@ -237,7 +242,8 @@ a minute.
 
 pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.12.0.patch`):
 a run reports its output as it is produced, and `notify` and `yieldControl`
-reach the host.
+reach the host, and `load` of a key the host says is still to be stored
+throws.
 
 ## Compaction
 

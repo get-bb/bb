@@ -230,7 +230,11 @@ class LimitedSandbox extends CodemodeSandbox {
       timeoutMs,
       ...(hooks === undefined
         ? {}
-        : { onOutput: hooks.onOutput, onSignal: hooks.onSignal }),
+        : {
+            pendingStore: hooks.pendingStore,
+            onOutput: hooks.onOutput,
+            onSignal: hooks.onSignal,
+          }),
     });
     if (hooks === undefined) {
       return run;
