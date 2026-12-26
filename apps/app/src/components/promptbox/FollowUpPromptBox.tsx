@@ -93,8 +93,8 @@ function PromptBoxWithScrollAnchor({
   const bottomAnchor = useBottomAnchoredScroll();
   const handleSubmit = (extras?: ComposerSubmitExtras) => {
     const submitted = onSubmit(extras);
-    if (scrollToBottomOnSubmit) {
-      bottomAnchor?.scrollToBottom();
+    if (scrollToBottomOnSubmit && bottomAnchor?.isAtBottom) {
+      bottomAnchor.scrollToBottom();
     }
     return submitted;
   };
