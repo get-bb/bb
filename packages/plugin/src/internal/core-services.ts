@@ -13,6 +13,7 @@ import type {
 import type { Client, Service } from "../contract.js";
 import type * as Stable from "../core.js";
 import type * as Experimental from "../experimental.js";
+import type * as Tables from "../tables.js";
 
 export interface CoreScope {
   readonly api: BbPluginApi;
@@ -28,7 +29,8 @@ type ServerContracts<M> = {
   ]: M[K];
 };
 type Contracts = ServerContracts<typeof Stable> &
-  ServerContracts<typeof Experimental>;
+  ServerContracts<typeof Experimental> &
+  ServerContracts<typeof Tables>;
 /** Core contracts that a plugin that ships with bb implements. */
 const moved = [
   "agent-skills",
@@ -70,6 +72,8 @@ const services: CoreServices = {
     migrate: (database, statements) => storage.migrate(database, statements),
     directory: () => storage.experimental_directory(),
   }),
+  database: ({ api }) =>
+    api.internal_DO_NOT_USE_database as Client<typeof Tables.Database>,
   background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],

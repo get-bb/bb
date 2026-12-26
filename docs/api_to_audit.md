@@ -2603,6 +2603,17 @@ sends nothing for non-public plugins or when usage data is off. Each plugin's
 use is sent at most once per day. Forks of these plugins inherit the call, so
 removing it later means leaving a no-op stub.
 
+## `bb.internal_DO_NOT_USE_database`
+
+Internal to plugins that ship with bb, which reach it as the experimental
+service `Database` from `@get-bb/plugin/tables`. It opens the plugin's own
+tables in bb's database. Any other plugin gets an error and uses `Storage`.
+
+**Audit before stabilizing.** Let the rollback of a plugin update restore
+shared tables, decide what removing a plugin does with its tables (bb keeps
+them, like the plugin's other data), and decide whether Drizzle's types may be
+part of the stable API.
+
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental

@@ -3,6 +3,7 @@ import {
   rpcInvalidationTags,
   type ContractTagDeclarations,
 } from "@get-bb/plugin-sdk/internal/rpc-tags";
+import { openTables } from "@get-bb/plugin/internal/tables";
 import {
   createThreadEventGate,
   type ThreadEventGate,
@@ -541,6 +542,8 @@ export function experimentValue(db: DbConnection, key: string): boolean {
 
 export function createPluginApi(options: {
   recordPluginUse: () => void;
+  /** Only plugins that ship with bb keep tables in its database. */
+  bundled: boolean;
   terminalShells: (
     onDispose: (dispose: () => void) => void,
   ) => BbPluginApi["internal_DO_NOT_USE_terminalShells"] | undefined;
@@ -1434,6 +1437,14 @@ export function createPluginApi(options: {
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
       options.recordPluginUse();
+    },
+    get internal_DO_NOT_USE_database() {
+      assertLive();
+      if (!options.bundled)
+        throw new Error(
+          "Only plugins that ship with bb can keep tables in its database for now. Use Storage.",
+        );
+      return openTables({ pluginId, database: db, assertLive });
     },
     get internal_DO_NOT_USE_terminalShells() {
       assertLive();

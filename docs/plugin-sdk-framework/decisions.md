@@ -280,6 +280,26 @@ it. That button is in core, so it works when no plugin runs.
 
 **Checks:** [safe mode tests][safe-mode], [notice tests][required].
 
+## 20. A plugin can own tables in bb's database
+
+A feature that lives in a plugin needs its rows next to bb's: to join them with
+threads, to save them in one transaction, and to lose them with their thread
+while the plugin is off. So bb keeps one database, and each table in it has one
+owner. The owner writes to it, and other plugins call a service of the owner.
+
+`Database.open(tables)` makes the tables from their Drizzle definitions and adds
+new columns and indexes. It never changes or removes a column, so an older
+version of bb can still read the table. A reference to one of bb's tables
+cascades or sets null, and has an index, so no plugin can stop or slow down the
+deletion of a thread.
+
+For now only the plugins that ship with bb can open tables. The rollback of an
+update restores a plugin's own files, and it does not restore shared tables yet.
+
+**Checks:** [table tests][tables], [a bundled plugin with tables][plugin-tables].
+
+[tables]: ../../packages/plugin/src/__tests__/tables.test.ts
+[plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
