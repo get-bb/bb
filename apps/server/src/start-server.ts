@@ -68,6 +68,7 @@ import {
   appInstallFromServerConfig,
   createTelemetryService,
 } from "./services/system/telemetry.js";
+import { createAgentSkills } from "./services/skills/agent-skills.js";
 import { createSkillRegistry } from "./services/skills/skill-registry.js";
 import { TerminalSessions } from "./services/terminals/terminal-sessions.js";
 import { TerminalShells } from "./services/terminals/terminal-shells.js";
@@ -291,6 +292,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     db,
   });
   const skillTreeRegistry = new SkillTreeRegistry();
+  const agentSkills = createAgentSkills(logger);
   const skillRegistry = createSkillRegistry();
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
@@ -309,6 +311,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -343,6 +346,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pendingInteractions,
     pluginHostArtifacts,
     providerRegistry,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -435,6 +439,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       providerLiveCommands,
       aiServices,
       skillRegistry,
+      agentSkills,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -469,6 +474,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       providerRegistry,
       pluginHostArtifacts,
       aiServices,
+      agentSkills,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -501,6 +507,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginHostArtifacts,
     aiServices,
     sharedPorts,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -518,6 +525,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     pluginSchedules: pluginService,
     plugins: pluginService,
@@ -609,6 +617,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       );
       providerRegistry.markRegistrationsSettled();
       terminalSessions.pluginsStarted();
+      agentSkills.pluginsStarted();
       skillRegistry.pluginsStarted();
     } else {
       void startServerPlugins({
@@ -618,6 +627,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         providerRegistry,
       }).finally(() => {
         terminalSessions.pluginsStarted();
+        agentSkills.pluginsStarted();
         skillRegistry.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
@@ -637,6 +647,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       "Server started in pending move mode; waiting for the target machine to activate it",
     );
     terminalSessions.pluginsStarted();
+    agentSkills.pluginsStarted();
     skillRegistry.pluginsStarted();
   }
 

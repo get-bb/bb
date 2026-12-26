@@ -385,6 +385,7 @@ export class PendingInteractionLifecycle {
       threadTokens: args.threadTokens,
       providerRegistry: args.providerRegistry,
       pluginHostArtifacts: args.pluginHostArtifacts,
+      agentSkills: args.agentSkills,
       aiServices: args.aiServices,
       skillTreeRegistry: args.skillTreeRegistry,
       telemetry: args.telemetry,

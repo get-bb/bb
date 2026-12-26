@@ -30,7 +30,12 @@ type ServerContracts<M> = {
 type Contracts = ServerContracts<typeof Stable> &
   ServerContracts<typeof Experimental>;
 /** Core contracts that a plugin that ships with bb implements. */
-const moved = ["ai-services", "skill-registry", "terminals"] as const;
+const moved = [
+  "agent-skills",
+  "ai-services",
+  "skill-registry",
+  "terminals",
+] as const;
 type CoreServices = {
   readonly [Id in Exclude<keyof Contracts, (typeof moved)[number]>]: (
     scope: CoreScope,

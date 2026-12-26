@@ -341,6 +341,7 @@ function buildRealBuiltInTools(): {
     providerId: "bb-harness",
   });
   const skillTool = createSkillTool({
+    enabled: () => true,
     skills: () => ({
       list: () => Promise.resolve({ skills: [] }),
       getContent: () => Promise.resolve({ content: "" }),

@@ -54,6 +54,7 @@ import {
 import { createAppVersionService } from "../../src/services/system/app-version.js";
 import { createBbAppManagedConfigReloader } from "../../src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
+import { createTestAgentSkills } from "./agent-skills.js";
 import { createTestSkillRegistry } from "./skill-registry.js";
 import { createTestTerminalSessions } from "./terminals.js";
 import { TerminalShells } from "../../src/services/terminals/terminal-shells.js";
@@ -305,6 +306,7 @@ export async function createTestAppHarness(
     logger,
   });
   const telemetry = createNoopTelemetryService();
+  const agentSkills = createTestAgentSkills(logger);
   const skillTreeRegistry = new SkillTreeRegistry();
   const aiServices = createTestAiServices(() =>
     hub.notifySystem(["config-changed"]),
@@ -320,6 +322,7 @@ export async function createTestAppHarness(
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -364,6 +367,7 @@ export async function createTestAppHarness(
           pendingInteractions,
           pluginHostArtifacts,
           providerRegistry,
+          agentSkills,
           skillTreeRegistry,
           telemetry,
           terminalSessions,
@@ -418,6 +422,7 @@ export async function createTestAppHarness(
       liveCommandsClock === undefined ? {} : { now: liveCommandsClock },
     ),
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     skillRegistry: createTestSkillRegistry(),
