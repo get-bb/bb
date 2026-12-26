@@ -1,1 +1,1 @@
-export { addServerPathForLink } from "./incoming-link";
+export { addServerPath, webViewShellPath } from "./route-paths";

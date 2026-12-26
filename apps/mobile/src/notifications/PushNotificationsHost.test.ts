@@ -164,23 +164,16 @@ describe("PushNotificationsHost", () => {
       },
     });
     await vi.waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith({
-        pathname: "/webview",
-        params: {
-          path: "/projects/proj_1/threads/thr_1",
-          profileId: "profile-1",
-        },
-      }),
+      expect(mocks.push).toHaveBeenCalledWith(
+        "/webview?profileId=profile-1&path=%2Fprojects%2Fproj_1%2Fthreads%2Fthr_1",
+      ),
     );
   });
 
   it("switches to the server that sent a threadless push", async () => {
     mocks.responseListener(threadlessPush("https://other.example.test"));
     await vi.waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith({
-        pathname: "/webview",
-        params: { profileId: "profile-2" },
-      }),
+      expect(mocks.push).toHaveBeenCalledWith("/webview?profileId=profile-2"),
     );
   });
 
@@ -193,10 +186,7 @@ describe("PushNotificationsHost", () => {
       },
     });
     await vi.waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith({
-        pathname: "/webview",
-        params: { profileId: "profile-2" },
-      }),
+      expect(mocks.push).toHaveBeenCalledWith("/webview?profileId=profile-2"),
     );
   });
 

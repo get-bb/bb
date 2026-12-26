@@ -1,6 +1,6 @@
 import { waitForActiveConnection } from "@/app-shell/connector";
 import { e2eModeEnabled } from "@/app-shell/e2e";
-import { addServerPathForLink } from "@/lib/links";
+import { addServerPath } from "@/lib/links";
 import { getProfileStore } from "@/lib/native";
 import { resolveShellIncomingLink } from "@/lib/shell";
 
@@ -30,7 +30,10 @@ export async function redirectSystemPath({
         }
         return resolution.path;
       case "unknown-server":
-        return addServerPathForLink(resolution.serverUrl, resolution.path);
+        return addServerPath({
+          serverUrl: resolution.serverUrl,
+          next: resolution.path,
+        });
     }
   } catch (error) {
     console.warn("Could not resolve incoming link", path, error);
