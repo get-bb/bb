@@ -1,7 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { DbConnection } from "../connection.js";
 import { pluginKv, pluginSettings } from "../schema.js";
-import { likePrefixPattern } from "./sql-like.js";
 
 export interface PluginKvRow {
   pluginId: string;
@@ -73,9 +72,7 @@ export function listPluginKvKeys(
 ): string[] {
   const conditions = [eq(pluginKv.pluginId, pluginId)];
   if (prefix !== undefined && prefix.length > 0) {
-    conditions.push(
-      sql`${pluginKv.key} LIKE ${likePrefixPattern(prefix)} ESCAPE '\\'`,
-    );
+    conditions.push(sql`instr(${pluginKv.key}, ${prefix}) = 1`);
   }
   return db
     .select({ key: pluginKv.key })
