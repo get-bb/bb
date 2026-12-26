@@ -623,6 +623,9 @@ importers:
       bb-plugin-bb--github-pr-status:
         specifier: workspace:*
         version: link:../../plugins/github-pr-status
+      bb-plugin-bb--terminals:
+        specifier: workspace:*
+        version: link:../../plugins/terminals
       bb-plugin-bb-guide:
         specifier: workspace:*
         version: link:../../plugins/bb-guide

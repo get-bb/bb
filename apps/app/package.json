@@ -126,6 +126,7 @@
     "bb-plugin-bb--composer": "workspace:*",
     "bb-plugin-bb--git": "workspace:*",
     "bb-plugin-bb--github-pr-status": "workspace:*",
+    "bb-plugin-bb--terminals": "workspace:*",
     "bb-plugin-bb-guide": "workspace:*",
     "bb-plugin-environment-modal-sandbox": "workspace:*",
     "bb-plugin-navigation": "workspace:*",
