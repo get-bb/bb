@@ -2165,19 +2165,33 @@ describe("public project skills route", () => {
         ),
       );
       const savedContent = "---\nname: notes\ndescription: Saved.\n---\n";
-      const save = (revision: string) =>
+      const save = async (revision: string, content = savedContent) =>
         harness.app.request(`/api/v1/projects/${project.id}/skills/content`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             skillId: skill.id,
             environmentId: null,
-            content: savedContent,
+            content,
             revision,
           }),
         });
 
-      expect((await save(read.revision)).status).toBe(200);
+      const variants = Array.from(
+        { length: 8 },
+        (_, i) => savedContent + "edit " + i,
+      );
+      const attempts = await Promise.all(
+        variants.map((content) => save(read.revision, content)),
+      );
+      const statuses = attempts.map(({ status }) => status);
+      expect([...statuses].sort()).toEqual([
+        200, 409, 409, 409, 409, 409, 409, 409,
+      ]);
+      const winner = variants[statuses.indexOf(200)]!;
+      await expect(readFile(skillFilePath, "utf8")).resolves.toBe(winner);
+      const latest = createHash("sha256").update(winner).digest("hex");
+      expect((await save(latest)).status).toBe(200);
       await expect(readFile(skillFilePath, "utf8")).resolves.toBe(savedContent);
       expect((await save(read.revision)).status).toBe(409);
       await expect(readFile(skillFilePath, "utf8")).resolves.toBe(savedContent);
