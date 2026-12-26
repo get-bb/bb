@@ -42,7 +42,7 @@ export function readProvisioningTranscript(
     }
   }
 
-  return result.length > 0 ? result : undefined;
+  return mergeTranscriptEntries(undefined, result);
 }
 
 export function provisioningKey(
@@ -71,19 +71,19 @@ function mergeTranscriptEntries(
   existing: EventProjectionProvisioningTranscriptEntry[] | undefined,
   incoming: EventProjectionProvisioningTranscriptEntry[] | undefined,
 ): EventProjectionProvisioningTranscriptEntry[] | undefined {
-  const result = existing?.map((entry) => ({ ...entry })) ?? [];
-  for (const entry of incoming ?? []) {
-    const existingStepIndex =
-      entry.type === "step"
-        ? result.findIndex(
-            (candidate) =>
-              candidate.type === "step" && candidate.key === entry.key,
-          )
-        : -1;
-    if (existingStepIndex === -1) {
+  const result: EventProjectionProvisioningTranscriptEntry[] = [];
+  const steps = new Map<string, number>();
+  for (const entries of [existing, incoming]) {
+    for (const entry of entries ?? []) {
+      if (entry.type === "step") {
+        const index = steps.get(entry.key);
+        if (index !== undefined) {
+          result[index] = { ...entry };
+          continue;
+        }
+        steps.set(entry.key, result.length);
+      }
       result.push({ ...entry });
-    } else {
-      result[existingStepIndex] = { ...entry };
     }
   }
   return result.length > 0 ? result : undefined;
@@ -96,23 +96,12 @@ export function mergeProvisioningMetadata(
   if (!incoming) {
     return existing ? { ...existing } : undefined;
   }
-  if (!existing) {
-    return {
-      ...incoming,
-      ...(incoming.transcript
-        ? {
-            transcript: mergeTranscriptEntries(undefined, incoming.transcript),
-          }
-        : {}),
-    };
-  }
-
   const transcript = mergeTranscriptEntries(
-    existing.transcript,
+    existing?.transcript,
     incoming.transcript,
   );
   return {
-    environmentId: incoming.environmentId ?? existing.environmentId,
+    environmentId: incoming.environmentId ?? existing?.environmentId,
     provisioningId: incoming.provisioningId,
     ...(transcript ? { transcript } : {}),
   };
