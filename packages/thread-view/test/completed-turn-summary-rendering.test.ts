@@ -64,6 +64,78 @@ function requireOnlyTurnRow(rows: readonly TimelineRow[]): TimelineTurnRow {
 }
 
 describe("completed turn summary rendering", () => {
+  it.each([true, false])(
+    "separates the final response from a terminal error (nested: %s)",
+    (includeNestedRows) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      const timeline = renderTimelineFixture({
+        events: [
+          event.turnStarted(),
+          event.assistantCompleted({
+            itemId: "progress",
+            text: "Checking files.",
+          }),
+          event.commandCompleted({
+            itemId: "scan",
+            command: "git diff --stat",
+          }),
+          event.assistantCompleted({
+            itemId: "result",
+            text: "Two files changed.",
+          }),
+          event.providerError({ message: "Transport closed" }),
+          event.turnCompleted({ status: "failed" }),
+        ],
+        includeNestedRows,
+        projectionOptions: {
+          threadStatus: "idle",
+          turnMessageDetail: "summary",
+        },
+      });
+
+      expect(timeline.rows).toMatchObject([
+        { kind: "turn", summaryCount: 2 },
+        { kind: "conversation", role: "assistant", text: "Two files changed." },
+        { kind: "system", systemKind: "error" },
+      ]);
+      if (includeNestedRows) {
+        expect(
+          rowSignatures(requireOnlyTurnRow(timeline.rows).children ?? []),
+        ).toEqual(["conversation:assistant", "work:command"]);
+      }
+    },
+  );
+
+  it("keeps the response before a system steer and a terminal error", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const start = event.turnStarted();
+    const answer = event.assistantCompleted({
+      itemId: "result",
+      text: "No edits.",
+    });
+    const steer = event.clientTurnRequested({
+      initiator: "system",
+      target: { kind: "auto", expectedTurnId: "turn-1" },
+      text: "Continue verification.",
+    });
+    const timeline = renderCompletedTimeline({
+      events: [
+        start,
+        answer,
+        steer,
+        event.inputAccepted({ clientRequestId: steer.data.requestId }),
+        event.providerError({ message: "Transport closed" }),
+        event.turnCompleted({ status: "interrupted" }),
+      ],
+    });
+
+    expect(timeline.rows).toMatchObject([
+      { kind: "conversation", role: "assistant", text: "No edits." },
+      { kind: "turn", summaryCount: 1 },
+      { kind: "system", systemKind: "error" },
+    ]);
+  });
+
   it("keeps an assistant answer visible when the provider re-queries and the model answers again", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const request = event.clientTurnRequested({
