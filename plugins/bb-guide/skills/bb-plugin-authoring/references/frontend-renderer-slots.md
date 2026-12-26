@@ -36,6 +36,48 @@
 
   Experimental: see `docs/api_to_audit.md`.
 
+- `experimental_terminalRenderer` → draw the inside of bb's terminals: the
+  text, cursor, selection, links and search. bb keeps the tabs, the shell and
+  the connection, and shows its own message for a terminal that is starting or
+  gone. Registration: `{ id, title, description?, component }`. **Exclusive**
+  (see exclusive-slots.md); the pick is `terminal.provider`, and `__builtin__`
+  keeps bb's own terminal, which also takes over when the component crashes.
+  Props: `{ session, isOpen, autoFocus, onAutoFocusHandled, findRequest,
+  copyOnSelect, appearance, connect, dispatchAppCommandKey, openUrl, openFile,
+  addToChat, onTitleChange, tapFeedback }`. Call `connect` once per `session.id`
+  and close the connection when it changes. bb reconnects by itself, splits
+  large input, and drops the replies that old output asks for. `onOutput`
+  can take a second argument, `drawn`: call it when a slow renderer has drawn
+  the piece, so that bb holds a fast program back and typing waits. Offer
+  each key to `dispatchAppCommandKey` that the shell doesn't need, so that bb's
+  shortcuts work inside the terminal:
+
+  ```tsx
+  app.slots.experimental_terminalRenderer({
+    id: "plain",
+    title: "Plain terminal",
+    component: ({ session, appearance, connect }) => {
+      const [text, setText] = useState("");
+      useEffect(() => {
+        const decoder = new TextDecoder();
+        const connection = connect({
+          cols: 80,
+          rows: 24,
+          onOutput: (data, drawn) => {
+            setText((old) => old + decoder.decode(data, { stream: true }));
+            drawn();
+          },
+          onReset: () => setText(""),
+          onNotice: (line) => setText((old) => old + line + "\n"),
+          onStateChange: () => {},
+        });
+        return () => connection.close();
+      }, [connect, session.id]);
+      return <pre style={{ fontFamily: appearance.fontFamily }}>{text}</pre>;
+    },
+  });
+  ```
+
 - `experimental_composer` → `{}` — draw bb's composer input box everywhere
   bb shows a composer (a thread's composer, the New thread screen, queued and
   sent message editors): the editor, @-mention and slash-command menus,

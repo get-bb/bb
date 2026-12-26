@@ -31,7 +31,7 @@ import {
   useProviderCliInstallRunner,
 } from "@/components/provider-cli/provider-cli-install";
 import { providerCliJobKey } from "@/components/provider-cli/provider-cli-install-store";
-import { ThreadTerminalView } from "@/components/thread/terminal/ThreadTerminalView";
+import { TerminalHost } from "@/components/thread/terminal/TerminalHost";
 import { appToast } from "@/components/ui/app-toast";
 import { setToasterCompactPlacement } from "@/components/ui/app-toast-runtime";
 import { restartSystemProviderStatesLoad } from "@/hooks/cache-owners/system-cache-effects";
@@ -298,7 +298,7 @@ function AgentSignInContainer({
   };
 
   const terminal = (
-    <ThreadTerminalView autoFocus={false} isPanelOpen session={session} />
+    <TerminalHost autoFocus={false} isPanelOpen session={session} />
   );
   return (
     <AgentSignInPanel

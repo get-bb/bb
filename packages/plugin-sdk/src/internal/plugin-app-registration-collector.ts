@@ -46,6 +46,7 @@ import type {
   PluginSettingsSectionRegistration,
   PluginSidebarFooterActionRegistration,
   PluginSourceCodeRendererRegistration,
+  ExperimentalTerminalRendererRegistration,
   ExperimentalThreadContextCardProps,
   ExperimentalThreadContextItemBanner,
   ExperimentalThreadContextItemCard,
@@ -651,6 +652,7 @@ export interface CollectedPluginAppRegistrations {
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
+  terminalRenderers: ExperimentalTerminalRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];
   messageDirectives: PluginMessageDirectiveRegistration[];
@@ -833,6 +835,7 @@ export function collectPluginAppRegistrations(
     browserToolbarActions: [],
     fileOpeners: [],
     sourceCodeRenderers: [],
+    terminalRenderers: [],
     diffRenderers: [],
     composers: [],
     messageDirectives: [],
@@ -879,6 +882,7 @@ export function collectPluginAppRegistrations(
     browserToolbarAction: new Set<string>(),
     fileOpener: new Set<string>(),
     sourceCodeRenderer: new Set<string>(),
+    terminalRenderer: new Set<string>(),
     diffRenderer: new Set<string>(),
     composer: new Set<string>(),
     messageDirective: new Set<string>(),
@@ -1657,6 +1661,15 @@ export function collectPluginAppRegistrations(
           filenames,
           component: requireComponent(kind, registration.component),
         });
+      },
+      experimental_terminalRenderer(registration) {
+        collected.terminalRenderers.push(
+          collectTitledComponent(
+            "slots.experimental_terminalRenderer",
+            seenIds.terminalRenderer,
+            registration,
+          ),
+        );
       },
       experimental_sourceCodeRenderer(registration) {
         collected.sourceCodeRenderers.push(

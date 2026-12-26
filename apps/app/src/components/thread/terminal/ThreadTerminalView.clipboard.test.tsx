@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
 import { appToast } from "@/components/ui/app-toast";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
-import { ThreadTerminalView } from "./ThreadTerminalView";
+import { TerminalHost } from "./TerminalHost";
 import { settleLazyModules } from "@/test/lazy-modules";
 
 const preferences = vi.hoisted(() => ({ terminalCopyOnSelect: true }));
@@ -72,7 +72,7 @@ async function mountTerminal() {
     });
   });
   const view = render(
-    <ThreadTerminalView
+    <TerminalHost
       autoFocus={false}
       isPanelOpen
       session={makeTerminalSession({ status: "running" })}
@@ -155,7 +155,7 @@ describe("terminal clipboard interactions", () => {
     const { terminal, view } = await mountTerminal();
     preferences.terminalCopyOnSelect = false;
     view.rerender(
-      <ThreadTerminalView
+      <TerminalHost
         autoFocus={false}
         isPanelOpen
         session={makeTerminalSession({ status: "running" })}
@@ -166,7 +166,7 @@ describe("terminal clipboard interactions", () => {
     expect(writeText).not.toHaveBeenCalled();
     preferences.terminalCopyOnSelect = true;
     view.rerender(
-      <ThreadTerminalView
+      <TerminalHost
         autoFocus={false}
         isPanelOpen
         session={makeTerminalSession({ status: "running" })}

@@ -41,6 +41,7 @@ export const newThreadPanelAction = "@bb/newThreadPanelAction";
 export const providerIcon = "@bb/providerIcon";
 export const sidebarNavigation = "@bb/sidebarNavigation";
 export const sourceCodeRenderer = "@bb/sourceCodeRenderer";
+export const terminalRenderer = "@bb/terminalRenderer";
 export const threadContextCardRow = "@bb/threadContextCardRow";
 export const threadContextCardSection = "@bb/threadContextCardSection";
 export const threadContextSegment = "@bb/threadContextSegment";
@@ -246,6 +247,7 @@ export interface SlotRegistrations {
   [providerIcon]: Registration<"experimental_providerIcon">;
   [sidebarNavigation]: View<"experimental_sidebarNavigation">;
   [sourceCodeRenderer]: Registration<"experimental_sourceCodeRenderer">;
+  [terminalRenderer]: Registration<"experimental_terminalRenderer">;
   [threadContextCardRow]: Registration<"experimental_threadContextCardRow">;
   [threadContextCardSection]: Registration<"experimental_threadContextCardSection">;
   [threadContextSegment]: Registration<"experimental_threadContextSegment">;

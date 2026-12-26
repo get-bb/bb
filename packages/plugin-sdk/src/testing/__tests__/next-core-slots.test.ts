@@ -18,6 +18,7 @@ it("keeps the native collector responsible for every placement and provider form
       apply({ slots }) {
         slots.register(t.composerRenderer, view);
         slots.register(t.sourceCodeRenderer, view);
+        slots.register(t.terminalRenderer, view);
         slots.register(t.threadContextCardRow, card);
         slots.register(t.threadContextCardSection, card);
         slots.register(t.threadContextSegment, {
@@ -52,6 +53,7 @@ it("keeps the native collector responsible for every placement and provider form
   for (const entries of [
     captured.composers,
     captured.sourceCodeRenderers,
+    captured.terminalRenderers,
     captured.threadContextCardRows,
     captured.threadContextCardSections,
     captured.threadHeaderTitles,

@@ -3358,6 +3358,154 @@ export interface PluginDiffRendererRegistration {
   component: ComponentType<PluginDiffRendererProps>;
 }
 
+/** A terminal, as `bb.sdk.terminals.get` returns it. */
+export type ExperimentalTerminalSession = Awaited<
+  ReturnType<BbSdkAreas["terminals"]["get"]>
+>;
+
+/** The colors a terminal draws with. The names are those of an xterm.js theme. */
+export type ExperimentalTerminalColor =
+  | "background"
+  | "foreground"
+  | "cursor"
+  | "cursorAccent"
+  | "selectionBackground"
+  | "selectionInactiveBackground"
+  | "black"
+  | "red"
+  | "green"
+  | "yellow"
+  | "blue"
+  | "magenta"
+  | "cyan"
+  | "white"
+  | "brightBlack"
+  | "brightRed"
+  | "brightGreen"
+  | "brightYellow"
+  | "brightBlue"
+  | "brightMagenta"
+  | "brightCyan"
+  | "brightWhite";
+
+/** How the user's theme wants a terminal to look. A new object when it changes. */
+export interface ExperimentalTerminalAppearance {
+  /** CSS colors. One that the theme does not set is undefined. */
+  colors: Readonly<Record<ExperimentalTerminalColor, string | undefined>>;
+  /** A CSS `font-family` list. */
+  fontFamily: string;
+}
+
+export type ExperimentalTerminalConnectionState =
+  | "connecting"
+  | "attached"
+  | "reconnecting"
+  | "closed";
+
+export interface ExperimentalTerminalConnectOptions {
+  /** The size you draw at now, in character cells. */
+  cols: number;
+  rows: number;
+  /**
+   * Draw these bytes, then call `drawn`. bb slows down a program that prints
+   * faster than you draw. The first bytes are what the terminal printed
+   * before you connected. A function that takes only `data` has drawn them
+   * when it returns.
+   */
+  onOutput(data: Uint8Array, drawn: () => void): void;
+  /** Some output is lost. Clear the screen; what comes next starts anew. */
+  onReset(): void;
+  /** Show this line in the terminal, apart from what programs print. */
+  onNotice(text: string): void;
+  onStateChange(state: ExperimentalTerminalConnectionState): void;
+}
+
+/** A live link to one terminal. bb reconnects it by itself. */
+export interface ExperimentalTerminalConnection {
+  /**
+   * Send what the user types, or what the terminal answers to a program. bb
+   * drops it while the terminal is not running, and while you still draw old
+   * output, so that a program does not get the answer to an old question.
+   */
+  send(data: string): void;
+  resize(size: { cols: number; rows: number }): void;
+  close(): void;
+}
+
+/** A file that a terminal names. */
+export interface ExperimentalTerminalFile {
+  path: string;
+  /**
+   * The folder a relative `path` starts at. Default: the one the terminal
+   * was opened in.
+   */
+  cwd?: string;
+  /** From 1. */
+  line?: number;
+  /** From 1. */
+  column?: number;
+}
+
+/** Props passed to an `experimental_terminalRenderer` component. */
+export interface ExperimentalTerminalRendererProps {
+  /** The terminal to draw. Another `id` means another terminal. */
+  session: ExperimentalTerminalSession;
+  /**
+   * False while the panel around the terminal is closed. The terminal stays
+   * mounted, so that it is ready when the panel opens again.
+   */
+  isOpen: boolean;
+  /** Take the focus when you can, then call `onAutoFocusHandled`. */
+  autoFocus: boolean;
+  onAutoFocusHandled(): void;
+  /**
+   * Grows by one each time the user asks to find text in the terminal. Open
+   * your search when it grows; the number that you start with is an old one.
+   */
+  findRequest: number;
+  /** The user's "copy on select" setting. */
+  copyOnSelect: boolean;
+  appearance: ExperimentalTerminalAppearance;
+  /** Connect to `session`. Close the connection when `session.id` changes. */
+  connect(
+    options: ExperimentalTerminalConnectOptions,
+  ): ExperimentalTerminalConnection;
+  /**
+   * Run bb's own shortcut for a key pressed in the terminal. True when bb had
+   * one, so that the key must not reach the program.
+   */
+  dispatchAppCommandKey(event: KeyboardEvent): boolean;
+  /** Open a web address the way the user's settings say. */
+  openUrl(url: string): void;
+  /** Open a file of the terminal's machine in bb. */
+  openFile(file: ExperimentalTerminalFile): void;
+  /** Quote text in the message box. Null where there is none. */
+  addToChat: ((text: string) => void) | null;
+  /** The program in the terminal set a title. */
+  onTitleChange(title: string): void;
+  /** Give a phone's tap feedback. Does nothing on other devices. */
+  tapFeedback(): void;
+}
+
+/**
+ * Draw the inside of a terminal: its text, cursor, selection and search. bb
+ * keeps the tabs, the shell and the connection, and shows its own message for
+ * a terminal that is starting or gone.
+ *
+ * Exclusive (see "Exclusive slots" in the Plugin Guide); the user's pick is
+ * `terminal.provider`, which can also choose bb's own terminal
+ * (`__builtin__`). A component that crashes is replaced by bb's own.
+ */
+export interface ExperimentalTerminalRendererRegistration {
+  /** Unique within the plugin; letters, digits, `-`, `_`. */
+  id: string;
+  /** Label shown in Settings → Appearance and capability details. */
+  title: string;
+  /** Optional one-line description shown with the choice. */
+  description?: string;
+  component: ComponentType<ExperimentalTerminalRendererProps>;
+}
+
 /**
  * Props passed to an `experimental_composer` component. Deliberately empty:
  * the component reads everything through `experimental_useComposerRenderer()`
@@ -4981,6 +5129,13 @@ export interface PluginAppSlots {
    * docs/api_to_audit.md.
    */
   experimental_diffRenderer(registration: PluginDiffRendererRegistration): void;
+  /**
+   * Draw terminals (see {@link ExperimentalTerminalRendererRegistration}).
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_terminalRenderer(
+    registration: ExperimentalTerminalRendererRegistration,
+  ): void;
   /**
    * Replace the input box of bb's thread composer (see
    * {@link ExperimentalComposerRegistration}). Experimental: see

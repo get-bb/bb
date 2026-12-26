@@ -280,6 +280,13 @@ function pluginAppSurfaceItems(
     ),
     ...namedSlotItems(
       pluginId,
+      slots.terminalRenderers,
+      "terminal-renderer",
+      "Can draw bb's terminals; configured in Appearance.",
+      () => getSettingsTargetPath({ section: "appearance" }),
+    ),
+    ...namedSlotItems(
+      pluginId,
       slots.composers,
       "composer",
       "Can replace the thread composer; configured in Appearance.",

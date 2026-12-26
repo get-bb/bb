@@ -127,7 +127,7 @@ const rules = [
   [
     "keep",
     "io",
-    /(?:BoundedLineReaderArgs|ProviderPostInitializeRequest|MachineExecutorRequest)\.on[A-Z].+/u,
+    /(?:BoundedLineReaderArgs|ExperimentalTerminalConnectOptions|ProviderPostInitializeRequest|MachineExecutorRequest)\.on[A-Z].+/u,
   ],
   [
     "keep",

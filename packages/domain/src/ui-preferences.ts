@@ -71,6 +71,7 @@ export const UI_PREFERENCE_KEYS = [
   "composer.provider",
   "diff.provider",
   "sourceCode.provider",
+  "terminal.provider",
   "threadHeader.titleProvider",
   "threadRail.outlineProvider",
   "fileOpener.byExtension",
@@ -204,6 +205,11 @@ export const uiPreferenceDefinitions = {
     uiPreferenceStringSchema,
     "__automatic__",
     `Plugin that renders source files: a plugin key, __builtin__ for bb's own viewer, or __automatic__ for the first source code renderer from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in one. ${EXCLUSIVE_PICK_RULE}`,
+  ),
+  "terminal.provider": defineUiPreference(
+    uiPreferenceStringSchema,
+    "__automatic__",
+    `Plugin that draws terminals: a plugin key, __builtin__ for bb's own terminal, or __automatic__ for the first terminal from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in one. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "threadHeader.titleProvider": defineUiPreference(
     uiPreferenceStringSchema,

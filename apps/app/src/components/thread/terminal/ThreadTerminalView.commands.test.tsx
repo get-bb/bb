@@ -17,7 +17,7 @@ import {
 } from "@/components/commands/AppCommandProvider";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
-import { ThreadTerminalView } from "./ThreadTerminalView";
+import { TerminalHost } from "./TerminalHost";
 
 const state = vi.hoisted(() => ({
   input: vi.fn(),
@@ -188,7 +188,7 @@ async function mount() {
   const view = render(
     <AppCommandProvider>
       <AppCommandSpies />
-      <ThreadTerminalView
+      <TerminalHost
         autoFocus
         isPanelOpen
         session={makeTerminalSession({ status: "running" })}
