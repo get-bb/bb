@@ -6969,7 +6969,8 @@ accepted user prompt newest first, each with `id`, `createdAt`, `input`,
 `projectId`, `threadId`, and `scope` (`"project"` for a prompt that started
 a top-level thread, `"thread"` for a follow-up). `limit` is a number or a digit string (default 100, max 1000).
 A page can be short while `nextCursor` is set, because unparseable rows are
-skipped. The same route backs `bb prompt-history list`.
+skipped. The same route backs `bb prompt-history list`. The bundled Prompt history
+plugin answers it; with that plugin off, the call fails with `not_configured`.
 
 Before stabilization, audit whether `limit` should be a number only, whether the cursor format needs versioning, whether project or thread filters belong on this call rather than on `projects.promptHistory` and `threads.promptHistory`, and whether skipped rows should fill the page.
 

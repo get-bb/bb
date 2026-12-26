@@ -1,3 +1,5 @@
+import { createPromptHistory } from "../../src/services/prompt-history.js";
+import { createTestPromptHistory } from "./prompt-history.js";
 import { installDefaultEnvironmentProviders } from "./environment-provider.js";
 import { registerTestHarnessWarmup } from "./test-harness-warmup.js";
 import {
@@ -120,6 +122,8 @@ export type TestAppHarnessConfigOverrides = Partial<ServerRuntimeConfig> & {
   skillIndexClock?: () => number;
   liveCommandsClock?: () => number;
   seedFirstPartyProviders?: boolean;
+  /** Off for a test that starts the Prompt history plugin itself. */
+  rememberPrompts?: boolean;
   restartOn?: { dataDir: string; db: DbConnection };
   deferProviderRegistrations?: boolean;
   logSink?: (line: string) => void;
@@ -196,6 +200,7 @@ export async function createTestAppHarness(
     skillIndexClock,
     liveCommandsClock,
     seedFirstPartyProviders = true,
+    rememberPrompts = true,
     restartOn,
     deferProviderRegistrations = false,
     logSink,
@@ -426,6 +431,9 @@ export async function createTestAppHarness(
     skillTreeRegistry,
     telemetry,
     skillRegistry: createTestSkillRegistry(),
+    promptHistory: rememberPrompts
+      ? createTestPromptHistory(db)
+      : createPromptHistory(),
     terminalSessions,
     terminalShells,
     watchInterests,

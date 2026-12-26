@@ -229,6 +229,10 @@
     "category": "cloud-and-remote",
     "screenshots": []
   },
+  "prompt-history": {
+    "category": "memory-and-context",
+    "screenshots": []
+  },
   "prompt-library": {
     "category": "memory-and-context",
     "screenshots": []

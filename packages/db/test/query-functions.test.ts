@@ -34,6 +34,30 @@ describe("listQueryFunctionsInSource", () => {
     ]);
   });
 
+  it("lists methods that query through private fields", () => {
+    const file = "plugins/example/store.ts";
+    const source = `
+      export class Store {
+        #db;
+        #queries;
+        add(row) {
+          this.#db.insert(rows).values(row).run();
+        }
+        newest() {
+          return this.#queries.newest.all();
+        }
+        size() {
+          return this.#cache.get("size");
+        }
+      }
+    `;
+
+    expect(listQueryFunctionsInSource(file, source)).toEqual([
+      `${file}#Store.add`,
+      `${file}#Store.newest`,
+    ]);
+  });
+
   it("lists public methods of exported classes that query through this.db", () => {
     const file = "plugins/example/src/store.ts";
     const source = `

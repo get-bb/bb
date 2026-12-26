@@ -1,3 +1,5 @@
+import { holdMessagesUntil } from "./services/plugins/plugin-thread-writes.js";
+import { createPromptHistory } from "./services/prompt-history.js";
 import { createDesktopAppUpdateService } from "./services/system/desktop-app-update.js";
 import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
@@ -294,6 +296,8 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const skillTreeRegistry = new SkillTreeRegistry();
   const agentSkills = createAgentSkills(logger);
   const skillRegistry = createSkillRegistry();
+  const promptHistory = createPromptHistory();
+  holdMessagesUntil(db, promptHistory.ready());
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
   const providerLiveCommands = createProviderLiveCommandsCache();
@@ -439,6 +443,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       providerLiveCommands,
       aiServices,
       skillRegistry,
+      promptHistory,
       agentSkills,
       skillTreeRegistry,
       telemetry,
@@ -619,6 +624,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       terminalSessions.pluginsStarted();
       agentSkills.pluginsStarted();
       skillRegistry.pluginsStarted();
+      promptHistory.pluginsStarted();
     } else {
       void startServerPlugins({
         dataDir: serverConfig.BB_DATA_DIR,
@@ -629,6 +635,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         terminalSessions.pluginsStarted();
         agentSkills.pluginsStarted();
         skillRegistry.pluginsStarted();
+        promptHistory.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
       });
@@ -649,6 +656,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     terminalSessions.pluginsStarted();
     agentSkills.pluginsStarted();
     skillRegistry.pluginsStarted();
+    promptHistory.pluginsStarted();
   }
 
   let shutdownPromise: Promise<void> | null = null;

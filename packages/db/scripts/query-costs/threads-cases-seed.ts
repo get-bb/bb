@@ -1,3 +1,4 @@
+import { promptHistoryEntries } from "../../src/schema.js";
 import {
   encodeClientTurnRequestIdNumber,
   threadScope,
@@ -15,7 +16,6 @@ import {
 } from "../../src/data/events.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
-import { createPromptHistoryEntry } from "../../src/data/prompt-history.js";
 import { upsertThreadConversationOutlineRecord } from "../../src/data/thread-conversation-outlines.js";
 import { createPromptHistoryEntryId, createThreadId } from "../../src/ids.js";
 import { insertThreadPluginMetadata } from "../../src/data/thread-plugin-metadata.js";
@@ -952,10 +952,13 @@ function seedPromptHistory(
         };
         const text = promptFor(thread.spec.index, turn);
         if (thread.spec.slot >= GROUP_SIZE) {
-          createPromptHistoryEntry(db, {
-            ...entry,
-            input: [{ type: "text", text, mentions: [] }],
-          });
+          db.insert(promptHistoryEntries)
+            .values({
+              ...entry,
+              id: createPromptHistoryEntryId(),
+              input: promptInput(text),
+            })
+            .run();
           realCount += 1;
         } else {
           rows.push({

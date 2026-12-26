@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { openTables } from "../internal/tables.js";
 import {
   Database as DatabaseService,
+  environments,
   projects,
   threads,
   type PluginDatabase,
@@ -14,8 +15,11 @@ export interface TestDatabase {
   readonly service: FakeService<typeof DatabaseService>;
   /** Writes to every table, so a test can add a thread or read what the plugin saved. */
   readonly db: PluginDatabase;
-  /** Add a thread, and its project when it is new. */
-  addThread(id: string, projectId?: string): void;
+  /** Add a thread, and its project when it is new. With `hostId`, it runs on that machine. */
+  addThread(
+    id: string,
+    options?: { readonly projectId?: string; readonly hostId?: string },
+  ): void;
   close(): void;
 }
 
@@ -29,9 +33,11 @@ export function testDatabase(
   const db = drizzle({ client: sqlite });
   sqlite.exec(`
     CREATE TABLE projects (id TEXT PRIMARY KEY);
+    CREATE TABLE environments (id TEXT PRIMARY KEY, host_id TEXT NOT NULL);
     CREATE TABLE threads (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      environment_id TEXT REFERENCES environments(id) ON DELETE SET NULL,
       deleted_at INTEGER
     );
   `);
@@ -41,9 +47,18 @@ export function testDatabase(
       openTables({ ...options, pluginId, database: db, assertLive() {} }),
     ),
     db: db as unknown as PluginDatabase,
-    addThread(id, projectId = "proj_test") {
+    addThread(
+      id,
+      {
+        projectId = "proj_test",
+        hostId,
+      }: { readonly projectId?: string; readonly hostId?: string } = {},
+    ) {
       db.insert(projects).values({ id: projectId }).onConflictDoNothing().run();
-      db.insert(threads).values({ id, projectId }).run();
+      const environmentId = hostId === undefined ? null : "env_" + id;
+      if (hostId !== undefined && environmentId !== null)
+        db.insert(environments).values({ id: environmentId, hostId }).run();
+      db.insert(threads).values({ id, projectId, environmentId }).run();
     },
     close: () => void sqlite.close(),
   };

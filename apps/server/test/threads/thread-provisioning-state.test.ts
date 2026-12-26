@@ -12,7 +12,6 @@ import { getThreadProvisionContext } from "../../src/services/threads/thread-sta
 import { requestThreadProvision } from "../../src/services/threads/thread-provisioning.js";
 import { NotificationHub } from "../../src/ws/hub.js";
 import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
-import { assertPromptHistoryForTurnRequest } from "../helpers/prompt-history.js";
 import { textInput } from "../helpers/prompt-input.js";
 
 function setup() {
@@ -98,11 +97,5 @@ describe("thread provisioning state", () => {
     expect(context.state.provisionEventSequence).toBeNull();
     expect(context.state.workspaceReadyEventSequence).toBeNull();
     expect(getThreadProvisionContext(db, thread.id)).toEqual(context);
-    assertPromptHistoryForTurnRequest({
-      db,
-      threadId: thread.id,
-      scope: "project",
-      input,
-    });
   });
 });

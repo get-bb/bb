@@ -181,7 +181,22 @@ export interface ThreadRewound {
   readonly from: number;
   readonly to: number;
 }
-export type PromptHistory = PluginBbSdk["experimental_promptHistory"];
+type Recalled = Awaited<ReturnType<PluginBbSdk["threads"]["promptHistory"]>>;
+/** The messages that a person sent, to send again. */
+export interface PromptHistory {
+  /** Every project and thread, newest first, one page at a time. */
+  list: PluginBbSdk["experimental_promptHistory"]["list"];
+  /** What the threads of a project started with, newest first. At most 50. */
+  ofProject(
+    projectId: string,
+    options?: { readonly limit?: number },
+  ): Promise<Recalled>;
+  /** What was sent to a thread after its start, newest first, with the messages that still wait. At most 50. */
+  ofThread(
+    threadId: string,
+    options?: { readonly limit?: number },
+  ): Promise<Recalled>;
+}
 export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
 export type Access = PluginBbSdk["experimental_access"];
 export type ServerMove = PluginBbSdk["experimental_server"];

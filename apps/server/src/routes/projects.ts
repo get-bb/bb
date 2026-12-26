@@ -1,3 +1,4 @@
+import type { PromptHistoryEntry } from "@bb/domain";
 import {
   operationComplete,
   operationInProgress,
@@ -99,7 +100,6 @@ import {
   beginProjectDeletion,
   requestProjectDeletionAdvance,
 } from "../services/projects/project-deletion.js";
-import { listProjectPromptHistory } from "../services/prompt-history.js";
 import { parsePathKindInclusion } from "./path-list-inclusion.js";
 import {
   DEFAULT_PATH_LIST_EXCLUDE_NAMES,
@@ -557,7 +557,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  get(routes.promptHistory, (context, query) => {
+  get(routes.promptHistory, async (context, query) => {
     const projectId = context.req.param("id");
     requirePublicProject(deps.db, projectId);
     const limit = parseBoundedPositiveOptionalInteger({
@@ -568,10 +568,10 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     });
 
     return context.json(
-      listProjectPromptHistory(deps, {
-        projectId,
-        limit,
-      }),
+      await deps.promptHistory.use<PromptHistoryEntry[]>(
+        (history) => history.ofProject(projectId, { limit }),
+        () => [],
+      ),
     );
   });
 
