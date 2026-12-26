@@ -1,4 +1,4 @@
-The inside of bb's terminals: in threads, on the New thread screen, in the panels of other plugins, and in the setup guide.
+bb's terminals: in threads, on the New thread screen, in the panels of other plugins, and in the setup guide.
 
 ## What you get
 
@@ -9,10 +9,12 @@ The inside of bb's terminals: in threads, on the New thread screen, in the panel
 
 ## How it works
 
-bb starts the shell, keeps the connection and shows the tabs. This plugin draws one terminal at a time through `ctx.shell.terminalRenderer.add` with [xterm.js](https://xtermjs.org), and sends back what you type.
+bb runs the shells and shows the tabs. This plugin keeps the list of terminals in its own database: their titles, their states, and the thread or environment of each. It also draws them, through `ctx.shell.terminalRenderer.add` with [xterm.js](https://xtermjs.org).
 
-Switch terminals under Settings → Appearance → Terminal. With this plugin off, or when it crashes, bb draws its built-in terminal.
+With this plugin off, bb has no terminals. Shells that are already running keep running, and come back when you turn it on again. bb still closes the ones of a thread that you delete.
+
+Switch how a terminal looks under Settings → Appearance → Terminal. If this one crashes while it draws, bb uses its built-in terminal.
 
 ## Make your own
 
-Copy `plugins/terminals`, change its id, and edit `src/TerminalView.tsx`. The copy builds outside bb's repository: it uses only the published plugin API, npm packages and bb's registry components. A terminal you install wins over this one under Automatic.
+To change how a terminal looks, copy `plugins/terminals`, change its id, delete `server.ts`, `list.ts`, `store.ts` and the `bb.server` line, and edit `src/TerminalView.tsx`. Keep them to change the list too, and choose your copy with `bb plugin use terminals <plugin-id>`. The copy builds outside bb's repository: it uses only the published plugin API, npm packages and bb's registry components. A terminal you install wins over this one under Automatic.

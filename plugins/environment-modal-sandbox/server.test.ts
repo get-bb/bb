@@ -1,3 +1,4 @@
+import { Terminals } from "@get-bb/plugin";
 import { join, resolve } from "node:path";
 import { modalAllocations } from "./allocations.js";
 import { sweepModalAllocations } from "./allocation-sweep.js";
@@ -8,6 +9,7 @@ import type {
 } from "@get-bb/plugin-sdk/machine-provider";
 import {
   createFakePluginHost,
+  fakeService,
   makeThreadResponse,
   startPlugin,
 } from "@get-bb/plugin/testing";
@@ -248,6 +250,7 @@ async function setup(
     sleep: async () => {},
   });
   let context: ModalContext | undefined;
+  const terminals = fakeService(Terminals);
   await startPlugin(
     {
       ...plugin,
@@ -256,7 +259,7 @@ async function setup(
         return plugin.apply(ctx);
       },
     },
-    { bb: fake.bb },
+    { bb: fake.bb, services: [terminals] },
   );
   if (context === undefined) throw new Error("plugin not applied");
   const provider = fake.harness.registrations.machineProviders.get(PROVIDER_ID);
@@ -269,6 +272,7 @@ async function setup(
     provider,
     backend,
     bootstrap,
+    terminals,
   };
 }
 
@@ -1288,7 +1292,7 @@ describe("plugin-owned idle timing", () => {
       expect(lookup).toHaveBeenCalledTimes(2);
       await test.harness.runSchedule("pause-idle-machines");
       expect(suspend).not.toHaveBeenCalled();
-      await test.harness.emitThreadEvent("experimental_terminal.input", {
+      await test.terminals.emit("typed", {
         terminal: {
           id: "terminal-modal",
           hostId: HOST_ID,

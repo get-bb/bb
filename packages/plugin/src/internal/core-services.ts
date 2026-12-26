@@ -30,7 +30,7 @@ type ServerContracts<M> = {
 type Contracts = ServerContracts<typeof Stable> &
   ServerContracts<typeof Experimental>;
 /** Core contracts that a plugin that ships with bb implements. */
-const moved = ["ai-services"] as const;
+const moved = ["ai-services", "terminals"] as const;
 type CoreServices = {
   readonly [Id in Exclude<keyof Contracts, (typeof moved)[number]>]: (
     scope: CoreScope,
@@ -57,7 +57,6 @@ const services: CoreServices = {
   providers: ({ products }) => products["@bb/providers"],
   workspace: ({ products }) => products["@bb/workspace"],
   files: ({ products }) => products["@bb/files"],
-  terminals: ({ products }) => products["@bb/terminals"],
   system: ({ products }) => products["@bb/system"],
   preferences: ({ products }) => products["@bb/preferences"],
   storage: ({ api: { storage } }) => ({
@@ -76,6 +75,7 @@ const services: CoreServices = {
     products["@bb/environmentProviders"],
   "machine-providers": ({ products }) => products["@bb/machineProviders"],
   "server-access": ({ api }) => api.experimental_serverAccess,
+  "terminal-shells": ({ api }) => api.internal_DO_NOT_USE_terminalShells,
   "host-connections": ({ api }) => ({
     ensureSharedPortTunnel: (hostId) =>
       api.hosts.ensureSharedPortTunnel(hostId),

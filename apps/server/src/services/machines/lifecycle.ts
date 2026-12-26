@@ -2,7 +2,6 @@ import { cancelPendingEnvironmentHook } from "../environments/environment-hooks.
 import {
   getHost,
   hostHasRunningTurnThread,
-  listOpenTerminalSessionIdsOnHost,
   listRunningTurnThreadsOnHost,
   listUnfinishedEnvironmentHookOperationIdsOnHost,
   updateHost,
@@ -121,15 +120,7 @@ export async function maintainMachine(
         throw new Error(
           "A turn did not stop; refusing to save or terminate live writers",
         );
-      const terminalIds = listOpenTerminalSessionIdsOnHost(deps.db, hostId);
-      await Promise.all(
-        terminalIds.map((terminalId) =>
-          deps.terminalSessions.closeTerminal({
-            terminalId,
-            payload: { mode: "force", reason: "user" },
-          }),
-        ),
-      );
+      await deps.terminalSessions.closeTerminalsOnHost(hostId);
     }, drainDeadline);
     pauses.delete(hostId);
     if (pending.cancelled) {

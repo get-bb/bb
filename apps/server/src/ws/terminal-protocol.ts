@@ -6,7 +6,10 @@ import { ApiError } from "../errors.js";
 import type { AppDeps } from "../types.js";
 import { parseSocketMessage } from "./decode-payload.js";
 
-type TerminalProtocolDeps = Pick<AppDeps, "terminalShells">;
+type TerminalProtocolDeps = Pick<
+  AppDeps,
+  "terminalSessions" | "terminalShells"
+>;
 
 interface TerminalSocket {
   close(code?: number, reason?: string): void;
@@ -70,10 +73,25 @@ function closeTerminalSocketForError(
   });
 }
 
+const messagesBeforeStart = new WeakMap<TerminalSocket, unknown[]>();
+
 export function onTerminalSocketOpen(
   deps: TerminalProtocolDeps,
   args: TerminalSocketOpenArgs,
 ): void {
+  const starting = deps.terminalSessions.whenStarted();
+  if (starting !== null) {
+    messagesBeforeStart.set(args.socket, []);
+    void starting.then(() => {
+      const messages = messagesBeforeStart.get(args.socket);
+      if (messages === undefined) return;
+      messagesBeforeStart.delete(args.socket);
+      onTerminalSocketOpen(deps, args);
+      for (const raw of messages)
+        onTerminalSocketMessage(deps, { ...args, raw });
+    });
+    return;
+  }
   try {
     deps.terminalShells.attachBrowserTerminal({
       outputAcks: args.outputAcks,
@@ -90,6 +108,11 @@ export function onTerminalSocketMessage(
   deps: TerminalProtocolDeps,
   args: TerminalSocketMessageArgs,
 ): void {
+  const waiting = messagesBeforeStart.get(args.socket);
+  if (waiting !== undefined) {
+    waiting.push(args.raw);
+    return;
+  }
   const message = parseSocketMessage(
     args.socket,
     args.raw,
@@ -114,6 +137,7 @@ export function onTerminalSocketClose(
   deps: TerminalProtocolDeps,
   args: TerminalSocketCloseArgs,
 ): void {
+  if (messagesBeforeStart.delete(args.socket)) return;
   deps.terminalShells.detachBrowserTerminal({
     socket: args.socket,
     terminalId: args.terminalId,

@@ -25,15 +25,16 @@ export const inject = [
   Hosts,
   MachineProviders,
   Storage,
-  Terminals,
   Threads,
 ] as const;
+
+export const optional = [Terminals] as const;
 
 export const provides = [ModalSandbox] as const;
 
 export type ModalContext = ServerContext<
   typeof inject,
   typeof provides,
-  readonly [],
+  typeof optional,
   typeof SETTING_DESCRIPTORS
 >;

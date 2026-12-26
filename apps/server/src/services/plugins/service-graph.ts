@@ -545,17 +545,21 @@ export class ServiceGraph {
     };
   }
 
-  follow(service: string, change: (active?: GraphProvider) => void) {
+  follow(
+    service: string,
+    change: (active?: GraphProvider, pluginId?: string) => void,
+  ) {
     let current: GraphProvider | undefined;
     const check = () => {
       const id = this.provider(service, this.live);
+      const pluginId = typeof id === "string" ? id : undefined;
       const next =
-        typeof id === "string"
-          ? this.nodes.get(id)?.mount?.graph.get(service)
-          : undefined;
+        pluginId === undefined
+          ? undefined
+          : this.nodes.get(pluginId)?.mount?.graph.get(service);
       if (next === current) return;
       current = next;
-      change(next);
+      change(next, pluginId);
     };
     this.optional.add(check);
     check();

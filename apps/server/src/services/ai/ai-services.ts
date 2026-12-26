@@ -6,9 +6,8 @@ import {
 import type { Client } from "@get-bb/plugin";
 import type { AiServices as Contract } from "@get-bb/plugin/experimental";
 import type { GraphProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
-import { experimental_BbHttpError as BbHttpError } from "@get-bb/plugin-sdk";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { ApiError } from "../../errors.js";
+import { toApiError } from "../plugins/service-errors.js";
 
 type Api = Client<typeof Contract>;
 type Declaration = Parameters<Api["register"]>[0];
@@ -46,14 +45,7 @@ async function answered<T>(call: Promise<T>): Promise<T> {
   try {
     return await call;
   } catch (error) {
-    if (!(error instanceof BbHttpError)) throw error;
-    const message: unknown = Reflect.get(Object(error.body), "message");
-    throw new ApiError(
-      error.status as ContentfulStatusCode,
-      error.code ?? "internal_error",
-      typeof message === "string" ? message : error.message,
-      error.status === 504,
-    );
+    throw toApiError(error);
   }
 }
 

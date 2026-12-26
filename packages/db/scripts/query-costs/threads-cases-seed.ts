@@ -16,7 +16,6 @@ import {
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
 import { createPromptHistoryEntry } from "../../src/data/prompt-history.js";
-import { createTerminalSession } from "../../src/data/terminal-sessions.js";
 import { upsertThreadConversationOutlineRecord } from "../../src/data/thread-conversation-outlines.js";
 import { createPromptHistoryEntryId, createThreadId } from "../../src/ids.js";
 import { insertThreadPluginMetadata } from "../../src/data/thread-plugin-metadata.js";
@@ -49,7 +48,7 @@ const SEARCHABLE_MESSAGE_TURNS = 4;
 const RUNNING_THREADS = 8;
 const STARTING_THREADS = 3;
 const ARCHIVED_TEARDOWN_THREADS = 4;
-const ARCHIVED_TERMINAL_SESSIONS = 6;
+const ARCHIVED_THREADS_WITH_OPEN_TERMINALS = 3;
 const GROUP_SIZE = 20;
 const ARCHIVED_GROUP_SHARE = 0.55;
 const SECTIONS = 20;
@@ -163,6 +162,7 @@ export interface ThreadsSeed {
   orchestratorId: string;
   managerRootId: string;
   archivedRootId: string;
+  archivedIdsWithOpenTerminals: string[];
   idleThreadId: string;
   unpinnedLiveThreadId: string;
   pinnedThreadIds: string[];
@@ -996,31 +996,19 @@ function seedPromptHistory(
   return rows.length + realCount;
 }
 
-function seedTerminalSessions(
-  db: DbConnection,
+function archivedThreadsWithOpenTerminals(
   threads: readonly SeededThread[],
-  hostId: string,
-): void {
+): string[] {
   const archived = threads.filter(
     (thread) =>
       thread.spec.archived &&
       !thread.spec.deleted &&
       thread.spec.environmentId !== null,
   );
-  for (let index = 0; index < ARCHIVED_TERMINAL_SESSIONS; index += 1) {
-    const thread = pick(archived, index * 41);
-    createTerminalSession(db, {
-      cols: 120,
-      rows: 40,
-      daemonSessionId: null,
-      environmentId: thread.spec.environmentId,
-      hostId,
-      initialCwd: "/workspace/bb",
-      status: index % 2 === 0 ? "running" : "exited",
-      threadId: thread.id,
-      title: "pnpm dev",
-    });
-  }
+  return Array.from(
+    { length: ARCHIVED_THREADS_WITH_OPEN_TERMINALS },
+    (_, index) => pick(archived, index * 82).id,
+  );
 }
 
 function seedPruning(
@@ -1104,7 +1092,6 @@ export function seedThreads(
     firstCreatedAt,
     scale,
   );
-  seedTerminalSessions(db, threads, fixture.hostId);
   const scopedCursorThreadId = seedPruning(db, threads);
 
   const live = (thread: SeededThread) =>
@@ -1206,6 +1193,7 @@ export function seedThreads(
     ) as ThreadsSeed["promptHistoryCursor"];
 
   return {
+    archivedIdsWithOpenTerminals: archivedThreadsWithOpenTerminals(threads),
     projectIds: places.projectIds,
     busiestProjectId: fixture.projectId,
     busiestHostId: fixture.hostId,

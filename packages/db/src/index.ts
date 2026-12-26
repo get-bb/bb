@@ -27,6 +27,7 @@ export {
   createQueuedThreadMessageId,
   createEventId,
   createHostId,
+  createTerminalSessionId,
   createThreadProvisioningId,
 } from "./ids.js";
 

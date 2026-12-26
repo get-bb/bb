@@ -3,19 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The inside of bb's terminals: text, colors, links, find and the touch key bar.",
+  "description": "bb's terminals: the list of them, and how one looks and works.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.332"
+    "bbPluginSdk": ">=0.6.333"
   },
   "bb": {
     "name": "Terminals",
-    "description": "The inside of bb's terminals: text, colors, links, find and the touch key bar.",
+    "description": "bb's terminals: the list of them, and how one looks and works.",
     "branding": {
       "icon": "Terminal"
     },
     "server": "./server.ts",
     "app": "./app.tsx"
+  },
+  "exports": {
+    "./list": "./list.ts",
+    "./store": "./store.ts"
   },
   "keywords": [
     "bb-plugin"
@@ -43,9 +47,11 @@
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "better-sqlite3": "13.0.3",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

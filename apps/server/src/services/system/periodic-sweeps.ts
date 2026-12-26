@@ -425,7 +425,11 @@ function archivedThreadTeardownSweep(
   return defineItemSweep({
     name: "archived-thread-teardown",
     concurrency: 1,
-    list: () => listArchivedThreadsPendingTeardown(deps.db),
+    list: () =>
+      listArchivedThreadsPendingTeardown(
+        deps.db,
+        deps.terminalSessions.listThreadIdsWithOpenTerminals(),
+      ),
     key: (thread) => thread.id,
     process: (thread) => {
       if (!archiveUndoGraceKeepsTerminals(thread, now)) {

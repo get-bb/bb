@@ -5,7 +5,8 @@ import { imageDefinition } from "./image-definition.js";
 import { registerRpcAndCli } from "./account.js";
 import { z } from "zod";
 import { definePlugin, type ServerPlugin } from "@get-bb/plugin/server";
-import { inject, provides, type ModalContext } from "./context.js";
+import { Terminals } from "@get-bb/plugin";
+import { inject, optional, provides, type ModalContext } from "./context.js";
 import { resolveSettings, SETTING_DESCRIPTORS } from "./configuration.js";
 import {
   createModalSandboxClient,
@@ -111,8 +112,10 @@ export function createModalSandboxPlugin(deps: ModalSandboxDeps): ServerPlugin {
       const environment = await ctx.environments.get(thread.environmentId);
       await bumpOwnedMachine(environment.hostId);
     });
-    ctx.on("terminals/typed", async ({ terminal }) => {
-      await bumpOwnedMachine(terminal.hostId);
+    ctx.inject([Terminals], (terminals) => {
+      terminals.on("terminals/typed", async ({ terminal }) => {
+        await bumpOwnedMachine(terminal.hostId);
+      });
     });
     ctx.background.schedule("pause-idle-machines", "* * * * *", async () => {
       const resolved = await currentSettings();
@@ -200,6 +203,7 @@ export function createModalSandboxPlugin(deps: ModalSandboxDeps): ServerPlugin {
   }
   return definePlugin({
     inject,
+    optional,
     provides,
     settings: SETTING_DESCRIPTORS,
     apply,

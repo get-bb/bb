@@ -70,7 +70,7 @@ import { createProjectSkillIndexCache } from "../../../apps/server/src/services/
 import { createProviderLiveCommandsCache } from "../../../apps/server/src/services/providers/provider-live-commands.js";
 import { createBbAppManagedConfigReloader } from "../../../apps/server/src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../../apps/server/src/services/system/telemetry.js";
-import { TerminalSessionLifecycle } from "../../../apps/server/src/services/terminals/terminal-session-lifecycle.js";
+import { createTestTerminalSessions } from "../../../apps/server/test/helpers/terminals.js";
 import { TerminalShells } from "../../../apps/server/src/services/terminals/terminal-shells.js";
 import type {
   ServerLogger,
@@ -253,7 +253,7 @@ async function startIntegrationServer(
     hub,
     openTimeoutMs: 50,
   });
-  const terminalSessions = new TerminalSessionLifecycle({
+  const terminalSessions = createTestTerminalSessions({
     db,
     hub,
     logger: testLogger,

@@ -287,7 +287,8 @@ const THREAD_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   },
   {
     name: `${THREADS}#listArchivedThreadsPendingTeardown`,
-    run: (db) => listArchivedThreadsPendingTeardown(db),
+    run: (db, _fixture, seed) =>
+      listArchivedThreadsPendingTeardown(db, seed.archivedIdsWithOpenTerminals),
   },
   {
     name: `${THREADS}#listSidebarAttentionThreadIds`,

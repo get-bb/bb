@@ -24,6 +24,11 @@ export const AiServices: CoreService<
     changed: NativeEvent<() => void | Promise<void>>;
   }
 > = core("ai-services", { changed: "event" });
+/** The shells behind bb's terminals, for a plugin that provides `Terminals`. */
+export const TerminalShells: CoreService<
+  "terminal-shells",
+  Core.TerminalShells
+> = core("terminal-shells", {});
 export const HostConnections: CoreService<
   "host-connections",
   Core.HostConnections
@@ -105,6 +110,15 @@ export const ServerMove: CoreService<"server-move", Core.ServerMove> = core(
   "server-move",
   {},
 );
+export type {
+  TerminalEnd,
+  TerminalKeeper,
+  TerminalPlace,
+  TerminalRecord,
+  TerminalScope,
+  TerminalSize,
+  TerminalStarted,
+} from "@get-bb/plugin-sdk/internal/graph-types";
 export type {
   PluginAiCompleteOptions as AiCompleteOptions,
   PluginAiServiceDeclaration as AiServiceDeclaration,

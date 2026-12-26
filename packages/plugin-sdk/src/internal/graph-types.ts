@@ -18,6 +18,16 @@ export type {
 export type { DecisionEvents } from "../decision-events.js";
 export type { Http, Server } from "./server-services.js";
 export type { Mentions } from "../mentions.js";
+export type {
+  TerminalEnd,
+  TerminalKeeper,
+  TerminalPlace,
+  TerminalRecord,
+  TerminalScope,
+  TerminalShells,
+  TerminalSize,
+  TerminalStarted,
+} from "../terminals.js";
 export type { Interaction, Interactions } from "../interactions.js";
 export type { ProviderDeclaration } from "../providers.js";
 export type { Sidebar, Dialogs, AppSidebar, AppDialogs } from "../sidebar.js";

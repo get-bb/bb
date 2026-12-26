@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { getSessionById } from "@bb/db";
+import {
+  createTerminalSessionId,
+  getSessionById,
+  listWorkEnvironmentIdsByThreadIds,
+} from "@bb/db";
 import type { TerminalSessionCloseReason } from "@bb/domain";
 import type {
   HostDaemonDaemonWsMessage,
@@ -21,8 +25,13 @@ import { resolveHostEnvironment } from "../hosts/host-environment.js";
 import { assertUsableHostId } from "../hosts/primary-host.js";
 import {
   requireConnectedHostSession,
+  requirePublicThread,
   requireReadyEnvironment,
 } from "../lib/entity-lookup.js";
+import {
+  threadEnvironmentUnavailableDetails,
+  throwThreadEnvironmentUnavailable,
+} from "../lib/lifecycle-api-errors.js";
 import { serverMovingError } from "../server-move/freeze-state.js";
 import {
   type PendingRpcKey,
@@ -31,12 +40,12 @@ import {
 import { TerminalOutputFlowControl } from "./terminal-output-flow-control.js";
 
 const DEFAULT_TERMINAL_OPEN_TIMEOUT_MS = 10_000;
-export const HOST_HOME_INITIAL_CWD = "~";
+const HOST_HOME_INITIAL_CWD = "~";
 const BROWSER_TERMINAL_REPLAY_MAX_BYTES = 512 * 1024;
 const TERMINAL_SCROLLBACK_MAX_BYTES = 4 * 1024 * 1024;
 const TERMINAL_ATTACH_CANCELLED = new Error("Terminal attach cancelled");
 
-export type TerminalOpenedMessage = Extract<
+type TerminalOpenedMessage = Extract<
   HostDaemonDaemonWsMessage,
   { type: "terminal.opened" }
 >;
@@ -54,14 +63,13 @@ type TerminalDaemonOpenTarget = Extract<
   { type: "terminal.open" }
 >["target"];
 
-export type ShellTarget = Exclude<TerminalCreateTarget, { kind: "thread" }>;
-
-export interface ShellPlace {
+interface ShellPlace {
   daemonTarget: TerminalDaemonOpenTarget;
   environmentId: string | null;
   hostId: string;
   initialCwd: string;
   projectId: string | null;
+  threadId: string | null;
 }
 
 export interface OwnedShell extends TerminalSession {
@@ -82,6 +90,7 @@ export interface ShellExit {
   closeReason: TerminalSessionCloseReason;
   daemonSessionId: string;
   exitCode: number | null;
+  hostId: string;
   terminalId: string;
 }
 
@@ -98,19 +107,12 @@ interface OpenShellArgs extends ShellSize {
   place: ShellPlace;
   start: NonNullable<CreateTerminalRequest["start"]>;
   terminalId: string;
-  threadId: string | null;
 }
 
 interface ReadShellOutputArgs {
-  daemonSessionId: string;
   query: TerminalOutputQuery;
-  terminalId: string;
+  shell: OwnedShell;
 }
-
-type ShellOutput = Pick<
-  TerminalOutputResponse,
-  "chunks" | "nextSeq" | "truncated"
->;
 
 interface EndShellArgs {
   code: string;
@@ -143,7 +145,6 @@ interface PendingTerminalAttachKey extends PendingTerminalRpcKey {
 
 interface RejectPendingOpenForTerminalArgs {
   code: string;
-  daemonSessionId: string;
   message: string;
   status: TerminalApiErrorStatus;
   terminalId: string;
@@ -215,7 +216,7 @@ function toTerminalOutputChunk(
   };
 }
 
-export function terminalRpcKey(
+function terminalRpcKey(
   daemonSessionId: string,
   terminalId: string,
   requestId: string,
@@ -230,10 +231,7 @@ function terminalResponseRpcKey(
   return terminalRpcKey(daemonSessionId, message.terminalId, message.requestId);
 }
 
-export function terminalTimeoutError(
-  code: string,
-  message: string,
-): () => ApiError {
+function terminalTimeoutError(code: string, message: string): () => ApiError {
   return () => new ApiError(504, code, message);
 }
 
@@ -369,6 +367,10 @@ export class TerminalShells {
     this.owner = owner;
   }
 
+  newId(): string {
+    return createTerminalSessionId();
+  }
+
   requireHost(hostId: string): void {
     assertUsableHostId(this.options, { hostId });
   }
@@ -388,8 +390,16 @@ export class TerminalShells {
     );
   }
 
-  place(target: ShellTarget): ShellPlace {
+  place(target: TerminalCreateTarget): ShellPlace {
     switch (target.kind) {
+      case "thread":
+        return {
+          ...this.place({
+            kind: "environment",
+            environmentId: this.threadEnvironmentId(target),
+          }),
+          threadId: target.threadId,
+        };
       case "environment": {
         const environment = requireReadyEnvironment(
           this.options.db,
@@ -406,6 +416,7 @@ export class TerminalShells {
           hostId: workspaceTarget.hostId,
           initialCwd: workspaceTarget.workspaceContext.workspacePath,
           projectId: environment.projectId,
+          threadId: null,
         };
       }
       case "host_path":
@@ -419,8 +430,46 @@ export class TerminalShells {
           hostId: target.hostId,
           initialCwd: target.cwd ?? HOST_HOME_INITIAL_CWD,
           projectId: null,
+          threadId: null,
         };
     }
+  }
+
+  private threadEnvironmentId(
+    target: Extract<TerminalCreateTarget, { kind: "thread" }>,
+  ): string {
+    const thread = requirePublicThread(this.options.db, target.threadId);
+    const workEnvironmentIds =
+      listWorkEnvironmentIdsByThreadIds(this.options.db, {
+        threadIds: [thread.id],
+      }).get(thread.id) ?? [];
+    if (target.environmentId !== undefined) {
+      if (
+        target.environmentId !== thread.environmentId &&
+        !workEnvironmentIds.includes(target.environmentId)
+      ) {
+        throw new ApiError(
+          400,
+          "invalid_request",
+          `Environment ${target.environmentId} is neither the environment of thread ${thread.id} nor one it works in`,
+        );
+      }
+      return target.environmentId;
+    }
+    if (thread.environmentId === null && workEnvironmentIds.length > 1) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        `Thread ${thread.id} works in several environments (${workEnvironmentIds.join(", ")}): name the one to open the terminal in`,
+      );
+    }
+    return (
+      thread.environmentId ??
+      workEnvironmentIds[0] ??
+      throwThreadEnvironmentUnavailable(
+        threadEnvironmentUnavailableDetails("never_attached", null),
+      )
+    );
   }
 
   async open(args: OpenShellArgs): Promise<TerminalOpenedMessage | null> {
@@ -447,7 +496,9 @@ export class TerminalShells {
         contributedEnv,
         requestId,
         terminalId: args.terminalId,
-        ...(args.threadId !== null ? { threadId: args.threadId } : {}),
+        ...(args.place.threadId !== null
+          ? { threadId: args.place.threadId }
+          : {}),
         target: args.place.daemonTarget,
         cols: args.cols,
         rows: args.rows,
@@ -490,40 +541,46 @@ export class TerminalShells {
     });
   }
 
-  async readOutput(args: ReadShellOutputArgs): Promise<ShellOutput> {
+  async readOutput({
+    query,
+    shell,
+  }: ReadShellOutputArgs): Promise<TerminalOutputResponse> {
+    const terminalId = shell.id;
+    const daemonSessionId =
+      shell.daemonSessionId ?? this.connectionTo(shell.hostId);
+    if (daemonSessionId === null) {
+      throw new ApiError(502, "host_disconnected", "Host is not connected");
+    }
     const requestId = randomUUID();
     const pendingReplayKey = terminalRpcKey(
-      args.daemonSessionId,
-      args.terminalId,
+      daemonSessionId,
+      terminalId,
       requestId,
     );
     const pendingReplay = this.pendingOutputReads.claim({
-      daemonSessionId: args.daemonSessionId,
+      daemonSessionId,
       requestId,
       rpcKey: pendingReplayKey,
-      terminalId: args.terminalId,
+      terminalId,
     }).promise;
-    const sent = this.options.hub.sendDaemonSessionMessage(
-      args.daemonSessionId,
-      {
-        type: "terminal.attach",
-        requestId,
-        terminalId: args.terminalId,
-        sinceSeq: args.query.sinceSeq ?? 0,
-        tailBytes: args.query.tailBytes ?? TERMINAL_SCROLLBACK_MAX_BYTES,
-      },
-    );
+    const requestedSinceSeq = query.sinceSeq ?? 0;
+    const sent = this.options.hub.sendDaemonSessionMessage(daemonSessionId, {
+      type: "terminal.attach",
+      requestId,
+      terminalId,
+      sinceSeq: requestedSinceSeq,
+      tailBytes: query.tailBytes ?? TERMINAL_SCROLLBACK_MAX_BYTES,
+    });
     if (!sent) {
       this.pendingOutputReads.cancel(pendingReplayKey);
-      this.owner?.disconnected(args.daemonSessionId);
+      this.owner?.disconnected(daemonSessionId);
       throw new ApiError(502, "host_disconnected", "Host is not connected");
     }
 
-    const requestedSinceSeq = args.query.sinceSeq ?? 0;
     const replay = await pendingReplay;
     const bounded = applyTerminalOutputBounds({
       chunks: replay.chunks.map(toTerminalOutputChunk),
-      query: args.query,
+      query,
       replayNextSeq: replay.nextSeq,
       requestedSinceSeq,
     });
@@ -531,6 +588,9 @@ export class TerminalShells {
       chunks: bounded.chunks,
       nextSeq: replay.nextSeq,
       truncated: bounded.truncated,
+      status: shell.status,
+      exitCode: shell.exitCode,
+      closeReason: shell.closeReason,
     };
   }
 
@@ -543,6 +603,12 @@ export class TerminalShells {
 
   end({ code, message, session }: EndShellArgs): void {
     const terminalId = session.id;
+    this.rejectPendingOpenForTerminal({
+      terminalId,
+      status: 409,
+      code,
+      message,
+    });
     this.forwardedNextSeqByTerminalId.delete(terminalId);
     this.outputFlow.forgetTerminal(terminalId);
     this.options.hub.sendTerminalClientMessage(terminalId, {
@@ -560,9 +626,8 @@ export class TerminalShells {
     );
   }
 
-  interrupt(daemonSessionId: string, terminalId: string): void {
+  interrupt(terminalId: string): void {
     this.rejectPendingOpenForTerminal({
-      daemonSessionId,
       terminalId,
       status: 502,
       code: "host_disconnected",
@@ -777,6 +842,7 @@ export class TerminalShells {
           closeReason: args.message.closeReason,
           daemonSessionId: args.sessionId,
           exitCode: args.message.exitCode,
+          hostId: args.hostId,
           terminalId: args.message.terminalId,
         });
         return;
@@ -1011,11 +1077,11 @@ export class TerminalShells {
     });
   }
 
-  rejectPendingOpenForTerminal(args: RejectPendingOpenForTerminalArgs): void {
+  private rejectPendingOpenForTerminal(
+    args: RejectPendingOpenForTerminalArgs,
+  ): void {
     this.pendingOpens.failAllMatching(
-      (pending) =>
-        pending.daemonSessionId === args.daemonSessionId &&
-        pending.terminalId === args.terminalId,
+      (pending) => pending.terminalId === args.terminalId,
       new ApiError(args.status, args.code, args.message),
     );
   }
