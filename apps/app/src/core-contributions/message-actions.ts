@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   experimental_MESSAGE_ACTION_GROUPS as GROUPS,
@@ -13,6 +14,7 @@ import {
   experimental_showErrorToast,
   experimental_useProviders as useProviders,
   experimental_useThread as useThread,
+  useSdk,
 } from "@get-bb/plugin-sdk/app";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 
@@ -70,18 +72,89 @@ function addToChat(
   composer.focus();
 }
 
+async function readForkTip(
+  sdk: ReturnType<typeof useSdk>,
+  threadId: string,
+  signal: AbortSignal,
+) {
+  const completions = new Map<string, number>();
+  let beforeSeq: number | undefined;
+  const limit = 8;
+  while (!signal.aborted) {
+    const page = await sdk.threads.events.list({
+      threadId,
+      types: ["turn/started", "turn/completed"],
+      order: "desc",
+      limit,
+      beforeSeq,
+      signal,
+    });
+    for (const event of page) {
+      if (event.scope.kind !== "turn") continue;
+      const { turnId } = event.scope;
+      if (
+        event.type === "turn/completed" &&
+        event.data.providerThreadId !== null
+      ) {
+        completions.set(turnId, event.seq);
+      }
+      if (
+        event.type === "turn/started" &&
+        event.data.parentToolCallId === undefined
+      ) {
+        const end = completions.get(turnId);
+        return end === undefined ? null : { start: event.seq, end };
+      }
+    }
+    if (page.length < limit) break;
+    beforeSeq = page.at(-1)?.seq;
+  }
+  return null;
+}
+
 function useForkable({ threadId }: ExperimentalMessageActionDataInput) {
   const { thread } = useThread(threadId);
   const { providers } = useProviders();
-  return (
+  const sdk = useSdk();
+  const capabilities =
     thread !== null &&
     thread.environmentId !== null &&
-    thread.archivedAt === null &&
-    providers.some(
-      (provider) =>
-        provider.id === thread.providerId && provider.capabilities.supportsFork,
-    )
-  );
+    thread.archivedAt === null
+      ? providers.find((provider) => provider.id === thread.providerId)
+          ?.capabilities
+      : undefined;
+  const checkpoint =
+    capabilities?.supportsFork && capabilities.supportsSessionRewind;
+  const revision =
+    capabilities?.supportsFork &&
+    !checkpoint &&
+    (thread?.status === "idle" || thread?.status === "error")
+      ? thread.updatedAt
+      : null;
+  const [tip, setTip] = useState<{
+    threadId: string;
+    revision: number;
+    range: Awaited<ReturnType<typeof readForkTip>>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (revision === null) return;
+    const controller = new AbortController();
+    void readForkTip(sdk, threadId, controller.signal).then(
+      (range) => {
+        if (!controller.signal.aborted) setTip({ threadId, revision, range });
+      },
+      () => {
+        if (!controller.signal.aborted) setTip(null);
+      },
+    );
+    return () => controller.abort();
+  }, [revision, sdk, threadId]);
+
+  if (checkpoint) return "checkpoint" as const;
+  return tip?.threadId === threadId && tip.revision === revision
+    ? tip.range
+    : null;
 }
 
 const forksInFlight = new Set<string>();
@@ -188,7 +261,12 @@ export default definePluginApp((app) => {
     experimental_order: 10,
     experimental_useData: useForkable,
     experimental_item: ({ message, composer, data: forkable, sdk, navigate }) =>
-      message.role !== "assistant" || composer === null || !forkable
+      message.role !== "assistant" ||
+      composer === null ||
+      forkable === null ||
+      (forkable !== "checkpoint" &&
+        (message.sourceSeqEnd < forkable.start ||
+          message.sourceSeqEnd > forkable.end))
         ? null
         : {
             label: "Fork into new thread",

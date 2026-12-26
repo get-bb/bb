@@ -1413,6 +1413,94 @@ describe("ThreadTimelineRows actions", () => {
     expect(await forkOffered({}, { withComposer: false })).toBe(false);
   });
 
+  it.each([
+    { supportsSessionRewind: false, index: 0, expected: false },
+    { supportsSessionRewind: false, index: 1, expected: true },
+    { supportsSessionRewind: false, index: 2, expected: true },
+    { supportsSessionRewind: true, index: 0, expected: true },
+    {
+      supportsSessionRewind: false,
+      index: 2,
+      expected: false,
+      incomplete: true,
+    },
+  ])(
+    "checks fork eligibility for reply $index with rewind=$supportsSessionRewind (expected $expected)",
+    async ({ supportsSessionRewind, index, expected, incomplete }) => {
+      const threadId = "thr_main";
+      const scope = { kind: "turn", turnId: "latest" } as const;
+      const events = vi.spyOn(sdk.threads.events, "list").mockResolvedValue([
+        {
+          id: "done",
+          threadId,
+          scope: incomplete ? { kind: "turn", turnId: "child" } : scope,
+          seq: 12,
+          createdAt: 12,
+          type: "turn/completed",
+          data: { providerThreadId: "session", status: "completed" },
+        },
+        {
+          id: "nested",
+          threadId,
+          scope: { kind: "turn", turnId: "child" },
+          seq: 9,
+          createdAt: 9,
+          type: "turn/started",
+          data: { providerThreadId: "child", parentToolCallId: "tool" },
+        },
+        {
+          id: "start",
+          threadId,
+          scope,
+          seq: 7,
+          createdAt: 7,
+          type: "turn/started",
+          data: { providerThreadId: "session" },
+        },
+      ]);
+      renderWithRouter(
+        <PluginComposerHostProvider value={testComposer(threadId).host}>
+          <ForkableThread
+            thread={makeThreadResponse({ id: threadId })}
+            supportsSessionRewind={supportsSessionRewind}
+          />
+          <ThreadTimelineRows
+            threadId={threadId}
+            threadRuntimeDisplayStatus="idle"
+            timelineRows={[5, 8, 10].map((seq) =>
+              conversationRow({
+                id: `reply-${seq}`,
+                threadId,
+                turnId: seq === 5 ? "older" : "latest",
+                seq,
+                text: `Answer ${seq}`,
+              }),
+            )}
+          />
+        </PluginComposerHostProvider>,
+      );
+      await act(async () => {});
+      const menus = screen.getAllByRole("button", { name: "Message actions" });
+      fireEvent.pointerDown(menus[index]!);
+      expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+      expect(
+        screen.queryByRole("menuitem", { name: "Fork into new thread" }) !==
+          null,
+      ).toBe(expected);
+      if (supportsSessionRewind) {
+        expect(events).not.toHaveBeenCalled();
+      } else {
+        expect(events).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            threadId,
+            order: "desc",
+            types: ["turn/started", "turn/completed"],
+          }),
+        );
+      }
+    },
+  );
+
   it("forks through the public fork API once at a time, stays put on failure and opens the fork", async () => {
     const rejected = createDeferredPromise<ThreadResponse>();
     const fork = vi
