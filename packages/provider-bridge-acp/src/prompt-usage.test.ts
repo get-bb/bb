@@ -108,7 +108,6 @@ describe("breakdownFromPromptUsage", () => {
       inputTokens: 208,
       cachedInputTokens: 36077,
       cacheReadInputTokens: 36077,
-      cacheWriteInputTokens: 0,
       outputTokens: 273,
       reasoningOutputTokens: 0,
     });
@@ -166,7 +165,6 @@ describe("breakdownFromPromptUsage", () => {
       inputTokens: 8806,
       cachedInputTokens: 256,
       cacheReadInputTokens: 256,
-      cacheWriteInputTokens: 0,
       outputTokens: 100,
       reasoningOutputTokens: 43,
     });
@@ -244,6 +242,27 @@ describe("nextPromptTokenUsage", () => {
     inputTokens: input,
     outputTokens: output,
     totalTokens: input + output,
+  });
+
+  it("distinguishes unreported cache counts from reported zero across prompts", () => {
+    const first = nextPromptTokenUsage(null, {
+      ...usage(100, 10),
+      cachedReadTokens: 30,
+    });
+    expect(first.last).not.toHaveProperty("cacheWriteInputTokens");
+    const second = nextPromptTokenUsage(first.total, {
+      ...usage(10, 3),
+      cachedReadTokens: null,
+    });
+    expect(second.last).not.toHaveProperty("cacheReadInputTokens");
+    expect(second.total).not.toHaveProperty("cacheWriteInputTokens");
+    expect(second.total.cacheReadInputTokens).toBe(30);
+    const third = nextPromptTokenUsage(second.total, {
+      ...usage(20, 5),
+      cachedWriteTokens: 0,
+    });
+    expect(third.last.cacheWriteInputTokens).toBe(0);
+    expect(third.total.cacheWriteInputTokens).toBe(0);
   });
 
   it("sums per-turn usage into a running total", () => {
