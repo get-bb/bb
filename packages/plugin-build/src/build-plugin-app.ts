@@ -265,6 +265,49 @@ async function installedPackageVersion(
   return null;
 }
 
+function appSourceWarnings(source: string): string[] {
+  const warnings: string[] = [];
+  const migration =
+    "See bb-plugin-authoring, frontend-registration.md#tab-api-migration.";
+  if (/\.\s*threadPanelAction\s*\(/u.test(source)) {
+    warnings.push(
+      `threadPanelAction is retired from SDK typings. Use app.slots.experimental_tab({ context: { kind: "thread" }, availability: "action", id, title, icon, component, run }). Existing bundles remain supported. ${migration}`,
+    );
+  }
+  if (/\bfixedTabs\s*:/u.test(source) && /\.\s*navPanel\s*\(/u.test(source)) {
+    warnings.push(
+      `navPanel.fixedTabs is retired from SDK typings. Register each tab with app.slots.experimental_tab({ context: { kind: "nav-panel", panelId }, availability: "fixed", id, title, icon, component }). Existing bundles remain supported. ${migration}`,
+    );
+  }
+  if (/\.\s*experimental_threadHeaderAction\b/u.test(source)) {
+    warnings.push(
+      `experimental_threadHeaderAction is retired from SDK typings. Register a thread action with placement "header" instead: app.slots.experimental_threadAction({ id, title, icon, group, placement: "header", item }). Existing plugins remain supported. See bb-plugin-authoring, frontend-registration.md#a-button-in-the-thread-header.`,
+    );
+  }
+
+  return [...warnings, ...retiredSdkMemberWarnings(source)];
+}
+
+async function appInputWarnings(
+  metafile: Metafile,
+  rootDir: string,
+): Promise<string[]> {
+  const warnings = await Promise.all(
+    Object.keys(metafile.inputs).map(async (input) => {
+      if (
+        !/\.[cm]?[jt]sx?$/u.test(input) ||
+        input.startsWith("(") ||
+        /^[\w-]{2,}:/u.test(input)
+      )
+        return [];
+      const path = resolve(rootDir, input);
+      if (path.includes(`${sep}node_modules${sep}`)) return [];
+      return appSourceWarnings(await readFile(path, "utf8"));
+    }),
+  );
+  return warnings.flat();
+}
+
 export function runtimeShimPlugin(
   pluginSdkAppModuleUrl?: string,
   { hostProvidedZod }: { hostProvidedZod: boolean } = {
@@ -274,53 +317,6 @@ export function runtimeShimPlugin(
   return {
     name: "bb-plugin-runtime-shims",
     setup(build) {
-      build.onLoad(
-        { filter: /\.[cm]?[jt]sx?$/, namespace: "file" },
-        async (args) => {
-          if (
-            args.path.includes("/node_modules/") ||
-            args.path.includes("\\node_modules\\")
-          )
-            return undefined;
-          const source = await readFile(args.path, "utf8");
-          const warnings = [];
-          const migration =
-            "See bb-plugin-authoring, frontend-registration.md#tab-api-migration.";
-          if (/\.\s*threadPanelAction\s*\(/u.test(source)) {
-            warnings.push({
-              text: `threadPanelAction is retired from SDK typings. Use app.slots.experimental_tab({ context: { kind: "thread" }, availability: "action", id, title, icon, component, run }). Existing bundles remain supported. ${migration}`,
-            });
-          }
-          if (
-            /\bfixedTabs\s*:/u.test(source) &&
-            /\.\s*navPanel\s*\(/u.test(source)
-          ) {
-            warnings.push({
-              text: `navPanel.fixedTabs is retired from SDK typings. Register each tab with app.slots.experimental_tab({ context: { kind: "nav-panel", panelId }, availability: "fixed", id, title, icon, component }). Existing bundles remain supported. ${migration}`,
-            });
-          }
-          if (/\.\s*experimental_threadHeaderAction\b/u.test(source)) {
-            warnings.push({
-              text: `experimental_threadHeaderAction is retired from SDK typings. Register a thread action with placement "header" instead: app.slots.experimental_threadAction({ id, title, icon, group, placement: "header", item }). Existing plugins remain supported. See bb-plugin-authoring, frontend-registration.md#a-button-in-the-thread-header.`,
-            });
-          }
-          for (const text of retiredSdkMemberWarnings(source)) {
-            warnings.push({ text });
-          }
-          if (warnings.length === 0) return undefined;
-          return {
-            contents: source,
-            loader: args.path.endsWith("tsx")
-              ? "tsx"
-              : args.path.endsWith("ts")
-                ? "ts"
-                : args.path.endsWith("jsx")
-                  ? "jsx"
-                  : "js",
-            warnings,
-          };
-        },
-      );
       const resolutions = new Map<string, Promise<ResolveResult>>();
       const versions = new Map<string, Promise<string | null>>();
       build.onStart(() => {
@@ -874,6 +870,9 @@ export async function buildPluginApp(
           ? warning.text
           : `${warning.location.file}:${warning.location.line}: ${warning.text}`,
       );
+    migrationWarnings.push(
+      ...(await appInputWarnings(bundle.metafile, rootDir)),
+    );
     const builtJs = (
       await Promise.all(
         [PLUGIN_APP_ENTRY_FILE, ...graph.chunks].map((file) =>
