@@ -34,6 +34,11 @@ const LIST_LIMIT = 100;
 const LIST_FILLED_IN = `Left out, \`limit\` is ${LIST_LIMIT}: a list that long may go on, from \`offset: ${LIST_LIMIT}\`.`;
 const HELP_EXAMPLE = `{ method: "${HELP_METHOD}", args: "${SPAWN}" }`;
 
+const OWN_METHODS: Readonly<Record<string, string>> = {
+  [SELF_METHOD]: `${SELF_METHOD}()\nThis thread's own ids. It takes no args: { method: "${SELF_METHOD}" }.\n\nReturns: { threadId: string; projectId: string | null; }`,
+  [HELP_METHOD]: `${HELP_METHOD}(name?)\nWhat a method takes and returns, ${HELP_EXAMPLE}, or the methods of an area, { method: "${HELP_METHOD}", args: "threads" }. Without args it names the areas.\n\nReturns: string`,
+};
+
 const FILLED_IN: Readonly<Record<string, string>> = {
   [SPAWN]:
     "Left out, `projectId` is this thread's and a text item's `mentions` is []. Left out, `environment` is { type: \"project-default\" } for a thread of this thread's provider, which a thread under this one is unless `providerId` says otherwise; a thread of another provider needs an `environment`.",
@@ -272,6 +277,10 @@ function help(catalog: SdkCatalog, topic: unknown): ToolExecutionResult {
     );
   }
   const name = topic.trim();
+  const own = OWN_METHODS[name];
+  if (own !== undefined) {
+    return told(own);
+  }
   const method = findSdkMethod(catalog, name);
   if (method !== undefined) {
     const filled = FILLED_IN[method.name];
