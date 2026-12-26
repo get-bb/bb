@@ -1636,6 +1636,98 @@ describe("ThreadDetailPromptArea", () => {
     );
   });
 
+  describe("queued message changes while it is being edited", () => {
+    function saveEditAfter(change: Partial<ThreadQueuedMessage>) {
+      mocks.queuedMessages = [
+        makeQueuedMessage({
+          groupWithNext: true,
+          waitingOn: { kind: "provisioning" },
+        }),
+      ];
+      mocks.updateQueuedMessageMutateAsync.mockImplementation(
+        async ({ expectedUpdatedAt }: { expectedUpdatedAt: number }) => {
+          if (expectedUpdatedAt !== mocks.queuedMessages?.[0]?.updatedAt) {
+            throw new BbHttpError({
+              body: null,
+              code: "invalid_request",
+              status: 409,
+              message: "Queued message changed since editing began",
+            });
+          }
+        },
+      );
+      const view = renderPromptArea();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Edit queued message 1" }),
+      );
+      fireEvent.change(
+        within(screen.getByTestId("inline-queued-message-editor")).getByRole(
+          "textbox",
+          { name: "Composer message" },
+        ),
+        { target: { value: "My rewrite" } },
+      );
+      mocks.queuedMessages = mocks.queuedMessages.map((message) => ({
+        ...message,
+        ...change,
+        updatedAt: 2,
+      }));
+      view.rerender(buildPromptAreaElement());
+      fireEvent.click(
+        within(screen.getByTestId("inline-queued-message-editor")).getByRole(
+          "button",
+          { name: "Submit composer" },
+        ),
+      );
+    }
+
+    it.each<[string, Partial<ThreadQueuedMessage>]>([
+      ["its wait clears when the turn starts", { waitingOn: null }],
+      ["the next message of its group is deleted", { groupWithNext: false }],
+    ])("saves the edit after %s", async (_name, change) => {
+      saveEditAfter(change);
+
+      await waitFor(() =>
+        expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull(),
+      );
+      expect(mocks.updateQueuedMessageMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: [{ type: "text", text: "My rewrite", mentions: [] }],
+        }),
+      );
+      expect(mocks.toastError).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Partial<ThreadQueuedMessage>]>([
+      [
+        "text",
+        { content: [{ type: "text", text: "Other device", mentions: [] }] },
+      ],
+      ["model", { model: "gpt-5-mini" }],
+    ])(
+      "refuses to overwrite a %s change from another device",
+      async (_name, change) => {
+        saveEditAfter(change);
+
+        await waitFor(() =>
+          expect(mocks.toastError).toHaveBeenCalledWith(
+            "Failed to update queued message",
+            { description: "Queued message changed since editing began" },
+          ),
+        );
+        expect(
+          (
+            within(
+              screen.getByTestId("inline-queued-message-editor"),
+            ).getByRole("textbox", {
+              name: "Composer message",
+            }) as HTMLTextAreaElement
+          ).value,
+        ).toBe("My rewrite");
+      },
+    );
+  });
+
   describe("unsaved queued message edits", () => {
     const mainDraft = () =>
       getPromptDraftAccessor({

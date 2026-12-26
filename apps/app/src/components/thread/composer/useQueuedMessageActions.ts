@@ -7,6 +7,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { hashKey } from "@tanstack/react-query";
 import type { PromptInput, ThreadQueuedMessage } from "@bb/domain";
 import type {
   SendQueuedMessageMode,
@@ -71,22 +72,41 @@ interface UseQueuedMessageActionsResult {
   ) => void;
 }
 
+function editableFieldsKey(message: ThreadQueuedMessage): string {
+  return hashKey([
+    message.content,
+    message.model,
+    message.permissionMode,
+    message.reasoningLevel,
+    message.serviceTier,
+  ]);
+}
+
+function resolveExpectedUpdatedAt(
+  originalMessage: ThreadQueuedMessage,
+  queuedMessage: ThreadQueuedMessage,
+): number {
+  return editableFieldsKey(originalMessage) === editableFieldsKey(queuedMessage)
+    ? queuedMessage.updatedAt
+    : originalMessage.updatedAt;
+}
+
 function changedExecutionFields(
   edit: InlineQueuedMessageEditState,
-  queuedMessage: ThreadQueuedMessage | undefined,
+  queuedMessage: ThreadQueuedMessage,
 ): Pick<
   UpdateQueuedMessageRequest,
   "model" | "permissionMode" | "reasoningLevel" | "serviceTier"
 > {
   return {
-    ...(edit.model === queuedMessage?.model ? {} : { model: edit.model }),
-    ...(edit.permissionMode === queuedMessage?.permissionMode
+    ...(edit.model === queuedMessage.model ? {} : { model: edit.model }),
+    ...(edit.permissionMode === queuedMessage.permissionMode
       ? {}
       : { permissionMode: edit.permissionMode }),
-    ...(edit.reasoningLevel === queuedMessage?.reasoningLevel
+    ...(edit.reasoningLevel === queuedMessage.reasoningLevel
       ? {}
       : { reasoningLevel: edit.reasoningLevel }),
-    ...(edit.serviceTier === queuedMessage?.serviceTier
+    ...(edit.serviceTier === queuedMessage.serviceTier
       ? {}
       : { serviceTier: edit.serviceTier }),
   };
@@ -154,7 +174,7 @@ async function saveInlineQueuedMessage({
   setProcessingQueuedMessage,
 }: {
   edit: InlineQueuedMessageEditState;
-  queuedMessage: ThreadQueuedMessage | undefined;
+  queuedMessage: ThreadQueuedMessage;
   input: PromptInput[];
   updateQueuedMessage: Pick<
     ReturnType<typeof useUpdateThreadQueuedMessage>,
@@ -165,11 +185,14 @@ async function saveInlineQueuedMessage({
   abandonInlineQueuedMessageEdit: () => void;
   setProcessingQueuedMessage: SetProcessingQueuedMessage;
 }): Promise<void> {
-  const { expectedUpdatedAt, ownerThreadId, queuedMessageId } = edit;
+  const { originalMessage, ownerThreadId, queuedMessageId } = edit;
   setProcessingQueuedMessage({ id: queuedMessageId, action: "edit" });
   try {
     await updateQueuedMessage.mutateAsync({
-      expectedUpdatedAt,
+      expectedUpdatedAt: resolveExpectedUpdatedAt(
+        originalMessage,
+        queuedMessage,
+      ),
       id: ownerThreadId,
       input,
       queuedMessageId,
@@ -267,18 +290,16 @@ export function useQueuedMessageActions({
     ) {
       return;
     }
+    const queuedMessage = queuedMessagesRef.current.find(
+      (message) => message.id === inlineEditingQueuedMessage.queuedMessageId,
+    );
     if (
       inlineEditingQueuedMessage.ownerThreadId !== threadId ||
-      !queuedMessagesRef.current.some(
-        (message) => message.id === inlineEditingQueuedMessage.queuedMessageId,
-      )
+      queuedMessage === undefined
     ) {
       abandonInlineQueuedMessageEdit();
       return;
     }
-    const queuedMessage = queuedMessagesRef.current.find(
-      (message) => message.id === inlineEditingQueuedMessage.queuedMessageId,
-    );
     await saveInlineQueuedMessage({
       edit: inlineEditingQueuedMessage,
       queuedMessage,
