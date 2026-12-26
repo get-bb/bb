@@ -97,6 +97,7 @@ export const scriptedEchoOptionsSchema = z
     goalClearNotifyDelayMs: z.number().int().nonnegative().optional(),
     goalClearReportsCleared: z.boolean().optional(),
     swallowTurnStart: z.boolean().optional(),
+    childFailsBeforeTurnStart: z.boolean().optional(),
     sessionRestorable: z.boolean().optional(),
     toolCallThreadIdHint: z.string().min(1).optional(),
     recoveryThreadIdHint: z.string().min(1).optional(),
@@ -1200,6 +1201,19 @@ const handlers: Record<string, RequestHandler> = {
         errorAfterMs,
       );
       return;
+    }
+    if (session.options.childFailsBeforeTurnStart) {
+      const providerTurnId = `child-${id}`;
+      emitDeltas(session.threadId, [
+        { kind: "turn.open", providerTurnId, parentRef: "delegation" },
+        {
+          kind: "provider.error",
+          providerTurnId,
+          message: "Child failed",
+          willRetry: false,
+        },
+        { kind: "turn.boundary", providerTurnId, status: "failed" },
+      ]);
     }
     const responseDelayMs = session.options.turnStartResponseDelayMs;
     if (responseDelayMs === undefined) {

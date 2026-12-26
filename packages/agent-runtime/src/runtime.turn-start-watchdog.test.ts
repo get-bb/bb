@@ -91,6 +91,51 @@ describe("turn-start watchdog", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps the root start pending when a delegated turn starts and fails first", async () => {
+    const events: ThreadEvent[] = [];
+    const record = createScriptedEchoRequestRecord();
+    runtime = createScriptedEchoRuntime({
+      runtime: {
+        workspacePath: tmpDir,
+        env: record.env,
+        onEvent: (event) => events.push(event),
+      },
+      launch: {
+        scripted: { swallowTurnStart: true, childFailsBeforeTurnStart: true },
+      },
+    });
+    await runtime.startThread({
+      environmentId: "env-1",
+      threadId: "t1",
+      projectId: "p1",
+      providerId: "fake",
+      options: fullRuntimeOptions,
+    });
+    const turn = {
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      clientRequestId: "creq_222222222p",
+      threadId: "t1",
+      input: [promptTextInput({ text: "hello" })],
+      options: fullRuntimeOptions,
+    };
+    await runtime.runTurn(turn);
+
+    expect(events.slice(-3)).toMatchObject([
+      { type: "turn/started", parentToolCallId: expect.any(String) },
+      { type: "provider/error", scope: { kind: "turn" } },
+      { type: "turn/completed", status: "failed" },
+    ]);
+    expect(runtime.getActiveTurnId("t1")).toBeNull();
+    expect.soft(runtime.getLiveThreadIds()).toEqual(["t1"]);
+    await expect
+      .soft(runtime.runTurn({ ...turn, clientRequestId: "creq_222222222q" }))
+      .rejects.toThrow(CompetingTurnError);
+    expect(
+      record.read().filter((request) => request.method === "turn/start"),
+    ).toHaveLength(1);
+  });
+
   it("keeps a turn start the provider never answered pending instead of failing it", async () => {
     const realSetTimeout = setTimeout;
     const record = createScriptedEchoRequestRecord();
