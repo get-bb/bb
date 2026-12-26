@@ -1763,6 +1763,76 @@ describe("thread action rows", () => {
     };
   }
 
+  it("reuses menu evaluations across editor changes and header publications", async () => {
+    const editor = createValueStore(1);
+    const header = createValueStore(1);
+    const rename = vi.fn();
+    const item = vi.fn<PluginThreadActionRegistration["item"]>(
+      ({ thread }) => ({
+        label: "Edit title",
+        icon: "Notification",
+        run: ({ requestRename }) => requestRename(thread.id),
+      }),
+    );
+    setPluginSlotRegistrations(
+      "fixture",
+      makePluginRegistrationSet({
+        threadActions: [
+          { ...pluginGroupAction, item },
+          { ...headerAction, useData: header.use },
+        ],
+      }),
+    );
+    const useEditor = editor.use;
+    function Menu() {
+      const version = useEditor();
+      const [entry] = useThreadActionEntries(baseThread, {
+        keys: ["fixture/notify"],
+        requestRename: (id) => rename(version, id),
+      });
+      return (
+        <button onClick={() => void entry?.action.run()}>
+          {entry?.action.label}
+        </button>
+      );
+    }
+    render(
+      <QueryClientProvider client={sidebarQueryClient([baseThread])}>
+        <MemoryRouter>
+          <ThreadActionCollectors
+            coreRegistrations={[]}
+            requestRename={defaultRequestRename}
+          />
+          <Menu />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const button = await screen.findByText("Edit title");
+    item.mockClear();
+    const stringify = vi.spyOn(JSON, "stringify");
+    const work = () => ({
+      evaluations: item.mock.calls.length,
+      signatures: stringify.mock.calls.filter(
+        ([value]) => Array.isArray(value) && value[0]?.key === "fixture/notify",
+      ).length,
+    });
+
+    act(() => editor.set(2));
+    const afterEditor = work();
+    item.mockClear();
+    stringify.mockClear();
+    act(() => header.set(2));
+    const afterHeader = work();
+    stringify.mockRestore();
+
+    fireEvent.click(button);
+    expect(rename).toHaveBeenCalledWith(2, baseThread.id);
+    expect({ afterEditor, afterHeader }).toEqual({
+      afterEditor: { evaluations: 0, signatures: 0 },
+      afterHeader: { evaluations: 0, signatures: 0 },
+    });
+  });
+
   it("redraws only the rows whose actions change and runs with the latest data", async () => {
     const focus = createValueStore({ threadId: "thr_a", version: 1 });
     const header = createValueStore(1);
