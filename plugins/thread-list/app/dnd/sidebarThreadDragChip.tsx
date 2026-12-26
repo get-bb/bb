@@ -78,13 +78,10 @@ export function createSidebarThreadDragChipSnap() {
     ) {
       return transform;
     }
+    const chipLeft = pointer.x + transform.x - draggingNodeRect.width / 2;
     return {
       ...transform,
-      x:
-        transform.x +
-        pointer.x -
-        overlayOriginRect.left -
-        draggingNodeRect.width / 2,
+      x: Math.max(0, chipLeft) - overlayOriginRect.left,
       y:
         transform.y +
         pointer.y -
