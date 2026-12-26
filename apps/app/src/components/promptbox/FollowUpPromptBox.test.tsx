@@ -262,10 +262,6 @@ vi.mock("@/components/pickers/PermissionModePicker", () => ({
   },
 }));
 
-vi.mock("@/views/thread-detail/ThreadTimelineScrollToBottomButton", () => ({
-  ThreadTimelineScrollToBottomButton: () => null,
-}));
-
 vi.mock("@/components/thread/timeline", async () => ({
   ThreadContextWindowIndicator: (
     await import("@/components/thread/timeline/ThreadContextWindowIndicator")
@@ -948,6 +944,49 @@ describe("FollowUpPromptBox", () => {
     expect(screen.getByText("Local environment")).toBeTruthy();
   });
 
+  it.each(["pointerUp", "pointerCancel"] as const)(
+    "keeps the draft still during selection, then expands with the selection intact on %s",
+    (release) => {
+      vi.useFakeTimers();
+      try {
+        render(
+          <FollowUpPromptBox
+            {...createFollowUpPromptBoxProps({ kind: "ready" })}
+          />,
+        );
+        const input = screen.getByRole<HTMLInputElement>("textbox", {
+          name: "Follow-up prompt",
+        });
+        const box = screen.getByTestId("prompt-box");
+        input.value = "Please update the retry policy";
+        act(() => input.focus());
+        act(() => input.blur());
+        act(() => {
+          vi.advanceTimersByTime(32);
+        });
+        expect(box.dataset.compactWhen).toBe("narrow");
+
+        fireEvent.pointerDown(input, { button: 0, pointerType: "mouse" });
+        act(() => input.focus());
+        input.setSelectionRange(7, 13);
+        act(() => {
+          vi.advanceTimersByTime(80);
+        });
+        expect(box.dataset.compactWhen).toBe("narrow");
+
+        fireEvent[release](input);
+        act(() => {
+          vi.advanceTimersByTime(32);
+        });
+        expect(box.dataset.compactWhen).toBeUndefined();
+        expect(document.activeElement).toBe(input);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([7, 13]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("keeps a collapsed composer steady while a pointer focuses an action", () => {
     const props = createFollowUpPromptBoxProps({ kind: "ready" });
     render(<FollowUpPromptBox {...props} />);
@@ -1299,6 +1338,42 @@ describe("FollowUpPromptBox", () => {
         vi.advanceTimersByTime(40);
       });
       expect(box.getAttribute("data-compact")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the jump to latest button in place until the click completes", () => {
+    mocks.isCompactViewport = true;
+    vi.useFakeTimers();
+
+    try {
+      render(
+        <FollowUpPromptBox
+          {...createFollowUpPromptBoxProps({ kind: "ready" })}
+        />,
+      );
+      const input = screen.getByRole("textbox", { name: "Follow-up prompt" });
+      const jump = screen.getByRole("button", {
+        name: "Scroll to latest event",
+      });
+      const prompt = screen.getByTestId("prompt-box");
+      act(() => input.focus());
+
+      fireEvent.pointerDown(jump, { button: 0, pointerType: "mouse" });
+      act(() => {
+        jump.focus();
+        vi.advanceTimersByTime(75);
+      });
+      expect(prompt.getAttribute("data-compact")).toBe("false");
+
+      fireEvent.pointerUp(jump);
+      fireEvent.click(jump);
+      expect(mocks.scrollToBottom).toHaveBeenCalledOnce();
+      act(() => {
+        vi.advanceTimersByTime(40);
+      });
+      expect(prompt.getAttribute("data-compact")).toBe("true");
     } finally {
       vi.useRealTimers();
     }
