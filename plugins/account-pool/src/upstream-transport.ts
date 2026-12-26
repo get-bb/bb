@@ -1,7 +1,15 @@
 import { EnvHttpProxyAgent } from "undici";
 
+const CONNECT_ATTEMPT_TIMEOUT_MS = 3_000;
+
 export function createUpstreamTransport() {
-  const dispatcher = new EnvHttpProxyAgent({ allowH2: false });
+  const dispatcher = new EnvHttpProxyAgent({
+    allowH2: false,
+    connect: {
+      autoSelectFamily: true,
+      autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_TIMEOUT_MS,
+    },
+  });
   const upstreamFetch: typeof fetch = (input, init) => {
     const options = { ...init, dispatcher };
     return fetch(input, options);
