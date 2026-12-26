@@ -1595,7 +1595,7 @@ export function QueuedMessagesList({
     setExpandedMobileActionsId(null);
     setWorkspaceOpen(false);
     onExpandedChange(false);
-    inlineEditor?.onDismiss();
+    inlineEditor?.onCollapse();
   }, [inlineEditor, onExpandedChange]);
   const showDrawer = useCallback(() => {
     onExpandedChange(true);

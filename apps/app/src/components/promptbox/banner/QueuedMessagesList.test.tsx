@@ -818,6 +818,7 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_two",
           queuedMessageIndex: 0,
           content: <div data-testid="inline-queue-editor">Inline editor</div>,
+          onCollapse: noop,
           onDismiss,
         }}
         sendDisabled={false}
@@ -878,6 +879,7 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_missing",
           queuedMessageIndex: 0,
           content: <div>Inline editor</div>,
+          onCollapse: noop,
           onDismiss: noop,
         }}
         sendDisabled={false}
@@ -933,6 +935,7 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_0",
           queuedMessageIndex: 0,
           content: <div>Inline editor</div>,
+          onCollapse: noop,
           onDismiss: noop,
         }}
       />,
@@ -956,6 +959,7 @@ describe("QueuedMessagesList", () => {
   });
 
   it("keeps an explicitly collapsed inline editor collapsed after dismissal", async () => {
+    const onCollapse = vi.fn();
     const onDismiss = vi.fn();
     const queuedMessages = [
       makeQueuedMessage("q_one", "First queued message"),
@@ -981,13 +985,15 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_one",
           queuedMessageIndex: 0,
           content: <div>Inline editor</div>,
+          onCollapse,
           onDismiss,
         }}
       />,
     );
 
     fireEvent.click(getByRole("button", { name: "Collapse queued messages" }));
-    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(onCollapse).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
 
     rerender(<QueuedMessagesList {...sharedProps} />);
 
@@ -1048,6 +1054,7 @@ describe("QueuedMessagesList", () => {
                     queuedMessageId: "q_one",
                     queuedMessageIndex: 0,
                     content: <div>Inline editor</div>,
+                    onCollapse: noop,
                     onDismiss: noop,
                   }
                 : undefined
@@ -1195,6 +1202,7 @@ describe("QueuedMessagesList", () => {
               queuedMessageId: "q_editing",
               queuedMessageIndex: 1,
               content: <div>Inline editor</div>,
+              onCollapse: noop,
               onDismiss: noop,
             }}
             sendDisabled={false}
@@ -1282,6 +1290,7 @@ describe("QueuedMessagesList", () => {
               queuedMessageId: "q_editing",
               queuedMessageIndex: 1,
               content: <div>Inline editor</div>,
+              onCollapse: noop,
               onDismiss: noop,
             }}
             sendDisabled={false}
@@ -1387,6 +1396,7 @@ describe("QueuedMessagesList", () => {
                     layout={{ height: 120, isOpen: true }}
                   />
                 ),
+                onCollapse: noop,
                 onDismiss: noop,
               }}
               sendDisabled={false}

@@ -695,6 +695,7 @@ function Row({
                 showScrollToBottomButton={false}
               />
             ),
+            onCollapse: dismissInlineEditor,
             onDismiss: dismissInlineEditor,
           }
         : undefined,

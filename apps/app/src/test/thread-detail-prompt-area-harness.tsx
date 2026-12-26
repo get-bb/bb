@@ -467,7 +467,11 @@ vi.mock(
       sendAction,
       sendDisabled,
     }: {
-      inlineEditor?: { content: ReactNode; onDismiss: () => void };
+      inlineEditor?: {
+        content: ReactNode;
+        onCollapse: () => void;
+        onDismiss: () => void;
+      };
       queuedMessages: readonly ThreadQueuedMessage[];
       onEdit: (request: {
         queuedMessageId: string;
@@ -508,6 +512,9 @@ vi.mock(
             {inlineEditor.content}
             <button type="button" onClick={inlineEditor.onDismiss}>
               Cancel queued edit
+            </button>
+            <button type="button" onClick={inlineEditor.onCollapse}>
+              Collapse queued messages
             </button>
           </div>
         ) : null}

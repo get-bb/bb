@@ -1,6 +1,7 @@
 export {
   useInlineQueuedMessageEditing,
   type InlineQueuedMessageEditState,
+  type UnsavedEditReason,
 } from "./useInlineQueuedMessageEditing";
 export { useActiveComposerDraft } from "./useActiveComposerDraft";
 export {
