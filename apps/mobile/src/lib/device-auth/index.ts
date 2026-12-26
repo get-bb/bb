@@ -14,6 +14,7 @@ export {
   ACCESS_TOKEN_RENEW_MARGIN_MS,
   createDirectDeviceAuth,
   DeviceAccessRevokedError,
+  isUnauthenticated,
   redeemDevicePairing,
   type DeviceBrowserSession,
   type DirectDeviceAuth,

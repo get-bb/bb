@@ -1,5 +1,5 @@
 import { createDpopProof } from "@bb/sdk/dpop";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   DeviceAccessRecord,
   DeviceAccessStore,
@@ -10,6 +10,7 @@ import {
   createDirectDeviceAuth,
   DeviceAccessRevokedError,
   redeemDevicePairing,
+  type DirectDeviceAuth,
 } from "./direct-device-auth";
 import { createDeviceAuthRegistry } from "./registry";
 import {
@@ -36,6 +37,7 @@ function memoryStore(): DeviceAccessStore & {
 }
 
 async function pairedAuth(clock: { now: number }) {
+  const proxy = { refuses: false };
   const server = createFakeDpopServer({
     validCode: "ABCDE-FGHJK",
     now: () => clock.now,
@@ -55,10 +57,16 @@ async function pairedAuth(clock: { now: number }) {
     record: redeemed.record,
     store,
     crypto: nodeDeviceCrypto,
-    baseFetch: server.fetch,
+    baseFetch: async (input, init) =>
+      proxy.refuses
+        ? new Response("<html>missing client certificate</html>", {
+            status: 401,
+            headers: { "content-type": "text/html" },
+          })
+        : server.fetch(input, init),
     now: () => clock.now,
   });
-  return { server, store, auth, record: redeemed.record };
+  return { server, store, auth, proxy, record: redeemed.record };
 }
 
 describe("device key", () => {
@@ -146,6 +154,55 @@ describe("direct device auth", () => {
       DeviceAccessRevokedError,
     );
     expect(revoked).toBe(1);
+  });
+
+  it.each<{
+    request: string;
+    expired: boolean;
+    send: (auth: DirectDeviceAuth) => Promise<unknown>;
+  }>([
+    {
+      request: "a token renewal",
+      expired: true,
+      send: (auth) => auth.fetch(`${FAKE_SERVER_URL}/api/v1/system/config`),
+    },
+    {
+      request: "a browser session",
+      expired: false,
+      send: (auth) => auth.mintBrowserSession(),
+    },
+    {
+      request: "a realtime ticket",
+      expired: false,
+      send: (auth) => auth.websocketUrl("ws://192.168.1.20:38886/ws"),
+    },
+  ])(
+    "keeps the sign-in when a proxy in front of bb answers $request with 401",
+    async ({ expired, send }) => {
+      const clock = { now: 1_000_000 };
+      const { auth, proxy, record } = await pairedAuth(clock);
+      const onRevoked = vi.fn();
+      auth.onRevoked(onRevoked);
+      if (expired) clock.now = record.accessTokenExpiresAt;
+      proxy.refuses = true;
+      await expect(send(auth)).rejects.toThrow("HTTP 401");
+      expect(onRevoked).not.toHaveBeenCalled();
+      proxy.refuses = false;
+      await expect(send(auth)).resolves.toBeDefined();
+    },
+  );
+
+  it("reports a device revoked while its access token was expired", async () => {
+    const clock = { now: 1_000_000 };
+    const { server, auth, record } = await pairedAuth(clock);
+    const onRevoked = vi.fn();
+    auth.onRevoked(onRevoked);
+    clock.now = record.accessTokenExpiresAt;
+    server.revoke();
+    await expect(auth.mintBrowserSession()).rejects.toBeInstanceOf(
+      DeviceAccessRevokedError,
+    );
+    expect(onRevoked).toHaveBeenCalledOnce();
   });
 
   it("opens the realtime socket with a ticket and a proof bound to it, never the access token", async () => {
