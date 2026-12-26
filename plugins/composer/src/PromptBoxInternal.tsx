@@ -2462,8 +2462,7 @@ export function PromptBoxInternal({
         targetEditor
           .chain()
           .focus()
-          .deleteRange(range)
-          .insertContent([
+          .insertContentAt(range, [
             ...pills.flatMap(({ mention, serializedText }, index) => [
               ...(index > 0 ? [{ type: "text", text: " " }] : []),
               {

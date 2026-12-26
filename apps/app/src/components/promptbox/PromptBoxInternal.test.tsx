@@ -5001,6 +5001,41 @@ describe("ComposerBox prompt actions", () => {
     },
   );
 
+  it("drops thread mentions at the pointer without replacing text selected elsewhere", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("Review this today");
+    await focusPromptEnd(promptBoxRef);
+    const element = getPromptEditorElement() as TiptapEditorHTMLElement;
+    const editor = element.editor;
+    if (!editor) throw new Error("Composer editor is missing");
+    act(() => {
+      editor.commands.setTextSelection({ from: 13, to: 18 });
+    });
+
+    const previous = document.elementsFromPoint;
+    document.elementsFromPoint = () => [element];
+    const position = vi
+      .spyOn(EditorView.prototype, "posAtCoords")
+      .mockReturnValue({ pos: "Review ".length + 1, inside: 0 });
+    try {
+      const target = resolveThreadMentionDropTarget(100, 100, [
+        { threadId: "thr_one", label: "One" },
+        { threadId: "thr_two", label: "Two" },
+      ]);
+      expect(target).not.toBeNull();
+      act(() => target?.drop());
+      expect(latestValue(changes)).toBe(
+        "Review @thread:thr_one @thread:thr_two this today",
+      );
+      expect(latestChange(changes)?.mentions).toMatchObject([
+        { start: 7, end: 22, resource: { threadId: "thr_one" } },
+        { start: 23, end: 38, resource: { threadId: "thr_two" } },
+      ]);
+    } finally {
+      document.elementsFromPoint = previous;
+      position.mockRestore();
+    }
+  });
+
   it.each(["editor", "footer"])(
     "inserts a sidebar thread dropped on the %s as a serialized mention pill",
     async (dropArea) => {
