@@ -58,6 +58,7 @@ describe("requestOriginHttp", () => {
       );
       const response = await requestOriginHttp({
         body,
+        dial: {},
         headers: { "Content-Type": "application/json" },
         method,
         signal: new AbortController().signal,
@@ -75,6 +76,7 @@ describe("requestOriginHttp", () => {
   it("sends no Content-Length when there is no body", async () => {
     const response = await requestOriginHttp({
       body: undefined,
+      dial: {},
       headers: {},
       method: "DELETE",
       signal: new AbortController().signal,

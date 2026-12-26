@@ -67,7 +67,11 @@ typed failed result; unexpected thrown errors remain private at the plugin bound
 Release revokes the completed grant's device even if enrollment never finished.
 The record is deleted only after successful cleanup; failures keep it for retry.
 
-Exposed origins that refuse a connection are kept in a per-tunnel cooldown for
+A shared port is reached at `127.0.0.1` first, then at `::1` when `127.0.0.1`
+refuses the connection, because some dev servers listen only on `::1`. Requests
+keep `127.0.0.1` in their `Host` and `Origin` headers.
+
+Exposed origins that refuse both addresses are kept in a per-tunnel cooldown for
 one second. One warning identifies the origin when it enters cooldown; failed
 recovery probes stay quiet until a successful connection clears the cooldown.
 HTTP and WebSocket requests share the cooldown; requests during

@@ -4,6 +4,7 @@ import {
   type RequestOptions,
 } from "node:http";
 import { request as httpsRequest } from "node:https";
+import type { LookupFunction, TcpNetConnectOpts } from "node:net";
 import { COMPRESSIBLE_CONTENT_TYPE_REGEX } from "hono/utils/compress";
 import { WebSocket as NodeWebSocket } from "ws";
 import {
@@ -27,14 +28,51 @@ const SEND_BUFFER_HIGH_WATER_BYTES = 1024 * 1024;
 const SEND_BUFFER_POLL_MS = 10;
 const REFUSED_ORIGIN_COOLDOWN_MS = 1_000;
 const MAX_REFUSED_ORIGINS = 1024;
+const SHARED_PORT_ADDRESS_TIMEOUT_MS = 10_000;
+
+const lookupLoopback: LookupFunction = (_hostname, _options, callback) =>
+  callback(null, [
+    { address: "127.0.0.1", family: 4 },
+    { address: "::1", family: 6 },
+  ]);
 
 const UNREGISTERED_PORT_BODY = "this port is not shared";
 const textEncoder = new TextEncoder();
 const INITIAL_THREAD_LOAD_PATH =
   /^\/api\/v1\/threads\/[^/]+\/(?:timeline|conversation-outline)(?:\?|$)/u;
 
+interface OriginDial {
+  origin: string;
+  options: Pick<
+    TcpNetConnectOpts,
+    "autoSelectFamily" | "autoSelectFamilyAttemptTimeout" | "lookup"
+  >;
+}
+
+function originDial(target: string | undefined, origin: string): OriginDial {
+  if (target === undefined) {
+    return { origin: origin.replace(/\/$/u, ""), options: {} };
+  }
+  const url = new URL(origin);
+  url.hostname = "localhost";
+  return {
+    origin: url.origin,
+    options: {
+      autoSelectFamily: true,
+      autoSelectFamilyAttemptTimeout: SHARED_PORT_ADDRESS_TIMEOUT_MS,
+      lookup: lookupLoopback,
+    },
+  };
+}
+
+function originError(error: unknown): Error {
+  const cause = error instanceof AggregateError ? error.errors[0] : error;
+  return cause instanceof Error ? cause : new Error(String(cause));
+}
+
 interface OriginHttpRequestArgs {
   body: Buffer | undefined;
+  dial: OriginDial["options"];
   headers: Record<string, string>;
   method: string;
   signal: AbortSignal;
@@ -54,6 +92,7 @@ export function requestOriginHttp(
 ): Promise<IncomingMessage> {
   const request = args.url.protocol === "https:" ? httpsRequest : httpRequest;
   const options: RequestOptions = {
+    ...args.dial,
     headers: frameBodyHeaders(args.headers, args.body),
     method: args.method,
     signal: args.signal,
@@ -461,8 +500,10 @@ export class TunnelSession {
     try {
       const startedAt = performance.now();
       const body = meta.hasBody ? Buffer.concat(stream.chunks) : undefined;
+      const dial = originDial(meta.target, resolved.origin);
       const res = await requestOriginHttp({
-        url: new URL(`${resolved.origin.replace(/\/$/u, "")}${meta.path}`),
+        url: new URL(`${dial.origin}${meta.path}`),
+        dial: dial.options,
         method: meta.method,
         headers,
         body,
@@ -511,7 +552,8 @@ export class TunnelSession {
           ].join(" "),
         );
       }
-    } catch (e) {
+    } catch (error) {
+      const e = originError(error);
       if (!stream.abort.signal.aborted) {
         if (!this.recordOriginFailure(meta.target, resolved.origin, e))
           this.options.log.warn(
@@ -542,7 +584,8 @@ export class TunnelSession {
       return;
     }
     const { resolved } = originResult;
-    const wsOrigin = resolved.origin.replace(/^http/, "ws");
+    const dial = originDial(frame.target, resolved.origin);
+    const wsOrigin = dial.origin.replace(/^http/, "ws");
     const headers = headersForLoopbackRequest(frame.headers, {
       publicOrigin: resolved.publicOrigin,
       loopbackOrigin: new URL(resolved.origin).origin,
@@ -553,6 +596,7 @@ export class TunnelSession {
     let socket: NodeWebSocket;
     try {
       socket = new NodeWebSocket(`${wsOrigin}${frame.path}`, frame.protocols, {
+        ...dial.options,
         headers,
         perMessageDeflate: false,
       });
@@ -606,7 +650,8 @@ export class TunnelSession {
         });
       }
     });
-    socket.on("error", (e: Error) => {
+    socket.on("error", (error: Error) => {
+      const e = originError(error);
       if (!this.recordOriginFailure(frame.target, resolved.origin, e))
         this.options.log.warn(`origin ws error on ${frame.path}: ${e.message}`);
     });
