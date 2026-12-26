@@ -13,13 +13,19 @@ export interface Observable<T> {
 
 /** Live streams deliver current state, not a lossless history of changes. */
 export type StreamSnapshot<T> =
-  | { readonly status: "loading" }
+  | { readonly status: "loading"; readonly data?: undefined }
   | { readonly status: "ready"; readonly data: T }
   | {
       readonly status: "error";
       readonly error: Error;
-      /** The last value that was read, if there is one. */
-      readonly data?: T;
+      /** The last value that was read. */
+      readonly data: T;
+    }
+  | {
+      readonly status: "error";
+      readonly error: Error;
+      /** Nothing was read before the error. */
+      readonly data?: undefined;
     };
 
 /** An error keeps the last value, so a view can go on showing it. */

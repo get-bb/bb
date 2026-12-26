@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import {
   definePlugin,
@@ -13,7 +13,15 @@ import {
   useRefresh,
   useService,
 } from "../app.js";
-import { defineService, event, method, Shell, slot, state } from "../index.js";
+import {
+  defineService,
+  event,
+  method,
+  Shell,
+  slot,
+  state,
+  type StreamSnapshot,
+} from "../index.js";
 import { fakeService } from "../testing/index.js";
 import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
 
@@ -156,6 +164,51 @@ describe("app services", () => {
     render(fakeService(Notes, { title: () => 1 as never }));
     await screen.findByText(/output validation failed: .*string/u);
   });
+});
+
+it("knows the plugin by the services it provides", async () => {
+  const plugin = await loadPluginApp(
+    definePlugin({
+      inject: [Shell],
+      provides: [NotesView],
+      apply(ctx) {
+        ctx.provide(NotesView, {});
+        ctx.shell.homepageSection.add({
+          id: "notes",
+          title: ctx.pluginId,
+          component: () => (
+            <Outlet of={NotesView} slot="footer" props={{ noteId: "n1" }}>
+              No footer
+            </Outlet>
+          ),
+        });
+      },
+    }),
+  );
+  expect(plugin.homepageSections[0]!.title).toBe("notes");
+  renderSlot(plugin.homepageSections[0]!, { projectId: null });
+  screen.getByText("No footer");
+});
+
+it("says which list a service is missing from", async () => {
+  const load = loadPluginApp(
+    definePlugin({
+      apply: (ctx) => ctx.provide(NotesView as never, {} as never),
+    }),
+    { pluginId: "notes" },
+  );
+  await expect(load).rejects.toThrow(
+    'Cannot provide "notes/view". Add it to this entry\'s provides.',
+  );
+});
+
+it("types a snapshot's value in every state", () => {
+  const check = (title: StreamSnapshot<string>) => {
+    if (title.data === undefined)
+      expectTypeOf(title.status).toEqualTypeOf<"loading" | "error">();
+    else expectTypeOf(title.data).toEqualTypeOf<string>();
+  };
+  expect(check).toBeTypeOf("function");
 });
 
 it("keeps the name that a slot had before", async () => {
