@@ -246,3 +246,21 @@ For context the same test copied into an isolated checkout of main
 7.4–7.9 ms median warm reload and 2.9–3.1 ms idle CPU across three fresh
 workers. Different checkout and build caches can affect cold loads; this
 does not establish a speedup.
+
+## Speed when an area moves
+
+Check two things before and after an area of the app moves into a plugin.
+
+- **Redraws.** `tests/render-invariants` runs in CI. It fails when a streaming
+  answer draws a finished timeline row again, or when a change in one thread
+  draws another thread's sidebar row.
+- **Open time.** Run this on both commits, on the same machine:
+
+  ```sh
+  pnpm exec turbo run measure:open --filter=@bb/render-invariants
+  ```
+
+  It opens the home screen and a long thread nine times with a slowed CPU. It
+  prints the median time and the range until each part shows, and how much
+  script the page loaded. CI doesn't run it, because times on shared machines
+  vary too much to fail a build on.

@@ -1117,6 +1117,17 @@
         "topo"
       ]
     },
+    "@bb/render-invariants#measure:open": {
+      "cache": false,
+      "passThroughEnv": ["*"],
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@bb/app#build:profiling",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "@bb/integration-tests#e2e:mobile-connect-stub": {
       "cache": false,
       "persistent": true,
