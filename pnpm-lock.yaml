@@ -207,7 +207,7 @@ patchedDependencies:
   '@better-auth/api-key@1.7.29': 094e27a25227a4e458dec39a3dd51a2b99f04a338f0ec185033b1aa20c49a099
   '@dnd-kit/core@6.3.1': 9fe7d7425432fc0cc1f1b43033b0093c7062fde936711342ed6f21b70fdaf45d
   '@earendil-works/pi-ai@1.12.0': 35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d
-  '@earendil-works/pi-codemode@1.12.0': df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d
+  '@earendil-works/pi-codemode@1.12.0': 9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf
   '@react-native-cookies/cookies@6.2.1': 75a985785e2321a6dcf41dee560a5cda43b81d901a465705b0a976363062e590
   app-builder-lib@26.18.0: 063838a05d054ad0d7763a909eb006a71f9da33585448e8549dce938de627945
   eventsource@3.0.7: b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a
@@ -4294,7 +4294,7 @@ importers:
         version: 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-codemode':
         specifier: 1.12.0
-        version: 1.12.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)
+        version: 1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)
       '@earendil-works/pi-durable':
         specifier: 1.12.0
         version: 1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
@@ -21045,7 +21045,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-codemode@1.12.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)':
+  '@earendil-works/pi-codemode@1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)':
     dependencies:
       quickjs-wasi: 3.6.2
 
@@ -21053,7 +21053,7 @@ snapshots:
     dependencies:
       '@earendil-works/pi-agent-core': 1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-ai': 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-codemode': 1.12.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)
+      '@earendil-works/pi-codemode': 1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)
       '@earendil-works/pi-mcp': 1.12.0
       '@earendil-works/pi-schema': 1.12.0
       '@earendil-works/pi-tui': 1.12.0
@@ -21090,7 +21090,7 @@ snapshots:
     dependencies:
       '@earendil-works/chord': 1.12.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
       '@earendil-works/pi-ai': 1.12.0(patch_hash=35a3488e0fdd143e3ccfaa33926b6e1e2da5662d7e2c72b8d9e1506267367d0d)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-codemode': 1.12.0(patch_hash=df74d1db0550e32bb9fdfa50dd96c8c9c8bc754fa4b4f630d19c422eed49c02d)
+      '@earendil-works/pi-codemode': 1.12.0(patch_hash=9a84bf4ccf01f5a3d6f47f51d8202721c49b8cce1481d6c04b535b21f692bbdf)
       '@earendil-works/pi-images': 0.1.1
       '@earendil-works/pi-schema': 1.12.0
       '@earendil-works/pi-telemetry': 1.12.0

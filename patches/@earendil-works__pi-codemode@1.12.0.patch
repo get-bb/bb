@@ -1,5 +1,5 @@
 diff --git a/dist/runtime/execution.js b/dist/runtime/execution.js
-index 5203f0f601e8f082b996e0c2693b5f42805f2c06..06fba054271a7940039d145033ece42f4334d7f4 100644
+index 5203f0f601e8f082b996e0c2693b5f42805f2c06..ee6e8afc6b4b10c744aa6f1364a858373c62da1e 100644
 --- a/dist/runtime/execution.js
 +++ b/dist/runtime/execution.js
 @@ -35,6 +35,8 @@ const RESERVED_GLOBALS = new Set([
@@ -11,7 +11,15 @@ index 5203f0f601e8f082b996e0c2693b5f42805f2c06..06fba054271a7940039d145033ece42f
  ]);
  export function errorMessage(error) {
      return error instanceof Error ? error.message : String(error);
-@@ -262,6 +264,10 @@ class Execution {
+@@ -167,6 +169,7 @@ class Execution {
+             pendingNamespaces: [...options.pendingNamespaces],
+             memoryLimitBytes: options.memoryLimitBytes,
+             store: options.store,
++            ...(options.pendingStore ? { pendingStore: options.pendingStore } : {}),
+             ...(options.deterministic ? { deterministic: options.deterministic } : {}),
+         };
+         const events = {
+@@ -262,6 +265,10 @@ class Execution {
          switch (message.type) {
              case "output":
                  this.output.push(message.item);
@@ -22,9 +30,11 @@ index 5203f0f601e8f082b996e0c2693b5f42805f2c06..06fba054271a7940039d145033ece42f
                  break;
              case "call":
                  if (this.pending.has(message.id))
-@@ -486,7 +492,13 @@ export class CodemodeSandboxBase {
+@@ -485,8 +492,15 @@ export class CodemodeSandboxBase {
+             signal: options.signal,
              memoryLimitBytes: this.memoryLimitBytes,
              store: serializeStore(options.store),
++            pendingStore: options.pendingStore,
              deterministic: { startedAt: options.startedAt, seed: options.seed },
 -            control: { onStarted: options.onStarted, onCall: options.onCall, onIdle: options.onIdle },
 +            control: {
@@ -38,9 +48,18 @@ index 5203f0f601e8f082b996e0c2693b5f42805f2c06..06fba054271a7940039d145033ece42f
          });
          this.running.add(execution);
 diff --git a/dist/runtime/prelude-source.js b/dist/runtime/prelude-source.js
-index ddcb7b2ff4c6b467223570d62f768ba5f2643e6b..e94e3820b229728aab0f636e1a0a5c8856365e22 100644
+index ddcb7b2ff4c6b467223570d62f768ba5f2643e6b..9dcac661b065799bf0110da69823ad63361e633c 100644
 --- a/dist/runtime/prelude-source.js
 +++ b/dist/runtime/prelude-source.js
+@@ -16,7 +16,7 @@
+  * JSON text passed in as `storeJson`, and the keys the script wrote are reported
+  * with a successful "done".
+  *
+- * Evaluates to a function `(bridge, toolsJson, globalsJson, storeJson, pendingJson) => { settle, run, stalled }`.
++ * Evaluates to a function `(bridge, toolsJson, globalsJson, storeJson, pendingJson, pendingStoreJson) => { settle, run, stalled }`.
+  * `settle(id, ok, payload, propertiesJson)` settles call `id`; a rejection's `Error` gets the own properties of the
+  * `propertiesJson` object, except `name`, `message`, and `stack`.
+  * `toolsJson` lists `{ name, jsName, description }`: `tools[jsName]` and `tools[name]` call the
 @@ -33,7 +33,7 @@
   * or I/O in the VM, nothing can ever resume it.
   * `globalsJson` lists `{ name, spread }`; `a.b` names are grouped into a frozen `a` object.
@@ -50,7 +69,37 @@ index ddcb7b2ff4c6b467223570d62f768ba5f2643e6b..e94e3820b229728aab0f636e1a0a5c88
   *
   * Before anything else the prelude freezes the built-ins and makes the built-in globals read-only.
   * The prelude shares them with the script, so a script that patched one (for example
-@@ -470,6 +470,37 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+@@ -50,7 +50,7 @@ export const MAX_STORE_TOTAL_CHARS = 1024 * 1024;
+ export const MAX_OUTPUT_CHARS = 16 * 1024 * 1024;
+ export const MAX_OUTPUT_ITEMS = 100_000;
+ const IMAGE_HELPER_EXPECTS = 'image expects a non-empty image URL string, an object with image_url, or an image block { type: "image", data, mimeType }';
+-export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJson, pendingJson) {
++export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJson, pendingJson, pendingStoreJson) {
+ 	"use strict";
+ 
+ 	// Freeze every object reachable from the built-in globals, plus the intrinsics that are only
+@@ -369,6 +369,9 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+ 
+ 	// key -> JSON text. Sizes count key and JSON characters.
+ 	const stored = new Map(Object.entries(parse(storeJson)));
++	// Keys something else is still about to store: load() of one that is not there yet throws this message
++	// instead of returning undefined.
++	const pendingStore = new Map(Object.entries(parse(pendingStoreJson)));
+ 	const writes = new Map();
+ 	let storedChars = 0;
+ 	for (const [key, json] of stored) storedChars += key.length + json.length;
+@@ -419,7 +422,9 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+ 	function load(key) {
+ 		checkKey("load", key);
+ 		const json = stored.get(key);
+-		return json === undefined ? undefined : parse(json);
++		if (json !== undefined) return parse(json);
++		if (pendingStore.has(key) && !writes.has(key)) throw new ErrorCtor(pendingStore.get(key));
++		return undefined;
+ 	}
+ 
+ 	function serializeWrites() {
+@@ -470,6 +475,37 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
  		output("text", rendered);
  	}
  
@@ -88,7 +137,7 @@ index ddcb7b2ff4c6b467223570d62f768ba5f2643e6b..e94e3820b229728aab0f636e1a0a5c88
  	function imageUrl(value) {
  		if (typeof value === "string") return value;
  		if (typeof value !== "object" || value === null || Array.isArray(value)) {
-@@ -551,6 +582,8 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+@@ -551,6 +587,8 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
  	Object.defineProperty(globalThis, "text", { value: text, enumerable: true });
  	Object.defineProperty(globalThis, "image", { value: image, enumerable: true });
  	Object.defineProperty(globalThis, "exit", { value: exit, enumerable: true });
@@ -98,10 +147,19 @@ index ddcb7b2ff4c6b467223570d62f768ba5f2643e6b..e94e3820b229728aab0f636e1a0a5c88
  	return {
  		settle(id, ok, payload, propertiesJson) {
 diff --git a/dist/runtime/protocol.d.ts b/dist/runtime/protocol.d.ts
-index 62750dc3c1633ccccd9eab9679bfe4f7e3a80dc6..c54829ee5887a959e60c67c90d772a6578cf5420 100644
+index 62750dc3c1633ccccd9eab9679bfe4f7e3a80dc6..7a32cbb5b9a034c3b9f7ffb30f680b91043e58a6 100644
 --- a/dist/runtime/protocol.d.ts
 +++ b/dist/runtime/protocol.d.ts
-@@ -57,6 +57,12 @@ export type WorkerToHostMessage = {
+@@ -26,6 +26,8 @@ export interface VmStartData {
+     memoryLimitBytes: number | undefined;
+     /** Snapshot for `load()`: key to JSON text. */
+     store: Record<string, string>;
++    /** Keys not in `store` that something else is about to store, with the message `load()` of one throws. */
++    pendingStore?: Readonly<Record<string, string>>;
+     /**
+      * Run deterministically (`CodemodeSandboxBase.start()`): UTC, a virtual clock starting at `startedAt` (ms since
+      * the epoch) that moves only with delivered results, randomness from `seed`, no `WeakRef`, results applied in
+@@ -57,6 +59,12 @@ export type WorkerToHostMessage = {
      type: "output";
      item: CodemodeOutputItem;
  }
@@ -127,7 +185,7 @@ index ecaa749cd62ef472fc666d492c58cb448673949c..b70ebd820a84819b1301493fa248fa17
          type === "crash" ||
          type === "started" ||
 diff --git a/dist/runtime/vm.js b/dist/runtime/vm.js
-index d188a26de86c641cbc5af272e94a04d55b26ba9c..1468c8f58facc23ddb1f3899b68683184fc70696 100644
+index d188a26de86c641cbc5af272e94a04d55b26ba9c..6444328264951d78b9652109aac02ffe02795b96 100644
 --- a/dist/runtime/vm.js
 +++ b/dist/runtime/vm.js
 @@ -234,6 +234,9 @@ export async function startVm(options) {
@@ -140,11 +198,29 @@ index d188a26de86c641cbc5af272e94a04d55b26ba9c..1468c8f58facc23ddb1f3899b6868318
                  case "done": {
                      // The host stops the VM on `done`, so the `idle` of this drain never arrives: report its numbers here.
                      const during = clock ? { during: { seq: current, issued } } : {};
+@@ -255,7 +258,7 @@ export async function startVm(options) {
+             return vm.undefined;
+         });
+         // These handles live as long as the VM, which the caller disposes as a whole.
+-        api = vm.withScope((scope) => scope.escape(vm.callFunction(vm.evalCode(PRELUDE_SOURCE, "codemode-prelude.js"), vm.undefined, bridge, vm.newString(JSON.stringify(data.tools)), vm.newString(JSON.stringify(data.globals)), vm.newString(JSON.stringify(data.store)), vm.newString(JSON.stringify(data.pendingNamespaces)))));
++        api = vm.withScope((scope) => scope.escape(vm.callFunction(vm.evalCode(PRELUDE_SOURCE, "codemode-prelude.js"), vm.undefined, bridge, vm.newString(JSON.stringify(data.tools)), vm.newString(JSON.stringify(data.globals)), vm.newString(JSON.stringify(data.store)), vm.newString(JSON.stringify(data.pendingNamespaces)), vm.newString(JSON.stringify(data.pendingStore ?? {})))));
+         settle = api.getProp("settle");
+         const run = api.getProp("run");
+         stalled = api.getProp("stalled");
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index ce3493c67c8fe4ed0d9f8418f24fc44eed048069..aa136a1f0a9e69641a62d0417650aff67ec821f6 100644
+index ce3493c67c8fe4ed0d9f8418f24fc44eed048069..59fb2d3d5c7963897e31f8c8cb6097aee5307540 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -218,6 +218,16 @@ export interface CodemodeRunOptions {
+@@ -206,6 +206,8 @@ export interface CodemodeRunOptions {
+     /** Namespaces whose tools may arrive while the script runs, as {@link CodemodeExecuteOptions.pendingNamespaces}; their calls go to `onCall`. */
+     pendingNamespaces?: readonly string[];
+     store?: Readonly<Record<string, unknown>>;
++    /** Keys something else is about to store, with the message `load()` of one that is not in `store` throws. The same on a replay. */
++    pendingStore?: Readonly<Record<string, string>>;
+     signal?: AbortSignal;
+     /** Deadline of this run in ms. Default: none (not the sandbox's default). */
+     timeoutMs?: number;
+@@ -218,6 +220,16 @@ export interface CodemodeRunOptions {
       * `issued` calls in total.
       */
      onIdle?(seq: number, issued: number): void;
