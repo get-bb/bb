@@ -18,6 +18,7 @@ import {
 import { copyToClipboardWithToast } from "@/lib/clipboard";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
+import { markPluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 
 const state = vi.hoisted(() => ({
   input: vi.fn(),
@@ -154,6 +155,7 @@ function AppCommandSpies() {
 }
 
 beforeEach(() => {
+  markPluginFrontendsSettled();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     measureText: (text: string) => ({ width: text.length * 9 }),
   } as unknown as CanvasRenderingContext2D);

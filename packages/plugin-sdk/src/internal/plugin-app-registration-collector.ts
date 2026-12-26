@@ -1663,13 +1663,19 @@ export function collectPluginAppRegistrations(
         });
       },
       experimental_terminalRenderer(registration) {
-        collected.terminalRenderers.push(
-          collectTitledComponent(
-            "slots.experimental_terminalRenderer",
+        const kind = "slots.experimental_terminalRenderer";
+        const { preload } = registration;
+        if (preload !== undefined && typeof preload !== "function") {
+          throw new Error(`${kind}: "preload" must be a function`);
+        }
+        collected.terminalRenderers.push({
+          ...collectTitledComponent(
+            kind,
             seenIds.terminalRenderer,
             registration,
           ),
-        );
+          ...(preload === undefined ? {} : { preload }),
+        });
       },
       experimental_sourceCodeRenderer(registration) {
         collected.sourceCodeRenderers.push(

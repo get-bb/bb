@@ -258,6 +258,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "terminals",
+    pluginId: "bb--terminals",
+    defaultEnabled: true,
+  },
+  {
     name: "github-star",
     pluginId: "bb--github-star",
     defaultEnabled: true,

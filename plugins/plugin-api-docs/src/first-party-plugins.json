@@ -228,5 +228,10 @@
     "id": "thread-list",
     "name": "Thread list",
     "icon": "ListView"
+  },
+  {
+    "id": "bb--terminals",
+    "name": "Terminals",
+    "icon": "Terminal"
   }
 ]

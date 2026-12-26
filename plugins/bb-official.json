@@ -138,6 +138,10 @@
     "category": "thread-management",
     "screenshots": []
   },
+  "terminals": {
+    "category": "utilities",
+    "screenshots": []
+  },
   "concurrency-limit": {
     "category": "tasks-and-workflows",
     "screenshots": []

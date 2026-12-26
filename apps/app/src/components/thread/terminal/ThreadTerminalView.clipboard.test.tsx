@@ -13,6 +13,7 @@ import { Terminal } from "@xterm/xterm";
 import { appToast } from "@/components/ui/app-toast";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
+import { markPluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 import { settleLazyModules } from "@/test/lazy-modules";
 
 const preferences = vi.hoisted(() => ({ terminalCopyOnSelect: true }));
@@ -40,6 +41,7 @@ vi.mock("@bb/client-core", async (importOriginal) => {
 });
 
 beforeEach(() => {
+  markPluginFrontendsSettled();
   preferences.terminalCopyOnSelect = true;
   vi.stubGlobal("PointerEvent", MouseEvent);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({

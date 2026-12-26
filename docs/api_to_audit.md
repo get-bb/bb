@@ -4801,10 +4801,11 @@ global, other plugins' surfaces included; replacements receive
 - **Surface:** `PluginAppSlots.experimental_terminalRenderer(registration)`, or
   `ctx.shell.terminalRenderer.add` in `@get-bb/plugin`. The component gets
   `ExperimentalTerminalRendererProps`.
-- **Purpose:** the first step of moving terminals into a plugin. bb's own
-  terminal draws from the same props, so nothing in it depends on the app.
-- **Selection:** the shared exclusive-slot rule with `terminal.provider`, and
-  `__builtin__` for bb's own terminal, which also takes over after a crash.
+- **Purpose:** bb's own terminal is the bundled `plugins/terminals` plugin
+  (`bb--terminals`), built on this slot.
+- **Selection:** the shared exclusive-slot rule with `terminal.provider`.
+  `__builtin__` is the older copy in the app, which also takes over after a
+  crash. It stays for one release, and then the plugin is the only one.
 - **Core callers:** `apps/app/src/components/thread/terminal/TerminalHost.tsx`
   mounts it in thread panels, on the New thread screen, in plugin panels and in
   the setup guide's sign-in step.

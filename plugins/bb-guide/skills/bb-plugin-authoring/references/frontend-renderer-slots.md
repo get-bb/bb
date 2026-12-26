@@ -39,9 +39,12 @@
 - `experimental_terminalRenderer` → draw the inside of bb's terminals: the
   text, cursor, selection, links and search. bb keeps the tabs, the shell and
   the connection, and shows its own message for a terminal that is starting or
-  gone. Registration: `{ id, title, description?, component }`. **Exclusive**
-  (see exclusive-slots.md); the pick is `terminal.provider`, and `__builtin__`
-  keeps bb's own terminal, which also takes over when the component crashes.
+  gone. Registration: `{ id, title, description?, component, preload? }`; bb
+  calls `preload` when the user opens a panel that can hold terminals.
+  **Exclusive** (see exclusive-slots.md); the pick is `terminal.provider`, and
+  `__builtin__` draws the terminal built into the app, which also takes over
+  when the component crashes. bb's own terminal is the bundled
+  `plugins/terminals` plugin; copy it to make your own.
   Props: `{ session, isOpen, autoFocus, onAutoFocusHandled, findRequest,
   copyOnSelect, appearance, connect, dispatchAppCommandKey, openUrl, openFile,
   addToChat, onTitleChange, tapFeedback }`. Call `connect` once per `session.id`
