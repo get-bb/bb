@@ -546,7 +546,9 @@ describe("plugin settings + storage", () => {
           { length: 20 },
           () =>
             new Promise<void>((resolve, reject) => {
-              setImmediate(() => increment().then(resolve, reject));
+              setImmediate(() => {
+                increment().then(resolve, reject);
+              });
             }),
         ),
       );
