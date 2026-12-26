@@ -2,18 +2,20 @@ import { nextZoomFactor } from "./desktop-zoom.js";
 import type { BbDesktopZoomCommand } from "@bb/desktop-contract";
 import type { BrowserWindowConstructorOptions, Event } from "electron";
 import {
+  DEFAULT_WINDOW_STATE,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
   PRIMARY_WINDOW_STATE_KEY,
   type DisplayWorkArea,
   type WindowBounds,
+  type PersistedWindowState,
   type PersistedWindowStateEntry,
   type WindowStateKey,
 } from "./types.js";
 import {
   createPersistedWindowStateEntry,
   readPersistedWindowStateFile,
-  restoreBrowserWindowState,
+  restoreWindowState,
   writePersistedWindowStateFile,
   type StatefulBrowserWindow,
 } from "./window-state.js";
@@ -340,8 +342,18 @@ export function createDesktopWindowFactory(
     }, 500);
   }
 
+  async function readSavedWindows(): Promise<PersistedWindowStateEntry[]> {
+    await settledWrite();
+    const savedState = await readPersistedWindowStateFile({
+      userDataPath: args.userDataPath,
+    });
+    zoomFactor ??= savedState.zoomFactor;
+    return savedState.windows;
+  }
+
   async function createWindow(
     createArgs: CreateDesktopWindowArgs,
+    savedState?: PersistedWindowState,
   ): Promise<DesktopBrowserWindow> {
     const stateKey = resolveWindowStateKey({
       activeWindows,
@@ -352,15 +364,14 @@ export function createDesktopWindowFactory(
     pendingStateKeys.add(stateKey);
 
     try {
-      await settledWrite();
-      const savedState = await readPersistedWindowStateFile({
-        userDataPath: args.userDataPath,
-      });
-      zoomFactor ??= savedState.zoomFactor;
-      const restoredState = restoreBrowserWindowState({
+      const restoredState = restoreWindowState({
         displayWorkAreas: args.displayWorkAreas,
-        stateKey,
-        windows: savedState.windows,
+        persistedState:
+          savedState ??
+          (await readSavedWindows()).find(
+            (entry) => entry.stateKey === stateKey,
+          ) ??
+          null,
       });
       const browserWindow = args.browserWindowCreator.create(
         createWindowOptions({
@@ -475,24 +486,17 @@ export function createDesktopWindowFactory(
   async function restoreSavedWindows(
     restoreArgs: RestoreDesktopWindowsArgs,
   ): Promise<DesktopBrowserWindow[]> {
-    const { windows: entries } = await readPersistedWindowStateFile({
-      userDataPath: args.userDataPath,
-    });
-    if (entries.length === 0) {
-      return [
-        await createWindow({
-          initialUrl: restoreArgs.initialUrl,
-          stateKey: PRIMARY_WINDOW_STATE_KEY,
-        }),
-      ];
-    }
-
+    const entries = await readSavedWindows();
+    const windows =
+      entries.length > 0
+        ? entries
+        : [{ ...DEFAULT_WINDOW_STATE, stateKey: PRIMARY_WINDOW_STATE_KEY }];
     return Promise.all(
-      entries.map((entry) =>
-        createWindow({
-          initialUrl: restoreArgs.initialUrl,
-          stateKey: entry.stateKey,
-        }),
+      windows.map((entry) =>
+        createWindow(
+          { initialUrl: restoreArgs.initialUrl, stateKey: entry.stateKey },
+          entry,
+        ),
       ),
     );
   }
