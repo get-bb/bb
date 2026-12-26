@@ -375,7 +375,11 @@ either.
   `BB_PROJECT_ID` are set to the calling thread and its project, so the `bb`
   command line knows them. The command is over when its shell exits: a
   process left in the background keeps running, but nothing reads what it
-  still writes to the command's own output. A `read` of a picture (PNG,
+  still writes to the command's own output. Changes to one file are made one
+  after another (`src/file-queue.ts`), so edits a script makes together all
+  land. A `read` of a text file over 200,000 characters is refused unless it
+  asks for a part with `offset`, so a script cannot take a part for the whole
+  and write it back. A `read` of a picture (PNG,
   JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
   thread's model takes (`src/pictures.ts`) and shown to the model as an image;
   in a script the picture follows the script's output and the script gets a
