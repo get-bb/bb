@@ -1,8 +1,8 @@
 diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
-index d17cd6fa26e15081af504c0d5670439609ff6578..41727fce01fd362f560634d13942cf46b1f637be 100644
+index 0f5d98748707a9fe51ea8639402fadef431c376b..fade249569b0e8dce8369f01d6260f9209fdb958 100644
 --- a/dist/api/anthropic-messages.js
 +++ b/dist/api/anthropic-messages.js
-@@ -612,8 +612,29 @@ export const stream = (model, context, options) => {
+@@ -621,8 +621,29 @@ export const stream = (model, context, options) => {
                  }
                  else if (event.type === "content_block_start") {
                      if (event.content_block.type === "fallback") {
@@ -33,7 +33,7 @@ index d17cd6fa26e15081af504c0d5670439609ff6578..41727fce01fd362f560634d13942cf46
                          }
                          continue;
                      }
-@@ -902,7 +923,7 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
+@@ -921,7 +942,7 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
          return { client, isOAuthToken: false };
      }
      // OAuth: Bearer auth, Claude Code identity headers instead of the client identity.
@@ -108,7 +108,7 @@ index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..edbcb3b7ece55d4a6f1a933cfe5bc427
  }
  function buildSSEHeaders(defaultHeaders, initHeaders, additionalHeaders, accountId, token, sessionId) {
 diff --git a/dist/providers/compat-schema.d.ts b/dist/providers/compat-schema.d.ts
-index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d31d4dcfe8 100644
+index 87128ea63e2fd023caca20285caa5133e61f3c04..e3273f7c5fe8cd392d7f79b0fbdbcb22328a053d 100644
 --- a/dist/providers/compat-schema.d.ts
 +++ b/dist/providers/compat-schema.d.ts
 @@ -148,6 +148,7 @@ export declare const OpenAIResponsesCompatSchema: import("@earendil-works/pi-sch
@@ -127,7 +127,7 @@ index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d3
      allowedFallbackModels?: {
          provider: string;
          model: string;
-@@ -286,6 +288,7 @@ export declare const CompatSchemasByApi: {
+@@ -288,6 +290,7 @@ export declare const CompatSchemasByApi: {
          supportsExplicitPromptCacheMode?: boolean | undefined;
          supportsMidConvoEffort?: boolean | undefined;
          supportsMaxOutputTokens?: boolean | undefined;
@@ -135,7 +135,7 @@ index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d3
      }>;
      readonly "azure-openai-responses": import("@earendil-works/pi-schema").Schema<{
          supportsDeveloperRole?: boolean | undefined;
-@@ -300,6 +303,7 @@ export declare const CompatSchemasByApi: {
+@@ -302,6 +305,7 @@ export declare const CompatSchemasByApi: {
          supportsExplicitPromptCacheMode?: boolean | undefined;
          supportsMidConvoEffort?: boolean | undefined;
          supportsMaxOutputTokens?: boolean | undefined;
@@ -143,7 +143,7 @@ index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d3
      }>;
      readonly "openai-codex-responses": import("@earendil-works/pi-schema").Schema<{
          supportsDeveloperRole?: boolean | undefined;
-@@ -314,6 +318,7 @@ export declare const CompatSchemasByApi: {
+@@ -316,6 +320,7 @@ export declare const CompatSchemasByApi: {
          supportsExplicitPromptCacheMode?: boolean | undefined;
          supportsMidConvoEffort?: boolean | undefined;
          supportsMaxOutputTokens?: boolean | undefined;
@@ -151,7 +151,7 @@ index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d3
      }>;
      readonly "anthropic-messages": import("@earendil-works/pi-schema").Schema<{
          supportsEagerToolInputStreaming?: boolean | undefined;
-@@ -448,6 +453,7 @@ export declare const ProviderCompatSchema: import("@earendil-works/pi-schema").S
+@@ -454,6 +459,7 @@ export declare const ProviderCompatSchema: import("@earendil-works/pi-schema").S
      supportsStrictTools?: boolean | undefined;
      supportsMidConvoToolChanges?: boolean | undefined;
      supportsMessageThreads?: boolean | undefined;
@@ -160,7 +160,7 @@ index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d3
          provider: string;
          model: string;
 diff --git a/dist/providers/compat-schema.js b/dist/providers/compat-schema.js
-index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..2f0b5b499a9556f6904ed272cbb0940850df15f3 100644
+index 968e61fb28392d0f2bca4dba3bd10873dd992643..b208cf2ebc4ab5934973f4036b8c186e3bcfb5d1 100644
 --- a/dist/providers/compat-schema.js
 +++ b/dist/providers/compat-schema.js
 @@ -270,6 +270,10 @@ const OpenAIResponsesCompatProperties = {
@@ -185,7 +185,7 @@ index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..2f0b5b499a9556f6904ed272cbb09408
      allowedFallbackModels: opt(arr(AnthropicAllowedFallbackModelSchema, {
          maxItems: 3,
          description: "Models Anthropic accepts for server-side refusal fallback, with local pricing metadata for returned fallback responses. When absent or empty, callers must omit fallbacks; Anthropic rejects the field for models with no permitted fallback targets.",
-@@ -384,6 +392,10 @@ export const SystemOneCompatSchema = openObject(SystemOneCompatProperties, {
+@@ -390,6 +398,10 @@ export const SystemOneCompatSchema = openObject(SystemOneCompatProperties, {
      additionalProperties: true,
  });
  const ProviderCompatPropertyOverrides = {
