@@ -93,7 +93,6 @@
   "plugins/provider-pi/src/bridge/bridge.turn-options.test.ts",
   "plugins/provider-pi/src/delta-translation.errors.test.ts",
   "plugins/scheduled-send/tsconfig.json",
-  "plugins/theme-preview/skills/bb-theme-authoring/SKILL.md",
   "plugins/theme-preview/taxonomy.ts",
   "plugins/theme-preview/theme-utils.test.ts",
   "qa/provider-permission-mode-runbook.md"
