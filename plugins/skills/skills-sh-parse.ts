@@ -1,26 +1,45 @@
-import { ApiError } from "../../errors.js";
 import type {
   RegistrySkill,
   RegistrySkillDetail,
   RegistrySkillFile,
 } from "@bb/server-contract";
-import { sliceUtf16Head } from "@bb/text-utils";
+import { HttpError, sliceUtf16Head } from "@get-bb/plugin/server";
 
 export const SKILLS_BASE_URL = "https://www.skills.sh";
-const DEFAULT_PAGE_SIZE = 24;
-const MAX_PAGE = 100_000;
-const MAX_PAGE_SIZE = 100;
 const REGISTRY_DETAIL_FILE_LIMIT = 200;
 export const REGISTRY_DETAIL_FILE_SIZE_LIMIT = 1_000_000;
 const REGISTRY_DETAIL_TOTAL_SIZE_LIMIT = 5_000_000;
-export const REGISTRY_SKILL_NAME_PATTERN =
-  /^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
-export const REGISTRY_SOURCE_PATTERN = /^(?!-)\S+$/u;
+const SKILL_NAME_PATTERN = /^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
+const SOURCE_PATTERN = /^(?!-)\S+$/u;
 
 export function hasUnsafePathSegment(value: string): boolean {
   return value
     .split("/")
     .some((segment) => segment === "." || segment === "..");
+}
+
+export function isSkillName(value: string): boolean {
+  return SKILL_NAME_PATTERN.test(value);
+}
+
+export function isRegistrySource(value: string): boolean {
+  return (
+    value.length <= 2_048 &&
+    SOURCE_PATTERN.test(value) &&
+    !hasUnsafePathSegment(value)
+  );
+}
+
+export function httpError(
+  status: number,
+  code: string,
+  message: string,
+): HttpError {
+  return new HttpError({ status, code, message, body: { code, message } });
+}
+
+export function invalidRequest(message: string): HttpError {
+  return httpError(400, "invalid_request", message);
 }
 
 interface SkillsApiSkill {
@@ -311,16 +330,10 @@ export function parseRegistrySkillId(id: string): {
     id.length === 0 ||
     id.length > 2_048 ||
     separatorIndex < 1 ||
-    source.length > 2_048 ||
-    !REGISTRY_SOURCE_PATTERN.test(source) ||
-    hasUnsafePathSegment(source) ||
-    !REGISTRY_SKILL_NAME_PATTERN.test(skillId)
+    !isRegistrySource(source) ||
+    !isSkillName(skillId)
   ) {
-    throw new ApiError(
-      400,
-      "invalid_request",
-      "Expected a valid registry skill ID",
-    );
+    throw invalidRequest("Expected a valid registry skill ID");
   }
   return { source, skillId };
 }
@@ -333,48 +346,7 @@ export function packageRefForSource(source: string): string {
       ? `https://${source}`
       : source;
   if (ref.startsWith("-") || hasUnsafePathSegment(ref)) {
-    throw new ApiError(
-      400,
-      "invalid_registry_source",
-      "Invalid registry source",
-    );
+    throw httpError(400, "invalid_registry_source", "Invalid registry source");
   }
   return ref;
-}
-
-export function parsePageParameter(value: string | undefined): number {
-  if (value === undefined) return 0;
-  const page = Number(value);
-  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(page) || page > MAX_PAGE) {
-    throw new ApiError(
-      400,
-      "invalid_request",
-      `page must be a nonnegative integer no greater than ${MAX_PAGE}`,
-    );
-  }
-  return page;
-}
-
-export function parsePerPageParameter(value: string | undefined): number {
-  if (value === undefined) return DEFAULT_PAGE_SIZE;
-  if (!/^\d+$/u.test(value)) {
-    throw new ApiError(
-      400,
-      "invalid_request",
-      "perPage must be a positive integer",
-    );
-  }
-  const perPage = Number(value);
-  if (
-    !Number.isSafeInteger(perPage) ||
-    perPage < 1 ||
-    perPage > MAX_PAGE_SIZE
-  ) {
-    throw new ApiError(
-      400,
-      "invalid_request",
-      `perPage must be between 1 and ${MAX_PAGE_SIZE}`,
-    );
-  }
-  return perPage;
 }

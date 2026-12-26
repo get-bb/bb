@@ -878,6 +878,7 @@ export function createApp(
     },
     pluginHostArtifacts: deps.pluginHostArtifacts,
     aiServices: deps.aiServices,
+    skillRegistry: deps.skillRegistry,
     terminalSessions: deps.terminalSessions,
     ensureSharedPortTunnel: (hostId) =>
       deps.sharedPorts.ensureTunnelIdentity(hostId, () =>

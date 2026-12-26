@@ -10,6 +10,7 @@ import type { CliCommandService } from "./services/system/cli-command.js";
 import type { AppVersionService } from "./services/system/app-version.js";
 import type { BbAppManagedConfigReloader } from "./services/system/bb-app-managed-config.js";
 import type { TelemetryService } from "./services/system/telemetry.js";
+import type { SkillRegistry } from "./services/skills/skill-registry.js";
 import type { TerminalSessions } from "./services/terminals/terminal-sessions.js";
 import type { TerminalShells } from "./services/terminals/terminal-shells.js";
 import type { LifecycleDedupers } from "./lifecycle-dedupers.js";
@@ -58,6 +59,7 @@ export interface AppDeps {
   projectSkillIndexes: ProjectSkillIndexCache;
   providerLiveCommands: ProviderLiveCommandsCache;
   aiServices: AiServices;
+  skillRegistry: SkillRegistry;
   skillTreeRegistry: SkillTreeRegistry;
   telemetry: TelemetryService;
   terminalSessions: TerminalSessions;

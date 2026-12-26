@@ -68,6 +68,7 @@ import {
   appInstallFromServerConfig,
   createTelemetryService,
 } from "./services/system/telemetry.js";
+import { createSkillRegistry } from "./services/skills/skill-registry.js";
 import { TerminalSessions } from "./services/terminals/terminal-sessions.js";
 import { TerminalShells } from "./services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "./lifecycle-dedupers.js";
@@ -290,6 +291,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     db,
   });
   const skillTreeRegistry = new SkillTreeRegistry();
+  const skillRegistry = createSkillRegistry();
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
   const providerLiveCommands = createProviderLiveCommandsCache();
@@ -432,6 +434,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       projectSkillIndexes,
       providerLiveCommands,
       aiServices,
+      skillRegistry,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -606,6 +609,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       );
       providerRegistry.markRegistrationsSettled();
       terminalSessions.pluginsStarted();
+      skillRegistry.pluginsStarted();
     } else {
       void startServerPlugins({
         dataDir: serverConfig.BB_DATA_DIR,
@@ -614,6 +618,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         providerRegistry,
       }).finally(() => {
         terminalSessions.pluginsStarted();
+        skillRegistry.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
       });
@@ -632,6 +637,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       "Server started in pending move mode; waiting for the target machine to activate it",
     );
     terminalSessions.pluginsStarted();
+    skillRegistry.pluginsStarted();
   }
 
   let shutdownPromise: Promise<void> | null = null;

@@ -76,6 +76,7 @@
     "ajv": "8.20.0",
     "bb-plugin-bb--local-network": "workspace:*",
     "bb-plugin-bb--mcp-gateway": "workspace:*",
+    "bb-plugin-bb--skills": "workspace:*",
     "bb-plugin-bb--terminals": "workspace:*",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",

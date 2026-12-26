@@ -1,4 +1,3 @@
-import { ApiError } from "../../errors.js";
 import { createAsyncTtlMemo } from "@bb/async-cache";
 import type {
   RegistryPagination,
@@ -19,11 +18,12 @@ import {
   parseRegistryDetailFiles,
   parseRegistrySkillId,
   hasUnsafePathSegment,
+  httpError,
   REGISTRY_DETAIL_FILE_SIZE_LIMIT,
   registrySkillUrl,
   SKILLS_BASE_URL,
   type SkillsApiPage,
-} from "./registry-parse.js";
+} from "./skills-sh-parse.js";
 
 const MAX_SEARCH_RESULTS = 200;
 const GITHUB_SKILL_PATH_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -94,11 +94,7 @@ async function fetchAuthenticatedRegistryDetail(
   const token = process.env.VERCEL_OIDC_TOKEN;
   if (!token) return null;
   if (hasUnsafePathSegment(source) || hasUnsafePathSegment(skillId)) {
-    throw new ApiError(
-      400,
-      "invalid_registry_source",
-      "Invalid registry source",
-    );
+    throw httpError(400, "invalid_registry_source", "Invalid registry source");
   }
   const id = `${source}/${skillId}`;
   const url = new URL(
@@ -346,7 +342,7 @@ async function fetchPublicDirectorySkills(
     if (skills !== null) servedRanking = "all-time";
   }
   if (skills === null) {
-    throw new ApiError(
+    throw httpError(
       503,
       "skills_registry_unavailable",
       "skills.sh is unavailable",
@@ -454,7 +450,7 @@ export async function resolveRegistrySkillById(
   return registryEntryMemo.run(id, async () => {
     const response = await registryFetch(registrySkillUrl(id));
     if (!response.ok) {
-      throw new ApiError(
+      throw httpError(
         404,
         "registry_skill_not_found",
         "Registry skill not found",
@@ -467,7 +463,7 @@ export async function resolveRegistrySkillById(
       skillId,
     );
     if (!entry) {
-      throw new ApiError(
+      throw httpError(
         404,
         "registry_skill_not_found",
         "Registry skill not found",
