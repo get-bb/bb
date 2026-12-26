@@ -1,5 +1,5 @@
 import { WorkspaceError, type GitCommandResult } from "./git.js";
-import { readTerminalOutputLines } from "./terminal-output.js";
+import { createTerminalOutputLineReader } from "./terminal-output.js";
 
 export interface ProvisioningTranscriptEntry {
   type: "step" | "output";
@@ -53,19 +53,36 @@ export function emitCwd(args: {
   });
 }
 
+export function createTranscriptOutput(
+  onProgress: ProgressCallback | undefined,
+  key: string,
+) {
+  let index = 0;
+  function emit(lines: string[]): void {
+    for (const line of lines) {
+      index += 1;
+      emitOutput(onProgress, `${key}-output-${index}`, line);
+    }
+  }
+  function channel() {
+    const reader = createTerminalOutputLineReader();
+    return {
+      push: (text: string) => emit(reader.push(text)),
+      flush: () => emit(reader.flush()),
+    };
+  }
+  return { stdout: channel(), stderr: channel() };
+}
+
 export function emitGitOutput(
   onProgress: ProgressCallback | undefined,
   key: string,
   result: GitCommandResult,
 ): void {
-  const lines = readTerminalOutputLines(result.stdout + result.stderr);
-  if (lines.length === 0) {
-    return;
-  }
-  let index = 0;
-  for (const line of lines) {
-    index += 1;
-    emitOutput(onProgress, `${key}-output-${index}`, line);
+  const output = createTranscriptOutput(onProgress, key);
+  for (const name of ["stdout", "stderr"] as const) {
+    output[name].push(result[name]);
+    output[name].flush();
   }
 }
 
