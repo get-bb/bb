@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildModelCatalogFromSessionModels } from "./bridge/model-catalog.js";
 import {
   ANTIGRAVITY_ACP_DIALECT,
   GENERIC_ACP_DIALECT,
@@ -195,6 +196,37 @@ describe("omp command results", () => {
       expect(result(fields)).toBeUndefined();
     },
   );
+});
+
+describe("OpenCode model labels", () => {
+  it("separates the provider name without changing the route or model key", () => {
+    const modelId = "gateway/gpt-4.1";
+    const name = "Team Gateway / GPT-4.1";
+    const [model] = buildModelCatalogFromSessionModels({
+      availableModels: [{ modelId, name }],
+    });
+    expect(OPENCODE_ACP_DIALECT.presentModel?.(model)).toMatchObject({
+      id: modelId,
+      model: modelId,
+      routeProviderId: "gateway",
+      displayName: "GPT-4.1",
+    });
+    expect(OMP_ACP_DIALECT.presentModel?.(model)?.displayName).toBe(name);
+  });
+
+  it.each([
+    ["gateway/a", "Team Gateway / A / B", "A / B"],
+    ["gateway/a", "gateway/A / B", "A / B"],
+    ["gateway/a", "A/B", "A/B"],
+    ["local", "A / B", "A / B"],
+  ])("presents %s named %s as %s", (modelId, name, expected) => {
+    const [model] = buildModelCatalogFromSessionModels({
+      availableModels: [{ modelId, name }],
+    });
+    expect(OPENCODE_ACP_DIALECT.presentModel?.(model)?.displayName).toBe(
+      expected,
+    );
+  });
 });
 
 describe("OpenCode command results", () => {

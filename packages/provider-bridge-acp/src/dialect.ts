@@ -715,7 +715,19 @@ function normalizeOpenCodeCommandEvent(
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   id: "opencode",
   normalizeCommandEvent: normalizeOpenCodeCommandEvent,
-  presentModel: presentProviderPrefixedModel,
+  presentModel(model) {
+    const routed = presentProviderPrefixedModel(model);
+    if (!routed.routeProviderId || routed.displayName !== model.displayName) {
+      return routed;
+    }
+    const separator = " / ";
+    const index = model.displayName.indexOf(separator);
+    if (index <= 0) {
+      return routed;
+    }
+    const displayName = model.displayName.slice(index + separator.length);
+    return displayName ? { ...routed, displayName } : routed;
+  },
   modelCatalogUpdateTimeoutMs: 10_000,
 };
 
