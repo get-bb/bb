@@ -4807,6 +4807,34 @@ global, other plugins' surfaces included; replacements receive
 4. **Two slots or one.** Confirm source and diff should stay separately
    replaceable rather than one "code renderer" registration.
 
+## `app.slots.experimental_browserRenderer` (`@get-bb/plugin-sdk/app`)
+
+- **Surface:** `PluginAppSlots.experimental_browserRenderer(registration)`, or
+  `ctx.shell.browserRenderer.add` in `@get-bb/plugin`. The component gets
+  `ExperimentalBrowserRendererProps`.
+- **Purpose:** the first step of moving Browser tabs into a plugin. bb's own
+  browser draws from the same props, so nothing in it depends on the app.
+- **Selection:** the shared exclusive-slot rule with `browser.provider`, and
+  `__builtin__` for bb's own browser, which also takes over after a crash.
+- **What stays in bb:** the tabs, the native page view, its size and
+  visibility, and the notice that an agent controls the tab. A plugin can't
+  hide that notice, because it is part of `PageView`.
+- **Core callers:**
+  `apps/app/src/components/secondary-panel/BrowserTabContent.tsx` mounts it in
+  the desktop app only.
+
+Docs: `frontend-renderer-slots.md`.
+
+**Audit before stabilizing.**
+
+1. **Components as props.** `PageView` and `ToolbarActions` are props, because
+   they mean nothing outside this component. Confirm that against the runtime
+   components that plugins import.
+2. **History.** `recentPages` is one list for each thread, kept in the app. A
+   plugin that wants its own history has to keep it itself.
+3. **Many props.** Decide whether the actions belong on a service for one tab,
+   which a toolbar button could use too.
+
 ## `app.slots.experimental_terminalRenderer` (`@get-bb/plugin-sdk/app`)
 
 - **Surface:** `PluginAppSlots.experimental_terminalRenderer(registration)`, or

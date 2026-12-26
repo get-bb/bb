@@ -79,6 +79,7 @@ const coreSlots: Readonly<Record<string, string>> = {
   "shell.codeFenceRenderer": targets.codeFenceRenderer,
   "shell.diffRenderer": targets.diffRenderer,
   "shell.sourceCodeRenderer": targets.sourceCodeRenderer,
+  "shell.browserRenderer": targets.browserRenderer,
   "shell.terminalRenderer": targets.terminalRenderer,
   "shell.browserToolbarAction": targets.browserToolbarAction,
   "shell.sidebarNavigation": targets.sidebarNavigation,

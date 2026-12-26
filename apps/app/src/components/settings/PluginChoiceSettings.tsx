@@ -9,6 +9,7 @@ import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-o
 import { composerRendererProviderAtom } from "@/components/promptbox/composer-provider";
 import { sidebarNavigationProviderAtom } from "@/components/sidebar/sidebarNavigationProvider";
 import { threadListProviderAtom } from "@/components/sidebar/threadListProvider";
+import { browserRendererProviderAtom } from "@/components/secondary-panel/browser-renderer";
 import { terminalRendererProviderAtom } from "@/components/thread/terminal/terminal-renderer";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import {
@@ -103,6 +104,7 @@ export function usePluginChoices(): PluginChoices {
   const composers = usePluginSlotKind("composers");
   const diffRenderers = usePluginSlotKind("diffRenderers");
   const sourceCodeRenderers = usePluginSlotKind("sourceCodeRenderers");
+  const browserRenderers = usePluginSlotKind("browserRenderers");
   const terminalRenderers = usePluginSlotKind("terminalRenderers");
   const threadHeaderTitles = usePluginSlotKind("threadHeaderTitles");
   const threadRailOutlines = usePluginSlotKind("threadRailOutlines");
@@ -188,6 +190,19 @@ export function usePluginChoices(): PluginChoices {
       builtIn: {
         title: BB_BUILT_IN,
         description: "Unified and split diffs from the bb code theme.",
+      },
+    },
+    {
+      kind: "slot",
+      label: "Browser",
+      description:
+        "What is around the page in Browser tabs: the address, buttons and search.",
+      claimants: browserRenderers,
+      atom: browserRendererProviderAtom,
+      rule: REPLACEMENT_RULE,
+      builtIn: {
+        title: BB_BUILT_IN,
+        description: "bb's own browser.",
       },
     },
     {

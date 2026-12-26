@@ -31,9 +31,10 @@
     ]
   },
   "./next/app": {
-    "maxBytes": 3500,
+    "maxBytes": 3600,
     "values": [
       "appOverlay",
+      "browserRenderer",
       "browserToolbarAction",
       "codeFenceRenderer",
       "command",

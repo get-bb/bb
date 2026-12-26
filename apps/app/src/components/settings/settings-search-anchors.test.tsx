@@ -45,6 +45,13 @@ function registerReplacementPlugin() {
         diffRenderers: [
           { id: "diffs", title: `${pluginId} diffs`, component: () => null },
         ],
+        browserRenderers: [
+          {
+            id: "browser",
+            title: `${pluginId} browser`,
+            component: () => null,
+          },
+        ],
         terminalRenderers: [
           {
             id: "terminal",

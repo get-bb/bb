@@ -280,6 +280,13 @@ function pluginAppSurfaceItems(
     ),
     ...namedSlotItems(
       pluginId,
+      slots.browserRenderers,
+      "browser-renderer",
+      "Can draw bb's Browser tabs; configured in Appearance.",
+      () => getSettingsTargetPath({ section: "appearance" }),
+    ),
+    ...namedSlotItems(
+      pluginId,
       slots.terminalRenderers,
       "terminal-renderer",
       "Can draw bb's terminals; configured in Appearance.",

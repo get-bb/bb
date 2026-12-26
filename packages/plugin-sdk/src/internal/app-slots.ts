@@ -61,6 +61,7 @@ const builtins = {
   [targets.providerIcon]: "experimental_providerIcon",
   [targets.sidebarNavigation]: "experimental_sidebarNavigation",
   [targets.sourceCodeRenderer]: "experimental_sourceCodeRenderer",
+  [targets.browserRenderer]: "experimental_browserRenderer",
   [targets.terminalRenderer]: "experimental_terminalRenderer",
   [targets.threadContextCardRow]: "experimental_threadContextCardRow",
   [targets.threadContextCardSection]: "experimental_threadContextCardSection",

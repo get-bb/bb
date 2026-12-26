@@ -116,6 +116,7 @@ import {
   type ExperimentalThreadStorageFilesState,
   type PluginSidebarThreadsState,
   type PluginSourceCodeRendererRegistration,
+  type ExperimentalBrowserRendererRegistration,
   type ExperimentalTerminalRendererRegistration,
   type ExperimentalThreadContextSegmentRegistration,
   type ExperimentalCollapsibleStackCardProps,
@@ -2588,6 +2589,7 @@ export interface CapturedPluginApp {
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: import("../internal/plugin-app-registration-collector.js").CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
+  browserRenderers: ExperimentalBrowserRendererRegistration[];
   terminalRenderers: ExperimentalTerminalRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];

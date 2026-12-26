@@ -53,6 +53,7 @@ export function makePluginRegistrationSet(
     browserToolbarActions: [],
     fileOpeners: [],
     sourceCodeRenderers: [],
+    browserRenderers: [],
     terminalRenderers: [],
     diffRenderers: [],
     composers: [],

@@ -24,6 +24,7 @@ import type {
   PluginSettingsSectionRegistration,
   PluginSidebarFooterActionRegistration,
   PluginSourceCodeRendererRegistration,
+  ExperimentalBrowserRendererRegistration,
   ExperimentalTerminalRendererRegistration,
   ExperimentalThreadContextSegmentRegistration,
   ExperimentalThreadInfoRowRegistration,
@@ -108,6 +109,7 @@ export interface PluginRegistrationSet {
   browserToolbarActions?: readonly ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: readonly CollectedFileOpenerRegistration[];
   sourceCodeRenderers?: readonly PluginSourceCodeRendererRegistration[];
+  browserRenderers?: readonly ExperimentalBrowserRendererRegistration[];
   terminalRenderers?: readonly ExperimentalTerminalRendererRegistration[];
   diffRenderers?: readonly PluginDiffRendererRegistration[];
   composers?: readonly ExperimentalComposerRegistration[];
@@ -199,6 +201,9 @@ export interface PluginFileOpenerSlot
 export interface PluginSourceCodeRendererSlot
   extends PluginSourceCodeRendererRegistration, PluginSlotBase {}
 
+export interface PluginBrowserRendererSlot
+  extends ExperimentalBrowserRendererRegistration, PluginSlotBase {}
+
 export interface PluginTerminalRendererSlot
   extends ExperimentalTerminalRendererRegistration, PluginSlotBase {}
 export interface PluginDiffRendererSlot
@@ -253,6 +258,7 @@ export interface PluginSlotSnapshot {
   browserToolbarActions: readonly PluginBrowserToolbarActionSlot[];
   fileOpeners: readonly PluginFileOpenerSlot[];
   sourceCodeRenderers: readonly PluginSourceCodeRendererSlot[];
+  browserRenderers: readonly PluginBrowserRendererSlot[];
   terminalRenderers: readonly PluginTerminalRendererSlot[];
   diffRenderers: readonly PluginDiffRendererSlot[];
   composers: readonly PluginComposerSlot[];
@@ -296,6 +302,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   browserToolbarActions: [],
   fileOpeners: [],
   sourceCodeRenderers: [],
+  browserRenderers: [],
   terminalRenderers: [],
   diffRenderers: [],
   composers: [],
@@ -347,6 +354,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
   "browserToolbarActions",
   "fileOpeners",
   "sourceCodeRenderers",
+  "browserRenderers",
   "terminalRenderers",
   "diffRenderers",
   "composers",
@@ -486,6 +494,7 @@ function flattenRegistrations(
     browserToolbarActions: stamp(set.browserToolbarActions),
     fileOpeners: stamp(set.fileOpeners),
     sourceCodeRenderers: stamp(set.sourceCodeRenderers),
+    browserRenderers: stamp(set.browserRenderers),
     terminalRenderers: stamp(set.terminalRenderers),
     diffRenderers: stamp(set.diffRenderers),
     composers: stamp(set.composers),

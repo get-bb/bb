@@ -46,6 +46,7 @@ import type {
   PluginSettingsSectionRegistration,
   PluginSidebarFooterActionRegistration,
   PluginSourceCodeRendererRegistration,
+  ExperimentalBrowserRendererRegistration,
   ExperimentalTerminalRendererRegistration,
   ExperimentalThreadContextCardProps,
   ExperimentalThreadContextItemBanner,
@@ -652,6 +653,7 @@ export interface CollectedPluginAppRegistrations {
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
+  browserRenderers: ExperimentalBrowserRendererRegistration[];
   terminalRenderers: ExperimentalTerminalRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];
@@ -835,6 +837,7 @@ export function collectPluginAppRegistrations(
     browserToolbarActions: [],
     fileOpeners: [],
     sourceCodeRenderers: [],
+    browserRenderers: [],
     terminalRenderers: [],
     diffRenderers: [],
     composers: [],
@@ -882,6 +885,7 @@ export function collectPluginAppRegistrations(
     browserToolbarAction: new Set<string>(),
     fileOpener: new Set<string>(),
     sourceCodeRenderer: new Set<string>(),
+    browserRenderer: new Set<string>(),
     terminalRenderer: new Set<string>(),
     diffRenderer: new Set<string>(),
     composer: new Set<string>(),
@@ -1661,6 +1665,15 @@ export function collectPluginAppRegistrations(
           filenames,
           component: requireComponent(kind, registration.component),
         });
+      },
+      experimental_browserRenderer(registration) {
+        collected.browserRenderers.push(
+          collectTitledComponent(
+            "slots.experimental_browserRenderer",
+            seenIds.browserRenderer,
+            registration,
+          ),
+        );
       },
       experimental_terminalRenderer(registration) {
         const kind = "slots.experimental_terminalRenderer";

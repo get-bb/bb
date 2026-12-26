@@ -3358,6 +3358,118 @@ export interface PluginDiffRendererRegistration {
   component: ComponentType<PluginDiffRendererProps>;
 }
 
+/** What a Browser tab shows now. */
+export interface ExperimentalBrowserPageState {
+  /** Empty while the tab has no page. */
+  url: string;
+  title: string | null;
+  isLoading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** Why the page didn't load, as the browser engine says it. */
+  error: string | null;
+}
+
+/** Find text in the page of a Browser tab. */
+export interface ExperimentalBrowserFind {
+  /**
+   * How many times the page has the text, and which one of them is selected,
+   * from 1. Null until bb knows it.
+   */
+  matches: { activeMatchOrdinal: number; matches: number } | null;
+  /** Start a search. bb cuts a text of more than 1,024 characters. */
+  search(text: string): void;
+  /** Select the next match of the search that you started. */
+  next(): void;
+  previous(): void;
+  /** End the search and remove its highlights. */
+  clear(): void;
+}
+
+/** A page that the user visited in this thread's Browser tabs. */
+export interface ExperimentalBrowserVisit {
+  url: string;
+  title: string | null;
+  /** Milliseconds since 1970. */
+  visitedAt: number;
+}
+
+/** Props passed to an `experimental_browserRenderer` component. */
+export interface ExperimentalBrowserRendererProps {
+  /**
+   * Owner of the Browser tab. Outside a thread's side panel it is a panel key,
+   * not a thread id. Use it with `tabId` in `sdk.experimental_desktopBrowsers`.
+   */
+  threadId: string;
+  /** The tab to draw. bb mounts a new component for each tab. */
+  tabId: string;
+  page: ExperimentalBrowserPageState;
+  /**
+   * Where the web page goes. Draw it once, inside a flex column: it takes the
+   * height that is left. bb puts the page there, with a notice above it while
+   * an agent controls the tab. The children show when there is no page to see:
+   * in an empty tab, after an error, and while a dialog hides the page.
+   *
+   * The page is a native view above all of bb, so nothing you draw can cover
+   * it.
+   */
+  PageView: ComponentType<{ children?: ReactNode }>;
+  /** The buttons that plugins add with `experimental_browserToolbarAction`. */
+  ToolbarActions: ComponentType;
+  /** Move the focus to the address, then call `onAutoFocusAddressHandled`. */
+  autoFocusAddress: boolean;
+  onAutoFocusAddressHandled(): void;
+  /**
+   * Grows by one each time the user asks to find text in the page. Open your
+   * search when it grows; the number that you start with is an old one.
+   */
+  findRequest: number;
+  /** Null while there is no page to search. */
+  find: ExperimentalBrowserFind | null;
+  /** Newest first. */
+  recentPages: readonly ExperimentalBrowserVisit[];
+  clearRecentPages(): void;
+  /** The user's shortcuts for this tab. Null where one is not set. */
+  shortcuts: {
+    focusAddress: ExperimentalShortcutPresentation | null;
+    find: ExperimentalShortcutPresentation | null;
+    reload: ExperimentalShortcutPresentation | null;
+  };
+  /**
+   * Go to what the user typed: an address, or words to search the web for. The
+   * page gets the focus. False when there is nothing to open.
+   */
+  navigate(input: string): boolean;
+  /** As `navigate`, in a new tab. Null where bb can't open one. */
+  openInNewTab: ((input: string) => boolean) | null;
+  goBack(): void;
+  goForward(): void;
+  reload(): void;
+  stop(): void;
+  /** Open the page in the user's own browser. */
+  openExternal(): void;
+}
+
+/**
+ * Draw what is around the web page of a Browser tab: the address, the buttons,
+ * the search, and what an empty tab or an error shows. bb keeps the tabs and
+ * the page itself. Browser tabs need bb's desktop app, so this draws nothing
+ * in a web browser.
+ *
+ * Exclusive (see "Exclusive slots" in the Plugin Guide); the user's pick is
+ * `browser.provider`, which can also choose bb's own browser
+ * (`__builtin__`). A component that crashes is replaced by bb's own.
+ */
+export interface ExperimentalBrowserRendererRegistration {
+  /** Unique within the plugin; letters, digits, `-`, `_`. */
+  id: string;
+  /** Label shown in Settings → Appearance and capability details. */
+  title: string;
+  /** Optional one-line description shown with the choice. */
+  description?: string;
+  component: ComponentType<ExperimentalBrowserRendererProps>;
+}
+
 /** A terminal, as `bb.sdk.terminals.get` returns it. */
 export type ExperimentalTerminalSession = Awaited<
   ReturnType<BbSdkAreas["terminals"]["get"]>
@@ -5134,6 +5246,13 @@ export interface PluginAppSlots {
    * docs/api_to_audit.md.
    */
   experimental_diffRenderer(registration: PluginDiffRendererRegistration): void;
+  /**
+   * Draw Browser tabs (see {@link ExperimentalBrowserRendererRegistration}).
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_browserRenderer(
+    registration: ExperimentalBrowserRendererRegistration,
+  ): void;
   /**
    * Draw terminals (see {@link ExperimentalTerminalRendererRegistration}).
    * Experimental: see docs/api_to_audit.md.

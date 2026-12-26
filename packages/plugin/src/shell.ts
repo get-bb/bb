@@ -19,6 +19,8 @@ type ShellMembers = {
   readonly codeFenceRenderer: Entry<"@bb/codeFenceRenderer">;
   readonly diffRenderer: Entry<"@bb/diffRenderer">;
   readonly sourceCodeRenderer: Entry<"@bb/sourceCodeRenderer">;
+  /** Draw what is around the page of a Browser tab. The user picks which plugin does. */
+  readonly browserRenderer: Entry<"@bb/browserRenderer">;
   /** Draw terminals. The user picks which plugin does. */
   readonly terminalRenderer: Entry<"@bb/terminalRenderer">;
   readonly browserToolbarAction: Entry<"@bb/browserToolbarAction">;
@@ -49,6 +51,7 @@ export const Shell = declare(
     codeFenceRenderer: "slot",
     diffRenderer: "slot",
     sourceCodeRenderer: "slot",
+    browserRenderer: "slot",
     terminalRenderer: "slot",
     browserToolbarAction: "slot",
     sidebarNavigation: "slot",

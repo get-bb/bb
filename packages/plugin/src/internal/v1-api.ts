@@ -47,6 +47,9 @@ export const v1Api = {
     to: "shell.sourceCodeRenderer.add",
   },
   "app.slots.experimental_tab": { to: "shell.tab.add" },
+  "app.slots.experimental_browserRenderer": {
+    to: "shell.browserRenderer.add",
+  },
   "app.slots.experimental_terminalRenderer": {
     to: "shell.terminalRenderer.add",
   },
@@ -945,6 +948,10 @@ export const v1UiExports = {
     "ExperimentalTabContext as TabContext",
     "ExperimentalTabReference as TabReference",
     "ExperimentalTabTargetReference as TabTargetReference",
+    "ExperimentalBrowserFind as BrowserFind",
+    "ExperimentalBrowserPageState as BrowserPageState",
+    "ExperimentalBrowserRendererProps as BrowserRendererProps",
+    "ExperimentalBrowserVisit as BrowserVisit",
     "ExperimentalTerminalAppearance as TerminalAppearance",
     "ExperimentalTerminalColor as TerminalColor",
     "ExperimentalTerminalConnectOptions as TerminalConnectOptions",

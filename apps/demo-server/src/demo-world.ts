@@ -216,6 +216,7 @@ function createUiPreferences(): UiPreferenceEntries {
     "composer.provider": uiPreferenceEntry("composer.provider"),
     "diff.provider": uiPreferenceEntry("diff.provider"),
     "sourceCode.provider": uiPreferenceEntry("sourceCode.provider"),
+    "browser.provider": uiPreferenceEntry("browser.provider"),
     "terminal.provider": uiPreferenceEntry("terminal.provider"),
     "threadHeader.titleProvider": uiPreferenceEntry(
       "threadHeader.titleProvider",

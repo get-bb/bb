@@ -23,6 +23,10 @@ import {
 } from "@/components/plugin/PluginThreadHeaderTitle";
 import { usePluginThreadRailOutline } from "@/components/plugin/PluginThreadRail";
 import {
+  browserRendererProviderAtom,
+  useBrowserRendererReplacement,
+} from "@/components/secondary-panel/browser-renderer";
+import {
   terminalRendererProviderAtom,
   useTerminalRendererReplacement,
 } from "@/components/thread/terminal/terminal-renderer";
@@ -150,6 +154,17 @@ const SURFACES: PinnedSurface[] = [
     }),
     optionTitle: (provider) => provider.title,
     useResolvedPluginId: () => resolvedPluginId(useDiffRendererReplacement()),
+  },
+  {
+    name: "browser",
+    settingLabel: "Browser",
+    setPick: (store, pick) => store.set(browserRendererProviderAtom, pick),
+    registrations: ({ id, title }) => ({
+      browserRenderers: [{ id, title, component }],
+    }),
+    optionTitle: (provider) => provider.title,
+    useResolvedPluginId: () =>
+      resolvedPluginId(useBrowserRendererReplacement()),
   },
   {
     name: "terminal",

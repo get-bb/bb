@@ -36,6 +36,45 @@
 
   Experimental: see `docs/api_to_audit.md`.
 
+- `experimental_browserRenderer` → draw what is around the web page of a
+  Browser tab: the address, the buttons, the search, and what an empty tab or
+  an error shows. bb keeps the tabs and the page. Browser tabs need the desktop
+  app. Registration: `{ id, title, description?, component }`. **Exclusive**
+  (see exclusive-slots.md); the pick is `browser.provider`, and `__builtin__`
+  draws bb's own browser, which also takes over when the component crashes.
+  Props: `{ threadId, tabId, page, PageView, ToolbarActions, autoFocusAddress,
+  onAutoFocusAddressHandled, findRequest, find, recentPages, clearRecentPages,
+  shortcuts, navigate, openInNewTab, goBack, goForward, reload, stop,
+  openExternal }`. Draw `PageView` once, in a flex column: bb puts the page
+  there. The page is a native view above bb, so nothing you draw can cover it.
+  The children of `PageView` show when there is no page to see:
+
+  ```tsx
+  app.slots.experimental_browserRenderer({
+    id: "plain",
+    title: "Plain browser",
+    component: ({ page, PageView, navigate, goBack }) => {
+      const [address, setAddress] = useState("");
+      return (
+        <div className="flex h-full flex-col">
+          <button type="button" disabled={!page.canGoBack} onClick={goBack}>
+            Back
+          </button>
+          <input
+            aria-label="Address"
+            placeholder={page.url}
+            onChange={(event) => setAddress(event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && navigate(address)}
+          />
+          <PageView>{page.error ?? "Type an address."}</PageView>
+        </div>
+      );
+    },
+  });
+  ```
+
+  Experimental: see `docs/api_to_audit.md`.
+
 - `experimental_terminalRenderer` → draw the inside of bb's terminals: the
   text, cursor, selection, links and search. bb keeps the tabs, the shell and
   the connection, and shows its own message for a terminal that is starting or
