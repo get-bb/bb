@@ -10,6 +10,7 @@ import {
   and,
   desc,
   eq,
+  exists,
   fillPlaceholders,
   gt,
   gte,
@@ -4733,20 +4734,22 @@ interface GetTurnFinalAgentMessageEventRowArgs {
 export function getTurnFinalAgentMessageEventRow(
   db: DbConnection,
   args: GetTurnFinalAgentMessageEventRowArgs,
-): StoredEventRow | null {
+): (StoredEventRow & { hasEarlierMessages: boolean }) | null {
+  const rootMessages = and(
+    eq(events.threadId, args.threadId),
+    eq(events.turnId, args.turnId),
+    eq(events.type, "item/completed"),
+    eq(events.itemKind, "agentMessage"),
+    isNull(events.parentToolCallId),
+  );
+  const hasEarlierMessages = exists(
+    db.select({ one: sql`1` }).from(events).where(rootMessages).limit(1).offset(1),
+  ).mapWith(Boolean);
   return (
     db
-      .select(storedEventRowFields)
+      .select({ ...storedEventRowFields, hasEarlierMessages })
       .from(events)
-      .where(
-        and(
-          eq(events.threadId, args.threadId),
-          eq(events.turnId, args.turnId),
-          eq(events.type, "item/completed"),
-          eq(events.itemKind, "agentMessage"),
-          isNull(events.parentToolCallId),
-        ),
-      )
+      .where(rootMessages)
       .orderBy(desc(events.sequence))
       .limit(1)
       .get() ?? null

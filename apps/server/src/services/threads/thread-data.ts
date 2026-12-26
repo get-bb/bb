@@ -173,18 +173,17 @@ interface GetTurnFinalOutputArgs {
 export function getTurnFinalOutput(
   db: DbConnection,
   args: GetTurnFinalOutputArgs,
-): string | null {
+): { output: string | null; hasEarlierMessages: boolean } {
   const row = getTurnFinalAgentMessageEventRow(db, args);
-  if (!row) return null;
+  if (!row) return { output: null, hasEarlierMessages: false };
   const eventRow = parseStoredEventRow(row);
-  if (
+  const output =
     eventRow.type === "item/completed" &&
     eventRow.data.item.type === "agentMessage" &&
     eventRow.data.item.text.trim().length > 0
-  ) {
-    return eventRow.data.item.text;
-  }
-  return null;
+      ? eventRow.data.item.text
+      : null;
+  return { output, hasEarlierMessages: row.hasEarlierMessages };
 }
 
 export function getLatestTurnFinalOutput(
@@ -193,7 +192,7 @@ export function getLatestTurnFinalOutput(
 ): string | null {
   const turn = findLastRootStoredTurnStarted(db, { threadId });
   return turn
-    ? getTurnFinalOutput(db, { threadId, turnId: turn.turnId })
+    ? getTurnFinalOutput(db, { threadId, turnId: turn.turnId }).output
     : null;
 }
 
