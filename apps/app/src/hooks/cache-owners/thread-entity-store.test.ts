@@ -12,6 +12,7 @@ import {
 } from "@/test/fixtures/projects";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
+  compactSidebarPagesQueryKey,
   sidebarNavigationQueryKey,
   threadListQueryKey,
   threadQueryKey,
@@ -101,6 +102,57 @@ function setup(rows: ThreadListEntry[]) {
 }
 
 describe("thread entity store", () => {
+  it("updates a thread loaded only through Load more without changing the page cursors", () => {
+    const { queryClient } = createQueryClientTestHarness();
+    const key = compactSidebarPagesQueryKey();
+    const row = entry("later");
+    const page = { startCursor: "start", nextCursor: "next", threads: [row] };
+    queryClient.setQueryData(key, { pages: [page], pageParams: [null] });
+
+    const change = {
+      status: "active",
+      runtime: { displayStatus: "active", failure: null },
+      activity: row.activity,
+      latestAttentionAt: 11,
+      statusChangedAt: 11,
+      updatedAt: 11,
+    } as const;
+    updateCachedThreadListStatusState(queryClient, row.id, change);
+
+    expect(queryClient.getQueryData(key)).toEqual({
+      pages: [{ ...page, threads: [{ ...row, ...change }] }],
+      pageParams: [null],
+    });
+  });
+
+  it("hides archived families on later sidebar pages and restores them on rollback", async () => {
+    const { queryClient } = createQueryClientTestHarness();
+    const key = compactSidebarPagesQueryKey(10);
+    const other = entry("other");
+    const page = {
+      startCursor: "start",
+      nextCursor: null,
+      threads: [
+        entry("root"),
+        entry("child", { parentThreadId: "root" }),
+        other,
+      ],
+    };
+    const data = { pages: [page], pageParams: [null] };
+    queryClient.setQueryData(key, data);
+
+    const transaction = await beginArchiveThreadAndChildrenTransaction({
+      queryClient,
+      threadId: "root",
+    });
+    expect(queryClient.getQueryData(key)).toEqual({
+      ...data,
+      pages: [{ ...page, threads: [other] }],
+    });
+    rollbackArchiveThreadsTransaction({ queryClient, transaction });
+    expect(queryClient.getQueryData(key)).toEqual(data);
+  });
+
   it("keeps a pin and a mid-save status patch in every view, including a list that loads while pending, and rolls back only the pin", async () => {
     const server = [entry("t1"), entry("t2")];
     const s = setup(server);
