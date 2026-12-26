@@ -2096,6 +2096,12 @@ function buildInputContentBlocks(
           uri: `file://${item.path}`,
           name: item.name ?? basename(item.path),
         });
+        blocks.push({
+          type: "text",
+          text: item.name
+            ? `[Attached file "${item.name}": ${item.path}]`
+            : `[Attached file: ${item.path}]`,
+        });
         break;
     }
   }

@@ -3514,6 +3514,42 @@ describe("acp bridge", () => {
     await waitForResponse(sendRequest("skills/configure", { roots: [] }));
   });
 
+  it("keeps local file paths in prompt text alongside resource links", async () => {
+    const requestLog = join(workspaceDir, "file-requests.jsonl");
+    const { providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_REQUEST_LOG: requestLog },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [
+        { type: "localFile", path: "/staged/42.txt", name: "Review notes.txt" },
+        { type: "localFile", path: "/staged/extra.csv" },
+      ],
+    });
+    expect((await waitForResponse(turnId)).error).toBeUndefined();
+    await waitForTurnCompleted();
+
+    const request = loggedAcpRequests(requestLog).find(
+      (entry) => entry.method === "session/prompt",
+    );
+    expect(request?.params?.prompt).toEqual([
+      {
+        type: "resource_link",
+        uri: "file:///staged/42.txt",
+        name: "Review notes.txt",
+      },
+      {
+        type: "text",
+        text: '[Attached file "Review notes.txt": /staged/42.txt]',
+      },
+      {
+        type: "resource_link",
+        uri: "file:///staged/extra.csv",
+        name: "extra.csv",
+      },
+      { type: "text", text: "[Attached file: /staged/extra.csv]" },
+    ]);
+  });
+
   it("prepends instructions to the first prompt only", async () => {
     const { providerThreadId } = await startThread({
       instructions: "Be terse.",
