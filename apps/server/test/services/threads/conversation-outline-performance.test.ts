@@ -11,6 +11,7 @@ import {
   noopNotifier,
   threads,
   upsertHost,
+  upsertThreadConversationOutlineRecord,
   type SlowDbQueryLogFields,
   getOwnerUserId,
 } from "@bb/db";
@@ -280,8 +281,8 @@ describe("thread conversation outline performance", () => {
     db.$client.close();
   });
 
-  it("preserves errored-turn conversation visibility", () => {
-    const { db, thread } = setup();
+  it("keeps a completed assistant reply in the outline when the provider fails afterward", () => {
+    const { db, thread } = setup("error");
     insertEvents(db, noopNotifier, [
       {
         threadId: thread.id,
@@ -307,7 +308,7 @@ describe("thread conversation outline performance", () => {
           item: {
             id: "message-1",
             type: "agentMessage",
-            text: "Failed answer collapsed behind the turn summary",
+            text: "The report contains three entries.",
           },
         }),
       },
@@ -335,13 +336,46 @@ describe("thread conversation outline performance", () => {
       },
     ]);
 
-    const outline = buildThreadConversationOutline(db, thread, {
+    const options = {
       completedTurnDisplay: "collapse",
       includeClearedContextHistory: false,
       maxSeq: 4,
-    });
+      outlineSequence: getLatestStoredConversationOutlineSequence(db, {
+        threadId: thread.id,
+      }),
+    } as const;
+    const outline = buildThreadConversationOutline(db, thread, options);
+    expect(outline.items).toEqual([
+      {
+        id: `${thread.id}:assistant:kind:assistant|turn:turn-1|parent:root|item:message-1`,
+        messageSeq: 2,
+        role: "assistant",
+        preview: "The report contains three entries.",
+        attachmentSummary: null,
+      },
+    ]);
 
-    expect(outline.items).toEqual([]);
+    const previousProjectionKey = JSON.stringify([
+      3,
+      0,
+      options.outlineSequence,
+      thread.providerId,
+      null,
+      thread.status,
+      thread.title,
+      thread.titleFallback,
+      options.completedTurnDisplay,
+      options.includeClearedContextHistory,
+    ]);
+    upsertThreadConversationOutlineRecord(db, {
+      threadId: thread.id,
+      projectionKey: previousProjectionKey,
+      itemsJson: "[]",
+    });
+    expect(loadThreadConversationOutline(db, thread, options)).toEqual(outline);
+    expect(getThreadConversationOutlineRecord(db, thread.id)?.itemsJson).toBe(
+      JSON.stringify(outline.items),
+    );
     db.$client.close();
   });
 });

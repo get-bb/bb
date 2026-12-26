@@ -1,8 +1,17 @@
-import { getAppSettings, setAppSettings } from "@bb/db";
+import {
+  appendStoredThreadEventsInTransaction,
+  getAppSettings,
+  setAppSettings,
+} from "@bb/db";
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { sendTextMessage, stopThread } from "../../integration/helpers/api.js";
+import { failedTurnEvents } from "../../../packages/thread-view/test/failed-turn-fixture.js";
+import {
+  getThreadTimeline,
+  sendTextMessage,
+  stopThread,
+} from "../../integration/helpers/api.js";
 import { waitForThreadStatus } from "../../integration/helpers/assertions.js";
 import { signInBrowserContext } from "./render-session.js";
 import { useRenderFixture } from "./test-fixture.js";
@@ -391,6 +400,45 @@ describe("render invariants", () => {
       await page
         .getByText(priorityBundle.description, { exact: true })
         .waitFor({ timeout: PLUGIN_READY_TIMEOUT_MS });
+    });
+  });
+
+  it("shows a saved answer separately from the error on the latest page and after reload", async () => {
+    const { harness, pushTargetThreadId: threadId } = context.fixture;
+    harness.db.transaction((tx) =>
+      appendStoredThreadEventsInTransaction(tx, failedTurnEvents(threadId)),
+    );
+    const latest = await getThreadTimeline(harness.api, threadId, {
+      includeNestedRows: false,
+    });
+    const reply = "The report contains three entries.";
+    expect.soft(latest.rows.slice(-4)).toMatchObject([
+      { kind: "turn", summaryCount: 1 },
+      { kind: "conversation", role: "assistant", text: reply },
+      { kind: "turn", summaryCount: 1 },
+      { kind: "system", systemKind: "error" },
+    ]);
+
+    await context.inThread(threadId, async ({ page, settle }) => {
+      const answer = page.getByText(reply, { exact: true });
+      const error = page.getByText("Provider unavailable", { exact: true });
+      const summaries = page.getByRole("button", { name: /^Worked for/ });
+      for (const stage of ["initial", "reload", "expanded"]) {
+        if (stage === "reload") await page.reload();
+        if (stage === "expanded") {
+          for (const summary of await summaries.all()) await summary.click();
+        }
+        await settle();
+        expect.soft(await answer.isVisible(), stage).toBe(true);
+        expect.soft(await error.isVisible(), stage).toBe(true);
+        expect.soft(await summaries.count(), stage).toBe(2);
+        expect
+          .soft(
+            await page.getByText(/Continue after reconnect/).isVisible(),
+            stage,
+          )
+          .toBe(stage === "expanded");
+      }
     });
   });
 
