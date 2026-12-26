@@ -372,6 +372,51 @@ describe("ConnectTunnelClient", () => {
     client.shutdown();
   });
 
+  it("retries a stalled machine label lookup before the first socket dial", async () => {
+    let requests = 0;
+    const dials: string[] = [];
+    const client = new ConnectTunnelClient({
+      gate: () => ({
+        serverUrl: "https://owner.getbb.app",
+        machineCredential: "bbcm_machine-secret",
+      }),
+      hostName: "Machine A",
+      logger,
+      handshakeTimeoutMs: 50,
+      reconnectBackoff: { baseDelayMs: 5, maxDelayMs: 10 },
+      fetchFn: async (_url, init) => {
+        requests++;
+        if (requests > 1) return Response.json({ label: "machine-a" });
+        return new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        });
+      },
+      createWebSocket: (url) => {
+        dials.push(url);
+        throw new Error("stop at the first dial");
+      },
+    });
+    try {
+      client.replaceShareSet({ generation: 1, ports: [3000] });
+      const lookup = client
+        .ensureTunnelIdentity()
+        .catch((error: unknown) => error);
+      expect(requests).toBe(1);
+      await waitFor(
+        () => dials.length > 0,
+        "first dial after stalled label assignment",
+      );
+      expect(await lookup).toMatchObject({ name: "TimeoutError" });
+      expect(requests).toBe(2);
+      expect(dials[0]).toBe("wss://machine-a.getbb.app/__tunnel?v=1");
+    } finally {
+      client.shutdown();
+    }
+  });
+
   it("abandons a handshake the gate never answers and dials again", async () => {
     const gateServer = createServer();
     const gatePort = await listen(gateServer);
