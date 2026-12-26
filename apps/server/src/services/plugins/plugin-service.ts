@@ -28,6 +28,7 @@ import {
   derivePluginId,
   formatPluginThemeId,
   parsePersistedPluginMetadata,
+  requiredPluginReason,
   type DeclaredCodeTheme,
   type JsonObject,
   type JsonValue,
@@ -2106,7 +2107,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           return { problem };
         };
 
-        if (getInstalledPlugin(deps.db, id) === undefined) return undefined;
+        const installed = getInstalledPlugin(deps.db, id);
+        if (installed === undefined) return undefined;
+        const refusal = enabled ? null : requiredPluginReason(installed);
+        if (refusal !== null) {
+          const plugin = list().find((p) => p.id === id);
+          return plugin && { ok: false, error: refusal, plugin };
+        }
         const applied = await applyEnabled(id, enabled);
         if (applied === null) return undefined;
         if (!enabled) forgetPluginRecommendation(deps.db, id);

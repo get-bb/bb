@@ -1,3 +1,5 @@
+import { requiredPluginReason } from "@bb/domain";
+import { PluginEnabledSwitch } from "@/components/plugin/PluginEnabledSwitch";
 import { PluginNameTag } from "@/components/plugin/management/PluginNameTag";
 import { PluginDetailLoading } from "@/components/plugin/PluginDetailLoading";
 import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
@@ -16,7 +18,6 @@ import {
   ResourceOverflowMenu,
   type ResourceOverflowMenuItem,
 } from "@bb/shared-ui/resource-list";
-import { Switch } from "@bb/shared-ui/switch";
 import {
   Tooltip,
   TooltipContent,
@@ -580,7 +581,8 @@ export function PluginDetail({
       disabled: pending || plugin.provenance === "builtin",
       disabledReason:
         plugin.provenance === "builtin"
-          ? "Included with BB; disable this plugin instead."
+          ? (requiredPluginReason(plugin) ??
+            "Included with BB; disable this plugin instead.")
           : undefined,
       onSelect: () => onDelete(plugin),
     },
@@ -623,11 +625,12 @@ export function PluginDetail({
         ) : undefined
       }
       lifecycleControl={
-        <Switch
-          checked={plugin.enabled}
-          disabled={pending}
-          aria-label={`${plugin.enabled ? "Disable" : "Enable"} ${pluginName}`}
-          onCheckedChange={() => onToggle(plugin)}
+        <PluginEnabledSwitch
+          plugin={plugin}
+          enabled={plugin.enabled}
+          pending={pending}
+          label={pluginName}
+          onChange={() => onToggle(plugin)}
         />
       }
       overflowMenu={

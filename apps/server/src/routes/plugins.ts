@@ -1,3 +1,4 @@
+import { requiredPluginReason } from "@bb/domain";
 import { serviceOwner } from "@get-bb/plugin-sdk/internal/graph-contract";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type { PluginUpdateJobs } from "../services/plugins/plugin-update-jobs.js";
@@ -985,7 +986,9 @@ export function registerPluginRoutes(
       return context.json(
         {
           ok: false,
-          error: "Built-in plugins can be disabled, but not deleted.",
+          error:
+            requiredPluginReason({ id, provenance: "builtin" }) ??
+            "Built-in plugins can be disabled, but not deleted.",
         },
         409,
       );
