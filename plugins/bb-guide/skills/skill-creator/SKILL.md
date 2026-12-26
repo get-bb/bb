@@ -1,62 +1,81 @@
 ---
 name: skill-creator
-description: "Create or improve BB skills, including their triggers, instructions, and supporting resources."
+description: "Creates and improves bb skills: their triggers, instructions, references, and scripts. Use when asked to write, fix, shorten, or review a skill, to turn a repeated workflow into one, or when a skill doesn't load when it should or loads when it shouldn't."
 ---
 
 # Skill creator
 
-Create skills that add useful domain knowledge and trigger only for relevant tasks.
-User skills live at `~/.bb/skills/<name>/SKILL.md`. Edit built-in and plugin
-skills at their source, not in generated runtime copies.
+A skill gives an agent what it can't work out for itself: product facts, local
+conventions, and the mistakes people make. Leave out what a capable agent
+already knows, because every line is read each time the skill loads.
 
-## Contract
+User skills live at `~/.bb/skills/<name>/SKILL.md` and project skills at
+`.bb/skills/<name>/SKILL.md`. Edit built-in and plugin skills at their source,
+not in generated copies.
 
-Start `SKILL.md` with YAML frontmatter:
+## Frontmatter
 
 ```yaml
 ---
 name: skill-name
-description: Briefly state the capability and when it applies.
+description: "Does X and Y. Use when the user asks for Z, or when W happens."
 ---
 ```
 
-The directory and name must match. Names use lowercase letters, numbers, and
-single hyphens, with at most 64 characters. Descriptions have a 1024-character
-limit; use a short, discriminating sentence rather than filling that limit.
-Preserve supported metadata and invocation settings when editing.
+- `name` matches the directory: lowercase letters, numbers, and single hyphens,
+  up to 64 characters.
+- `description` is all an agent sees when it decides whether to load the skill.
+  Say what it does and when to use it, in the third person, in the words a user
+  would use, including the symptom ("a turn failed and is waiting to retry").
+  The limit is 1,024 characters, and every thread pays for it, so two or three
+  sentences is plenty.
+- When a neighboring skill is easily confused with this one, say which to use
+  instead.
+- Keep metadata and invocation settings you find.
 
-BB loads names and descriptions for discovery, the body when a skill is used,
-and supporting files when needed. New threads discover revisions; existing
-threads may retain the version they started with.
+## Body
 
-## Write for the task
+- Start with what the agent does first: usually the command or steps for the
+  common case.
+- Put facts under the decision they affect. A paragraph of facts with no heading
+  won't be found.
+- Match the detail to the risk. Give goals and limits where several ways work,
+  and exact steps where order matters or a mistake is costly.
+- Give a constraint its reason, so that the agent can apply it to a case you
+  didn't list.
+- Say what needs the user's approval. Loading a skill doesn't authorize changes
+  outside the request.
+- Use one term for each thing, and one default rather than a list of options.
+- Leave out what goes stale or is easy to look up: flags that `--help` prints,
+  screens the agent can't use, and notes on what changed.
 
-- Keep the purpose, essential constraints, completion criteria, and reference
-  routing in the entrypoint. A short skill needs no extra files.
-- Move substantial mode-specific procedures and examples into `references/`.
-  State when to read each file; do not require loading every reference.
-- Use `scripts/` for repeated deterministic work and `assets/` for output
-  templates or resources. Reuse existing resources before adding new ones.
-- Describe outcomes and decision boundaries. Reserve rigid steps for fragile
-  operations where order matters; avoid generic advice, repeated repository
-  rules, keyword catchalls, and model-specific scaffolding.
-- Preserve the user's scope and existing authorization. Continue through
-  authorized implementation and verification; ask only for missing decisions.
-  A skill being loaded does not itself authorize external writes or new work.
-- Keep real safety and product constraints explicit. Explain a constraint when
-  its reason helps the agent apply it correctly.
+## Supporting files
 
-## Verify and finish
+Threads read `SKILL.md` in full, and other files only when they need them.
 
-Check frontmatter, resource paths, scripts affected by the edit, and whether
-realistic requests select the right skill. Include near misses when changing
-triggers. Preserve working behavior rather than optimizing word count alone.
+- Move detail that only some tasks need to `references/`. Link each file from
+  `SKILL.md`, and say when to read it. Don't link from one reference to a chain
+  of others.
+- Give a reference over about 100 lines a table of contents.
+- Put repeated, exact work in `scripts/`, and templates in `assets/`.
+- Keep it in one file when it is short, or when every task needs all of it.
 
-For substantial workflow or boundary changes, use
-[references/evaluation.md](references/evaluation.md) for fresh-thread tests
-against the previous skill or no-skill baseline. A wording edit does not require
-full workflow execution. Keep evaluations isolated from live external actions.
+When a product change adds a fact, put it where it belongs, usually a reference.
+Adding each one to the end of `SKILL.md` is how a skill becomes unreadable.
 
-Finish after relevant checks pass and demonstrated failures are corrected.
-Report the changes and any limits of the validation; do not keep testing without
-new evidence that another run would help.
+## Check it
+
+1. Read the frontmatter, open every linked file, and run the scripts and
+   commands you changed. Look up names, settings, and flags in the source, not
+   in the old text.
+2. When you shorten a skill, compare it with the old one, and make sure that
+   each constraint is still there or was dropped on purpose.
+3. List a few requests that should load it and a few near misses that shouldn't.
+   Read the description against them.
+
+For a new skill, or a change to what one does, test it in fresh threads as in
+[references/evaluation.md](references/evaluation.md). A wording change doesn't
+need that. Keep tests away from live outside services.
+
+New threads pick up the change; a running thread may keep the version it started
+with. Tell the user what changed and what you didn't test.

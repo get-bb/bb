@@ -1,91 +1,92 @@
 ---
 name: claude-code-provider
-description: "Configure or troubleshoot BB-specific Claude Code provider settings and session behavior."
+description: "Configures and troubleshoots Claude Code threads in bb: sandbox and approval behavior, subagents, 1M context, Chrome, artifacts, Fast mode, headless login, slash commands, and MCP requests. Use when a Claude Code thread asks too often or not at all, lacks a tool or command, or needs one of these settings changed."
 ---
 
 # Claude Code provider
 
-Read settings with `bb plugin config provider-claude-code`; change a declared key
-with `bb plugin config provider-claude-code set <key> <value>`.
+```sh
+bb plugin config provider-claude-code
+bb plugin config provider-claude-code set <key> <value>
+```
 
-- `subagentsDisabled` defaults to `false`. Enable with
-  `bb plugin config provider-claude-code set subagentsDisabled true` to remove
-  native Agent, Task, and ListAgents tools from the model context. Changes
-  restart Claude before the next turn, preserving the conversation. A deny hook
-  also blocks native delegation during an active turn after disabling it.
-- `disable1MContext` defaults to `false`. Enable with
-  `bb plugin config provider-claude-code set disable1MContext true` to set
-  `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` (`0` when off). Changes restart the
-  thread's Claude process before its next turn, preserving context.
-- `chromeEnabled` defaults to `false`. It starts Claude Code with `--chrome` for
-  Claude in Chrome tools. The host needs the extension and a claude.ai login.
-  A change restarts the thread's Claude process before its next turn, preserving
-  context.
-- `artifactsEnabled` defaults to `false`. Enable with
-  `bb plugin config provider-claude-code set artifactsEnabled true` to set
-  `CLAUDE_CODE_ARTIFACT=1`, which gives threads Claude Code's `Artifact`,
-  `ArtifactComments`, and `ArtifactData` tools for reading `claude.ai/artifact/`
-  links and publishing pages. Claude Code withholds them from SDK sessions
-  unless opted in. Claude may publish private pages to claude.ai without asking.
-  The claude.ai account's plan and organization policy still decide whether the
-  tools load. When off, bb leaves an inherited `CLAUDE_CODE_ARTIFACT` (shell,
-  environment, or `~/.claude/settings.json` `env`) untouched. A change restarts
-  the thread's Claude process before its next turn, preserving context.
-- Select the Fast service tier in the model picker or pass `--service-tier fast`
-  to `bb thread spawn` for supported Opus models. Use
-  `bb thread tell --service-tier fast` to change a thread on its next turn;
-  `default` turns it off. Fast mode requires eligible Claude access;
-  subscription accounts need usage credits. It is billed at premium rates.
-  The provider passes the selection as a session-scoped SDK setting, so it
-  does not change the user's Claude defaults.
-- `sandboxEnabled` defaults to `true`. In Accept Edits and Approve for me modes
-  bb runs Claude Code's Bash commands in its sandbox. Set it to `false` to use
-  Claude Code's own command approvals and sandbox settings instead. Full Access
-  also uses Claude Code's own sandbox settings. Turning bb's sandbox on applies
-  from the thread's next turn. When a running thread leaves bb's sandbox (the
-  setting is turned off, or the thread switches to Full Access), bb restarts
-  its Claude process before the next turn, preserving context.
-- `fullAccessApprovalsEnabled` defaults to `false`, so Full Access approves
-  every request Claude Code sends, and unattended threads never wait. Set it to
-  `true` to show Claude Code's own prompts in Full Access: `permissions.ask`
-  rules, PreToolUse hooks that answer `ask`, and its built-in safety checks
-  (such as `rm` on a possibly-empty variable). It applies from the thread's
-  next turn without a restart. When bb runs as root, Full Access always
+Settings apply to every Claude Code thread. Don't change one, or restart an
+unrelated thread, just to answer a question.
+
+## Settings
+
+| Key                          | Default | What it does                                                                                                                | Applies                            |
+| ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `sandboxEnabled`             | `true`  | Runs Bash in bb's sandbox in Accept Edits and Approve for me. `false` uses Claude Code's own approvals and sandbox settings | on: next turn; off: restart        |
+| `fullAccessApprovalsEnabled` | `false` | Shows Claude Code's own prompts in Full Access                                                                              | next turn                          |
+| `subagentsDisabled`          | `false` | Removes the native Agent, Task, and ListAgents tools                                                                        | restart; blocked at once           |
+| `disable1MContext`           | `false` | Sets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`                                                                                     | restart                            |
+| `chromeEnabled`              | `false` | Starts with `--chrome`. The machine needs the extension and a claude.ai login                                               | restart                            |
+| `artifactsEnabled`           | `false` | Gives threads the `Artifact`, `ArtifactComments`, and `ArtifactData` tools                                                  | restart                            |
+| `commandDescriptionsEnabled` | `false` | Titles Bash rows with Claude's description instead of the command                                                           | next message; old rows keep theirs |
+
+"Restart" means bb restarts that thread's Claude process before its next turn
+and keeps the conversation.
+
+### Notes
+
+- **Full Access** approves every request by default, so unattended threads never
+  wait. With `fullAccessApprovalsEnabled`, `permissions.ask` rules, PreToolUse
+  hooks that answer `ask`, and built-in safety checks (such as `rm` on a
+  possibly empty variable) ask again. When bb runs as root, Full Access always
   approves, because Claude Code refuses `bypassPermissions` there.
-- `commandDescriptionsEnabled` defaults to `false`, so Bash command rows are
-  titled with the command. Set it to `true` to title them with Claude's short
-  description of the command instead; approval prompts and the expanded row
-  still show the command. It takes effect from each thread's next message;
-  existing rows keep their titles.
-- bb passes only `BB_CLAUDE_CODE_EXECUTABLE` and `CLAUDE_CODE_OAUTH_TOKEN` to
-  the CLI. Mint the token with `claude setup-token` for machines with no
-  interactive login. That token cannot read plan usage, so Provider usage
-  shows a usage error for Claude Code on that machine instead of its limits.
-- Claude Code's own slash commands, including bundled skills such as
-  `/simplify` and `/code-review`, appear in the composer's `/` menu,
-  `bb project commands`, and `bb thread commands`. The provider reads them from
-  Claude Code for the project folder without sending a prompt. With **No project**
-  selected, it uses an empty catalog folder on the selected machine so global
-  commands appear before an environment exists. Each thread refreshes them when a
-  turn starts. Commands for settings bb manages (such as
-  `/model`, `/config`, `/fast`), terminal-only commands (such as `/doctor`),
-  and bb's own skills are left out.
-- MCP servers' elicitation requests show as a `provider-claude-code/mcp-elicitation`
-  card naming the server: a form, a URL to open, or (for schemas bb cannot
-  show) Decline only. Answers are checked against the form before reaching
-  the server. From the CLI, find it with `bb thread interactions list <thread>`
-  and answer with `bb thread interactions respond <interactionId> <thread>
-  --value '<json>'`: `{"action":"accept","content":{...}}` for a form,
-  `{"action":"accept"}` for a URL after opening it, or `{"action":"decline"}`.
-  Stopping the turn answers `cancel`.
-- Structured plan, message editing, and compaction are supported through the
-  corresponding `bb thread` commands. Unlisted model IDs are accepted by the
-  provider; verify actual availability on the target host.
+- **Full Access** uses Claude Code's own sandbox settings, so switching a
+  running thread to it also restarts Claude.
+- **Artifacts** let Claude publish private pages to claude.ai without asking.
+  The account's plan and organization policy still decide whether the tools
+  load. When the setting is off, bb leaves an inherited `CLAUDE_CODE_ARTIFACT`
+  alone.
 
-Inspect the thread and provider state after a change; do not restart unrelated
-threads or change settings merely to answer a question.
+## Fast mode
 
-Automatic context breakdowns run in a separate, non-persisted fork of the saved
-conversation. Reporting never sends prompts or control requests to the live
-Claude session. A timeout, replacement, or thread stop closes the reporter;
-the live conversation does not wait for reporting or restart because of it.
+Pick Fast in the model picker, or pass `--service-tier fast` to
+`bb thread spawn` or `bb thread tell` (from the next turn; `default` turns it
+off). It works on supported Opus models with eligible access, is billed at
+premium rates, and needs usage credits on a subscription. It doesn't change the
+user's Claude defaults.
+
+## Sign in without a browser
+
+bb passes only `BB_CLAUDE_CODE_EXECUTABLE` and `CLAUDE_CODE_OAUTH_TOKEN` to the
+CLI. For a machine with no interactive login, the user makes a token with
+`claude setup-token`. That token can't read plan usage, so Provider usage shows
+an error for that machine instead of limits.
+
+## Slash commands
+
+Claude Code's own commands, including bundled skills such as `/simplify` and
+`/code-review`, appear in the composer's `/` menu, `bb project commands`, and
+`bb thread commands`. Each thread refreshes them when a turn starts.
+
+Left out on purpose: commands for settings bb manages (`/model`, `/config`,
+`/fast`), terminal-only commands (`/doctor`), and bb's own skills. With **No
+project** selected, only global commands appear.
+
+## Answer an MCP server's request
+
+It shows as a `provider-claude-code/mcp-elicitation` card that names the server.
+
+```sh
+bb thread interactions list <thread>
+bb thread interactions respond <interactionId> <thread> --value '<json>'
+```
+
+- Form: `{"action":"accept","content":{...}}`, checked before it reaches the
+  server.
+- URL: `{"action":"accept"}`, after opening it.
+- Otherwise: `{"action":"decline"}`, the only choice for a schema bb can't show.
+
+Stopping the turn answers `cancel`.
+
+## Also true
+
+- Plans, message editing, and compaction use the core `bb thread` commands.
+- Claude Code accepts model IDs that aren't listed. Check that they work on the
+  machine that runs the thread.
+- Context breakdowns come from a separate fork of the saved conversation. They
+  never reach, delay, or restart the live session.

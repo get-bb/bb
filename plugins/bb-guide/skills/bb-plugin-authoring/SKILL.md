@@ -1,174 +1,125 @@
 ---
 name: bb-plugin-authoring
-description: "Create or change BB plugins and Plugin SDK extensions, including CLI commands, agent tools, providers, and UI surfaces."
+description: "Builds and changes bb plugins with the plugin SDK: server code, CLI commands, agent tools, providers, machine and environment providers, and UI in the app. Use when asked to make or fix a bb plugin, add something to bb's interface, extend what agents can do in bb, or move a plugin to the current API. To publish one, use publish-a-plugin."
 ---
 
-# Author BB plugins
+# Author bb plugins
 
-A BB plugin is a TypeScript package that can add server behavior, agent
-capabilities, host-rendered UI, or a frontend bundle.
+A bb plugin is a TypeScript package that can add server behavior, agent tools,
+and UI. The installed bb version decides the exact API, so check names against
+its SDK types rather than from memory.
 
-Use the current SDK types and repository source as the contract. This skill
-routes to detailed references, but the installed BB version decides the exact
-API.
+## Which API
 
-## Implement and verify
+| The plugin                                 | Do this                                                                |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| is new                                     | `bb plugin new <name>`, on `@get-bb/plugin` (`ctx.*`), the current API |
+| uses `bb.*` from `@get-bb/plugin-sdk` (V1) | Keep a small fix on V1. To move it, run `bb plugin migrate --api`      |
+| uses the `@get-bb/plugin-sdk/next` preview | Keep a small fix there                                                 |
 
-Inspect the affected package and current SDK declarations to select backend,
-frontend, or both. Build the plugin and verify the affected contracts and user
-workflow. Install or reload when a live check is needed for the requested work.
+The scaffold includes frontend files. For a plugin without UI, remove them and
+`bb.app`.
 
-To find where a plugin can extend the app, open the Plugin Guide in bb or
-at https://getbb.app/plugin-guide.
+Behavior is the same in V1 and the current API, so the references below serve
+both. Names map across: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
+`ctx.storage`, `bb.cli` is `ctx.cli`, and `app.slots.navPanel(…)` is
+`ctx.shell.navPanel.add(…)`.
 
-Use bb plugin new <name> for a new plugin. The scaffold includes frontend files.
-It uses `@get-bb/plugin`, the current API. Write new plugins with that.
-Remove `bb.app` and those files when the plugin is headless.
+## Work
 
-Two older APIs keep working for plugins that already use them: `bb.*` from
-`@get-bb/plugin-sdk` (V1), and the preview at `@get-bb/plugin-sdk/next`. Keep
-a small fix on the API that the plugin already uses. To move a V1 plugin, run
-bb plugin migrate --api.
+1. Read the plugin and the current SDK types. For `@get-bb/plugin`, read
+   [references/plugin-api.md](references/plugin-api.md) first: entries,
+   services, state, events, hooks, slots, host code, and tests.
+2. Find where the app can be extended in the Plugin Guide, in bb or at
+   https://getbb.app/plugin-guide. Then read only the references for the parts
+   you change.
+3. Make the change. Run `bb plugin types` if the SDK types may be out of date.
+4. Run focused tests and `bb plugin build`. Install or reload the plugin when
+   the request needs a live check, and try the user's workflow.
 
-A new bb service goes in `@get-bb/plugin/experimental` until its shape is
-settled. Add an entry in docs/api_to_audit.md, a Plugin Guide card and the API
-inventory in the same change.
+## Rules
 
-## Read only the relevant reference
-
-### Start, package, and release
-
-- Read references/plugin-api.md first for every plugin that uses
-  `@get-bb/plugin`: entries, services, state, events, hooks, slots, host code
-  and tests.
-- Read references/quickstart.md for the first plugin, manifest fields,
-  branding, plugin ids, builds, installs, and dependencies.
-- Read references/distribution.md for doctor, graph,
-  exact API lookup, updates, Git or npm
-  release, multi-plugin repositories, getting listed on the public
-  marketplace, custom marketplaces, and store text.
-
-### Backend on V1 (`bb.*`)
-
-The behavior described here is the same in both APIs. Names map to `ctx`
-services: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
-`ctx.storage`, `bb.cli` is `ctx.cli`.
-
-- Read references/backend-foundation.md for the factory (and which reference
-  covers each `bb.*` member), logging, settings, storage, server information,
-  and host entries.
-- Only for a plugin already on the `/next` preview, read
-  references/backend-context.md for server and host
-  Context APIs, thread methods, event streams and queue actions, background workers, cron schedules, service declarations,
-  effects and typed remote namespaces.
-- Only for the preview, read references/resources.md for injected machine and workspace resources.
-- Only for the preview, read references/client-context.md for React Context hooks, app services, live remote snapshots,
-  subscriptions and server invalidation.
-- Read references/backend-sdk.md for the `bb.sdk` area map, threads, plugin
-  metadata, files, terminals, attachments, calls to another plugin's RPC, and
-  thread files with the `thread.delete_finalize` hook.
-- Read references/backend-api-index.md to check every public backend, host,
-  AI-service, and test export.
-- Read references/backend-events.md for lifecycle events, the dispatch hook,
-  environment providers, HTTP, RPC, realtime, background services, and
-  schedules.
-- Read references/backend-machines.md for machine providers, core project source
-  setup, enrollment/bootstrap helpers, and server access.
-- Read references/backend-cli-agents.md for CLI commands, input forms, agent
-  tools, agent configuration, and helper AI services.
-- Read references/providers.md only when the plugin registers an agent
-  provider or contributes provider environment variables. Its contract lives
-  in docs/provider-plugin-api.md and docs/provider-bridge-protocol.md in the
-  bb repository.
-- Read references/provider-bridge-api-index.md to check every public provider
-  bridge, bridge-test, and ACP export.
-- Read references/backend-ui-lifecycle.md for host-rendered UI, status, cleanup,
-  and reload behavior.
-
-### Frontend on V1 (`app.*`)
-
-The components and slots described here are the same in both APIs:
-`app.slots.navPanel(…)` is `ctx.shell.navPanel.add(…)`.
-
-- Read references/frontend-registration.md for definePluginApp, definePlugin,
-  plugin-owned slots, thread header and Browser toolbar controls.
-- Read references/frontend-thread-list.md to replace the sidebar thread list
-  (`experimental_threadList`), read live threads, and window rows against the
-  sidebar's scroll element.
-- Read references/exclusive-slots.md for which plugin draws a one-plugin
-  surface (composer, thread list, navigation, renderers, thread outline, file
-  openers, code fences, directives) and how a plugin may write that pick.
-- Read references/frontend-thread-header-row.md to add a full-width row under
-  the thread header (`experimental_threadHeaderRow`), such as a tab strip, or
-  to replace the thread title in the header (`experimental_threadHeaderTitle`).
-- Read references/frontend-thread-rail.md to replace bb's thread outline
-  (`experimental_threadRailOutline`), add an item to the rail beside the
-  conversation (`experimental_threadRail`), read a thread's prompts and what
-  the pane shows, or reveal a message.
-- Read references/frontend-sidebar-navigation.md for navigation providers
-  (rail or list placement) and controls beside the sidebar toggle.
-- Read references/frontend-thread-row-metadata.md to add a badge to every thread
-  row (`experimental_threadRowMetadata`) or draw those badges on your own rows.
-- Read references/frontend-panel-tabs.md to list the side panel's open tabs,
-  bb's included, and select or close them.
-- Read references/frontend-thread-context-card.md to add a row or section to
-  the thread context card beside each thread's transcript, or for a context
-  segment's focus handoff and related-thread data.
-- Read references/frontend-collapsible-stack-card.md to show a collapsible
-  card above a thread's composer (`experimental_CollapsibleStackCard`) from
-  your provider's extension state.
-- Read references/frontend-pull-requests.md to show bb's pull request badge
-  (`experimental_ThreadRowMetadata`) or a thread's GitHub pull request on a row,
-  or to migrate off `experimental_useSidebarThreadPullRequest`.
-- Read references/git-reads.md to read an environment's git status, changed
-  files or diffs, or to migrate off the retired `environments.status` and
-  `diff*` SDK methods.
-- Read references/frontend-api-index.md to check every public frontend
-  runtime value and type export.
-- Read references/frontend-core-slots.md for trusted content scripts, homepage,
-  settings, navigation, thread panels, environment and machine provider
-  inputs, interactions, sidebar actions, file openers, the provider directory,
-  and tab API migration.
-- Read references/frontend-renderer-slots.md for source, diff, message,
-  timeline, palette, and provider-icon renderers or actions.
-- Read references/frontend-components.md for ThreadChat, provider controls,
-  source and diff viewers, links, panels, the new-thread composer, and shared
-  icons.
-- Read references/frontend-hooks-and-ui.md for hooks, composer customization,
-  vendored components, runtime shims, crash isolation, and styling.
-- Read references/frontend-navigation.md to open or link a thread, a message
-  in it, the New thread screen, settings, or an installed plugin's management
-  page.
-
-### Testing
-
-- Read references/frontend-testing-api-index.md to check every frontend test
-  runtime value and type export.
-- Read references/testing.md before you add tests or run a live plugin loop,
-  and for reference plugins to copy from.
-
-## Contract rules
-
-- Parse freeform input at the boundary and pass typed values internally.
-- Declare only manifest fields and settings that the plugin implements.
+- Parse input at the boundary. Treat frontend parameters and stored values as
+  untrusted.
 - Keep secret settings on the server.
-- Treat frontend parameters and persisted values as untrusted input.
-- Return bounded CLI and agent-tool output.
-- Document plugin commands, settings, and operating constraints in the plugin's
-  own `skills/` directory. The core CLI skill owns generic plugin management,
-  not individual plugin behavior.
-- Dispose every service, schedule, listener, content script, and resource.
-- Use SDK host components and navigation for host-owned behavior.
-- Use vendored UI source for plugin-owned controls.
-- Keep experimental names until the public API audit stabilizes them.
-- Use current names. Compatibility aliases can warn and can expire after one
-  release. Removed APIs can throw.
-- Run bb plugin types when SDK declaration versions can drift.
-- Run bb plugin build before install, release, or publishing, and
-  bb plugin publish --check before a release meant for the public marketplace.
+- Limit the size of CLI and agent-tool output.
+- Clean up every service, schedule, listener, content script, and resource.
+- Use the SDK's components and navigation for what bb owns, and vendored UI
+  source for your own controls.
+- Declare only manifest fields and settings that the plugin implements.
+- Use current names. An alias can warn and disappear after one release, and a
+  removed API can throw. Keep `experimental_` names as they are.
+- Document the plugin's commands, settings, and limits in its own `skills/`
+  directory.
+- Inside the bb repository, a new bb service goes in
+  `@get-bb/plugin/experimental` until its shape is settled. Add an entry in
+  `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
+  change.
 
-## Verification
+## References: start, test, release
 
-Confirm the backend contract, frontend contract, manifest, generated bundle,
-and live behavior that the change affects. Use focused tests for failure-prone
-policy and lifecycle behavior.
+| Task                                                                                                    | Read                                                     |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A first plugin, manifest, branding, IDs, builds, installs, dependencies                                 | [references/quickstart.md](references/quickstart.md)     |
+| Tests, a live plugin loop, example plugins to copy from                                                 | [references/testing.md](references/testing.md)           |
+| Doctor, graph, API lookup, updates, Git or npm release, several plugins in one repository, marketplaces | [references/distribution.md](references/distribution.md) |
+
+## References: backend
+
+| Task                                                                                                    | Read                                                                     |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| The factory, which reference covers each `bb.*` member, logging, settings, storage, host entries        | [references/backend-foundation.md](references/backend-foundation.md)     |
+| Threads, plugin metadata, files, terminals, attachments, another plugin's RPC, `thread.delete_finalize` | [references/backend-sdk.md](references/backend-sdk.md)                   |
+| Lifecycle events, the dispatch hook, environment providers, HTTP, RPC, realtime, services, schedules    | [references/backend-events.md](references/backend-events.md)             |
+| CLI commands, input forms, agent tools and configuration, helper AI services                            | [references/backend-cli-agents.md](references/backend-cli-agents.md)     |
+| Machine providers, project checkout, enrollment, server access                                          | [references/backend-machines.md](references/backend-machines.md)         |
+| An agent provider, or provider environment variables                                                    | [references/providers.md](references/providers.md)                       |
+| Host-rendered UI, status, cleanup, reload                                                               | [references/backend-ui-lifecycle.md](references/backend-ui-lifecycle.md) |
+| An environment's git status, files, or diffs, or replacing `environments.status` and `diff*`            | [references/git-reads.md](references/git-reads.md)                       |
+
+The provider contract itself is in `docs/provider-plugin-api.md` and
+`docs/provider-bridge-protocol.md` in the bb repository.
+
+Only for a plugin on the `/next` preview:
+
+- [references/backend-context.md](references/backend-context.md): server and
+  host Context, thread methods, event streams, workers, schedules, services, and
+  remote namespaces.
+- [references/resources.md](references/resources.md): injected machine and
+  folder resources.
+- [references/client-context.md](references/client-context.md): React Context
+  hooks, app services, live snapshots, and invalidation.
+
+## References: frontend
+
+| Task                                                                                                                             | Read                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `definePluginApp`, `definePlugin`, plugin-owned slots, thread header and Browser toolbar controls                                | [references/frontend-registration.md](references/frontend-registration.md)                     |
+| Homepage, settings, navigation, thread panels, provider inputs, sidebar actions, file openers, content scripts, the tab API move | [references/frontend-core-slots.md](references/frontend-core-slots.md)                         |
+| ThreadChat, provider controls, source and diff viewers, links, the new-thread composer, icons                                    | [references/frontend-components.md](references/frontend-components.md)                         |
+| Hooks, composer customization, vendored components, crash isolation, styling                                                     | [references/frontend-hooks-and-ui.md](references/frontend-hooks-and-ui.md)                     |
+| Source, diff, message, timeline, palette, and provider-icon renderers                                                            | [references/frontend-renderer-slots.md](references/frontend-renderer-slots.md)                 |
+| Open or link a thread, a message, the New thread screen, settings, or a plugin's page                                            | [references/frontend-navigation.md](references/frontend-navigation.md)                         |
+| Which plugin draws a surface that only one can, and how to set that choice                                                       | [references/exclusive-slots.md](references/exclusive-slots.md)                                 |
+| Replace the sidebar thread list, read live threads, window rows                                                                  | [references/frontend-thread-list.md](references/frontend-thread-list.md)                       |
+| Navigation providers, and controls beside the sidebar toggle                                                                     | [references/frontend-sidebar-navigation.md](references/frontend-sidebar-navigation.md)         |
+| A badge on every thread row, or those badges on your own rows                                                                    | [references/frontend-thread-row-metadata.md](references/frontend-thread-row-metadata.md)       |
+| A row under the thread header, or a different thread title                                                                       | [references/frontend-thread-header-row.md](references/frontend-thread-header-row.md)           |
+| The thread outline, the rail beside the conversation, a thread's prompts, revealing a message                                    | [references/frontend-thread-rail.md](references/frontend-thread-rail.md)                       |
+| The thread context card, a context segment's focus, related-thread data                                                          | [references/frontend-thread-context-card.md](references/frontend-thread-context-card.md)       |
+| A collapsible card above the composer                                                                                            | [references/frontend-collapsible-stack-card.md](references/frontend-collapsible-stack-card.md) |
+| The side panel's open tabs                                                                                                       | [references/frontend-panel-tabs.md](references/frontend-panel-tabs.md)                         |
+| bb's pull request badge or a thread's pull request, or replacing `experimental_useSidebarThreadPullRequest`                      | [references/frontend-pull-requests.md](references/frontend-pull-requests.md)                   |
+
+## Check that an export exists
+
+These generated files list every public export:
+
+- [references/backend-api-index.md](references/backend-api-index.md): backend,
+  host, AI services, and tests.
+- [references/frontend-api-index.md](references/frontend-api-index.md): frontend
+  values and types.
+- [references/frontend-testing-api-index.md](references/frontend-testing-api-index.md):
+  frontend tests.
+- [references/provider-bridge-api-index.md](references/provider-bridge-api-index.md):
+  provider bridge, bridge tests, and ACP.

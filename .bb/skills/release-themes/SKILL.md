@@ -1,16 +1,16 @@
 ---
 name: release-themes
-description: Group a range of bb releases into narrative themes grounded in docs/VISION.md and the release notes, written in their plain voice. Use for release roundups, team updates, or to "theme", "group" or "summarize" several bb releases, or "what did bb ship this month".
+description: "Groups several bb releases into themes based on docs/VISION.md and the release notes, written in the notes' plain voice. Use for a release roundup or team update, or when asked what bb shipped over a month or a range of versions. For the monthly email itself, start with monthly-release-email."
 ---
 
 # Release themes
 
 Group a period's bb releases by the product direction they advance, and
 summarize each group in the release notes' own plain voice. The reader should
-come away knowing what shipped and what bb is becoming. They should not feel
-sold to.
+come away knowing what shipped and what bb is becoming, without feeling sold to.
 
-Run from the repository root.
+Run from the repository root. Work in this order: read the sources, follow
+"Method", write in the "Voice", make the "Checks before writing", then "Verify".
 
 ## Sources
 

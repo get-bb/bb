@@ -1,69 +1,61 @@
 ---
 name: share-server-links
-description: "Expose a local HTTP server through BB Connect and give the user its remotely accessible URL."
+description: "Gives the user a remotely reachable URL for a local HTTP server through bb connect, and manages port shares and remote access. Use after starting a dev server, preview, or report the user should open, when a localhost link doesn't work for them, or when asked to share, list, or revoke ports or turn remote access on or off."
 ---
 
-# Share local server links via bb connect
+# Share local server links
 
-When you start an HTTP server the user should open, give them a connect share
-URL — not a localhost URL. Shares work from threads running on any enrolled
-host. For host threads the command resolves the thread's host automatically;
-threads without an environment must name the machine running the server.
+A localhost URL only works on the machine running the server. When the user
+should open a server you started, give them a bb connect share URL.
 
-1. Check remote access: run `bb connect status --json`. If `paired` is
-   false, give the localhost URL and mention that remote URLs work once this
-   bb is signed in to its bb account (`bb account login`). If `enabled` is
-   false, the user turned remote access off with `bb connect off`; give the
-   localhost URL and mention `bb connect on`. Don't turn it on or sign in
-   yourself unless the user asks.
-2. From the thread that started the HTTP server, run `bb connect expose
-   <port>`. It prints that host's share URL. Use `--host <name-or-id>` only
-   for a thread without an environment, or when you intentionally need another enrolled host; outside a thread,
-   sharing defaults to the machine running the bb server.
-3. Give the returned URL to the user as a markdown link. It works for viewers
-   who have the owner's getbb.app session; it is not a public internet link.
-4. When the server stops, run `bb connect unexpose <port>` from the same
-   thread (with the same `--host` for a hostless thread) so the share is cleaned up. Use
-   `bb connect shares [--host <name-or-id>]` to inspect that host's shares.
+1. Run `bb connect status --json`.
+   - `paired: false`: give the localhost URL and say remote URLs work once this
+     bb is signed in (`bb account login`).
+   - `enabled: false`: the user turned remote access off. Give the localhost URL
+     and mention `bb connect on`.
+   - Don't sign in or turn it on unless the user asks.
+2. Run `bb connect expose <port>` from the thread that started the server. It
+   prints the share URL for that thread's machine.
+3. Give the user that URL as a Markdown link. It opens for people signed in to
+   the owner's getbb.app account; it is not public.
+4. When the server stops, run `bb connect unexpose <port>`.
 
-Use `bb connect unexpose-all [--host <id>] [--json]` to revoke all shared ports
-on one machine, including an unavailable machine. It defaults to the host thread's
-machine; a hostless thread must pass `--host`, or the server machine outside a thread, and keeps machine pairing intact.
-Each collapsible machine group in settings offers **Revoke all** for that machine.
-Another plugin calls `unexposeAll({ hostId })` on the `Connect` service and gets
-`{ removed: number }` back. Bulk revocation attempts every share on that
-machine; any failures report partial progress and can be retried.
+## Which machine
 
-`bb connect --help` and `bb connect <command> --help` print the commands and
-their flags and exit 0. Unknown commands and flags fail with a suggestion —
-`bb connect list` points at `bb connect shares` — and with `--json` a failure
-prints `{"ok":false,"error":{"code":…,"message":…}}` on stdout while the same
-message stays on stderr.
+A thread with an environment uses its own machine. A thread without one must
+pass `--host <name-or-id>` to `expose`, `unexpose`, `shares`, and
+`unexpose-all`. Outside a thread the default is the machine running the bb
+server.
 
-Server-host shares use `https://<server-label>--<port>.<base-domain>` through
-the server tunnel. Other enrolled hosts use
-`https://<machine-label>--<port>.<base-domain>` through their daemon. If a
-machine was not enrolled through Connect, expose fails with instructions to
-remove and re-add it under Settings > Machines.
+If a machine was not enrolled through Connect, `expose` fails and says to remove
+and re-add it in Settings → Machines.
 
-## Remote access and the bb account
+## Manage shares
 
-Remote access runs through the bb account plugin, which holds the getbb.app
-pairing. `bb connect off` turns remote access off and keeps the account
-signed in; `bb connect on` turns it back on. Both set the connect
-`remoteAccess` setting (`bb plugin config connect set remoteAccess false`).
-`bb account logout` forgets the
-pairing, and `bb account status` shows which account is signed in.
-`bb connect --code <code>` still pairs with a dashboard code like
-`bb account login --code <code>`, and also turns remote access back on if it
-was off. `--server` takes the dashboard's `https://<handle>.getbb.app` (or
-`https://<handle>.vibecodethis.site`) URL; other origins are refused.
+```sh
+bb connect shares [--host <name-or-id>]
+bb connect unexpose-all [--host <name-or-id>] [--json]
+```
 
-## Agent instructions setting
+`unexpose-all` revokes every share on one machine, even an unavailable one, and
+keeps its pairing. If some fail, it reports partial progress; run it again.
+Settings has **Revoke all** per machine. Another plugin calls
+`unexposeAll({ hostId })` on the `Connect` service and gets
+`{ removed: number }`.
 
-Settings → Installed plugins → Connect has a "Tell agents about remote access"
-toggle, enabled by default. Use
-`bb plugin config connect set sendRemoteInstructions false` to suppress the
-remote-access message, or `true` to restore it. This controls only the message;
-sharing still works. The message otherwise requires active or recent remote
-usage. Changes apply when session instructions are next assembled.
+Share addresses look like `https://<machine-label>--<port>.<base-domain>`; the
+server machine uses the server's label.
+
+## Remote access
+
+- `bb connect off` and `on` switch remote access and keep the account signed in.
+  They set the `remoteAccess` setting of the `connect` plugin.
+- `bb connect --code <code>` pairs like `bb account login --code`, and turns
+  remote access back on. `--server` accepts only `https://<handle>.getbb.app` or
+  `https://<handle>.vibecodethis.site`.
+- Sign-in and sign-out belong to the `bb-account` skill.
+
+bb tells agents about remote access while remote use is active or recent. Turn
+that message off with
+`bb plugin config connect set sendRemoteInstructions false`. Sharing still
+works, and the change applies when a session's instructions are next assembled.

@@ -1,12 +1,12 @@
 ---
 name: bb-cli
-description: "Inspect or manage BB state with the bb CLI; use for BB commands and configuration."
+description: "Uses the bb CLI to inspect and manage bb itself: threads, projects, environments, machines, providers, settings, terminals, and plugins. Use when asked to spawn, message, check on, or clean up threads or agents, to run something on another machine, to configure bb, or whenever you are about to run a bb command you haven't checked."
 ---
 
-# BB CLI
+# bb CLI
 
-Use bb for BB state and actions. `bb guide` is the reference manual; this skill
-says where to look and how to use bb well.
+`bb guide` is the reference manual. This skill says where to look in it and what
+goes wrong in practice.
 
 ## Start with context
 
@@ -18,29 +18,29 @@ bb status --json
   is the full reference for one area.
 - `bb guide commands <group>` prints every command in a group with its options.
   `bb <command> --help` shows current flags and defaults.
-- references/command-index.md lists every core command path and alias.
+- [references/command-index.md](references/command-index.md) lists every core command path and alias.
 
 ## Find the chapter
 
-| Task                                                                      | Read                           |
-| ------------------------------------------------------------------------- | ------------------------------ |
-| Spawn, hand off, or fork threads; edit a sent message                     | `bb guide threads`             |
-| List, inspect, wait on, or open threads                                   | `bb guide thread-inspection`   |
-| Message threads, answer interactions, manage queues                       | `bb guide thread-messaging`    |
-| Stop, clear, compact, retry, archive, or delete threads                   | `bb guide thread-lifecycle`    |
-| Worktree setup hooks, environment inspection, commits, pull requests      | `bb guide environments`        |
-| Enroll, create, update, suspend, or remove machines; move the server      | `bb guide machines`            |
-| Sign other browsers, phones, or CLIs in; list or revoke signed-in devices | `bb guide machines`            |
-| Projects, sources, attachments, project files                             | `bb guide projects`            |
-| Providers, models, service tiers, custom models                           | `bb guide providers`           |
-| Run a command on another machine; dev servers and long-running commands   | `bb guide terminals`           |
-| Settings, keyboard shortcuts, sidebar preferences, themes, files, voice   | `bb guide customization`       |
-| `AGENTS.md` and skills                                                    | `bb guide agent-configuration` |
-| Plugins and marketplaces                                                  | `bb guide plugins`             |
-| Scheduled work                                                            | the `automations` skill        |
-| Built-in browser tabs                                                     | `bb guide browser`             |
-| `--json` output shapes and the error envelope                             | `bb guide json`                |
-| Writing theme CSS                                                         | references/theming.md          |
+| Task                                                                      | Read                                           |
+| ------------------------------------------------------------------------- | ---------------------------------------------- |
+| Spawn, hand off, or fork threads; edit a sent message                     | `bb guide threads`                             |
+| List, inspect, wait on, or open threads                                   | `bb guide thread-inspection`                   |
+| Message threads, answer interactions, manage queues                       | `bb guide thread-messaging`                    |
+| Stop, clear, compact, retry, archive, or delete threads                   | `bb guide thread-lifecycle`                    |
+| Worktree setup hooks, environment inspection, commits, pull requests      | `bb guide environments`                        |
+| Enroll, create, update, suspend, or remove machines; move the server      | `bb guide machines`                            |
+| Sign other browsers, phones, or CLIs in; list or revoke signed-in devices | `bb guide machines`                            |
+| Projects, sources, attachments, project files                             | `bb guide projects`                            |
+| Providers, models, service tiers, custom models                           | `bb guide providers`                           |
+| Run a command on another machine; dev servers and long-running commands   | `bb guide terminals`                           |
+| Settings, keyboard shortcuts, sidebar preferences, themes, files, voice   | `bb guide customization`                       |
+| `AGENTS.md` and skills                                                    | `bb guide agent-configuration`                 |
+| Plugins and marketplaces                                                  | `bb guide plugins`                             |
+| Scheduled work                                                            | the `automations` skill                        |
+| Built-in browser tabs                                                     | `bb guide browser`                             |
+| `--json` output shapes and the error envelope                             | `bb guide json`                                |
+| Writing theme CSS                                                         | [references/theming.md](references/theming.md) |
 
 A plugin's commands and settings are documented in that plugin's own skill.
 `bb plugin list` shows which commands each plugin contributes.
@@ -62,7 +62,6 @@ A plugin's commands and settings are documented in that plugin's own skill.
   backticks and `$(...)` before bb sees the text.
 - Prefer non-interactive commands. Pass `--yes` only for a destructive command
   the user confirmed.
-- Inspect real status, logs, and diffs instead of assuming.
 - Examples use POSIX shell syntax. In PowerShell, read an environment variable
   as `$env:NAME`, separate commands with `;`, and continue a line with a
   backtick.
@@ -122,7 +121,5 @@ bb skill list --json  # add --environment <id> when the thread has one
 A server-placed bb harness thread has no `BB_ENVIRONMENT_ID` or `BB_THREAD_STORAGE`.
 Use a named environment or machine for environment-specific commands.
 
-## Completion
-
-Confirm the command result and any affected thread, environment, plugin, or
-remote service. Report the stable ID or URL that the user needs next.
+When you finish, check that the change took effect, and give the user the ID or URL
+they need next.

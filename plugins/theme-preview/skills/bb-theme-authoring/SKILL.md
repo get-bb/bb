@@ -1,6 +1,6 @@
 ---
 name: bb-theme-authoring
-description: "Create or edit BB color themes and inspect them in the Theme Preview panel."
+description: "Creates and edits bb color themes (theme.css) and checks them in the Theme Preview panel. Use when the user wants bb to look different, to match a palette or brand, or to fix colors or contrast in a theme, and when adding a theme to a plugin."
 ---
 
 # Authoring a bb theme
@@ -14,8 +14,7 @@ other. Nothing needs a restart.
 Theme Preview is visualization and validation only. It never creates, writes,
 forks, repairs, or deletes a theme resource. Create and update `theme.css` from
 the separate agent thread; use the existing `bb theme` commands to locate,
-inspect, and activate themes. Validation reports inconsistent or inaccessible
-results, but it never changes authored values.
+inspect, and activate themes.
 
 ## Where themes live
 
@@ -40,7 +39,8 @@ Two top-level blocks. Light values in `:root, .light`, dark values in `.dark`.
 Every declaration is a `--token: value;` custom property.
 
 ```css
-:root, .light {
+:root,
+.light {
   --canvas: #f4f4f4;
   --ink: #0a0a0a;
   --primary: #2e6f95;
@@ -61,14 +61,14 @@ base theme. The anchors that drive the most are `--canvas`, `--ink`,
 
 ### Tokens worth knowing
 
-| group | tokens |
-| --- | --- |
-| Surfaces | `--canvas` `--sidebar` `--card` `--popover` `--secondary` `--muted` `--surface-recessed-solid` `--surface-scrim` |
-| Ink | `--ink` (body) `--foreground` `--muted-foreground` `--subtle-foreground` `--readback-foreground` `--sidebar-foreground` |
+| group            | tokens                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces         | `--canvas` `--sidebar` `--card` `--popover` `--secondary` `--muted` `--surface-recessed-solid` `--surface-scrim`                                |
+| Ink              | `--ink` (body) `--foreground` `--muted-foreground` `--subtle-foreground` `--readback-foreground` `--sidebar-foreground`                         |
 | Accent and state | `--primary` `--primary-foreground` `--file-accent` `--timeline-accent` `--surface-selected` `--state-hover` `--state-active` `--sidebar-accent` |
-| Status | `--success` `--warning` `--warning-text` `--destructive` `--destructive-text` `--pr-merged` `--diff-added` `--diff-removed` |
-| Lines | `--border` `--border-hairline` `--border-seam` `--sidebar-border` `--input` `--ring` |
-| Type | `--font-sans` `--font-mono` `--font-terminal` (declare once in `:root`) |
+| Status           | `--success` `--warning` `--warning-text` `--destructive` `--destructive-text` `--pr-merged` `--diff-added` `--diff-removed`                     |
+| Lines            | `--border` `--border-hairline` `--border-seam` `--sidebar-border` `--input` `--ring`                                                            |
+| Type             | `--font-sans` `--font-mono` `--font-terminal` (declare once in `:root`)                                                                         |
 
 How bb uses them (from bb's own components, so you can predict the result):
 sidebar rows hover with `--sidebar-accent`, the open thread's row is
@@ -114,5 +114,5 @@ thread; Theme Preview does not block or automatically adjust the theme.
 
 Keep dark-mode text below ~12:1 on near-black surfaces; higher blooms on OLED.
 
-For manifest-contributed themes, read
+To ship a theme inside a plugin, read
 [references/plugin-themes.md](references/plugin-themes.md).
