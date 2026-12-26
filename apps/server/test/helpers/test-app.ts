@@ -55,6 +55,7 @@ import { createAppVersionService } from "../../src/services/system/app-version.j
 import { createBbAppManagedConfigReloader } from "../../src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
 import { TerminalSessionLifecycle } from "../../src/services/terminals/terminal-session-lifecycle.js";
+import { TerminalShells } from "../../src/services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "../../src/lifecycle-dedupers.js";
 import type { ServerAppDeps, ServerRuntimeConfig } from "../../src/types.js";
 import {
@@ -281,16 +282,21 @@ export async function createTestAppHarness(
     appUrl: "https://bb.example.test",
     ...configOverrides,
   };
-  const terminalSessions = new TerminalSessionLifecycle({
+  const terminalShells = new TerminalShells({
     attachTimeoutMs: terminalAttachTimeoutMs,
-    ...(terminalCloseTimeoutMs === undefined
-      ? {}
-      : { closeTimeoutMs: terminalCloseTimeoutMs }),
     config,
     db,
     hub,
-    logger,
     openTimeoutMs: terminalOpenTimeoutMs,
+  });
+  const terminalSessions = new TerminalSessionLifecycle({
+    ...(terminalCloseTimeoutMs === undefined
+      ? {}
+      : { closeTimeoutMs: terminalCloseTimeoutMs }),
+    db,
+    hub,
+    logger,
+    shells: terminalShells,
   });
   const bbAppManagedConfig = await createBbAppManagedConfigReloader({
     config,
@@ -414,6 +420,7 @@ export async function createTestAppHarness(
     skillTreeRegistry,
     telemetry,
     terminalSessions,
+    terminalShells,
     watchInterests,
     sharedPorts,
     walCheckpointer,

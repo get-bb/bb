@@ -390,7 +390,7 @@ function acknowledgeTerminalOpen(
   openMessage: TerminalOpenMessage,
   initialCwd = "/tmp/terminal-workspace",
 ): void {
-  fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+  fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
     hostId: fixture.host.id,
     sessionId: fixture.session.id,
     message: {
@@ -803,7 +803,7 @@ describe("public terminal routes", () => {
     });
     const browserSocket = createFakeBrowserSocket();
 
-    fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+    fixture.harness.deps.terminalShells.attachBrowserTerminal({
       outputAcks: false,
       socket: browserSocket,
       sinceSeq: 0,
@@ -827,7 +827,7 @@ describe("public terminal routes", () => {
       );
     }
 
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -849,7 +849,7 @@ describe("public terminal routes", () => {
       }),
     );
 
-    fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+    fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
       socket: browserSocket,
       terminalId: stored.id,
       message: {
@@ -1058,7 +1058,7 @@ describe("public terminal routes", () => {
       },
     });
 
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1104,7 +1104,7 @@ describe("public terminal routes", () => {
     }
     expect(openMessage.terminalId).toBe(terminalId);
 
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1133,7 +1133,7 @@ describe("public terminal routes", () => {
       await startPendingTerminalOpen(fixture);
 
     acknowledgeTerminalOpen(fixture, openMessage);
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1369,7 +1369,7 @@ describe("public terminal routes", () => {
         tailBytes,
       });
 
-      fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+      fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
         hostId: fixture.host.id,
         sessionId: fixture.session.id,
         message: {
@@ -1435,7 +1435,7 @@ describe("public terminal routes", () => {
         `Expected terminal.attach, received ${attachMessage.type}`,
       );
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1493,7 +1493,7 @@ describe("public terminal routes", () => {
       `/api/v1/terminals/${session.id}/output`,
     );
     await waitForDaemonMessage(fixture.socket);
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1509,7 +1509,7 @@ describe("public terminal routes", () => {
         `Expected terminal.attach, received ${retryMessage.type}`,
       );
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1564,7 +1564,7 @@ describe("public terminal routes", () => {
         `Expected terminal.attach, received ${attachMessage.type}`,
       );
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -1762,7 +1762,7 @@ describe("public terminal routes", () => {
       dataBase64: Buffer.from(`chunk-${seq}`).toString("base64"),
     });
     const sendOutput = (sessionId: string, seq: number) =>
-      fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+      fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
         hostId: fixture.host.id,
         sessionId,
         message: {
@@ -1820,7 +1820,7 @@ describe("public terminal routes", () => {
     sendOutput(replacementSession.id, 3);
     expect(browserOutputSeqs()).toEqual([0]);
 
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: replacementSession.id,
       message: {
@@ -1864,19 +1864,19 @@ describe("public terminal routes", () => {
         fixture.harness.hub.unregisterDaemon(fixture.session.id);
       }
       const browserSocket = createFakeBrowserSocket();
-      fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+      fixture.harness.deps.terminalShells.attachBrowserTerminal({
         outputAcks: false,
         socket: browserSocket,
         sinceSeq: 5,
         terminalId: stored.id,
       });
 
-      fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+      fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
         message: { type: "resize", cols: 100, rows: 30 },
         socket: browserSocket,
         terminalId: stored.id,
       });
-      fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+      fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
         message: { type: "input", dataBase64: btoa("ls\n") },
         socket: browserSocket,
         terminalId: stored.id,
@@ -1936,7 +1936,7 @@ describe("public terminal routes", () => {
         title: "Terminal 1",
       });
       const sendOutput = (seq: number) =>
-        fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+        fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
           hostId: fixture.host.id,
           sessionId: fixture.session.id,
           message: {
@@ -1950,7 +1950,7 @@ describe("public terminal routes", () => {
         });
       if (watchedFirst) {
         const firstBrowserSocket = createFakeBrowserSocket();
-        fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+        fixture.harness.deps.terminalShells.attachBrowserTerminal({
           outputAcks: false,
           socket: firstBrowserSocket,
           sinceSeq: 0,
@@ -1962,7 +1962,7 @@ describe("public terminal routes", () => {
             `Expected terminal.attach, received ${attachMessage.type}`,
           );
         }
-        fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+        fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
           hostId: fixture.host.id,
           sessionId: fixture.session.id,
           message: {
@@ -1976,7 +1976,7 @@ describe("public terminal routes", () => {
         });
         sendOutput(0);
         sendOutput(1);
-        fixture.harness.deps.terminalSessions.detachBrowserTerminal({
+        fixture.harness.deps.terminalShells.detachBrowserTerminal({
           socket: firstBrowserSocket,
           terminalId: stored.id,
         });
@@ -1988,7 +1988,7 @@ describe("public terminal routes", () => {
         sessionId: fixture.session.id,
       });
       const browserSocket = createFakeBrowserSocket();
-      fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+      fixture.harness.deps.terminalShells.attachBrowserTerminal({
         outputAcks: false,
         socket: browserSocket,
         sinceSeq: 0,
@@ -2451,7 +2451,7 @@ describe("public terminal routes", () => {
       terminalId: stored.id,
       reason: "user",
     });
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2509,7 +2509,7 @@ describe("public terminal routes", () => {
     if (openMessage.type !== "terminal.open") {
       throw new Error(`Expected terminal.open, received ${openMessage.type}`);
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2566,7 +2566,7 @@ describe("public terminal routes", () => {
       terminalId: stored.id,
       reason: "user",
     });
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2773,7 +2773,7 @@ describe("public terminal routes", () => {
       terminalId: stored.id,
       reason: "user",
     });
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2813,7 +2813,7 @@ describe("public terminal routes", () => {
     const firstSocket = createFakeBrowserSocket();
     const secondSocket = createFakeBrowserSocket();
 
-    fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+    fixture.harness.deps.terminalShells.attachBrowserTerminal({
       outputAcks: false,
       terminalId: stored.id,
       socket: firstSocket,
@@ -2823,7 +2823,7 @@ describe("public terminal routes", () => {
     if (firstAttach.type !== "terminal.attach") {
       throw new Error(`Expected terminal.attach, received ${firstAttach.type}`);
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2836,7 +2836,7 @@ describe("public terminal routes", () => {
       },
     });
 
-    fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+    fixture.harness.deps.terminalShells.attachBrowserTerminal({
       outputAcks: false,
       terminalId: stored.id,
       socket: secondSocket,
@@ -2848,7 +2848,7 @@ describe("public terminal routes", () => {
         `Expected terminal.attach, received ${secondAttach.type}`,
       );
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2860,7 +2860,7 @@ describe("public terminal routes", () => {
       },
     });
 
-    fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+    fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
       terminalId: stored.id,
       socket: firstSocket,
       message: { type: "resize", cols: 120, rows: 40 },
@@ -2890,7 +2890,7 @@ describe("public terminal routes", () => {
     });
     const browserSocket = createFakeBrowserSocket();
     const sendOutput = (seq: number) =>
-      fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+      fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
         hostId: fixture.host.id,
         sessionId: fixture.session.id,
         message: {
@@ -2903,7 +2903,7 @@ describe("public terminal routes", () => {
         },
       });
 
-    fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+    fixture.harness.deps.terminalShells.attachBrowserTerminal({
       outputAcks: true,
       terminalId: stored.id,
       socket: browserSocket,
@@ -2915,7 +2915,7 @@ describe("public terminal routes", () => {
         `Expected terminal.attach, received ${attachMessage.type}`,
       );
     }
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -2931,12 +2931,12 @@ describe("public terminal routes", () => {
     sendOutput(0);
     sendOutput(1);
     sendOutput(2);
-    fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+    fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
       terminalId: stored.id,
       socket: browserSocket,
       message: { type: "ack", nextSeq: 3 },
     });
-    fixture.harness.deps.terminalSessions.detachBrowserTerminal({
+    fixture.harness.deps.terminalShells.detachBrowserTerminal({
       terminalId: stored.id,
       socket: browserSocket,
     });
@@ -2968,7 +2968,7 @@ describe("public terminal routes", () => {
     });
     const browserSocket = createFakeBrowserSocket();
 
-    fixture.harness.deps.terminalSessions.attachBrowserTerminal({
+    fixture.harness.deps.terminalShells.attachBrowserTerminal({
       outputAcks: false,
       terminalId: stored.id,
       socket: browserSocket,
@@ -2990,7 +2990,7 @@ describe("public terminal routes", () => {
       seq: 0,
       dataBase64: Buffer.from("hello\n", "utf8").toString("base64"),
     };
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -3001,7 +3001,7 @@ describe("public terminal routes", () => {
     });
     expect(readBrowserMessages(browserSocket)).toEqual([]);
 
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -3027,7 +3027,7 @@ describe("public terminal routes", () => {
       seq: 1,
       dataBase64: Buffer.from("world\n", "utf8").toString("base64"),
     };
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -3041,7 +3041,7 @@ describe("public terminal routes", () => {
       chunk: liveChunk,
     });
 
-    fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+    fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
       terminalId: stored.id,
       socket: browserSocket,
       message: {
@@ -3079,7 +3079,7 @@ describe("public terminal routes", () => {
       }),
     );
 
-    fixture.harness.deps.terminalSessions.handleBrowserTerminalMessage({
+    fixture.harness.deps.terminalShells.handleBrowserTerminalMessage({
       terminalId: stored.id,
       socket: browserSocket,
       message: {
@@ -3124,7 +3124,7 @@ describe("public terminal routes", () => {
       seq: 2,
       dataBase64: Buffer.from("final output\n", "utf8").toString("base64"),
     };
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -3133,7 +3133,7 @@ describe("public terminal routes", () => {
         chunk: finalChunk,
       },
     });
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {
@@ -3157,7 +3157,7 @@ describe("public terminal routes", () => {
       }),
     ]);
 
-    fixture.harness.deps.terminalSessions.handleDaemonTerminalMessage({
+    fixture.harness.deps.terminalShells.handleDaemonTerminalMessage({
       hostId: fixture.host.id,
       sessionId: fixture.session.id,
       message: {

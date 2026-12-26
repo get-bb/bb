@@ -71,6 +71,7 @@ import { createProviderLiveCommandsCache } from "../../../apps/server/src/servic
 import { createBbAppManagedConfigReloader } from "../../../apps/server/src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../../apps/server/src/services/system/telemetry.js";
 import { TerminalSessionLifecycle } from "../../../apps/server/src/services/terminals/terminal-session-lifecycle.js";
+import { TerminalShells } from "../../../apps/server/src/services/terminals/terminal-shells.js";
 import type {
   ServerLogger,
   ServerRuntimeConfig,
@@ -245,13 +246,18 @@ async function startIntegrationServer(
     isDevelopment: false,
     performanceDiagnosticsAvailable: false,
   };
-  const terminalSessions = new TerminalSessionLifecycle({
+  const terminalShells = new TerminalShells({
     attachTimeoutMs: 50,
     config,
     db,
     hub,
-    logger: testLogger,
     openTimeoutMs: 50,
+  });
+  const terminalSessions = new TerminalSessionLifecycle({
+    db,
+    hub,
+    logger: testLogger,
+    shells: terminalShells,
   });
   const machineAuth = await createMachineAuthService({
     dataDir: serverDataDir,
@@ -384,6 +390,7 @@ async function startIntegrationServer(
     skillTreeRegistry,
     telemetry,
     terminalSessions,
+    terminalShells,
     walCheckpointer,
     watchInterests,
   };
