@@ -100,6 +100,16 @@ export const claudeModelUsageSchema = z.record(
     .passthrough(),
 );
 
+export const claudeModelTokenCountsSchema = z.record(
+  z.string(),
+  z.object({
+    inputTokens: z.number().nonnegative(),
+    outputTokens: z.number().nonnegative(),
+    cacheReadInputTokens: z.number().nonnegative(),
+    cacheCreationInputTokens: z.number().nonnegative(),
+  }),
+);
+
 const contentBlockDeltaSchema = z
   .object({
     type: z.literal("content_block_delta"),

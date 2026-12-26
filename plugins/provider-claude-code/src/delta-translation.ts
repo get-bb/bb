@@ -72,6 +72,7 @@ import {
   extractClaudeCommandExecutionOutput,
   extractClaudeCommandExitCode,
   extractClaudeContextWindowUsage,
+  extractClaudeCumulativeTokenUsage,
   extractClaudeRequestContextTokens,
   extractClaudeResultTokenUsage,
   extractStreamTextDelta,
@@ -81,6 +82,7 @@ import {
   extractToolUses,
   getNestedParentToolUseId,
   resolveClaudeModelContextWindowHint,
+  subtractClaudeTokenUsage,
 } from "./sdk-extraction.js";
 import { claudeCodeVisibilityMetadata } from "./visibility.js";
 
@@ -411,6 +413,7 @@ interface HeldSkillOpen {
 interface ClaudeThreadDialectState {
   mirror: ClaudeTurnMirror;
   cumulativeTokens: ThreadEventTokenUsageBreakdown;
+  awaitingResumedTokenTotals: boolean;
   promptCacheTtlMs: number | undefined;
   latestRequestContextTokens: number | undefined;
   latestProviderCheckpointId: string | undefined;
@@ -437,6 +440,7 @@ function createThreadState(): ClaudeThreadDialectState {
   return {
     mirror: { turnOpen: false, responseStarted: false, segment: 0 },
     cumulativeTokens: ZERO_TOKEN_USAGE,
+    awaitingResumedTokenTotals: false,
     promptCacheTtlMs: undefined,
     latestRequestContextTokens: undefined,
     latestProviderCheckpointId: undefined,
@@ -1240,16 +1244,22 @@ export function createClaudeDeltaTranslator(
     }
     const tokenUsage = extractClaudeResultTokenUsage(message);
     if (tokenUsage !== undefined) {
-      state.cumulativeTokens = addTokenUsage(
-        state.cumulativeTokens,
-        tokenUsage.last,
-      );
+      const cumulative = extractClaudeCumulativeTokenUsage(message);
+      const last =
+        (cumulative !== undefined && !state.awaitingResumedTokenTotals
+          ? subtractClaudeTokenUsage(cumulative, state.cumulativeTokens)
+          : undefined) ?? tokenUsage.last;
+      state.cumulativeTokens =
+        cumulative ?? addTokenUsage(state.cumulativeTokens, last);
+      if (cumulative !== undefined) {
+        state.awaitingResumedTokenTotals = false;
+      }
       state.promptCacheTtlMs =
         tokenUsage.promptCacheTtlMs ?? state.promptCacheTtlMs;
       deltas.push({
         kind: "usage",
         total: state.cumulativeTokens,
-        last: tokenUsage.last,
+        last,
         modelContextWindow: tokenUsage.modelContextWindow,
         ...(state.promptCacheTtlMs === undefined
           ? {}
@@ -1386,6 +1396,8 @@ export function createClaudeDeltaTranslator(
         if (!parsedMessage.success) {
           return unexpectedSdkEventDeltas(event, context);
         }
+        state.cumulativeTokens = ZERO_TOKEN_USAGE;
+        state.awaitingResumedTokenTotals = false;
         if (isTurnStartSuppressed(state)) {
           return [];
         }
@@ -1548,6 +1560,10 @@ export function createClaudeDeltaTranslator(
       resolveClaudeModelContextWindowHint(model);
   }
 
+  function resumeTokenUsage(threadId: string): void {
+    stateFor({ threadId }).awaitingResumedTokenTotals = true;
+  }
+
   function setClaudeReportedContextWindow(
     threadId: string,
     size: number,
@@ -1579,6 +1595,7 @@ export function createClaudeDeltaTranslator(
       commandDescriptionsEnabled = enabled;
     },
     hasOpenTurn,
+    resumeTokenUsage,
     setClaudeModelContextWindowHint,
     setClaudeReportedContextWindow,
     translate,

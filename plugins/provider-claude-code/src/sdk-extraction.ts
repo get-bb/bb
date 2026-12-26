@@ -1,6 +1,8 @@
 import {
   type ThreadEventContextWindowUsage,
   type ThreadEventTokenUsageBreakdown,
+  ZERO_TOKEN_USAGE,
+  addTokenUsage,
   toPositiveNumber,
   extractResultText,
   normalizeProviderCommandOutput,
@@ -10,6 +12,7 @@ import {
 import type { SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   claudeAssistantUsageMessageSchema,
+  claudeModelTokenCountsSchema,
   claudeModelUsageSchema,
   messageContentSchema,
   sdkUsageSchema,
@@ -292,6 +295,52 @@ export function extractClaudeResultTokenUsage(
       ? toPromptCacheTtlMs(parsed.data)
       : undefined,
   };
+}
+
+export function extractClaudeCumulativeTokenUsage(
+  message: ClaudeResultMessage,
+): ThreadEventTokenUsageBreakdown | undefined {
+  const parsed = claudeModelTokenCountsSchema.safeParse(message.modelUsage);
+  if (!parsed.success) {
+    return undefined;
+  }
+  let total = ZERO_TOKEN_USAGE;
+  for (const usage of Object.values(parsed.data)) {
+    total = addTokenUsage(
+      total,
+      toTokenUsageBreakdown({
+        input_tokens: usage.inputTokens,
+        output_tokens: usage.outputTokens,
+        cache_read_input_tokens: usage.cacheReadInputTokens,
+        cache_creation_input_tokens: usage.cacheCreationInputTokens,
+      }),
+    );
+  }
+  return total.totalTokens > 0 ? total : undefined;
+}
+
+export function subtractClaudeTokenUsage(
+  total: ThreadEventTokenUsageBreakdown,
+  previous: ThreadEventTokenUsageBreakdown,
+): ThreadEventTokenUsageBreakdown | undefined {
+  const inputTokens = total.inputTokens - previous.inputTokens;
+  const outputTokens = total.outputTokens - previous.outputTokens;
+  const cacheReadTokens =
+    (total.cacheReadInputTokens ?? 0) - (previous.cacheReadInputTokens ?? 0);
+  const cacheCreationTokens =
+    (total.cacheWriteInputTokens ?? 0) - (previous.cacheWriteInputTokens ?? 0);
+  if (
+    Math.min(inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens) <
+    0
+  ) {
+    return undefined;
+  }
+  return toTokenUsageBreakdown({
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    cache_read_input_tokens: cacheReadTokens,
+    cache_creation_input_tokens: cacheCreationTokens,
+  });
 }
 
 export function extractClaudeContextWindowUsage(

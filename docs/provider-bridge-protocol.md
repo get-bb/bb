@@ -215,9 +215,15 @@ deltas and owns every timeline invariant:
 - **One usage dialect.** `usage { total, last, modelContextWindow }` is
   forwarded verbatim as `thread/tokenUsage/updated`: a provider with exact
   cumulative totals (codex) sends both as reported, and a provider that
-  reports per turn (claude, pi) sums `last` into `total` itself
-  (`addTokenUsage` in the bridge kit), resetting where it sends
-  `session.reset`. The breakdown keeps each provider's own semantics:
+  reports per turn (pi) sums `last` into `total` itself (`addTokenUsage` in
+  the bridge kit), resetting where it sends `session.reset`. Claude sends the
+  session's running `modelUsage` totals as `total`, which count the main
+  agent, subagents, compaction, and the earlier runs of a resumed or forked
+  session. `last` is the growth since the previous report, so it includes
+  background work that ended between two reports. When there is nothing to
+  compare with (no `modelUsage`, the first totals after a resume or fork, or
+  counters that restarted), `last` is the result's `usage`, which counts only
+  the main agent. The breakdown keeps each provider's own semantics:
   `inputTokens` excludes cache reads/writes for Claude and Pi and includes
   them for Codex; `cachedInputTokens` is read + write for Claude/Pi and the
   reported cached count for Codex; reasoning tokens are not an extra amount

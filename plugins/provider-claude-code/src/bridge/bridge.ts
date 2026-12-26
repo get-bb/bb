@@ -1296,6 +1296,9 @@ function startResidentThreadSession(
   if (!threadSession) {
     throw new Error("Claude thread attachment has no resident session");
   }
+  if (resumeProviderThreadId !== undefined) {
+    threadSession.translator.resumeTokenUsage(attachment.threadIdRef.current);
+  }
   try {
     threadSession.session.start(resumeProviderThreadId);
   } catch (error) {

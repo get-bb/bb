@@ -22,6 +22,7 @@ describe("claude usage and fixture translation (delta path)", () => {
       const events = harness.translate({
         ...fixture,
         usage: { input_tokens: 80, output_tokens: 20, ...counts },
+        modelUsage: {},
       });
       const event = events.find(
         (event) => event.type === "thread/tokenUsage/updated",
@@ -67,6 +68,7 @@ describe("claude usage and fixture translation (delta path)", () => {
             cache_creation_input_tokens: 9,
             cache_creation: cacheCreation,
           },
+          modelUsage: {},
         })
         .find((event) => event.type === "thread/tokenUsage/updated");
       expect(event?.tokenUsage.last.inputTokens).toBe(80);
@@ -74,6 +76,205 @@ describe("claude usage and fixture translation (delta path)", () => {
     });
 
     expect(reported).toEqual(turns.map(([, ttl]) => ttl));
+  });
+
+  describe("result token totals", () => {
+    type Counts = [
+      input: number,
+      output: number,
+      cacheRead: number,
+      cacheWrite: number,
+    ];
+    const breakdown = ([input, output, read, write]: Counts) => ({
+      totalTokens: input + output + read + write,
+      inputTokens: input,
+      outputTokens: output,
+      cachedInputTokens: read + write,
+      cacheReadInputTokens: read,
+      cacheWriteInputTokens: write,
+      reasoningOutputTokens: 0,
+    });
+    const translateResult = (
+      harness: ReturnType<typeof createClaudeDeltaHarness>,
+      usage: Counts,
+      modelUsage: Record<string, Counts>,
+    ) => {
+      const threadId = "bb-thread-1";
+      harness.translate(loadFixture("assistant-text.json"), { threadId });
+      const event = harness
+        .translate(
+          {
+            ...loadFixture("result-success.json"),
+            usage: {
+              input_tokens: usage[0],
+              output_tokens: usage[1],
+              cache_read_input_tokens: usage[2],
+              cache_creation_input_tokens: usage[3],
+            },
+            modelUsage: Object.fromEntries(
+              Object.entries(modelUsage).map(([model, counts]) => [
+                model,
+                {
+                  inputTokens: counts[0],
+                  outputTokens: counts[1],
+                  cacheReadInputTokens: counts[2],
+                  cacheCreationInputTokens: counts[3],
+                  contextWindow: 200_000,
+                },
+              ]),
+            ),
+          },
+          { threadId },
+        )
+        .find((candidate) => candidate.type === "thread/tokenUsage/updated");
+      return {
+        last: event?.tokenUsage.last,
+        total: event?.tokenUsage.total,
+      };
+    };
+
+    it("counts the tokens that subagents used on other models", () => {
+      const harness = createClaudeDeltaHarness();
+
+      expect(
+        translateResult(harness, [4, 140, 59_520, 35_813], {
+          "claude-haiku-5-5": [1_235, 33, 0, 962],
+          "claude-sonnet-5-5": [4, 140, 59_520, 35_813],
+        }),
+      ).toEqual({
+        last: breakdown([1_239, 173, 59_520, 36_775]),
+        total: breakdown([1_239, 173, 59_520, 36_775]),
+      });
+      expect(
+        translateResult(harness, [3, 28, 95_000, 300], {
+          "claude-haiku-5-5": [1_235, 33, 0, 962],
+          "claude-sonnet-5-5": [7, 168, 154_520, 36_113],
+        }),
+      ).toEqual({
+        last: breakdown([3, 28, 95_000, 300]),
+        total: breakdown([1_242, 201, 154_520, 37_075]),
+      });
+    });
+
+    it("does not charge a resumed session's earlier tokens to its first turn", () => {
+      const harness = createClaudeDeltaHarness();
+      harness.translator.resumeTokenUsage("bb-thread-1");
+
+      expect(
+        translateResult(harness, [5, 50, 900, 40], {
+          "claude-sonnet-5-5": [105, 1_050, 9_900, 1_040],
+        }),
+      ).toEqual({
+        last: breakdown([5, 50, 900, 40]),
+        total: breakdown([105, 1_050, 9_900, 1_040]),
+      });
+      expect(
+        translateResult(harness, [1, 2, 3, 4], {
+          "claude-haiku-5-5": [10, 20, 30, 40],
+          "claude-sonnet-5-5": [106, 1_052, 9_903, 1_044],
+        }),
+      ).toEqual({
+        last: breakdown([11, 22, 33, 44]),
+        total: breakdown([116, 1_072, 9_933, 1_084]),
+      });
+    });
+
+    it("keeps waiting for a resumed session's totals after a result without them", () => {
+      const harness = createClaudeDeltaHarness();
+      harness.translator.resumeTokenUsage("bb-thread-1");
+      translateResult(harness, [1, 1, 1, 1], {});
+
+      expect(
+        translateResult(harness, [1, 2, 3, 4], {
+          "claude-sonnet-5-5": [100, 200, 300, 400],
+        }),
+      ).toEqual({
+        last: breakdown([1, 2, 3, 4]),
+        total: breakdown([100, 200, 300, 400]),
+      });
+    });
+
+    it("adds the turn's usage when a result carries no model counts", () => {
+      const harness = createClaudeDeltaHarness();
+      translateResult(harness, [1, 2, 3, 4], {
+        "claude-sonnet-5-5": [10, 20, 30, 40],
+      });
+
+      expect(translateResult(harness, [1, 1, 1, 1], {})).toEqual({
+        last: breakdown([1, 1, 1, 1]),
+        total: breakdown([11, 21, 31, 41]),
+      });
+      expect(
+        translateResult(harness, [1, 1, 1, 1], {
+          "claude-sonnet-5-5": [12, 22, 32, 42],
+        }),
+      ).toEqual({
+        last: breakdown([1, 1, 1, 1]),
+        total: breakdown([12, 22, 32, 42]),
+      });
+    });
+
+    it("adds background work that ended between two turns to the next report", () => {
+      const harness = createClaudeDeltaHarness();
+      const threadId = "bb-thread-1";
+      const model = (counts: Counts) => ({ "claude-sonnet-5-5": counts });
+      translateResult(harness, [10, 0, 0, 0], model([10, 0, 0, 0]));
+
+      const suppressed = harness.translate(
+        {
+          ...loadFixture("result-success.json"),
+          origin: { kind: "task-notification" },
+          modelUsage: {
+            "claude-sonnet-5-5": {
+              inputTokens: 12,
+              outputTokens: 0,
+              cacheReadInputTokens: 0,
+              cacheCreationInputTokens: 0,
+              contextWindow: 200_000,
+            },
+          },
+        },
+        { threadId },
+      );
+      expect(suppressed).toEqual([]);
+
+      expect(
+        translateResult(harness, [1, 0, 0, 0], model([13, 0, 0, 0])),
+      ).toEqual({
+        last: breakdown([3, 0, 0, 0]),
+        total: breakdown([13, 0, 0, 0]),
+      });
+    });
+
+    it("starts over when Claude's counters restart", () => {
+      const harness = createClaudeDeltaHarness();
+      translateResult(harness, [10, 20, 30, 40], {
+        "claude-sonnet-5-5": [10, 20, 30, 40],
+      });
+
+      expect(
+        translateResult(harness, [1, 2, 3, 4], {
+          "claude-sonnet-5-5": [1, 2, 3, 4],
+        }),
+      ).toEqual({
+        last: breakdown([1, 2, 3, 4]),
+        total: breakdown([1, 2, 3, 4]),
+      });
+
+      harness.translate(
+        { type: "conversation_reset" },
+        { threadId: "bb-thread-1" },
+      );
+      expect(
+        translateResult(harness, [5, 5, 5, 5], {
+          "claude-haiku-5-5": [2, 2, 2, 2],
+          "claude-sonnet-5-5": [5, 5, 5, 5],
+        }),
+      ).toEqual({
+        last: breakdown([7, 7, 7, 7]),
+        total: breakdown([7, 7, 7, 7]),
+      });
+    });
   });
 
   it("emits context-window usage on a top-level assistant message", () => {
@@ -391,57 +592,6 @@ describe("claude usage and fixture translation (delta path)", () => {
           estimated: true,
         },
       }),
-    );
-  });
-
-  it("fixture: result-success accumulates Claude token usage across turns", () => {
-    const harness = createClaudeDeltaHarness();
-
-    harness.translate(loadFixture("assistant-text.json"));
-    const firstTurnEvents = harness.translate(
-      loadFixture("result-success.json"),
-    );
-
-    harness.translate(loadFixture("assistant-text.json"));
-    const secondTurnEvents = harness.translate(
-      loadFixture("result-success.json"),
-    );
-
-    const firstTokenUsage = firstTurnEvents.find(
-      (
-        event,
-      ): event is Extract<
-        (typeof firstTurnEvents)[number],
-        { type: "thread/tokenUsage/updated" }
-      > => event.type === "thread/tokenUsage/updated",
-    );
-    const secondTokenUsage = secondTurnEvents.find(
-      (
-        event,
-      ): event is Extract<
-        (typeof secondTurnEvents)[number],
-        { type: "thread/tokenUsage/updated" }
-      > => event.type === "thread/tokenUsage/updated",
-    );
-
-    expect(firstTokenUsage?.tokenUsage.last).toMatchObject({
-      totalTokens: 16685,
-      inputTokens: 8420,
-      outputTokens: 1253,
-      cachedInputTokens: 7012,
-      cacheReadInputTokens: 6500,
-      cacheWriteInputTokens: 512,
-    });
-    expect(secondTokenUsage?.tokenUsage.total).toMatchObject({
-      totalTokens: 33370,
-      inputTokens: 16840,
-      outputTokens: 2506,
-      cachedInputTokens: 14024,
-      cacheReadInputTokens: 13000,
-      cacheWriteInputTokens: 1024,
-    });
-    expect(secondTokenUsage?.tokenUsage.last).toEqual(
-      firstTokenUsage?.tokenUsage.last,
     );
   });
 
