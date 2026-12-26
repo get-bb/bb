@@ -23,6 +23,7 @@ const SCRIPT_OUTPUT_MAX_BYTES = 1024 * 1024;
 const SCRIPT_FAILURE_DETAIL_MAX_CHARS = 200;
 const SCRIPT_TERMINATE_GRACE_MS = 1_000;
 const SCRIPT_STOP_WAIT_MS = 3_000;
+const SCRIPT_OUTPUT_DRAIN_MS = 500;
 const SCRIPT_INTERRUPTED_REASON =
   "interrupted: the automations plugin stopped before the script finished";
 
@@ -263,6 +264,7 @@ function executeWithProcessGroup(args: {
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let forceKill: NodeJS.Timeout | undefined;
+    let outputDrain: NodeJS.Timeout | undefined;
     let timeout: NodeJS.Timeout;
     const child = spawn(args.command, [args.scriptPath], {
       cwd: args.cwd,
@@ -276,6 +278,10 @@ function executeWithProcessGroup(args: {
       if (forceKill) return;
       forceKill = setTimeout(() => {
         signalProcessGroup(child, "SIGKILL");
+        outputDrain = setTimeout(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+        }, SCRIPT_OUTPUT_DRAIN_MS);
       }, SCRIPT_TERMINATE_GRACE_MS);
       forceKill.unref();
     };
@@ -305,6 +311,7 @@ function executeWithProcessGroup(args: {
     args.signal.addEventListener("abort", interrupt, { once: true });
     child.once("close", (code) => {
       args.signal.removeEventListener("abort", interrupt);
+      clearTimeout(outputDrain);
       clearTimeout(timeout);
       if (forceKill) clearTimeout(forceKill);
       signalProcessGroup(child, "SIGKILL");

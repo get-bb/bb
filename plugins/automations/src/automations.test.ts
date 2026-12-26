@@ -2297,6 +2297,53 @@ describe("script process containment", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32").each([
+    { name: "exits", ending: "process.exit(0);" },
+    { name: "keeps running", ending: "setInterval(() => {}, 1000);" },
+  ])(
+    "times out a script that $name while a detached process holds its output",
+    async ({ ending }) => {
+      const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-held-"));
+      const scriptDir = automationScriptDir(pluginDataDir, "auto_held");
+      const lifeline = await experimental_createProcessLifeline();
+      try {
+        await mkdir(scriptDir, { recursive: true });
+        await writeFile(
+          join(scriptDir, "held.mjs"),
+          [
+            'import { spawn } from "node:child_process";',
+            `const holder = spawn(process.execPath, ["-e", ${JSON.stringify(`${lifeline.holdSource("holder", 'console.log("held");')}setTimeout(() => {}, 30_000);`)}], { detached: true, stdio: ["ignore", "pipe", "inherit"] });`,
+            'holder.stdout.once("data", () => {',
+            '  console.log("done");',
+            `  ${ending}`,
+            "});",
+          ].join("\n"),
+        );
+        const result = await executeStoredScript({
+          pluginDataDir,
+          automationId: "auto_held",
+          runId: "run_held",
+          projectId: "proj_test",
+          scriptFile: "held.mjs",
+          interpreter: "node",
+          timeoutMs: 3_000,
+          serverUrl: "http://127.0.0.1:1",
+          serverDataDir: "/tmp/bb-data",
+          workingDir: scriptsRoot(pluginDataDir),
+          signal: new AbortController().signal,
+        });
+        const [holder] = await lifeline.waitForHolders(1);
+        expect(result.output).toContain("done");
+        expect(result).toMatchObject({ exitCode: null, timedOut: true });
+        expect(holder?.alive()).toBe(true);
+      } finally {
+        await lifeline.close();
+        await rm(pluginDataDir, { recursive: true, force: true });
+      }
+    },
+    15_000,
+  );
+
   it("stops a running script and its descendants when the plugin unloads", async ({
     skip,
   }) => {
