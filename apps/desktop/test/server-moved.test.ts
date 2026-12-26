@@ -814,6 +814,29 @@ describe("waitForCommittedServerMove", () => {
     expect(harness.hasLiveLocalLauncher).toHaveBeenCalledOnce();
   });
 
+  it("commits at startup when an unrelated process owns the recorded PID", async () => {
+    const { args, dataDir } = await createCommitHarness({
+      probes: ["refused"],
+    });
+    await writeBbAppRuntimeFile({
+      dataDir,
+      entryPath: join(dataDir, "previous-launcher.mjs"),
+      pid: process.pid,
+      serverUrl: "http://127.0.0.1:43210",
+      startedAt: new Date(Date.now() - 180_000).toISOString(),
+      surface: "desktop",
+      version: "1.0.0",
+    });
+
+    await expect(
+      waitForCommittedServerMove({
+        ...args,
+        hasLiveLocalLauncher: () => hasLiveBbAppLauncher({ dataDir }),
+        timeoutMs: 0,
+      }),
+    ).resolves.toBe("committed");
+  });
+
   it("keeps waiting while a live launcher switches to the moved responder", async () => {
     const harness = await createCommitHarness({
       live: true,
@@ -1020,13 +1043,44 @@ describe("hasLiveBbAppLauncher", () => {
     });
   }
 
-  it("follows the recorded launcher process", async () => {
+  it("only waits for the recorded launcher instance", async () => {
     const dataDir = await createTempDir();
-    await writeRuntimeFile(dataDir, process.pid);
+    await writeRuntimeFile(dataDir, 4242);
+    const identity = {
+      command: "node /opt/bb/bb-app.js",
+      startedAt: Date.now(),
+    };
+    const processOps = {
+      isRunning: vi.fn(() => true),
+      readIdentity: vi.fn(async () => identity),
+    };
+    const check = () => hasLiveBbAppLauncher({ dataDir, processOps });
 
-    await expect(hasLiveBbAppLauncher({ dataDir })).resolves.toBe(true);
+    await expect(check()).resolves.toBe(true);
+    expect(processOps.readIdentity).toHaveBeenCalledWith(4242);
+
+    processOps.readIdentity.mockResolvedValueOnce({
+      ...identity,
+      command: "other",
+    });
+    await expect(check()).resolves.toBe(false);
+    processOps.readIdentity.mockResolvedValueOnce({
+      ...identity,
+      startedAt: identity.startedAt + 120_000,
+    });
+    await expect(check()).resolves.toBe(false);
+    processOps.isRunning.mockReturnValueOnce(false);
+    await expect(check()).resolves.toBe(false);
+  });
+
+  it("ignores a live number with no process identity", async () => {
+    const dataDir = await createTempDir();
+    await writeRuntimeFile(dataDir, 4242);
     await expect(
-      hasLiveBbAppLauncher({ dataDir, isRunning: () => false }),
+      hasLiveBbAppLauncher({
+        dataDir,
+        processOps: { isRunning: () => true, readIdentity: async () => null },
+      }),
     ).resolves.toBe(false);
   });
 });
