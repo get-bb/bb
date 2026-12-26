@@ -11,6 +11,7 @@ function deferred<T>() {
 
 function setup() {
   const deps = {
+    hasLocalServerMoved: vi.fn(() => false),
     readStatus: vi.fn(async () => ({
       confirmDesktopQuit: true,
       runningAgentCount: 2,
@@ -127,6 +128,32 @@ describe("desktop quit confirmation", () => {
     request();
     await settle();
     expect(deps.confirm).not.toHaveBeenCalled();
+    expect(deps.finishQuit).toHaveBeenCalledOnce();
+  });
+
+  it("tears down a moved runtime without checking for local agents", async () => {
+    const { deps, request } = setup();
+    deps.hasLocalServerMoved.mockReturnValue(true);
+    request();
+    await settle();
+    expect(deps.readStatus).not.toHaveBeenCalled();
+    expect(deps.confirm).not.toHaveBeenCalled();
+    expect(deps.disableConfirmation).not.toHaveBeenCalled();
+    expect(deps.onError).not.toHaveBeenCalled();
+    expect(deps.finishQuit).toHaveBeenCalledOnce();
+    expect(deps.quitApplication).toHaveBeenCalledOnce();
+  });
+
+  it("does not persist a preference if the server moved during confirmation", async () => {
+    const { deps, request } = setup();
+    deps.confirm.mockImplementation(async () => {
+      deps.hasLocalServerMoved.mockReturnValue(true);
+      return { quit: true, dontAskAgain: true };
+    });
+    request();
+    await settle();
+    expect(deps.confirm).toHaveBeenCalledOnce();
+    expect(deps.disableConfirmation).not.toHaveBeenCalled();
     expect(deps.finishQuit).toHaveBeenCalledOnce();
   });
 

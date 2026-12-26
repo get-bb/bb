@@ -136,6 +136,7 @@ import {
 import { loadRemoteServerPage } from "./remote-server-load.js";
 import {
   applyServerMove,
+  consumeServerMovedResponse,
   createServerMovedWatcher,
   createServerMoveNoticeStore,
   ensureServerMovedRuntime,
@@ -2488,6 +2489,7 @@ async function stopOwnedRuntime(): Promise<void> {
 }
 
 const quitController = createDesktopQuitController({
+  hasLocalServerMoved: () => localServerMove !== null,
   async readStatus() {
     const runtime = currentRuntime;
     if (runtime === null || runtime.ownership !== "spawned") {
@@ -2499,8 +2501,12 @@ const quitController = createDesktopQuitController({
         signal: AbortSignal.timeout(3000),
       },
     );
-    if (!response.ok)
+    if (!response.ok) {
+      if (await consumeServerMovedResponse(response)) {
+        return { confirmDesktopQuit: false, runningAgentCount: 0 };
+      }
       throw new Error(`Quit status request failed: ${response.status}`);
+    }
     return desktopQuitStatusSchema.parse(await response.json());
   },
   async confirm(count) {
