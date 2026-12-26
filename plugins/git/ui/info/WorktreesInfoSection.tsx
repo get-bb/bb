@@ -91,7 +91,7 @@ function WorktreeRow({
         title={worktreeTitle(worktree)}
         onClick={() => onToggle(worktree.id)}
         className={cn(
-          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
+          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring touch:h-7",
           openable && "hover:bg-state-hover",
         )}
       >
@@ -136,7 +136,7 @@ function WorktreeRow({
 function MachineHeading({ group }: { group: MachineGroup }) {
   return (
     <div
-      className="flex h-6 min-w-0 items-center gap-1.5 text-xs max-md:pointer-coarse:h-7"
+      className="flex h-6 min-w-0 items-center gap-1.5 text-xs touch:h-7"
       data-machine={group.id}
     >
       <span className={INFO_LIST_LEADING_CLASS}>

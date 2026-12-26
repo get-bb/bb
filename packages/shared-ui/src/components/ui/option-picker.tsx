@@ -170,7 +170,7 @@ export function OptionPicker<T extends string>({
                 )}
               >
                 {OptionIcon ? (
-                  <OptionIcon className="size-4 shrink-0 max-md:pointer-coarse:mt-0.5" />
+                  <OptionIcon className="size-4 shrink-0 touch:mt-0.5" />
                 ) : null}
                 <span className="min-w-0 flex-1">
                   <span

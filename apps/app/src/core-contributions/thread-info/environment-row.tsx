@@ -82,7 +82,7 @@ export default function EnvironmentRow({
               >
                 <Icon
                   name="MessageSquarePlus"
-                  className="size-3 shrink-0 max-md:pointer-coarse:size-4"
+                  className="size-3 shrink-0 touch:size-4"
                 />
               </button>
             </TooltipTrigger>

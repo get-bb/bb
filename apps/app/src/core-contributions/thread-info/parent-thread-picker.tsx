@@ -87,7 +87,7 @@ export default function ParentThreadPicker({
           />
           <Icon
             name="ChevronDown"
-            className="size-3 shrink-0 text-subtle-foreground max-md:pointer-coarse:size-5"
+            className="size-3 shrink-0 text-subtle-foreground touch:size-5"
           />
         </button>
       </PopoverTrigger>

@@ -15,7 +15,10 @@ import {
   setPluginLogoUrls,
 } from "@/lib/plugin-logos";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import {
+  POINTER_COARSE_QUERY,
+  TOUCH_INPUT_QUERY,
+} from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { MessageActionBar } from "./MessageActionBar";
 import type { ThreadTimelineMessageAction } from "./types";
 
@@ -99,9 +102,9 @@ function installControlledResizeObserver() {
   };
 }
 
-function mockMobileCoarsePointer() {
+function mockMatchingMedia(matching: readonly string[]) {
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-    matches: query === COMPACT_VIEWPORT_QUERY || query === POINTER_COARSE_QUERY,
+    matches: matching.includes(query),
     media: query,
     onchange: null,
     addListener: () => {},
@@ -110,6 +113,18 @@ function mockMobileCoarsePointer() {
     removeEventListener: () => {},
     dispatchEvent: () => false,
   }));
+}
+
+function mockMobileCoarsePointer() {
+  mockMatchingMedia([
+    COMPACT_VIEWPORT_QUERY,
+    POINTER_COARSE_QUERY,
+    TOUCH_INPUT_QUERY,
+  ]);
+}
+
+function mockWideTouchScreen() {
+  mockMatchingMedia([POINTER_COARSE_QUERY, TOUCH_INPUT_QUERY]);
 }
 
 function openDesktopMenu() {
@@ -390,6 +405,50 @@ describe("MessageActionBar", () => {
       within(drawer).getByRole("menuitem", { name: "Copy link" }),
     );
     expect(onCopyLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps older messages' actions reachable on a wide touch screen", () => {
+    mockWideTouchScreen();
+    const resizeObserver = installControlledResizeObserver();
+    render(
+      <MessageActionBar
+        timestamp={TIMESTAMP}
+        alignment="start"
+        mobileActionDisplay="overflow"
+        actions={[copyLinkAction(), copyAction(), editAction(), forkAction()]}
+      />,
+    );
+    resizeObserver.reportWidth(400);
+
+    for (const name of ["Copy message", "Edit message"]) {
+      const hiding = screen
+        .getByRole("button", { name })
+        .className.split(/\s+/u)
+        .filter((token) => token.endsWith(":hidden"));
+      expect(hiding).toEqual([]);
+    }
+    expect(
+      within(openDesktopMenu())
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Copy link", "Fork into new thread"]);
+  });
+
+  it("spaces inline actions for a finger on a wide touch screen", () => {
+    mockWideTouchScreen();
+    const resizeObserver = installControlledResizeObserver();
+    render(
+      <MessageActionBar
+        timestamp={TIMESTAMP}
+        alignment="start"
+        mobileActionDisplay="inline"
+        actions={[copyLinkAction(), copyAction(), editAction(), forkAction()]}
+      />,
+    );
+    resizeObserver.reportWidth(72);
+
+    expect(screen.getByRole("button", { name: "Copy message" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
   });
 
   it("shows a check mark when an inline run confirms and ignores clicks meanwhile", async () => {

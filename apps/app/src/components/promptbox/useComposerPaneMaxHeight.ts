@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { useCompactPointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import { useTouchInput } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { useBottomAnchoredScroll } from "@/components/ui/bottom-anchored-scroll-body";
 import { composerRootWithin } from "@/lib/pane-composer-focus";
@@ -19,12 +19,12 @@ function getComposerPaneMaxHeight({
 export function useComposerPaneMaxHeight(
   shellRef: RefObject<HTMLElement | null>,
 ): number | undefined {
-  const compactTouch = useCompactPointerCoarse();
+  const isTouchInput = useTouchInput();
   const getScrollElement = useBottomAnchoredScroll()?.getScrollElement;
   const [maxHeight, setMaxHeight] = useState<number>();
 
   useEffect(() => {
-    if (!compactTouch) return;
+    if (!isTouchInput) return;
     const shell = shellRef.current;
     const pane = shell?.parentElement;
     const viewport = getScrollElement?.();
@@ -52,7 +52,7 @@ export function useComposerPaneMaxHeight(
       unobserve();
       window.removeEventListener("resize", measure);
     };
-  }, [compactTouch, getScrollElement, shellRef]);
+  }, [isTouchInput, getScrollElement, shellRef]);
 
-  return compactTouch ? maxHeight : undefined;
+  return isTouchInput ? maxHeight : undefined;
 }

@@ -9,7 +9,7 @@ export type ComposerLoadingShape = "thread" | "thread-compact" | "new-thread";
 const COMPOSER_LOADING_SHAPE_CLASS: Record<ComposerLoadingShape, string> = {
   thread: "h-[151px]",
   "thread-compact": "h-[50px]",
-  "new-thread": "h-32 max-md:pointer-coarse:h-34",
+  "new-thread": "h-32 touch:h-34",
 };
 
 export function ComposerLoadingSkeleton({

@@ -3,7 +3,10 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useLayoutEffect, useRef } from "react";
-import { COMPACT_POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import {
+  COMPACT_POINTER_COARSE_QUERY,
+  TOUCH_INPUT_QUERY,
+} from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { registerPaneComposerFocus } from "@/lib/pane-composer-focus";
 import { useComposerPaneMaxHeight } from "./useComposerPaneMaxHeight";
 
@@ -23,11 +26,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mockCompactTouch(matches: boolean) {
+type Screen = "phone" | "wide-touch" | "desktop";
+
+const MATCHING_QUERIES: Record<Screen, readonly string[]> = {
+  phone: [TOUCH_INPUT_QUERY, COMPACT_POINTER_COARSE_QUERY],
+  "wide-touch": [TOUCH_INPUT_QUERY],
+  desktop: [],
+};
+
+function mockScreen(screenKind: Screen) {
   vi.spyOn(window, "matchMedia").mockImplementation(
     (query: string) =>
       ({
-        matches: matches && query === COMPACT_POINTER_COARSE_QUERY,
+        matches: MATCHING_QUERIES[screenKind].includes(query),
         media: query,
         onchange: null,
         addEventListener: vi.fn(),
@@ -86,8 +97,8 @@ function PaneHarness() {
 }
 
 describe("useComposerPaneMaxHeight", () => {
-  it("shrinks the composer by what the pane overflows the timeline viewport on compact touch", async () => {
-    mockCompactTouch(true);
+  it("shrinks the composer by what the pane overflows the timeline viewport on a phone", async () => {
+    mockScreen("phone");
     mockPaneGeometry({
       viewportHeight: 252,
       paneHeight: 324,
@@ -101,8 +112,23 @@ describe("useComposerPaneMaxHeight", () => {
     );
   });
 
+  it("caps the composer on a wide touch screen, where the keyboard shortens the pane too", async () => {
+    mockScreen("wide-touch");
+    mockPaneGeometry({
+      viewportHeight: 157,
+      paneHeight: 183,
+      composerHeight: 159,
+    });
+
+    render(<PaneHarness />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("shell").dataset.maxHeight).toBe("133"),
+    );
+  });
+
   it("leaves room to grow when the pane already fits", async () => {
-    mockCompactTouch(true);
+    mockScreen("phone");
     mockPaneGeometry({
       viewportHeight: 468,
       paneHeight: 300,
@@ -117,7 +143,7 @@ describe("useComposerPaneMaxHeight", () => {
   });
 
   it("never caps the composer on desktop", async () => {
-    mockCompactTouch(false);
+    mockScreen("desktop");
     mockPaneGeometry({
       viewportHeight: 252,
       paneHeight: 324,

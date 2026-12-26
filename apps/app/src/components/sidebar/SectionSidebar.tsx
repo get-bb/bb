@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@bb/shared-ui/button";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
@@ -114,7 +114,7 @@ export function SectionSidebar({
   children,
   headerSlot,
   isResizing,
-  onResizeMouseDown,
+  onResizeStart,
   testIdPrefix,
   title,
 }: {
@@ -122,7 +122,7 @@ export function SectionSidebar({
   children: ReactNode;
   headerSlot?: ReactNode;
   isResizing: boolean;
-  onResizeMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
   testIdPrefix: string;
   title: string;
 }) {
@@ -157,7 +157,7 @@ export function SectionSidebar({
       <SidebarContent>
         <div
           className={cn(
-            "min-w-0 px-2 pb-2.5 max-md:pointer-coarse:pb-1.5",
+            "min-w-0 px-2 pb-2.5 touch:pb-1.5",
             isFramed &&
               "pb-[max(0px,calc(var(--bb-app-chrome-row-height)/2_-_1px_-_var(--bb-sidebar-row-height)/2))]",
           )}
@@ -170,7 +170,7 @@ export function SectionSidebar({
       <SidebarResizeHandle
         testId={`${testIdPrefix}-sidebar-resize-handle`}
         isResizing={isResizing}
-        onMouseDown={onResizeMouseDown}
+        onResizeStart={onResizeStart}
       />
     </section>
   );

@@ -18,9 +18,9 @@ const SERVER_KIND_ICON: Record<Server["kind"], string> = {
 };
 
 const ROW_CLASS =
-  "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:pointer-coarse:py-2.5 max-md:pointer-coarse:text-sm";
+  "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring touch:py-2.5 touch:text-sm";
 
-const ROW_ICON_CLASS = "size-3.5 shrink-0 max-md:pointer-coarse:size-4";
+const ROW_ICON_CLASS = "size-3.5 shrink-0 touch:size-4";
 
 function serverHost(origin: string): string {
   return new URL(origin).host;
@@ -98,7 +98,7 @@ function ServerSwitcher({ dismiss }: SidebarFooterDisclosureProps) {
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{server.name}</span>
                     {host === server.name ? null : (
-                      <span className="truncate text-2xs text-subtle-foreground max-md:pointer-coarse:text-xs">
+                      <span className="truncate text-2xs text-subtle-foreground touch:text-xs">
                         {host}
                       </span>
                     )}

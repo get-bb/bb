@@ -10,6 +10,8 @@ import { isNonImeKey } from "@/lib/ime-keyboard";
 
 export const COMPOSER_EDITOR_AVAILABLE_HEIGHT_PROPERTY =
   "--composer-editor-available-height";
+export const COMPOSER_EDITOR_RESTING_HEIGHT_PROPERTY =
+  "--composer-editor-resting-height";
 
 const COMPOSER_EDITOR_SINGLE_LINE_HEIGHT = 28;
 
@@ -59,7 +61,7 @@ export function ComposerEditorSlot({
       style={{
         minHeight: isCompactLayout
           ? "48px"
-          : `min(${minHeight}px, max(${COMPOSER_EDITOR_SINGLE_LINE_HEIGHT}px, var(${COMPOSER_EDITOR_AVAILABLE_HEIGHT_PROPERTY}, ${minHeight}px)))`,
+          : `min(${minHeight}px, max(${COMPOSER_EDITOR_SINGLE_LINE_HEIGHT}px, var(${COMPOSER_EDITOR_AVAILABLE_HEIGHT_PROPERTY}, ${minHeight}px)), max(${COMPOSER_EDITOR_SINGLE_LINE_HEIGHT}px, var(${COMPOSER_EDITOR_RESTING_HEIGHT_PROPERTY}, ${minHeight}px)))`,
         height: isCompactLayout ? "48px" : undefined,
         maxHeight: isCompactLayout
           ? "48px"

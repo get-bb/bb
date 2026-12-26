@@ -116,7 +116,7 @@ export function SettingsStoryChrome({
             pluginEntries: STORY_PLUGIN_ENTRIES,
             sections: SETTINGS_NAV_SECTIONS,
           }}
-          onResizeMouseDown={() => {}}
+          onResizeStart={() => {}}
           pluginSettingSearch={{
             entries: [],
             isLoading: false,

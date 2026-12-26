@@ -59,7 +59,7 @@ interface SelectedEnvironment {
 
 const MACHINE_CONTEXTUAL_MENU_MIN_OPTIONS = 3;
 const MACHINE_TARGET_CONTENT_CLASS_NAME =
-  "grid min-w-0 flex-1 grid-cols-[0.375rem_0.875rem_minmax(0,1fr)] gap-x-2 max-md:pointer-coarse:grid-cols-[0.5rem_1.25rem_minmax(0,1fr)]";
+  "grid min-w-0 flex-1 grid-cols-[0.375rem_0.875rem_minmax(0,1fr)] gap-x-2 touch:grid-cols-[0.5rem_1.25rem_minmax(0,1fr)]";
 
 export interface EnvironmentPickerMachines {
   hosts: readonly Host[];
@@ -873,7 +873,7 @@ function MachineContextualEnvironmentOptions({
             />
           ))}
           {filteredHosts.length === 0 ? (
-            <div className="px-2 py-[0.3125rem] text-xs text-muted-foreground max-md:pointer-coarse:py-2">
+            <div className="px-2 py-[0.3125rem] text-xs text-muted-foreground touch:py-2">
               No machines found
             </div>
           ) : null}
@@ -958,7 +958,7 @@ function MachineChoiceItem({
       aria-current={active ? "true" : undefined}
       onSelect={onSelect}
       className={cn(
-        "flex items-center gap-3 py-[0.3125rem] text-xs max-md:pointer-coarse:py-2",
+        "flex items-center gap-3 py-[0.3125rem] text-xs touch:py-2",
         LIST_HOVER_TRANSITION,
         active && "font-medium text-foreground",
       )}
@@ -1133,8 +1133,7 @@ function EnvironmentMenuItem({
       <Icon
         name={icon}
         className={cn(
-          !alignIconWithMachine &&
-            "mt-px text-muted-foreground max-md:pointer-coarse:mt-0",
+          !alignIconWithMachine && "mt-px text-muted-foreground touch:mt-0",
           alignIconWithMachine
             ? "!size-full"
             : COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
@@ -1144,8 +1143,7 @@ function EnvironmentMenuItem({
       <EnvironmentProviderIcon
         provider={provider}
         className={cn(
-          !alignIconWithMachine &&
-            "mt-px text-muted-foreground max-md:pointer-coarse:mt-0",
+          !alignIconWithMachine && "mt-px text-muted-foreground touch:mt-0",
           alignIconWithMachine
             ? "!size-full !min-h-0 !min-w-0"
             : COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
@@ -1163,7 +1161,7 @@ function EnvironmentMenuItem({
       }}
       className={cn(
         "flex items-start justify-between gap-3 whitespace-normal",
-        "py-[0.3125rem] text-xs max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] text-xs touch:py-2",
         LIST_HOVER_TRANSITION,
       )}
     >
@@ -1187,7 +1185,7 @@ function EnvironmentMenuItem({
           <span
             data-machine-target-icon=""
             className={cn(
-              "mt-px text-muted-foreground max-md:pointer-coarse:mt-0",
+              "mt-px text-muted-foreground touch:mt-0",
               COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
             )}
           >

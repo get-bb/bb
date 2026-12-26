@@ -351,6 +351,48 @@ describe("plugin app runtime shim", () => {
     );
   });
 
+  it("compiles the host's touch variant in plugin CSS and keeps the plugin's own dark variant", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-plugin-touch-"));
+    tempDirs.push(dir);
+    await writeFile(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "bb-plugin-touch-fixture",
+        version: "0.0.0",
+        bb: {
+          name: "Touch fixture",
+          description: "Verifies host variants in plugin CSS.",
+          branding: { icon: "Hand" },
+          server: "./server.ts",
+          app: "./app.ts",
+        },
+      }),
+    );
+    await writeFile(
+      join(dir, "server.ts"),
+      "export default function plugin() {}\n",
+    );
+    await writeFile(
+      join(dir, "app.ts"),
+      'export const rowClass = "touch:min-h-11 dark:opacity-50";\n',
+    );
+
+    const result = await buildPluginApp(
+      dir,
+      "0.9.0-test",
+      await testToolchain(),
+      { minify: false, hostProvidedZod: false },
+    );
+    const css = await readFile(result.cssPath, "utf8");
+
+    expect(css).toMatch(
+      /@media \(hover: none\) and \(pointer: coarse\) \{[^}]*\.touch\\:min-h-11/u,
+    );
+    expect(css).toMatch(
+      /@media \(prefers-color-scheme: dark\) \{[^}]*\.dark\\:opacity-50/u,
+    );
+  });
+
   it("warns when the built app renders plugin roots without a plugin id", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bb-plugin-roots-"));
     tempDirs.push(dir);

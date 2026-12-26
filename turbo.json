@@ -86,6 +86,7 @@
     "@bb/demo-server#build": {
       "dependsOn": [
         "@bb/app#build",
+        "bb-plugin-bb--composer#prepare:bundled",
         "bb-plugin-navigation#prepare:bundled",
         "bb-plugin-thread-list#prepare:bundled"
       ],

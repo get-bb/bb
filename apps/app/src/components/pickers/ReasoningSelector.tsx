@@ -46,7 +46,7 @@ export function ReasoningRow({
           onOpen();
         }}
         className={cn(
-          "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-none disabled:opacity-50 max-md:pointer-coarse:py-2.5 max-md:pointer-coarse:text-sm",
+          "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-none disabled:opacity-50 touch:py-2.5 touch:text-sm",
           LIST_HOVER_TRANSITION,
         )}
       >
@@ -90,7 +90,7 @@ export function ReasoningPage({
           aria-label="Back to models"
           onClick={onBack}
           className={cn(
-            "flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-xs font-medium hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-none max-md:pointer-coarse:py-2.5 max-md:pointer-coarse:text-sm",
+            "flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-xs font-medium hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-none touch:py-2.5 touch:text-sm",
             LIST_HOVER_TRANSITION,
           )}
         >
@@ -125,7 +125,7 @@ export function ReasoningPage({
                   onBack();
                 }}
                 className={cn(
-                  "h-auto min-w-0 justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground focus-visible:bg-state-hover focus-visible:ring-inset data-[state=on]:bg-state-active data-[state=on]:text-foreground max-md:pointer-coarse:py-2.5 max-md:pointer-coarse:text-sm",
+                  "h-auto min-w-0 justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground focus-visible:bg-state-hover focus-visible:ring-inset data-[state=on]:bg-state-active data-[state=on]:text-foreground touch:py-2.5 touch:text-sm",
                   LIST_HOVER_TRANSITION,
                 )}
               >

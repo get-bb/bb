@@ -1,6 +1,7 @@
 import {
   useState,
-  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type SyntheticEvent,
   type ReactNode,
 } from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -102,24 +103,30 @@ export function SidebarTopReserveRow({
   );
 }
 
+function preventDefault(event: SyntheticEvent): void {
+  event.preventDefault();
+}
+
 export function SidebarResizeHandle({
   isResizing,
-  onMouseDown,
+  onResizeStart,
   testId,
 }: {
   isResizing: boolean;
-  onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
   testId: string;
 }) {
   return (
     <div
       data-testid={testId}
       className={cn(
-        "absolute -right-1.5 top-0 z-30 hidden h-full w-3 cursor-col-resize md:block",
+        "absolute -right-1.5 top-0 z-30 hidden h-full w-3 cursor-col-resize touch-pan-y md:block",
+        "touch:-right-3 touch:w-6",
         "before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-transparent before:transition-colors hover:before:bg-sidebar-border",
         isResizing && "before:bg-sidebar-border",
       )}
-      onMouseDown={onMouseDown}
+      onPointerDown={onResizeStart}
+      onMouseDown={preventDefault}
     />
   );
 }
