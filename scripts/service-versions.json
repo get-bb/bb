@@ -36,6 +36,12 @@
       "decision": "method 98b8431366ba"
     }
   },
+  "bb--skills": {
+    "version": "1.0",
+    "members": {
+      "marketplace": "state c948c0743847"
+    }
+  },
   "bb--task-dependencies": {
     "version": "1.0",
     "members": {
