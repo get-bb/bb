@@ -1,22 +1,15 @@
 import type { ILinkProvider, IBufferRange, Terminal } from "@xterm/xterm";
-import {
-  isAbsoluteHostPath,
-  joinHostPath,
-  normalizeHostPath,
-} from "@bb/domain";
-import type { ExperimentalFileOpenOptions } from "@get-bb/plugin-sdk";
+import type { ExperimentalTerminalFile } from "@get-bb/plugin-sdk";
 import { isTerminalLinkActivation } from "./terminal-links";
 
 export function createTerminalFileLinkProvider({
   terminal,
   getCwd,
-  hostId,
   openFile,
 }: {
   terminal: Terminal;
-  getCwd: () => string;
-  hostId: string;
-  openFile: (intent: ExperimentalFileOpenOptions) => void;
+  getCwd: () => string | null;
+  openFile: (file: ExperimentalTerminalFile) => void;
 }): ILinkProvider {
   return {
     provideLinks(lineNumber, callback) {
@@ -66,15 +59,12 @@ export function createTerminalFileLinkProvider({
           (/^[a-z][a-z\d+.-]*:/iu.test(path) && !/^[a-z]:[\\/]/iu.test(path))
         )
           continue;
-        const resolved = isAbsoluteHostPath(path)
-          ? normalizeHostPath(path)
-          : joinHostPath({ rootPath: getCwd(), relativePath: path });
-        if (!resolved) continue;
-        const line = parsed[2] === undefined ? null : Number(parsed[2]);
-        const column = parsed[3] === undefined ? null : Number(parsed[3]);
+        const line = parsed[2] === undefined ? undefined : Number(parsed[2]);
+        const column = parsed[3] === undefined ? undefined : Number(parsed[3]);
         if (
-          (line !== null && (!Number.isSafeInteger(line) || line < 1)) ||
-          (column !== null && (!Number.isSafeInteger(column) || column < 1))
+          (line !== undefined && (!Number.isSafeInteger(line) || line < 1)) ||
+          (column !== undefined &&
+            (!Number.isSafeInteger(column) || column < 1))
         )
           continue;
         const first = positions[match.index];
@@ -87,10 +77,7 @@ export function createTerminalFileLinkProvider({
           range,
           activate: (event: MouseEvent) => {
             if (!isTerminalLinkActivation(event)) return;
-            openFile({
-              target: { kind: "host", hostId, path: resolved },
-              location: line === null ? null : { kind: "line", line, column },
-            });
+            openFile({ path, cwd: getCwd() ?? undefined, line, column });
           },
         });
       }

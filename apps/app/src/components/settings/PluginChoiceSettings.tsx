@@ -9,6 +9,7 @@ import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-o
 import { composerRendererProviderAtom } from "@/components/promptbox/composer-provider";
 import { sidebarNavigationProviderAtom } from "@/components/sidebar/sidebarNavigationProvider";
 import { threadListProviderAtom } from "@/components/sidebar/threadListProvider";
+import { terminalRendererProviderAtom } from "@/components/thread/terminal/terminal-renderer";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import {
   fileOpenerByFilenameAtom,
@@ -102,6 +103,7 @@ export function usePluginChoices(): PluginChoices {
   const composers = usePluginSlotKind("composers");
   const diffRenderers = usePluginSlotKind("diffRenderers");
   const sourceCodeRenderers = usePluginSlotKind("sourceCodeRenderers");
+  const terminalRenderers = usePluginSlotKind("terminalRenderers");
   const threadHeaderTitles = usePluginSlotKind("threadHeaderTitles");
   const threadRailOutlines = usePluginSlotKind("threadRailOutlines");
   const fileOpenerSlots = usePluginSlotKind("fileOpeners");
@@ -186,6 +188,18 @@ export function usePluginChoices(): PluginChoices {
       builtIn: {
         title: BB_BUILT_IN,
         description: "Unified and split diffs from the bb code theme.",
+      },
+    },
+    {
+      kind: "slot",
+      label: "Terminal",
+      description: "The inside of each terminal: its text, colors and search.",
+      claimants: terminalRenderers,
+      atom: terminalRendererProviderAtom,
+      rule: REPLACEMENT_RULE,
+      builtIn: {
+        title: BB_BUILT_IN,
+        description: "bb's own terminal.",
       },
     },
     {

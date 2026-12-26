@@ -19,6 +19,8 @@ type ShellMembers = {
   readonly codeFenceRenderer: Entry<"@bb/codeFenceRenderer">;
   readonly diffRenderer: Entry<"@bb/diffRenderer">;
   readonly sourceCodeRenderer: Entry<"@bb/sourceCodeRenderer">;
+  /** Draw terminals. The user picks which plugin does. */
+  readonly terminalRenderer: Entry<"@bb/terminalRenderer">;
   readonly browserToolbarAction: Entry<"@bb/browserToolbarAction">;
   readonly sidebarNavigation: Entry<"@bb/sidebarNavigation">;
   readonly sidebarFooter: NativeSlot<{
@@ -47,6 +49,7 @@ export const Shell = declare(
     codeFenceRenderer: "slot",
     diffRenderer: "slot",
     sourceCodeRenderer: "slot",
+    terminalRenderer: "slot",
     browserToolbarAction: "slot",
     sidebarNavigation: "slot",
     sidebarFooter: "slot",

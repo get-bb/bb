@@ -4796,6 +4796,31 @@ global, other plugins' surfaces included; replacements receive
 4. **Two slots or one.** Confirm source and diff should stay separately
    replaceable rather than one "code renderer" registration.
 
+## `app.slots.experimental_terminalRenderer` (`@get-bb/plugin-sdk/app`)
+
+- **Surface:** `PluginAppSlots.experimental_terminalRenderer(registration)`, or
+  `ctx.shell.terminalRenderer.add` in `@get-bb/plugin`. The component gets
+  `ExperimentalTerminalRendererProps`.
+- **Purpose:** the first step of moving terminals into a plugin. bb's own
+  terminal draws from the same props, so nothing in it depends on the app.
+- **Selection:** the shared exclusive-slot rule with `terminal.provider`, and
+  `__builtin__` for bb's own terminal, which also takes over after a crash.
+- **Core callers:** `apps/app/src/components/thread/terminal/TerminalHost.tsx`
+  mounts it in thread panels, on the New thread screen, in plugin panels and in
+  the setup guide's sign-in step.
+
+Docs: `frontend-renderer-slots.md`.
+
+**Audit before stabilizing.**
+
+1. **Where the connection lives.** `connect` is a prop, so only the plugin that
+   draws bb's terminals can use it. A plugin that shows a terminal in its own
+   panel would need it on the app's `Terminals` service.
+2. **Color names.** `ExperimentalTerminalAppearance.colors` uses xterm.js theme
+   names. Confirm that they suit another terminal library.
+3. **`tapFeedback`.** It is a general app ability. Decide whether it belongs on a
+   service instead.
+
 ## `app.slots.experimental_codeFenceRenderer` (`@get-bb/plugin-sdk/app`)
 
 Renders fenced code blocks of the claimed `languages` in assistant and

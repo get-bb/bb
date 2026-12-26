@@ -20,6 +20,7 @@ export type SettingsSearchCondition =
   | "pluginUpdates"
   | "sidebarNavigations"
   | "sourceCodeRenderers"
+  | "terminalRenderers"
   | "threadHeaderTitles"
   | "threadRailOutlines"
   | "threadLists";
@@ -175,6 +176,11 @@ export const SETTINGS_SEARCH_INDEX: Record<
         title: "Diffs",
         keywords: ["renderer", "split", "unified"],
         when: "diffRenderers",
+      },
+      {
+        title: "Terminal",
+        keywords: ["shell", "console", "renderer", "plugin"],
+        when: "terminalRenderers",
       },
       {
         title: "Composer",
