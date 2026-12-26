@@ -8814,6 +8814,45 @@ it("publishes pooled subscription usage without a display plugin and does not in
   ).toEqual(expect.arrayContaining([usageListMethod, usageFetchMethod]));
 });
 
+it("does not identify separate Claude quotas by the same user UUID", async () => {
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      fetch: async () => Response.json({}),
+    },
+  });
+  const second = await addExistingAccount(
+    {
+      host: fixture.host,
+      logins: {
+        claudeLogin: async () =>
+          claudeCredentials({ rateLimitTier: "max_20x" }),
+      },
+    },
+    "claude",
+  );
+  expect(second.accountUuid).not.toBeNull();
+  expect(second.accountUuid).toBe(fixture.account.accountUuid);
+  const { behavior } = fixture.host.harness;
+  const { resources } = usageResourceListSchema.parse(
+    await behavior.callRpc(usageListMethod, {}),
+  );
+  expect(resources.map(({ id }) => id).sort()).toEqual(
+    [fixture.account.id, second.id].sort(),
+  );
+  for (const resource of resources) {
+    expect(resource.accountKey).toBeNull();
+    const measurement = usageMeasurementSchema.parse(
+      await behavior.callRpc(usageFetchMethod, {
+        resourceId: resource.id,
+        refresh: false,
+      }),
+    );
+    expect(measurement.accountKey).toBeNull();
+  }
+});
+
 it("publishes an empty shared usage group before any accounts or settings are configured", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "bb-empty-usage-pool-"));
   const host = createFakePluginHost({
