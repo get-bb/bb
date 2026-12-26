@@ -151,6 +151,18 @@ function reusableNodes(
   return reusable;
 }
 
+function imageRefreshTransaction(editor: Editor, doc: ProseMirrorNode) {
+  if (doc.content.size !== editor.state.doc.content.size) return null;
+  const transaction = editor.state.tr;
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "image") return;
+    const live = transaction.doc.nodeAt(pos);
+    if (live?.type === node.type && live.attrs.src !== node.attrs.src)
+      transaction.setNodeAttribute(pos, "src", node.attrs.src);
+  });
+  return transaction.doc.eq(doc) ? transaction : null;
+}
+
 export function loadMarkdownBlocks(
   editor: Editor,
   markdown: string,
@@ -177,8 +189,10 @@ export function loadMarkdownBlocks(
   }
   const nodes = parsed.blocks.flatMap((block) => block.nodes);
   const doc = editor.schema.topNodeType.createAndFill(null, nodes)!;
-  const current = editor.state.doc.content;
-  const transaction = editor.state.tr;
+  const transaction =
+    (previous?.refreshMedia && imageRefreshTransaction(editor, doc)) ||
+    editor.state.tr;
+  const current = transaction.doc.content;
   const start = editor.isEmpty ? 0 : current.findDiffStart(doc.content);
   if (editor.isEmpty) transaction.replaceWith(0, current.size, doc.content);
   else if (start !== null) {
