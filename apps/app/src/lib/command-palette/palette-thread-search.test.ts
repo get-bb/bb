@@ -524,6 +524,50 @@ describe("preparePaletteThreadSearch", () => {
       ).toEqual([]);
     });
 
+    it("excludes sparse title hits ahead of a message result", () => {
+      const result = build({
+        query: "raven",
+        recentThreads: [
+          titled("cache", "Review cache invalidation events"),
+          titled("menus", "Render active menus"),
+          titled("title", "Call Raven"),
+        ],
+        searchResponse: {
+          active: {
+            total: 1,
+            totalCapped: false,
+            results: [
+              {
+                thread: titled("message", "Planning"),
+                matches: [
+                  {
+                    sourceKind: "user_message",
+                    text: "Invite Raven",
+                    highlightRanges: [{ start: 7, end: 12 }],
+                    sourceSeq: 3,
+                  },
+                ],
+              },
+            ],
+          },
+          archived: { total: 0, totalCapped: false, results: [] },
+        },
+      });
+      expect(result.rows.map((row) => row.threadId)).toEqual([
+        "title",
+        "message",
+      ]);
+    });
+
+    it.each([
+      ["ravn", "Call Raven"],
+      ["rvm", "Release Version Manager"],
+      ["rev ev", "Review cache invalidation events"],
+    ])("keeps useful fuzzy matches for %s", (query, title) => {
+      const { rows } = build({ query, recentThreads: [titled("hit", title)] });
+      expect(rows.map((row) => row.threadId)).toEqual(["hit"]);
+    });
+
     it("ranks by match quality, then update time", () => {
       const result = build({
         query: "fix",
