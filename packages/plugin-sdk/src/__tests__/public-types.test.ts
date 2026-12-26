@@ -148,6 +148,7 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
   "PluginUi",
   "PluginServerAccess",
   "ServerAccessGrant",
+  "ServerAccessListening",
   "ServerAccessProviderDeclaration",
   "ServerAccessRouteKind",
   "ThreadDeleteFinalizeHookContext",

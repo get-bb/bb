@@ -1273,6 +1273,16 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-bb--local-network#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb--local-network#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"]
+    },
     "bb-plugin-bb--terminals#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",

@@ -29,6 +29,7 @@
     "bb-plugin-github": "workspace:*",
     "bb-plugin-bb--github-star": "workspace:*",
     "bb-plugin-bb--server-switcher": "workspace:*",
+    "bb-plugin-bb--local-network": "workspace:*",
     "bb-plugin-bb--terminals": "workspace:*",
     "bb-plugin-bb--git": "workspace:*",
     "bb-plugin-bb--ai-services": "workspace:*",

@@ -135,6 +135,7 @@ export type {
   MachineExecutor,
   MachineExecutorRequest,
   ServerAccessGrant,
+  ServerAccessListening,
   ServerAccessProviderDeclaration,
   ServerAccessRouteKind,
   ExperimentalDesktopBrowserAcquireInput as DesktopBrowserAcquireInput,

@@ -34,6 +34,10 @@
     "category": "cloud-and-remote",
     "screenshots": []
   },
+  "local-network": {
+    "category": "cloud-and-remote",
+    "screenshots": []
+  },
   "tailscale": {
     "category": "cloud-and-remote",
     "screenshots": []

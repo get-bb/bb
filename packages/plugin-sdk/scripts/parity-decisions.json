@@ -687,6 +687,7 @@
     "disposition": "review",
     "availability": "unmapped",
     "entries": [
+      "method bb.experimental_serverAccess.listenOn",
       "method bb.experimental_serverAccess.recheck",
       "method bb.experimental_serverAccess.register"
     ]
@@ -1522,6 +1523,7 @@
       "member .#PluginSdkApp.useSidebarThreadRowStatus",
       "member .#PluginSdkApp.useSidebarThreadRowStatuses",
       "member .#PluginSdkApp.useSidebarThreadShortcut",
+      "member .#PluginServerAccess.listenOn",
       "member .#PluginServerAccess.recheck",
       "member .#PluginServerAccess.register",
       "member .#PluginSettings.define",
@@ -2102,6 +2104,7 @@
       "type .#PluginUi",
       "type .#ReadonlyJsonValue",
       "type .#ServerAccessGrant",
+      "type .#ServerAccessListening",
       "type .#ServerAccessProviderDeclaration",
       "type .#ServerAccessRouteKind",
       "type .#SourceCodeLineRange",

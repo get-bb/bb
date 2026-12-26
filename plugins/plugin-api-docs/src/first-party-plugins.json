@@ -230,6 +230,11 @@
     "icon": "ListView"
   },
   {
+    "id": "bb--local-network",
+    "name": "Local network",
+    "icon": "ComputerCloud"
+  },
+  {
     "id": "bb--terminals",
     "name": "Terminals",
     "icon": "Terminal"

@@ -85,11 +85,11 @@ import {
 } from "./services/server-move/pending-boot.js";
 import { Server as HttpServer } from "node:http";
 import {
-  LocalNetworkAccess,
-  setLocalNetworkAccess,
+  LocalNetworkListeners,
+  setLocalNetworkListeners,
 } from "./services/server-routes/local-network.js";
 import {
-  isLocalNetworkOn,
+  localNetworkPermission,
   refreshServerAccessOrigins,
 } from "./services/machines/server-access.js";
 import { createConnectHold } from "./services/server-move/connect-hold.js";
@@ -560,13 +560,13 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     throw new Error("The bb server listener must be an HTTP/1.1 server");
   }
   injectWebSocket(server);
-  const localNetwork = new LocalNetworkAccess({
+  const localNetwork = new LocalNetworkListeners({
     bindHost: serverConfig.BB_SERVER_BIND_HOST,
     port: serverConfig.BB_SERVER_PORT,
     logger,
-    isEnabled: () => isLocalNetworkOn({ db }),
+    permission: () => localNetworkPermission({ db }),
   });
-  setLocalNetworkAccess(localNetwork);
+  setLocalNetworkListeners(localNetwork);
   if (pendingServerMove === null) localNetwork.attach(server);
   const refreshAdvertisedRoutes = () =>
     refreshServerAccessOrigins({ db, hub, logger });
@@ -652,7 +652,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       stopRouteRefresh();
       clearInterval(routeRefreshInterval);
       localNetwork.stop();
-      setLocalNetworkAccess(null);
+      setLocalNetworkListeners(null);
       if (sweepInterval !== null) {
         clearInterval(sweepInterval);
       }

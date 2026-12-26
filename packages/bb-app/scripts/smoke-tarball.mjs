@@ -39,6 +39,7 @@ const HOST_PLUGIN_WORKER_TIMEOUT_MS = 60_000;
 // every builtin unable to resolve @get-bb/plugin-sdk at import time).
 const EXPECTED_RUNNING_BUILTIN_PLUGINS = [
   "bb--ai-services",
+  "bb--local-network",
   "bb--terminals",
   "automations",
   "concurrency-limit",

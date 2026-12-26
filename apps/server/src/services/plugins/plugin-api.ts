@@ -139,6 +139,10 @@ import type {
 import { requestEnvironmentProviderRecheck } from "./plugin-environment-provider-registry.js";
 import { requestServerAccessRecheck } from "./plugin-server-access-registry.js";
 import {
+  listenOnLocalNetwork,
+  releaseLocalNetwork,
+} from "../server-routes/local-network.js";
+import {
   createPluginRpcCallerSdk,
   type PluginRpcCallerCredential,
 } from "./plugin-rpc-caller.js";
@@ -1328,6 +1332,7 @@ export function createPluginApi(options: {
     },
   };
 
+  const releaseListeners = () => releaseLocalNetwork(serverAccessProviders);
   const experimental_serverAccess: import("@get-bb/plugin-sdk").PluginServerAccess =
     {
       register(declaration) {
@@ -1350,6 +1355,16 @@ export function createPluginApi(options: {
       recheck() {
         assertLive();
         requestServerAccessRecheck(options.pluginId);
+      },
+      listenOn(addresses) {
+        assertLive();
+        const listening = listenOnLocalNetwork(
+          serverAccessProviders,
+          addresses,
+        );
+        if (!disposeHooks.includes(releaseListeners))
+          disposeHooks.push(releaseListeners);
+        return listening;
       },
     };
 

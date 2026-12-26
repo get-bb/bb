@@ -120,6 +120,7 @@ export const v1Api = {
     to: "machineProviders.getResource",
   },
   "bb.experimental_machines.register": { to: "machineProviders.register" },
+  "bb.experimental_serverAccess.listenOn": { to: "serverAccess.listenOn" },
   "bb.experimental_serverAccess.recheck": { to: "serverAccess.recheck" },
   "bb.experimental_serverAccess.register": { to: "serverAccess.register" },
   "bb.hosts.declareSharedPorts": { to: "hostConnections.declareSharedPorts" },

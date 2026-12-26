@@ -3093,8 +3093,7 @@ export function validateServerAccessProviderDeclaration(
   if (
     typeof declaration.id !== "string" ||
     !/^[a-z][a-z0-9-]*$/u.test(declaration.id) ||
-    declaration.id === "direct" ||
-    declaration.id === "local-network"
+    declaration.id === "direct"
   )
     throw new Error("Invalid or reserved server access provider id");
   if (

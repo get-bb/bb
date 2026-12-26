@@ -258,6 +258,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "local-network",
+    pluginId: "bb--local-network",
+    defaultEnabled: true,
+  },
+  {
     name: "terminals",
     pluginId: "bb--terminals",
     defaultEnabled: true,

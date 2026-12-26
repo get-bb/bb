@@ -1678,6 +1678,15 @@ function createFakePluginHostInternal(
         assertLive();
         requestedDrains += 1;
       },
+      listenOn(addresses) {
+        assertLive();
+        return {
+          permission: "allowed",
+          port: 38886,
+          addresses: [...addresses],
+          error: null,
+        };
+      },
     },
     status,
     server,
