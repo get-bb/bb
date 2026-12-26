@@ -229,7 +229,7 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           );
         }
         return result.truncated
-          ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool)`
+          ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool, from offset ${result.content.length})`
           : result.content;
       },
       files: () => Promise.resolve(skill.files),

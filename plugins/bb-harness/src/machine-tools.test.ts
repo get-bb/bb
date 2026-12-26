@@ -10,6 +10,7 @@ import {
   createStopLedger,
   leftTimeoutRefusal,
   MAX_TIMEOUT_REFUSAL,
+  tooLongToReadText,
   type MachineHostClient,
   type MachineToolsArgs,
 } from "./machine-tools.js";
@@ -127,11 +128,12 @@ describe("stopping what a leftover tool call started on a machine", () => {
 interface Ran {
   isError?: boolean;
   output?: { text: string }[];
-  structuredOutput?: { exitCode: number | null; output: string };
+  structuredOutput?: Record<string, unknown>;
   details?: Record<string, unknown>;
 }
 
-function bash(
+function toolNamed(
+  name: string,
   answer: (call: Call) => unknown,
   more: Pick<
     MachineToolsArgs,
@@ -157,11 +159,13 @@ function bash(
     },
     ...more,
   });
-  const tool = made.tools.find((entry) => entry.tool.name === "bash")?.tool;
+  const tool = made.tools.find((entry) => entry.tool.name === name)?.tool;
   const api = {
     conversationId: "conversation_1",
     callId: "call_1",
     now: () => Date.now(),
+    models: { getModel: () => undefined },
+    agent: async () => ({ model: { provider: "echo", model: "echo" } }),
     output: () => undefined,
     memo: async (name: string, candidate: unknown, context?: unknown) => {
       if (context !== undefined && !memos.has(name)) {
@@ -183,6 +187,11 @@ function bash(
   return { run, calls, logs, started };
 }
 
+const bash = (
+  answer: (call: Call) => unknown,
+  more?: Parameters<typeof toolNamed>[2],
+) => toolNamed("bash", answer, more);
+
 function ended(how: Partial<CommandSnapshot>): () => CommandSnapshot {
   return () => ({
     state: "exited",
@@ -203,6 +212,53 @@ function ended(how: Partial<CommandSnapshot>): () => CommandSnapshot {
 function shown(ran: Ran): string {
   return (ran.output ?? []).map((part) => part.text).join("");
 }
+
+describe("what a script gets back from reading a text file", () => {
+  const part = (content: string, truncated: boolean, chars: number) => () => ({
+    status: "read",
+    path: "/notes.md",
+    content,
+    truncated,
+    chars,
+    bytes: chars,
+  });
+
+  it("refuses a file too long for one read instead of giving its beginning as if it were the whole", async () => {
+    const { run } = toolNamed("read", part("the beginning", true, 300_000));
+    const ran = await run({ path: "/notes.md" });
+    expect(ran.isError).toBe(true);
+    expect(ran.structuredOutput).toBeUndefined();
+    expect(shown(ran)).toBe(tooLongToReadText("/notes.md", 300_000));
+    expect(shown(ran)).not.toContain("the beginning");
+  });
+
+  it("gives a part when asked for one, with where the next begins until there is none", async () => {
+    const first = toolNamed("read", part("abcde", true, 8));
+    expect(
+      (await first.run({ path: "/notes.md", offset: 0 })).structuredOutput,
+    ).toEqual({
+      path: "/notes.md",
+      content: "abcde",
+      truncated: true,
+      next_offset: 5,
+    });
+    const last = toolNamed("read", part("fgh", false, 8));
+    const ran = await last.run({ path: "/notes.md", offset: 5 });
+    expect(ran.structuredOutput).toMatchObject({
+      content: "fgh",
+      truncated: false,
+      next_offset: null,
+    });
+    expect(shown(ran)).toBe("fgh");
+    expect(last.calls[0]?.input).toMatchObject({ offset: 5 });
+  });
+
+  it("refuses an offset that is not a place in a file, and asks nothing of the machine", async () => {
+    const { run, calls } = toolNamed("read", part("", false, 0));
+    expect((await run({ path: "/notes.md", offset: -1 })).isError).toBe(true);
+    expect(calls).toEqual([]);
+  });
+});
 
 describe("what a script gets back from a command", () => {
   it("refuses a time limit over the most a command may run, naming it, and starts nothing", async () => {

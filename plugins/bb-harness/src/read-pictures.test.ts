@@ -8,7 +8,7 @@ import { startHost, type HostClient } from "@get-bb/plugin/testing/host";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import host from "../host.js";
 import { PICTURE_MAX_BYTES, PICTURES_PER_MESSAGE } from "./attachments.js";
-import { MachineHost } from "./machine-contract.js";
+import { MachineHost, MAX_READ_CHARS } from "./machine-contract.js";
 import {
   PICTURE_DETAIL,
   pictureResult,
@@ -90,6 +90,17 @@ describe("read on the machine", () => {
       content: "these are notes\n",
       truncated: false,
     });
+  });
+
+  it("gives a long text file in parts that make up the whole, and says when more follows", async () => {
+    const path = join(directory, "long.txt");
+    const whole = "0123456789".repeat(MAX_READ_CHARS / 10) + "the end\n";
+    await writeFile(path, whole);
+    const first = await read({ path });
+    expect(first).toMatchObject({ truncated: true, chars: whole.length });
+    const second = await read({ path, offset: MAX_READ_CHARS });
+    expect(second).toMatchObject({ content: "the end\n", truncated: false });
+    expect(`${first.content}${second.content}`).toBe(whole);
   });
 
   it("makes a large picture fit the limits it is given", async () => {
