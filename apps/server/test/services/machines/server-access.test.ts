@@ -1,5 +1,6 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createLocalNetwork } from "bb-plugin-bb--local-network/network";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
@@ -48,9 +49,14 @@ function grantId(
   return row === null ? undefined : row.grantId;
 }
 
-function installProvider(provider: ServerAccessProviderDeclaration) {
+const { provider: lan } = createLocalNetwork({
+  listenOn: () => ({ permission: "off", port: 0, addresses: [], error: null }),
+});
+
+function installProvider(...providers: ServerAccessProviderDeclaration[]) {
   setServerAccessBridge({
-    list: () => [{ pluginId: "access-plugin", provider }],
+    list: () =>
+      providers.map((provider) => ({ pluginId: "access-plugin", provider })),
     invoke: async (_id, run) => run(),
   });
 }
@@ -243,7 +249,7 @@ describe("machine server access", () => {
     await withTestHarness(async ({ deps }) => {
       vi.stubEnv("BB_EXTERNAL_URL", "https://direct.example.com");
       setExperiments(deps.db, { serverRoutes: true });
-      installProvider({ ...provider(), routeKind: "relay" });
+      installProvider({ ...provider(), routeKind: "relay" }, lan);
       const ids = async () =>
         (await serverAccessStatus(deps)).providers.map((entry) => entry.id);
       expect(await ids()).toEqual(["local-network", "relay", "direct"]);
@@ -694,7 +700,6 @@ it("bounds a stalled availability check and recovers on the next read", async ()
 
 it.each([
   { id: "direct" },
-  { id: "local-network" },
   { id: "Invalid ID" },
   { displayName: " " },
   { description: " " },

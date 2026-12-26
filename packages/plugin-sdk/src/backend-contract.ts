@@ -559,10 +559,13 @@ export interface ServerAccessProviderDeclaration {
   availability():
     | (import("./machine-provider.js").PluginMachineProviderAvailability & {
         serverUrl?: string;
+        /** More addresses of the same route, for a computer on several networks. */
+        otherUrls?: string[];
       })
     | Promise<
         import("./machine-provider.js").PluginMachineProviderAvailability & {
           serverUrl?: string;
+          otherUrls?: string[];
         }
       >;
   acquire(context: {
@@ -578,6 +581,21 @@ export interface ServerAccessProviderDeclaration {
   }): Promise<void>;
 }
 
+/** What bb answers on this computer's own network. */
+export interface ServerAccessListening {
+  /**
+   * Whether bb may answer there. The user decides in Settings → Machines, and
+   * bb also needs Require sign-in to be on.
+   */
+  permission: "allowed" | "off" | "sign-in-required";
+  /** The port that bb answers on. */
+  port: number;
+  /** Where bb answers now, without the addresses it could not open. */
+  addresses: string[];
+  /** Why bb could not open some addresses. */
+  error: string | null;
+}
+
 export interface PluginServerAccess {
   register(declaration: ServerAccessProviderDeclaration): void;
   /**
@@ -586,6 +604,12 @@ export interface PluginServerAccess {
    * which re-checks availability for Machines settings and creation banners.
    */
   recheck(): void;
+  /**
+   * Open bb's port on private IPv4 addresses of this computer, in place of the
+   * ones this plugin asked for before. bb opens them only while the user
+   * allows it, and closes them when the plugin stops.
+   */
+  listenOn(addresses: readonly string[]): ServerAccessListening;
 }
 
 export interface PluginMachines extends MachineBootstrapApi {

@@ -6204,6 +6204,23 @@ Docs: `frontend-core-slots.md`.
    reload restoration and cross-client range updates under the existing tab
    policy.
 
+## `bb.experimental_serverAccess.listenOn`
+
+Opens bb's port on private IPv4 addresses of the server's computer, in place of
+the ones this plugin asked for before, and returns
+`{ permission, port, addresses, error }`. Core keeps the policy: it opens nothing
+until the user adds Local network (`localNetworkEnabled`) and Require sign-in is
+on, closes the ports and their connections as soon as either one is off or the
+plugin stops, and refuses an address that is not private. Requests arrive with
+the device's own address, so sign-in applies to them. While bb is bound to
+every interface it opens nothing extra and reports the addresses as they are.
+Caller: the bundled Local network plugin (`plugins/local-network`).
+
+Docs: `backend-machines.md`.
+
+**Audit before stabilizing.** Decide whether IPv6 and other private ranges
+belong here, and whether each plugin needs its own permission.
+
 ## `bb.experimental_serverAccess.recheck`
 
 Sends a payload-less system `config-changed` notification to connected
@@ -6234,22 +6251,23 @@ Every available provider is a route; there is no separate on/off, so a plugin
 stops offering its route by reporting it unavailable or needing setup. Each
 host holds a grant per provider, and the daemon session-open response and
 system configuration advertise the routes in the user's order (advertisement is
-behind the `serverRoutes` experiment; while it is off, routes are empty). Core's
-own Local network and Manual providers use the same ordering and advertisement
-path; Local network is added with `localNetworkEnabled` and Manual by setting
+behind the `serverRoutes` experiment; while it is off, routes are empty). The
+bundled Local network plugin and core's own Manual provider use the same
+ordering and advertisement path; Local network is added with `localNetworkEnabled` and Manual by setting
 `machineServerUrl`. With `serverRoutes` on, providers rank by route kind after
 the user's order; while it is off, they rank by the user's order, then the
 earliest-installed plugin, then Manual. New machines install on the first
 working route in that order, with `local-network` last. While a provider reports `available` with a
 `serverUrl`, core's Host and Origin guards admit that URL's origin, as they do
-for `BB_APP_URL` (plugin providers always; core's Local network and Manual
-routes only with `serverRoutes` on); core refreshes the set when configuration
+for `BB_APP_URL` (plugin providers always; Local network and core's
+Manual route only with `serverRoutes` on); core refreshes the set when configuration
 is read, on `recheck()`, and when plugins change. Core stores the set in
 `app_settings_values` (`serverAccessOrigins`) and restores it at startup,
 before plugins load, so the first request after a restart passes. A failed or
 timed-out check keeps the provider's address; a definite `setup-required` or
 `unavailable` answer, turning the route off, or disabling or removing the
-plugin drops it. Callers: the bb connect plugin (`relay`) and the Tailscale
+plugin drops it. Callers: the bundled Local network plugin
+(`local-network`), the bb connect plugin (`relay`) and the Tailscale
 official plugin (`plugins/tailscale`, `private-overlay`), whose Serve address
 is admitted this way.
 

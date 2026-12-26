@@ -2,6 +2,10 @@ import { createServer, type Server } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createLocalNetwork,
+  detectAddresses,
+} from "bb-plugin-bb--local-network/network";
+import {
   getHost,
   getLatestSessionForHost,
   getOrCreateServerId,
@@ -21,9 +25,9 @@ import {
 } from "../../../src/services/machines/server-access.js";
 import { setServerAccessBridge } from "../../../src/services/plugins/plugin-server-access-registry.js";
 import {
-  detectLocalNetworkAddresses,
-  LocalNetworkAccess,
-  setLocalNetworkAccess,
+  LocalNetworkListeners,
+  localNetworkState,
+  setLocalNetworkListeners,
 } from "../../../src/services/server-routes/local-network.js";
 import { feedRawDaemonWebSocketMessage } from "../../helpers/daemon-ws.js";
 import { seedHostSession } from "../../helpers/seed.js";
@@ -98,80 +102,73 @@ function relay(
   };
 }
 
+let installed: ServerAccessProviderDeclaration[] = [];
+
 function installProviders(...providers: ServerAccessProviderDeclaration[]) {
+  installed = providers;
   setServerAccessBridge({
     list: () =>
-      providers.map((provider) => ({ pluginId: "access-plugin", provider })),
+      installed.map((provider) => ({ pluginId: "access-plugin", provider })),
     invoke: async (_record, run) => run(),
   });
 }
 
+function lanListeners(
+  permission: () => "allowed" | "off",
+  options: { bindHost?: "0.0.0.0" | "127.0.0.1"; port?: number } = {},
+) {
+  const listeners = new LocalNetworkListeners({
+    bindHost: options.bindHost ?? "0.0.0.0",
+    port: options.port ?? 38886,
+    logger: { info: () => {}, warn: () => {} },
+    permission,
+  });
+  setLocalNetworkListeners(listeners);
+  return listeners;
+}
+
 function installLan(enabled: () => boolean) {
-  setLocalNetworkAccess(
-    new LocalNetworkAccess({
-      bindHost: "0.0.0.0",
-      port: 38886,
-      logger: { info: () => {}, warn: () => {} },
-      isEnabled: enabled,
-      readInterfaces: LAN_INTERFACES,
-    }),
+  const listeners = lanListeners(() => (enabled() ? "allowed" : "off"));
+  const owner = {};
+  const { provider } = createLocalNetwork({
+    listenOn: (addresses) => listeners.listenOn(owner, addresses),
+    readInterfaces: LAN_INTERFACES,
+  });
+  installProviders(
+    provider,
+    ...installed.filter((entry) => entry.id !== provider.id),
   );
+  return listeners;
 }
 
 afterEach(() => {
   setServerAccessBridge(undefined);
-  setLocalNetworkAccess(null);
+  setLocalNetworkListeners(null);
+  installed = [];
   vi.unstubAllEnvs();
 });
 
 describe("server routes", () => {
-  it("detects only private LAN IPv4 addresses", () => {
-    expect(detectLocalNetworkAddresses(LAN_INTERFACES)).toEqual([
-      "192.168.1.5",
-    ]);
+  it("opens only private IPv4 addresses", () => {
+    const listeners = lanListeners(() => "allowed");
+    for (const address of ["203.0.113.9", "0.0.0.0", "127.0.0.1", "lan"]) {
+      expect(() => listeners.listenOn({}, [address])).toThrow(/private IPv4/u);
+    }
+    expect(localNetworkState().addresses).toEqual([]);
   });
 
-  it("offers only the address this computer routes through, leaving out virtual bridges, and every address when that is unknown", async () => {
-    const interfaces = () => ({
-      ...LAN_INTERFACES(),
-      bridge100: [
-        {
-          address: "192.168.139.3",
-          netmask: "255.255.254.0",
-          family: "IPv4" as const,
-          mac: "00:00:00:00:00:00",
-          internal: false,
-          cidr: "192.168.139.3/23",
-        },
-      ],
-    });
-    const urlsWith = async (primary: string | null) => {
-      const access = new LocalNetworkAccess({
-        bindHost: "0.0.0.0",
-        port: 38886,
-        logger: { info: () => {}, warn: () => {} },
-        isEnabled: () => true,
-        readInterfaces: interfaces,
-        findPrimaryAddress: async () => primary,
-      });
-      access.attach(createServer());
-      try {
-        await vi.waitFor(() =>
-          expect(access.state().urls.length).toBe(primary === null ? 2 : 1),
-        );
-        return access.state().urls;
-      } finally {
-        access.stop();
-      }
-    };
-    expect(await urlsWith("192.168.1.5")).toEqual(["http://192.168.1.5:38886"]);
-    expect(await urlsWith(null)).toEqual([
-      "http://192.168.1.5:38886",
-      "http://192.168.139.3:38886",
-    ]);
+  it("keeps an address open while one plugin instance still asks for it", () => {
+    const listeners = lanListeners(() => "allowed");
+    const [before, after] = [{}, {}];
+    listeners.listenOn(before, ["192.168.1.5"]);
+    listeners.listenOn(after, ["192.168.1.5"]);
+    listeners.release(before);
+    expect(localNetworkState().addresses).toEqual(["192.168.1.5"]);
+    listeners.release(after);
+    expect(localNetworkState().addresses).toEqual([]);
   });
 
-  const lanAddress = detectLocalNetworkAddresses()[0];
+  const lanAddress = detectAddresses()[0];
 
   it.skipIf(lanAddress === undefined)(
     "drops connections already upgraded over the local network when the route is removed",
@@ -184,37 +181,24 @@ describe("server routes", () => {
       const port = (probe.address() as AddressInfo).port;
       await new Promise<void>((resolve) => probe.close(() => resolve()));
       const target: Server = createServer();
+      target.on("request", (_request, response) => response.end());
       target.on("upgrade", (_request, socket) => {
         socket.write(
           "HTTP/1.1 101 Switching Protocols\r\nUpgrade: test\r\nConnection: Upgrade\r\n\r\n",
         );
       });
       let enabled = true;
-      const access = new LocalNetworkAccess({
+      const access = lanListeners(() => (enabled ? "allowed" : "off"), {
         bindHost: "127.0.0.1",
         port,
-        logger: { info: () => {}, warn: () => {} },
-        isEnabled: () => enabled,
-        readInterfaces: () => ({
-          en0: [
-            {
-              address,
-              netmask: "255.255.255.0",
-              family: "IPv4",
-              mac: "00:00:00:00:00:00",
-              internal: false,
-              cidr: `${address}/24`,
-            },
-          ],
-        }),
       });
       try {
         access.attach(target);
-        await vi.waitFor(() =>
-          expect(access.state().urls).toEqual([
-            `http://${address}:${String(port)}`,
-          ]),
-        );
+        access.listenOn({}, [address]);
+        await vi.waitFor(async () => {
+          const response = await fetch(`http://${address}:${String(port)}/`);
+          expect(response.status).toBe(200);
+        });
         const client = connect(port, address);
         const upgraded = new Promise<void>((resolve) =>
           client.once("data", () => resolve()),
@@ -240,20 +224,12 @@ describe("server routes", () => {
     await withTestHarness(async ({ deps }) => {
       setExperiments(deps.db, { serverRoutes: true });
       setRequireSignIn(deps.db, true);
-      installProviders();
       setAppSettings(deps.db, {
         ...defaultAppSettings,
         localNetworkEnabled: true,
       });
       let enabled = false;
-      const access = new LocalNetworkAccess({
-        bindHost: "127.0.0.1",
-        port: 38886,
-        logger: { info: () => {}, warn: () => {} },
-        isEnabled: () => enabled,
-        readInterfaces: LAN_INTERFACES,
-      });
-      setLocalNetworkAccess(access);
+      const access = installLan(() => enabled);
       try {
         access.attach(createServer());
         enabled = true;
@@ -280,12 +256,11 @@ describe("server routes", () => {
     });
   });
 
-  it("advertises no routes, hides Local network and acquires no grants while the serverRoutes experiment is off", async () => {
+  it("advertises no routes and acquires no grants while the serverRoutes experiment is off", async () => {
     await withTestHarness(async ({ deps }) => {
       vi.stubEnv("BB_EXTERNAL_URL", "https://bb.example.com");
       const acquire = vi.fn(relay().acquire);
       installProviders(relay({ acquire }));
-      installLan(() => true);
       setAppSettings(deps.db, {
         ...defaultAppSettings,
         localNetworkEnabled: true,
@@ -392,11 +367,15 @@ describe("server routes", () => {
           grant.providerId,
           grant.grantId,
         ]),
-      ).toEqual([["relay", host.id]]);
+      ).toEqual([
+        ["local-network", host.id],
+        ["relay", host.id],
+      ]);
       setAppSettings(deps.db, {
         ...defaultAppSettings,
         serverAccessOrder: ["direct"],
       });
+      installLan(() => false);
       expect(
         (
           await routesForHost(deps, {
@@ -406,6 +385,36 @@ describe("server routes", () => {
         ).routes.map((route) => route.providerId),
       ).toEqual(["direct", "relay"]);
       expect(acquire).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("gives a machine every address of a route that has several", async () => {
+    await withTestHarness(async ({ deps }) => {
+      setExperiments(deps.db, { serverRoutes: true });
+      installProviders(
+        relay({
+          availability: () => ({
+            status: "available",
+            serverUrl: "https://relay.example.com",
+            otherUrls: ["https://other.example.com/"],
+          }),
+        }),
+      );
+      const host = upsertHost(deps.db, deps.hub, { name: "laptop" })!;
+      const { routes } = await routesForHost(deps, {
+        hostId: host.id,
+        signal: AbortSignal.timeout(5_000),
+      });
+      expect(routes.map((route) => [route.url, route.headers])).toEqual([
+        [
+          "https://relay.example.com",
+          { "x-relay-machine": `credential-${host.id}` },
+        ],
+        [
+          "https://other.example.com",
+          { "x-relay-machine": `credential-${host.id}` },
+        ],
+      ]);
     });
   });
 
