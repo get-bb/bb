@@ -363,12 +363,6 @@ interface InvalidSkillLogArgs extends SkillCandidateSource {
   reason: string;
 }
 
-interface SkillCollisionLogArgs {
-  colliding: readonly HostDaemonInjectedSkillSource[];
-  logger: ServerLogger;
-  name: string;
-}
-
 function compactZodIssues(issues: z.ZodIssue[]): string {
   return issues
     .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
@@ -386,19 +380,6 @@ function logInvalidSkill(args: InvalidSkillLogArgs): void {
   );
 }
 
-function logSkillCollision(args: SkillCollisionLogArgs): void {
-  for (const source of args.colliding) {
-    args.logger.warn(
-      {
-        name: args.name,
-        sourceRootPath: sourceRootPath(source),
-        sourceType: source.sourceType,
-      },
-      "Skipping colliding injected skill",
-    );
-  }
-}
-
 function sortDirentsByName(left: Dirent, right: Dirent): number {
   return compareStringsByCodePoint(left.name, right.name);
 }
@@ -409,12 +390,6 @@ function compareStringsByCodePoint(left: string, right: string): number {
 
 function normalizeRelativePath(relativePath: string): string {
   return relativePath.split(path.sep).join("/");
-}
-
-function sourceRootPath(source: HostDaemonInjectedSkillSource): string {
-  return source.kind === "tree"
-    ? `skill-tree:${source.treeHash}`
-    : source.sourceRootPath;
 }
 
 function validateSkillContent(
@@ -558,206 +533,54 @@ export async function resolveServerOwnedSkillCatalogEntries(
   return [...builtin, ...user];
 }
 
-interface ExcludeOverriddenLowerPriorityUserSourcesArgs {
-  higherPrioritySources: readonly HostDaemonInjectedSkillSource[];
-  lowerPrioritySources: readonly HostDaemonInjectedSkillSource[];
-}
-
-function excludeOverriddenLowerPriorityUserSources(
-  logger: ServerLogger,
-  args: ExcludeOverriddenLowerPriorityUserSourcesArgs,
-): HostDaemonInjectedSkillSource[] {
-  const higherPriorityNames = new Set(
-    args.higherPrioritySources.map((source) => source.name),
-  );
-  return args.lowerPrioritySources.filter((source) => {
-    if (!higherPriorityNames.has(source.name)) {
-      return true;
-    }
-    logger.debug(
-      {
-        name: source.name,
-        sourceRootPath: sourceRootPath(source),
-      },
-      "Lower-priority injected skill overridden by higher-priority skill",
-    );
-    return false;
-  });
-}
-
-function excludeCollisions(
-  logger: ServerLogger,
-  sources: readonly HostDaemonInjectedSkillSource[],
-): HostDaemonInjectedSkillSource[] {
-  const byName = new Map<string, HostDaemonInjectedSkillSource[]>();
-  for (const source of sources) {
-    const existing = byName.get(source.name) ?? [];
-    existing.push(source);
-    byName.set(source.name, existing);
-  }
-
-  const resolved: HostDaemonInjectedSkillSource[] = [];
-  for (const [name, entries] of byName) {
-    if (entries.length === 1) {
-      const source = entries[0];
-      if (source) {
-        resolved.push(source);
-      }
-      continue;
-    }
-    logSkillCollision({
-      colliding: entries,
-      logger,
-      name,
-    });
-  }
-
-  return resolved.sort((left, right) =>
-    compareStringsByCodePoint(left.name, right.name),
-  );
-}
-
-export async function resolveSkillCatalogEntries(
+export async function listSkillCandidates(
   logger: ServerLogger,
   args: ResolveInjectedSkillSourcesArgs,
 ): Promise<ResolvedSkillCatalogEntry[]> {
   const { skillTreeRegistry } = args;
-  const projectSources = [...(args.projectSkillSources ?? [])];
-  const sharedProjectSources = (args.sharedSkillSources ?? []).filter(
-    (source) => source.sourceType === "shared-project",
-  );
-  const sharedUserSources = (args.sharedSkillSources ?? []).filter(
-    (source) => source.sourceType === "shared-user",
-  );
-
-  const dataDirSources = await readSkillsRoot({
-    logger,
-    skillTreeRegistry,
-    skillsRootPath: resolveDataDirSkillsRootPath(args.dataDir),
-    sourceType: "data-dir",
-  });
-  const inheritedSourceGroups = await Promise.all(
-    (args.additionalSkillsRootPaths ?? []).map((skillsRootPath) =>
-      readSkillsRoot({
-        logger,
-        skillTreeRegistry,
-        skillsRootPath,
-        sourceType: "data-dir",
-      }),
-    ),
-  );
-
-  const configuredUserSources = [
-    ...dataDirSources,
-    ...excludeOverriddenLowerPriorityUserSources(logger, {
-      higherPrioritySources: dataDirSources,
-      lowerPrioritySources: sharedUserSources,
-    }),
-  ];
-  const userSources = inheritedSourceGroups.reduce<
-    HostDaemonInjectedSkillSource[]
-  >(
-    (higherPrioritySources, lowerPrioritySources) => [
-      ...higherPrioritySources,
-      ...excludeOverriddenLowerPriorityUserSources(logger, {
-        higherPrioritySources,
-        lowerPrioritySources,
-      }),
-    ],
-    configuredUserSources,
-  );
-  const pluginSourceGroups = await Promise.all(
-    (args.pluginSkillRoots ?? []).map(async ({ pluginId, rootPath }) => ({
-      pluginId,
-      sources: (
-        await readSkillsRoot({
-          logger,
-          skillTreeRegistry,
-          skillsRootPath: rootPath,
-          sourceType: "data-dir",
-        })
-      ).filter(
-        (source) =>
-          !args.pluginSkillSelections?.has(pluginId) ||
-          args.pluginSkillSelections.get(pluginId)?.has(source.name) === true,
-      ),
-    })),
-  );
-  const pluginSources = pluginSourceGroups.reduce<
-    HostDaemonInjectedSkillSource[]
-  >(
-    (higherPrioritySources, { sources: lowerPrioritySources }) => [
-      ...higherPrioritySources,
-      ...excludeOverriddenLowerPriorityUserSources(logger, {
-        higherPrioritySources,
-        lowerPrioritySources,
-      }),
-    ],
-    [],
-  );
-  const activePluginSources = excludeOverriddenLowerPriorityUserSources(
-    logger,
-    {
-      higherPrioritySources: userSources,
-      lowerPrioritySources: pluginSources,
-    },
-  );
-  const globalSources = excludeCollisions(logger, [
-    ...userSources,
-    ...activePluginSources,
-  ]);
-  const activeProjectSources = excludeCollisions(logger, projectSources);
-  const activeSharedProjectSources = excludeOverriddenLowerPriorityUserSources(
-    logger,
-    {
-      higherPrioritySources: activeProjectSources,
-      lowerPrioritySources: excludeCollisions(logger, sharedProjectSources),
-    },
-  );
-  const projectTierSources = [
-    ...activeProjectSources,
-    ...activeSharedProjectSources,
-  ];
-  const projectNames = new Set(projectTierSources.map((source) => source.name));
-
-  const provenanceBySource = new Map<
-    HostDaemonInjectedSkillSource,
-    SkillCatalogProvenance
-  >();
-  for (const source of projectSources) {
-    provenanceBySource.set(source, { kind: "project" });
-  }
-  for (const source of sharedProjectSources) {
-    provenanceBySource.set(source, { kind: "project" });
-  }
-  for (const source of sharedUserSources) {
-    provenanceBySource.set(source, { kind: "user" });
-  }
-  for (const source of [...dataDirSources, ...inheritedSourceGroups.flat()]) {
-    provenanceBySource.set(source, { kind: "user" });
-  }
-  for (const group of pluginSourceGroups) {
-    for (const source of group.sources) {
-      provenanceBySource.set(source, {
-        kind: "plugin",
-        pluginId: group.pluginId,
-      });
-    }
-  }
-
-  return [...projectTierSources, ...globalSources]
-    .filter(
-      (source) =>
-        source.sourceType === "project" ||
-        source.sourceType === "shared-project" ||
-        !projectNames.has(source.name),
-    )
-    .sort((left, right) => compareStringsByCodePoint(left.name, right.name))
-    .map((runtimeSource) => {
-      const provenance = provenanceBySource.get(runtimeSource);
-      if (provenance === undefined) {
-        throw new Error(`Missing skill provenance for ${runtimeSource.name}`);
-      }
-      return { provenance, runtimeSource };
+  const readRoot = (skillsRootPath: string) =>
+    readSkillsRoot({
+      logger,
+      skillTreeRegistry,
+      skillsRootPath,
+      sourceType: "data-dir",
     });
+  const entriesOf = (
+    provenance: SkillCatalogProvenance,
+    sources: readonly HostDaemonInjectedSkillSource[],
+  ) => sources.map((runtimeSource) => ({ provenance, runtimeSource }));
+  const sharedSources = (sourceType: SharedInjectedSkillSource["sourceType"]) =>
+    (args.sharedSkillSources ?? []).filter(
+      (source) => source.sourceType === sourceType,
+    );
+
+  const [dataDirSources, inheritedSourceGroups, pluginEntryGroups] =
+    await Promise.all([
+      readRoot(resolveDataDirSkillsRootPath(args.dataDir)),
+      Promise.all((args.additionalSkillsRootPaths ?? []).map(readRoot)),
+      Promise.all(
+        (args.pluginSkillRoots ?? []).map(async ({ pluginId, rootPath }) => {
+          const selection = args.pluginSkillSelections?.get(pluginId);
+          const sources = await readRoot(rootPath);
+          return entriesOf(
+            { kind: "plugin", pluginId },
+            selection === undefined
+              ? sources
+              : sources.filter((source) => selection.has(source.name)),
+          );
+        }),
+      ),
+    ]);
+  return [
+    ...entriesOf({ kind: "project" }, [
+      ...(args.projectSkillSources ?? []),
+      ...sharedSources("shared-project"),
+    ]),
+    ...entriesOf({ kind: "user" }, [
+      ...dataDirSources,
+      ...sharedSources("shared-user"),
+      ...inheritedSourceGroups.flat(),
+    ]),
+    ...pluginEntryGroups.flat(),
+  ];
 }

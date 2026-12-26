@@ -8,7 +8,13 @@ import {
   Storage,
   Threads,
 } from "@get-bb/plugin";
-import { AiServices, Plugins, Sdk, Skills } from "@get-bb/plugin/experimental";
+import {
+  AgentSkills,
+  AiServices,
+  Plugins,
+  Sdk,
+  Skills,
+} from "@get-bb/plugin/experimental";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
@@ -80,7 +86,7 @@ const inject = [
   Storage,
   Threads,
 ] as const;
-const optional = [AiServices] as const;
+const optional = [AgentSkills, AiServices] as const;
 const provides = [SignInsService] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
@@ -284,7 +290,15 @@ function apply(
     threadOf,
     providerId: PROVIDER_ID,
   });
+  let agentsGetSkills = false;
+  ctx.inject([AgentSkills], () => {
+    agentsGetSkills = true;
+    return () => {
+      agentsGetSkills = false;
+    };
+  });
   const skillTool = createSkillTool({
+    enabled: () => agentsGetSkills,
     skills: () => ctx.skills,
     projectOf: async (conversationId) => {
       const threadId = await threadOf(conversationId);

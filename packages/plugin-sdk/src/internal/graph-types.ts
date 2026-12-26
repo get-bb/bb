@@ -107,6 +107,30 @@ export interface Lifecycle {
 
 export type Plugins = PluginBbSdk["plugins"];
 export type Skills = PluginBbSdk["skills"];
+type SkillEntry = Awaited<ReturnType<Skills["list"]>>["skills"][number];
+/** Decides which skills bb gives to an agent. */
+export interface AgentSkills {
+  /**
+   * Answer with the IDs of the skills this agent gets. bb asks before a turn, for
+   * the skills a user can type, and for lists of skills. `candidates` has every
+   * skill bb found; when several have the same name, the one that is closest to
+   * the project comes first. An agent gets one skill of a name.
+   */
+  choose(input: {
+    /** Null for a new thread, or a list that is not about one. */
+    readonly threadId: string | null;
+    readonly projectId: string | null;
+    readonly providerId: string | null;
+    readonly candidates: readonly {
+      /** Stands for this skill in this call only. */
+      readonly id: string;
+      readonly name: string;
+      readonly description: string;
+      readonly scope: SkillEntry["scope"];
+      readonly pluginId: string | null;
+    }[];
+  }): Promise<readonly string[]>;
+}
 type Registry = Skills["registry"];
 /** Skills from elsewhere that a user can find and install. */
 export interface SkillRegistry {

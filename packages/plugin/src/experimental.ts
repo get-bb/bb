@@ -66,6 +66,11 @@ export const Plugins: CoreService<"plugins", Core.Plugins> = core(
   {},
 );
 export const Skills: CoreService<"skills", Core.Skills> = core("skills", {});
+/** Which skills bb gives to an agent. The bundled Skills plugin provides it. */
+export const AgentSkills: CoreService<"agent-skills", Core.AgentSkills> = core(
+  "agent-skills",
+  {},
+);
 /** Where bb finds skills to install. The bundled Skills marketplace plugin provides it from skills.sh. */
 export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
   core("skill-registry", {});

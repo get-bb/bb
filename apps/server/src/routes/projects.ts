@@ -929,6 +929,8 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       readWorkspaceSkills(),
     ]);
     const skillCatalog = await resolveSkillCatalog(deps, {
+      projectId,
+      providerId: query.provider,
       projectSkillSources: workspaceSkills.projectSkillSources,
       sharedSkillSources: workspaceSkills.sharedSkills.runtimeSources,
     });

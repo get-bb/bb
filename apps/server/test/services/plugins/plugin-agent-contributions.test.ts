@@ -14,7 +14,6 @@ import {
 import {
   SkillTreeRegistry,
   resolveProjectSkillSourceFromContent,
-  resolveSkillCatalogEntries,
 } from "../../../src/services/skills/injected-skills.js";
 import {
   buildExecutionOptions,
@@ -35,6 +34,7 @@ import {
   type TestAppHarness,
 } from "../../helpers/test-app.js";
 import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
+import { resolveSkillCatalogEntries } from "../../helpers/agent-skills.js";
 
 const logger = testLogger as unknown as Logger;
 

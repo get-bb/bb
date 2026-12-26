@@ -62,6 +62,7 @@ describe("skills for bb harness", () => {
     harness = await startTestServer({ seedFirstPartyProviders: false });
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
     setSeam(FAST_ECHO);
+    await harness.pluginService.install("builtin:skills", { kind: "root" });
     await installBbHarness(harness);
     userSkill = join(harness.config.dataDir, "skills", "release-notes");
     await mkdir(join(userSkill, "references"), { recursive: true });

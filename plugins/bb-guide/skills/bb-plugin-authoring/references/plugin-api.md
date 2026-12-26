@@ -390,7 +390,7 @@ Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
 `Projects`, `Providers`, `Server`, `Storage`, `System`, `Terminals`, `Threads`
 and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 
-May still change, from `@get-bb/plugin/experimental`: `Access`, `AiServices`,
+May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
 `DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
 `Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
 `PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`,
