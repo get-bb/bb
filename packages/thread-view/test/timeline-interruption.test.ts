@@ -164,6 +164,37 @@ describe("timeline interruption projection", () => {
     ).toBe(false);
   });
 
+  it("drops the skip reason when the compaction completes after all", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const timeline = renderTimelineFixture({
+      events: [
+        event.turnStarted({ createdAt: 0 }),
+        event.contextCompactionStarted({ createdAt: 1_000 }),
+        event.providerWarning({
+          category: "compaction-skipped",
+          summary: "Context compaction skipped",
+          details: "Not enough messages to compact.",
+          createdAt: 2_000,
+        }),
+        event.contextCompactionCompleted({ createdAt: 3_000 }),
+      ],
+      projectionOptions: {
+        threadStatus: "active",
+        turnMessageDetail: "full",
+      },
+    });
+
+    const compaction = timeline.messages.find(
+      (message) =>
+        message.kind === "operation" && message.opType === "compaction",
+    );
+    expect(compaction).toMatchObject({
+      status: "completed",
+      title: "Context compacted",
+    });
+    expect(compaction).toHaveProperty("detail", undefined);
+  });
+
   it("keeps a pending compaction and renders an unrelated warning in the same turn", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const timeline = renderTimelineFixture({
