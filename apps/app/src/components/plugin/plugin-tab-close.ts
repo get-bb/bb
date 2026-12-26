@@ -1,7 +1,11 @@
 import type { PluginPanelFixedPanelTab } from "@/lib/fixed-panel-tabs-state";
 import { parsePersistedPluginPanelParams } from "@/lib/plugin-json-value";
-import { isNavTab, isThreadTab } from "@/lib/plugin-slots";
-import type { PluginActionTabSlot, PluginTabContext } from "./PluginTabs";
+import { isAnyPanelTab, isNavTab, isThreadTab } from "@/lib/plugin-slots";
+import {
+  pluginPanelSurface,
+  type PluginActionTabSlot,
+  type PluginTabContext,
+} from "./PluginTabs";
 
 function runPluginTabClose(
   slot: PluginActionTabSlot,
@@ -9,6 +13,9 @@ function runPluginTabClose(
   context: PluginTabContext,
 ): void | Promise<void> {
   const params = parsePersistedPluginPanelParams(tab.paramsJson);
+  if (isAnyPanelTab(slot)) {
+    return slot.onClose?.({ surface: pluginPanelSurface(context), params });
+  }
   if (isThreadTab(slot) && context.kind === "thread") {
     return slot.onClose?.({
       threadId: context.threadId,

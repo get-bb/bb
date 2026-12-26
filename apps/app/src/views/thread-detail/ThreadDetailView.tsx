@@ -6,7 +6,7 @@ import {
 import {
   createPanelActionDestination,
   PluginPanelTabContent,
-  usePluginPanelActions,
+  usePluginTabActions,
 } from "@/components/plugin/PluginPanelActions";
 import { useAppCommandHandler } from "@/components/commands/AppCommandProvider";
 import { useEnvironmentCheckoutDisplay } from "@/hooks/queries/git-plugin-queries";
@@ -53,6 +53,7 @@ import { HEADER_ICON_BUTTON_CLASS } from "@/components/layout/AppPageHeader";
 import type {
   JsonValue,
   PluginThreadActionsInlineItem,
+  ExperimentalPanelLocation,
 } from "@get-bb/plugin-sdk";
 import { ThreadActionsMenu } from "@/components/thread/ThreadActionsMenu";
 import { Button } from "@bb/shared-ui/button";
@@ -321,15 +322,30 @@ function ThreadDetailViewInternal(
       threadTabEnvironmentId === null ? null : { id: threadTabEnvironmentId },
     [threadTabEnvironmentId],
   );
+  const panelEnvironmentId =
+    threadTabEnvironmentId ?? pickedWorktree?.id ?? null;
+  const panelLocation = useMemo<ExperimentalPanelLocation | null>(
+    () =>
+      panelEnvironmentId === null
+        ? null
+        : { kind: "environment", environmentId: panelEnvironmentId },
+    [panelEnvironmentId],
+  );
   const pluginTabContext = useMemo<PluginTabContext | null>(
     () =>
       threadId === undefined
         ? null
-        : { kind: "thread", threadId, environment: threadTabEnvironment },
-    [threadId, threadTabEnvironment],
+        : {
+            kind: "thread",
+            threadId,
+            environment: threadTabEnvironment,
+            location: panelLocation,
+          },
+    [panelLocation, threadId, threadTabEnvironment],
   );
   const threadFixedTabs = useThreadFixedTabs({
     threadId: thread?.id ?? null,
+    location: panelLocation,
     environmentId: threadTabEnvironmentId,
   });
   const threadFixedViewTabs = useMemo(
@@ -439,7 +455,15 @@ function ThreadDetailViewInternal(
   const openBrowser = panelBrowser.open;
   const openBrowserUrl = panelBrowser.openUrl;
   const pluginFileOpeners = usePluginSlotKind("fileOpeners");
-  const registeredThreadActions = usePluginSlotKind("threadPanelActions");
+  const registeredTabs = usePluginSlotKind("tabs");
+  const registeredThreadActions = useMemo(
+    () =>
+      registeredTabs.filter(
+        (tab) =>
+          tab.availability === "action" && tab.context.kind !== "nav-panel",
+      ),
+    [registeredTabs],
+  );
   useThreadOpenFileSignal({
     threadId,
     environmentId: thread?.environmentId,
@@ -717,10 +741,9 @@ function ThreadDetailViewInternal(
     else toggleWorkspacePanel();
   }, [isSecondaryPanelOpen, panel, toggleWorkspacePanel]);
   const surfaceHost = useAppNavigationHostRef();
-  const pluginPanelActions = usePluginPanelActions({
+  const pluginPanelActions = usePluginTabActions({
     hostRef: surfaceHost,
-    threadId,
-    environmentId: threadTabEnvironmentId,
+    context: pluginTabContext,
     actions: threadFixedTabs.actions,
   });
   const openThreadInfo = useCallback(
@@ -1672,6 +1695,7 @@ function ThreadDetailViewInternal(
               kind: "thread",
               threadId: thread.id,
               environment: threadTabEnvironment,
+              location: panelLocation,
             }}
             fileOpenerOriginal={fileOpenerOriginal}
           />

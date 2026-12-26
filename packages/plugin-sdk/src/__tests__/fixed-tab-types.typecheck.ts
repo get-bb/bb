@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type {
   ExperimentalPanelController,
+  ExperimentalPanelTabProps,
   ExperimentalTabReference,
   ExperimentalThreadActionTabProps,
   ExperimentalThreadTabActionContext,
@@ -27,6 +28,16 @@ const actionTab = {
   availability: "action",
 } satisfies ExperimentalTabReference;
 
+const anyPanelTab = {
+  id: "anywhere",
+  context: { kind: "panel" },
+  availability: "action",
+} satisfies ExperimentalTabReference;
+
+declare const PanelComponent: ComponentType<
+  ExperimentalPanelTabProps & { params: JsonValue | null }
+>;
+declare const PanelTrailing: ComponentType<ExperimentalPanelTabProps>;
 declare const panel: ExperimentalPanelController;
 declare const Component: ComponentType<ExperimentalThreadTabProps>;
 declare const slots: PluginAppSlots;
@@ -57,6 +68,33 @@ if (false) {
       // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
       void [threadId, params];
     },
+  });
+  slots.experimental_tab({
+    id: "anywhere",
+    title: "Anywhere",
+    icon: "Chat",
+    context: { kind: "panel" },
+    availability: "action",
+    component: PanelComponent,
+    launcher: { command: "open-anywhere", trailing: PanelTrailing },
+    useVisible: ({ surface }) => surface.location !== null,
+    run: ({ surface, panel: opened }) => {
+      const threadId = surface.kind === "thread" ? surface.threadId : null;
+      opened.openTab({ tab: anyPanelTab, params: { threadId } });
+    },
+    onClose: ({ surface, params }) => {
+      // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
+      void [surface.kind, params];
+    },
+  });
+  slots.experimental_tab({
+    id: "anywhere",
+    title: "Anywhere",
+    icon: "Chat",
+    context: { kind: "panel" },
+    availability: "fixed",
+    // @ts-expect-error A tab for every side panel cannot be fixed.
+    component: PanelTrailing,
   });
   panel.openTab({ tab: actionTab, key: "one", params: null });
   // @ts-expect-error Fixed tabs have one instance, so no key.

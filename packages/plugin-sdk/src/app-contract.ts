@@ -1172,10 +1172,54 @@ export interface PluginNavPanelRegistration {
 export interface ExperimentalThreadTabActionContext
   extends ExperimentalPluginActionContext, ExperimentalThreadTabProps {}
 
-/** Where a plugin tab belongs. Navigation panels are owned by the registering plugin. */
+/**
+ * Where a plugin tab belongs: threads, one navigation panel of the registering
+ * plugin, or with `panel` every side panel bb shows (threads, the New thread
+ * screen and every plugin's pages). `panel` needs `availability: "action"`.
+ */
 export type ExperimentalTabContext =
   | { kind: "thread" }
-  | { kind: "nav-panel"; panelId: string };
+  | { kind: "nav-panel"; panelId: string }
+  | { kind: "panel" };
+
+/**
+ * Where new work started from a side panel should run, such as a terminal: the
+ * thread's environment or the worktree picked in the New tab page, or on the
+ * New thread screen the picked environment, or the picked machine and the
+ * project's folder there (null when the project has none).
+ */
+export type ExperimentalPanelLocation =
+  | { kind: "environment"; environmentId: string }
+  | { kind: "host"; hostId: string; path: string | null };
+
+/** The side panel a `{ kind: "panel" }` tab is in, and what it belongs to. */
+export type ExperimentalPanelSurface = {
+  /** Null when nothing is picked, and always on plugin pages. */
+  location: ExperimentalPanelLocation | null;
+} & (
+  | {
+      kind: "thread";
+      threadId: string;
+      environment: ExperimentalThreadEnvironment | null;
+    }
+  /** The New thread screen; `projectId` is null without a project. */
+  | { kind: "new-thread"; projectId: string | null }
+  /** A plugin's page, which can belong to another plugin. */
+  | { kind: "plugin-page"; pluginId: string; panelId: string; subPath: string }
+);
+
+/** Props of a `{ kind: "panel" }` tab; its component also gets `params`. */
+export interface ExperimentalPanelTabProps {
+  surface: ExperimentalPanelSurface;
+}
+
+/** How an action tab's row looks in the New tab page. */
+export interface ExperimentalTabLauncher<Props> {
+  /** Id of one of this plugin's commands; the row shows its shortcut. */
+  command?: string;
+  /** Drawn at the end of the row, such as a small machine picker. */
+  trailing?: ComponentType<Props>;
+}
 
 export interface ExperimentalTabReference {
   id: string;
@@ -1208,6 +1252,7 @@ type ExperimentalTabLifecycle<Props, Context> =
       component: ComponentType<Props>;
       run?: never;
       params?: never;
+      launcher?: never;
       usePresentation?: never;
       onClose?: never;
     }
@@ -1219,6 +1264,7 @@ type ExperimentalTabLifecycle<Props, Context> =
       run?(
         context: Context & ExperimentalPluginActionContext,
       ): void | Promise<void>;
+      launcher?: ExperimentalTabLauncher<Props>;
       /**
        * A hook that returns the live title, status and icon of one open tab.
        * bb runs it for every open instance, also while another tab is showing
@@ -1244,7 +1290,9 @@ type ExperimentalTabContextProps<C extends ExperimentalTabContext> = C extends {
   kind: "thread";
 }
   ? ExperimentalThreadTabProps
-  : PluginNavPanelProps;
+  : C extends { kind: "panel" }
+    ? ExperimentalPanelTabProps
+    : PluginNavPanelProps;
 
 type ExperimentalTabInput<
   C extends ExperimentalTabContext,
@@ -1260,9 +1308,12 @@ type ExperimentalTabInput<
   useVisible?(props: ExperimentalTabContextProps<C>): boolean;
 } & (A extends "fixed"
   ? {
-      component: ComponentType<ExperimentalTabContextProps<C>>;
+      component: C extends { kind: "panel" }
+        ? never
+        : ComponentType<ExperimentalTabContextProps<C>>;
       run?: never;
       params?: never;
+      launcher?: never;
       usePresentation?: never;
       onClose?: never;
       experimental_target?: ExperimentalFixedTabTargetContract<JsonValue>;
@@ -1276,6 +1327,7 @@ type ExperimentalTabInput<
         context: ExperimentalTabContextProps<C> &
           ExperimentalPluginActionContext,
       ): void | Promise<void>;
+      launcher?: ExperimentalTabLauncher<ExperimentalTabContextProps<C>>;
       usePresentation?(
         props: ExperimentalTabContextProps<C> & { params: JsonValue | null },
       ): ExperimentalTabPresentation;
@@ -1288,6 +1340,16 @@ type ExperimentalTabInput<
 /** One registration for pinned destinations and actions opening closable instances. */
 export type ExperimentalTabRegistration = ExperimentalTabCommon &
   (
+    | ({
+        context: { kind: "panel" };
+        useVisible?(props: ExperimentalPanelTabProps): boolean;
+      } & ExperimentalTabLifecycle<
+        ExperimentalPanelTabProps,
+        ExperimentalPanelTabProps
+      > & {
+          availability: "action";
+          experimental_target?: never;
+        })
     | ({
         context: { kind: "thread" };
         useVisible?(props: ExperimentalThreadTabProps): boolean;

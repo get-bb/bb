@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ExperimentalTabContext } from "@get-bb/plugin-sdk";
 import type { SecondaryFileFixedPanelTab } from "@/lib/fixed-panel-tabs-state";
 
 export const PANEL_TAB_DRAG_DISTANCE_PX = 8;
@@ -28,4 +29,5 @@ export interface SecondaryPanelRenderableTab {
   renderContent: (pane: SecondaryPanelPaneRenderContext) => ReactNode;
   statusLabel: string | null;
   tab: SecondaryFileFixedPanelTab;
+  pluginTabContext?: ExperimentalTabContext;
 }

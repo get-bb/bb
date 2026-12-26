@@ -53,7 +53,9 @@ import {
   ContractPanelProbe,
   ContractStateProbe,
   ContractTargetedFixedTab,
-  contractActionPanelTabId,
+  ContractAnyPanelTab,
+  contractAction,
+  contractAnyPanelTab,
   contractTabLifecycle,
   contractTarget,
   describePanelControllerContract,
@@ -123,6 +125,7 @@ vi.mock("@/components/commands/AppCommandProvider", async (importOriginal) => ({
     appCommandHandlers.set(command, handler);
   },
   useAppCommandShortcut: () => null,
+  useAppCommandShortcuts: () => new Map(),
 }));
 vi.mock("@bb/shared-ui/hooks/use-compact-viewport", async (importOriginal) => ({
   ...(await importOriginal<
@@ -218,6 +221,7 @@ vi.mock("@/hooks/queries/environment-queries", async (importOriginal) => ({
 
 async function mountThreadView(
   probeHost: typeof fixtures.probeHost,
+  action: PanelContractSurface["action"] = contractAction(actionTab),
 ): Promise<PanelContractSurface> {
   fixtures.probeHost = probeHost;
   const probe = fixtures.probe;
@@ -358,7 +362,13 @@ async function mountThreadView(
     renderedTarget: () =>
       screen.queryByTestId("contract-target")?.textContent ?? null,
     command: (id) => appCommandHandlers.get(id)?.() !== false,
-    action: { tab: actionTab, panelTabId: contractActionPanelTabId("chat") },
+    action,
+    panelSurface: {
+      kind: "thread",
+      threadId: THREAD.id,
+      environment: { id: ENVIRONMENT.id },
+      location: { kind: "environment", environmentId: ENVIRONMENT.id },
+    },
     fixed: {
       targeted: { tab: targetedTab, panelTabId: pluginFixedTabId("summary") },
       untargeted: {
@@ -384,6 +394,12 @@ const FULL_SUPPORT = {
 
 describePanelControllerContract("thread view", FULL_SUPPORT, () =>
   mountThreadView("prompt"),
+);
+
+describePanelControllerContract(
+  "thread view, tab for every side panel",
+  { ...FULL_SUPPORT, panelTab: true },
+  () => mountThreadView("prompt", contractAction(contractAnyPanelTab)),
 );
 
 describePanelControllerContract("thread header row", FULL_SUPPORT, () =>
@@ -476,6 +492,13 @@ beforeEach(() => {
           title: "Chat",
           icon: "Chat",
           component: ContractActionTab,
+          ...contractTabLifecycle,
+        });
+        app.slots.experimental_tab({
+          ...contractAnyPanelTab,
+          title: "Anywhere",
+          icon: "Chat",
+          component: ContractAnyPanelTab,
           ...contractTabLifecycle,
         });
         app.slots.experimental_threadHeaderRow({

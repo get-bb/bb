@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import type { PluginShellSummary, TerminalSession } from "@bb/server-contract";
+import type { ExperimentalTabContext } from "@get-bb/plugin-sdk";
 import { getEnvironmentFilePreviewSourceRef } from "@bb/client-core";
 import { COARSE_POINTER_COMPACT_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { Icon } from "@bb/shared-ui/icon";
@@ -31,6 +32,7 @@ export interface PanelTabPresentation {
   label: string;
   leadingVisual: ReactNode;
   statusLabel: string | null;
+  pluginTabContext?: ExperimentalTabContext;
 }
 
 interface PanelTabPluginAction {
@@ -38,6 +40,7 @@ interface PanelTabPluginAction {
   id: string;
   icon?: string | null;
   layout?: "padded" | "flush";
+  context?: ExperimentalTabContext;
 }
 
 export const NO_WORKSPACE_TAGS: ReadonlyMap<string, string> = new Map();
@@ -271,6 +274,9 @@ export function usePanelTabPresenter({
               />
             ),
             statusLabel: presentation?.status ?? null,
+            ...(action?.context?.kind === "panel"
+              ? { pluginTabContext: action.context }
+              : {}),
           };
         }
         case "plugin-detail": {

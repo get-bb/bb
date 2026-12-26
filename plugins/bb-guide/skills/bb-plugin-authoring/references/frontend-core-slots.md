@@ -342,9 +342,11 @@ and testable outside the plugin runtime.
 
 ## Tab API migration
 
-Use `app.slots.experimental_tab` for tabs on thread and plugin navigation pages.
-Declare `context: { kind: "thread" }` for `{ threadId, environment }`, or
-`context: { kind: "nav-panel", panelId: "board" }` for `{ subPath }`.
+Use `app.slots.experimental_tab` for every side panel tab.
+Declare `context: { kind: "thread" }` for `{ threadId, environment }`,
+`context: { kind: "nav-panel", panelId: "board" }` for `{ subPath }`, or
+`context: { kind: "panel" }` for a tab in
+[every side panel](frontend-panel-tabs.md#one-tab-for-every-side-panel).
 `environment` is `{ id }` taken straight from the thread, null only when the
 thread has no environment; read anything else about it (status, path) yourself
 and show the tab's own loading, failure and Retry.

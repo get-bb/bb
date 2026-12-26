@@ -26,7 +26,9 @@ import {
   ContractPanelProbe,
   ContractStateProbe,
   ContractTargetedFixedTab,
-  contractActionPanelTabId,
+  ContractAnyPanelTab,
+  contractAction,
+  contractAnyPanelTab,
   contractTabLifecycle,
   contractTarget,
   describePanelControllerContract,
@@ -36,6 +38,7 @@ import {
   snapshotFromState,
   type ContractPanelRef,
   type ContractStateSink,
+  type PanelContractSurface,
 } from "@/test/panel-controller-contract";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { PluginContext } from "./plugin-context";
@@ -52,6 +55,7 @@ vi.mock("@/components/commands/AppCommandProvider", () => ({
   },
   useAppCommandFocusedPluginPage: () => undefined,
   useAppCommandShortcut: () => null,
+  useAppCommandShortcuts: () => new Map(),
 }));
 vi.mock("@bb/shared-ui/hooks/use-compact-viewport", () => ({
   useIsCompactViewport: () => false,
@@ -168,6 +172,13 @@ beforeEach(() => {
           component: ContractActionTab,
           ...contractTabLifecycle,
         });
+        app.slots.experimental_tab({
+          ...contractAnyPanelTab,
+          title: "Anywhere",
+          icon: "Chat",
+          component: ContractAnyPanelTab,
+          ...contractTabLifecycle,
+        });
       }),
     ),
   );
@@ -179,15 +190,10 @@ afterEach(() => {
   resetFocusedAppNavigationSurfacesForTest();
 });
 
-describePanelControllerContract(
-  "plugin nav-panel page",
-  {
-    fixedTabs: true,
-    actionTabs: true,
-    actionTabLifecycle: true,
-    navigation: true,
-  },
-  async () => {
+function mountPluginPage(
+  action: PanelContractSurface["action"],
+): () => Promise<PanelContractSurface> {
+  return async () => {
     const probe: ContractPanelRef = { current: null };
     const sink: ContractStateSink = { current: null };
     render(
@@ -252,7 +258,14 @@ describePanelControllerContract(
       renderedTarget: () =>
         screen.queryByTestId("contract-target")?.textContent ?? null,
       command: (id) => appCommandHandlers.get(id)?.() !== false,
-      action: { tab: actionTab, panelTabId: contractActionPanelTabId("chat") },
+      action,
+      panelSurface: {
+        kind: "plugin-page",
+        pluginId: CONTRACT_PLUGIN_ID,
+        panelId: PANEL_ID,
+        subPath: "",
+        location: null,
+      },
       fixed: {
         targeted: { tab: targetedTab, panelTabId: pagePanelTabId("details") },
         untargeted: {
@@ -267,5 +280,24 @@ describePanelControllerContract(
       },
       toggleRestoresActiveTab: true,
     };
-  },
+  };
+}
+
+const PLUGIN_PAGE_SUPPORT = {
+  fixedTabs: true,
+  actionTabs: true,
+  actionTabLifecycle: true,
+  navigation: true,
+} as const;
+
+describePanelControllerContract(
+  "plugin nav-panel page",
+  PLUGIN_PAGE_SUPPORT,
+  mountPluginPage(contractAction(actionTab)),
+);
+
+describePanelControllerContract(
+  "plugin nav-panel page, tab for every side panel",
+  { ...PLUGIN_PAGE_SUPPORT, panelTab: true },
+  mountPluginPage(contractAction(contractAnyPanelTab)),
 );
