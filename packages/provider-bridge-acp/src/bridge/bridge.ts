@@ -188,6 +188,7 @@ import {
   findAcpFastConfigOption,
   findAcpThoughtLevelConfigOption,
   parseAgentModelLines,
+  readAirChoiceSupport,
   splitPrimaryModels,
   type AcpNativeModelSupport,
   type AgentModelCatalog,
@@ -1445,9 +1446,15 @@ async function loadSessionDiscoveredModels(
       return sessionModels;
     }
 
-    const declaredSupport =
-      dialect.modelSupportFromSessionModels?.(newSession.models) ??
-      new Map<string, AcpNativeModelSupport>();
+    const declaredSupport = new Map(
+      dialect.modelSupportFromSessionModels?.(newSession.models),
+    );
+    for (const choice of modelOption?.options ?? []) {
+      if (choice["_meta"] === undefined || declaredSupport.has(choice.value))
+        continue;
+      const support = readAirChoiceSupport(choice["_meta"]);
+      if (support) declaredSupport.set(choice.value, support);
+    }
     const probedSupport = await discoverAcpNativeModelSupport({
       connection,
       sessionId: newSession.sessionId,

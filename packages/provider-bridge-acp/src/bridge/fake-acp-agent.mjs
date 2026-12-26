@@ -308,6 +308,7 @@ if (process.argv.slice(-3, -1).join(" ") === "session delete") {
 }
 
 const sessionId = `fake-sess-${process.pid}`;
+const choiceMeta = JSON.parse(process.env.FAKE_ACP_CHOICE_META ?? "{}");
 const fakeModels = [
   { value: "fake/default", name: "Fake Default" },
   { value: "fake/strong", name: "Fake Strong" },
@@ -564,7 +565,10 @@ function configOptions() {
       category: "model",
       type: "select",
       currentValue: selectedModel,
-      options: fakeModels,
+      options: fakeModels.map((model) => ({
+        ...model,
+        _meta: choiceMeta[model.value],
+      })),
     },
     effortOptionForModel(selectedModel),
   ].filter(Boolean);
