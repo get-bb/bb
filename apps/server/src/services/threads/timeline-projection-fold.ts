@@ -11,6 +11,7 @@ import {
 } from "@bb/db";
 
 interface KeptTimelineProjectionFold {
+  dataBytes: number;
   dataVersion: number;
   fold: EventProjectionFold;
   generation: number;
@@ -19,6 +20,7 @@ interface KeptTimelineProjectionFold {
 }
 
 export interface TimelineProjectionFoldArgs {
+  dataBytes: number;
   decodedRows: readonly ThreadEventWithMeta[];
   key: string;
   rows: readonly StoredEventRow[];
@@ -27,6 +29,7 @@ export interface TimelineProjectionFoldArgs {
 }
 
 const TIMELINE_PROJECTION_FOLD_MAX_ENTRIES = 16;
+const TIMELINE_PROJECTION_FOLD_MAX_DATA_BYTES = 16_000_000;
 
 const keptFolds = new WeakMap<
   DbConnection,
@@ -86,15 +89,27 @@ export function keepTimelineProjectionFold(
   stats.foldedEventCount = resumed
     ? args.rows.length - kept.rows.length
     : fold.events.length;
+  if (args.dataBytes > TIMELINE_PROJECTION_FOLD_MAX_DATA_BYTES) return fold;
+
+  let bytes = args.dataBytes;
+  for (const entry of folds.values()) bytes += entry.dataBytes;
+  for (const [key, entry] of folds) {
+    if (
+      folds.size < TIMELINE_PROJECTION_FOLD_MAX_ENTRIES &&
+      bytes <= TIMELINE_PROJECTION_FOLD_MAX_DATA_BYTES
+    ) {
+      break;
+    }
+    folds.delete(key);
+    bytes -= entry.dataBytes;
+  }
   folds.set(args.key, {
+    dataBytes: args.dataBytes,
     dataVersion,
     fold,
     generation,
     rows: args.rows,
     threadId: args.threadId,
   });
-  while (folds.size > TIMELINE_PROJECTION_FOLD_MAX_ENTRIES) {
-    folds.delete(folds.keys().next().value!);
-  }
   return fold;
 }

@@ -219,6 +219,42 @@ describe("timeline selection decode", () => {
     });
   });
 
+  it("does not keep an oversized fold even when the selection fits", () => {
+    withTestThread((target) => {
+      appendRows(target, [...openTurn(), messageDelta("界".repeat(6_000_000))]);
+      const first = buildLatest(target);
+      expect(first.profile.eventDataBytes).toBeGreaterThan(16_000_000);
+
+      appendRows(target, [messageDelta("!")]);
+      const next = buildLatest(target);
+      expect(selectionWasReused(next.profile)).toBe(true);
+      expect(next.profile.foldedEventCount).toBe(
+        next.profile.compactedEventCount,
+      );
+    });
+  });
+
+  it("evicts the oldest fold when active threads exceed the shared byte budget", () => {
+    withTestThread((fixture) => {
+      const second = addActiveThread(fixture);
+      for (const target of [fixture, second]) {
+        appendRows(target, [
+          ...openTurn(),
+          messageDelta("界".repeat(3_000_000)),
+          agentMessage("message-1", "done"),
+        ]);
+        const { profile } = buildLatest(target);
+        expect(profile.eventDataBytes).toBeGreaterThan(8_000_000);
+      }
+      appendRows(second, [agentMessage("new", "next")]);
+      expect(buildLatest(second).profile.foldedEventCount).toBe(1);
+      appendRows(fixture, [agentMessage("new", "next")]);
+      const { profile } = buildLatest(fixture);
+      expect(selectionWasReused(profile)).toBe(true);
+      expect(profile.foldedEventCount).toBe(profile.compactedEventCount);
+    });
+  });
+
   it("drops decoded rows when the memo evicts its entry for size or count", () => {
     withTestThread((testThread) => {
       const rowChars = 1_000_000;
