@@ -908,6 +908,30 @@ describe("resuming threads after a restart", () => {
     });
   });
 
+  it.each([1, 2])(
+    "points a parent missing context to its own log after a restart interrupts %i child thread(s)",
+    async (count) => {
+      await withTestHarness(async (harness) => {
+        continueAfterRestarts(harness, false);
+        const fixture = seedHostWithProject(harness);
+        const task = "Compare the two catalogues";
+        const { thread } = seedRunningThread(harness, fixture, { text: task });
+        for (let i = 0; i < count; i++) {
+          seedRunningThread(harness, fixture, { parentThreadId: thread.id });
+        }
+
+        await restartDaemon(harness, fixture);
+        await sweepPastResume(harness);
+
+        const [original, notice] = requestTexts(harness, thread.id);
+        expect(original).toBe(task);
+        expect(notice?.match(/host daemon restarted/g)).toHaveLength(count);
+        expect(notice?.match(/bb thread log --self/g)).toHaveLength(1);
+        expect(notice).not.toContain(task);
+      });
+    },
+  );
+
   it("tells the parent nothing when a child resumes, and tells it when the child finishes", async () => {
     await withTestHarness(async (harness) => {
       continueAfterRestarts(harness, true);

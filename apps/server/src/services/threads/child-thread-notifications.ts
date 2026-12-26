@@ -399,10 +399,23 @@ export function buildChildThreadTurnStatusBatchInput(
   const renderedText = renderTemplate("systemMessageChildThreadOutcomeBatch", {
     updates: CHILD_THREAD_OUTCOME_BATCH_UPDATES_SLOT,
   });
+  const segments = buildChildThreadTurnStatusBatchSegments({ lines });
+  if (
+    args.items.some(
+      (item) =>
+        item.turnStatus === "interrupted" &&
+        item.interruption?.reason === "host-daemon-restarted",
+    )
+  ) {
+    segments.push({
+      kind: "text",
+      text: "\n\nIf you're missing your own task after the interruption, use `bb thread log --self` to review your assignment and progress before deciding what remains. Avoid repeating completed work.",
+    });
+  }
   return buildParentSystemInputFromTemplateSlot({
     renderedText,
     slot: CHILD_THREAD_OUTCOME_BATCH_UPDATES_SLOT,
-    segments: buildChildThreadTurnStatusBatchSegments({ lines }),
+    segments,
   });
 }
 
