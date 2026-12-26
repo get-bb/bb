@@ -2,7 +2,14 @@ import {
   projectConversationOutlineIncrementally,
   type ConversationOutlineSelection,
 } from "./conversation-outline-cache.js";
-import { paginateTimelineContents } from "./timeline-content-pagination.js";
+import {
+  createThreadDerivedCache,
+  type ThreadDerivedCache,
+} from "./thread-derived-cache.js";
+import {
+  paginateTimelineContents,
+  timelineRowsJsonBytes,
+} from "./timeline-content-pagination.js";
 import {
   deferSettledTimelineRow,
   timelineRowItemId,
@@ -70,8 +77,10 @@ import {
   findTimelineWindowBudgetFloorSequence,
   hydrateRetainedEventOutputRows,
   hydrateRetainedEventOutputRowsWithinDataByteLimit,
+  getDatabaseDataVersion,
   getEnvironment,
   getLatestCompletedThreadContextClearSequence,
+  getLatestThreadSequence,
   getThreadConversationOutlineRecord,
   getThreadEventRewriteGeneration,
   isTimelineCursorSequencePresent,
@@ -1929,18 +1938,73 @@ function resolveConversationHistorySequenceStart(
   );
 }
 
+const conversationRowCaches = new WeakMap<
+  DbConnection,
+  ThreadDerivedCache<readonly TimelineConversationRow[]>
+>();
+
 function buildThreadConversationRows(
   db: DbConnection,
   thread: Thread,
   options: BuildThreadConversationRowsOptions,
-): TimelineConversationRow[] {
-  return runEventLoopWorkSync(`conversation-rows ${thread.id}`, () => {
-    const rawEventRows = listStoredConversationOutlineEventRows(db, {
-      sequenceStart: resolveConversationHistorySequenceStart(
+): readonly TimelineConversationRow[] {
+  let cache = conversationRowCaches.get(db);
+  if (cache === undefined) {
+    cache = createThreadDerivedCache<readonly TimelineConversationRow[]>({
+      maxEntries: 32,
+      bytes: {
+        maxBytes: 32 * 1024 * 1024,
+        maxEntryBytes: 8 * 1024 * 1024,
+        measure: timelineRowsJsonBytes,
+      },
+    });
+    conversationRowCaches.set(db, cache);
+  }
+
+  const dataVersion = getDatabaseDataVersion(db);
+  const sequenceStart = resolveConversationHistorySequenceStart(
+    db,
+    thread,
+    options,
+  );
+  const workspaceRoot = resolveThreadWorkspaceRoot(db, thread);
+  return cache.getOrBuild({
+    slot: thread.id,
+    threadId: thread.id,
+    revision: JSON.stringify([
+      dataVersion,
+      buildThreadConversationOutlineProjectionKey(
+        thread,
+        getLatestThreadSequence(db, { threadId: thread.id }),
+        options,
+      ),
+      sequenceStart,
+      workspaceRoot,
+      options.includeNestedRows,
+    ]),
+    build: () => ({
+      expiresAt: null,
+      value: projectThreadConversationRows(
         db,
         thread,
         options,
+        sequenceStart,
+        workspaceRoot,
       ),
+    }),
+  });
+}
+
+function projectThreadConversationRows(
+  db: DbConnection,
+  thread: Thread,
+  options: BuildThreadConversationRowsOptions,
+  sequenceStart: number,
+  workspaceRoot: string | null,
+): TimelineConversationRow[] {
+  return runEventLoopWorkSync(`conversation-rows ${thread.id}`, () => {
+    const rawEventRows = listStoredConversationOutlineEventRows(db, {
+      sequenceStart,
       threadId: thread.id,
     });
     const decodedRawEvents = rawEventRows.map((row) =>
@@ -1967,7 +2031,7 @@ function buildThreadConversationRows(
         summarizeShellCommands: true,
         threadName: thread.title ?? thread.titleFallback ?? "",
         threadStatus: thread.status,
-        workspaceRoot: resolveThreadWorkspaceRoot(db, thread),
+        workspaceRoot,
       },
     });
     const conversationRows: TimelineConversationRow[] = [];
