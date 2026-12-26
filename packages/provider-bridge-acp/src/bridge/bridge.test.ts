@@ -6135,7 +6135,9 @@ describe("acp bridge", () => {
     }
     expect(result.providerThreadId).not.toBe(first.providerThreadId);
     expect(threadEventsOfType("thread/contextWindowUsage/updated")).toEqual([]);
-    expect(threadEventsOfType("provider/warning")).not.toHaveLength(0);
+    expect(threadEventsOfType("provider/warning")).toMatchObject([
+      { details: "session/load failed" },
+    ]);
   });
 
   it("re-applies ACP-native reasoning after session/load resume", async () => {
