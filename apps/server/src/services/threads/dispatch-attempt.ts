@@ -509,6 +509,13 @@ async function runDispatchAttempt(
     waitingOn: QueuedMessageWaitingOn,
     recheckAt: number | null = null,
   ): DispatchAttemptOutcome => {
+    if (
+      respectManualStopPause &&
+      (getThread(deps.db, thread.id)?.status === "stopping" ||
+        isThreadQueueAutoSendPaused(deps.db, thread.id))
+    ) {
+      throw createQueuedMessageAutoSendPausedError();
+    }
     const entry = recordQueuedMessageWait(deps, {
       thread,
       message: {
