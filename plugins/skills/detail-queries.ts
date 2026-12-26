@@ -1,6 +1,5 @@
-import { QueryClient, queryOptions, skipToken } from "@tanstack/react-query";
+import { QueryClient, queryOptions } from "@tanstack/react-query";
 import type { useSdk } from "@get-bb/plugin/ui";
-import { fetchRegistrySkillEntry } from "./skills-registry";
 
 type BrowserSdk = ReturnType<typeof useSdk>;
 
@@ -22,18 +21,5 @@ export function projectSkillsOptions(sdk: BrowserSdk, projectId: string) {
     queryKey: projectSkillsQueryKey(projectId),
     queryFn: ({ signal }) =>
       sdk.skills.list({ projectId, environmentId: null, signal }),
-  });
-}
-
-export function registryEntryOptions(sdk: BrowserSdk, id: string | undefined) {
-  return queryOptions({
-    queryKey: ["skills-registry-entry", id],
-    queryFn:
-      id === undefined
-        ? skipToken
-        : ({ signal }) =>
-            fetchRegistrySkillEntry(sdk.skills.registry, id, signal),
-    enabled: id !== undefined,
-    staleTime: 5 * 60_000,
   });
 }

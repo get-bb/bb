@@ -7,7 +7,7 @@ import { toApiError } from "../plugins/service-errors.js";
 type Api = Client<typeof Contract>;
 
 const OFF_MESSAGE =
-  "The skill registry is off. Turn on the Skills plugin to find and install skills.";
+  "The skill registry is off. Turn on the Skills marketplace plugin to find and install skills.";
 
 export interface SkillRegistry {
   connect(provider: GraphProvider | undefined): void;

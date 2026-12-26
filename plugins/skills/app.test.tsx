@@ -2,8 +2,11 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { SkillRegistry } from "@get-bb/plugin/experimental";
+import { fakeService, startPlugin } from "@get-bb/plugin/testing";
 import type { SkillSummary } from "@bb/server-contract";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import plugin from "./server";
 
 const pending = { status: "loading", data: null } as const;
 const roster = { status: "ready", data: [] } as const;
@@ -18,6 +21,7 @@ function observeHosts(id?: string) {
   return hostList;
 }
 const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "bb--skills",
   system: {
     observe: () => ({ subscribe: () => () => {}, getSnapshot: () => pending }),
   },
@@ -34,6 +38,7 @@ const app = await loadPluginApp(() => import("./app"), {
 const panel = app.navPanels.find((entry) => entry.id === "library");
 if (!panel || !panel.experimental_sidebar)
   throw new Error("Missing Skills page or sidebar");
+const sidebar = { ...panel, component: panel.experimental_sidebar };
 const skill: SkillSummary = {
   id: "skill_test",
   name: "triage",
@@ -53,6 +58,7 @@ it("edits via a seeded compose draft and returns to My skills after a confirmed 
     panel,
     { subPath: "skill/skill_test" },
     {
+      pluginId: "bb--skills",
       sdk: {
         skills: {
           list: async () => ({ skills: [skill] }),
@@ -97,5 +103,58 @@ it("edits via a seeded compose draft and returns to My skills after a confirmed 
     projectId: "proj_personal",
     skillId: "skill_test",
     environmentId: null,
+  });
+});
+
+describe("the marketplace on the Skills page", () => {
+  const marketplace = fakeService(SkillRegistry, {});
+  const links = () =>
+    screen
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("aria-current")]);
+
+  it("shows Browse only while a marketplace is on", async () => {
+    const started = await startPlugin(plugin, { services: [marketplace] });
+    const slot = renderSlot(
+      sidebar,
+      { subPath: "" },
+      {
+        pluginId: "bb--skills",
+        appContext: app,
+        services: started.services,
+      },
+    );
+    await waitFor(() =>
+      expect(links()).toEqual([
+        ["Browse skills", "page"],
+        ["My skills", null],
+      ]),
+    );
+
+    started.withdraw(SkillRegistry);
+    await slot.settled();
+    await waitFor(() => expect(links()).toEqual([["My skills", "page"]]));
+
+    started.offer(marketplace);
+    await slot.settled();
+    await waitFor(() => expect(links()).toHaveLength(2));
+    await started.stop();
+  });
+
+  it("opens My skills, and explains an old registry link, without one", async () => {
+    const started = await startPlugin(plugin);
+    const options = {
+      pluginId: "bb--skills",
+      services: started.services,
+      sdk: { skills: { list: async () => ({ skills: [skill] }) } },
+    };
+    renderSlot(panel, { subPath: "" }, options);
+    expect(await screen.findByText("triage")).toBeTruthy();
+    cleanup();
+    renderSlot(panel, { subPath: "registry/owner/repo/skill" }, options);
+    expect(
+      await screen.findByText(/The Skills marketplace plugin is off/u),
+    ).toBeTruthy();
+    await started.stop();
   });
 });

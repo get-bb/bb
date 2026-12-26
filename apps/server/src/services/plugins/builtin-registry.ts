@@ -203,6 +203,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "skills-marketplace",
+    pluginId: "bb--skills-marketplace",
+    defaultEnabled: true,
+  },
+  {
     name: "navigation",
     pluginId: "navigation",
     defaultEnabled: true,

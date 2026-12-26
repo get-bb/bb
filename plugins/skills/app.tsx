@@ -12,19 +12,28 @@ import { PROJECT_LIST_ACTION_BUTTON_CLASS } from "@bb/shared-ui/sidebar-row-clas
 import { cn } from "@bb/shared-ui/lib/utils";
 import { lazy } from "@get-bb/plugin/experimental-ui";
 import { UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
-import { MY_SKILLS, PANEL_PATH, parseSkillsPage } from "./routes";
+import { SkillsScreen, SkillsView } from "./contract";
+import { MY_SKILLS, PANEL_PATH } from "./routes";
+import { useSkillsPage } from "./use-skills-page";
 import { useSkillsPageTitle } from "./page-title";
 
 const SkillsPanel = lazy(() => import("./panel"));
 
 function SkillsSidebar({ subPath }: NavPanelProps) {
-  const { kind } = parseSkillsPage(subPath);
+  const {
+    page: { kind },
+    marketplace,
+  } = useSkillsPage(subPath);
   const pages = [
-    {
-      label: "Browse skills",
-      subPath: "",
-      active: kind === "browse" || kind === "registry",
-    },
+    ...(marketplace
+      ? [
+          {
+            label: "Browse skills",
+            subPath: "",
+            active: kind === "browse" || kind === "registry",
+          },
+        ]
+      : []),
     {
       label: "My skills",
       subPath: "/" + MY_SKILLS,
@@ -60,8 +69,15 @@ function SkillsSidebar({ subPath }: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [System, Hosts, Providers, Shell, Composer, Navigate],
+  inject: [System, Hosts, Providers, Shell, Composer, Navigate, SkillsScreen],
+  provides: [SkillsView],
   apply(ctx) {
+    const open = (subPath: string) =>
+      ctx.navigate.toPluginPanel(PANEL_PATH, { subPath });
+    ctx.provide(SkillsView, {
+      openRegistrySkill: (id) => open("registry/" + id),
+      openSkill: (id) => open("skill/" + id),
+    });
     ctx.shell.navPanel.add({
       id: "library",
       path: PANEL_PATH,
