@@ -1,7 +1,11 @@
 import { EnvHttpProxyAgent } from "undici";
 
 export function createUpstreamTransport() {
-  const dispatcher = new EnvHttpProxyAgent({ allowH2: false });
+  const dispatcher = new EnvHttpProxyAgent({
+    allowH2: false,
+    autoSelectFamily: true,
+    autoSelectFamilyAttemptTimeout: 250,
+  });
   const upstreamFetch: typeof fetch = (input, init) => {
     const options = { ...init, dispatcher };
     return fetch(input, options);
