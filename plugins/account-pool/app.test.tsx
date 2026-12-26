@@ -231,6 +231,80 @@ describe("Account Pool settings", () => {
     expect(await slot.findByText("Exhausted · resets in 2h 0m")).toBeTruthy();
   });
 
+  it("replaces retained usage with inline recovery when refresh confirms Claude expiry", async () => {
+    const original = account({
+      label: "Reserve",
+      status: "exhausted",
+      limitWindows: [
+        claudeWindow("secondary", 1, {
+          status: "rejected",
+          resetAt: Date.now() - 60_000,
+        }),
+      ],
+      extraUsage: { status: "allowed", observedAt: 1, source: "usage" },
+    });
+    const rows = [original];
+    const slot = render(rows, {
+      "account.refreshUsage": () => {
+        const expired = account({
+          ...original,
+          status: "error",
+          error:
+            "OAuth refresh failed with HTTP 400. invalid_grant: Refresh token expired.",
+        });
+        rows[0] = expired;
+        return { account: expired };
+      },
+      "login.start": () => ({
+        sessionId: "22222222-2222-4222-8222-222222222222",
+        authorizeUrl: "https://claude.ai/oauth/authorize?state=state",
+      }),
+    });
+    expect(await slot.findByText("100%")).toBeTruthy();
+    fireEvent.pointerDown(
+      slot.getByRole("button", { name: "Reserve actions" }),
+    );
+    fireEvent.click(await slot.findByText("Refresh usage"));
+    await waitFor(() => expect(slot.queryByText("Exhausted")).toBeNull());
+    expect(slot.queryByText("100%")).toBeNull();
+    expect(slot.queryByText("Extra usage available")).toBeNull();
+    expect(slot.getByText("Claude sign-in expired")).toBeTruthy();
+    fireEvent.click(slot.getByRole("button", { name: "Sign in again" }));
+    expect(
+      await slot.findByRole("dialog", { name: "Sign in again to Reserve" }),
+    ).toBeTruthy();
+    expect(slot.rpcCalls).toContainEqual({
+      method: "login.start",
+      input: { kind: "relogin", accountId: original.id },
+    });
+  });
+
+  it("hides retained weekly and family quotas in the expired account dialog", async () => {
+    const row = account({
+      label: "Reserve",
+      status: "error",
+      error: "OAuth refresh failed with HTTP 401. refresh_token_expired.",
+      limitWindows: [claudeWindow("secondary", 1)],
+    });
+    row.familyWeekly.fable = claudeWindow("secondary", 0.86);
+    const slot = render([row]);
+    fireEvent.click(await slot.findByRole("button", { name: "Open Reserve" }));
+    const dialog = await slot.findByRole("dialog", { name: "Reserve" });
+    expect(dialog.textContent).toContain("Claude sign-in expired");
+    expect(dialog.textContent).not.toMatch(/100%|86%/);
+  });
+
+  it("does not infer expiry from an unspecified grant rejection", async () => {
+    const slot = render([
+      account({
+        status: "error",
+        error: "OAuth refresh failed with HTTP 400. invalid_grant.",
+      }),
+    ]);
+    expect(await slot.findByText("Error")).toBeTruthy();
+    expect(slot.queryByRole("button", { name: "Sign in again" })).toBeNull();
+  });
+
   it("confirms Remove before dispatching its RPC contract", async () => {
     const slot = render([account()], {
       removeAccount: () => ({ removed: true }),
