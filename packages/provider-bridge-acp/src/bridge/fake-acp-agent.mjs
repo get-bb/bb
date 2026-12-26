@@ -1160,6 +1160,17 @@ async function handlePrompt(message) {
       return;
     }
     notifyUpdate(messageChunk("command-finished"));
+  } else if (text.includes("wait-for-timer")) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "timer",
+      title: "Set timer",
+      kind: "other",
+      name: "schedule",
+      status: "in_progress",
+    });
+    notifyUpdate(messageChunk("Waiting for the timer."));
+    return;
   } else if (text.includes("hang-with-open-command")) {
     notifyUpdate({
       sessionUpdate: "tool_call",
