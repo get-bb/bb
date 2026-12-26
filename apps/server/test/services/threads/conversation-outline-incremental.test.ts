@@ -1,17 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import { recordStatementExecutions } from "../../helpers/statement-executions.js";
 import {
+  encodeClientTurnRequestIdNumber,
   THREAD_CONTEXT_CLEAR_OPERATION,
+  threadScope,
   type CompletedTurnDisplay,
+  type ThreadStatus,
 } from "@bb/domain";
 import {
+  advanceThreadPruning,
   deleteThreadEventSuffixInTransaction,
+  createConnection,
   createThread,
   noopNotifier,
   getLatestStoredConversationOutlineSequence,
   getLatestThreadSequence,
   getOwnerUserId,
+  insertEvents,
 } from "@bb/db";
+import { forgetThreadEventRewriteGenerations } from "@bb/db/testing";
 import * as threadData from "../../../src/services/threads/thread-data.js";
 import {
   buildThreadConversationOutline,
@@ -20,6 +27,9 @@ import {
 } from "../../../src/services/threads/timeline.js";
 import {
   appendRows,
+  createRandom,
+  pick,
+  randomInteger,
   withTestThread,
   type RowSpec,
   type TestThread,
@@ -853,4 +863,528 @@ describe("incremental conversation outlines", () => {
       }
     });
   });
+
+  function rejected(requestId: string): RowSpec {
+    return {
+      type: "client/turn/rejected",
+      data: { requestId, reason: "steer_unconfirmed", message: "Turn ended" },
+    };
+  }
+
+  function commandFailure(): RowSpec {
+    return {
+      type: "system/error",
+      data: { code: "thread_command_failed", message: "Command failed" },
+    };
+  }
+
+  function rateLimits(): RowSpec {
+    return {
+      type: "provider/rateLimits/updated",
+      data: { rateLimits: { providerId: "codex" } },
+    };
+  }
+
+  function reasoningItem(turnId: string, itemId: string): RowSpec[] {
+    const chunk: RowSpec = {
+      type: "item/reasoning/textDelta",
+      turnId,
+      itemId,
+      data: { itemId, delta: "Thinking" },
+    };
+    return [
+      chunk,
+      chunk,
+      chunk,
+      {
+        type: "item/completed",
+        turnId,
+        itemId,
+        itemKind: "reasoning",
+        data: {
+          item: { id: itemId, type: "reasoning", summary: [], content: [] },
+        },
+      },
+    ];
+  }
+
+  function prune(testThread: TestThread): number {
+    let removed = 0;
+    for (let pass = 0; pass < 24; pass += 1)
+      removed += advanceThreadPruning(testThread.db, {
+        threadId: testThread.thread.id,
+      }).removed;
+    return removed;
+  }
+
+  function steeredHistory(steer: RowSpec[]): RowSpec[] {
+    return [
+      started("steered"),
+      ...steer,
+      message("steered", "Steered answer"),
+      completed("steered"),
+      ...Array.from({ length: 100 }, (_, index) => [
+        started(`after-${index}`),
+        message(`after-${index}`, `Answer ${index}`),
+        completed(`after-${index}`),
+      ]).flat(),
+      started("live"),
+      delta("live", "Live"),
+    ];
+  }
+
+  const EARLY_STEER = "creq_abcdefghij";
+
+  it.each([
+    { outcome: "nothing", rows: [] },
+    { outcome: "only a rejection", rows: [rejected(EARLY_STEER)] },
+    { outcome: "only a command failure", rows: [commandFailure()] },
+  ])(
+    "only reads the live tail when an early steer got $outcome",
+    ({ rows }) => {
+      withTestThread((testThread) => {
+        appendRows(
+          testThread,
+          steeredHistory([request(EARLY_STEER, "steered"), ...rows]),
+        );
+        expectMatchesFull(testThread);
+        for (const status of ["active", "idle", "active"] as const) {
+          testThread.thread = { ...testThread.thread, status };
+          appendRows(testThread, [delta("live", " more")]);
+          expect(
+            countSelectedEventRows(testThread, () => {
+              expectMatchesFull(testThread);
+            }),
+          ).toBeLessThan(20);
+        }
+      });
+    },
+  );
+
+  it("reads only the live tail with several open steers from a finished turn, whatever the status", () => {
+    withTestThread((testThread) => {
+      const steers = Array.from({ length: 5 }, (_, index) =>
+        request(encodeClientTurnRequestIdNumber({ value: index }), "steered"),
+      );
+      appendRows(testThread, steeredHistory(steers));
+      expectMatchesFull(testThread);
+      for (const status of ["active", "idle", "active", "error"] as const) {
+        testThread.thread = { ...testThread.thread, status };
+        appendRows(testThread, [delta("live", " more")]);
+        expect(
+          countSelectedEventRows(testThread, () => {
+            expectMatchesFull(testThread);
+          }),
+        ).toBeLessThan(20);
+      }
+    });
+  });
+
+  it("carries more open steers than SQLite allows terms in one OR expression", () => {
+    withTestThread((testThread) => {
+      const steers = Array.from({ length: 1_100 }, (_, index) =>
+        request(encodeClientTurnRequestIdNumber({ value: index }), "steered"),
+      );
+      appendRows(testThread, steeredHistory(steers));
+      expectMatchesFull(testThread);
+      appendRows(testThread, [delta("live", " more")]);
+      expect(
+        countSelectedEventRows(testThread, () => {
+          expectMatchesFull(testThread);
+        }),
+      ).toBeLessThan(20);
+    });
+  });
+
+  it("drops open steers once the context is cleared, even after they were carried past finished turns", () => {
+    withTestThread((testThread) => {
+      const steers = Array.from({ length: 3 }, (_, index) =>
+        request(encodeClientTurnRequestIdNumber({ value: index }), "steered"),
+      );
+      appendRows(testThread, steeredHistory(steers));
+      expectMatchesFull(testThread);
+      appendRows(testThread, [
+        message("live", "Done"),
+        completed("live"),
+        {
+          type: "system/operation",
+          data: {
+            operation: THREAD_CONTEXT_CLEAR_OPERATION,
+            operationId: "clear",
+            status: "completed",
+            message: "Context cleared",
+          },
+        },
+        ...Array.from({ length: 100 }, (_, index) => [
+          started(`fresh-${index}`),
+          message(`fresh-${index}`, `Fresh ${index}`),
+          completed(`fresh-${index}`),
+        ]).flat(),
+        started("last"),
+        delta("last", "Last"),
+      ]);
+      expect(expectMatchesFull(testThread).items).toHaveLength(100);
+      appendRows(testThread, [delta("last", " more")]);
+      const parse = vi.spyOn(threadData, "parseStoredEvent");
+      try {
+        load(testThread);
+        expect(parse.mock.calls.length).toBeGreaterThan(0);
+        expect(parse.mock.calls.length).toBeLessThan(20);
+      } finally {
+        parse.mockRestore();
+      }
+      const outline = expectMatchesFull(testThread);
+      expect(outline.items).toHaveLength(100);
+      expect(outline.items.every(({ role }) => role === "assistant")).toBe(
+        true,
+      );
+    });
+  });
+
+  it.each([
+    { late: "acceptance", rows: [accepted(EARLY_STEER, "live")] },
+    { late: "rejection", rows: [rejected(EARLY_STEER), delta("live", "!")] },
+    { late: "command failure", rows: [commandFailure()] },
+  ])(
+    "matches a full rebuild when an early open steer gets a late $late",
+    ({ rows }) => {
+      withTestThread((testThread) => {
+        appendRows(
+          testThread,
+          steeredHistory([
+            request("creq_bbbbbbbbbb", "steered"),
+            request(EARLY_STEER, "steered"),
+          ]),
+        );
+        expectMatchesFull(testThread);
+        appendRows(testThread, rows);
+        expectMatchesFull(testThread);
+        appendRows(testThread, [
+          message("live", "Done"),
+          completed("live"),
+          started("next"),
+          delta("next", "Next"),
+        ]);
+        expectMatchesFull(testThread);
+        appendRows(testThread, [delta("next", " more")]);
+        expectMatchesFull(testThread);
+      });
+    },
+  );
+
+  it("gives a later command failure to an earlier rejected steer, as a full rebuild does", () => {
+    withTestThread((testThread) => {
+      appendRows(
+        testThread,
+        steeredHistory([
+          request("creq_bbbbbbbbbb", "steered"),
+          request(EARLY_STEER, "steered"),
+          rejected(EARLY_STEER),
+        ]),
+      );
+      expectMatchesFull(testThread);
+      appendRows(testThread, [{ ...commandFailure(), turnId: "live" }]);
+      expectMatchesFull(testThread);
+    });
+  });
+
+  it.each([
+    { pruned: "rate limits", rows: [rateLimits(), rateLimits()] },
+    { pruned: "reasoning deltas", rows: reasoningItem("live", "thought") },
+  ])("keeps the checkpoint when pruning removes only $pruned", ({ rows }) => {
+    withTestThread((testThread) => {
+      seed(testThread, 100);
+      appendRows(testThread, [...rows, delta("live", " more")]);
+      expectMatchesFull(testThread);
+      expect(prune(testThread)).toBeGreaterThan(0);
+      appendRows(testThread, [delta("live", " after")]);
+      expect(
+        countSelectedEventRows(testThread, () => {
+          expectMatchesFull(testThread);
+        }),
+      ).toBeLessThan(20);
+    });
+  });
+
+  it("keeps the checkpoint when pruning removes answer deltas that summary compaction already drops", () => {
+    withTestThread((testThread) => {
+      appendRows(testThread, [
+        started("streamed"),
+        delta("streamed", "First"),
+        delta("streamed", " second"),
+        message("streamed", ""),
+        completed("streamed"),
+      ]);
+      appendRows(
+        testThread,
+        Array.from({ length: 1_010 }, (_, index) => [
+          started(`old-${index}`),
+          delta(`old-${index}`, "First"),
+          message(`old-${index}`, index % 2 === 0 ? `Answer ${index}` : ""),
+          completed(`old-${index}`),
+        ]).flat(),
+      );
+      appendRows(testThread, [started("live"), delta("live", "Live")]);
+      const before = expectMatchesFull(testThread);
+      expect(prune(testThread)).toBeGreaterThan(0);
+      const selected = countSelectedEventRows(testThread, () => {
+        expect(expectMatchesFull(testThread)).toEqual(before);
+      });
+      expect(selected).toBeLessThan(20);
+    });
+  });
+
+  it.each([
+    {
+      change: "pruned answer deltas change an uncompacted preview",
+      history: [
+        delta("changed", "First"),
+        delta("changed", " second"),
+        message("changed", ""),
+      ],
+      rewrite: prune,
+    },
+    {
+      change: "pruning removes background task progress",
+      history: [
+        backgroundTask("changed", "task", "pending"),
+        backgroundTask(null, "task", "progress"),
+        backgroundTask(null, "task", "progress"),
+      ],
+      rewrite: prune,
+    },
+    {
+      change: "a missing event is inserted",
+      history: [rateLimits(), rateLimits()],
+      rewrite: (testThread: TestThread) => {
+        const threadId = testThread.thread.id;
+        const gap = testThread.db.$client
+          .prepare<[string], number>(
+            "SELECT max(sequence) FROM events WHERE thread_id = ? AND type = 'provider/rateLimits/updated'",
+          )
+          .pluck()
+          .get(threadId)!;
+        expect(prune(testThread)).toBe(1);
+        expectMatchesFull(testThread);
+        return insertEvents(testThread.db, noopNotifier, [
+          {
+            data: JSON.stringify({ text: "Backfilled" }),
+            itemId: null,
+            itemKind: null,
+            parentToolCallId: null,
+            scope: threadScope(),
+            sequence: gap - 1,
+            threadId,
+            type: "system/manager/user_message",
+          },
+        ]).insertedCount;
+      },
+    },
+    {
+      change: "the thread is rewound",
+      history: [message("changed", "Changed")],
+      rewrite: (testThread: TestThread) =>
+        testThread.db.transaction(
+          (tx) =>
+            deleteThreadEventSuffixInTransaction(tx, {
+              threadId: testThread.thread.id,
+              cutoffSequence: 400,
+              oldMaxSequence: getLatestThreadSequence(testThread.db, {
+                threadId: testThread.thread.id,
+              }),
+            }).deletedEventCount,
+        ),
+    },
+  ])("rebuilds finished history when $change", ({ history, rewrite }) => {
+    withTestThread((testThread) => {
+      seed(testThread, 100);
+      appendRows(testThread, [
+        message("live", "Done"),
+        completed("live"),
+        started("changed"),
+        ...history,
+        completed("changed"),
+        started("next"),
+        delta("next", "Next"),
+      ]);
+      expectMatchesFull(testThread);
+      expect(rewrite(testThread)).toBeGreaterThan(0);
+      expect(
+        countSelectedEventRows(testThread, () => {
+          expectMatchesFull(testThread);
+        }),
+      ).toBeGreaterThan(300);
+    });
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    "matches a full rebuild after every step of random history %i",
+    (seedNumber) => {
+      withTestThread((testThread) => {
+        const random = createRandom(seedNumber);
+        const connections = [testThread.db];
+        const threadId = testThread.thread.id;
+        const openSteers: string[] = [];
+        let requestNumber = 1;
+        let turn = 0;
+        let item = 0;
+        const nextRequest = () =>
+          encodeClientTurnRequestIdNumber({ value: requestNumber++ });
+        const startTurn = () => {
+          const requestId = nextRequest();
+          turn += 1;
+          return [
+            request(requestId),
+            started(`turn-${turn}`),
+            accepted(requestId, `turn-${turn}`),
+          ];
+        };
+        const answer = () => {
+          const id = `answer-${(item += 1)}`;
+          const turnId = `turn-${turn}`;
+          const chunks = Array.from(
+            { length: randomInteger(random, 1, 4) },
+            (_, index) => ({
+              ...delta(turnId, ` chunk ${index}`),
+              itemId: id,
+              data: { itemId: id, delta: ` chunk ${index}` },
+            }),
+          );
+          const text = random() < 0.5 ? "" : `Answer ${id}`;
+          return [
+            ...chunks,
+            {
+              ...message(turnId, text),
+              itemId: id,
+              data: { item: { id, type: "agentMessage", text } },
+            },
+          ];
+        };
+        if (seedNumber % 3 === 0)
+          appendRows(testThread, [
+            ...startTurn(),
+            ...Array.from({ length: 1_050 }, () => delta("turn-1", "word ")),
+            completed("turn-1"),
+          ]);
+        appendRows(testThread, startTurn());
+        const steps = {
+          answer: () => appendRows(testThread, answer()),
+          "next turn": () =>
+            appendRows(testThread, [completed(`turn-${turn}`), ...startTurn()]),
+          steer: () => {
+            const requestId = nextRequest();
+            openSteers.push(requestId);
+            appendRows(testThread, [request(requestId, `turn-${turn}`)]);
+          },
+          "settle steer": () => {
+            const [requestId] = openSteers.splice(
+              randomInteger(random, 0, openSteers.length),
+              1,
+            );
+            if (requestId === undefined) return;
+            appendRows(testThread, [
+              random() < 0.6
+                ? accepted(requestId, `turn-${turn}`)
+                : rejected(requestId),
+              ...answer(),
+            ]);
+          },
+          "command failure": () =>
+            appendRows(testThread, [
+              random() < 0.5
+                ? commandFailure()
+                : { ...commandFailure(), turnId: `turn-${turn}` },
+            ]),
+          noise: () =>
+            appendRows(testThread, [
+              rateLimits(),
+              rateLimits(),
+              ...reasoningItem(`turn-${turn}`, `thought-${(item += 1)}`),
+            ]),
+          "background task": () => {
+            const id = `task-${(item += 1)}`;
+            appendRows(testThread, [
+              backgroundTask(`turn-${turn}`, id, "pending"),
+              backgroundTask(null, id, "progress"),
+              backgroundTask(null, id, "progress"),
+            ]);
+          },
+          "manager message": () =>
+            appendRows(testThread, [
+              {
+                type: "system/manager/user_message",
+                data: { text: `Report ${(item += 1)}` },
+              },
+            ]),
+          prune: () => prune(testThread),
+          status: () => {
+            testThread.thread = {
+              ...testThread.thread,
+              status: pick<ThreadStatus>(random, [
+                "active",
+                "idle",
+                "error",
+                "stopping",
+              ]),
+            };
+          },
+          rewind: () => {
+            const latest = getLatestThreadSequence(testThread.db, { threadId });
+            testThread.db.transaction((tx) =>
+              deleteThreadEventSuffixInTransaction(tx, {
+                threadId,
+                cutoffSequence: Math.max(
+                  1,
+                  latest - randomInteger(random, 0, 40),
+                ),
+                oldMaxSequence: latest,
+              }),
+            );
+            appendRows(testThread, startTurn());
+          },
+          restart: () => {
+            forgetThreadEventRewriteGenerations();
+            testThread.db = createConnection(testThread.db.$client.name);
+            connections.push(testThread.db);
+          },
+        };
+        const often = ["answer", "next turn", "next turn", "steer"] as const;
+        const names = [
+          ...often,
+          ...often,
+          "settle steer",
+          "command failure",
+          "noise",
+          "background task",
+          "manager message",
+          "prune",
+          "prune",
+          "status",
+          "rewind",
+          "restart",
+        ] as const satisfies readonly (keyof typeof steps)[];
+        try {
+          for (let step = 0; step < 30; step += 1) {
+            const name = pick(random, names);
+            steps[name]();
+            const result = load(testThread);
+            expect(result, `step ${step}: ${name}`).toEqual(
+              buildThreadConversationOutline(
+                testThread.coldDb,
+                testThread.thread,
+                {
+                  completedTurnDisplay: "collapse",
+                  includeClearedContextHistory: false,
+                  maxSeq: result.maxSeq,
+                },
+              ),
+            );
+          }
+        } finally {
+          for (const connection of connections.slice(1))
+            connection.$client.close();
+        }
+      });
+    },
+  );
 });

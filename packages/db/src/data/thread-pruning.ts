@@ -22,7 +22,10 @@ import {
   ACTIVE_PENDING_INTERACTION_STATUSES,
   ACTIVE_THREAD_STATUSES,
 } from "./maintenance.js";
-import { bumpThreadEventRewriteGeneration } from "./event-rewrite-generation.js";
+import {
+  bumpThreadEventRewriteGeneration,
+  type ConversationOutlineRewrite,
+} from "./event-rewrite-generation.js";
 import {
   getHighWaterMarks,
   getContextWindowUsagePruningBoundarySequence,
@@ -382,6 +385,7 @@ function advanceThreadPruningTransaction(
       let removed = 0;
       let scanned = 0;
       let removedBytes = 0;
+      let outlineRewrite: ConversationOutlineRewrite = "any";
       if (
         cursor.currentThreadId === null &&
         !pickNextPruningThread(tx, cursor, policy, threadScope, new Set())
@@ -404,6 +408,7 @@ function advanceThreadPruningTransaction(
         } else if (!thread.settled) {
           action = "thread-busy";
         } else if (policy === "rate-limits") {
+          outlineRewrite = "none";
           const limit = threadScope === undefined ? 64 : LIVE_BATCH_SIZE;
           let complete = false;
           while (
@@ -426,6 +431,7 @@ function advanceThreadPruningTransaction(
           if (complete || cursor.sequence >= cursor.upperSequence)
             action = "thread-complete";
         } else if (policy === "provider-env-values") {
+          outlineRewrite = "none";
           let complete = false;
           while (
             !complete &&
@@ -458,6 +464,7 @@ function advanceThreadPruningTransaction(
           });
           scanned = batch.scanned;
           removed = batch.removed;
+          outlineRewrite = batch.outlineRewrite;
           if (batch.complete) {
             if (cursor.step < RESOLVED_ITEM_PRUNING_KINDS.length - 1)
               cursor.step += 1;
@@ -618,6 +625,7 @@ function advanceThreadPruningTransaction(
         scanned,
         removed,
         removedBytes,
+        outlineRewrite,
         cursor,
       };
     },
@@ -628,7 +636,11 @@ function advanceThreadPruningTransaction(
     result.threadId !== null &&
     !TIMELINE_PRESERVING_POLICIES.has(policy)
   )
-    bumpThreadEventRewriteGeneration(db, result.threadId);
+    bumpThreadEventRewriteGeneration(
+      db,
+      result.threadId,
+      result.outlineRewrite,
+    );
   return result;
 }
 

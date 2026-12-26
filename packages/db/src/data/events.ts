@@ -2907,11 +2907,6 @@ export function listStoredTurnRejectedRowsByClientRequestIds(
     return [];
   }
 
-  const clientRequestIdConditions = args.clientRequestIds.map(
-    (clientRequestId) =>
-      sql`json_extract(${events.data}, '$.requestId') = ${clientRequestId}`,
-  );
-
   return db
     .select(storedEventRowFields)
     .from(events)
@@ -2920,7 +2915,9 @@ export function listStoredTurnRejectedRowsByClientRequestIds(
         eq(events.threadId, args.threadId),
         eq(events.type, "client/turn/rejected"),
         gt(events.sequence, args.afterSequence),
-        or(...clientRequestIdConditions),
+        inArray(sql<string>`json_extract(${events.data}, '$.requestId')`, [
+          ...args.clientRequestIds,
+        ]),
       ),
     )
     .orderBy(events.sequence)

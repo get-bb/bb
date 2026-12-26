@@ -49,6 +49,8 @@ export {
   projectThreadTimelineEvents,
   startThreadTimelineProjectionFold,
   buildThreadTimelineTurnDetailsFromEvents,
+  collectSteerRequestSettlements,
+  type SteerRequestSettlement,
 } from "./build-thread-timeline.js";
 export { extractThreadTimelineActivePlanTurn } from "./active-prompt-mode-extraction.js";
 export {

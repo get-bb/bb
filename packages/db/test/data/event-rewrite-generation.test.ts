@@ -27,6 +27,7 @@ import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
 interface RewriteCase {
+  keepsOutline?: boolean;
   between?: (threadId: string) => InsertEventInput[];
   name: string;
   noop: (db: DbConnection, threadId: string) => number;
@@ -73,6 +74,7 @@ function expectGenerationBump(
   threadId: string,
   bumped: boolean,
   mutate: () => void,
+  keepsOutline = !bumped,
 ): void {
   upsertThreadConversationOutlineRecord(db, {
     itemsJson: "[]",
@@ -82,8 +84,8 @@ function expectGenerationBump(
   const before = getThreadEventRewriteGeneration(threadId);
   mutate();
   expect(getThreadEventRewriteGeneration(threadId) !== before).toBe(bumped);
-  expect(getThreadConversationOutlineRecord(db, threadId) === null).toBe(
-    bumped,
+  expect(getThreadConversationOutlineRecord(db, threadId) !== null).toBe(
+    keepsOutline,
   );
 }
 
@@ -224,6 +226,7 @@ describe("thread event rewrite generation", () => {
     },
     {
       name: "a rate-limit snapshot prune",
+      keepsOutline: true,
       seed: (threadId) => [rateLimits(threadId, 1)],
       noop: (db) => pruneThreadEvents(db, "rate-limits"),
       between: (threadId) =>
@@ -261,6 +264,38 @@ describe("thread event rewrite generation", () => {
       rewrite: (db) => pruneThreadEvents(db, "resolved-items"),
     },
     {
+      name: "a resolved reasoning delta prune",
+      keepsOutline: true,
+      seed: (threadId) =>
+        [1, 2, 3].map((sequence) =>
+          row(
+            threadId,
+            sequence,
+            "item/reasoning/textDelta",
+            { delta: `chunk ${sequence}`, itemId: "thought-1" },
+            { itemId: "thought-1" },
+          ),
+        ),
+      noop: (db) => pruneThreadEvents(db, "resolved-items"),
+      between: (threadId) => [
+        row(
+          threadId,
+          4,
+          "item/completed",
+          {
+            item: {
+              id: "thought-1",
+              type: "reasoning",
+              summary: [],
+              content: [],
+            },
+          },
+          { itemId: "thought-1", itemKind: "reasoning" },
+        ),
+      ],
+      rewrite: (db) => pruneThreadEvents(db, "resolved-items"),
+    },
+    {
       name: "a background task progress prune",
       seed: (threadId) => [taskProgress(threadId, 1)],
       noop: (db) => pruneThreadEvents(db, "resolved-items"),
@@ -279,9 +314,15 @@ describe("thread event rewrite generation", () => {
     });
     insertEvents(db, noopNotifier, testCase.between?.(threadId) ?? []);
     const otherBefore = getThreadEventRewriteGeneration(otherThreadId);
-    expectGenerationBump(db, threadId, true, () => {
-      expect(testCase.rewrite(db, threadId)).toBeGreaterThan(0);
-    });
+    expectGenerationBump(
+      db,
+      threadId,
+      true,
+      () => {
+        expect(testCase.rewrite(db, threadId)).toBeGreaterThan(0);
+      },
+      testCase.keepsOutline ?? false,
+    );
     expect(getThreadEventRewriteGeneration(otherThreadId)).toBe(otherBefore);
   });
 

@@ -60,6 +60,7 @@ import {
   type AcceptedClientRequestContext,
 } from "./accepted-client-request-context.js";
 import {
+  isSteerRequest,
   parsePendingSteersFromClientRequest,
   parseRejectedUsersFromClientRequest,
 } from "./user-message-parsing.js";
@@ -976,11 +977,16 @@ function convertSteerMessage(
   };
 }
 
-export function buildPendingSteerMessagesFromEvents(
+export interface SteerRequestSettlement {
+  awaitsAnswer: boolean;
+  claimsNextCommandFailure: boolean;
+  settledSeq: number | null;
+}
+
+function resolveSteerRequests(
   acceptedClientRequestContext: AcceptedClientRequestContext,
   events: ThreadEventWithMeta[],
-  options: BuildEventProjectionMessagesOptions,
-): EventProjectionUserMessage[] {
+) {
   const orderedEvents = getOrderedThreadEvents(events);
   const acceptedClientRequestById = buildAcceptedClientRequestById({
     context: acceptedClientRequestContext,
@@ -1003,11 +1009,7 @@ export function buildPendingSteerMessagesFromEvents(
   const unresolvedSteerRequestOrder: string[] = [];
   let explicitRejectionNeedsCompanionError = false;
   for (const { event, meta } of orderedEvents) {
-    if (
-      event.type === "client/turn/requested" &&
-      (event.target.kind === "auto" || event.target.kind === "steer") &&
-      event.target.expectedTurnId !== null
-    ) {
+    if (event.type === "client/turn/requested" && isSteerRequest(event)) {
       unresolvedSteerRequestIds.add(event.requestId);
       unresolvedSteerRequestOrder.push(event.requestId);
       explicitRejectionNeedsCompanionError = false;
@@ -1040,6 +1042,55 @@ export function buildPendingSteerMessagesFromEvents(
     }
     explicitRejectionNeedsCompanionError = false;
   }
+  return {
+    acceptedClientRequestById,
+    inWindowRejectedClientRequestIds,
+    legacyRejectedRequestMetaById,
+    orderedEvents,
+    rejectedClientRequestById,
+    unresolvedSteerRequestIds,
+  };
+}
+
+export function collectSteerRequestSettlements(
+  acceptedClientRequestContext: AcceptedClientRequestContext,
+  events: ThreadEventWithMeta[],
+): Map<string, SteerRequestSettlement> {
+  const resolved = resolveSteerRequests(acceptedClientRequestContext, events);
+  const settlements = new Map<string, SteerRequestSettlement>();
+  for (const { event } of resolved.orderedEvents) {
+    if (event.type !== "client/turn/requested" || !isSteerRequest(event))
+      continue;
+    const answeredSeq =
+      resolved.acceptedClientRequestById.get(event.requestId)?.meta.seq ??
+      resolved.rejectedClientRequestById.get(event.requestId)?.seq;
+    const settledSeqs = [
+      answeredSeq,
+      resolved.legacyRejectedRequestMetaById.get(event.requestId)?.seq,
+    ].filter((seq) => seq !== undefined);
+    settlements.set(event.requestId, {
+      awaitsAnswer: answeredSeq === undefined,
+      claimsNextCommandFailure: resolved.unresolvedSteerRequestIds.has(
+        event.requestId,
+      ),
+      settledSeq: settledSeqs.length === 0 ? null : Math.max(...settledSeqs),
+    });
+  }
+  return settlements;
+}
+
+export function buildPendingSteerMessagesFromEvents(
+  acceptedClientRequestContext: AcceptedClientRequestContext,
+  events: ThreadEventWithMeta[],
+  options: BuildEventProjectionMessagesOptions,
+): EventProjectionUserMessage[] {
+  const {
+    acceptedClientRequestById,
+    inWindowRejectedClientRequestIds,
+    legacyRejectedRequestMetaById,
+    orderedEvents,
+    rejectedClientRequestById,
+  } = resolveSteerRequests(acceptedClientRequestContext, events);
   const pendingSteerMessages: EventProjectionUserMessage[] = [];
 
   for (const { event, meta } of orderedEvents) {

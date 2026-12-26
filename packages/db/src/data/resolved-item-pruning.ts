@@ -9,6 +9,7 @@ import {
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { DbQueryConnection } from "../connection.js";
 import type { ThreadEventType } from "@bb/domain";
+import type { ConversationOutlineRewrite } from "./event-rewrite-generation.js";
 
 export interface ResolvedItemPruningProbe {
   probeEventId: string | null;
@@ -64,6 +65,23 @@ const deltaKinds: Partial<Record<ThreadEventType, string>> = {
   "item/reasoning/summaryTextDelta": "reasoning",
   "item/reasoning/textDelta": "reasoning",
 };
+
+const outlineRewriteByDeltaType: Partial<
+  Record<ThreadEventType, ConversationOutlineRewrite>
+> = {
+  "item/agentMessage/delta": "completed-deltas",
+  "item/commandExecution/outputDelta": "none",
+  "item/reasoning/summaryTextDelta": "none",
+  "item/reasoning/textDelta": "none",
+};
+
+function widerOutlineRewrite(
+  left: ConversationOutlineRewrite,
+  right: ConversationOutlineRewrite,
+): ConversationOutlineRewrite {
+  if (left === "any" || right === "none") return left;
+  return right;
+}
 
 function prepareSupport(
   db: DbQueryConnection,
@@ -163,6 +181,7 @@ function pruneResolvedItemCandidates(
   const rows = args.candidates;
   const probe = args.probe;
   let discarded: string[] = [];
+  let outlineRewrite: ConversationOutlineRewrite = "none";
   let removed = 0;
   const deleteDiscarded = () => {
     if (discarded.length === 0) return;
@@ -264,6 +283,10 @@ function pruneResolvedItemCandidates(
             hasStartedRowBefore(db, args.threadId, candidate))
         ) {
           discarded.push(candidate.id);
+          outlineRewrite = widerOutlineRewrite(
+            outlineRewrite,
+            outlineRewriteByDeltaType[candidate.type] ?? "any",
+          );
           finished = true;
         } else {
           probe.probePhase = 1;
@@ -289,7 +312,13 @@ function pruneResolvedItemCandidates(
     if (discarded.length >= RESOLVED_ITEM_PRUNING_DELETE_CHUNK) deleteDiscarded();
   }
   deleteDiscarded();
-  return { removed, sequence, processed, complete: processed === rows.length };
+  return {
+    removed,
+    sequence,
+    processed,
+    complete: processed === rows.length,
+    outlineRewrite,
+  };
 }
 
 function resolvedItemResumeSequence(
@@ -378,7 +407,13 @@ export function advanceLiveEventPruning(
   const latest = db.get<{ sequence: number }>(
     sql`SELECT sequence FROM events WHERE thread_id = ${args.threadId} ORDER BY sequence DESC LIMIT 1`,
   );
-  if (!latest) return { removed: 0, scanned: 0, complete: true };
+  const nothingToPrune = {
+    removed: 0,
+    scanned: 0,
+    complete: true,
+    outlineRewrite: "none" as const,
+  };
+  if (!latest) return nothingToPrune;
   const passUpper = latest.sequence - 1;
   let cursor = db.select().from(threadPruningCursors).where(key).get();
   if (!cursor || cursor.version !== version) {
@@ -396,8 +431,7 @@ export function advanceLiveEventPruning(
       .returning()
       .get();
   } else if (cursor.sequence >= cursor.upperSequence) {
-    if (passUpper <= cursor.upperSequence)
-      return { removed: 0, scanned: 0, complete: true };
+    if (passUpper <= cursor.upperSequence) return nothingToPrune;
     cursor.sequence = resolvedItemResumeSequence(db, {
       threadId: args.threadId,
       kind: args.kind,
@@ -410,6 +444,7 @@ export function advanceLiveEventPruning(
   let scanned = 0;
   let removed = 0;
   let complete = false;
+  let outlineRewrite: ConversationOutlineRewrite = "none";
   while (budget.remaining > 0) {
     const pageSize = Math.min(RESOLVED_ITEM_PRUNING_PAGE_SIZE, budget.remaining);
     const window = {
@@ -448,10 +483,16 @@ export function advanceLiveEventPruning(
         sequence: candidates.at(-1)?.sequence ?? 0,
         processed: candidates.length,
         complete: true,
+        outlineRewrite: "none",
       };
     }
     scanned += result.processed;
     removed += result.removed;
+    if (result.removed > 0)
+      outlineRewrite = widerOutlineRewrite(
+        outlineRewrite,
+        result.outlineRewrite,
+      );
     if (result.sequence > 0) cursor.sequence = result.sequence;
     if (!result.complete) break;
     if (candidates.length < pageSize || cursor.sequence >= cursor.upperSequence) {
@@ -472,7 +513,7 @@ export function advanceLiveEventPruning(
       set: cursor,
     })
     .run();
-  return { removed, scanned, complete };
+  return { removed, scanned, complete, outlineRewrite };
 }
 
 function listResolvedItemCandidates(
