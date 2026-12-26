@@ -1198,6 +1198,23 @@ async function runRemove(
     );
   await withHostCleanup(deps, row.hostId, async () => {
     try {
+      if (row.hostId !== null) {
+        try {
+          await callHostOnlineRpc(deps, {
+            hostId: row.hostId,
+            timeoutMs: 15_000,
+            signal,
+            command: {
+              type: "environment.retire",
+              environmentId,
+            },
+          });
+        } catch (error) {
+          if (!isHostUnavailableApiError(error)) {
+            throw error;
+          }
+        }
+      }
       if (row.providerOwnsPath && row.hostId !== null && row.path !== null) {
         const hooks = [
           {

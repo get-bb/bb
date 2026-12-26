@@ -87,6 +87,7 @@ type MachineName = "a" | "b";
 type CheckoutInput = "path" | "default";
 type ViolationKind =
   | "removed-in-use"
+  | "removed-before-retire"
   | "work-lost"
   | "create-raced"
   | "refused"
@@ -241,6 +242,7 @@ class Machine {
   readonly worktreesRoot: string;
   readonly failures: string[] = [];
   readonly hostEntries = new Map<string, HostHarness>();
+  readonly retiredEnvironmentIds = new Set<string>();
   private readonly holds: Hold[] = [];
   private readonly pendingAttaches = new Map<string, () => void>();
   private readonly setupHooks = new Map<
@@ -422,6 +424,11 @@ class Machine {
           this.respond(sessionId, requestId, command, {
             aborted: cancel !== undefined,
           });
+          return;
+        }
+        if (command.type === "environment.retire") {
+          this.retiredEnvironmentIds.add(command.environmentId);
+          this.respond(sessionId, requestId, command, {});
           return;
         }
         if (command.type === "environment.inspect_cleanup") {
@@ -689,6 +696,7 @@ class Machine {
   async reconnect(args: { restarted: boolean }): Promise<void> {
     if (args.restarted) {
       this.instanceId = `${this.instanceId}-restarted`;
+      this.retiredEnvironmentIds.clear();
       for (const hook of this.setupHooks.values()) hook.cancel();
       this.setupHooks.clear();
     }
@@ -970,13 +978,26 @@ class World {
     const holders = [
       ...new Set([...this.liveUsers(rows.map((row) => row.id)), ...joining]),
     ].sort();
-    for (const row of rows)
+    const machine =
+      context.hostId === null
+        ? null
+        : ((this.machines.get("a")?.hostId === context.hostId
+            ? this.machines.get("a")
+            : this.machines.get("b")) ?? null);
+    for (const row of rows) {
       if (holders.length > 0)
         this.violation(
           "removed-in-use",
           this.environmentLabel(row.id),
           `removed while ${holders.join(", ")} still used it`,
         );
+      if (machine !== null && !machine.retiredEnvironmentIds.has(row.id))
+        this.violation(
+          "removed-before-retire",
+          this.environmentLabel(row.id),
+          "removed before environment.retire was sent to the host daemon",
+        );
+    }
   }
 
   private violation(kind: ViolationKind, subject: string, detail: string) {

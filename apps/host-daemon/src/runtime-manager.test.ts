@@ -1963,6 +1963,60 @@ describe("RuntimeManager", () => {
     expect(runtime.shutdown).not.toHaveBeenCalled();
   });
 
+  it("cleans unused staged skill directories when the last provider exits unexpectedly", async () => {
+    const workspace = createFakeWorkspace("/tmp/env-exit-skills");
+    const runtime = createFakeRuntime();
+    let onProcessExit:
+      | NonNullable<AgentRuntimeOptions["onProcessExit"]>
+      | undefined;
+    const manager = new RuntimeManager({
+      provisionWorkspace: createProvisionWorkspaceMock(
+        "/tmp/env-exit-skills",
+      ).mockResolvedValue(workspace),
+      createRuntime: vi.fn((options) => {
+        onProcessExit = options.onProcessExit;
+        return runtime;
+      }),
+    });
+    const cleanupSpy = vi
+      .spyOn(
+        manager as unknown as {
+          cleanupUnusedInjectedSkillStagingDirs: (
+            retainedCatalogHashes: readonly string[],
+          ) => Promise<void>;
+        },
+        "cleanupUnusedInjectedSkillStagingDirs",
+      )
+      .mockResolvedValue(undefined);
+
+    await manager.ensureEnvironment({
+      environmentId: "env-exit-skills",
+      workspacePath: "/tmp/env-exit-skills",
+    });
+
+    onProcessExit?.({
+      providerId: "fake",
+      threads: [
+        {
+          threadId: "thread-1",
+          activeTurnId: null,
+          pendingTurnStart: false,
+          providerThreadId: null,
+        },
+      ],
+      code: 0,
+      expected: false,
+      signal: null,
+      stderr: null,
+    });
+
+    await vi.waitFor(() => {
+      expect(cleanupSpy).toHaveBeenCalledWith([]);
+    });
+    expect(manager.get("env-exit-skills")).toBeUndefined();
+    expect(runtime.shutdown).not.toHaveBeenCalled();
+  });
+
   it("keeps sibling provider threads running when one provider exits", async () => {
     const workspace = createFakeWorkspace("/tmp/env-shared");
     const runtime = createFakeRuntime();

@@ -1814,6 +1814,92 @@ describe("createAgentRuntime process lifecycle", () => {
     expect(runtime.listRunningProviders()).toEqual(["fake"]);
     await runtime.shutdown();
   });
+
+  it("clears turnStartWatchdogTimer when an idle or exited provider leaves no pending turn starts", async () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+    const record = createScriptedEchoRequestRecord();
+    let exitInfo: AgentRuntimeProcessExitInfo | null = null;
+    let turnCompleted = false;
+    const runtime = createScriptedEchoRuntime({
+      runtime: {
+        workspacePath: tmpDir,
+        env: record.env,
+        onEvent: (event) => {
+          if (event.type === "turn/completed") {
+            turnCompleted = true;
+          }
+        },
+        onProcessExit: (info) => {
+          exitInfo = info;
+        },
+        turnStartWatchdog: {
+          intervalMs: 15_000,
+          thresholdMs: 120_000,
+        },
+      },
+    });
+
+    const intervalCountBeforeStart = setIntervalSpy.mock.calls.filter(
+      ([, ms]) => ms === 15_000,
+    ).length;
+    expect(intervalCountBeforeStart).toBe(0);
+
+    await runtime.startThread({
+      environmentId: "env-1",
+      threadId: "t-watchdog-exit",
+      projectId: "p1",
+      providerId: "fake",
+      options: fullRuntimeOptions,
+    });
+    const turnPromise = runtime.runTurn({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      threadId: "t-watchdog-exit",
+      input: [promptTextInput({ text: "hello" })],
+      clientRequestId: "creq_2222222299",
+      options: fullRuntimeOptions,
+    });
+
+    await turnPromise;
+    const createdHandles = setIntervalSpy.mock.calls
+      .map((call, index) => ({
+        call,
+        result: setIntervalSpy.mock.results[index],
+      }))
+      .filter(({ call }) => call[1] === 15_000)
+      .map(({ result }) => result?.value);
+    expect(createdHandles).toHaveLength(1);
+    await waitForRuntimeState({
+      label: "the idle turn completed",
+      predicate: () => turnCompleted,
+      timeoutMs: 5_000,
+    });
+
+    expect(
+      clearIntervalSpy.mock.calls.some(
+        ([handle]) => handle === createdHandles[0],
+      ),
+    ).toBe(true);
+
+    const [bridge] = tracker.running();
+    if (bridge === undefined) {
+      throw new Error("The scripted bridge is not running");
+    }
+    bridge.kill("SIGTERM");
+    await waitForRuntimeState({
+      label: "the provider process exited",
+      predicate: () => exitInfo !== null,
+      timeoutMs: 5_000,
+    });
+
+    expect(exitInfo).toMatchObject({ expected: false, code: 0 });
+    expect(
+      clearIntervalSpy.mock.calls.some(
+        ([handle]) => handle === createdHandles[0],
+      ),
+    ).toBe(true);
+  });
 });
 
 function readLogLines(logPath: string): string[] {

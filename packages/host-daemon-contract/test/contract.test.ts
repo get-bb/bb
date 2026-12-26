@@ -106,6 +106,7 @@ interface OnlineRpcResponseRoundTripCase {
 const ONLINE_RPC_RESPONSE_RESULT_FIXTURES: OnlineRpcResponseResultFixtures = {
   "environment.hook.run": {},
   "environment.hook.cancel": { status: "terminated" },
+  "environment.retire": {},
   "environment.inspect_cleanup": {
     supported: true,
     active: false,
@@ -1201,7 +1202,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(298)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
