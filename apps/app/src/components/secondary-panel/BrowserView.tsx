@@ -241,7 +241,7 @@ function BrowserPageLoadError({
             Open externally
           </button>
         </div>
-        <p className="max-w-full truncate pt-1 font-mono text-[11px] text-subtle-foreground">
+        <p className="max-w-full truncate pt-1 font-mono text-2xs text-subtle-foreground">
           {errorText}
         </p>
       </div>
