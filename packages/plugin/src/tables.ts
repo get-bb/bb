@@ -6,6 +6,8 @@ import {
   text,
   type SQLiteTable,
 } from "drizzle-orm/sqlite-core";
+import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
+import type { NativeEvent } from "./contract.js";
 import { core, type CoreService } from "./core.js";
 import { tablePrefix } from "./internal/table-names.js";
 
@@ -58,3 +60,19 @@ export const Database: CoreService<"database", DatabaseApi> = core(
   "database",
   {},
 );
+
+/**
+ * What happens to a thread, as part of saving it. Whatever a listener writes to
+ * its own tables is saved together with the change, or not at all. So a listener
+ * is synchronous and quick. When it throws, bb undoes only what it wrote.
+ *
+ * bb does not repeat what happened while a plugin was off.
+ */
+export const ThreadWrites: CoreService<
+  "thread-writes",
+  {},
+  {
+    messageSent: NativeEvent<(message: Core.MessageSent) => void>;
+    rewound: NativeEvent<(rewind: Core.ThreadRewound) => void>;
+  }
+> = core("thread-writes", { messageSent: "event", rewound: "event" });

@@ -74,6 +74,7 @@ const services: CoreServices = {
   }),
   database: ({ api }) =>
     api.internal_DO_NOT_USE_database as Client<typeof Tables.Database>,
+  "thread-writes": () => ({}),
   background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],
@@ -139,6 +140,14 @@ export function coreProvider(
     service,
     client: ({ signal }: Consumer) => make(scope(signal)),
     listen(member, consumer, listener, options, signal) {
+      if (service.id === "thread-writes")
+        return scope(signal).api.internal_DO_NOT_USE_onThreadWrite(
+          member,
+          (payload) => {
+            if (consumer.live() && !signal.aborted)
+              return Reflect.apply(listener, undefined, [payload]);
+          },
+        );
       if (!consumer.native)
         throw new Error(`"${service.id}/${member}" is not available here`);
       return consumer.native(service, member, listener, options, signal);

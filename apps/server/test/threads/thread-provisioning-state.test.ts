@@ -11,6 +11,7 @@ import { createMigratedConnection } from "@bb/db/testing";
 import { getThreadProvisionContext } from "../../src/services/threads/thread-startup-store.js";
 import { requestThreadProvision } from "../../src/services/threads/thread-provisioning.js";
 import { NotificationHub } from "../../src/ws/hub.js";
+import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
 import { assertPromptHistoryForTurnRequest } from "../helpers/prompt-history.js";
 import { textInput } from "../helpers/prompt-input.js";
 
@@ -44,8 +45,14 @@ describe("thread provisioning state", () => {
   it("stores provisioning progress in the durable thread startup context", () => {
     const { db, host, hub, thread } = setup();
     const input = textInput("start this workspace");
+    const sent: unknown[] = [];
+    listenToThreadWrites(db, {
+      event: "messageSent",
+      listener: (payload) => void sent.push(payload),
+      onError: (error) => sent.push(error),
+    });
 
-    const { context } = requestThreadProvision(
+    const { context, messageSequence } = requestThreadProvision(
       { db, hub },
       {
         senderUserId: null,
@@ -73,6 +80,18 @@ describe("thread provisioning state", () => {
       },
     );
 
+    expect(sent).toEqual([
+      {
+        threadId: thread.id,
+        projectId: thread.projectId,
+        parentThreadId: null,
+        sequence: messageSequence,
+        opening: true,
+        initiator: "user",
+        input,
+        hostId: host.id,
+      },
+    ]);
     expect(context.state.provisioningId).toMatch(/^tpv_/);
     expect(context.state.environmentId).toBeNull();
     expect(context.state.environmentId).toBeNull();

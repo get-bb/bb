@@ -1650,6 +1650,9 @@ function createFakePluginHostInternal(
         "Pass testDatabase(pluginId).service from @get-bb/plugin/testing/tables in services",
       );
     },
+    internal_DO_NOT_USE_onThreadWrite(): never {
+      throw new Error("Pass fakeService(ThreadWrites) in services");
+    },
     get internal_DO_NOT_USE_terminalShells(): never {
       throw new Error("Pass fakeService(TerminalShells, ...) in services");
     },

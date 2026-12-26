@@ -4,6 +4,7 @@ import {
   type ContractTagDeclarations,
 } from "@get-bb/plugin-sdk/internal/rpc-tags";
 import { openTables } from "@get-bb/plugin/internal/tables";
+import { listenToThreadWrites } from "./plugin-thread-writes.js";
 import {
   createThreadEventGate,
   type ThreadEventGate,
@@ -1445,6 +1446,23 @@ export function createPluginApi(options: {
           "Only plugins that ship with bb can keep tables in its database for now. Use Storage.",
         );
       return openTables({ pluginId, database: db, assertLive });
+    },
+    internal_DO_NOT_USE_onThreadWrite(event, listener) {
+      assertLive();
+      if (!options.bundled)
+        throw new Error(
+          "Only plugins that ship with bb can listen while bb saves a thread for now. Use the events of Threads.",
+        );
+      const stop = listenToThreadWrites(db, {
+        event,
+        listener,
+        onError: (error) =>
+          log.error(
+            `thread-writes/${event}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+          ),
+      });
+      disposeHooks.push(stop);
+      return stop;
     },
     get internal_DO_NOT_USE_terminalShells() {
       assertLive();

@@ -1,3 +1,5 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
+import { hostIdForEnvironmentIntent } from "./dispatch-attempt.js";
 import {
   getLatestThreadSequence,
   getNonDestroyedHostByLaunchKey,
@@ -333,6 +335,16 @@ export function requestThreadProvision(
       target,
       requestSequence: request.sequence,
     });
+    emitThreadWrite(deps.db, "messageSent", () => ({
+      threadId: args.thread.id,
+      projectId: args.thread.projectId,
+      parentThreadId: args.thread.parentThreadId,
+      sequence: request.sequence,
+      opening: true,
+      initiator,
+      input: args.input,
+      hostId: hostIdForEnvironmentIntent(deps, args.environmentIntent),
+    }));
     appendClientTurnEvent(deps, {
       threadId: args.thread.id,
       environmentId: args.thread.environmentId,
@@ -490,6 +502,16 @@ function appendReprovisionTurnRequest(
           requestSequence: request.sequence,
         },
       );
+      emitThreadWrite(tx, "messageSent", () => ({
+        threadId: args.thread.id,
+        projectId: args.thread.projectId,
+        parentThreadId: args.thread.parentThreadId,
+        sequence: request.sequence,
+        opening: false,
+        initiator: args.initiator,
+        input: args.input,
+        hostId: args.environment.hostId,
+      }));
       return request;
     },
     { behavior: "immediate" },

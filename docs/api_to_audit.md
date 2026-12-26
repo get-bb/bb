@@ -2614,6 +2614,17 @@ shared tables, decide what removing a plugin does with its tables (bb keeps
 them, like the plugin's other data), and decide whether Drizzle's types may be
 part of the stable API.
 
+## `bb.internal_DO_NOT_USE_onThreadWrite`
+
+Internal to plugins that ship with bb, which reach it as the events of the
+experimental service `ThreadWrites` from `@get-bb/plugin/tables`. A listener
+runs in the transaction that saves a message or rewinds a thread. Any other
+plugin gets an error and uses the events of `Threads`.
+
+**Audit before stabilizing.** Decide whether a slow listener of an installed
+plugin may hold up every write in bb, and whether a plugin needs a way to catch
+up with what happened while it was off.
+
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental

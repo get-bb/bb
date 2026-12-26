@@ -1,3 +1,4 @@
+import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
 import {
   claimQueuedThreadMessageGroup,
   createQueuedThreadMessage,
@@ -593,6 +594,13 @@ describe("editThreadMessage", () => {
           providerId,
         });
         const operationId = `edit-op-first-turn-${providerId}`;
+        const writes: unknown[] = [];
+        for (const event of ["messageSent", "rewound"])
+          listenToThreadWrites(harness.db, {
+            event,
+            listener: (payload) => void writes.push([event, payload]),
+            onError: (error) => writes.push(error),
+          });
 
         await expect(
           editThreadMessage(harness.deps, {
@@ -637,6 +645,25 @@ describe("editThreadMessage", () => {
             (event) => event.sequence,
           ),
         ).toEqual([7, 8]);
+        expect(writes).toEqual([
+          ["rewound", { threadId: thread.id, from: 2, to: 6 }],
+          [
+            "messageSent",
+            {
+              threadId: thread.id,
+              projectId: thread.projectId,
+              parentThreadId: null,
+              sequence: 8,
+              opening: true,
+              initiator: "user",
+              input: [
+                anchor,
+                expect.objectContaining({ text: "Replacement first message" }),
+              ],
+              hostId: environment.hostId,
+            },
+          ],
+        ]);
         expect(
           listStoredProjectPromptHistoryRows(harness.db, {
             projectId: thread.projectId,

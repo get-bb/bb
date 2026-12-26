@@ -4,6 +4,7 @@ import type {
   BbPluginApi,
   PluginBbSdk,
   PluginBrowserBbSdk,
+  PluginDispatchInput,
   PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk";
 import type { ChangeEvent, HostChange } from "../resources.js";
@@ -159,6 +160,27 @@ export interface SkillRegistry {
 export type Theme = PluginBbSdk["theme"];
 export type ThreadSections = PluginBbSdk["threadSections"];
 export type Status = PluginBbSdk["status"];
+/** A message that bb is saving to a thread. */
+export interface MessageSent {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly parentThreadId: string | null;
+  /** The place of the message in the thread's history. A later message has a higher number. */
+  readonly sequence: number;
+  /** Whether this message starts the thread. */
+  readonly opening: boolean;
+  readonly initiator: "user" | "agent" | "system";
+  readonly input: PluginDispatchInput["blocks"];
+  /** The machine that the thread runs on, or will run on when bb already knows it. */
+  readonly hostId: string | null;
+}
+/** Someone edited a message, so bb is removing it and what followed. */
+export interface ThreadRewound {
+  readonly threadId: string;
+  /** The first and the last place in the thread's history that go. */
+  readonly from: number;
+  readonly to: number;
+}
 export type PromptHistory = PluginBbSdk["experimental_promptHistory"];
 export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
 export type Access = PluginBbSdk["experimental_access"];
