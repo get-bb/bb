@@ -190,7 +190,11 @@ export async function messageOf(
       details,
     });
   };
-  const pictureRoom = (name: string, line: string): boolean => {
+  const pictureRoom = (
+    name: string,
+    line: string,
+    source: "attachment" | "inline",
+  ): boolean => {
     if (!args.sees) {
       notShown(
         name,
@@ -200,10 +204,14 @@ export async function messageOf(
       return false;
     }
     if (pictures >= PICTURES_PER_MESSAGE) {
+      const guidance =
+        source === "attachment"
+          ? ` If you need this picture to answer, use \`${SAVE_ATTACHMENT_TOOL}\` with its id on an available machine, then \`read\` the saved file. If you cannot inspect it, say so.`
+          : "";
       notShown(
         name,
         `A message shows the model at most ${PICTURES_PER_MESSAGE} pictures.`,
-        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.`,
+        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.${guidance}`,
       );
       return false;
     }
@@ -237,7 +245,7 @@ export async function messageOf(
         );
         continue;
       }
-      if (!pictureRoom("A picture", line)) {
+      if (!pictureRoom("A picture", line, "inline")) {
         continue;
       }
       pictures += 1;
@@ -280,7 +288,7 @@ export async function messageOf(
         );
         continue;
       }
-      if (!pictureRoom(head.name, line)) {
+      if (!pictureRoom(head.name, line, "attachment")) {
         continue;
       }
       pictures += 1;
