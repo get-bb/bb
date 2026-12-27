@@ -40,7 +40,7 @@ import {
 import { forgetTimelineGroupingContexts } from "./timeline-context-order.js";
 import { forgetTimelineProjectionFolds } from "./timeline-projection-fold.js";
 import { forgetLatestTimelineSelections } from "./timeline-selection-memo.js";
-import { readOlderTimelinePage } from "./stored-timeline-pages.js";
+import { readKeptTimelinePage } from "./stored-timeline-pages.js";
 import { createTimelineServedWindowsCache } from "./timeline-served-windows-cache.js";
 import { timelineRowHash, timelineWindowTag } from "./timeline-window-tag.js";
 import { resolveThreadHeadStateOptions } from "./thread-head-state.js";
@@ -200,11 +200,9 @@ export function createThreadTimelineWindows(
     request: ThreadTimelineWindowRequest,
     options: BuildThreadTimelineOptions,
   ): BuiltThreadTimelinePage | null {
-    return request.page.kind === "older" &&
-      request.deferContent &&
-      !request.includeNestedRows
+    return request.deferContent && !request.includeNestedRows
       ? deps.storedTimelines.answer(thread, (source) =>
-          readOlderTimelinePage(deps.db, thread, options, source),
+          readKeptTimelinePage(deps.db, thread, options, source),
         )
       : null;
   }
