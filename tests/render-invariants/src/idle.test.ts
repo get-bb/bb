@@ -26,7 +26,6 @@ const RUNNING_TURN_MS = 120_000;
 const RUNNING_STATUS_TIMEOUT_MS = 30_000;
 const MOTION_SETTLE_MS = 2_000;
 const SIDEBAR_ROW = "a[data-sidebar-thread-id]";
-const SPIN_MOTION_NAME = "bb-motion-spin";
 
 interface RunningMotion {
   name: string;
@@ -106,9 +105,7 @@ function redrawingMotions(motions: RunningMotion[]): string[] {
       )
         ? null
         : `animates ${motion.properties.join(", ")}`,
-      motion.stepped || motion.name === SPIN_MOTION_NAME
-        ? null
-        : "is not stepped",
+      motion.stepped ? null : "is not stepped",
     ].filter((problem) => problem !== null);
     return problems.map((problem) => `${motion.name} ${problem}`);
   });

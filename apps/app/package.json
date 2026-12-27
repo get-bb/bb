@@ -5,7 +5,6 @@
   "private": true,
   "scripts": {
     "generate:pwa-icons": "node scripts/generate-pwa-icons.mjs",
-    "generate:shine-sweep": "node scripts/generate-shine-sweep.mjs",
     "dev": "node scripts/generate-pwa-icons.mjs && vite --config vite.dev.config.ts --configLoader runner",
     "build": "node scripts/generate-pwa-icons.mjs && vite build --logLevel warn && node ../../scripts/precompress-app-dist.mjs dist",
     "build:profiling": "node scripts/generate-pwa-icons.mjs && vite build --config vite.profiling.config.ts --logLevel warn",
