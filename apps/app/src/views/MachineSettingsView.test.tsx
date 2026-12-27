@@ -26,13 +26,13 @@ import {
   type LastServerMove,
 } from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import { MachineSettingsView } from "./MachineSettingsView";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     experimental_server: {
       checkMove: vi.fn(),

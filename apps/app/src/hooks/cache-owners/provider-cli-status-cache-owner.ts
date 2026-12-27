@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { hostProviderCliStatusQueryKey } from "../queries/query-keys";
 
 interface HostProviderCliStatusCacheArgs {

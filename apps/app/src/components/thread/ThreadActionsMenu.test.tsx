@@ -81,8 +81,8 @@ const sdkThreads = vi.hoisted(() => ({
 }));
 const copyToClipboard = vi.hoisted(() => vi.fn(async () => true));
 
-vi.mock("@/lib/sdk", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/sdk")>()),
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@bb/app-kit/sdk")>()),
   sdk: { threads: sdkThreads },
 }));
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard }));

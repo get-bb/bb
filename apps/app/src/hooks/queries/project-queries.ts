@@ -9,7 +9,7 @@ import type {
   WorkspaceSearchPathListResponse,
 } from "@bb/server-contract";
 import { readProjectBranchOptions } from "@/lib/project-branch-options";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useProjectDetailRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import {
   projectCommandsQueryKey,

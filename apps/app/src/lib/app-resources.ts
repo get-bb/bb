@@ -36,7 +36,7 @@ import {
   liveSystemExecutionOptionsQueryOptions,
   systemProviderStatesQueryOptions,
 } from "@/hooks/queries/system-queries";
-import { BbHttpError, sdk } from "./sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { threadTabsQueryOptions } from "@/hooks/queries/thread-tabs-query";
 import { getDefaultStore } from "jotai";
 import { splitLayoutAtom } from "./split-layout/atoms";

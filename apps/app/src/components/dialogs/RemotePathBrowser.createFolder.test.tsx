@@ -9,14 +9,14 @@ import {
 } from "@testing-library/react";
 import type { HostDirectoryListing } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
   RemotePathBrowser,
   getFolderNameValidationMessage,
 } from "./RemotePathBrowser";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   BbHttpError: class BbHttpError extends Error {},
   sdk: {
     files: { mkdir: vi.fn() },

@@ -43,7 +43,7 @@ const providerStateAnswers = vi.hoisted(
 );
 const providerStateCalls = vi.hoisted(() => [] as (string | undefined)[]);
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: new Proxy(
     {},
     {

@@ -96,7 +96,7 @@ import {
 import { composerDraftFromPromptDraft } from "@/lib/plugin-composer-handle";
 import { schedulePluginFrontendReconcile } from "@/lib/plugin-frontend-lazy";
 import { useComposerInputLock } from "@/lib/plugin-sdk-hooks";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   parseThreadLink,
   resolveThreadMentionsInBatches,

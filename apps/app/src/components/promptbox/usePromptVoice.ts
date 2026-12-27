@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
-import { transcribeVoiceInput } from "@/lib/api";
+import { transcribeVoiceInput } from "@bb/app-kit/api";
 import type { VoiceDelivery } from "@/lib/voice-recording-store";
 import type { PromptBoxHandle, PromptVoiceConfig } from "./ComposerBox";
 import {

@@ -10,7 +10,7 @@ import type {
   ExperimentUpdates,
 } from "@bb/domain";
 import type { SystemInstallCliSkillsRequest } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { invalidateSystemConfig } from "../cache-owners/system-cache-effects";
 import {
   beginExperimentsCacheTransaction,

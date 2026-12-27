@@ -22,7 +22,7 @@ import type {
   SystemVersionResponse,
 } from "@bb/server-contract";
 import type { ProviderCliStatusResponse } from "@bb/host-daemon-contract";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { isAbortLikeError } from "@/lib/mutation-errors";
 import {
   modelCatalogCacheKey,

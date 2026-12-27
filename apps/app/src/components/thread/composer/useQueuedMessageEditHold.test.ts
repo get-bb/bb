@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   showMutationErrorToast: vi.fn(),
 }));
 
-vi.mock("@/lib/sdk", async () => ({
+vi.mock("@bb/app-kit/sdk", async () => ({
   BbHttpError: (await import("@bb/sdk/browser")).BbHttpError,
   sdk: {
     threads: {

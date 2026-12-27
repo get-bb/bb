@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomAnchoredScrollBody } from "@/components/ui/bottom-anchored-scroll-body";
 import { ThreadTimelineSurface } from "@/components/thread/timeline/ThreadTimelineSurface";
 import { useThreadTimelineController } from "@/components/thread/timeline/useThreadTimelineController";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { threadListQueryKey, threadQueryKey } from "@/hooks/queries/query-keys";
 import { installFakeFlowLayout } from "@/test/fake-flow-layout";
@@ -31,8 +31,8 @@ const THRESHOLD_PX = 4;
 
 const viewport = vi.hoisted(() => ({ compact: false }));
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: { threads: { get: vi.fn(), timeline: vi.fn(), markRead: vi.fn() } },

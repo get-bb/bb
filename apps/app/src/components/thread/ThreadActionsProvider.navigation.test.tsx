@@ -44,7 +44,7 @@ vi.mock("@/hooks/mutations/thread-state-mutations", () => {
   };
 });
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     threads: {
       archiveAll: vi.fn(),

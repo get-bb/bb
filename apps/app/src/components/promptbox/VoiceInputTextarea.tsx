@@ -6,7 +6,7 @@ import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { VoiceInputTextareaProps } from "@bb/shared-ui/voice-input-textarea";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
-import { transcribeVoiceInput } from "@/lib/api";
+import { transcribeVoiceInput } from "@bb/app-kit/api";
 import { WaveformVisualizer } from "./WaveformVisualizer";
 import { VoiceInputButton } from "./VoiceInputButton";
 import { FailedVoiceRecordings } from "./FailedVoiceRecordings";

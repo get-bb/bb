@@ -3,7 +3,7 @@ import {
   getEnvironmentFilePreviewSourceRef,
   type EnvironmentFilePreviewSource,
 } from "@bb/client-core";
-import { apiClient, toRelativeUrl } from "./api-server";
+import { apiClient, toRelativeUrl } from "@bb/app-kit/api-server";
 
 function encodePathSegments(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");

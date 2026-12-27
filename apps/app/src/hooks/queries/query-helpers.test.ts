@@ -26,8 +26,8 @@ import {
   resolveThreadTimelinePlaceholder,
 } from "./query-placeholders";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { HttpError } from "@/lib/api";
-import { BbHttpError } from "@/lib/sdk";
+import { HttpError } from "@bb/app-kit/api";
+import { BbHttpError } from "@bb/app-kit/sdk";
 import { isTransientReadError } from "./query-helpers";
 
 describe("isTransientReadError", () => {

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Host, MachineKind, PermissionMode } from "@bb/domain";
-import { apiClient } from "@/lib/api-server";
-import { request } from "@/lib/api";
-import { sdk } from "@/lib/sdk";
+import { apiClient } from "@bb/app-kit/api-server";
+import { request } from "@bb/app-kit/api";
+import { sdk } from "@bb/app-kit/sdk";
 import { invalidateHostListQueries } from "../cache-owners/mutation-cache-effects";
 import { applyHostRenameResult } from "../cache-owners/system-cache-effects";
 

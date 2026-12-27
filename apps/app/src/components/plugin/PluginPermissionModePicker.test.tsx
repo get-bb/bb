@@ -21,12 +21,12 @@ import {
   providerListCacheKey,
   writeCachedProviderList,
 } from "@/lib/provider-list-cache";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { PluginPermissionModePicker } from "./PluginPermissionModePicker";
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: {

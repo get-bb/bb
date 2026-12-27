@@ -18,7 +18,7 @@ import { SOURCE_CODE_MAX_LINES } from "@/components/code/source-code-budget";
 import { SecondaryPanelFilePreview } from "./ThreadStorageFilePreview";
 import { FilePreviewRenderPreviewContext } from "./filePreviewRenderPreviewContext";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { HttpError } from "@/lib/api";
+import { HttpError } from "@bb/app-kit/api";
 import { BbHttpError } from "@bb/sdk/browser";
 import {
   PierreWorkerPoolGateContext,

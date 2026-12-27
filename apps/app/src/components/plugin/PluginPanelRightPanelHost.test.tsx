@@ -192,8 +192,8 @@ vi.mock("@/views/ToolsView", () => ({
   ),
 }));
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: {

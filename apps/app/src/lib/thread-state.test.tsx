@@ -10,7 +10,7 @@ import {
   sidebarNavigationQueryKey,
   threadQueryKey,
 } from "@/hooks/queries/query-keys";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { addSidebarThreads } from "@/test/fixtures/related-threads";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { makeSidebarBootstrapResponse } from "@/test/fixtures/projects";

@@ -1,6 +1,6 @@
 import type { RecordTelemetryEventRequest } from "@bb/server-contract";
 import type { SystemRecordTelemetryEventOptions } from "@bb/sdk/browser";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 export type OnboardingEntry = "first_run" | "replay";
 

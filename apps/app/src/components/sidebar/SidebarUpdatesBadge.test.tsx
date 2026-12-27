@@ -129,7 +129,7 @@ vi.mock("@/hooks/queries/system-queries", async (original) => ({
   }),
 }));
 
-vi.mock("@/lib/sdk", async () => {
+vi.mock("@bb/app-kit/sdk", async () => {
   const { makeProviderInfo: provider } =
     await import("@bb/test-helpers/domain-fixtures");
   return {

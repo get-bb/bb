@@ -8,7 +8,7 @@ import {
 } from "@bb/mobile-bridge";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetNativeShellForTests } from "@/lib/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 import { PairingScreen } from "./PairingScreen";
 
 const posted: string[] = [];

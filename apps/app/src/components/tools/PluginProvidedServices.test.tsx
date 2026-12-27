@@ -9,7 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { makePluginListItem } from "@/test/fixtures/plugins";
 import { PluginProvidedServices } from "./PluginProvidedServices";
 

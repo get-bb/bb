@@ -4,7 +4,7 @@ import type { HostProviderCliInstallJob } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BbHttpError, BbRequestTimeoutError } from "@bb/sdk/browser";
 import { appQueryClient } from "@/lib/app-query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { appToast } from "@/components/ui/app-toast";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
 import {
@@ -57,7 +57,7 @@ vi.mock("@/lib/app-query-client", async () => {
   };
 });
 
-vi.mock("@/lib/sdk", () => {
+vi.mock("@bb/app-kit/sdk", () => {
   return {
     sdk: {
       hosts: {

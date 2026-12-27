@@ -33,13 +33,13 @@ import {
   useSystemVersion,
 } from "@/hooks/queries/system-queries";
 import { hostCanRetryUpdate } from "@/lib/host-update-status";
-import { getNativeShell } from "@/lib/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 import {
   mobileAppInstall,
   type MobileAppInstall,
 } from "@/lib/native-shell/mobile-app-update";
 import { useTimeReached } from "@/hooks/useTimeReached";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 export interface UpdateInventoryMachine {
   host: Host;

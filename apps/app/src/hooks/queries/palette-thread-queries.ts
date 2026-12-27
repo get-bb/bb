@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { ThreadListResponse } from "@bb/server-contract";
 import { useThreadListRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { threadListQueryKey } from "./query-keys";
 import { THREAD_LIST_STALE_TIME_MS } from "./thread-queries";
 import { THREAD_SEARCH_LIMIT_PER_GROUP } from "./thread-search-queries";

@@ -5,7 +5,7 @@ import {
   resolveSerializedPromptMentions,
   type ThreadTitleMentionResources,
 } from "@/components/thread/ThreadTitleMentions";
-import type { sdk } from "@/lib/sdk";
+import type { sdk } from "@bb/app-kit/sdk";
 import {
   initialPromptDraftQueryOptions,
   resolveInitialPromptDraft,

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { appToast } from "@/components/ui/app-toast";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
 import { saveFile } from "@/lib/save-file";
-import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 import { useVoiceInput } from "./useVoiceInput";
 
 vi.mock("@/components/ui/app-toast", () => ({ appToast: { error: vi.fn() } }));

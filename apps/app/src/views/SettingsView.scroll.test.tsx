@@ -12,7 +12,7 @@ import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { loadSettingsViews } from "@/settings-sections/parts";
 import { SettingsView } from "./SettingsView";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { system: { config: async () => makeSystemConfig() } },
 }));
 

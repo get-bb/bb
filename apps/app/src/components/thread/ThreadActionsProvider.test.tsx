@@ -27,7 +27,7 @@ import {
 } from "@/hooks/queries/query-keys";
 import { getCachedSidebarNavigationThreads } from "@/hooks/cache-owners/query-cache";
 import { appToast } from "@/components/ui/app-toast";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useDefaultRequestRename } from "@/lib/thread-actions/thread-action-registry";
 import {
   ThreadActionsProvider,
@@ -119,7 +119,7 @@ vi.mock("@/hooks/mutations/thread-state-mutations", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     environments: { archiveThreads: vi.fn() },
     threads: {

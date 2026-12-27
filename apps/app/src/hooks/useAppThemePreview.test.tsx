@@ -10,7 +10,7 @@ import { createDeferredPromise } from "@bb/test-helpers";
 
 const resolveMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { theme: { resolve: resolveMock } },
 }));
 

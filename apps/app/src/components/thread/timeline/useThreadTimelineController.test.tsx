@@ -33,7 +33,7 @@ import {
   BottomAnchorContext,
   type BottomAnchorContextValue,
 } from "@/components/ui/bottom-anchored-scroll-body.js";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { appToast } from "@/components/ui/app-toast";
 import { threadTimelineQueryKey } from "@/hooks/queries/query-keys";
 import { applyThreadTimelineSignal } from "@/hooks/cache-owners/thread-timeline-push-owner";
@@ -63,8 +63,8 @@ beforeEach(() => notifications.install());
 
 const readTimelineQueryResultKeys = vi.hoisted(() => new Set<PropertyKey>());
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: { threads: { timeline: vi.fn() } },

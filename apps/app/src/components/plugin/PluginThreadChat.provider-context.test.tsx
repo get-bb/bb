@@ -10,7 +10,7 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginTimelineRendererProps } from "@get-bb/plugin-sdk";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
@@ -32,8 +32,8 @@ import {
 
 await LazyPluginThreadChat.preload();
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...mod,
     sdk: {

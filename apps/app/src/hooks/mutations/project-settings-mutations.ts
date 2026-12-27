@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReorderProjectRequest } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   invalidateProjectListQueries,
   invalidateProjectSourceQueries,

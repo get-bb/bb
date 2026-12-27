@@ -22,7 +22,7 @@ import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
 import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { createAppQueryClient } from "@/lib/query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { OnboardingGate } from "./OnboardingGate";
 import { recordTelemetryEvent } from "./onboarding-telemetry";
@@ -30,7 +30,7 @@ import { recordTelemetryEvent } from "./onboarding-telemetry";
 const guide = vi.hoisted(() => ({ mounts: 0 }));
 const app = { mounts: 0 };
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     hosts: {
       list: vi.fn(() => Promise.resolve([])),

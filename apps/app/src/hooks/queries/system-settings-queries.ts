@@ -4,7 +4,7 @@ import type {
   SystemCliSkillsStatusResponse,
   SystemMobileAppReleasesResponse,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useSystemRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import {
   systemAiServicesQueryKey,

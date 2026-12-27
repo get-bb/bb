@@ -5,7 +5,7 @@ import type {
   SystemAppUpdateRevision,
   SystemAppUpdateStatus,
 } from "@bb/server-contract";
-import { asHttpError } from "@/lib/http-error";
+import { asHttpError } from "@bb/app-kit/http-error";
 
 export interface AppUpdateResultPresentation {
   description: string | null;

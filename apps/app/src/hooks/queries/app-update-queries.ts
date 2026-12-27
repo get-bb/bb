@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { SystemAppUpdateStatus } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useSystemRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { systemAppUpdateQueryKey } from "./query-keys";
 import type { QueryOptions } from "./query-helpers";

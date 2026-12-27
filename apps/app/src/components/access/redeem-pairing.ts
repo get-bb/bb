@@ -2,8 +2,8 @@ import {
   BB_DESKTOP_PAIR_SERVER_NOT_DEVICE_TARGET,
   type BbDesktopApi,
 } from "@bb/desktop-contract";
-import { asHttpError, getHttpErrorMessage } from "@/lib/http-error";
-import { sdk } from "@/lib/sdk";
+import { asHttpError, getHttpErrorMessage } from "@bb/app-kit/http-error";
+import { sdk } from "@bb/app-kit/sdk";
 
 export class DesktopPairingError extends Error {
   readonly code: string;

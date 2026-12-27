@@ -5,7 +5,7 @@ import { mobileAppDownloads } from "@bb/domain";
 import { buttonVariants } from "@bb/shared-ui/button";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { useMobileAppReleases } from "@/hooks/queries/system-settings-queries";
-import { getNativeShell } from "@/lib/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 
 export function MobileAppSection() {
   const releases = useMobileAppReleases();

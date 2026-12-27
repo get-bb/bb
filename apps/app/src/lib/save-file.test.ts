@@ -5,7 +5,7 @@ import {
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 import { canSaveFileNatively, saveFile } from "./save-file";
 
 const mocks = vi.hoisted(() => ({ error: vi.fn(), postMessage: vi.fn() }));

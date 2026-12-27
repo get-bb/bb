@@ -6,7 +6,7 @@ import {
   type AccessSessionResponse,
 } from "@bb/server-contract";
 import { useSyncExternalStore } from "react";
-import { asHttpError } from "./http-error";
+import { asHttpError } from "@bb/app-kit/http-error";
 
 export const PAIR_ROUTE_PATH = "/pair";
 

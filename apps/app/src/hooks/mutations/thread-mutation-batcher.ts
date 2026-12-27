@@ -4,7 +4,7 @@ import type {
   ThreadMutationResult,
   ThreadUpdateArgs,
 } from "@bb/sdk";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { registerThreadEntityViews } from "../cache-owners/thread-entity-store";
 import { readThreadBack } from "../cache-owners/thread-read-back";
 import {

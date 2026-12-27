@@ -20,10 +20,10 @@ import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { usePluginActionContextBinder } from "@/lib/plugin-navigation-hooks";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
 import { resetThreadActionRegistryForTest } from "@/lib/thread-actions/thread-action-registry";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { ThreadActionsProvider } from "./ThreadActionsProvider";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     environments: { archiveThreads: vi.fn() },
     threads: {

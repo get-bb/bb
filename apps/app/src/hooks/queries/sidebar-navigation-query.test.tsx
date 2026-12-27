@@ -6,9 +6,9 @@ import {
   type SidebarBootstrapResponse,
 } from "@bb/server-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { request } from "@/lib/api";
-import { apiClient } from "@/lib/api-server";
-import { sdk } from "@/lib/sdk";
+import { request } from "@bb/app-kit/api";
+import { apiClient } from "@bb/app-kit/api-server";
+import { sdk } from "@bb/app-kit/sdk";
 import { earlyAdopterExperiments, graduatedExperiments } from "@bb/domain";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { systemConfigQueryKey } from "./query-keys";
@@ -30,12 +30,12 @@ import {
   makeSidebarBootstrapResponse,
 } from "@/test/fixtures/projects";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/api")>();
+vi.mock("@bb/app-kit/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/api")>();
   return { ...actual, request: vi.fn() };
 });
 
-vi.mock("@/lib/api-server", () => ({
+vi.mock("@bb/app-kit/api-server", () => ({
   apiClient: { "sidebar-bootstrap": { $get: vi.fn(() => ({})) } },
 }));
 

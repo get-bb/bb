@@ -9,11 +9,11 @@ import {
   makeSidebarBootstrapResponse,
   makeProjectWithThreadsResponse,
 } from "@/test/fixtures/projects";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { compactSidebarNavigationQueryKey } from "./query-keys";
 import { useCompactSidebarPages } from "./compact-sidebar-pages";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { threads: { sidebarPage: vi.fn() } },
 }));
 

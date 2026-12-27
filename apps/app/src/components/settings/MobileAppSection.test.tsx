@@ -8,7 +8,7 @@ import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { MemoryRouter } from "react-router-dom";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { MobileAppSection } from "./MobileAppSection";
@@ -16,7 +16,7 @@ import {
   buildBridgeInjectionScript,
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
-import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 
 beforeEach(() => {
   vi.spyOn(sdk.system, "config").mockResolvedValue(makeSystemConfig());

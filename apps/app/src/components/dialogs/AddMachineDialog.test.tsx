@@ -12,7 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { Dialog, DialogContent } from "@bb/shared-ui/dialog";
 import {
@@ -21,7 +21,7 @@ import {
   ManualMachineSetup,
 } from "./AddMachineDialog";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     hosts: {
       delete: vi.fn(),

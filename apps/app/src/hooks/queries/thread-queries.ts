@@ -24,7 +24,7 @@ import {
   isThreadTimelineDelta,
 } from "@bb/server-contract";
 import type { ThreadListFilters } from "@bb/client-core";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   useThreadDetailRealtimeSubscription,
   useThreadListRealtimeSubscription,

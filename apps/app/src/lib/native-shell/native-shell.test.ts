@@ -22,7 +22,7 @@ import {
   isInsideNativeShell,
   resetNativeShellForTests,
   shellOpenExternal,
-} from "./native-shell";
+} from "@bb/app-kit/native-shell";
 
 const handshake: NativeShellHandshake = {
   bridgeVersion: 1,

@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PromptMentionCommandTrigger } from "@bb/domain";
 import type { CommandListResponse } from "@bb/server-contract";
 import { createDeferredPromise } from "@bb/test-helpers";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { useCommandSuggestions } from "./useCommandSuggestions";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     projects: {
       commands: vi.fn(),

@@ -3,7 +3,7 @@ import type {
   ServerMoveCheckRequest,
   ServerMoveStartRequest,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   applyServerMoveStatus,
   invalidateServerMoveStatus,

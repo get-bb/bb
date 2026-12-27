@@ -7,7 +7,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import type { BrowserFixedPanelTab } from "@/lib/fixed-panel-tabs-state";
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 import {
   BrowserTabContent,

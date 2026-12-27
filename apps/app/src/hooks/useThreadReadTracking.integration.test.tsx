@@ -7,7 +7,7 @@ import type { ThreadWithRuntime } from "@bb/domain";
 import { makeThreadWithRuntime } from "@bb/test-helpers/domain-fixtures";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
   useMarkThreadRead,
@@ -16,7 +16,7 @@ import {
 import { threadQueryKey } from "./queries/query-keys";
 import { useThreadReadTracking } from "./useThreadReadTracking";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { threads: { markRead: vi.fn(), markUnread: vi.fn() } },
 }));
 

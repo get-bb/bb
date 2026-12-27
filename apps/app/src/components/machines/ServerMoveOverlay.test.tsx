@@ -24,7 +24,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appToast } from "@/components/ui/app-toast";
 import { serverMoveStatusQueryKey } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { ServerMoveOverlay } from "./ServerMoveOverlay";
 import { fetchServerHealth } from "@bb/host-daemon-contract";
@@ -35,7 +35,7 @@ vi.mock("@bb/host-daemon-contract", async (importOriginal) => ({
   fetchServerHealth: vi.fn(async () => null),
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     experimental_server: {
       cancelMove: vi.fn(),

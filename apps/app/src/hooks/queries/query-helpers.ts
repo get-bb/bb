@@ -1,6 +1,6 @@
 import { toRecord } from "@bb/core-ui";
-import { HttpError } from "@/lib/api";
-import { BbHttpError } from "@/lib/sdk";
+import { HttpError } from "@bb/app-kit/api";
+import { BbHttpError } from "@bb/app-kit/sdk";
 
 export const PROMPT_HISTORY_STALE_TIME_MS = 10_000;
 const TRANSIENT_READ_RETRY_COUNT = 2;

@@ -10,7 +10,7 @@ import {
   makeSidebarBootstrapResponse,
 } from "@/test/fixtures/projects";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { resetSidebarBootstrapCacheForTest } from "@/lib/sidebar-bootstrap-cache";
 import { sidebarNavigationQueryKey } from "./queries/query-keys";
 import { usePromptMentions } from "./usePromptMentions";

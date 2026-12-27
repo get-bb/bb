@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PAIR_ROUTE_PATH, type AccessSignOutReason } from "@/lib/access-state";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
-import { getNativeShell, type NativeShell } from "@/lib/native-shell";
+import { getNativeShell, type NativeShell } from "@bb/app-kit/native-shell";
 import {
   RECOMMENDED_MOBILE_APP,
   mobileAppInstall,

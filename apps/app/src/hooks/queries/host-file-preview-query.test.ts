@@ -9,7 +9,7 @@ const filesSdk = vi.hoisted(() => ({
   read: vi.fn(),
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { files: filesSdk },
 }));
 

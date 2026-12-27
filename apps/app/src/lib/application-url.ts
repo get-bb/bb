@@ -13,7 +13,7 @@ import {
   type ApplicationUrlDecision,
 } from "@bb/domain/application-url";
 import { getBbDesktopInfo } from "./bb-desktop";
-import { getNativeShell } from "./native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 import { appToast } from "@/components/ui/app-toast";
 
 const deviceApprovals = createApplicationLinkApprovals({

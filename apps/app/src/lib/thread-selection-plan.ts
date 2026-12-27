@@ -4,7 +4,7 @@ import {
   type ThreadCascadeAction,
   type ThreadCascadeListResponse,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 export interface ThreadSelectionPlan {
   roots: Thread[];

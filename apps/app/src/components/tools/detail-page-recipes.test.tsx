@@ -13,7 +13,7 @@ import {
 } from "@/lib/plugin-slots";
 import { PluginDetail } from "./PluginDetail";
 import { projectSkillsQueryKey } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   makePluginListItem,
   makePluginRegistrationSet,

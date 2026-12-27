@@ -39,7 +39,7 @@ import {
   providerCliBlockedReason,
 } from "@/components/promptbox/banner/ProviderCliBanner";
 import { MobileAppUpdateBanner } from "@/components/promptbox/banner/MobileAppUpdateBanner";
-import { getNativeShell } from "@/lib/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 import { mobileAppInstall } from "@/lib/native-shell/mobile-app-update";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import {

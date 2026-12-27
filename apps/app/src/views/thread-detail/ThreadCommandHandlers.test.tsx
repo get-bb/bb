@@ -62,7 +62,7 @@ const testState = vi.hoisted(() => {
   };
 });
 
-vi.mock("@/lib/sdk", () => ({ sdk: { threads: sdkThreads } }));
+vi.mock("@bb/app-kit/sdk", () => ({ sdk: { threads: sdkThreads } }));
 
 vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({

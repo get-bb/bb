@@ -3,7 +3,7 @@ import type {
   SystemEnvironmentProvider,
   SystemEnvironmentProvidersQuery,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   environmentProviderListCacheKey,
   readCachedEnvironmentProviderList,

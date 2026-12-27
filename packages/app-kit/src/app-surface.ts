@@ -4,7 +4,14 @@ import {
   APP_SURFACE_WEB,
   type RequestAppSurface,
 } from "@bb/config/app-surface";
-import { isInsideNativeShell } from "@/lib/native-shell";
+import type { BbDesktopApi } from "@bb/desktop-contract";
+import { isInsideNativeShell } from "./native-shell";
+
+declare global {
+  interface Window {
+    bbDesktop?: BbDesktopApi;
+  }
+}
 
 const APP_SURFACE_MOBILE: RequestAppSurface = "mobile";
 

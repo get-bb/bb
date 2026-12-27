@@ -3,14 +3,14 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { commandRow } from "@/test/fixtures/thread-timeline-rows";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
 
 vi.mock("./TerminalOutputBlock.js", () => new Promise(() => undefined));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     threads: {
       timelineTurnSummaryDetails: vi.fn(() => new Promise(() => undefined)),

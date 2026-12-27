@@ -6,8 +6,8 @@ import {
   type FilePreview,
   type FilePreviewTarget,
 } from "@bb/client-core";
-import { requestResponse, throwHttpError } from "./api";
-import { appSurfaceRequestInit } from "./app-surface";
+import { requestResponse, throwHttpError } from "@bb/app-kit/api";
+import { appSurfaceRequestInit } from "@bb/app-kit/app-surface";
 import {
   buildThreadHostFileContentUrl,
   buildThreadStorageRawContentUrl,

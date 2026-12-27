@@ -11,7 +11,7 @@ import {
   environmentQueryKey,
 } from "@/hooks/queries/query-keys";
 import { createAppResources } from "./app-resources";
-import { sdk } from "./sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { wsManager } from "./ws";
 
 afterEach(() => vi.restoreAllMocks());

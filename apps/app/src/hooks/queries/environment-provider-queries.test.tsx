@@ -3,7 +3,7 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { SystemEnvironmentProvider } from "@bb/server-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { useSystemEnvironmentProviders } from "./environment-provider-queries";
 import {
@@ -11,7 +11,7 @@ import {
   readCachedEnvironmentProviderList,
 } from "@/lib/environment-provider-list-cache";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { environments: { listProviders: vi.fn() } },
 }));
 

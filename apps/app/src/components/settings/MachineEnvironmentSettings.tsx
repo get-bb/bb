@@ -15,7 +15,7 @@ import {
 } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Input } from "@bb/shared-ui/input";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { getSettingsTargetPath } from "@/lib/settings-sections";
 import { MachineEnvironmentImportDialog } from "@/components/settings/MachineEnvironmentImportDialog";

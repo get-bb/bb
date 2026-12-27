@@ -7,7 +7,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { useThread } from "@/hooks/queries/thread-queries";
-import { BbHttpError } from "@/lib/sdk";
+import { BbHttpError } from "@bb/app-kit/sdk";
 import {
   useSidebarThreadEntriesStore,
   type SidebarThreadEntriesStore,

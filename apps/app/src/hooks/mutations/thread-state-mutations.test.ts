@@ -7,7 +7,7 @@ import type {
 } from "@bb/server-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppQueryClient } from "@/lib/query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createDeferredPromise } from "@bb/test-helpers";
 import { makeThreadListEntry as makeThreadListEntryFixture } from "@bb/test-helpers/domain-fixtures";
 import { makeThreadResponse as makeThreadResponseFixture } from "@/test/fixtures/thread-responses";
@@ -22,7 +22,7 @@ import {
 } from "../queries/query-keys";
 import { updateThreadMutationOptions } from "./thread-state-mutations";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { threads: { unpin: vi.fn(), update: vi.fn() } },
 }));
 

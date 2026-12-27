@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { useQuery } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { AccessGate } from "./AccessGate";
 import { PairingScreen } from "./PairingScreen";

@@ -34,7 +34,7 @@ import {
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BbHttpError } from "@bb/sdk/browser";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import type {
   ExperimentalComposerSelection,
   NewThreadRequest,
@@ -223,7 +223,7 @@ vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   useCachedPluginList: () => undefined,
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     environments: { get: vi.fn() },
     threads: { spawn: vi.fn() },

@@ -11,7 +11,7 @@ import {
   invalidateCachedThreadTabs,
   setCachedThreadTabs,
 } from "@/hooks/cache-owners/thread-tabs-cache-owner";
-import { BbHttpError, sdk } from "./sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import {
   areFixedPanelTabsEquivalent,
   ensureOpenFixedPanelHasActiveTab,

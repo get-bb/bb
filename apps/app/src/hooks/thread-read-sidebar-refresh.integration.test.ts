@@ -2,7 +2,7 @@ import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { createAppQueryClient } from "@/lib/query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { bindSdkToPlugin } from "@/lib/plugin-bound-sdk";
 import {
   makeSidebarBootstrapResponse,
@@ -16,7 +16,7 @@ import {
 import { sidebarNavigationQueryKey } from "./queries/query-keys";
 import { createRealtimeCacheEffects } from "./realtime-cache-effects";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { threads: { markRead: vi.fn(), markUnread: vi.fn() } },
 }));
 

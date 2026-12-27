@@ -4,7 +4,7 @@ import type {
   WorkspacePathSearchFolders,
   WorkspaceSearchPathListResponse,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useEnvironmentDetailRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { keepNewerByUpdatedAt } from "@/hooks/cache-owners/cache-effect-utils";
 import { environmentPathsQueryKey, environmentQueryKey } from "./query-keys";

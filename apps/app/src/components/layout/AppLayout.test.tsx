@@ -20,7 +20,7 @@ import {
 } from "@/lib/plugin-slots";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
-import { resetNativeShellForTests } from "@/lib/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 import {
   useEffect,
   type MouseEvent as ReactMouseEvent,

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientMessageSchema, type ClientMessage } from "@bb/domain";
 import type { ThreadTimelineResponse } from "@bb/server-contract";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { wsManager } from "@/lib/ws";
 import { makeThreadTimelineResponse } from "@/test/fixtures/thread-responses";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
@@ -52,7 +52,7 @@ vi.mock("@/lib/dev-websocket-url", () => ({
   buildBrowserWebSocketUrl: () => "ws://bb.test/ws",
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     threads: {
       get: vi.fn(),

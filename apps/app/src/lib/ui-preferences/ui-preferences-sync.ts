@@ -12,7 +12,7 @@ import { appToast } from "@/components/ui/app-toast";
 import { invalidateUiPreferences } from "@/hooks/cache-owners/system-cache-effects";
 import { uiPreferencesQueryOptions } from "@/hooks/queries/system-queries";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import { BbHttpError, sdk } from "../sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 
 type JotaiStore = ReturnType<typeof getDefaultStore>;
 

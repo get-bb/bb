@@ -22,7 +22,7 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
   systemExecutionOptionsQueryKey,
@@ -39,7 +39,7 @@ import {
 } from "./system-queries";
 import { resolveSystemProviderInfo } from "./system-provider-info-query";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   BbHttpError: class BbHttpError extends Error {},
   sdk: {
     hosts: { providerCliStatus: vi.fn() },

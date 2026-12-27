@@ -4,9 +4,9 @@ import {
   type InstalledPlugin,
   type PluginShellSummary,
 } from "@bb/server-contract";
-import { request } from "@/lib/api";
-import { appSurfaceRequestInit } from "@/lib/app-surface";
-import { asHttpError } from "@/lib/http-error";
+import { request } from "@bb/app-kit/api";
+import { appSurfaceRequestInit } from "@bb/app-kit/app-surface";
+import { asHttpError } from "@bb/app-kit/http-error";
 import { createPluginsClient } from "./plugin-client";
 
 type FetchLike = typeof fetch;

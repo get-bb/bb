@@ -1,6 +1,6 @@
 import { extractErrorMessage, toRecord } from "@bb/core-ui";
 import { appToast } from "@/components/ui/app-toast";
-import { asHttpError, getHttpErrorMessage } from "./http-error";
+import { asHttpError, getHttpErrorMessage } from "@bb/app-kit/http-error";
 import {
   describeLifecycleError,
   formatLifecycleErrorDescription,

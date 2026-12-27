@@ -14,7 +14,7 @@ import {
   usePluginFrontendSettled,
   usePluginSlotKind,
 } from "@/lib/plugin-slots";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 export interface PluginPendingInteractionRequest {
   pluginId: string;

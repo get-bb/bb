@@ -35,7 +35,7 @@ vi.mock("@/hooks/queries/system-queries", () => ({
 vi.mock("@/hooks/mutations/settings-mutations", () => ({
   useUpdateGeneralSettings: () => ({ isPending: false, mutate: vi.fn() }),
 }));
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     projects: {
       machineEnvironment: mocks.projectList,

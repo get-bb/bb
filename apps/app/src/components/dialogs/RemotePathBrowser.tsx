@@ -29,7 +29,7 @@ import { Input } from "@bb/shared-ui/input";
 import { invalidateHostDirectoryListing } from "@/hooks/cache-owners/host-directory-cache-owner";
 import { useHostDirectory } from "@/hooks/queries/host-browse-queries";
 import { useCompilerSafeVirtualizer } from "@/hooks/useCompilerSafeVirtualizer";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";

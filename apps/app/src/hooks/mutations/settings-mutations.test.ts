@@ -17,7 +17,7 @@ import {
   writeCachedModelCatalog,
 } from "@/lib/model-catalog-cache";
 import { createAppQueryClient } from "@/lib/query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import {
   systemConfigQueryKey,
@@ -29,7 +29,7 @@ import {
 import { generalSettingsMutationOptions } from "./settings-mutations";
 import { keyboardSettingsMutationOptions } from "./settings-page-mutations";
 
-vi.mock("@/lib/sdk", () => {
+vi.mock("@bb/app-kit/sdk", () => {
   return {
     sdk: {
       system: {

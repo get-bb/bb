@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { sdk } from "./lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { appQueryClient } from "./lib/app-query-client";
 import {
   environmentProvidersQueryOptions,

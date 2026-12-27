@@ -21,7 +21,7 @@ import {
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import type { ThreadResponse } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { removePluginSlotRegistrations } from "@/lib/plugin-slots";
 import {
   GIT_SEGMENT_FIXTURE_PLUGIN_ID,

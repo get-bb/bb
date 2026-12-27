@@ -32,7 +32,7 @@ import { InlinePendingInteractionContext } from "@/components/thread/pending-int
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { collectFixturePlugin } from "@/test/fixtures/plugin-context";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 vi.mock(
   "@/hooks/queries/system-queries",

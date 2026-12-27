@@ -11,7 +11,7 @@ import type {
   ThreadResponse,
   UpdateThreadRequest,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import type { LifecycleErrorOperation } from "@/lib/lifecycle-errors";
 import {
   applyThreadReadStateResult,

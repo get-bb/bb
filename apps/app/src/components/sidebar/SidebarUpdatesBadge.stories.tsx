@@ -39,7 +39,7 @@ import {
   systemConfigQueryKey,
   systemVersionQueryKey,
 } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { makePluginShellSummary } from "@/test/fixtures/plugins";
 
 export default { title: "sidebar/Update button" };

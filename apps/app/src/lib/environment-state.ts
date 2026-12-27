@@ -20,7 +20,7 @@ import {
   isHostAmbiguous,
 } from "@/lib/environment-workspace-display";
 import { environmentUnavailableLabel } from "@/lib/environment-availability";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { formatWorkspaceTag } from "@/lib/workspace-tag";
 import { persistentHostIconName } from "@/lib/host-display";
 

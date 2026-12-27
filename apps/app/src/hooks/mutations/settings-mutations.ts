@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type AppSettings } from "@bb/domain";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   invalidateGeneralSettingsDependencies,
   invalidateSystemConfig,

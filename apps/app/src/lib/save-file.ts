@@ -1,5 +1,5 @@
 import { appToast } from "@/components/ui/app-toast";
-import { getNativeShell } from "@/lib/native-shell/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 
 const OBJECT_URL_REVOKE_DELAY_MS = 60_000;
 

@@ -24,7 +24,7 @@ import {
   useRemoveFixedRightTerminalTab,
   useUpdateFixedPanelTabsState,
 } from "./fixed-panel-tabs";
-import { BbHttpError } from "./sdk";
+import { BbHttpError } from "@bb/app-kit/sdk";
 import {
   getCachedThreadTabs,
   invalidateCachedThreadTabs,
@@ -37,8 +37,8 @@ const apiMocks = vi.hoisted(() => ({
   updateThreadTabs: vi.fn(),
 }));
 
-vi.mock("./sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: {

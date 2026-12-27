@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { getNativeShell } from "@/lib/native-shell";
-import { sdk } from "@/lib/sdk";
+import { getNativeShell } from "@bb/app-kit/native-shell";
+import { sdk } from "@bb/app-kit/sdk";
 
 const adoptedDeviceSchema = z.object({ adopted: z.boolean() });
 

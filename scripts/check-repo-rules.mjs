@@ -94,6 +94,15 @@ export const RULES = [
       "Other parts of the app must not import the settings screen, so it can move into a plugin. Link to it with @/lib/settings-sections, and keep code that others need next to its other users.",
   },
   {
+    id: "app-kit-has-one-copy",
+    files: (rel) =>
+      rel.startsWith("plugins/") &&
+      /(?:\.[cm]?[jt]sx?|package\.json)$/u.test(rel),
+    pattern: /["']@bb\/app-kit(?:\/[^"']*)?["']/gu,
+    message:
+      "@bb/app-kit holds the app's one connection and cache. A plugin that is built on its own would get a second copy of them. Use @get-bb/plugin, or @bb/shared-ui for components.",
+  },
+  {
     id: "vitest-shared-worker-projects",
     files: (rel) =>
       /^(apps|packages|tests)\/.*\/vitest\.config\.[cm]?[jt]s$/u.test(rel) &&

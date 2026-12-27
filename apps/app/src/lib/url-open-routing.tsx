@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { getBbDesktopInfo, isDesktopBrowserAvailable } from "@/lib/bb-desktop";
-import { shellOpenExternal } from "@/lib/native-shell";
+import { shellOpenExternal } from "@bb/app-kit/native-shell";
 import {
   openUrlByPreference,
   useOpenLinksInAppBrowserPreference,

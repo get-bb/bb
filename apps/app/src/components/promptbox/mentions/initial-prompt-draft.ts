@@ -11,7 +11,7 @@ import {
   resolveSerializedPromptMentions,
   useSidebarThreadTitleMentionResources,
 } from "@/components/thread/ThreadTitleMentions";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { resolveThreadMentionsInBatches } from "@/lib/thread-links";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 

@@ -9,9 +9,9 @@ import type {
 } from "@bb/server-contract";
 import { applyTerminalSessionUpsert } from "@/hooks/cache-owners/terminal-cache-owner";
 import { useCloseTerminal } from "@/hooks/queries/thread-terminal-queries";
-import { asHttpError } from "@/lib/http-error";
+import { asHttpError } from "@bb/app-kit/http-error";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { isVisibleTerminalSession } from "@/lib/terminal-session-visibility";
 
 export type TerminalStartRequest = Omit<CreateTerminalRequest, "id">;

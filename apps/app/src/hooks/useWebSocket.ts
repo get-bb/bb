@@ -5,7 +5,7 @@ import { useDeletedResourceRouteOwner } from "./cache-owners/resource-route-owne
 import { createArchivedThreadBrowserOwner } from "./cache-owners/archived-thread-browser-owner";
 import { wsManager } from "../lib/ws";
 import { getDesktopBrowserApi } from "../lib/bb-desktop";
-import { sdk } from "../lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   applyThreadTimelineSignal,
   trackHeldThreadTimelineTags,

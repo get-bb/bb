@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { showMutationErrorToast } from "@/lib/mutation-errors";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 
 const EDIT_HOLD_RENEWALS_PER_LEASE = 4;
 const EDIT_HOLD_RETRY_MS = 5_000;

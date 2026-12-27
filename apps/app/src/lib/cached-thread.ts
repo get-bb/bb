@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Thread } from "@bb/domain";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { sidebarThreadEntriesStoreFor } from "./sidebar-thread-entries";
 
