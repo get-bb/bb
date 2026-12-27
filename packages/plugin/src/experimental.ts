@@ -80,6 +80,7 @@ export const ThreadSections: CoreService<
   Core.ThreadSections
 > = core("thread-sections", {});
 export const Status: CoreService<"status", Core.Status> = core("status", {});
+/** What a person sent before. The bundled Prompt history plugin provides it. */
 export const PromptHistory: CoreService<"prompt-history", Core.PromptHistory> =
   core("prompt-history", {});
 export const DesktopBrowsers: CoreService<

@@ -3,13 +3,17 @@ import {
   mkdir,
   readdir,
   readFile,
-  rename,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeJsonAtomically } from "./command-store.js";
+import {
+  createFileQueue,
+  replaceFileWith,
+  type FileQueue,
+} from "./file-queue.js";
 import { lineDiff } from "./line-diff.js";
 
 export interface ChangeBounds {
@@ -68,6 +72,7 @@ export interface ChangeJournal {
 
 export interface ChangeJournalArgs {
   directory: string;
+  files?: FileQueue;
   bounds?: Partial<ChangeBounds>;
   now?(): number;
   beforeFileIsReplaced?(): void | Promise<void>;
@@ -93,7 +98,6 @@ async function readText(path: string): Promise<string | null> {
 }
 
 async function replaceFile(path: string, content: string): Promise<void> {
-  const temporary = `${path}.bb-${process.pid}.tmp`;
   let mode: number | undefined;
   try {
     mode = (await stat(path)).mode;
@@ -102,11 +106,12 @@ async function replaceFile(path: string, content: string): Promise<void> {
       throw error;
     }
   }
-  await writeFile(temporary, content, {
-    encoding: "utf8",
-    ...(mode === undefined ? {} : { mode }),
-  });
-  await rename(temporary, path);
+  await replaceFileWith(path, (temporary) =>
+    writeFile(temporary, content, {
+      encoding: "utf8",
+      ...(mode === undefined ? {} : { mode }),
+    }),
+  );
 }
 
 function failed(error: unknown): FailedChange {
@@ -119,6 +124,7 @@ function failed(error: unknown): FailedChange {
 export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
   const bounds = { ...DEFAULT_CHANGE_BOUNDS, ...args.bounds };
   const now = args.now ?? (() => Date.now());
+  const files = args.files ?? createFileQueue();
   const running = new Map<string, Promise<ChangeOutcome>>();
   let sweptAt = 0;
 
@@ -227,14 +233,15 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
   }
 
   function once(
-    id: string,
+    { id, path }: { id: string; path: string },
     work: () => Promise<ChangeOutcome>,
   ): Promise<ChangeOutcome> {
     const existing = running.get(id);
     if (existing !== undefined) {
       return existing;
     }
-    const started = work()
+    const started = files
+      .run(path, work)
       .catch(failed)
       .finally(() => {
         running.delete(id);
@@ -248,7 +255,7 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
     sweep: sweepNow,
 
     write(input) {
-      return once(input.id, async () => {
+      return once(input, async () => {
         const entry = await readEntry(input.id);
         if (entry !== null) {
           return resume(input.id, entry, () => input.content);
@@ -274,7 +281,7 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
     },
 
     edit(input) {
-      return once(input.id, async () => {
+      return once(input, async () => {
         const replaced = (before: string): string | null => {
           const first = before.indexOf(input.oldText);
           if (first === -1 || before.indexOf(input.oldText, first + 1) !== -1) {

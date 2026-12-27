@@ -21,15 +21,18 @@ The scaffold includes frontend files. For a plugin without UI, remove them and
 `bb.app`.
 
 Behavior is the same in V1 and the current API, so the references below serve
-both. Names map across: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
-`ctx.storage`, `bb.cli` is `ctx.cli`, and `app.slots.navPanel(…)` is
-`ctx.shell.navPanel.add(…)`.
+both. Their examples use the V1 names. Do not guess the current name of a call:
+look it up in [references/renamed-api-index.md](references/renamed-api-index.md).
+For example, `bb.agents.registerTool` is `ctx.agents.tool`, and
+`app.slots.experimental_tab` is `ctx.shell.tab.add`.
 
 ## Work
 
 1. Read the plugin and the current SDK types. For `@get-bb/plugin`, read
    [references/plugin-api.md](references/plugin-api.md) first: entries,
-   services, state, events, hooks, slots, host code, and tests.
+   services, state, events, hooks, slots, host code, and tests. Then copy from
+   [references/common-jobs.md](references/common-jobs.md): agent tools, commands,
+   storage, schedules, pages, thread tabs and actions, and page tests.
 2. Find where the app can be extended in the Plugin Guide, in bb or at
    https://getbb.app/plugin-guide. Then read only the references for the parts
    you change.
@@ -115,6 +118,8 @@ Only for a plugin on the `/next` preview:
 
 These generated files list every public export:
 
+- [references/renamed-api-index.md](references/renamed-api-index.md): the current
+  name of each V1 call, hook and export.
 - [references/backend-api-index.md](references/backend-api-index.md): backend,
   host, AI services, and tests.
 - [references/frontend-api-index.md](references/frontend-api-index.md): frontend

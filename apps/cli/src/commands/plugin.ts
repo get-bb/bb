@@ -1,4 +1,3 @@
-import { watch } from "node:fs";
 import { homedir } from "node:os";
 import { access, readFile, realpath } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -62,6 +61,7 @@ import {
   PLUGIN_TOOLCHAIN_PINS,
   resolvePluginBuildToolchain,
   type PluginBuildToolchain,
+  watchPluginFolder,
 } from "@bb/plugin-build";
 import { runPluginCliCommand } from "../plugin-cli-proxy.js";
 import { resolveBbCliVersion } from "../version.js";
@@ -2379,15 +2379,7 @@ export function registerPluginCommands(
           },
           log: (line) => console.log(line),
         });
-        const watcher = watch(
-          rootDir,
-          { recursive: true },
-          (_event, filename) => {
-            if (typeof filename === "string" && filename.length > 0) {
-              loop.handleChange(filename);
-            }
-          },
-        );
+        const watcher = watchPluginFolder(rootDir, loop.handleChange);
         console.log(
           `Watching ${rootDir} for plugin "${entry.id}"${hasApp || hasHost ? ` (${[hasApp ? "frontend" : null, hasHost ? "host" : null].filter(Boolean).join(" + ")} rebuild + reload on change)` : " (reload on change)"} — Ctrl+C to stop.`,
         );

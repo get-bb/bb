@@ -6,12 +6,16 @@ import {
   open,
   readdir,
   readFile,
-  rename,
   rm,
   stat,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeJsonAtomically } from "./command-store.js";
+import {
+  createFileQueue,
+  replaceFileWith,
+  type FileQueue,
+} from "./file-queue.js";
 
 export const PUT_KEEP_MS = 24 * 60 * 60_000;
 
@@ -50,6 +54,7 @@ export interface FilePuts {
 
 export interface FilePutsArgs {
   directory: string;
+  files?: FileQueue;
   now?(): number;
   beforeFileIsReplaced?(): void | Promise<void>;
 }
@@ -85,6 +90,7 @@ async function shaOfFile(path: string): Promise<string | null> {
 
 export function createFilePuts(args: FilePutsArgs): FilePuts {
   const now = args.now ?? (() => Date.now());
+  const files = args.files ?? createFileQueue();
   const running = new Map<string, Promise<PutOutcome>>();
   const entryPath = (id: string): string => join(args.directory, `${id}.json`);
   const partPath = (id: string): string => join(args.directory, `${id}.part`);
@@ -136,15 +142,15 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
     await writeJsonAtomically(entryPath(id), placing);
     await args.beforeFileIsReplaced?.();
     await mkdir(dirname(entry.path), { recursive: true });
-    const temporary = `${entry.path}.bb-${process.pid}.tmp`;
-    await copyFile(part, temporary);
-    const mode = await stat(entry.path)
-      .then((info) => info.mode)
-      .catch(() => null);
-    if (mode !== null) {
-      await chmod(temporary, mode);
-    }
-    await rename(temporary, entry.path);
+    await replaceFileWith(entry.path, async (temporary) => {
+      await copyFile(part, temporary);
+      const mode = await stat(entry.path)
+        .then((info) => info.mode)
+        .catch(() => null);
+      if (mode !== null) {
+        await chmod(temporary, mode);
+      }
+    });
     await writeJsonAtomically(entryPath(id), { ...entry, state: "done" });
     await rm(part, { force: true });
     return applied(entry, "applied");
@@ -221,7 +227,8 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
       if (existing !== undefined) {
         return existing;
       }
-      const started = receive(chunk)
+      const started = files
+        .run(chunk.path, () => receive(chunk))
         .catch((error: unknown): PutOutcome => ({
           status: "failed",
           error: error instanceof Error ? error.message : String(error),

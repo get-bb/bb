@@ -11,7 +11,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createChangeJournal } from "./change-journal.js";
 import { createFilePuts, type PutChunk } from "./file-put.js";
+import { createFileQueue } from "./file-queue.js";
 
 function sha(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -48,6 +50,31 @@ describe("putting a file on a machine in pieces", () => {
 
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it("an edit asked for while the file is being put is made to the file that was put", async () => {
+    const files = createFileQueue();
+    const puts = createFilePuts({ directory: join(directory, "puts"), files });
+    const changes = createChangeJournal({
+      directory: join(directory, "changes"),
+      files,
+    });
+    const target = join(directory, "notes.txt");
+    await writeFile(target, "old text\n");
+    const [put, edit] = await Promise.all([
+      puts.put(
+        chunks("put-0000009", target, Buffer.from("new text\n"), 100)[0]!,
+      ),
+      changes.edit({
+        id: "change-0001",
+        path: target,
+        oldText: "new",
+        newText: "newer",
+      }),
+    ]);
+    expect(put).toMatchObject({ status: "applied" });
+    expect(edit).toMatchObject({ status: "applied" });
+    expect(await readFile(target, "utf8")).toBe("newer text\n");
   });
 
   it("writes the file once the last piece is in, creating directories, and keeps nothing of the pieces", async () => {

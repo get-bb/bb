@@ -2603,6 +2603,28 @@ sends nothing for non-public plugins or when usage data is off. Each plugin's
 use is sent at most once per day. Forks of these plugins inherit the call, so
 removing it later means leaving a no-op stub.
 
+## `bb.internal_DO_NOT_USE_database`
+
+Internal to plugins that ship with bb, which reach it as the experimental
+service `Database` from `@get-bb/plugin/tables`. It opens the plugin's own
+tables in bb's database. Any other plugin gets an error and uses `Storage`.
+
+**Audit before stabilizing.** Let the rollback of a plugin update restore
+shared tables, decide what removing a plugin does with its tables (bb keeps
+them, like the plugin's other data), and decide whether Drizzle's types may be
+part of the stable API.
+
+## `bb.internal_DO_NOT_USE_onThreadWrite`
+
+Internal to plugins that ship with bb, which reach it as the events of the
+experimental service `ThreadWrites` from `@get-bb/plugin/tables`. A listener
+runs in the transaction that saves a message or rewinds a thread. Any other
+plugin gets an error and uses the events of `Threads`.
+
+**Audit before stabilizing.** Decide whether a slow listener of an installed
+plugin may hold up every write in bb, and whether a plugin needs a way to catch
+up with what happened while it was off.
+
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental
@@ -6947,7 +6969,8 @@ accepted user prompt newest first, each with `id`, `createdAt`, `input`,
 `projectId`, `threadId`, and `scope` (`"project"` for a prompt that started
 a top-level thread, `"thread"` for a follow-up). `limit` is a number or a digit string (default 100, max 1000).
 A page can be short while `nextCursor` is set, because unparseable rows are
-skipped. The same route backs `bb prompt-history list`.
+skipped. The same route backs `bb prompt-history list`. The bundled Prompt history
+plugin answers it; with that plugin off, the call fails with `not_configured`.
 
 Before stabilization, audit whether `limit` should be a number only, whether the cursor format needs versioning, whether project or thread filters belong on this call rather than on `projects.promptHistory` and `threads.promptHistory`, and whether skipped rows should fill the page.
 
@@ -7402,8 +7425,10 @@ own value, so plugins built against the old constant keep working.
 
 ## Unified tabs (`experimental_tab`)
 
-- **Surface:** `app.slots.experimental_tab`, `ExperimentalTabRegistration`, `ExperimentalTabContext`, `ExperimentalTabReference`, `ExperimentalTabTargetReference`, `ExperimentalThreadActionTabProps`, `ExperimentalThreadTabActionContext`, and `ExperimentalPanelController`. Context is thread (`threadId`, plus `environment: { id } | null` taken straight from the thread, null only without one; `ExperimentalThreadTabProps`) or an owned navigation panel (`panelId`, component `subPath`). Thread tabs read anything else about the environment themselves and own its loading and failure; the Git plugin's Diff tab does both through its `bb--git` status read. Availability is fixed or action. Only actions accept `run`, default `params` and per-open persisted params/title; fixed tabs retain validated session targets. `tooltip` defaults to title and layout is padded or flush.
+- **Surface:** `app.slots.experimental_tab`, `ExperimentalTabRegistration`, `ExperimentalTabPresentation`, `ExperimentalTabContext`, `ExperimentalTabReference`, `ExperimentalTabTargetReference`, `ExperimentalThreadActionTabProps`, `ExperimentalThreadTabActionContext`, and `ExperimentalPanelController`. Context is thread (`threadId`, plus `environment: { id } | null` taken straight from the thread, null only without one; `ExperimentalThreadTabProps`) or an owned navigation panel (`panelId`, component `subPath`). Thread tabs read anything else about the environment themselves and own its loading and failure; the Git plugin's Diff tab does both through its `bb--git` status read. Availability is fixed or action. Only actions accept `run`, default `params` and per-open persisted params/title; fixed tabs retain validated session targets. `tooltip` defaults to title and layout is padded or flush.
 - **Behavior:** one registry and destination dispatcher serve thread fixed, thread action, navigation-page fixed and navigation-page action tabs. `useVisible` runs inside plugin scope/crash isolation for the current context. It hides a destination or launcher without removing saved fixed identity/order or already-open action instances. Action params deduplicate instances; fixed tabs have one identity and cannot close. Every opener goes through the surface's panel controller (see Panel controller), including the retired `openFixedTab`, `experimental_openTab`, action `openPanel` and `openThreadPanel`. New-thread-screen actions retain their project-context API and use the same action-opening implementation.
+- **Open instances:** an action tab may declare `usePresentation(props)`, a hook bb runs for every open instance to get a live `title`, `status` and `icon`, and `onClose(props)`, which runs after the user or `closeTab` closes an instance. A rejected `onClose` puts the tab back where it was; tabs with one are not offered by "Reopen closed tab". `openTab({ key })` identifies an instance by key instead of params: the same key updates the open tab's params and title. The key is part of the tab's saved `id`, so the stored tab shape is unchanged. Hosts: `PluginTabPresentations.tsx` and `plugin-tab-close.ts` in `apps/app/src/components/plugin`. The same hosts serve the New thread screen, whose own actions take `key` only. Tests: the panel controller contract. Next: the Terminals plugin's tabs. Stabilization: whether a live title should be saved, and whether bb should also run `onClose` when a thread is deleted.
+- **Tabs for every side panel:** `context: { kind: "panel" }` (action only) registers one tab for threads, the New thread screen and every plugin's pages. Its members receive `{ surface: ExperimentalPanelSurface }` (`ExperimentalPanelTabProps`): the panel's kind and ids plus `location` (`ExperimentalPanelLocation`), where new work started there should run. The saved tab names only plugin and action id, so the collector rejects a `panel` tab that shares its id with another action tab of the plugin. `launcher` (`ExperimentalTabLauncher`, any action tab) gives the New tab row a command's shortcut and a trailing component. `pluginPanelSurface` in `PluginTabs.tsx` builds the surface; the panel controller contract runs a `panel` tab on all three screens. Stabilization: move `experimental_newThreadPanelAction` onto it, and decide whether `location` belongs on thread tabs too.
 - **Compatibility:** `threadPanelAction`, `PluginThreadPanelActionRegistration`, `PluginThreadPanelProps`, `PluginThreadPanelActionContext`, `navPanel.fixedTabs`, `PluginFixedTabRegistration` and `PluginFixedTabDeclaration` are removed from public source typings by explicit product decision. Runtime adapters in the registration collector remain for published bundles and Git-source install/update builds: 92 marketplace repositories use `threadPanelAction`, 15 use `fixedTabs`. Legacy optional icons, unknown fields and older fixed-tab owner shapes are accepted; malformed entries warn/skip rather than crashing the plugin. `bb-plugin-build` emits migration warnings with replacement examples and the authoring migration link. Server install/rebuild paths copy warnings into the plugin log; warnings never block install or update. The runtime export manifest continues to expose existing SDK functions. Remove adapters only after known callers have migrated.
 - **Persistence and automation:** thread fixed entries use `{id, kind: 'plugin-fixed', pluginId, tabId}` through SDK `threads.tabs.get/update` and CLI `bb thread tabs show/set`, with revision checks. Existing `plugin-page-fixed` and `plugin-panel` action entries/params keep their IDs and storage keys. Selection is client-local. Legacy core Info/Diff kinds, active selections and split IDs convert without reordering; server entries rewrite through the revision-checked queue. Split restoration waits for registration/visibility readiness.
 - **Core callers:** Info registers as thread + fixed from the core contribution `apps/app/src/core-contributions/thread-info.tsx`, with `component: experimental_ThreadInfo`, and uses the shared content host, visibility, descriptor and open paths; its body reads only the tab props and public members (see the Info rows entry). Diff is the Git plugin's thread + fixed registration (`plugins/git/app.tsx`), which keeps its shortcut, file/commit navigation and review state. Docs, GitHub, Side Chat, Tasks, Workflows and the `examples/plugins/thread-chat-demo` example use the unified registration.

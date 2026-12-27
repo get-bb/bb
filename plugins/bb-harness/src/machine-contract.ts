@@ -91,6 +91,7 @@ export const MachineHost = defineService(
       input: z
         .object({
           path: z.string().min(1),
+          offset: z.number().int().nonnegative().optional(),
           picture: z
             .object({
               maxEdge: z.number().int().positive(),
@@ -109,6 +110,7 @@ export const MachineHost = defineService(
             path: z.string(),
             content: z.string(),
             truncated: z.boolean(),
+            chars: z.number().int(),
             bytes: z.number().int(),
           })
           .strict(),

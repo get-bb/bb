@@ -255,6 +255,30 @@ describe("timeline selection decode", () => {
     });
   });
 
+  it("drops a growing fold once it exceeds the budget without evicting a smaller neighbor", () => {
+    withTestThread((fixture) => {
+      const small = addActiveThread(fixture);
+      appendRows(small, openTurn());
+      buildLatest(small);
+      appendRows(fixture, [
+        ...openTurn(),
+        messageDelta("界".repeat(3_000_000)),
+      ]);
+      buildLatest(fixture);
+      appendRows(fixture, [messageDelta("界".repeat(3_000_000))]);
+      const grown = buildLatest(fixture);
+      expect(grown.profile.eventDataBytes).toBeGreaterThan(16_000_000);
+      expect(grown.profile.foldedEventCount).toBe(1);
+
+      appendRows(small, [messageDelta("new")]);
+      expect(buildLatest(small).profile.foldedEventCount).toBe(1);
+      appendRows(fixture, [messageDelta("!")]);
+      const { profile } = buildLatest(fixture);
+      expect(selectionWasReused(profile)).toBe(true);
+      expect(profile.foldedEventCount).toBe(profile.compactedEventCount);
+    });
+  });
+
   it("drops decoded rows when the memo evicts its entry for size or count", () => {
     withTestThread((testThread) => {
       const rowChars = 1_000_000;

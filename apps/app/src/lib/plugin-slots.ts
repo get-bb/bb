@@ -147,12 +147,21 @@ export type PluginNavTabSlot = Extract<
   PluginTabSlot,
   { context: { kind: "nav-panel" } }
 >;
+export type PluginAnyPanelTabSlot = Extract<
+  PluginTabSlot,
+  { context: { kind: "panel" } }
+>;
 export type PluginThreadFixedTabSlot = Extract<
   PluginThreadTabSlot,
   { availability: "fixed" }
 >;
 export function isThreadTab(tab: PluginTabSlot): tab is PluginThreadTabSlot {
   return tab.context.kind === "thread";
+}
+export function isAnyPanelTab(
+  tab: PluginTabSlot,
+): tab is PluginAnyPanelTabSlot {
+  return tab.context.kind === "panel";
 }
 export function isNavTab(tab: PluginTabSlot): tab is PluginNavTabSlot {
   return tab.context.kind === "nav-panel";

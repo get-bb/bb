@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { PromptHistory } from "@get-bb/plugin/experimental";
+import {
+  createFakePluginHost,
+  fakeService,
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import type { HistoryEntry } from "./history-prompt.js";
 import plugin from "./server.js";
 import { PromptLibrary } from "./contract.js";
@@ -60,7 +65,6 @@ async function setup(
   const fake = createFakePluginHost({
     pluginId: "prompt-library",
     sdk: {
-      experimental_promptHistory: { list },
       projects: {
         list: async () => [
           { id: "proj_a", name: "Alpha" },
@@ -69,10 +73,11 @@ async function setup(
       },
     },
   });
-  await startPlugin(plugin, { bb: fake.bb });
+  const services = [fakeService(PromptHistory, { list })];
+  await startPlugin(plugin, { bb: fake.bb, services });
   const call = (method: string, input: unknown) =>
     fake.harness.behavior.callRpc(method, input);
-  return { ...fake, history, list, call };
+  return { ...fake, history, list, call, services };
 }
 
 const GLOBAL = {
@@ -212,7 +217,7 @@ describe("prompt library server", () => {
   it.each(["RPC", "CLI"] as const)(
     "preserves prompt identity, content and usage when naming through %s",
     async (surface) => {
-      const { call, harness } = await setup([]);
+      const { call, harness, services } = await setup([]);
       const saved = PromptLibrary.members.star.output.parse(
         await call("star", {
           prompt: draft("review this diff"),
@@ -261,7 +266,7 @@ describe("prompt library server", () => {
       await expect(rename(saved.id, "x".repeat(121))).rejects.toThrow();
       await rename(saved.id, "Persisted");
       const replacement = await harness.lifecycle.reload(async (bb) => {
-        await startPlugin(plugin, { bb });
+        await startPlugin(plugin, { bb, services });
       });
       const reloaded = PromptLibrary.members.search.output.parse(
         await replacement.harness.behavior.callRpc("search", {
@@ -332,7 +337,7 @@ describe("prompt library server", () => {
       100,
       200,
     );
-    await startPlugin(plugin, { bb });
+    await startPlugin(plugin, { bb, services: [fakeService(PromptHistory)] });
     const result = await harness.behavior.runCli(["list", "--json"]);
     expect(JSON.parse(result.stdout ?? "")).toEqual([
       {

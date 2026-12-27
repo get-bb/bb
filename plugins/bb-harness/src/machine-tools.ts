@@ -31,6 +31,7 @@ import {
   DEFAULT_EXEC_TIMEOUT_MS,
   MAX_EXEC_TIMEOUT_MS,
   MAX_LONG_EXEC_TIMEOUT_MS,
+  MAX_READ_CHARS,
   PUT_CHUNK_BYTES,
   type MachineHost,
 } from "./machine-contract.js";
@@ -53,6 +54,12 @@ import {
 } from "./translate.js";
 
 export type MachineHostClient = Client<typeof MachineHost>;
+
+const READ_CHARS = MAX_READ_CHARS.toLocaleString("en-US");
+
+export function tooLongToReadText(path: string, chars: number): string {
+  return `${path} has ${chars.toLocaleString("en-US")} characters, more than the ${READ_CHARS} one read returns, so nothing was read. Take what you need of it with bash (grep, sed -n), or read it in parts: offset 0 first, then the next_offset of each part until it is null. To change it, use edit, which works on the whole file.`;
+}
 
 export interface StopLedger {
   request(conversationId: ConversationId): void;
@@ -877,16 +884,22 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       description:
         "The file to read. Absolute, or relative to the home directory of the machine.",
     }),
+    offset: opt(
+      int({
+        description: `Read a part of a text file: the character to start from. A part is at most ${READ_CHARS} characters; pass its next_offset to read on.`,
+      }),
+    ),
   });
   const read = defineTool<typeof readParameters>({
     name: "read",
-    description: `Read a file on a machine. A text file gives its text. A picture (PNG, JPEG, GIF or WebP, told by its bytes) is shown to you as an image, made smaller on the machine to what you can see, with a note on how it was changed; in a script it is shown after the script's output, at most ${PICTURES_PER_MESSAGE} a script, and the script gets the note as \`content\` and the file's type, size and whether it was shown as \`picture\`, never its bytes.`,
+    description: `Read a file on a machine. A text file gives its text, whole: one over ${READ_CHARS} characters is refused unless you ask for a part with offset. A picture (PNG, JPEG, GIF or WebP, told by its bytes) is shown to you as an image, made smaller on the machine to what you can see, with a note on how it was changed; in a script it is shown after the script's output, at most ${PICTURES_PER_MESSAGE} a script, and the script gets the note as \`content\` and the file's type, size and whether it was shown as \`picture\`, never its bytes.`,
     parameters: readParameters,
     replay: "safe",
     structuredOutputSchema: obj({
       path: str(),
       content: str(),
       truncated: bool(),
+      next_offset: nullable(int()),
       picture: opt(
         obj({
           mimeType: str(),
@@ -898,6 +911,13 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       ),
     }),
     execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const { offset } = input;
+      if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
+        return {
+          output: text("offset must be a whole number from 0"),
+          isError: true,
+        };
+      }
       const work = await workMemo(
         READ_MEMO,
         input.machine,
@@ -916,7 +936,11 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         result = await reach(memo.machineName, signal, waitFor(first), () =>
           client.read(
             memo.machineId,
-            { path: input.path, picture: sight.sees ? sight.limits : null },
+            {
+              path: input.path,
+              picture: sight.sees ? sight.limits : null,
+              ...(offset === undefined ? {} : { offset }),
+            },
             { signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
           ),
         );
@@ -947,16 +971,27 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           nested: api.callId.includes("/"),
         });
       }
+      if (result.truncated && offset === undefined) {
+        return {
+          output: text(tooLongToReadText(result.path, result.chars)),
+          isError: true,
+          details: { machine: memo.machineName, path: result.path },
+        };
+      }
+      const nextOffset = result.truncated
+        ? (offset ?? 0) + result.content.length
+        : null;
       return {
         output: text(
-          result.truncated
-            ? `${result.content}\n[The file is ${result.bytes} bytes; only its beginning is shown.]`
-            : result.content,
+          nextOffset === null
+            ? result.content
+            : `${result.content}\n[The file has ${result.chars} characters. Read on with offset ${nextOffset}.]`,
         ),
         structuredOutput: {
           path: result.path,
           content: result.content,
           truncated: result.truncated,
+          next_offset: nextOffset,
         },
         details: { machine: memo.machineName, path: result.path },
       };
