@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSettingsSearchItems,
-  readSettingsSearchAnchor,
   searchSettings,
   type HiddenSettings,
 } from "./settings-search";
+import { readSettingsSearchAnchor } from "@/lib/settings-sections";
 import { SETTINGS_SEARCH_ANCHOR_STATE_KEY } from "@/lib/settings-sections";
 import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 
 const linearPlugin = {
-  hasSettingsForm: true,
   icon: null,
   id: "linear",
+  to: "/settings/plugins/linear",
   label: "Linear",
 };
 
@@ -98,9 +98,9 @@ describe("searchSettings", () => {
           hiddenSettings: {},
           pluginEntries: [
             {
-              hasSettingsForm: false,
               icon: null,
               id: "acme-tracker",
+              to: "/settings/plugins/acme-tracker",
               label: "Tracker",
             },
           ],

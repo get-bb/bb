@@ -94,6 +94,17 @@ export const RULES = [
       "Other parts of the app must not import the settings screen, so it can move into a plugin. Link to it with @/lib/settings-sections, and keep code that others need next to its other users.",
   },
   {
+    id: "settings-frame-is-plugin-ready",
+    files: (rel) =>
+      rel.startsWith("apps/app/src/settings-frame/") &&
+      /\.tsx?$/u.test(rel) &&
+      !TEST_FILE.test(rel),
+    pattern:
+      /\bfrom\s+["'](?!react["']|\.\/|@bb\/shared-ui\/|@bb\/domain\/|@get-bb\/plugin(?:-sdk)?(?:\/(?!internal\/)|["']))[^"']+["']/gu,
+    message:
+      "The settings frame moves into a plugin, so it uses only React, @bb/shared-ui, @bb/domain helpers and the public plugin API. Pass anything else in as a prop from components/settings/SettingsSidebar.tsx.",
+  },
+  {
     id: "vitest-shared-worker-projects",
     files: (rel) =>
       /^(apps|packages|tests)\/.*\/vitest\.config\.[cm]?[jt]s$/u.test(rel) &&
