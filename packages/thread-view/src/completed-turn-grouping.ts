@@ -172,9 +172,22 @@ function nextVisibleTriggerMessage(
 ): EventProjectionMessage | undefined {
   for (let index = startIndex; index < summaryMessages.length; index += 1) {
     const candidate = summaryMessages[index];
-    if (!isReasoningOperationMessage(candidate)) {
-      return candidate;
+    if (isReasoningOperationMessage(candidate)) {
+      continue;
     }
+    if (
+      candidate?.kind === "command" &&
+      candidate.command === "MCP Tool AskUserQuestion"
+    ) {
+      const form = summaryMessages[index + 1];
+      if (
+        form?.kind === "plugin-form-lifecycle" &&
+        form.pluginId === "ask-user-question"
+      ) {
+        return form;
+      }
+    }
+    return candidate;
   }
   return terminalMessage;
 }

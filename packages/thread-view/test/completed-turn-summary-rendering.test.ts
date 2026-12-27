@@ -700,6 +700,63 @@ describe("completed turn summary rendering", () => {
 
   it.each([
     {
+      command: "MCP Tool AskUserQuestion",
+      pluginId: "ask-user-question",
+      visible: true,
+    },
+    {
+      command: "MCP Tool lookup_note",
+      pluginId: "ask-user-question",
+      visible: false,
+    },
+    {
+      command: "MCP Tool AskUserQuestion",
+      pluginId: "other-form",
+      visible: false,
+    },
+    { command: "MCP Tool AskUserQuestion", pluginId: null, visible: false },
+  ])(
+    "keeps context only for a matching question wrapper ($command, $pluginId)",
+    ({ command, pluginId, visible }) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      const call = { itemId: "call", command };
+      const timeline = renderCompletedTimeline({
+        events: [
+          event.turnStarted(),
+          event.assistantCompleted({
+            itemId: "context",
+            text: "Route B saves two hours.",
+          }),
+          event.commandStarted(call),
+          ...(pluginId
+            ? [event.pluginFormLifecycle({ pluginId, status: "pending" })]
+            : []),
+          event.commandCompleted(call),
+          event.assistantCompleted({
+            itemId: "follow-up",
+            text: "Please choose a route.",
+          }),
+          event.turnCompleted(),
+        ],
+      });
+
+      expect(rowSignatures(timeline.rows)).toEqual([
+        ...(visible ? ["conversation:assistant"] : []),
+        expect.stringMatching(/^turn:/),
+        "conversation:assistant",
+      ]);
+      expect(
+        rowSignatures(requireOnlyTurnRow(timeline.rows).children ?? []),
+      ).toEqual([
+        ...(visible ? [] : ["conversation:assistant"]),
+        "work:command",
+        ...(pluginId ? ["work:form"] : []),
+      ]);
+    },
+  );
+
+  it.each([
+    {
       label: "built-in user question",
       interactionEvent: (event: TimelineEventFactory) =>
         event.userQuestionLifecycle(),
