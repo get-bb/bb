@@ -51,6 +51,8 @@ describe("scaffoldPlugin", () => {
       "server.ts",
       "server.test.ts",
       "app.tsx",
+      "app.test.tsx",
+      "vitest.config.ts",
       "components",
       "lib",
       "hooks",

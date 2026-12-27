@@ -262,15 +262,6 @@ describe("scaffold frontend", () => {
 });
 `;
 
-const VITEST_CONFIG = `
-import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
-
-export default defineConfig({
-  resolve: { alias: { "@": resolve(process.cwd()) } },
-});
-`;
-
 const REPRESENTATIVE_SERVER = `
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -356,6 +347,7 @@ async function writeV1Starter(
     );
   await rm(join(targetDir, "contract.ts"));
   await rm(join(targetDir, "server.test.ts"));
+  await rm(join(targetDir, "app.test.tsx"));
 }
 
 function packageRoot(name: string): string {
@@ -573,9 +565,8 @@ describe("external plugin scaffold types", () => {
       bbVersion: "0.9.0",
     });
     await useInstalledNodeModules(dir);
-    await writeFile(join(dir, "app.test.tsx"), STARTER_APP_TEST);
+    await writeFile(join(dir, "starter.test.tsx"), STARTER_APP_TEST);
     await writeFile(join(dir, "service.test.ts"), DECLARED_SERVICE_TEST);
-    await writeFile(join(dir, "vitest.config.ts"), VITEST_CONFIG);
     await includeTestsInTypecheck(dir);
     await runTypecheck(dir);
     await runVitest(dir);
@@ -686,7 +677,6 @@ describe("external plugin scaffold types", () => {
     await writeV1Starter(frontendDir, ["server.ts", "app.tsx"]);
     await useInstalledNodeModules(frontendDir);
     await writeFile(join(frontendDir, "app.test.tsx"), V1_FRONTEND_TEST);
-    await writeFile(join(frontendDir, "vitest.config.ts"), VITEST_CONFIG);
     await includeTestsInTypecheck(frontendDir);
 
     await Promise.all(

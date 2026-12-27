@@ -27,7 +27,7 @@ async function generatedSourceFiles(rootDir: string): Promise<string[]> {
         }
       } else if (
         /\.tsx?$/.test(entry.name) &&
-        !/\.(?:d|test)\.tsx?$/.test(entry.name)
+        !/\.(?:d|test|config)\.tsx?$/.test(entry.name)
       ) {
         files.push(entryPath);
       }

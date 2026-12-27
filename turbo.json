@@ -662,6 +662,8 @@
         "$TURBO_ROOT$/packages/plugin-sdk/package.json",
         "$TURBO_ROOT$/packages/plugin-sdk/scripts/api-index.mjs",
         "$TURBO_ROOT$/packages/plugin-sdk/scripts/generate-api-index.mjs",
+        "$TURBO_ROOT$/packages/plugin-sdk/scripts/renamed-index.mjs",
+        "$TURBO_ROOT$/packages/plugin/src/internal/v1-api.ts",
         "$TURBO_ROOT$/packages/plugin-sdk/src/**"
       ],
       "outputs": ["skills/bb-plugin-authoring/references/*-api-index.md"]
