@@ -384,17 +384,18 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     provide(service: GraphService, implementation: object) {
       if (!collecting)
         throw new Error(`"${service.id}" must be provided during apply`);
-      const known = locals.get(service.id);
+      const known = entry.provides.find(({ id }) => id === service.id);
       if (!known)
         throw new Error(
-          `"${service.id}" has no local members in this entry's provides`,
+          `Cannot provide "${service.id}". Add it to this entry's provides.`,
         );
       if (provided.has(service.id))
         throw new Error(`"${service.id}" is already provided`);
       for (const [name, { kind }] of Object.entries(known.members))
         if (kind === "local" && Reflect.get(implementation, name) === undefined)
           throw new TypeError(`"${service.id}.${name}" is not implemented`);
-      client.provide({ key: localKey(known) }, implementation);
+      if (locals.has(known.id))
+        client.provide({ key: localKey(known) }, implementation);
       provided.add(service.id);
     },
     effect(start: () => (() => void | Promise<void>) | void) {
