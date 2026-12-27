@@ -233,7 +233,7 @@ function resolveTurnRequestKind({
   return "steer";
 }
 
-function isSteerRequest(decoded: ClientTurnRequestedEvent): boolean {
+export function isSteerRequest(decoded: ClientTurnRequestedEvent): boolean {
   return (
     resolveTurnRequestKind({
       acceptedClientRequest: undefined,

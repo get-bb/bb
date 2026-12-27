@@ -52,6 +52,8 @@ export {
   projectThreadTimelineEvents,
   startThreadTimelineProjectionFold,
   buildThreadTimelineTurnDetailsFromEvents,
+  collectSteerRequestSettlements,
+  type SteerRequestSettlement,
 } from "./build-thread-timeline.js";
 export {
   ThreadTimelineProjector,

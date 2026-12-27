@@ -32,6 +32,7 @@ import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
 interface RewriteCase {
+  keepsOutline?: boolean;
   between?: (threadId: string) => InsertEventInput[];
   keepsTimeline?: true;
   name: string;
@@ -79,7 +80,7 @@ function expectGenerationBump(
   threadId: string,
   bumped: boolean,
   mutate: () => void,
-  resetsTimeline: boolean = bumped,
+  { keepsOutline = !bumped, resetsTimeline = bumped } = {},
 ): void {
   startThreadTimelineWrite(db, { projectionKey: "stored", threadId });
   finishThreadTimelineWrite(db, {
@@ -95,8 +96,8 @@ function expectGenerationBump(
   const before = getThreadEventRewriteGeneration(threadId);
   mutate();
   expect(getThreadEventRewriteGeneration(threadId) !== before).toBe(bumped);
-  expect(getThreadConversationOutlineRecord(db, threadId) === null).toBe(
-    bumped,
+  expect(getThreadConversationOutlineRecord(db, threadId) !== null).toBe(
+    keepsOutline,
   );
   expect(getStoredThreadTimeline(db, threadId)?.maxSequence).toBe(
     resetsTimeline ? null : 1,
@@ -241,6 +242,7 @@ describe("thread event rewrite generation", () => {
     {
       keepsTimeline: true,
       name: "a rate-limit snapshot prune",
+      keepsOutline: true,
       seed: (threadId) => [rateLimits(threadId, 1)],
       noop: (db) => pruneThreadEvents(db, "rate-limits"),
       between: (threadId) =>
@@ -279,7 +281,41 @@ describe("thread event rewrite generation", () => {
       rewrite: (db) => pruneThreadEvents(db, "resolved-items"),
     },
     {
+      keepsTimeline: true,
+      name: "a resolved reasoning delta prune",
+      keepsOutline: true,
+      seed: (threadId) =>
+        [1, 2, 3].map((sequence) =>
+          row(
+            threadId,
+            sequence,
+            "item/reasoning/textDelta",
+            { delta: `chunk ${sequence}`, itemId: "thought-1" },
+            { itemId: "thought-1" },
+          ),
+        ),
+      noop: (db) => pruneThreadEvents(db, "resolved-items"),
+      between: (threadId) => [
+        row(
+          threadId,
+          4,
+          "item/completed",
+          {
+            item: {
+              id: "thought-1",
+              type: "reasoning",
+              summary: [],
+              content: [],
+            },
+          },
+          { itemId: "thought-1", itemKind: "reasoning" },
+        ),
+      ],
+      rewrite: (db) => pruneThreadEvents(db, "resolved-items"),
+    },
+    {
       name: "a scrub of a provider environment value",
+      keepsOutline: true,
       seed: (threadId) => [
         row(
           threadId,
@@ -328,7 +364,10 @@ describe("thread event rewrite generation", () => {
       () => {
         expect(testCase.rewrite(db, threadId)).toBeGreaterThan(0);
       },
-      testCase.keepsTimeline !== true,
+      {
+        keepsOutline: testCase.keepsOutline ?? false,
+        resetsTimeline: testCase.keepsTimeline !== true,
+      },
     );
     expect(getThreadEventRewriteGeneration(otherThreadId)).toBe(otherBefore);
   });

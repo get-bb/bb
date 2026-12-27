@@ -1,5 +1,6 @@
 import {
   projectConversationOutlineIncrementally,
+  type CarriedSteers,
   type ConversationOutlineSelection,
 } from "./conversation-outline-cache.js";
 import { paginateTimelineContents } from "./timeline-content-pagination.js";
@@ -32,6 +33,7 @@ import {
   startThreadTimelineProjectionFold,
   THREAD_TIMELINE_EXCLUDED_EVENT_TYPES,
   buildThreadTimelineTurnDetailsFromEvents,
+  collectSteerRequestSettlements,
   compactThreadTimelineSummaryEvents,
   MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION,
   type AcceptedClientRequestContext,
@@ -75,6 +77,7 @@ import {
   getEnvironment,
   getLatestCompletedThreadContextClearSequence,
   getThreadConversationOutlineRecord,
+  getConversationOutlineRewriteGenerations,
   getThreadEventRewriteGeneration,
   isTimelineCursorSequencePresent,
   listStoredConversationOutlineEventRows,
@@ -715,15 +718,23 @@ function selectClientRequestContext(
   db: DbConnection,
   threadId: string,
   events: readonly ThreadEventWithMeta[],
+  sequenceStart = 0,
+  failedSteerIds: readonly ClientTurnRequestId[] = [],
 ): AcceptedClientRequestContext {
   const pending = collectSteerClientRequestIdsNeedingContext(events);
+  for (const requestId of failedSteerIds) pending.add(requestId);
   if (pending.size === 0) {
     return { acceptedClientRequestEvents: [], rejectedClientRequestEvents: [] };
   }
-  const afterSequence = events.find(
-    ({ event }) =>
-      event.type === "client/turn/requested" && pending.has(event.requestId),
-  )!.meta.seq;
+  const firstPendingSequence =
+    events.find(
+      ({ event }) =>
+        event.type === "client/turn/requested" && pending.has(event.requestId),
+    )?.meta.seq ?? 0;
+  const afterSequence =
+    failedSteerIds.length > 0
+      ? sequenceStart - 1
+      : Math.max(firstPendingSequence, sequenceStart - 1);
   const args = { afterSequence, clientRequestIds: [...pending], threadId };
   return {
     acceptedClientRequestEvents:
@@ -2079,6 +2090,7 @@ function selectThreadConversationOutline(
   options: BuildThreadConversationOutlineOptions,
   sequenceStart: number,
   precedingAgentMessageDeltaCount: number,
+  carriedSteers: CarriedSteers,
   rootProjection: { summaryCompactionEnabled: boolean } | null,
 ): ConversationOutlineSelection {
   const selectRows =
@@ -2092,21 +2104,36 @@ function selectThreadConversationOutline(
   const decodedRawEvents = rawEventRows.map((row) =>
     toThreadEventWithMeta(row),
   );
-  const decodedEvents = compactThreadTimelineSummaryEvents(
-    decodedRawEvents,
-    rootProjection === null
-      ? precedingAgentMessageDeltaCount
-      : rootProjection.summaryCompactionEnabled
-        ? MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION
-        : 0,
-  );
+  const decodedEvents = [
+    ...carriedSteers.open,
+    ...compactThreadTimelineSummaryEvents(
+      decodedRawEvents,
+      rootProjection === null
+        ? precedingAgentMessageDeltaCount
+        : rootProjection.summaryCompactionEnabled
+          ? MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION
+          : 0,
+    ),
+  ];
   const acceptedClientRequestContext = selectClientRequestContext(
     db,
     thread.id,
-    decodedRawEvents,
+    [...carriedSteers.open, ...decodedRawEvents],
+    sequenceStart,
+    carriedSteers.failedWithoutAnswer,
   );
   return {
     events: decodedRawEvents,
+    steerSettlements: collectSteerRequestSettlements(
+      acceptedClientRequestContext,
+      decodedEvents,
+    ),
+    answersFailedSteer:
+      acceptedClientRequestContext.rejectedClientRequestEvents.some(
+        ({ event }) =>
+          event.type === "client/turn/rejected" &&
+          carriedSteers.failedWithoutAnswer.includes(event.requestId),
+      ),
     project: () => {
       const timeline = buildThreadTimelineFromEvents({
         acceptedClientRequestContext,
@@ -2126,12 +2153,14 @@ function selectThreadConversationOutline(
           workspaceRoot: resolveThreadWorkspaceRoot(db, thread),
         },
       });
+      const pendingSteers = new Set<TimelineRow>(timeline.pendingSteers);
       return [...timeline.rows, ...timeline.pendingSteers].flatMap((row) => {
         const item = toConversationOutlineItem(row);
         return item === null
           ? []
           : [
               {
+                isPendingSteer: pendingSteers.has(row),
                 sourceSeqStart: row.sourceSeqStart,
                 sourceSeqEnd: row.sourceSeqEnd,
                 item,
@@ -2159,6 +2188,7 @@ export function buildThreadConversationOutline(
       options,
       sequenceStart,
       0,
+      { open: [], failedWithoutAnswer: [] },
       null,
     );
     return {
@@ -2211,7 +2241,7 @@ export function buildThreadConversationOutlineProjectionKey(
 ): string {
   return JSON.stringify([
     CONVERSATION_OUTLINE_PROJECTION_VERSION,
-    getThreadEventRewriteGeneration(thread.id),
+    getConversationOutlineRewriteGenerations(thread.id).all,
     outlineSequence,
     thread.providerId,
     options.providerDisplayName ?? null,
@@ -2229,7 +2259,6 @@ function buildConversationOutlineCheckpointKey(
 ): string {
   return JSON.stringify([
     CONVERSATION_OUTLINE_PROJECTION_VERSION,
-    getThreadEventRewriteGeneration(thread.id),
     thread.providerId,
     options.providerDisplayName ?? null,
     options.completedTurnDisplay,
@@ -2302,13 +2331,19 @@ export function loadThreadConversationOutline(
               summaryCompactionEnabled: state.summaryCompactionEnabled,
             };
           },
-          select: (sequenceStart, precedingAgentMessageDeltaCount, state) =>
+          select: (
+            sequenceStart,
+            precedingAgentMessageDeltaCount,
+            carriedSteers,
+            state,
+          ) =>
             selectThreadConversationOutline(
               db,
               thread,
               options,
               sequenceStart,
               precedingAgentMessageDeltaCount,
+              carriedSteers,
               state.includeNestedEvents
                 ? null
                 : { summaryCompactionEnabled: state.summaryCompactionEnabled },
