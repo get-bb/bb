@@ -437,6 +437,13 @@ May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.
 
+An app entry makes the same calls as a server entry, for `Environments`, `Files`,
+`Hosts`, `Preferences`, `Projects`, `Providers`, `System`, `Terminals`,
+`Threads`, `Plugins`, `Skills` and `ThreadSections`. Inject the service, then call
+`useService(Threads).send(id, "Continue")`. To show a value that stays current, use
+`observe`: `useObserve(useService(Threads).observe(id))`. Only a server entry
+listens to events and hooks, registers a provider, and follows a thread's events.
+
 A hook of bb's answers in the order plugins were installed.
 `ctx.on("threads/beforeDispatch", …)` returns proceed, a wait with a reason, or
 a rejection with a message.

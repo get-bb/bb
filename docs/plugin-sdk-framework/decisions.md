@@ -326,6 +326,20 @@ no function of one plugin runs as another, and a list never loads a component.
 
 **Checks:** [app loader tests][app-loader].
 
+## 23. A core service has the same calls in the app and on the server
+
+`ctx.threads.send(id, input)` is one call with one shape, wherever a plugin runs.
+Both sides use the same functions over their own SDK, so they cannot drift apart.
+The app adds `observe` for a value that stays current. It leaves out what only the
+server can do: events, hooks, registering a provider and following a thread's events.
+
+This makes the whole SDK object unnecessary in a plugin. `Sdk` and `useSdk` show
+nothing about what a plugin uses, which goes against decision 2. They stay only
+until bb's own plugins have moved off them.
+
+**Checks:** [app service tests][app-services].
+
+[app-services]: ../../packages/plugin/src/__tests__/app.test.tsx
 [thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
 [tables]: ../../packages/plugin/src/__tests__/tables.test.ts
 [plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts

@@ -80,11 +80,12 @@ export const Lifecycle: CoreService<"lifecycle", Core.Lifecycle> = core(
   "lifecycle",
   {},
 );
-export const Plugins: CoreService<"plugins", Core.Plugins> = core(
-  "plugins",
+export const Plugins: CoreService<"plugins", Core.Plugins, {}, Core.Plugins> =
+  core("plugins", {});
+export const Skills: CoreService<"skills", Core.Skills, {}, Core.Skills> = core(
+  "skills",
   {},
 );
-export const Skills: CoreService<"skills", Core.Skills> = core("skills", {});
 /** Which skills bb gives to an agent. The bundled Skills plugin provides it. */
 export const AgentSkills: CoreService<"agent-skills", Core.AgentSkills> = core(
   "agent-skills",
@@ -96,6 +97,8 @@ export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
 export const Theme: CoreService<"theme", Core.Theme> = core("theme", {});
 export const ThreadSections: CoreService<
   "thread-sections",
+  Core.ThreadSections,
+  {},
   Core.ThreadSections
 > = core("thread-sections", {});
 export const Status: CoreService<"status", Core.Status> = core("status", {});

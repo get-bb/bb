@@ -407,6 +407,8 @@ interface TestComposerStore {
 const appContexts = new WeakMap<object, object>();
 /** The slot that answers a loaded app's remote calls: the last one rendered. */
 interface AppSlotLink {
+  /** The test answers calls to plugins itself, so a rendered slot only lends its SDK. */
+  remote?: boolean;
   current?: RpcQueryHost;
   sdk?: PluginBrowserBbSdk;
   /** Each rendered slot starts with an empty cache, like its own app. */
@@ -2683,7 +2685,11 @@ export async function loadPluginApp(
   });
   const appId = options.pluginId ?? providedAs(definition) ?? "test-plugin";
   const lifetime = remote?.signal ?? new AbortController().signal;
-  const link: AppSlotLink = { forget: () => {}, provide: () => {} };
+  const link: AppSlotLink = {
+    remote: remote !== undefined,
+    forget: () => {},
+    provide: () => {},
+  };
   const linkedSlot = () => {
     if (!link.current)
       throw new Error("Render a slot before the app calls its services");
@@ -2821,7 +2827,7 @@ export async function loadPluginApp(
       for (const items of [...Object.values(collected), nested])
         for (const registration of items) {
           appContexts.set(registration, appContext);
-          if (!remote) slotLinks.set(registration, link);
+          slotLinks.set(registration, link);
           signalSinks.set(registration, send);
         }
     }
@@ -2836,7 +2842,7 @@ export async function loadPluginApp(
   };
   if (appContext) {
     appContexts.set(captured, appContext);
-    if (!remote) slotLinks.set(captured, link);
+    slotLinks.set(captured, link);
   }
   return captured;
 }
@@ -4177,10 +4183,10 @@ export function renderSlot<
       ? options.appContext
       : registration;
   const link = slotLinks.get(app);
-  if (link) {
+  if (link) link.sdk = sdk;
+  if (link && !link.remote) {
     link.forget();
     link.current = rpcQueryHost;
-    link.sdk = sdk;
     link.provide(options.appServices ?? {});
   }
   const env: SlotEnv = {

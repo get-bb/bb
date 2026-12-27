@@ -13,8 +13,8 @@ import {
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import { Git, type gitRpcContract } from "../rpc-contract.js";
 
-type AppThreads = Client<typeof Threads, "app">;
-type AppEnvironments = Client<typeof Environments, "app">;
+type AppThreads = Pick<Client<typeof Threads, "app">, "observe">;
+type AppEnvironments = Pick<Client<typeof Environments, "app">, "observe">;
 type ObservedBy<T> = T extends (id: string) => Observable<infer S> ? S : never;
 
 let shownThreads: Record<string, ObservedBy<AppThreads["observe"]>> = {};
