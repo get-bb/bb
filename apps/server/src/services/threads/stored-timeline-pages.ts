@@ -6,6 +6,7 @@ import {
 import type { Thread } from "@bb/domain";
 import { ApiError } from "../../errors.js";
 import { runEventLoopWorkSync } from "../system/event-loop-work.js";
+import { readThreadHeadState } from "./thread-head-state.js";
 import { paginateTimelineRows } from "./timeline-pagination.js";
 import {
   showTimelineRows,
@@ -67,14 +68,13 @@ function rowsAfterCursor(
   };
 }
 
-export function readOlderTimelinePage(
+export function readKeptTimelinePage(
   db: DbConnection,
   thread: Thread,
   options: BuildThreadTimelineOptions,
   source: TimelineRowSource,
 ): { expiresAt: number | null; response: ThreadTimelineWindow } | null {
   const { page } = options;
-  if (page.kind !== "older") return null;
   return runEventLoopWorkSync(`timeline-page ${thread.id}`, () => {
     const snapshot = resolveTimelineSnapshot(
       db,
@@ -90,8 +90,16 @@ export function readOlderTimelinePage(
       ? 0
       : (contextBoundarySeq ?? 0);
     if (epochStart !== source.sequenceStart) return null;
-    const { anchorSeq } = page.beforeCursor;
+    const isLatest = page.kind === "latest";
+    const isUnchanged =
+      snapshot.maxSeq === source.maxSequence &&
+      snapshot.status === thread.status;
+    if (isLatest && !isUnchanged) return null;
+    const anchorSeq = isLatest
+      ? snapshot.maxSeq + 1
+      : page.beforeCursor.anchorSeq;
     if (
+      !isLatest &&
       anchorSeq !== epochStart &&
       !isTimelineCursorSequencePresent(db, {
         sequence: anchorSeq,
@@ -105,9 +113,6 @@ export function readOlderTimelinePage(
       );
     }
     const contentCursor = readTimelineContentCursor(page);
-    const isUnchanged =
-      snapshot.maxSeq === source.maxSequence &&
-      snapshot.status === thread.status;
     if (contentCursor !== undefined && !isUnchanged) return null;
     const owned =
       contentCursor === undefined
@@ -125,7 +130,9 @@ export function readOlderTimelinePage(
     }
     const { expiresAt, rows } = showTimelineRows(
       source,
-      owned.rows,
+      isLatest
+        ? [...source.rootRowsReaching(owned.sequenceStart), ...owned.rows]
+        : owned.rows,
       Date.now(),
     );
     const contents = paginateTimelineRows({
@@ -150,8 +157,19 @@ export function readOlderTimelinePage(
       response: describeThreadTimelineWindow({
         completedTurnDisplay: options.completedTurnDisplay,
         contextBoundarySeq,
-        headState: null,
-        liveStatus: null,
+        headState: isLatest
+          ? readThreadHeadState(
+              db,
+              thread,
+              {
+                compactionOfferEnabled: options.compactionOfferEnabled,
+                extensionStateKinds: options.extensionStateKinds ?? [],
+                planCommand: options.planCommand ?? null,
+              },
+              snapshot.maxSeq,
+            )
+          : null,
+        liveStatus: isLatest ? source.liveStatus : null,
         page: contents,
         snapshot,
       }),

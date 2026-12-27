@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { setExperiments } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { isThreadTimelineDelta } from "@bb/server-contract";
 import { readJson } from "../../helpers/json.js";
@@ -189,6 +190,8 @@ async function measureWarmReads(
   log: ThreadLog,
 ): Promise<Record<ReadOperation, number[]>> {
   const threadId = log.threadId;
+  await requestTimeline(harness, threadId, APP_SURFACE);
+  await harness.deps.storedTimelines.whenIdle();
   const reads: Record<ReadOperation, number[]> = {
     push: [],
     refetchUnchanged: [],
@@ -261,21 +264,35 @@ async function measureWarmReads(
 
 describe("timeline read cost as history grows", () => {
   it.each([
-    ["finished recent turns", false],
-    ["a running recent turn", true],
-  ] as const)(
-    "%s: warm reads do not read more rows when older history doubles",
-    async (_label, runningTurn) => {
+    { keepsRows: false, label: "finished recent turns", runningTurn: false },
+    { keepsRows: false, label: "a running recent turn", runningTurn: true },
+    {
+      keepsRows: true,
+      label: "finished recent turns, kept rows",
+      runningTurn: false,
+    },
+    {
+      keepsRows: true,
+      label: "a running recent turn, kept rows",
+      runningTurn: true,
+    },
+  ])(
+    "$label: warm reads do not read more rows when older history doubles",
+    async ({ keepsRows, runningTurn }) => {
       const measure = (historyEvents: number) =>
-        withTestHarness((harness) =>
-          measureWarmReads(
+        withTestHarness((harness) => {
+          setExperiments(harness.db, { storedTimeline: keepsRows });
+          return measureWarmReads(
             harness,
             buildThread(harness, historyEvents, runningTurn),
-          ),
-        );
+          );
+        });
       const smaller = await measure(HISTORY_EVENTS * 2);
       const larger = await measure(HISTORY_EVENTS * 3);
       expect(larger).toEqual(smaller);
+      if (keepsRows) {
+        expect(Math.max(...larger.push, ...larger.olderPage)).toBeLessThan(250);
+      }
     },
     120_000,
   );

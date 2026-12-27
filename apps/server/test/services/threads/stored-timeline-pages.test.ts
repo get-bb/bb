@@ -15,7 +15,7 @@ import { prependOlderTimelineRows } from "@bb/client-core";
 import type { TimelineRow } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../src/errors.js";
-import { readOlderTimelinePage } from "../../../src/services/threads/stored-timeline-pages.js";
+import { readKeptTimelinePage } from "../../../src/services/threads/stored-timeline-pages.js";
 import type { ThreadTimelinePageRequest } from "../../../src/services/threads/timeline-pagination.js";
 import {
   bindTimelineCursor,
@@ -96,7 +96,7 @@ function readBoth(
     kept: answer(() => {
       const source = harness.deps.storedTimelines.read(thread);
       if (source === null) throw new Error("no kept timeline");
-      return readOlderTimelinePage(harness.db, thread, options, source);
+      return readKeptTimelinePage(harness.db, thread, options, source);
     }),
     rebuilt: answer(() =>
       buildThreadTimelineWithProfile(harness.db, thread, options),
