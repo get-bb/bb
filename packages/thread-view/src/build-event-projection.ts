@@ -75,7 +75,7 @@ import {
 } from "./event-projection-state.js";
 
 type ProjectedUserMessage = Extract<EventProjectionMessage, { kind: "user" }>;
-interface ClientTurnRequestedWithMeta {
+export interface ClientTurnRequestedWithMeta {
   event: Extract<ThreadEvent, { type: "client/turn/requested" }>;
   meta: ThreadEventWithMeta["meta"];
 }
@@ -311,7 +311,7 @@ function selectActiveBackgroundCommandMessages(
   );
 }
 
-function buildClientTurnRequestById(
+export function buildClientTurnRequestById(
   events: ThreadEventWithMeta[],
 ): Map<string, ClientTurnRequestedWithMeta> {
   const requestById = new Map<string, ClientTurnRequestedWithMeta>();
@@ -361,7 +361,7 @@ function buildSelectedStartedTurnIds(
   return turnIds;
 }
 
-function buildAcceptedRootClientTurnIds(
+export function buildAcceptedRootClientTurnIds(
   events: ThreadEventWithMeta[],
   clientRequestById: ReadonlyMap<string, ClientTurnRequestedWithMeta>,
 ): ReadonlySet<string> {
@@ -477,7 +477,7 @@ function getCompactionTurnFinalization(
   return undefined;
 }
 
-interface ProjectionFoldLookups {
+export interface ProjectionFoldLookups {
   acceptedClientRequestById: ReturnType<typeof buildAcceptedClientRequestById>;
   acceptedRootClientTurnIds: ReadonlySet<string>;
   clientRequestById: Map<string, ClientTurnRequestedWithMeta>;
@@ -517,7 +517,7 @@ function createProjectionFoldLookups(
   };
 }
 
-function foldProjectionEvent(
+export function foldProjectionEvent(
   state: ProjectionState,
   lookups: ProjectionFoldLookups,
   options: BuildEventProjectionMessagesOptions | undefined,
@@ -817,7 +817,7 @@ function nestDelegatedTurnMessages(
   });
 }
 
-function shouldSettleStreamingText(
+export function shouldSettleStreamingText(
   options: BuildEventProjectionMessagesOptions | undefined,
 ): boolean {
   return (

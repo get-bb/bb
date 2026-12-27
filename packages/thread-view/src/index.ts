@@ -50,6 +50,10 @@ export {
   startThreadTimelineProjectionFold,
   buildThreadTimelineTurnDetailsFromEvents,
 } from "./build-thread-timeline.js";
+export {
+  ThreadTimelineProjector,
+  type ThreadTimelineProjectorOptions,
+} from "./timeline-projector.js";
 export { extractThreadTimelineActivePlanTurn } from "./active-prompt-mode-extraction.js";
 export {
   extractThreadExtensionStates,
