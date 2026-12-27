@@ -1,7 +1,9 @@
 import {
+  hydrateRetainedEventOutputRowsWithinDataByteLimit,
   listStoredEventRowsAtSequences,
   type DbConnection,
   type InlineOutputCharLimit,
+  type StoredEventRow,
 } from "@bb/db";
 import type { ThreadEvent, ThreadEventItem } from "@bb/domain";
 import { parseStoredEvent } from "./thread-data.js";
@@ -35,9 +37,35 @@ export function readFinishedCallOutputs(
     threadId: string;
   },
 ): Map<number, string> {
+  return args.sequences.length === 0
+    ? new Map()
+    : outputsBySequence(listStoredEventRowsAtSequences(db, args));
+}
+
+export function readWholeFinishedCallOutputs(
+  db: DbConnection,
+  args: { maxBytes: number; sequences: readonly number[]; threadId: string },
+): Map<number, string> {
+  if (args.sequences.length === 0) return new Map();
+  const { maxBytes, sequences, threadId } = args;
+  return outputsBySequence(
+    hydrateRetainedEventOutputRowsWithinDataByteLimit(
+      db,
+      listStoredEventRowsAtSequences(db, {
+        maxInlineOutputChars: null,
+        sequences,
+        threadId,
+      }),
+      maxBytes,
+    ),
+  );
+}
+
+function outputsBySequence(
+  rows: readonly StoredEventRow[],
+): Map<number, string> {
   const outputs = new Map<number, string>();
-  if (args.sequences.length === 0) return outputs;
-  for (const row of listStoredEventRowsAtSequences(db, args)) {
+  for (const row of rows) {
     const item = finishedCall(parseStoredEvent(row));
     const output = item === null ? undefined : finishedCallOutput(item);
     if (output !== undefined) outputs.set(row.sequence, output);

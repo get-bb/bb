@@ -426,6 +426,7 @@ describe("a followed timeline", () => {
       const asked: number[] = [];
       const source = followedTimelineRowSource({
         maxSequence: 4,
+        sequenceStart: 0,
         outputs: (sequences) => {
           asked.push(...sequences);
           return new Map([[3, output]]);

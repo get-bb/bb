@@ -37,6 +37,7 @@ import {
   type AcceptedClientRequestContext,
   type EventProjection,
   type ThreadEventWithMeta,
+  type ThreadTimelineLiveStatus,
 } from "@bb/thread-view";
 import { sliceUtf16Head } from "@bb/text-utils";
 import type {
@@ -52,6 +53,7 @@ import type {
   ThreadConversationOutlineResponse,
   TimelineConversationAttachments,
   ThreadConversationOutlineAttachmentSummary,
+  ThreadHeadStateResponse,
   ThreadMessageResponse,
   TimelineConversationRow,
   TimelineRow,
@@ -153,6 +155,7 @@ import {
 } from "./timeline-selection-memo.js";
 import {
   paginateTimelineRows,
+  type PaginatedTimelineRowsResult,
   type ThreadTimelinePageKind,
   type ThreadTimelinePageRequest,
 } from "./timeline-pagination.js";
@@ -250,10 +253,19 @@ export interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions
   page: ThreadTimelinePageRequest;
 }
 
-interface BuildTimelineTurnSummaryDetailsOptions extends TimelineTurnSummarySelection {
+export interface TimelineTurnDetailsSelection extends TimelineTurnSummarySelection {
+  itemId: string | null;
+}
+
+export interface TimelineTurnDetailsRows {
+  expiresAt: number | null;
+  rows: TimelineRow[];
+}
+
+interface BuildTimelineTurnSummaryDetailsOptions extends TimelineTurnDetailsSelection {
   beforeCursor?: string;
   deferContent: boolean;
-  itemId: string | null;
+  readKeptRows?: () => TimelineTurnDetailsRows | null;
   completedTurnDisplay: CompletedTurnDisplay;
   includeDiagnosticOperations: boolean;
   summarizeShellCommands: boolean;
@@ -1455,6 +1467,45 @@ function selectTrimmedOrFreshRows(
   }
 }
 
+export function describeThreadTimelineWindow(args: {
+  completedTurnDisplay: CompletedTurnDisplay;
+  contextBoundarySeq: number | null;
+  headState: ThreadHeadStateResponse | null;
+  liveStatus: ThreadTimelineLiveStatus | null;
+  page: PaginatedTimelineRowsResult;
+  snapshot: TimelineSnapshot;
+}): ThreadTimelineWindow {
+  const { headState, liveStatus, page, snapshot } = args;
+  return {
+    maxSeq: snapshot.maxSeq,
+    rows: page.rows,
+    contextBoundarySeq: args.contextBoundarySeq,
+    completedTurnDisplay: args.completedTurnDisplay,
+    activePromptMode: headState?.activePromptMode ?? null,
+    activeThinking: liveStatus?.activeThinking ?? null,
+    activeWorkflows: liveStatus?.activeWorkflows ?? [],
+    activeBackgroundCommands: liveStatus?.activeBackgroundCommands ?? [],
+    pendingSteers: liveStatus?.pendingSteers ?? [],
+    pendingTodos: headState?.pendingTodos ?? null,
+    extensionStates: headState?.extensionStates ?? {},
+    providerCommands: headState?.providerCommands ?? null,
+    sessionOptions: headState?.sessionOptions ?? null,
+    modelFallback: headState?.modelFallback ?? null,
+    contextWindowUsage: headState?.contextWindowUsage ?? undefined,
+    timelinePage: {
+      returnedSegmentCount: page.returnedSegmentCount,
+      olderCursor: bindTimelineCursor(
+        page.olderCursor,
+        snapshot,
+        page.contentCursor,
+      ),
+      historySnapshot: timelineSnapshotKey(snapshot),
+      olderRowsSourceSeqEnd: page.olderRowsSourceSeqEnd,
+      olderRowUpdates: page.olderRowUpdates,
+    },
+  };
+}
+
 function buildThreadTimelineInternal(
   db: DbConnection,
   thread: Thread,
@@ -1757,37 +1808,14 @@ function buildThreadTimelineInternal(
   profile.responseRowCount = paginatedTimeline.rows.length;
   profile.returnedSegmentCount = paginatedTimeline.returnedSegmentCount;
 
-  const response: ThreadTimelineWindow = {
-    maxSeq: snapshot.maxSeq,
-    rows: paginatedTimeline.rows,
-    contextBoundarySeq,
+  const response = describeThreadTimelineWindow({
     completedTurnDisplay: options.completedTurnDisplay,
-    activePromptMode: headState?.activePromptMode ?? null,
-    activeThinking:
-      options.page.kind === "latest" ? timeline.activeThinking : null,
-    activeWorkflows:
-      options.page.kind === "latest" ? timeline.activeWorkflows : [],
-    activeBackgroundCommands:
-      options.page.kind === "latest" ? timeline.activeBackgroundCommands : [],
-    pendingSteers: options.page.kind === "latest" ? timeline.pendingSteers : [],
-    pendingTodos: headState?.pendingTodos ?? null,
-    extensionStates: headState?.extensionStates ?? {},
-    providerCommands: headState?.providerCommands ?? null,
-    sessionOptions: headState?.sessionOptions ?? null,
-    modelFallback: headState?.modelFallback ?? null,
-    contextWindowUsage: headState?.contextWindowUsage ?? undefined,
-    timelinePage: {
-      returnedSegmentCount: paginatedTimeline.returnedSegmentCount,
-      olderCursor: bindTimelineCursor(
-        paginatedTimeline.olderCursor,
-        snapshot,
-        paginatedTimeline.contentCursor,
-      ),
-      historySnapshot: timelineSnapshotKey(snapshot),
-      olderRowsSourceSeqEnd: paginatedTimeline.olderRowsSourceSeqEnd,
-      olderRowUpdates: paginatedTimeline.olderRowUpdates,
-    },
-  };
+    contextBoundarySeq,
+    headState,
+    liveStatus: options.page.kind === "latest" ? timeline : null,
+    page: paginatedTimeline,
+    snapshot,
+  });
   return {
     expiresAt: retainedOutputPreviews.expiresAt,
     owned: {
@@ -2520,6 +2548,7 @@ function buildTimelineTurnSummaryDetailsPage(
   const contentCursor = readTimelineContentCursor(detailsPage);
   const projection = getOrProjectTimelineTurnDetails(db, {
     project: () =>
+      options.readKeptRows?.() ??
       projectTimelineTurnSummaryDetails(
         db,
         thread,
@@ -2569,7 +2598,7 @@ function projectTimelineTurnSummaryDetails(
   readRange: TimelineTurnDetailsReadRange,
   snapshot: TimelineSnapshot,
   now: number,
-): { expiresAt: number | null; rows: TimelineRow[] } {
+): TimelineTurnDetailsRows {
   const includeDiagnosticOperations = options.includeDiagnosticOperations;
   const detailsWindow = {
     beforeSequence: Math.min(readRange.sequenceEnd, snapshot.maxSeq) + 1,

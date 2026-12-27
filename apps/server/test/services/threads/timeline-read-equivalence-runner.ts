@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setExperiments } from "@bb/db";
 import { defaultFeatureFlags } from "@bb/domain";
 import type { ThreadTimelineResponse } from "@bb/server-contract";
 import {
@@ -26,6 +27,7 @@ import {
 
 export interface SeedRun {
   extensionStates: boolean;
+  keepsRows: boolean;
   seed: number;
   shape: EventLogShape;
 }
@@ -34,10 +36,11 @@ export const seedRange = (
   first: number,
   count: number,
   shape: EventLogShape,
-  extensionStates = false,
+  { extensionStates = false, keepsRows = false } = {},
 ): SeedRun[] =>
   Array.from({ length: count }, (_, index) => ({
     extensionStates,
+    keepsRows,
     seed: first + index,
     shape,
   }));
@@ -154,10 +157,13 @@ async function checkReads(run: Run, clients: TimelineClient[]): Promise<void> {
 
 async function runSeed({
   extensionStates,
+  keepsRows,
   seed,
   shape,
 }: SeedRun): Promise<void> {
   await withTestHarness(SMALL_WINDOWS, async (harness) => {
+    if (keepsRows) setExperiments(harness.db, { storedTimeline: true });
+    const answers = countKeptAnswers(harness);
     const rng = createRng(seed);
     const provider = extensionStates ? registerGuardProvider(harness) : null;
     const log = createThreadLog({
@@ -239,7 +245,17 @@ async function runSeed({
     } finally {
       for (const client of clients) client.close();
     }
+    if (keepsRows) expect(answers()).toBeGreaterThan(20);
+    else expect(answers()).toBe(0);
   });
+}
+
+function countKeptAnswers({ deps }: TestAppHarness): () => number {
+  const answer = vi.spyOn(deps.storedTimelines, "answer");
+  return () =>
+    answer.mock.results.filter(
+      ({ type, value }) => type === "return" && value !== null,
+    ).length;
 }
 
 export function describeSeedRuns(runs: readonly SeedRun[]): void {
