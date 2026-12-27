@@ -277,7 +277,6 @@ export function ProjectsSettingsSection() {
 
   return (
     <SettingsPage
-      section="projects"
       action={
         <Button
           variant="outline"
