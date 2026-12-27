@@ -2,15 +2,12 @@ import type { IconName } from "@bb/shared-ui/icon";
 import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
 import {
   type SettingsNavSection,
-  type SettingsSectionId,
+  getSettingsSectionPath,
   getSettingsTargetPath,
   SETTINGS_SEARCH_ANCHOR_STATE_KEY,
 } from "@/lib/settings-sections";
-import { SETTINGS_SECTION_SEARCHES } from "./settings-section-searches";
 
-export type HiddenSettings = Partial<
-  Record<SettingsSectionId, readonly string[]>
->;
+export type HiddenSettings = Readonly<Record<string, readonly string[]>>;
 
 type SettingsSearchItemIcon =
   | { kind: "section"; name: IconName }
@@ -45,10 +42,10 @@ export function buildSettingsSearchItems(
 ): SettingsSearchItem[] {
   return [
     ...args.sections.flatMap((section) => {
-      const search = SETTINGS_SECTION_SEARCHES[section.id];
+      const { search } = section;
       const hidden = args.hiddenSettings[section.id];
       const icon = { kind: "section" as const, name: section.icon };
-      const to = getSettingsTargetPath({ section: section.id });
+      const to = getSettingsSectionPath(section.id);
       return [
         {
           anchor: null,

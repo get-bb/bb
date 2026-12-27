@@ -8,6 +8,7 @@ import {
   slots,
 } from "@get-bb/plugin-sdk/next";
 import * as graph from "@get-bb/plugin";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 import { getDefaultStore } from "jotai";
 import { pluginPartPickAtom } from "@/lib/plugin-choice-picks";
 import {
@@ -503,7 +504,11 @@ describe("Context child slots", () => {
       getPluginSlotSnapshot().homepageSections.map((slot) => slot.pluginId),
     ).toEqual(["legacy", "owner"]);
     await update();
-    expect(getPluginSlotSnapshot().appSlots).toHaveLength(0);
+    expect(
+      getPluginSlotSnapshot().appSlots.filter(
+        ({ pluginId }) => pluginId !== CORE_PLUGIN_ID,
+      ),
+    ).toEqual([]);
   });
 
   it("orders ties by plugin then registration, excludes before single selection and blocks cycles", async () => {

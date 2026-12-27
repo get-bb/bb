@@ -3,12 +3,14 @@ import {
   resolveSettingsPageTitle,
   type SettingsPageTitleNames,
 } from "./settings-page-title";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 
 const names: SettingsPageTitleNames = {
   machineName: (hostId) => (hostId === "host_m4" ? "M4" : undefined),
   pluginName: (pluginId) =>
     pluginId === "provider-codex" ? "Codex provider" : undefined,
   projectName: (projectId) => (projectId === "proj_bb" ? "bb" : undefined),
+  sections: CORE_SETTINGS_SECTIONS,
 };
 
 function trail(pathname: string, search = "") {

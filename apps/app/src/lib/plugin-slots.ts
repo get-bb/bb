@@ -1,6 +1,7 @@
 import coreThreadInfo from "@/core-contributions/thread-info";
 import coreMessageTime from "@/core-contributions/message-time";
 import { collectCoreContributionSlots } from "@/lib/core-contributions";
+import { coreSettingsSlots } from "@/settings-sections";
 import { setAppIcons } from "@bb/shared-ui/icon-registry";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
@@ -278,7 +279,7 @@ export interface PluginSlotSnapshot {
 }
 
 export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
-  appSlots: [],
+  appSlots: coreSettingsSlots,
   homepageSections: [],
   settingsSections: [],
   appOverlays: [],
@@ -527,6 +528,9 @@ function collectKind<K extends SlotKind>(
   pluginIds: readonly string[],
 ): PluginSlotSnapshot[K][number][] {
   const collected: PluginSlotSnapshot[K][number][] = [];
+  if (kind === "appSlots") {
+    for (const slot of coreSettingsSlots) collected.push(slot);
+  }
   if (kind === "tabs") {
     for (const slot of coreTabs) collected.push(slot);
   }

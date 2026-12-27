@@ -1,70 +1,28 @@
-import type { ComponentType } from "react";
-import type { ExperimentKey } from "@bb/domain";
-import { AiServicesSettingsSection } from "./AiServicesSettingsSection";
-import { ArchivedThreadsSettingsSection } from "./ArchivedThreadsSettingsSection";
-import { BrowserSettingsSection } from "./BrowserSettingsSection";
-import { DevicesSettingsSection } from "./DevicesSettingsSection";
-import { KeyboardSettingsSection } from "./KeyboardSettingsSection";
 import { MachineAccessSettings } from "@/components/machines/MachineAccessSettings";
-import { MachineEnvironmentSettings } from "./MachineEnvironmentSettings";
 import { MachinesSettingsSection } from "./MachinesSettingsSection";
-import { MarketplacesSettingsSection } from "./MarketplacesSettingsSection";
-import { MobileAppSection } from "./MobileAppSection";
-import { ProjectsSettingsSection } from "./ProjectsSettingsSection";
-import { UpdatesSettingsSection } from "./UpdatesSettingsSection";
-import { AppearanceSettings } from "./sections/appearance";
-import { CommunitySettings } from "./sections/community";
-import { ExperimentsSettings } from "./sections/experiments";
-import { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";
-import { GeneralSettings } from "./sections/general";
-import { InstalledPluginsSettings } from "./sections/installed-plugins";
-import { ProvidersSettings } from "./sections/providers";
-import type { SettingsSectionId } from "@/lib/settings-sections";
 
-export interface SettingsSectionView {
-  component: ComponentType;
-  description?: string;
-  experiment?: ExperimentKey;
-  keepLoaded?: ComponentType;
-  layout?: "page" | "own-header" | "full-width";
-}
+export { AiServicesSettingsSection } from "./AiServicesSettingsSection";
+export { ArchivedThreadsSettingsSection } from "./ArchivedThreadsSettingsSection";
+export { BrowserSettingsSection } from "./BrowserSettingsSection";
+export { DevicesSettingsSection } from "./DevicesSettingsSection";
+export { KeyboardSettingsSection } from "./KeyboardSettingsSection";
+export { MachineEnvironmentSettings } from "./MachineEnvironmentSettings";
+export { MarketplacesSettingsSection } from "./MarketplacesSettingsSection";
+export { MobileAppSection } from "./MobileAppSection";
+export { ProjectsSettingsSection } from "./ProjectsSettingsSection";
+export { UpdatesSettingsSection } from "./UpdatesSettingsSection";
+export { AppearanceSettings } from "./sections/appearance";
+export { CommunitySettings } from "./sections/community";
+export { ExperimentsSettings } from "./sections/experiments";
+export { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";
+export { GeneralSettings } from "./sections/general";
+export { InstalledPluginsSettings } from "./sections/installed-plugins";
+export { ProvidersSettings } from "./sections/providers";
 
-function MachinesSettings() {
+export function MachinesSettings() {
   return (
     <MachinesSettingsSection>
       <MachineAccessSettings />
     </MachinesSettingsSection>
   );
 }
-
-export const SETTINGS_SECTION_VIEWS: Record<
-  SettingsSectionId,
-  SettingsSectionView
-> = {
-  general: { component: GeneralSettings },
-  providers: { component: ProvidersSettings },
-  "ai-services": {
-    component: AiServicesSettingsSection,
-    description:
-      "Choose services for thread titles, commit messages, and voice input. Automatic prefers bb cloud, then other available services. A service you choose stays selected.",
-  },
-  appearance: { component: AppearanceSettings },
-  keyboard: { component: KeyboardSettingsSection },
-  browser: { component: BrowserSettingsSection },
-  files: { component: FilesSettings, keepLoaded: KeepLocalOpenTargetsLoaded },
-  projects: { component: ProjectsSettingsSection, layout: "own-header" },
-  machines: { component: MachinesSettings, layout: "own-header" },
-  mobile: { component: MobileAppSection },
-  devices: {
-    component: DevicesSettingsSection,
-    description: "Sign in other browsers, phones and computers to this bb.",
-    experiment: "serverRoutes",
-  },
-  "environment-variables": { component: MachineEnvironmentSettings },
-  updates: { component: UpdatesSettingsSection },
-  plugins: { component: InstalledPluginsSettings, layout: "full-width" },
-  marketplaces: { component: MarketplacesSettingsSection },
-  experiments: { component: ExperimentsSettings },
-  community: { component: CommunitySettings },
-  archived: { component: ArchivedThreadsSettingsSection },
-};

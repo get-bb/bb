@@ -3,13 +3,13 @@ import { matchPath, useLocation } from "react-router-dom";
 import { AppPageHeader } from "@/components/layout/AppPageHeader";
 import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
 import { SettingsPage } from "@/components/settings/SettingsPage";
-import { SETTINGS_SECTION_VIEWS } from "@/components/settings/settings-section-views";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
 import type { HiddenSettings } from "@/components/settings/settings-search";
 import {
-  SETTINGS_NAV_SECTIONS,
   type SettingsSectionId,
-  getSettingsTargetPath,
+  getSettingsSectionPath,
+  isSettingsSectionId,
 } from "@/lib/settings-sections";
 import {
   Sidebar,
@@ -39,12 +39,18 @@ export function useSettingsStoryRoute(): SettingsStoryRoute {
   if (projectMatch?.params.projectId !== undefined) {
     return { kind: "project", id: projectMatch.params.projectId };
   }
-  const section = SETTINGS_NAV_SECTIONS.find((entry) =>
+  const section = CORE_SETTINGS_SECTIONS.find((entry) =>
     entry.id === "general"
       ? pathname === SETTINGS_ROUTE_PATH
-      : getSettingsTargetPath({ section: entry.id }) === pathname,
+      : getSettingsSectionPath(entry.id) === pathname,
   );
-  return { kind: "section", id: section?.id ?? "general" };
+  return {
+    kind: "section",
+    id:
+      section !== undefined && isSettingsSectionId(section.id)
+        ? section.id
+        : "general",
+  };
 }
 
 const STORY_HIDDEN_SETTINGS: HiddenSettings = {
@@ -108,7 +114,9 @@ export function SettingsStoryChrome({
       : route.kind === "project"
         ? "projects"
         : "machines");
-  const { description, layout } = SETTINGS_SECTION_VIEWS[resolvedActiveSection];
+  const activeEntry = CORE_SETTINGS_SECTIONS.find(
+    (entry) => entry.id === resolvedActiveSection,
+  );
 
   return (
     <SidebarProvider
@@ -123,7 +131,7 @@ export function SettingsStoryChrome({
             activePluginId: null,
             activeSection: resolvedActiveSection,
             pluginEntries: STORY_PLUGIN_ENTRIES,
-            sections: SETTINGS_NAV_SECTIONS,
+            sections: CORE_SETTINGS_SECTIONS,
           }}
           onResizeMouseDown={() => {}}
           pluginSettingSearch={{
@@ -151,10 +159,10 @@ export function SettingsStoryChrome({
             ) : (
               <PageShell contentClassName="pt-4 md:pt-5">
                 <div className="mx-auto w-full max-w-3xl pb-10">
-                  {layout === "own-header" ? (
+                  {activeEntry?.layout === "own-header" ? (
                     children
                   ) : (
-                    <SettingsPage description={description}>
+                    <SettingsPage description={activeEntry?.description}>
                       {children}
                     </SettingsPage>
                   )}

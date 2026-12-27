@@ -1,68 +1,89 @@
 import "@bb/shared-ui/icon-extended";
+import { useMemo } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { PluginSettingsPage } from "@/components/plugin/PluginSettings";
 import { SettingsPage } from "@/components/settings/SettingsPage";
+import { SettingsSlotEntryMount } from "@/components/settings/SettingsSlotEntryMount";
 import { useSettingsNavState } from "@/components/settings/settings-nav";
-import {
-  SETTINGS_SECTION_VIEWS,
-  type SettingsSectionView,
-} from "@/components/settings/settings-section-views";
 import { useRevealSettingsSearchTarget } from "@/components/settings/useRevealSettingsSearchTarget";
 import { PageShell } from "@/components/ui/page-shell.js";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { useSettingsSections } from "@/hooks/useSettingsNavSections";
+import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
+import {
+  readSettingsSlot,
+  type SettingsNavSection,
+} from "@/lib/settings-sections";
+import { SETTINGS_SLOTS } from "@/lib/settings-slots";
 
-const KEEP_LOADED = Object.entries(SETTINGS_SECTION_VIEWS).flatMap(
-  ([id, { keepLoaded }]) =>
-    keepLoaded === undefined ? [] : [{ id, component: keepLoaded }],
-);
-
-function SettingsSectionContent({ view }: { view: SettingsSectionView }) {
-  const { component: Section, description, layout = "page" } = view;
-  if (layout === "own-header") return <Section />;
+function SettingsSectionContent({ section }: { section: SettingsNavSection }) {
+  const content = (
+    <SettingsSlotEntryMount
+      entry={section}
+      slot={SETTINGS_SLOTS.section}
+      input={{}}
+    />
+  );
+  if (section.layout === "own-header") return content;
   return (
-    <SettingsPage description={description}>
-      <Section />
-    </SettingsPage>
+    <SettingsPage description={section.description}>{content}</SettingsPage>
   );
 }
 
 function SettingsContent() {
   const { pathname } = useLocation();
   const experiments = useSystemConfig().data?.experiments;
+  const sections = useSettingsSections();
   const { activePluginId, activeSection, hasUnknownSection } =
     useSettingsNavState();
-  const view =
-    activeSection === null ? null : SETTINGS_SECTION_VIEWS[activeSection];
+  const section = sections.find((entry) => entry.id === activeSection);
   const switchedOff =
-    view?.experiment !== undefined && experiments?.[view.experiment] === false;
+    section?.experiment !== undefined &&
+    experiments?.[section.experiment] === false;
   if (hasUnknownSection || switchedOff) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
   }
-  if (view?.layout === "full-width") {
-    const Section = view.component;
-    return <Section />;
+  if (section?.layout === "full-width") {
+    return (
+      <SettingsSlotEntryMount
+        entry={section}
+        slot={SETTINGS_SLOTS.section}
+        input={{}}
+      />
+    );
   }
   return (
     <PageShell key={pathname} contentClassName="pt-4 md:pt-5">
       <div className="mx-auto w-full max-w-3xl pb-10">
         {activePluginId !== null ? (
           <PluginSettingsPage pluginId={activePluginId} />
-        ) : view !== null ? (
-          <SettingsSectionContent view={view} />
+        ) : section !== undefined ? (
+          <SettingsSectionContent section={section} />
         ) : null}
       </div>
     </PageShell>
   );
 }
 
+function SettingsBackground() {
+  const slots = usePluginSlotKind("appSlots");
+  const entries = useMemo(() => readSettingsSlot(slots, "background"), [slots]);
+  return entries.map((entry) => (
+    <SettingsSlotEntryMount
+      key={`${entry.pluginId}:${entry.id}`}
+      entry={entry}
+      slot={SETTINGS_SLOTS.background}
+      input={{}}
+    />
+  ));
+}
+
 export function SettingsView() {
   useRevealSettingsSearchTarget();
   return (
     <>
-      {KEEP_LOADED.map(({ id, component: KeepLoaded }) => (
-        <KeepLoaded key={id} />
-      ))}
+      <SettingsBackground />
       <SettingsContent />
     </>
   );

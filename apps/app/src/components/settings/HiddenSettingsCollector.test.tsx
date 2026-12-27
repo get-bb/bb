@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   systemCliCommandQueryKey,
   systemConfigQueryKey,
@@ -15,9 +15,9 @@ import {
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { SETTINGS_NAV_SECTIONS } from "@/lib/settings-sections";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
+import { loadSettingsVisibilities } from "@/settings-sections/parts";
 import { HiddenSettingsCollector } from "./HiddenSettingsCollector";
-import { SETTINGS_SECTION_SEARCHES } from "./settings-section-searches";
 import type { HiddenSettings } from "./settings-search";
 
 const LOCAL_URL = "http://localhost:3000/";
@@ -48,13 +48,15 @@ function renderHiddenSettings(args: {
     return (
       <HiddenSettingsCollector
         onChange={setHidden}
-        sections={SETTINGS_NAV_SECTIONS}
+        sections={CORE_SETTINGS_SECTIONS}
       />
     );
   }
   render(<Collected />, { wrapper });
   return latest;
 }
+
+beforeAll(loadSettingsVisibilities);
 
 afterEach(() => {
   cleanup();
@@ -146,10 +148,8 @@ describe("HiddenSettingsCollector", () => {
       cliCommandSupported: false,
       performanceDiagnosticsAvailable: false,
     });
-    for (const { id } of SETTINGS_NAV_SECTIONS) {
-      const titles = SETTINGS_SECTION_SEARCHES[id].settings.map(
-        (setting) => setting.title,
-      );
+    for (const { id, search } of CORE_SETTINGS_SECTIONS) {
+      const titles = search.settings.map((setting) => setting.title);
       expect(titles).toEqual(
         expect.arrayContaining([...(hiddenSettings[id] ?? [])]),
       );

@@ -1,54 +1,63 @@
 import { useMemo } from "react";
+import type { Experiments } from "@bb/domain";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useHostDaemon, useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
 import type { LocalHostDaemonAccessState } from "@/lib/local-host-daemon-access";
-import type { PluginFileOpenerSlot } from "@/lib/plugin-slots";
 import {
-  SETTINGS_NAV_SECTIONS,
+  usePluginSlotKind,
+  type PluginFileOpenerSlot,
+} from "@/lib/plugin-slots";
+import {
+  readSettingsSections,
   type SettingsNavSection,
 } from "@/lib/settings-sections";
 
+export function useSettingsSections(): readonly SettingsNavSection[] {
+  const slots = usePluginSlotKind("appSlots");
+  return useMemo(() => readSettingsSections(slots), [slots]);
+}
+
 export function filterSettingsNavSections({
+  sections,
   hasDaemon,
   accessState,
   fileOpenerCount,
-  serverRoutes,
+  experiments,
 }: {
+  sections: readonly SettingsNavSection[];
   hasDaemon: boolean;
   accessState: LocalHostDaemonAccessState;
   fileOpenerCount: number;
-  serverRoutes: boolean;
+  experiments: Partial<Experiments> | undefined;
 }): readonly SettingsNavSection[] {
-  return SETTINGS_NAV_SECTIONS.filter((section) => {
-    switch (section.id) {
-      case "files":
-        return (
-          hasDaemon || accessState !== "unavailable" || fileOpenerCount > 0
-        );
-      case "devices":
-        return serverRoutes;
-      default:
-        return true;
+  return sections.filter((section) => {
+    if (section.id === "files") {
+      return hasDaemon || accessState !== "unavailable" || fileOpenerCount > 0;
     }
+    return (
+      section.experiment === undefined ||
+      experiments?.[section.experiment] === true
+    );
   });
 }
 
 export function useSettingsNavSections(
   fileOpeners: readonly PluginFileOpenerSlot[],
 ): readonly SettingsNavSection[] {
+  const sections = useSettingsSections();
   const { hasDaemon } = useHostDaemon();
   const { accessState } = useLocalHostDaemonAccess();
-  const serverRoutes =
-    useSystemConfig().data?.experiments.serverRoutes ?? false;
+  const experiments = useSystemConfig().data?.experiments;
 
   return useMemo(
     () =>
       filterSettingsNavSections({
+        sections,
         hasDaemon,
         accessState,
         fileOpenerCount: fileOpeners.length,
-        serverRoutes,
+        experiments,
       }),
-    [accessState, serverRoutes, fileOpeners.length, hasDaemon],
+    [accessState, experiments, fileOpeners.length, hasDaemon, sections],
   );
 }

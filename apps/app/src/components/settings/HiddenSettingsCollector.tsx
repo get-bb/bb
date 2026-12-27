@@ -1,34 +1,44 @@
 import {
   useCallback,
-  type ComponentType,
+  useMemo,
   type Dispatch,
   type SetStateAction,
 } from "react";
-import type {
-  SettingsNavSection,
-  SettingsSectionId,
+import { usePluginSlotKind } from "@/lib/plugin-slots";
+import {
+  readSettingsSlot,
+  type SettingsNavSection,
+  type SettingsSlotEntry,
 } from "@/lib/settings-sections";
+import {
+  SETTINGS_SLOTS,
+  type SettingsVisibilityProps,
+} from "@/lib/settings-slots";
 import type { HiddenSettings } from "./settings-search";
-import type { SettingsVisibilityProps } from "./settings-section-search";
-import { SETTINGS_SECTION_SEARCHES } from "./settings-section-searches";
+import { SettingsSlotEntryMount } from "./SettingsSlotEntryMount";
 
 type SetHiddenSettings = Dispatch<SetStateAction<HiddenSettings>>;
 
 function SectionCollector({
-  id,
+  entry,
   onChange,
-  visibility: Visibility,
 }: {
-  id: SettingsSectionId;
+  entry: SettingsSlotEntry<SettingsVisibilityProps>;
   onChange: SetHiddenSettings;
-  visibility: ComponentType<SettingsVisibilityProps>;
 }) {
+  const { id } = entry;
   const onHiddenChange = useCallback(
     (titles: readonly string[]) =>
       onChange((current) => ({ ...current, [id]: titles })),
     [id, onChange],
   );
-  return <Visibility onHiddenChange={onHiddenChange} />;
+  return (
+    <SettingsSlotEntryMount
+      entry={entry}
+      slot={SETTINGS_SLOTS.searchVisibility}
+      input={{ onHiddenChange }}
+    />
+  );
 }
 
 export function HiddenSettingsCollector({
@@ -38,15 +48,18 @@ export function HiddenSettingsCollector({
   onChange: SetHiddenSettings;
   sections: readonly SettingsNavSection[];
 }) {
-  return sections.map(({ id }) => {
-    const { visibility } = SETTINGS_SECTION_SEARCHES[id];
-    return visibility ? (
+  const slots = usePluginSlotKind("appSlots");
+  const entries = useMemo(
+    () => readSettingsSlot<SettingsVisibilityProps>(slots, "searchVisibility"),
+    [slots],
+  );
+  return entries
+    .filter((entry) => sections.some((section) => section.id === entry.id))
+    .map((entry) => (
       <SectionCollector
-        key={id}
-        id={id}
+        key={`${entry.pluginId}:${entry.id}`}
+        entry={entry}
         onChange={onChange}
-        visibility={visibility}
       />
-    ) : null;
-  });
+    ));
 }
