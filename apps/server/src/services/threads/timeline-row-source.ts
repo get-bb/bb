@@ -4,6 +4,7 @@ import {
   listStoredTimelineChildRows,
   listStoredTimelineDelegationRows,
   listStoredTimelineMessageKeys,
+  listStoredTimelineRootMessageRows,
   listStoredTimelineRootRowsReaching,
   MAX_INLINE_OUTPUT_CHARS,
   TIMELINE_ROOT_PATH,
@@ -51,6 +52,7 @@ export interface TimelineRowSource {
   }): PlacedTimelineRow[];
   delegationRows(itemId: string): PlacedTimelineRow[];
   messageKeys(): StoredTimelineMessageKey[];
+  rootMessages(): PlacedTimelineRow[];
   outputs(sequences: readonly number[]): ReadonlyMap<number, string>;
 }
 
@@ -133,6 +135,10 @@ export function savedTimelineRowSource(
         fromStoredTimelineRow,
       ),
     messageKeys: () => listStoredTimelineMessageKeys(db, threadId),
+    rootMessages: () =>
+      listStoredTimelineRootMessageRows(db, threadId).map(
+        fromStoredTimelineRow,
+      ),
     outputs: (sequences) =>
       readFinishedCallOutputs(db, {
         maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
@@ -259,5 +265,11 @@ export function followedTimelineRowSource(args: {
       visit(roots, TIMELINE_ROOT_PATH);
       return keys;
     },
+    rootMessages: () =>
+      roots.flatMap((row, position) =>
+        threadMessageSeq(row) === null
+          ? []
+          : [place(row, TIMELINE_ROOT_PATH, position)],
+      ),
   };
 }
