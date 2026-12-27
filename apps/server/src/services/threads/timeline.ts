@@ -1510,28 +1510,40 @@ function buildThreadTimelineInternal(
           threadId: thread.id,
         }
       : null;
-  const { decodedPrefix, selection: storedEventSelection } =
-    measureThreadTimelineStage(profile, "event-query", () => {
-      if (memoArgs === null) {
-        return { decodedPrefix: null, selection: selectRows(null).selection };
-      }
-      const lookup = measureThreadTimelineStage(
-        profile,
-        "selection-memo-lookup",
-        () => lookupLatestTimelineSelection(db, memoArgs),
-      );
-      if (lookup.selection !== null) {
-        return {
-          decodedPrefix: lookup.decodedPrefix,
-          selection: lookup.selection,
-        };
-      }
-      const result = selectTrimmedOrFreshRows(lookup.trimSource, (source) =>
-        selectRows(lookup.budgetFloor, source),
-      );
-      rememberLatestTimelineSelection(db, memoArgs, lookup, result);
-      return { decodedPrefix: null, selection: result.selection };
-    });
+  const {
+    decodedPrefix,
+    foldSlot,
+    selection: storedEventSelection,
+  } = measureThreadTimelineStage(profile, "event-query", () => {
+    if (memoArgs === null) {
+      return {
+        decodedPrefix: null,
+        foldSlot: null,
+        selection: selectRows(null).selection,
+      };
+    }
+    const lookup = measureThreadTimelineStage(
+      profile,
+      "selection-memo-lookup",
+      () => lookupLatestTimelineSelection(db, memoArgs),
+    );
+    if (lookup.selection !== null) {
+      return {
+        foldSlot: lookup.foldSlot,
+        decodedPrefix: lookup.decodedPrefix,
+        selection: lookup.selection,
+      };
+    }
+    const result = selectTrimmedOrFreshRows(lookup.trimSource, (source) =>
+      selectRows(lookup.budgetFloor, source),
+    );
+    rememberLatestTimelineSelection(db, memoArgs, lookup, result);
+    return {
+      decodedPrefix: null,
+      foldSlot: lookup.foldSlot,
+      selection: result.selection,
+    };
+  });
   const eventSelection =
     options.maxInlineOutputChars === null
       ? {
@@ -1610,17 +1622,11 @@ function buildThreadTimelineInternal(
           acceptedClientRequestContext,
           events: decodedEvents,
           fold:
-            memoArgs === null || !active
+            foldSlot === null || !active
               ? undefined
-              : keepTimelineProjectionFold(db, profile, {
+              : keepTimelineProjectionFold(foldSlot, profile, {
                   decodedRows: decodedRawEvents,
                   key: JSON.stringify([
-                    thread.id,
-                    memoArgs.epochSequenceStart,
-                    memoArgs.eventBudget,
-                    memoArgs.excludeDiagnosticEvents,
-                    memoArgs.maxInlineOutputChars,
-                    memoArgs.page.segmentLimit,
                     includeDiagnosticOperations,
                     options.providerDisplayName ?? null,
                     snapshot.status,
@@ -1633,7 +1639,6 @@ function buildThreadTimelineInternal(
                       events: decodedEvents,
                       options: timelineOptions,
                     }),
-                  threadId: thread.id,
                 }),
           options: timelineOptions,
         }),
