@@ -1072,6 +1072,18 @@ describe("incremental conversation outlines", () => {
     },
   );
 
+  it("matches a full rebuild when a steer that already failed gets a late rejection", () => {
+    withTestThread((testThread) => {
+      appendRows(
+        testThread,
+        steeredHistory([request(EARLY_STEER, "steered"), commandFailure()]),
+      );
+      expectMatchesFull(testThread);
+      appendRows(testThread, [rejected(EARLY_STEER), delta("live", " more")]);
+      expectMatchesFull(testThread);
+    });
+  });
+
   it("gives a later command failure to an earlier rejected steer, as a full rebuild does", () => {
     withTestThread((testThread) => {
       appendRows(
