@@ -57,7 +57,7 @@ export interface StoredTimelines {
   cleanupSweep(now: number): ItemSweep;
   answer<T>(
     thread: Thread,
-    answerFrom: (source: TimelineRowSource) => T,
+    answerFrom: (source: TimelineRowSource) => T | null,
   ): T | null;
   read(thread: Thread): TimelineRowSource | null;
   whenIdle(): Promise<void>;
@@ -253,6 +253,7 @@ export function createStoredTimelines(
       const source = followedTimelineRowSource({
         maxSequence: endSequence - 1,
         outputs: (sequences) => followed.outputs.read(sequences),
+        sequenceStart: followed.projection.sequenceStart,
         timeline: followed.timeline,
         views: followed.views,
       });
@@ -304,6 +305,7 @@ export function createStoredTimelines(
       : savedTimelineRowSource(db, {
           liveStatusJson: stored.liveStatusJson,
           maxSequence: endSequence - 1,
+          sequenceStart: projection.sequenceStart,
           threadId: thread.id,
         });
   }

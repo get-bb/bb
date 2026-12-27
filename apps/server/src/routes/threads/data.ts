@@ -50,6 +50,7 @@ import {
   listStoredConversationOutline,
   readStoredThreadMessage,
 } from "../../services/threads/stored-timeline-messages.js";
+import { readKeptTurnDetails } from "../../services/threads/stored-timeline-turn-details.js";
 import type { TimelineRowSource } from "../../services/threads/timeline-row-source.js";
 import type {
   ThreadTimelinePageKind,
@@ -348,11 +349,24 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
   get(routes.timelineTurnSummaryDetails, (context, query) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     const settings = getAppSettings(deps.db);
+    const deferContent = query.deferContent === "true";
+    const selection = {
+      itemId: query.itemId ?? null,
+      sourceSeqEnd: parseInteger(query.sourceSeqEnd, "sourceSeqEnd"),
+      sourceSeqStart: parseInteger(query.sourceSeqStart, "sourceSeqStart"),
+      turnId: query.turnId,
+    };
     return context.json(
       buildTimelineTurnSummaryDetails(deps.db, thread, {
+        ...selection,
         beforeCursor: query.beforeCursor,
-        deferContent: query.deferContent === "true",
-        itemId: query.itemId ?? null,
+        deferContent,
+        readKeptRows: () =>
+          deferContent
+            ? deps.storedTimelines.answer(thread, (rows) =>
+                readKeptTurnDetails(deps.db, thread, selection, rows),
+              )
+            : null,
         completedTurnDisplay: resolveThreadCompletedTurnDisplay(
           deps,
           settings,
@@ -364,9 +378,6 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
           deps,
           thread.providerId,
         ),
-        turnId: query.turnId,
-        sourceSeqStart: parseInteger(query.sourceSeqStart, "sourceSeqStart"),
-        sourceSeqEnd: parseInteger(query.sourceSeqEnd, "sourceSeqEnd"),
       }),
     );
   });

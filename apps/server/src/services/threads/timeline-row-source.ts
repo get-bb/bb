@@ -33,6 +33,7 @@ import {
 } from "./timeline-row-view.js";
 
 export interface TimelineRowSource {
+  readonly sequenceStart: number;
   readonly maxSequence: number;
   readonly liveStatus: ThreadTimelineLiveStatus;
   segmentStart(args: {
@@ -62,7 +63,7 @@ interface ExpandedTimelineRow {
 }
 
 export function timelineChildRows(
-  source: TimelineRowSource,
+  source: Pick<TimelineRowSource, "childRows">,
   parent: PlacedTimelineRow,
 ): PlacedTimelineRow[] {
   return source.childRows({
@@ -73,7 +74,7 @@ export function timelineChildRows(
 }
 
 export function showTimelineRows(
-  source: TimelineRowSource,
+  source: Pick<TimelineRowSource, "childRows" | "outputs">,
   rows: readonly PlacedTimelineRow[],
   now: number,
 ): ShownTimelineRows {
@@ -109,11 +110,17 @@ export function showTimelineRows(
 
 export function savedTimelineRowSource(
   db: DbConnection,
-  args: { liveStatusJson: string; maxSequence: number; threadId: string },
+  args: {
+    liveStatusJson: string;
+    maxSequence: number;
+    sequenceStart: number;
+    threadId: string;
+  },
 ): TimelineRowSource {
   const { threadId } = args;
   const liveStatus: ThreadTimelineLiveStatus = JSON.parse(args.liveStatusJson);
   return {
+    sequenceStart: args.sequenceStart,
     maxSequence: args.maxSequence,
     liveStatus,
     segmentStart: (range) =>
@@ -151,10 +158,11 @@ export function savedTimelineRowSource(
 export function followedTimelineRowSource(args: {
   maxSequence: number;
   outputs: TimelineRowSource["outputs"];
+  sequenceStart: number;
   timeline: FollowedTimeline;
   views: WeakMap<TimelineRow, TimelineRowView>;
 }): TimelineRowSource {
-  const { maxSequence, outputs, timeline, views } = args;
+  const { maxSequence, outputs, sequenceStart, timeline, views } = args;
   const roots = timeline.rows();
   const place = (
     row: TimelineRow,
@@ -193,6 +201,7 @@ export function followedTimelineRowSource(args: {
     return rows;
   };
   return {
+    sequenceStart,
     maxSequence,
     liveStatus: timeline.liveStatus(),
     outputs,

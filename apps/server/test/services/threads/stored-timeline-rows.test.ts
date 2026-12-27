@@ -292,6 +292,7 @@ describe("stored timeline rows", () => {
             saved,
             followedTimelineRowSource({
               maxSequence: lastSequence,
+              sequenceStart: 0,
               outputs: saved.outputs,
               timeline,
               views: new WeakMap(),
