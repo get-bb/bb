@@ -105,6 +105,11 @@
     "icon": "Zap"
   },
   {
+    "id": "bb--prompt-history",
+    "name": "Prompt history",
+    "icon": "ArrowTurnBackward"
+  },
+  {
     "id": "bb--skills-marketplace",
     "name": "Skills marketplace",
     "icon": "Search"

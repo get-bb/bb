@@ -1,3 +1,4 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import { getEnvironment, getThread } from "@bb/db";
 import type { DbConnection, DbTransaction, EnvironmentRow } from "@bb/db";
 import type {
@@ -47,7 +48,6 @@ import {
 import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { resolvePermissionEscalation } from "./thread-runtime-config.js";
 import { resolveThreadRuntimeState } from "./thread-runtime-display.js";
-import { recordAcceptedPromptHistoryEntry } from "../prompt-history.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import {
   LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -449,16 +449,16 @@ export function appendAndQueueSendThreadMessageInTransaction({
             requestId,
           },
         );
-      recordAcceptedPromptHistoryEntry(
-        { db: tx },
-        {
-          thread,
-          input,
-          initiator,
-          target,
-          requestSequence: appended.sequence,
-        },
-      );
+      emitThreadWrite(tx, "messageSent", () => ({
+        threadId: thread.id,
+        projectId: thread.projectId,
+        parentThreadId: thread.parentThreadId,
+        sequence: appended.sequence,
+        opening: target.kind === "thread-start",
+        initiator,
+        input,
+        hostId: threadTargetHostId({ db }, thread),
+      }));
       const queueResult = queueInTransaction({
         requestEventSequence: appended.sequence,
         tx,

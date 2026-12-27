@@ -196,6 +196,7 @@ import {
 } from "./navigation-hrefs.js";
 import { sliceUtf16Head } from "@bb/text-utils";
 import { isComposerDraftEmpty } from "../internal/composer-view.js";
+import { serviceOwner, type GraphService } from "../internal/graph-contract.js";
 import {
   appendComposerDraft,
   appendQuoteToComposerDraft,
@@ -2626,7 +2627,7 @@ export interface LoadPluginAppOptions {
   environments?: import("../resources.js").AppEnvironments;
   /** Thread service double for an entry injecting threads. Omitted IDs report notFound. */
   threads?: import("../client.js").AppThreads;
-  /** Owner for Context app service declarations. */
+  /** The plugin's ID. Omitted: the owner of the first service the app provides. */
   pluginId?: string;
   /** Transport double for declared Context namespaces, scoped to this app generation. */
   remote?: {
@@ -2647,6 +2648,12 @@ export interface LoadPluginAppOptions {
    * Omitted → false, as in a web browser.
    */
   hasServers?: boolean;
+}
+
+function providedAs(definition: object): string | undefined {
+  const { provides } = definition as { provides?: unknown };
+  if (!Array.isArray(provides) || provides.length === 0) return undefined;
+  return serviceOwner((provides as readonly GraphService[])[0]!.id);
 }
 
 /**
@@ -2674,7 +2681,7 @@ export async function loadPluginApp(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
-  const appId = options.pluginId ?? "test-plugin";
+  const appId = options.pluginId ?? providedAs(definition) ?? "test-plugin";
   const lifetime = remote?.signal ?? new AbortController().signal;
   const link: AppSlotLink = { forget: () => {}, provide: () => {} };
   const linkedSlot = () => {
@@ -2794,7 +2801,7 @@ export async function loadPluginApp(
       },
       clients.binding,
       {
-        pluginId: options.pluginId ?? "test-plugin",
+        pluginId: appId,
         capture(context) {
           appContext = context;
         },
@@ -3555,6 +3562,7 @@ export function renderSlot<
       return {
         tab: tabOptions.tab,
         ...(tabOptions.title === undefined ? {} : { title: tabOptions.title }),
+        ...(tabOptions.key === undefined ? {} : { key: tabOptions.key }),
         ...(tabOptions.params === undefined
           ? {}
           : { params: strictJsonRoundTrip(tabOptions.params, "tab params") }),

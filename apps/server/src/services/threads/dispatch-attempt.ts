@@ -1,3 +1,4 @@
+import { threadWritesHeard } from "../plugins/plugin-thread-writes.js";
 import {
   requestQueuedMachineReadiness,
   requestQueuedMessageDispatch,
@@ -402,6 +403,7 @@ async function runDispatchAttempt(
   }
   assertThreadHostAcceptsWork(deps.db, thread);
   await deps.providerRegistry.whenProviderRegistered(thread.providerId);
+  await threadWritesHeard(deps.db);
   if (
     args.source.kind !== "drain" &&
     thread.environmentId === null &&

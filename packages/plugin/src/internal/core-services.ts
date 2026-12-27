@@ -13,6 +13,7 @@ import type {
 import type { Client, Service } from "../contract.js";
 import type * as Stable from "../core.js";
 import type * as Experimental from "../experimental.js";
+import type * as Tables from "../tables.js";
 
 export interface CoreScope {
   readonly api: BbPluginApi;
@@ -28,11 +29,13 @@ type ServerContracts<M> = {
   ]: M[K];
 };
 type Contracts = ServerContracts<typeof Stable> &
-  ServerContracts<typeof Experimental>;
+  ServerContracts<typeof Experimental> &
+  ServerContracts<typeof Tables>;
 /** Core contracts that a plugin that ships with bb implements. */
 const moved = [
   "agent-skills",
   "ai-services",
+  "prompt-history",
   "skill-registry",
   "terminals",
 ] as const;
@@ -70,6 +73,9 @@ const services: CoreServices = {
     migrate: (database, statements) => storage.migrate(database, statements),
     directory: () => storage.experimental_directory(),
   }),
+  database: ({ api }) =>
+    api.internal_DO_NOT_USE_database as Client<typeof Tables.Database>,
+  "thread-writes": () => ({}),
   background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],
@@ -103,8 +109,6 @@ const services: CoreServices = {
   theme: ({ api }) => later(() => api.sdk.theme),
   "thread-sections": ({ api }) => later(() => api.sdk.threadSections),
   status: ({ api }) => later(() => api.sdk.status),
-  "prompt-history": ({ api }) =>
-    later(() => api.sdk.experimental_promptHistory),
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
   access: ({ api }) => later(() => api.sdk.experimental_access),
@@ -135,6 +139,14 @@ export function coreProvider(
     service,
     client: ({ signal }: Consumer) => make(scope(signal)),
     listen(member, consumer, listener, options, signal) {
+      if (service.id === "thread-writes")
+        return scope(signal).api.internal_DO_NOT_USE_onThreadWrite(
+          member,
+          (payload) => {
+            if (consumer.live() && !signal.aborted)
+              return Reflect.apply(listener, undefined, [payload]);
+          },
+        );
       if (!consumer.native)
         throw new Error(`"${service.id}/${member}" is not available here`);
       return consumer.native(service, member, listener, options, signal);

@@ -31,10 +31,12 @@ export const SCRIPT_JOB_TOOL_NAME = "pi.codemode.bb_script_job";
 const JOB_KEY = "job";
 const SCRIPT_KEY = "script";
 const STARTED_MEMO = "bb.scriptJob.startedAt";
+const PENDING_STORE_MEMO = "bb.scriptJob.pendingStore";
 const INDEX_CHECKPOINT_EVERY = 64;
 const FLUSH_AFTER_MS = 100;
 const NOTICES_KEPT = 20;
 const ARGS_PREVIEW_CHARS = 200;
+const STORED_KEYS_NAMED = 5;
 
 export const YIELD_AFTER_MS = 30_000;
 export const YIELD_AFTER_MAX_MS = 10 * 60_000;
@@ -56,6 +58,7 @@ export interface ScriptLifetime {
 
 export interface ScriptRunHooks {
   limit: ScriptLimit;
+  pendingStore: Readonly<Record<string, string>>;
   onDeadline(at: number): void;
   onOutput(item: CodemodeOutputItem): void;
   onSignal(name: "notify" | "yield", data: string): void;
@@ -68,6 +71,7 @@ export interface ScriptRunHooks {
 export const NOTICE_GRACE_MS = 2_000;
 export const PROGRESS_WAKE_EVERY_MS = 60_000;
 export const NOTICE_RESULT_CHARS = 4_000;
+export const NOTICE_HEAD_CHARS = 1_000;
 export const ENDED_JOBS_KEPT = 20;
 export const JOB_OUTPUT_PAGE_BYTES = 16 * 1024;
 export const JOB_OUTPUT_PAGE_MAX_BYTES = 256 * 1024;
@@ -105,7 +109,11 @@ export type ScriptJobSeed = {
   startedAt: number;
 };
 
-export type ScriptJobHandOff = { at: number; outputBytes: number };
+export type ScriptJobHandOff = {
+  at: number;
+  outputBytes: number;
+  events: number;
+};
 
 export type ScriptJobNotice = { seq: number; at: number; text: string };
 
@@ -118,6 +126,7 @@ export type ScriptJobRecord = ScriptJobSeed & {
   output: { events: number; bytes: number; dropped: number };
   yieldRequested: boolean;
   handOff: ScriptJobHandOff | null;
+  shownChars: number;
   notices: ScriptJobNotice[];
   noticeCount: number;
   completion: ScriptJobCompletion;
@@ -138,6 +147,7 @@ function fresh(): Omit<ScriptJobRecord, keyof ScriptJobSeed> {
     output: { events: 0, bytes: 0, dropped: 0 },
     yieldRequested: false,
     handOff: null,
+    shownChars: 0,
     notices: [],
     noticeCount: 0,
     completion: "none",
@@ -151,7 +161,7 @@ function fresh(): Omit<ScriptJobRecord, keyof ScriptJobSeed> {
 
 export const ScriptJobDoc = defineDocFamily<ScriptJobRecord, ScriptJobSeed>({
   kind: "bb.script-job",
-  version: 4,
+  version: 5,
   scope: "session",
   family: true,
   initial: (seed) => ({ ...seed, ...fresh() }),
@@ -163,6 +173,10 @@ export const ScriptJobDoc = defineDocFamily<ScriptJobRecord, ScriptJobSeed>({
         value.view === undefined && job.status !== "running"
           ? "closed"
           : job.view,
+      handOff:
+        job.handOff === null
+          ? null
+          : { ...job.handOff, events: job.handOff.events ?? 0 },
       notices: job.notices.map((notice, index) => ({
         ...notice,
         seq: notice.seq ?? job.noticeCount - job.notices.length + index + 1,
@@ -556,7 +570,7 @@ type Decision =
   | { kind: "detached"; handOff: ScriptJobHandOff };
 
 type Captured =
-  | { kind: "output"; text: string }
+  | { kind: "output"; text: string; console: boolean }
   | { kind: "notify"; text: string }
   | { kind: "yield" };
 
@@ -564,6 +578,7 @@ interface Capture extends ScriptRunHooks {
   begin(): Promise<void>;
   flush(): Promise<void>;
   conflicts(): readonly string[];
+  charsShown(result: string, handOff: ScriptJobHandOff): number;
 }
 
 function textOfResult(result: JsonValue | null): string {
@@ -585,6 +600,53 @@ function textOfResult(result: JsonValue | null): string {
         : [],
     )
     .join("");
+}
+
+const RESULT_HEAD =
+  /^Script (?:completed|failed)\nWall time [\d.]+ seconds\nOutput:\n/u;
+const TEXT_HEAD = /^==> text \d+\/\d+ <==\n/u;
+
+function headOf(result: string): string {
+  return RESULT_HEAD.exec(result)?.[0] ?? "";
+}
+
+function endOfShown(result: string, shown: readonly Captured[]): number {
+  let at = headOf(result).length;
+  if (at === 0) {
+    return 0;
+  }
+  for (const event of shown) {
+    if (event.kind !== "output" || event.console) {
+      continue;
+    }
+    const head = TEXT_HEAD.exec(result.slice(at, at + 40))?.[0] ?? "";
+    if (!result.startsWith(event.text, at + head.length)) {
+      break;
+    }
+    at += head.length + event.text.length;
+    if (!event.text.endsWith("\n") && result[at] === "\n") {
+      at += 1;
+    }
+  }
+  return at;
+}
+
+const STORE_CALL =
+  /(?<![\w$.])store\(\s*(?:"([^"\\\n]+)"|'([^'\\\n]+)'|`([^`\\$\n]+)`)\s*,(?!\s*undefined\s*\))/gu;
+
+export function storedKeysIn(code: string): string[] {
+  const keys = new Set<string>();
+  for (const [, double, single, template] of code.matchAll(STORE_CALL)) {
+    keys.add(double ?? single ?? template ?? "");
+  }
+  return [...keys];
+}
+
+export function notStoredYetText(
+  key: string,
+  job: { id: string; description: string | null },
+): string {
+  return `${JSON.stringify(key)} is not stored yet: the script ${job.id}${job.description === null ? "" : ` (${job.description})`} that stores it is still running. What a script stores can be loaded once it has ended, and bb tells you when a background script ends. Until then do work that does not need it, or end your turn.`;
 }
 
 export function elapsedText(ms: number): string {
@@ -622,20 +684,29 @@ const ENDED_AS: Record<Exclude<ScriptJobStatus, "running">, string> = {
   lost: "Was lost",
 };
 
+function newInResult(job: Readonly<ScriptJobRecord>): string {
+  const result = textOfResult(job.result);
+  const head = headOf(result);
+  const shown = Math.max(0, job.shownChars - head.length);
+  const rest = result.slice(head.length + shown);
+  const all = `jobs_output({ id: "${job.id}" })`;
+  const left = rest.length - NOTICE_RESULT_CHARS;
+  const body =
+    left <= 0
+      ? rest
+      : `${rest.slice(0, NOTICE_HEAD_CHARS)}\n\n[${left} characters are left out here. All of it: ${all}]\n\n${rest.slice(NOTICE_HEAD_CHARS - NOTICE_RESULT_CHARS)}`;
+  return shown === 0
+    ? `${head}${body}`
+    : `${head}[What it printed before it went to the background, which you were given then, is not repeated. All of it: ${all}]\n${body === "" ? "(nothing more)" : body}`;
+}
+
 export function endedNotice(job: Readonly<ScriptJobRecord>): string {
   const status = job.status === "running" ? "lost" : job.status;
   const said = unposted(job);
-  const result = textOfResult(job.result);
-  const cut = result.length > NOTICE_RESULT_CHARS;
   return [
     `${nameOf(job)} ${ENDED_AS[status]} after ${elapsedText((job.endedAt ?? job.startedAt) - job.startedAt)}.`,
     ...(said === "" ? [] : [`Before that it said (notify):\n${said}`]),
-    cut ? `${result.slice(0, NOTICE_RESULT_CHARS)}…` : result,
-    ...(cut
-      ? [
-          `[The result is cut here. All of it: jobs_output({ id: "${job.id}" })]`,
-        ]
-      : []),
+    newInResult(job),
   ].join("\n\n");
 }
 
@@ -688,8 +759,8 @@ function rendered(event: Captured): string {
 
 function capturedOf(item: CodemodeOutputItem): Captured {
   return item.type === "text"
-    ? { kind: "output", text: item.text }
-    : { kind: "output", text: `[image: ${item.mimeType}]` };
+    ? { kind: "output", text: item.text, console: item.console === true }
+    : { kind: "output", text: `[image: ${item.mimeType}]`, console: false };
 }
 
 export function handOffCalls(
@@ -745,6 +816,7 @@ export function handOffResult(
   handOff: ScriptJobHandOff,
   page: SpoolPage,
   calls: readonly HandOffCall[],
+  stores: readonly string[] = [],
 ): ToolExecutionResult {
   const seconds = (Math.max(0, handOff.at - job.startedAt) / 1000).toFixed(1);
   const shown = Math.min(page.nextOffset, handOff.outputBytes);
@@ -753,11 +825,18 @@ export function handOffResult(
     handOff.outputBytes === 0
       ? "(nothing yet)\n"
       : `${lineOf(page.text)}${left > 0 ? `[${left} more bytes of output so far, from offset ${shown}]\n` : ""}`;
+  const named = stores
+    .slice(0, STORED_KEYS_NAMED)
+    .map((key) => JSON.stringify(key));
+  const storing =
+    named.length === 0
+      ? ""
+      : ` What it stores (${named.join(", ")}${stores.length > named.length ? ", …" : ""}) can be loaded once it has ended, not before.`;
   return {
     output: [
       {
         type: "text",
-        text: `Script still running\nWall time ${seconds} seconds\nOutput so far:\n${output}\nThe script was not stopped: it goes on in the background as job ${job.id}. Do not run it again.`,
+        text: `Script still running\nWall time ${seconds} seconds\nOutput so far:\n${output}\nThe script was not stopped: it goes on in the background as job ${job.id}. Do not run it again.${storing}`,
       },
     ],
     details: {
@@ -800,6 +879,10 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
   const viewers = new Map<ConversationId, ReturnType<typeof setInterval>>();
   const waitingFor = new Map<string, Map<string, string>>();
   const heardFrom = new Set<string>();
+  const storing = new Map<
+    string,
+    { conversationId: ConversationId; keys: readonly string[] }
+  >();
   let runner: ScriptRunner | undefined;
   let disposed = false;
 
@@ -1094,9 +1177,35 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
     }
   }
 
+  async function pendingStoreOf(
+    jobId: string,
+    api: ToolExecutionApi,
+    context: Context,
+  ): Promise<Record<string, string>> {
+    const pending: Record<string, string> = {};
+    for (const [other, { conversationId, keys }] of [...storing]) {
+      if (
+        other === jobId ||
+        conversationId !== api.conversationId ||
+        keys.length === 0
+      ) {
+        continue;
+      }
+      const job = await api.snapshot(ScriptJobDoc, other, context);
+      for (const key of keys) {
+        pending[key] = notStoredYetText(key, {
+          id: other,
+          description: job?.description ?? null,
+        });
+      }
+    }
+    return pending;
+  }
+
   function capture(
     jobId: string,
     limit: ScriptLimit,
+    pendingStore: Readonly<Record<string, string>>,
     api: ToolExecutionApi,
     context: Context,
   ): Capture {
@@ -1106,6 +1215,8 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
     let dropped = 0;
     let dead = false;
     let pending: Captured[] = [];
+    const first: Captured[] = [];
+    let firstChars = 0;
     let conflicts: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     let writing: Promise<void> = Promise.resolve();
@@ -1180,6 +1291,10 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
 
     function take(event: Captured): void {
       seen += 1;
+      if (firstChars <= HAND_OFF_OUTPUT_BYTES) {
+        first.push(event);
+        firstChars += rendered(event).length;
+      }
       if (seen <= skip || dead) {
         return;
       }
@@ -1204,6 +1319,11 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       },
       flush,
       limit,
+      pendingStore,
+      charsShown: (result, handOff) =>
+        handOff.outputBytes > HAND_OFF_OUTPUT_BYTES
+          ? 0
+          : endOfShown(result, first.slice(0, handOff.events)),
       onDeadline: (deadline) => {
         lifetimes.set(api.callId, { limit, deadline });
       },
@@ -1247,21 +1367,32 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       }
       stopping.set(api.callId, stopping.get(api.callId) ?? false);
       const run = runner;
-      const captured = capture(
-        input.job,
-        input.limit === "job" ? "job" : "call",
-        api,
-        context,
-      );
-      await captured.begin();
-      capturing.set(input.job, captured);
+      storing.set(input.job, {
+        conversationId: api.conversationId,
+        keys: storedKeysIn(input.code),
+      });
+      let captured: Capture;
       let ran: Awaited<ReturnType<ScriptRunner>>;
       try {
+        captured = capture(
+          input.job,
+          input.limit === "job" ? "job" : "call",
+          await api.memo(
+            PENDING_STORE_MEMO,
+            await pendingStoreOf(input.job, api, context),
+            context,
+          ),
+          api,
+          context,
+        );
+        await captured.begin();
+        capturing.set(input.job, captured);
         ran = await scriptRunHooks.run(captured, () =>
           run(input.code, api, context),
         );
       } finally {
-        await captured.flush();
+        await capturing.get(input.job)?.flush();
+        storing.delete(input.job);
         capturing.delete(input.job);
         lifetimes.delete(api.callId);
         waitingFor.delete(api.callId);
@@ -1293,6 +1424,10 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
           job.endedAt = api.now();
           job.result = stored(result);
           job.conflicts = result.isError === true ? [] : conflicts;
+          job.shownChars =
+            job.handOff === null
+              ? 0
+              : captured.charsShown(textOfResult(job.result), job.handOff);
           if (job.attachment === "detached") {
             job.completion = "owed";
           }
@@ -1450,7 +1585,11 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
             if (due || (mayYield && job.yieldRequested)) {
               job.attachment = "detached";
               (await tx.doc(ScriptJobsDoc)).jobs[seed.id] = api.conversationId;
-              job.handOff = { at: api.now(), outputBytes: job.output.bytes };
+              job.handOff = {
+                at: api.now(),
+                outputBytes: job.output.bytes,
+                events: job.output.events,
+              };
               job.progressPosted = job.noticeCount;
               return { kind: "detached", handOff: { ...job.handOff } };
             }
@@ -1490,6 +1629,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
               decision.handOff,
               page,
               handOffCalls(live?.nestedTools ?? [], api.callId),
+              storedKeysIn(script.code),
             );
           }
           await Promise.race([ended, wake]);

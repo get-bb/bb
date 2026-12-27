@@ -23,7 +23,7 @@ await build({
   ...shared,
   conditions: ["source"],
   entryPoints: entries.filter((file) => !forTests.includes(file)),
-  external: ["react", "zod"],
+  external: ["react", "zod", "drizzle-orm"],
   platform: "neutral",
   splitting: true,
   plugins: [

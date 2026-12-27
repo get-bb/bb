@@ -466,6 +466,18 @@ export class ServiceGraph {
     return waiting.length ? this.waitingFor(node.source, waiting) : undefined;
   }
 
+  unusedDetail(id: string): string | undefined {
+    const entry = this.nodes.get(id)?.source.entry;
+    if (entry?.syntax !== "plugin") return undefined;
+    const problems = entry.value.optional.flatMap((wanted) => {
+      const provider = this.provider(wanted.id, this.live);
+      if (typeof provider !== "string") return [];
+      const found = declared(this.live.get(provider)?.source, wanted.id);
+      return versionProblem(wanted, found) ?? [];
+    });
+    return problems.length ? "Not using " + problems.join(", ") : undefined;
+  }
+
   private waitsFor({ source, unset }: Node, view: View) {
     return [
       ...this.missing(source, view),

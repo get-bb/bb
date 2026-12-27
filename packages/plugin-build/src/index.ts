@@ -16,6 +16,7 @@ export {
   type PluginSdkInstallImport,
 } from "./plugin-sdk-install-imports.js";
 export * from "./plugin-dev-loop.js";
+export { watchPluginFolder } from "./watch-plugin-folder.js";
 export {
   PLUGIN_TOOLCHAIN_PINS,
   resolvePluginBuildToolchain,

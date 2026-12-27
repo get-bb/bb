@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { listSweepItemFailures } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { defineItemSweep } from "../../src/services/system/item-sweep.js";
+import { withEnvironmentCleanupSlot } from "../../src/services/environments/cleanup-concurrency.js";
+import { blockFor, countEventLoopTurns } from "../helpers/event-loop-turns.js";
 import { testLogger } from "../helpers/test-app.js";
 
 const NOW = 1_000_000;
@@ -152,6 +154,41 @@ describe("item sweeps", () => {
     await Promise.all([first, second]);
 
     expect(startedWhileOverlapping).toEqual(["a", "b"]);
+  });
+
+  it("lets the event loop turn while it works through items without a concurrency limit", async () => {
+    const deps = setup();
+    let processed = 0;
+    const sweep = defineItemSweep({
+      name: "test-unbounded",
+      concurrency: Number.POSITIVE_INFINITY,
+      list: () => Array.from({ length: 80 }, (_, index) => String(index)),
+      key: (item) => item,
+      process: () => {
+        blockFor(1);
+        processed += 1;
+      },
+    });
+    const turns = await countEventLoopTurns(() => sweep.run(deps, NOW));
+    expect(processed).toBe(80);
+    expect(turns).toBeGreaterThanOrEqual(5);
+  });
+
+  it("lets the event loop turn while environment cleanups that never wait drain", async () => {
+    let processed = 0;
+    const db = {};
+    const turns = await countEventLoopTurns(() =>
+      Promise.all(
+        Array.from({ length: 80 }, (_, index) =>
+          withEnvironmentCleanupSlot(db, String(index), async () => {
+            blockFor(1);
+            processed += 1;
+          }),
+        ),
+      ),
+    );
+    expect(processed).toBe(80);
+    expect(turns).toBeGreaterThanOrEqual(5);
   });
 
   it("stops waiting for items that run longer than a minute, skips them while they run, and records their later failure", async ({

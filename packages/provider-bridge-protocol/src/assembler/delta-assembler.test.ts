@@ -1908,6 +1908,53 @@ describe("delta assembler grammar v3 core kinds", () => {
     expect(assembler.getBbItemId(THREAD_ID, "parallel-1023")).toBeDefined();
   });
 
+  it("keeps a background delegation across turns and releases its mapping after completion", () => {
+    const assembler = createAssembler();
+    const item: DeltaItemShape = {
+      type: "delegation",
+      childRef: "worker",
+      label: "Review",
+      background: true,
+    };
+    const key = { providerItemId: "background" };
+    assemble(
+      assembler,
+      { kind: "turn.open" },
+      { kind: "item.open", key, item },
+      { kind: "turn.boundary", status: "completed" },
+      { kind: "turn.open" },
+    );
+    const id = assembler.getBbItemId(THREAD_ID, key.providerItemId);
+    expect(id).toBeDefined();
+    function fillHistory(prefix: string) {
+      for (let index = 0; index < 1024; index++) {
+        assemble(assembler, {
+          kind: "item.textClose",
+          key: { providerItemId: prefix + index },
+          channel: "agentMessage",
+          text: "Update",
+        });
+      }
+    }
+    fillHistory("during");
+    expect(assembler.getBbItemId(THREAD_ID, key.providerItemId)).toBe(id);
+    const [closed] = assemble(assembler, {
+      kind: "item.close",
+      key,
+      item,
+      status: "completed",
+    });
+    expect(closed).toMatchObject({
+      type: "item/delegation/completed",
+      item: { id },
+    });
+    fillHistory("after");
+    expect(
+      assembler.getBbItemId(THREAD_ID, key.providerItemId),
+    ).toBeUndefined();
+    expect(assembler.getProviderItemId(THREAD_ID, id!)).toBeUndefined();
+  });
+
   it("settles a foreground delegation through the turn-scoped item/completed", () => {
     const assembler = createAssembler();
     assemble(assembler, { kind: "turn.open" });

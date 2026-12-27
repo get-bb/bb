@@ -40,6 +40,7 @@ const HOST_PLUGIN_WORKER_TIMEOUT_MS = 60_000;
 const EXPECTED_RUNNING_BUILTIN_PLUGINS = [
   "bb--ai-services",
   "bb--local-network",
+  "bb--prompt-history",
   "bb--skills-marketplace",
   "bb--terminals",
   "automations",

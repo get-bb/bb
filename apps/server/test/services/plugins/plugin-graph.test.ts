@@ -797,10 +797,14 @@ describe("plugin service graph", () => {
             },
           });`,
       );
-      expect(status("reader")[0]).toBe("running");
+      expect(status("reader")).toEqual([
+        "running",
+        "Not using clock ^1.1 (found 1.0)",
+      ]);
       expect(trace).toEqual(["start noon"]);
       await update("clock", at("1.1", clock("noon")));
       await vi.waitFor(() => expect(trace).toContain("with clock"));
+      expect(status("reader")).toEqual(["running", null]);
     });
   });
 

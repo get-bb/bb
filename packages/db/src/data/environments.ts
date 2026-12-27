@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, placeholder, sql } from "drizzle-orm";
 import type {
   EnvironmentHolder,
   EnvironmentProviderSelection,
@@ -6,10 +6,11 @@ import type {
   JsonValue,
 } from "@bb/domain";
 import { areHostPathsEqual, environmentHolderPluginId, environmentHolderThreadId, isWindowsHostPath, threadEnvironmentHolder } from "@bb/domain";
-import type {
-  DbConnection,
-  DbQueryConnection,
-  DbTransaction,
+import {
+  prepareCachedQuery,
+  type DbConnection,
+  type DbQueryConnection,
+  type DbTransaction,
 } from "../connection.js";
 import type { DbNotifier } from "../notifier.js";
 import { environments, threadEnvironmentLinks, threads } from "../schema.js";
@@ -346,8 +347,16 @@ export function listEnvironmentsHeldByThread(db: EnvironmentReadConnection, thre
   return db.select().from(environments).where(and(eq(environments.heldBy, threadEnvironmentHolder(threadId)), ne(environments.status, "destroyed"))).all();
 }
 
+const prepareFindLiveThread = (db: DbQueryConnection) =>
+  db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(and(eq(threads.environmentId, placeholder("environmentId")), threadHoldsEnvironment))
+    .limit(1)
+    .prepare();
+
 export function environmentHasLiveThreads(db: EnvironmentWriteConnection, environmentId: string): boolean {
-  return db.select({ id: threads.id }).from(threads).where(and(eq(threads.environmentId, environmentId), threadHoldsEnvironment)).limit(1).get() !== undefined;
+  return prepareCachedQuery(db, prepareFindLiveThread).get({ environmentId }) !== undefined;
 }
 
 export function releaseFinishedEnvironmentPreparationOwners(db: EnvironmentWriteConnection): void {

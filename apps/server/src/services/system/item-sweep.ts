@@ -10,10 +10,13 @@ import {
   SWEEP_ITEM_RETRY_DELAYS_MS,
   nextSlowPersistedRetryAt,
 } from "../lib/persisted-retry.js";
+import {
+  eventLoopTurnIsSpent,
+  waitForUnspentEventLoopTurn,
+} from "./event-loop-turn.js";
 
 const FORGET_UNLISTED_FAILURE_AFTER_MS = 60 * 60_000;
 const ITEM_DETACH_AFTER_MS = 60_000;
-const YIELD_AFTER_MS = 8;
 
 export type SweepDeps = Pick<AppDeps, "db" | "logger">;
 
@@ -143,7 +146,6 @@ async function runItemSweep<T>(
   const failedThisPass = new Set<string>();
   const started = new Set<string>();
   const listedKeys = new Set<string>();
-  let lastYieldAt = performance.now();
   for (;;) {
     const excludedKeys = new Set([
       ...backingOff,
@@ -163,10 +165,6 @@ async function runItemSweep<T>(
     const worker = async () => {
       for (let entry = due[next]; entry !== undefined; entry = due[next]) {
         next += 1;
-        if (performance.now() - lastYieldAt >= YIELD_AFTER_MS) {
-          await new Promise<void>((resolve) => setImmediate(resolve));
-          lastYieldAt = performance.now();
-        }
         if (inFlight.has(entry.itemKey)) continue;
         const outcome = await runItem(deps, definition, {
           hadFailure: failures.has(entry.itemKey),
@@ -216,7 +214,13 @@ async function runItem<T>(
   const startedAt = Date.now();
   let ranPastDetach = false;
   const settled = Promise.resolve()
-    .then(() => definition.process(args.item))
+    .then(() =>
+      eventLoopTurnIsSpent()
+        ? waitForUnspentEventLoopTurn().then(() =>
+            definition.process(args.item),
+          )
+        : definition.process(args.item),
+    )
     .then(
       () => {
         if (args.hadFailure) clearSweepFailure(deps, { itemKey, sweep });

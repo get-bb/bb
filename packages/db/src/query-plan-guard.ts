@@ -104,7 +104,8 @@ const UNGUARDED_FILES: ReadonlySet<string> = new Set([
 const FIRST_EXECUTION_STACK_DEPTH = 30;
 const STACK_FRAME =
   /^at (?:(.+?) \()?((?:file:\/\/)?\/[^():]+):(\d+):(\d+)\)?$/;
-const SOURCE_PATH = /\/((?:apps|packages|plugins)\/[^/]+\/src\/.+)$/;
+const SOURCE_PATH =
+  /\/((?:(?:apps|packages)\/[^/]+\/src\/|plugins\/[^/]+\/(?!dist\/)).+)$/;
 const BUNDLE_PATH = /\.[cm]?js$/;
 const TEST_FILE = /\.test\.tsx?$/;
 
@@ -182,7 +183,8 @@ function functionNameOf(raw: string | undefined): string {
     .replace(/^async /, "")
     .replace(/^new /, "")
     .replace(/ \[as [^\]]+\]$/, "")
-    .replace(/^(?:Object|Function)\./, "");
+    .replace(/^(?:Object|Function)\./, "")
+    .replace(/^[A-Z]\w*\.(?=#?\w+$)/, "");
 }
 
 function locateFrame(

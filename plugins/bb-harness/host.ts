@@ -12,6 +12,7 @@ import {
 } from "./src/change-journal.js";
 import { createCommandStore, type CommandStore } from "./src/command-store.js";
 import { createFilePuts, type FilePuts } from "./src/file-put.js";
+import { createFileQueue } from "./src/file-queue.js";
 import { findProjectSkills } from "./src/host-skills.js";
 import {
   MachineHost,
@@ -83,6 +84,7 @@ async function readPicture(path: string, limits: ImageLimits | null) {
   };
 }
 
+const files = createFileQueue();
 const commandStores = new Map<string, CommandStore>();
 const changeJournals = new Map<string, ChangeJournal>();
 const filePuts = new Map<string, FilePuts>();
@@ -103,7 +105,10 @@ function commandsIn(dataDir: string): CommandStore {
 function changesIn(dataDir: string): ChangeJournal {
   let journal = changeJournals.get(dataDir);
   if (journal === undefined) {
-    journal = createChangeJournal({ directory: join(dataDir, "changes") });
+    journal = createChangeJournal({
+      directory: join(dataDir, "changes"),
+      files,
+    });
     changeJournals.set(dataDir, journal);
   }
   return journal;
@@ -112,7 +117,7 @@ function changesIn(dataDir: string): ChangeJournal {
 function putsIn(dataDir: string): FilePuts {
   let puts = filePuts.get(dataDir);
   if (puts === undefined) {
-    puts = createFilePuts({ directory: join(dataDir, "puts") });
+    puts = createFilePuts({ directory: join(dataDir, "puts"), files });
     filePuts.set(dataDir, puts);
   }
   return puts;
@@ -150,12 +155,15 @@ export default definePlugin({
           if (pictureType(head) !== null) {
             return await readPicture(path, input.picture ?? null);
           }
-          const content = await readFile(path, "utf8");
+          const whole = await readFile(path, "utf8");
+          const offset = input.offset ?? 0;
+          const content = whole.slice(offset, offset + MAX_READ_CHARS);
           return {
             status: "read" as const,
             path,
-            content: content.slice(0, MAX_READ_CHARS),
-            truncated: content.length > MAX_READ_CHARS,
+            content,
+            truncated: offset + content.length < whole.length,
+            chars: whole.length,
             bytes: (await stat(path)).size,
           };
         } catch (error) {

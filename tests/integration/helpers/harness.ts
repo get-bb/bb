@@ -71,6 +71,7 @@ import { createProviderLiveCommandsCache } from "../../../apps/server/src/servic
 import { createBbAppManagedConfigReloader } from "../../../apps/server/src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../../apps/server/src/services/system/telemetry.js";
 import { createTestAgentSkills } from "../../../apps/server/test/helpers/agent-skills.js";
+import { createTestPromptHistory } from "../../../apps/server/test/helpers/prompt-history.js";
 import { createTestSkillRegistry } from "../../../apps/server/test/helpers/skill-registry.js";
 import { createTestTerminalSessions } from "../../../apps/server/test/helpers/terminals.js";
 import { TerminalShells } from "../../../apps/server/src/services/terminals/terminal-shells.js";
@@ -396,6 +397,7 @@ async function startIntegrationServer(
     skillTreeRegistry,
     telemetry,
     skillRegistry: createTestSkillRegistry(),
+    promptHistory: createTestPromptHistory(db),
     terminalSessions,
     terminalShells,
     walCheckpointer,

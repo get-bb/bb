@@ -280,6 +280,42 @@ it. That button is in core, so it works when no plugin runs.
 
 **Checks:** [safe mode tests][safe-mode], [notice tests][required].
 
+## 20. A plugin can own tables in bb's database
+
+A feature that lives in a plugin needs its rows next to bb's: to join them with
+threads, to save them in one transaction, and to lose them with their thread
+while the plugin is off. So bb keeps one database, and each table in it has one
+owner. The owner writes to it, and other plugins call a service of the owner.
+
+`Database.open(tables)` makes the tables from their Drizzle definitions and adds
+new columns and indexes. It never changes or removes a column, so an older
+version of bb can still read the table. A reference to one of bb's tables
+cascades or sets null, and has an index, so no plugin can stop or slow down the
+deletion of a thread.
+
+For now only the plugins that ship with bb can open tables. The rollback of an
+update restores a plugin's own files, and it does not restore shared tables yet.
+
+**Checks:** [table tests][tables], [a bundled plugin with tables][plugin-tables].
+
+## 21. A plugin can save its rows together with bb's change
+
+A plugin that records messages would lose one when bb stops between saving the
+message and telling the plugin. `ctx.on("thread-writes/messageSent")` runs while
+bb saves, in the same transaction, so both are saved or neither is. We chose this
+over a queue of undelivered events: it needs no retries, no event comes twice,
+and the plugin's rows are there as soon as the message is.
+
+The cost is that a listener runs inside bb's write. So it is synchronous, only
+plugins that ship with bb can use it for now, and when it throws, bb undoes what
+that listener wrote and saves the message anyway. The other events of threads
+still arrive after the change.
+
+**Checks:** [thread write tests][thread-writes].
+
+[thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
+[tables]: ../../packages/plugin/src/__tests__/tables.test.ts
+[plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
