@@ -12,6 +12,8 @@
 
 <!-- Files/modules and the behavior change. Call out wire changes (HOST_DAEMON_PROTOCOL_VERSION), CLI/guide/doc updates, and any deviation from the issue's proposed fix. -->
 
+<!-- If this adds more than 50 lines to apps/app and apps/server, add a line that starts with "Core growth:" and says why it can't be in a plugin. -->
+
 ## How you verified
 
 <!-- Tests added (they fail before, pass after), commands run (turbo typecheck/test filters), manual checks. -->
