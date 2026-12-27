@@ -18,6 +18,13 @@ export type ExperimentKey = z.infer<typeof experimentKeySchema>;
 export const experimentsSchema = z.record(experimentKeySchema, z.boolean());
 export type Experiments = z.infer<typeof experimentsSchema>;
 
+export const graduatedExperiments = { reasoningSlider: true };
+
+export const reportedExperimentsSchema = z.record(
+  z.enum([...experimentKeys, "reasoningSlider"]),
+  z.boolean(),
+);
+
 export const experimentUpdatesSchema = z.partialRecord(
   experimentKeySchema,
   z.boolean(),

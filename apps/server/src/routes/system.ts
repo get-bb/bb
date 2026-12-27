@@ -34,6 +34,7 @@ import {
   applyAppKeybindingOverrides,
   appSettingsSchema,
   customThemeNameSchema,
+  graduatedExperiments,
   isBuiltInThemeId,
   PERSONAL_PROJECT_ID,
   resolveCodeTheme,
@@ -220,7 +221,7 @@ export function registerSystemRoutes(
       ),
       defaultKeybindings: DEFAULT_APP_KEYBINDINGS,
       keybindingOverrides,
-      experiments: getExperiments(deps.db),
+      experiments: { ...getExperiments(deps.db), ...graduatedExperiments },
       requireSignIn: isSignInRequired(deps.db),
       performanceDiagnosticsAvailable:
         deps.config.performanceDiagnosticsAvailable,

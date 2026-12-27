@@ -19,7 +19,12 @@ import type {
   ProviderCliStatusResponse,
 } from "@bb/host-daemon-contract";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { defaultExperiments, type Host, type LastServerMove } from "@bb/domain";
+import {
+  defaultExperiments,
+  graduatedExperiments,
+  type Host,
+  type LastServerMove,
+} from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
@@ -85,7 +90,11 @@ function systemConfig(): SystemConfigResponse {
   return makeSystemConfig({
     primaryHostId: "host_primary",
     primaryHostPlatform: "darwin",
-    experiments: { ...defaultExperiments, serverMove: true },
+    experiments: {
+      ...defaultExperiments,
+      ...graduatedExperiments,
+      serverMove: true,
+    },
   });
 }
 
