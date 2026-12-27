@@ -22,6 +22,8 @@ import {
   state,
   type StreamSnapshot,
 } from "../index.js";
+import { slot as dataSlot } from "../experimental.js";
+import { useSlotEntries, type SlotEntry } from "../experimental-ui.js";
 import { fakeService } from "../testing/index.js";
 import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
 
@@ -351,4 +353,36 @@ it("gives a replacement the owner's props and the original part", async () => {
   expect(screen.getByText("original").parentElement?.textContent).toBe(
     "T-1: original",
   );
+});
+
+it("types an entry's data, and shows it to a test", async () => {
+  const Book = defineService(
+    "book",
+    { chapter: dataSlot<{ page: number }, { label: string }>() },
+    { on: "app" },
+  );
+  const plugin = await loadPluginApp(
+    definePlugin({
+      inject: [Book],
+      apply({ book }) {
+        book.chapter.add({
+          id: "one",
+          data: { label: "One" },
+          component: ({ page }) => <p>{`Page ${page}`}</p>,
+        });
+        expect(() =>
+          // @ts-expect-error The slot asks for data
+          book.chapter.add({ id: "two", component: () => null }),
+        ).toThrow('"book.chapter" entry "two" needs data');
+      },
+    }),
+  );
+  const [chapter] = addedTo(plugin, Book, "chapter");
+  expect(chapter!.data).toEqual({ label: "One" });
+  expectTypeOf(chapter!.data).toEqualTypeOf<{ label: string }>();
+  expectTypeOf(useSlotEntries<typeof Book, "chapter">).returns.toEqualTypeOf<
+    readonly SlotEntry<{ label: string }>[]
+  >();
+  renderSlot(chapter!, { page: 4 });
+  screen.getByText("Page 4");
 });

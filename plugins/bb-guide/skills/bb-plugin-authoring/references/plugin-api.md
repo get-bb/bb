@@ -349,6 +349,40 @@ older plugins add under that name.
 Another plugin injects `NotesView` in its app entry and calls
 `ctx.notesView.toolbar.add({ id, component })`.
 
+To list what other plugins added and draw one at a time, such as for tabs or a
+settings page, let the entries carry data. This may still change, so it comes from
+the experimental imports:
+
+```tsx
+import { defineService } from "@get-bb/plugin";
+import { slot } from "@get-bb/plugin/experimental";
+import { Outlet, useSlotEntries } from "@get-bb/plugin/experimental-ui";
+
+export const NotesTabs = defineService(
+  "notes/tabs",
+  { tab: slot<{ noteId: string }, { label: string; icon: string }>() },
+  { on: "app" },
+);
+
+export function Tabs({ open }: { open: string }) {
+  const tabs = useSlotEntries(NotesTabs, "tab");
+  return (
+    <>
+      {tabs.map(({ key, data }) => (
+        <span key={key}>{data.label}</span>
+      ))}
+      <Outlet of={NotesTabs} slot="tab" props={{ noteId: "today" }} only={open}>
+        This tab is gone.
+      </Outlet>
+    </>
+  );
+}
+```
+
+The other plugin calls `ctx.notesTabs.tab.add({ id, data, component })`. Data is
+plain values only, so an icon is a name. Put anything that runs in the component.
+`only` takes an entry's `key`.
+
 ## Run code on a machine
 
 A service with `{ on: "host" }` runs in a worker on each connected machine.

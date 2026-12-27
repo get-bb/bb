@@ -6,7 +6,12 @@ import { registerMessageAction, registerPanelAction } from "./action-slots.js";
 import { composerCommand, composerCustomization } from "./composer-slots.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
-import { createElement, useMemo, type ComponentType } from "react";
+import {
+  createElement,
+  useMemo,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
   requireSlotId,
@@ -27,11 +32,21 @@ export interface AppSlotDeclaration {
   /** One plugin draws it, or its owner. The person picks which. */
   replaceable?: ReplaceablePart;
 }
+/** What the owner of a slot can read about an entry. */
+export interface AppSlotEntry {
+  readonly key: string;
+  readonly id: string;
+  readonly pluginId: string;
+  readonly data: unknown;
+}
+export interface AppOutletEntries {
+  useEntries(): readonly AppSlotEntry[];
+}
 export interface CollectingAppSlots extends AppSlots {
   declare<Props extends object>(
     name: string | targets.Slot<Props>,
     options?: { mode: "single" | "list"; replaceable?: ReplaceablePart },
-  ): AppOutlet<Props>;
+  ): AppOutlet<Props> & AppOutletEntries;
 }
 
 export type CollectedAppSlot =
@@ -44,12 +59,19 @@ export type CollectedAppSlot =
       /** What Settings shows when this can replace the owner's part. */
       title?: string;
       description?: string;
+      data?: unknown;
       component: ComponentType<object>;
     };
 
 export type CreateAppOutlet = (
   declaration: AppSlotDeclaration,
-) => AppOutlet<object>;
+) => ((props: {
+  input: object;
+  exclude?: readonly string[];
+  only?: string;
+  children?: ReactNode;
+}) => ReactNode) &
+  AppOutletEntries;
 
 const builtins = {
   [targets.browserToolbarAction]: "experimental_browserToolbarAction",
@@ -191,6 +213,7 @@ export function collectAppSlots(
       order?: number;
       title?: unknown;
       description?: unknown;
+      data?: unknown;
       component?: unknown;
       invalid?: unknown;
     },
@@ -378,6 +401,7 @@ export function collectAppSlots(
       ...(typeof registration.description === "string" && {
         description: registration.description,
       }),
+      ...(registration.data !== undefined && { data: registration.data }),
       component: requireComponent(kind, registration.component),
     });
   }

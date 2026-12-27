@@ -7,7 +7,7 @@ import type { ClientBinding } from "../client.js";
 import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { z } from "zod";
 import type {
   ExperimentalTabRegistration,
@@ -782,8 +782,10 @@ export function collectPluginAppRegistrations(
   definition: PluginAppDefinition,
   onWarning: (message: string) => void = (message) => console.warn(message),
   createOutlet: CreateAppOutlet = () =>
-    ({ children }) =>
-      children ?? null,
+    Object.assign(
+      ({ children }: { children?: ReactNode }) => children ?? null,
+      { useEntries: () => [] },
+    ),
   transport?: Transport,
   client?: ClientBinding,
   scope?: {

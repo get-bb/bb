@@ -1,5 +1,12 @@
 // Components and view hooks that work today but may still change in a minor release.
 export {
+  Outlet,
+  useSlotEntries,
+  type DataSlotNames,
+  type SlotData,
+  type SlotEntry,
+} from "./slot-entries.js";
+export {
   experimental_BranchPicker as BranchPicker,
   experimental_CollapsibleStackCard as CollapsibleStackCard,
   experimental_ComposerRoot as ComposerRoot,

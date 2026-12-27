@@ -34,6 +34,8 @@ export interface GraphMember {
     readonly title: string;
     readonly description?: string;
   };
+  /** A slot whose entries carry data for the owner to read. */
+  readonly carriesData?: boolean;
   /** A core member: bb validates it at its own boundary. */
   readonly native?: boolean;
 }

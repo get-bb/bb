@@ -8,7 +8,8 @@ import type {
   StreamSnapshot,
 } from "../client.js";
 import type { AppOutlet } from "../next-app.js";
-import type { CollectingAppSlots } from "./app-slots.js";
+import type { AppOutletEntries, CollectingAppSlots } from "./app-slots.js";
+import { plainData } from "./plain-data.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
@@ -281,7 +282,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     for (const [name, member] of Object.entries(service.members)) {
       if (member.kind === "slot")
         members[name] = Object.freeze({
-          add: (item: { title?: unknown }) => {
+          add: (item: { id?: unknown; title?: unknown; data?: unknown }) => {
             if (
               member.replaceable &&
               (typeof item.title !== "string" || !item.title.trim())
@@ -289,7 +290,10 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
               throw new Error(
                 `"${service.id}.${name}" needs a title to show in Settings`,
               );
-            register({ key: slotTarget(service, name) }, item);
+            const target = { key: slotTarget(service, name) };
+            if (!member.carriesData) return register(target, item);
+            const label = `"${service.id}.${name}" entry "${String(item.id)}"`;
+            register(target, { ...item, data: plainData(label, item.data) });
           },
         });
       else if (member.kind === "state")
@@ -328,7 +332,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           events.set(`${service.id}/${name}`, { service, member: name });
   }
 
-  const outlets = new Map<string, AppOutlet<object>>();
+  const outlets = new Map<string, AppOutlet<object> & AppOutletEntries>();
   const locals = new Map<string, GraphService>();
   for (const service of entry.provides) {
     if (serviceOwner(service.id) !== pluginId)
@@ -442,26 +446,36 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
         `"${id}" is listed in provides, but apply never provided it`,
       );
 
+  function outletOf(service: GraphService, slot: string) {
+    const outlet = outlets.get(`${service.id}.${slot}`);
+    if (!outlet)
+      throw new Error(
+        `This entry does not provide the slot "${service.id}.${slot}"`,
+      );
+    return outlet;
+  }
   function Outlet(input: {
     service: GraphService;
     slot: string;
     props: object;
+    only?: string;
     children?: ReactNode;
   }) {
-    const View = outlets.get(`${input.service.id}.${input.slot}`);
-    if (!View)
-      throw new Error(
-        `This entry does not provide the slot "${input.service.id}.${input.slot}"`,
-      );
     return createElement(
-      View as ComponentType<{ input: object; children?: ReactNode }>,
-      { input: input.props },
+      outletOf(input.service, input.slot) as ComponentType<{
+        input: object;
+        only?: string;
+        children?: ReactNode;
+      }>,
+      { input: input.props, only: input.only },
       input.children,
     );
   }
   return {
     ...clients,
     Outlet,
+    useSlotEntries: (service: GraphService, slot: string) =>
+      outletOf(service, slot).useEntries(),
     on: ctx.on,
     // Called as a method: the app replaces some clients for the surface that a
     // component is drawn on, and `this` is that replaced copy.
