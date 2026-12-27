@@ -610,6 +610,31 @@ describe("who answers a server's question", () => {
 });
 
 describe("calls from inside bb", () => {
+  it("keeps promise context overhead flat as legacy callers leave", async () => {
+    const promiseStoreCount = () =>
+      Object.getOwnPropertySymbols(Promise.resolve()).filter(
+        (key) => key.description === "kResourceStore",
+      ).length;
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const { gateway } = rig;
+    async function callAndClose(tokenId: string) {
+      const result = await gateway.callTool({
+        name: "fake__echo",
+        arguments: { text: "hi" },
+        principal: { ...ANONYMOUS, tokenId },
+        signal: new AbortController().signal,
+      });
+      expect(firstText(result)).toBe("echo(legacy): hi");
+      await gateway.endToken(tokenId);
+    }
+
+    await callAndClose("warmup");
+    const baseline = promiseStoreCount();
+    await callAndClose("first");
+    await callAndClose("second");
+    expect(promiseStoreCount()).toBe(baseline);
+  });
+
   it("lists and calls tools without an MCP client", async () => {
     rig = createTestRig({
       servers: { fake: "legacy" },
