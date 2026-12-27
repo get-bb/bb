@@ -664,9 +664,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       status: row.enabled ? ("starting" as const) : ("disabled" as const),
       detail: null,
     };
-    const idle =
-      stored.status === "degraded" ? contexts.idleDetail(row.id) : undefined;
-    return idle === undefined ? stored : { ...stored, detail: idle };
+    const detail =
+      stored.status === "degraded"
+        ? contexts.idleDetail(row.id)
+        : stored.status === "running" && stored.detail === null
+          ? contexts.unusedDetail(row.id)
+          : undefined;
+    return detail === undefined ? stored : { ...stored, detail };
   }
 
   function setDevBuildProblem(
