@@ -5,7 +5,7 @@ import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { SETTINGS_SECTION_VIEWS } from "@/components/settings/settings-section-views";
 import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
-import type { SettingsSearchCondition } from "@/components/settings/settings-search";
+import type { HiddenSettings } from "@/components/settings/settings-search";
 import {
   SETTINGS_NAV_SECTIONS,
   type SettingsSectionId,
@@ -47,12 +47,22 @@ export function useSettingsStoryRoute(): SettingsStoryRoute {
   return { kind: "section", id: section?.id ?? "general" };
 }
 
-const STORY_SEARCH_CONDITIONS: ReadonlySet<SettingsSearchCondition> = new Set([
-  "cliCommand",
-  "desktopBrowser",
-  "filePreferences",
-  "performanceDiagnostics",
-]);
+const STORY_HIDDEN_SETTINGS: HiddenSettings = {
+  general: ["Ask before quitting", "Rewrite localhost links"],
+  appearance: [
+    "Navigation",
+    "Sidebar thread list",
+    "Source code",
+    "Diffs",
+    "Terminal",
+    "Composer",
+    "Thread header title",
+    "Thread outline",
+    "Markdown",
+  ],
+  files: ["File openers"],
+  updates: ["Plugins"],
+};
 
 const STORY_PLUGIN_ENTRIES: readonly PluginSettingsEntry[] = [
   {
@@ -121,7 +131,7 @@ export function SettingsStoryChrome({
             isLoading: false,
             onActivate: () => {},
           }}
-          searchConditions={STORY_SEARCH_CONDITIONS}
+          hiddenSettings={STORY_HIDDEN_SETTINGS}
           testIdPrefix="settings-story"
         />
       </Sidebar>

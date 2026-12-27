@@ -3,6 +3,7 @@ import {
   buildSettingsSearchItems,
   readSettingsSearchAnchor,
   searchSettings,
+  type HiddenSettings,
 } from "./settings-search";
 import {
   SETTINGS_NAV_SECTIONS,
@@ -27,7 +28,7 @@ const linearSettings = [
 ];
 
 const allItems = buildSettingsSearchItems({
-  conditions: new Set(["fileOpeners"]),
+  hiddenSettings: { general: ["Ask before quitting"] },
   pluginEntries: [linearPlugin],
   pluginSettings: linearSettings,
   sections: SETTINGS_NAV_SECTIONS,
@@ -96,7 +97,7 @@ describe("searchSettings", () => {
       searchTitles(
         "acme",
         buildSettingsSearchItems({
-          conditions: new Set(),
+          hiddenSettings: {},
           pluginEntries: [
             {
               hasSettingsForm: false,
@@ -133,7 +134,7 @@ describe("searchSettings", () => {
 
   it("leaves out settings whose section is hidden", () => {
     const withoutFiles = buildSettingsSearchItems({
-      conditions: new Set(["fileOpeners"]),
+      hiddenSettings: {},
       pluginEntries: [],
       pluginSettings: [],
       sections: SETTINGS_NAV_SECTIONS.filter(
@@ -147,19 +148,21 @@ describe("searchSettings", () => {
 
 describe("buildSettingsSearchItems", () => {
   it("offers a conditional setting only while its row is on the page", () => {
-    const titles = (conditions: ("desktopBrowser" | "diffRenderers")[]) =>
+    const titles = (hiddenSettings: HiddenSettings) =>
       searchTitles(
         "in-app browser",
         buildSettingsSearchItems({
-          conditions: new Set(conditions),
+          hiddenSettings,
           pluginEntries: [],
           pluginSettings: [],
           sections: SETTINGS_NAV_SECTIONS,
         }),
       );
 
-    expect(titles(["diffRenderers"])).toEqual([]);
-    expect(titles(["desktopBrowser"])).toEqual([
+    expect(titles({ general: ["Open links in the in-app browser"] })).toEqual(
+      [],
+    );
+    expect(titles({ appearance: ["Diffs"] })).toEqual([
       "General › Open links in the in-app browser",
     ]);
   });
