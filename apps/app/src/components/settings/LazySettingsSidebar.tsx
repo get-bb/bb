@@ -2,6 +2,7 @@ import { Skeleton } from "@bb/shared-ui/skeleton";
 import { SectionSidebar } from "@/components/sidebar/SectionSidebar";
 import type { RouteSidebarProps } from "@/components/layout/routeSidebar";
 import { defineSplit, SplitLoadFailure } from "@/lib/define-split";
+import { loadSettingsVisibilities } from "@/settings-sections/parts";
 
 function SettingsSidebarPlaceholder({
   retry,
@@ -29,7 +30,9 @@ function SettingsSidebarPlaceholder({
 export const LazySettingsSidebar = defineSplit<RouteSidebarProps>({
   id: "settings-sidebar",
   load: () =>
-    import("./SettingsSidebar").then((module) => module.SettingsSidebar),
+    Promise.all([import("./SettingsSidebar"), loadSettingsVisibilities()]).then(
+      ([module]) => module.SettingsSidebar,
+    ),
   loading: SettingsSidebarPlaceholder,
   error: SettingsSidebarPlaceholder,
   tier: "preload",

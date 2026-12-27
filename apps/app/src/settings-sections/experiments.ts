@@ -1,0 +1,24 @@
+import type { SettingsSectionData } from "@/lib/settings-slots";
+
+export const experimentsSection: SettingsSectionData = {
+  label: "Experiments",
+  icon: "Beaker",
+  search: {
+    keywords: ["beta", "preview", "labs", "feature flags"],
+    settings: [
+      { title: "Early adopter", keywords: ["beta", "opt in", "preview"] },
+      {
+        title: "Sidebar pagination",
+        keywords: ["custom", "thread list", "desktop", "mobile", "load more"],
+      },
+      {
+        title: "Server performance diagnostics",
+        keywords: ["cpu profile", "logs"],
+      },
+      {
+        title: "Server move",
+        keywords: ["migrate", "export", "import", "machine"],
+      },
+    ],
+  },
+};

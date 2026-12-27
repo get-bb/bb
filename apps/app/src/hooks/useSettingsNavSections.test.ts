@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterSettingsNavSections } from "./useSettingsNavSections";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 
 describe("filterSettingsNavSections", () => {
   it.each([
@@ -21,10 +22,17 @@ describe("filterSettingsNavSections", () => {
       showsFiles: true,
       showsDevices: true,
     },
-  ] as const)("$name", ({ showsFiles, showsDevices, ...input }) => {
-    const ids = filterSettingsNavSections(input).map((section) => section.id);
-    expect(ids.includes("files")).toBe(showsFiles);
-    expect(ids.includes("devices")).toBe(showsDevices);
-    expect(ids).toContain("archived");
-  });
+  ] as const)(
+    "$name",
+    ({ showsFiles, showsDevices, serverRoutes, ...input }) => {
+      const ids = filterSettingsNavSections({
+        ...input,
+        experiments: { serverRoutes },
+        sections: CORE_SETTINGS_SECTIONS,
+      }).map((section) => section.id);
+      expect(ids.includes("files")).toBe(showsFiles);
+      expect(ids.includes("devices")).toBe(showsDevices);
+      expect(ids).toContain("archived");
+    },
+  );
 });

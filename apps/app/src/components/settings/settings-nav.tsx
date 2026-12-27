@@ -1,5 +1,8 @@
 import { matchPath, useLocation } from "react-router-dom";
-import { useSettingsNavSections } from "@/hooks/useSettingsNavSections";
+import {
+  useSettingsNavSections,
+  useSettingsSections,
+} from "@/hooks/useSettingsNavSections";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
 import {
@@ -8,18 +11,14 @@ import {
   SETTINGS_PROJECT_ROUTE_PATH,
   SETTINGS_SECTION_ROUTE_PATH,
 } from "@/lib/route-paths";
-import {
-  isSettingsSectionId,
-  type SettingsNavSection,
-  type SettingsSectionId,
-} from "@/lib/settings-sections";
+import type { SettingsNavSection } from "@/lib/settings-sections";
 import {
   buildPluginSettingsEntries,
   type PluginSettingsEntry,
 } from "@/lib/plugin-settings-entries";
 
 export interface SettingsNavState {
-  activeSection: SettingsSectionId | null;
+  activeSection: string | null;
   hasUnknownSection: boolean;
   activePluginId: string | null;
   pluginEntries: readonly PluginSettingsEntry[];
@@ -29,9 +28,11 @@ export interface SettingsNavState {
 export function resolveSettingsRoute({
   pathname,
   search,
+  sections,
 }: {
   pathname: string;
   search: string;
+  sections: readonly Pick<SettingsNavSection, "id">[];
 }): Pick<
   SettingsNavState,
   "activePluginId" | "activeSection" | "hasUnknownSection"
@@ -48,9 +49,9 @@ export function resolveSettingsRoute({
   const projectMatch = matchPath(SETTINGS_PROJECT_ROUTE_PATH, pathname);
   const activeProjectId = projectMatch?.params.projectId ?? null;
   const sectionParam = sectionMatch?.params.section;
-  const hasUnknownSection =
-    sectionParam !== undefined && !isSettingsSectionId(sectionParam);
-  const activeSection: SettingsSectionId | null =
+  const isKnownSection = sections.some(({ id }) => id === sectionParam);
+  const hasUnknownSection = sectionParam !== undefined && !isKnownSection;
+  const activeSection: string | null =
     isInstalledDetail && pluginMatch !== null
       ? "plugins"
       : activeMachineId !== null
@@ -59,7 +60,7 @@ export function resolveSettingsRoute({
           ? "projects"
           : activePluginId !== null
             ? null
-            : sectionParam !== undefined && isSettingsSectionId(sectionParam)
+            : sectionParam !== undefined && isKnownSection
               ? sectionParam
               : "general";
   return { activePluginId, activeSection, hasUnknownSection };
@@ -70,10 +71,11 @@ export function useSettingsNavState(): SettingsNavState {
   const fileOpeners = usePluginSlotKind("fileOpeners");
   const settingsSections = usePluginSlotKind("settingsSections");
   const sections = useSettingsNavSections(fileOpeners);
+  const allSections = useSettingsSections();
   const pluginListQuery = usePluginShellSummary();
 
   const { activePluginId, activeSection, hasUnknownSection } =
-    resolveSettingsRoute(location);
+    resolveSettingsRoute({ ...location, sections: allSections });
 
   const installedPlugins = pluginListQuery.data ?? [];
   const pluginEntries = buildPluginSettingsEntries({

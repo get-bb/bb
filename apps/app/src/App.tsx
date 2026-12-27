@@ -92,11 +92,12 @@ import { RouteLoadingSkeleton } from "./components/ui/route-loading-skeleton";
 import { ThreadTimelineLoadingSkeleton } from "./components/thread/timeline/ThreadTimelineLoadingSkeleton";
 import { trackCriticalLoad } from "./lib/split-prefetch";
 import { getSettingsTargetPath } from "@/lib/settings-sections";
+import { loadSettingsViews } from "@/settings-sections/parts";
 
 const SettingsView = lazy(() =>
-  import("./views/SettingsView").then((m) => ({
-    default: m.SettingsView,
-  })),
+  Promise.all([import("./views/SettingsView"), loadSettingsViews()]).then(
+    ([m]) => ({ default: m.SettingsView }),
+  ),
 );
 const PluginsView = lazy(() =>
   import("./views/ToolsView").then((m) => ({

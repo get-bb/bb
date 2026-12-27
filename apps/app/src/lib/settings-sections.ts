@@ -1,48 +1,67 @@
-import type { IconName } from "@bb/shared-ui/icon";
+import type { ComponentType } from "react";
 import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
+import type { PluginSlotSnapshot } from "@/lib/plugin-slots";
+import {
+  coreSettingsSectionLabel,
+  isCoreSettingsSection,
+} from "@/settings-sections";
+import { SETTINGS_SLOTS, type SettingsSectionData } from "./settings-slots";
 
-export const SETTINGS_NAV_SECTIONS = [
-  { icon: "Settings", id: "general", label: "General" },
-  { icon: "Bot", id: "providers", label: "Providers" },
-  { icon: "AiBrain01", id: "ai-services", label: "AI services" },
-  { icon: "Palette", id: "appearance", label: "Appearance" },
-  { icon: "SlidersHorizontal", id: "keyboard", label: "Keyboard" },
-  { icon: "Browser", id: "browser", label: "Browser" },
-  { icon: "File", id: "files", label: "Files" },
-  { icon: "FolderGit", id: "projects", label: "Projects" },
-  { icon: "Laptop", id: "machines", label: "Machines" },
-  { icon: "Smartphone", id: "mobile", label: "Mobile" },
-  { icon: "SquareUnlock02", id: "devices", label: "Devices" },
-  {
-    icon: "Lock",
-    id: "environment-variables",
-    label: "Environment variables",
-  },
-  { icon: "PackageReceive", id: "updates", label: "Updates" },
-  { icon: "Plug02", id: "plugins", label: "Installed plugins" },
-  { icon: "Puzzle", id: "marketplaces", label: "Plugin marketplaces" },
-  { icon: "Beaker", id: "experiments", label: "Experiments" },
-  { icon: "MessageSquare", id: "community", label: "Help & community" },
-  { icon: "Archive", id: "archived", label: "Archived threads" },
-] as const satisfies readonly {
-  icon: IconName;
-  id: ExperimentalSettingsSection;
-  label: string;
-}[];
+export type SettingsSectionId = ExperimentalSettingsSection;
 
-export type SettingsNavSection = (typeof SETTINGS_NAV_SECTIONS)[number];
-
-export type SettingsSectionId = SettingsNavSection["id"];
-
-export function isSettingsSectionId(value: string): value is SettingsSectionId {
-  return SETTINGS_NAV_SECTIONS.some((section) => section.id === value);
+export interface SettingsSlotEntry<Props extends object = object> {
+  readonly id: string;
+  readonly pluginId: string;
+  readonly generation: number;
+  readonly component: ComponentType<Props>;
 }
 
-export function getSettingsSectionLabel(id: SettingsSectionId): string {
-  const section = SETTINGS_NAV_SECTIONS.find((entry) => entry.id === id);
-  if (section === undefined) throw new Error(`Unknown settings section ${id}`);
-  return section.label;
+export interface SettingsNavSection
+  extends SettingsSlotEntry, SettingsSectionData {}
+
+function entriesOf(slots: PluginSlotSnapshot["appSlots"], target: string) {
+  return slots
+    .flatMap((slot) =>
+      slot.kind === "contribution" && slot.target === target ? [slot] : [],
+    )
+    .sort((left, right) => left.order - right.order);
+}
+
+export function readSettingsSections(
+  slots: PluginSlotSnapshot["appSlots"],
+): readonly SettingsNavSection[] {
+  return entriesOf(slots, SETTINGS_SLOTS.section).map(
+    ({ id, pluginId, generation, component, data }) => ({
+      ...(data as SettingsSectionData),
+      id,
+      pluginId,
+      generation,
+      component,
+    }),
+  );
+}
+
+export function readSettingsSlot<Props extends object>(
+  slots: PluginSlotSnapshot["appSlots"],
+  slot: "searchVisibility" | "background",
+): readonly SettingsSlotEntry<Props>[] {
+  return entriesOf(
+    slots,
+    SETTINGS_SLOTS[slot],
+  ) as readonly SettingsSlotEntry<Props>[];
+}
+
+export const isSettingsSectionId: (
+  value: string,
+) => value is SettingsSectionId = isCoreSettingsSection;
+export const getSettingsSectionLabel: (id: SettingsSectionId) => string =
+  coreSettingsSectionLabel;
+
+export function getSettingsSectionPath(id: string): string {
+  return id === "general"
+    ? SETTINGS_ROUTE_PATH
+    : `${SETTINGS_ROUTE_PATH}/${encodeURIComponent(id)}`;
 }
 
 export type SettingsTarget =
@@ -53,9 +72,7 @@ export type SettingsTarget =
 
 export function getSettingsTargetPath(target: SettingsTarget): string {
   if ("section" in target) {
-    return target.section === "general"
-      ? SETTINGS_ROUTE_PATH
-      : `${SETTINGS_ROUTE_PATH}/${encodeURIComponent(target.section)}`;
+    return getSettingsSectionPath(target.section);
   }
   if ("pluginId" in target) {
     return `${SETTINGS_ROUTE_PATH}/plugins/${encodeURIComponent(target.pluginId)}`;

@@ -1,4 +1,5 @@
 import {
+  getSettingsSectionPath,
   getSettingsTargetPath,
   type SettingsNavSection,
 } from "@/lib/settings-sections";
@@ -21,7 +22,7 @@ export function buildSettingsPaletteActions(
       group: "Settings",
       title: `${section.label} settings`,
       shortcut: null,
-      run: () => args.navigate(getSettingsTargetPath({ section: section.id })),
+      run: () => args.navigate(getSettingsSectionPath(section.id)),
     })),
     ...args.pluginEntries.map((plugin) => ({
       id: `settings:plugin:${plugin.id}`,

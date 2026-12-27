@@ -52,6 +52,7 @@ import {
   type SettingsSearchItem,
 } from "./settings-search";
 import {
+  getSettingsSectionPath,
   getSettingsTargetPath,
   SETTINGS_SEARCH_ANCHOR_STATE_KEY,
 } from "@/lib/settings-sections";
@@ -407,7 +408,7 @@ export function SettingsSidebarContent({
                   key={section.id}
                   active={activeSection === section.id}
                   label={section.label}
-                  to={getSettingsTargetPath({ section: section.id })}
+                  to={getSettingsSectionPath(section.id)}
                 >
                   <SectionSidebarIcon name={section.icon} />
                 </SectionSidebarRow>
@@ -471,7 +472,7 @@ export function SettingsSidebarContent({
                       key={section.id}
                       active={activeSection === section.id}
                       label={section.label}
-                      to={getSettingsTargetPath({ section: section.id })}
+                      to={getSettingsSectionPath(section.id)}
                     >
                       <SectionSidebarIcon name={section.icon} />
                     </SectionSidebarRow>

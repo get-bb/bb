@@ -1,19 +1,5 @@
-import { useLayoutEffect, type ComponentType } from "react";
-
-interface SettingsSearchSetting {
-  keywords: readonly string[];
-  title: string;
-}
-
-export interface SettingsVisibilityProps {
-  onHiddenChange: (titles: readonly string[]) => void;
-}
-
-export interface SettingsSectionSearch {
-  keywords: readonly string[];
-  settings: readonly SettingsSearchSetting[];
-  visibility?: ComponentType<SettingsVisibilityProps>;
-}
+import { useLayoutEffect } from "react";
+import type { SettingsVisibilityProps } from "@/lib/settings-slots";
 
 const TITLE_SEPARATOR = "\n";
 
