@@ -103,12 +103,15 @@ function messageDelta(delta: string): RowSpec {
   };
 }
 
-function buildLatest(testThread: Pick<TestThread, "db" | "thread">) {
+function buildLatest(
+  testThread: Pick<TestThread, "db" | "thread">,
+  segmentLimit = 3,
+) {
   return buildRouteTimelinePage({
     db: testThread.db,
     eventBudget: 200,
     includeDiagnosticOperations: false,
-    page: { kind: "latest", segmentLimit: 3 },
+    page: { kind: "latest", segmentLimit },
     registry,
     thread: testThread.thread,
     variant: "default",
@@ -219,62 +222,92 @@ describe("timeline selection decode", () => {
     });
   });
 
-  it("does not keep an oversized fold even when the selection fits", () => {
+  it("folds only appends across repeated reads of a retained multibyte selection", () => {
     withTestThread((target) => {
-      appendRows(target, [...openTurn(), messageDelta("界".repeat(6_000_000))]);
+      appendRows(target, [
+        ...openTurn(),
+        ...Array.from({ length: 900 }, () => messageDelta("界".repeat(6_400))),
+        agentMessage("message-1", "done"),
+      ]);
       const first = buildLatest(target);
       expect(first.profile.eventDataBytes).toBeGreaterThan(16_000_000);
-
-      appendRows(target, [messageDelta("!")]);
-      const next = buildLatest(target);
-      expect(selectionWasReused(next.profile)).toBe(true);
-      expect(next.profile.foldedEventCount).toBe(
-        next.profile.compactedEventCount,
+      for (let index = 0; index < 3; index++) {
+        buildLatest(target);
+        appendRows(target, [agentMessage("next-" + index, "next")]);
+        const next = buildLatest(target);
+        expect(selectionWasReused(next.profile)).toBe(true);
+        expect(next.profile.foldedEventCount).toBe(1);
+      }
+      expect(buildLatest(target).response).toEqual(
+        buildLatest({ db: target.coldDb, thread: target.thread }).response,
       );
     });
   });
 
-  it("evicts the oldest fold when active threads exceed the shared byte budget", () => {
+  it("does not replay two retained selections when alternating between them", () => {
     withTestThread((fixture) => {
-      const second = addActiveThread(fixture);
-      for (const target of [fixture, second]) {
+      const targets = [fixture, addActiveThread(fixture)];
+      for (const target of targets) {
         appendRows(target, [
           ...openTurn(),
           messageDelta("界".repeat(3_000_000)),
           agentMessage("message-1", "done"),
         ]);
-        const { profile } = buildLatest(target);
-        expect(profile.eventDataBytes).toBeGreaterThan(8_000_000);
+        expect(buildLatest(target).profile.eventDataBytes).toBeGreaterThan(
+          8_000_000,
+        );
       }
-      appendRows(second, [agentMessage("new", "next")]);
-      expect(buildLatest(second).profile.foldedEventCount).toBe(1);
-      appendRows(fixture, [agentMessage("new", "next")]);
-      const { profile } = buildLatest(fixture);
-      expect(selectionWasReused(profile)).toBe(true);
-      expect(profile.foldedEventCount).toBe(profile.compactedEventCount);
+      for (let index = 0; index < 3; index++) {
+        for (const target of targets) {
+          appendRows(target, [agentMessage("next-" + index, "next")]);
+          const next = buildLatest(target);
+          expect(selectionWasReused(next.profile)).toBe(true);
+          expect(next.profile.foldedEventCount).toBe(1);
+        }
+      }
     });
   });
 
-  it("drops a growing fold once it exceeds the budget without evicting a smaller neighbor", () => {
+  it("resumes once when different page widths take turns extending the same rows", () => {
+    withTestThread((target) => {
+      appendRows(target, openTurn());
+      buildLatest(target, 3);
+      buildLatest(target, 1);
+      for (const width of [1, 3, 1, 3]) {
+        appendRows(target, [messageDelta("next")]);
+        const first = buildLatest(target, width);
+        expect(first.profile.foldedEventCount).toBe(1);
+        const second = buildLatest(target, width === 1 ? 3 : 1);
+        expect(second.response.rows).toEqual(first.response.rows);
+        expect(second.profile.foldedEventCount).toBe(0);
+      }
+      expect(buildLatest(target).response).toEqual(
+        buildLatest({ db: target.coldDb, thread: target.thread }).response,
+      );
+    });
+  });
+
+  it("uses the last prefix once when outgrowing the memo, without evicting a smaller neighbor", () => {
     withTestThread((fixture) => {
       const small = addActiveThread(fixture);
       appendRows(small, openTurn());
       buildLatest(small);
+      const chunk = "a".repeat(TIMELINE_SELECTION_MEMO_MAX_DATA_CHARS / 2);
       appendRows(fixture, [
         ...openTurn(),
-        messageDelta("界".repeat(3_000_000)),
+        messageDelta(chunk),
+        agentMessage("message-1", "done"),
       ]);
       buildLatest(fixture);
-      appendRows(fixture, [messageDelta("界".repeat(3_000_000))]);
-      const grown = buildLatest(fixture);
-      expect(grown.profile.eventDataBytes).toBeGreaterThan(16_000_000);
-      expect(grown.profile.foldedEventCount).toBe(1);
+      appendRows(fixture, [agentMessage("large", chunk)]);
+      expect(buildLatest(fixture).profile.foldedEventCount).toBe(1);
+      expect(decodedOf(fixture.db, fixture.thread.id)).toEqual([]);
 
       appendRows(small, [messageDelta("new")]);
       expect(buildLatest(small).profile.foldedEventCount).toBe(1);
-      appendRows(fixture, [messageDelta("!")]);
+      appendRows(fixture, [agentMessage("new", "next")]);
       const { profile } = buildLatest(fixture);
-      expect(selectionWasReused(profile)).toBe(true);
+      expect(selectionWasReused(profile)).toBe(false);
       expect(profile.foldedEventCount).toBe(profile.compactedEventCount);
     });
   });
