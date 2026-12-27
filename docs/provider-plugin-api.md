@@ -74,7 +74,7 @@ bb.providers.register({
   reasoningLevels: [
     // picker options; model/list is precise
     // experimental_icon marks a mutually
-    // exclusive mode button beside the experimental reasoning slider.
+    // exclusive mode button beside the reasoning slider.
     // Example: { id: "persistent", label: "Persistent", experimental_icon: "Infinity" }
     { id: "low", label: "Low" },
     { id: "high", label: "High" },

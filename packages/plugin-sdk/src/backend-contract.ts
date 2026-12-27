@@ -1685,7 +1685,7 @@ export interface PluginProviderOptionDescriptor {
    * entry of this plugin's `bb.branding.experimental_icons`; any other plugin
    * id or an undeclared name fails the load). Service tiers default to
    * `"Zap"`. On a reasoning level, an icon marks a separate mode button
-   * beside the experimental effort slider. */
+   * beside the effort slider. */
   experimental_icon?: string;
 }
 
