@@ -213,6 +213,7 @@ export async function startPlugin(
   if (!host) throw new Error("startPlugin needs a createFakePluginHost host");
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const released = new AbortController();
   const fakes = new Map(
     services.map((service) => [service[fake].service.id, service[fake]]),
   );
@@ -263,15 +264,19 @@ export async function startPlugin(
     invoke: run,
     provider(service) {
       if (coreServiceIds.has(service.id))
-        return coreProvider(service, (scope) => ({
-          api: bb,
-          products: host.products(scope, live),
-          background: bindBackground(
-            bb.background,
-            scope,
-            () => waiting !== undefined,
-          ),
-        }));
+        return coreProvider(
+          service,
+          (scope) => ({
+            api: bb,
+            products: host.products(scope, live),
+            background: bindBackground(
+              bb.background,
+              scope,
+              () => waiting !== undefined,
+            ),
+          }),
+          released.signal,
+        );
       throw new Error(
         `"${service.id}" is not available. Pass fakeService(...) in services.`,
       );
@@ -334,6 +339,7 @@ export async function startPlugin(
     (stopping ??= (async () => {
       lifetime.abort();
       for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+      released.abort();
     })());
   try {
     await applyGraphEntry(entry, env);

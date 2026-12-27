@@ -4,6 +4,7 @@ import {
   Background,
   defineService,
   event,
+  Hosts,
   hook,
   local,
   method,
@@ -580,6 +581,38 @@ describe("the fake bb", () => {
     });
     expect(await plugin.service(Links).count()).toBe(5);
   });
+});
+
+it("cuts off a running call when it stops, and still answers its cleanup", async () => {
+  const seen: string[] = [];
+  const { bb, harness } = createFakePluginHost({ pluginId: "ends" });
+  harness.sdk.stub("hosts.list", async () => []);
+  let hosts!: { list(): Promise<unknown> };
+  let running: AbortSignal | undefined;
+  harness.sdk.stub("hosts.get", async ({ signal }) => {
+    running = signal;
+    return new Promise(() => {});
+  });
+  const plugin = await startPlugin(
+    definePlugin({
+      inject: [Hosts],
+      apply(ctx) {
+        hosts = ctx.hosts;
+        ctx.effect(() => {
+          void ctx.hosts.get("h1");
+          return async () => {
+            seen.push("cut off: " + running?.aborted);
+            seen.push("hosts: " + (await ctx.hosts.list()).length);
+          };
+        });
+      },
+    }),
+    { bb },
+  );
+  await vi.waitFor(() => expect(running?.aborted).toBe(false));
+  await plugin.stop();
+  expect(seen).toEqual(["cut off: true", "hosts: 0"]);
+  await expect(hosts.list()).rejects.toThrow(/abort/iu);
 });
 
 it("calls a machine, and hears when its worker dies", async () => {

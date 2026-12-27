@@ -130,14 +130,49 @@ export const coreContractIds: ReadonlySet<string> = new Set([
   ...moved,
 ]);
 
+/**
+ * A call that runs when a version stops is cut off with it. Its cleanup can still
+ * call bb: a call that starts after the stop lives until the cleanup is done.
+ */
+function withCleanup(
+  signal: AbortSignal,
+  client: object,
+  duringCleanup: () => object,
+): object {
+  if (
+    Object.getPrototypeOf(client) !== Object.prototype ||
+    !Object.keys(client).length
+  )
+    return client;
+  let last: object | undefined;
+  return Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.keys(client).map((key) => [
+        key,
+        {
+          enumerable: true,
+          get: () =>
+            Reflect.get(
+              signal.aborted ? (last ??= duringCleanup()) : client,
+              key,
+            ) as unknown,
+        },
+      ]),
+    ),
+  );
+}
+
 export function coreProvider(
   service: GraphService,
   scope: (signal: AbortSignal) => CoreScope,
+  released: AbortSignal,
 ): GraphProvider {
   const make = services[service.id as keyof CoreServices];
   return {
     service,
-    client: ({ signal }: Consumer) => make(scope(signal)),
+    client: ({ signal }: Consumer) =>
+      withCleanup(signal, make(scope(signal)), () => make(scope(released))),
     listen(member, consumer, listener, options, signal) {
       if (service.id === "thread-writes")
         return scope(signal).api.internal_DO_NOT_USE_onThreadWrite(

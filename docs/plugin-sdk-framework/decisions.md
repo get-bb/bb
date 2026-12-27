@@ -185,6 +185,9 @@ the service through `ServiceGraph.follow` and a small port, as
 A plugin's `apply` runs before its version replaces the old one. `ctx.effect`
 starts only after that. An event emitted earlier is validated, held and sent
 once the version is live. An event from a version that has stopped is dropped.
+A stop cuts off the calls that are running. The cleanup of that version can still
+call bb's own services until it is done, because it may have to close or save
+something there. Another plugin may be gone by then, so calls to it fail.
 A setting change applies the plugin again unless the setting is `live: true`.
 A plugin saves only its own `live` settings (`ctx.saveSettings`), and `ctx.onSettingsChange` reports only those: saving any
 other one would stop the version that is saving it.

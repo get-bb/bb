@@ -64,7 +64,8 @@ export default definePlugin({
   the experiment applies the plugin again.
 - `ctx.on` listens to an event or answers a hook of an injected service.
 - `ctx.effect` starts work once this version is live. Return the cleanup. By then
-  this version has ended, so calls it makes to other services fail.
+  this version has ended. The cleanup can still call bb's own services, such as
+  `Threads` and `Hosts`, until it is done. Calls to other plugins fail.
 - `ctx.signal` ends when this version stops. Pass it to `fetch`.
 - `ctx.log`, `ctx.pluginId`.
 
