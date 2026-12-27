@@ -36,6 +36,8 @@ export type {
   TimelineTitleSegmentAccent,
   TimelineTitleTone,
 } from "./timeline-row-title.js";
+export { isProviderInputRow } from "./provider-input-row.js";
+export { TIMELINE_PROJECTION_VERSION } from "./timeline-projection-version.js";
 export { THREAD_TIMELINE_EXCLUDED_EVENT_TYPES } from "./timeline-noise-events.js";
 export {
   extractShellCommandFromString,

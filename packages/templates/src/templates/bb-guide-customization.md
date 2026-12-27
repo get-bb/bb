@@ -257,6 +257,10 @@ continued.
 once with `bb mcp-gateway add <url>` and call its tools from any thread. While
 it is off the plugin registers nothing and stored connections are kept. The
 `mcp-gateway` skill has the commands. It defaults on for early adopters.
+`storedTimeline` keeps each thread's timeline ready to show instead of
+rebuilding it from the thread's history. Try it with
+`bb settings experiment storedTimeline on`. Turning it off goes back to
+rebuilding and removes the kept rows.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,

@@ -69,6 +69,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Connect an MCP server to bb once and its tools are there for agents. Manage connections with bb mcp-gateway; header values such as API keys are stored encrypted on this server and are never shown again.",
   },
+  storedTimeline: {
+    label: "Faster timelines",
+    description:
+      "Keep each thread's timeline ready to show instead of rebuilding it from the thread's history, so long threads open and update faster. bb checks each kept timeline against a rebuilt one and goes back to rebuilding if they differ.",
+  },
   sidebarPagination: {
     label: "Sidebar pagination",
     description:

@@ -4,7 +4,8 @@ import {
   defaultAppSettings,
   defaultExperiments,
   earlyAdopterExperiments,
-  experimentsSchema,
+  graduatedExperiments,
+  reportedExperimentsSchema,
 } from "@bb/domain";
 import { systemConfigResponseSchema } from "@bb/server-contract";
 import { readJson } from "../helpers/json.js";
@@ -43,7 +44,10 @@ describe("experiments settings", () => {
       );
       const put = await putExperiments(harness, allOn);
       expect(put.status).toBe(200);
-      expect(experimentsSchema.parse(await readJson(put))).toEqual(allOn);
+      expect(reportedExperimentsSchema.parse(await readJson(put))).toEqual({
+        ...allOn,
+        ...graduatedExperiments,
+      });
       expect(getExperiments(harness.db)).toEqual(allOn);
       expect(await configExperiments(harness)).toEqual(allOn);
     });
@@ -54,8 +58,9 @@ describe("experiments settings", () => {
       await putExperiments(harness, { serverMove: true });
       const put = await putExperiments(harness, { serverRoutes: true });
       expect(put.status).toBe(200);
-      expect(experimentsSchema.parse(await readJson(put))).toEqual({
+      expect(reportedExperimentsSchema.parse(await readJson(put))).toEqual({
         ...defaultExperiments,
+        ...graduatedExperiments,
         serverMove: true,
         serverRoutes: true,
       });

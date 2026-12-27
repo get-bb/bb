@@ -243,7 +243,7 @@ interface ThreadTimelineSurface {
   workspaceRoot: string | null;
 }
 
-interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions {
+export interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions {
   eventBudget: number;
   responseByteBudget?: number;
   maxSeq: number;
@@ -309,6 +309,11 @@ export type ThreadTimelineWindow = Omit<ThreadTimelineResponse, "tag">;
 
 interface BuildThreadTimelineInternalResult {
   expiresAt: number | null;
+  owned: {
+    rows: readonly TimelineRow[];
+    sequenceEnd: number;
+    sequenceStart: number;
+  };
   profile: ThreadTimelineBuildProfile;
   response: ThreadTimelineWindow;
 }
@@ -1785,6 +1790,11 @@ function buildThreadTimelineInternal(
   };
   return {
     expiresAt: retainedOutputPreviews.expiresAt,
+    owned: {
+      rows: pageableTimelineRows,
+      sequenceEnd: eventSelection.ownedSequenceEnd,
+      sequenceStart: eventSelection.ownedSequenceStart,
+    },
     response,
     profile: completeThreadTimelineBuildProfile(profile, options),
   };
@@ -1848,6 +1858,37 @@ export function buildThreadTimelineWithProfile(
       return result;
     });
     return { ...built, cost: finishMainThreadCost(started) };
+  });
+}
+
+export function buildLatestTimelineRows(
+  db: DbConnection,
+  thread: Thread,
+  options: Omit<BuildThreadTimelineOptions, "page">,
+): {
+  response: ThreadTimelineWindow;
+  rows: TimelineRow[];
+  sequenceStart: number;
+} {
+  return runEventLoopWorkSync(`timeline-check ${thread.id}`, () => {
+    const { owned, response } = db.transaction(() =>
+      buildThreadTimelineInternal(db, thread, {
+        ...options,
+        page: {
+          kind: "latest",
+          segmentLimit: THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
+        },
+      }),
+    );
+    return {
+      response,
+      rows: owned.rows.filter(
+        ({ sourceSeqStart }) =>
+          sourceSeqStart >= owned.sequenceStart &&
+          sourceSeqStart < owned.sequenceEnd,
+      ),
+      sequenceStart: owned.sequenceStart,
+    };
   });
 }
 

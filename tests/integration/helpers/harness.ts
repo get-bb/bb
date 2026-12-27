@@ -41,6 +41,7 @@ import {
 import { createTestAiServices } from "../../../apps/server/test/helpers/ai-services.js";
 import { PendingInteractionLifecycle } from "../../../apps/server/src/services/interactions/pending-interactions.js";
 import { createMachineAuthService } from "../../../apps/server/src/services/machine-auth.js";
+import { createStoredTimelines } from "../../../apps/server/src/services/threads/stored-timelines.js";
 import { createThreadTokens } from "../../../apps/server/src/services/threads/thread-tokens.js";
 import {
   createProviderRegistryService,
@@ -398,6 +399,13 @@ async function startIntegrationServer(
     telemetry,
     skillRegistry: createTestSkillRegistry(),
     promptHistory: createTestPromptHistory(db),
+    storedTimelines: createStoredTimelines({
+      config,
+      db,
+      hub,
+      logger: testLogger,
+      providerRegistry,
+    }),
     terminalSessions,
     terminalShells,
     walCheckpointer,

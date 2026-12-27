@@ -1328,6 +1328,16 @@ either way.
   Header values such as API keys are stored encrypted on the server and are
   never returned. While it is off, the plugin registers nothing: no
   `bb mcp-gateway` command and no MCP address; stored connections are kept.
+- `storedTimeline` keeps each thread's timeline rows in the server's database
+  and in memory while the thread runs, instead of rebuilding them from the
+  thread's events. The rows are a copy that can be made again: when the setting
+  that shaped them, the thread's history or bb's own row format changes, bb
+  makes them again from the events. Each time a thread settles, bb compares the
+  kept rows of its latest page with rebuilt ones; if they differ it logs
+  `A kept thread timeline is wrong` with the thread and the field, and rebuilds
+  that thread's timeline as before until the next restart.
+  While it is off, timelines are rebuilt as before and kept rows are removed in
+  the background.
 - `bbHarness` (on for early adopters) turns on the bb harness plugin: an
   agent that runs inside the bb server and reaches machines only through its
   tools, so a thread needs no project, environment or machine. While it is
