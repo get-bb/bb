@@ -10,8 +10,7 @@ import {
   useEnvironment,
   type EnvironmentState,
 } from "@get-bb/plugin/experimental-ui";
-import { useSdk } from "@get-bb/plugin/ui";
-import { Threads } from "@get-bb/plugin";
+import { Hosts, Threads } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
@@ -454,7 +453,7 @@ export function WorktreeState({
 }
 
 export function ResumeMachineButton({ hostId }: { hostId: string }) {
-  const sdk = useSdk();
+  const hosts = useService(Hosts);
   const [state, setState] = useState<"idle" | "resuming" | "failed">("idle");
   return (
     <Button
@@ -465,7 +464,7 @@ export function ResumeMachineButton({ hostId }: { hostId: string }) {
       disabled={state === "resuming"}
       onClick={() => {
         setState("resuming");
-        sdk.hosts.experimental_resume({ hostId }).then(
+        hosts.resume(hostId).then(
           () => setState("idle"),
           () => setState("failed"),
         );

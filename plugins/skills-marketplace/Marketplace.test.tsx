@@ -32,7 +32,6 @@ const skillsView = {
   openSkill: vi.fn(),
 };
 vi.mock("@get-bb/plugin/ui", () => ({
-  useSdk: () => sdk,
   Markdown: ({ content }: { content: string }) => <div>{content}</div>,
 }));
 vi.mock("@get-bb/plugin/experimental-ui", () => ({
@@ -45,6 +44,7 @@ function renderMarketplace(registrySkillId: string | null = null) {
   const services: Record<string, object> = {
     composer,
     navigate: {},
+    skills: sdk.skills,
     "bb--skills/view": skillsView,
     system: { observe: () => store },
     hosts: { observe: () => store },

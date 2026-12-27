@@ -8,7 +8,7 @@ import {
   Storage,
   Threads,
 } from "@get-bb/plugin";
-import { Plugins, Sdk } from "@get-bb/plugin/experimental";
+import { Plugins } from "@get-bb/plugin/experimental";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { AccountPool } from "./contract.js";
 import { PoolUsage } from "./usage-contract.js";
@@ -112,7 +112,6 @@ const inject = [
   Http,
   Plugins,
   Providers,
-  Sdk,
   Server,
   Storage,
   Threads,
@@ -241,9 +240,8 @@ export function createAccountPoolPlugin(
       hub,
       hubTokens,
       routing,
-      () => ctx.sdk.hosts.list(),
-      async (hostId) =>
-        (await ctx.sdk.system.providerStates({ hostId })).providers,
+      () => ctx.hosts.list(),
+      async (hostId) => (await ctx.providers.states({ hostId })).providers,
       now,
       () => void pool.emit("accountsChanged", {}),
       (accountId) => hub.refreshUsage(accountId, true),
@@ -576,7 +574,7 @@ async function inspectDisableState(
   ctx: PoolContext,
   operations: PoolOperations,
 ): Promise<string | null> {
-  const installed = await ctx.sdk.plugins.list();
+  const installed = await ctx.plugins.list();
   const disabled =
     installed.plugins.find((plugin) => plugin.id === ctx.pluginId)?.enabled ===
     false;

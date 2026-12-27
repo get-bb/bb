@@ -1,7 +1,15 @@
 import { toast } from "sonner";
-import { Composer, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import {
+  Composer,
+  Environments,
+  Files,
+  Navigate,
+  Shell,
+  Terminals,
+  Threads,
+  ThreadsView,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { Sdk } from "@get-bb/plugin/experimental";
 import {
   useSidebarThreads,
   type PageTitle,
@@ -98,7 +106,18 @@ function reportFailure(action: string, error: unknown): void {
 }
 
 export default definePlugin({
-  inject: [Composer, Git, Navigate, PullRequestStatus, Sdk, Shell, ThreadsView],
+  inject: [
+    Composer,
+    Environments,
+    Files,
+    Git,
+    Navigate,
+    PullRequestStatus,
+    Shell,
+    Terminals,
+    Threads,
+    ThreadsView,
+  ],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "workspaces",
@@ -135,12 +154,9 @@ export default definePlugin({
           ? {
               label: "Fork to new workspace",
               async run() {
-                await forkToNewWorkspace({
-                  message,
-                  sdk: ctx.sdk,
-                  navigate: ctx.navigate,
-                }).catch((error: unknown) =>
-                  reportFailure("Could not fork to a new workspace", error),
+                await forkToNewWorkspace({ ...ctx, message }).catch(
+                  (error: unknown) =>
+                    reportFailure("Could not fork to a new workspace", error),
                 );
               },
             }

@@ -2,7 +2,9 @@ import {
   CollapsibleStackCard,
   useThreadExtensionState,
 } from "@get-bb/plugin/experimental-ui";
-import { useComposer, useSdk } from "@get-bb/plugin/ui";
+import { Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { useComposer } from "@get-bb/plugin/ui";
 import { Icon } from "@/components/ui/icon";
 import {
   codexGoalStateSchema,
@@ -40,7 +42,7 @@ function formatTokenUsage(goal: CodexGoal): string {
 }
 
 function GoalCard({ threadId }: { threadId: string }) {
-  const sdk = useSdk();
+  const threads = useService(Threads);
   const state = codexGoalStateSchema.safeParse(
     useThreadExtensionState(threadId, "goal"),
   );
@@ -59,7 +61,7 @@ function GoalCard({ threadId }: { threadId: string }) {
         label: isActive ? "Clear active Goal" : "Clear Goal",
         failureMessage: "Failed to clear Goal.",
         onDismiss: async () => {
-          await sdk.threads.clearGoal({ threadId });
+          await threads.clearGoal(threadId);
         },
       }}
     >

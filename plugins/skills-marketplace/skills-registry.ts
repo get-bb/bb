@@ -7,9 +7,10 @@ import type {
   RegistrySkillsPage,
 } from "@bb/server-contract";
 import { RESOURCE_GRID_PAGE_SIZE } from "@bb/shared-ui/resource-pagination";
-import type { useSdk } from "@get-bb/plugin/ui";
+import type { Client } from "@get-bb/plugin";
+import type { Skills } from "@get-bb/plugin/experimental";
 
-type Registry = ReturnType<typeof useSdk>["skills"]["registry"];
+type Registry = Client<typeof Skills, "app">["registry"];
 
 export type { RegistryRanking, RegistrySkill, RegistrySkillDetail };
 

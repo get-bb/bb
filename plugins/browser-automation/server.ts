@@ -8,7 +8,7 @@ import {
   Threads,
   type Implementation,
 } from "@get-bb/plugin";
-import { Sdk } from "@get-bb/plugin/experimental";
+import { DesktopBrowsers } from "@get-bb/plugin/experimental";
 import {
   definePlugin,
   resolveHostPath,
@@ -79,9 +79,9 @@ const inject = [
   Background,
   BrowserHost,
   Cli,
+  DesktopBrowsers,
   Files,
   Hosts,
-  Sdk,
   Storage,
   Threads,
 ] as const;
@@ -93,7 +93,7 @@ async function browserAutomation(
   ctx: ServerContext<typeof inject, typeof provides>,
 ) {
   const host = ctx.browserAutomationHost;
-  const desktop = ctx.sdk.experimental_desktopBrowsers;
+  const desktop = ctx.desktopBrowsers;
   const active = new Map<string, RecordEntry>();
   const busy = new Map<string, number>();
   const pending = new Set<Promise<void>>();

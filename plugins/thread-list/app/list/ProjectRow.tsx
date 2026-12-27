@@ -46,9 +46,10 @@ import {
   ThreadStatusGlyph,
   useArchiveEnvironmentThreads,
 } from "@get-bb/plugin/experimental-ui";
-import { useEnvironmentProviders, useSdk } from "@get-bb/plugin/ui";
-import { Composer } from "@get-bb/plugin";
+import { useEnvironmentProviders } from "@get-bb/plugin/ui";
+import { Composer, Environments, Projects } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
+import { ThreadSections } from "@get-bb/plugin/experimental";
 import { NO_HIDDEN_THREADS, useHiddenThreadsStatus } from "./groupRollups.js";
 import {
   findEnvironmentDisplayProvider,
@@ -766,10 +767,10 @@ function EnvironmentThreadGroupHeader({
       },
       providerLookup,
     ) ?? UNNAMED_ENVIRONMENT_LABEL;
-  const sdk = useSdk();
+  const environments = useService(Environments);
   const updateEnvironment = useCallback(
-    (name: string | null) => sdk.environments.update({ environmentId, name }),
-    [environmentId, sdk],
+    (name: string | null) => environments.update(environmentId, { name }),
+    [environmentId, environments],
   );
   const rename = useSidebarRename({
     kind: "environment",
@@ -1326,7 +1327,7 @@ const SectionTreeItemRow = memo(function SectionTreeItemRow({
   sortableRef,
   sortableStyle,
 }: SectionTreeItemRowProps) {
-  const sdk = useSdk();
+  const threadSections = useService(ThreadSections);
   const sectionName = section.name;
   const rename = useSidebarRename({
     kind: "section",
@@ -1334,7 +1335,7 @@ const SectionTreeItemRow = memo(function SectionTreeItemRow({
     ownerKey: `section:${section.id}:section:${depthOffset}`,
     name: sectionName,
     label: "Section name",
-    onSave: (name) => sdk.threadSections.update({ id: section.id, name }),
+    onSave: (name) => threadSections.update({ id: section.id, name }),
   });
   const [isTopLevelActionsOpen, setIsTopLevelActionsOpen] = useState(false);
   const collapsedSections = useAtomValue(sidebarCollapsedThreadSectionsAtom);
@@ -2249,14 +2250,14 @@ function ProjectRowComponent({
   projectRowRef,
   projectRowStyle,
 }: ProjectRowProps) {
-  const sdk = useSdk();
+  const projects = useService(Projects);
   const rename = useSidebarRename({
     kind: "project",
     id: project.id,
     ownerKey: `project:${project.id}`,
     name: project.name,
     label: "Project name",
-    onSave: (name) => sdk.projects.update({ projectId: project.id, name }),
+    onSave: (name) => projects.update(project.id, { name }),
   });
   const [isDropdownActionsOpen, setIsDropdownActionsOpen] = useState(false);
   const [isContextActionsOpen, setIsContextActionsOpen] = useState(false);
@@ -2282,8 +2283,8 @@ function ProjectRowComponent({
   const requestRemove = useCallback(() => setIsRemoveDialogOpen(true), []);
   const confirmRemove = useCallback(() => {
     setIsRemovePending(true);
-    void sdk.projects
-      .delete({ projectId: project.id })
+    void projects
+      .delete(project.id)
       .then(() => setIsRemoveDialogOpen(false))
       .catch((error: unknown) => {
         toast.error(
@@ -2294,7 +2295,7 @@ function ProjectRowComponent({
         );
       })
       .finally(() => setIsRemovePending(false));
-  }, [project.id, sdk]);
+  }, [project.id, projects]);
   const projectActions = (
     <SidebarHeaderControls
       label={project.name}

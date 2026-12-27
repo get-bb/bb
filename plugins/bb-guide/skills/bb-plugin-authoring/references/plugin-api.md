@@ -432,7 +432,7 @@ and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
 `DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
 `Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`,
+`PromptHistory`, `ServerAccess`, `ServerMove`, `Sidebar`,
 `SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.

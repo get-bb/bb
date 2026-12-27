@@ -643,6 +643,8 @@ export const v1AppExports = {
   definePluginApp: "definePlugin from @get-bb/plugin/app",
   useBbNavigate: "useService(Navigate)",
   useRpc: "useService(YourContract)",
+  useSdk:
+    "useService(Threads), useService(Projects) and bb's other services, with the ID first",
   useRealtime: "useObserve on state, or ctx.on for an event",
   experimental_useRpcQuery: "useObserve(service.member(id))",
   experimental_useRpcKeyedQuery: "useObserve(service.member(id))",
@@ -792,7 +794,6 @@ export const v1UiExports = {
     "useComposers",
     "useEnvironmentProviders",
     "useRealtimeConnectionState",
-    "useSdk",
     "useSettings",
     "useSidebarSplitLayout",
     "useSidebarThreadDraft",

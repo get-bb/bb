@@ -8,8 +8,14 @@ import {
   useSidebarThreads,
   useThreadActions,
 } from "@get-bb/plugin/experimental-ui";
-import { ThreadTitle, useSdk, type SidebarThread } from "@get-bb/plugin/ui";
-import { Navigate } from "@get-bb/plugin";
+import { ThreadTitle, type SidebarThread } from "@get-bb/plugin/ui";
+import {
+  Environments,
+  Files,
+  Navigate,
+  Terminals,
+  Threads,
+} from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
@@ -240,7 +246,10 @@ export function TabStrip({
 }
 
 export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
-  const sdk = useSdk();
+  const environments = useService(Environments);
+  const files = useService(Files);
+  const terminals = useService(Terminals);
+  const service = useService(Threads);
   const navigate = useService(Navigate);
   const openNewChat = useOpenNewChat();
   const panel = useAppPanel();
@@ -300,7 +309,7 @@ export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
               if (running) return;
               setRunning(true);
               void runWorkspaceScript(
-                { sdk, navigate },
+                { environments, files, navigate, terminals, threads: service },
                 threadId,
                 chats.map((chat) => chat.id),
               )
