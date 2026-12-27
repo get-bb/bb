@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@bb/shared-ui/dropdown-menu";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
@@ -31,7 +31,7 @@ import { reorderStoredOrder } from "@/lib/stored-order";
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "./sortable-settings-rows";
+} from "@/components/ui/sortable-settings-rows";
 
 function parseUrl(value: string): URL | null {
   try {

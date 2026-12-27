@@ -1,8 +1,8 @@
 import {
   getSettingsTargetPath,
   type SettingsNavSection,
-} from "@/components/settings/settings-sections";
-import type { PluginSettingsEntry } from "@/components/settings/plugin-settings-entries";
+} from "@/lib/settings-sections";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
 import type { PaletteAction } from "./palette-action";
 
 interface BuildSettingsPaletteActionsArgs {

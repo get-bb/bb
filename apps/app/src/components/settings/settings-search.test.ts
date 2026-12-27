@@ -3,9 +3,11 @@ import {
   buildSettingsSearchItems,
   readSettingsSearchAnchor,
   searchSettings,
-  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
 } from "./settings-search";
-import { SETTINGS_NAV_SECTIONS } from "./settings-sections";
+import {
+  SETTINGS_NAV_SECTIONS,
+  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
+} from "@/lib/settings-sections";
 
 const linearPlugin = {
   hasSettingsForm: true,

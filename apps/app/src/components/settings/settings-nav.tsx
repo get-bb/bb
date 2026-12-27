@@ -1,13 +1,7 @@
-import { useMemo } from "react";
 import { matchPath, useLocation } from "react-router-dom";
-import { useHostDaemon, useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
-import type { LocalHostDaemonAccessState } from "@/lib/local-host-daemon-access";
-import {
-  usePluginSlotKind,
-  type PluginFileOpenerSlot,
-} from "@/lib/plugin-slots";
+import { useSettingsNavSections } from "@/hooks/useSettingsNavSections";
+import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
 import {
   SETTINGS_MACHINE_ROUTE_PATH,
   SETTINGS_PLUGIN_ROUTE_PATH,
@@ -16,14 +10,13 @@ import {
 } from "@/lib/route-paths";
 import {
   isSettingsSectionId,
-  SETTINGS_NAV_SECTIONS,
   type SettingsNavSection,
   type SettingsSectionId,
-} from "./settings-sections";
+} from "@/lib/settings-sections";
 import {
   buildPluginSettingsEntries,
   type PluginSettingsEntry,
-} from "./plugin-settings-entries";
+} from "@/lib/plugin-settings-entries";
 
 export interface SettingsNavState {
   activeSection: SettingsSectionId | null;
@@ -31,31 +24,6 @@ export interface SettingsNavState {
   activePluginId: string | null;
   pluginEntries: readonly PluginSettingsEntry[];
   sections: readonly SettingsNavSection[];
-}
-
-export function filterSettingsNavSections({
-  hasDaemon,
-  accessState,
-  fileOpenerCount,
-  serverRoutes,
-}: {
-  hasDaemon: boolean;
-  accessState: LocalHostDaemonAccessState;
-  fileOpenerCount: number;
-  serverRoutes: boolean;
-}): readonly SettingsNavSection[] {
-  return SETTINGS_NAV_SECTIONS.filter((section) => {
-    switch (section.id) {
-      case "files":
-        return (
-          hasDaemon || accessState !== "unavailable" || fileOpenerCount > 0
-        );
-      case "devices":
-        return serverRoutes;
-      default:
-        return true;
-    }
-  });
 }
 
 export function resolveSettingsRoute({
@@ -95,26 +63,6 @@ export function resolveSettingsRoute({
               ? sectionParam
               : "general";
   return { activePluginId, activeSection, hasUnknownSection };
-}
-
-export function useSettingsNavSections(
-  fileOpeners: readonly PluginFileOpenerSlot[],
-): readonly SettingsNavSection[] {
-  const { hasDaemon } = useHostDaemon();
-  const { accessState } = useLocalHostDaemonAccess();
-  const serverRoutes =
-    useSystemConfig().data?.experiments.serverRoutes ?? false;
-
-  return useMemo(
-    () =>
-      filterSettingsNavSections({
-        hasDaemon,
-        accessState,
-        fileOpenerCount: fileOpeners.length,
-        serverRoutes,
-      }),
-    [accessState, serverRoutes, fileOpeners.length, hasDaemon],
-  );
 }
 
 export function useSettingsNavState(): SettingsNavState {

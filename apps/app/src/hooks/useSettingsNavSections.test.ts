@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSettingsNavSections } from "./settings-nav";
+import { filterSettingsNavSections } from "./useSettingsNavSections";
 
 describe("filterSettingsNavSections", () => {
   it.each([

@@ -47,12 +47,14 @@ import type { SettingsNavState } from "./settings-nav";
 import {
   buildSettingsSearchItems,
   searchSettings,
-  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
   type PluginSettingSearchEntry,
   type SettingsSearchCondition,
   type SettingsSearchItem,
 } from "./settings-search";
-import { getSettingsTargetPath } from "./settings-sections";
+import {
+  getSettingsTargetPath,
+  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
+} from "@/lib/settings-sections";
 import { usePluginSettingSearch } from "./usePluginSettingSearch";
 import { useSettingsSearchConditions } from "./useSettingsSearchConditions";
 import { isImeComposing, isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";

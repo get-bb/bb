@@ -18,7 +18,7 @@ import {
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { readSettingsSearchAnchor } from "./settings-search";
-import { SETTINGS_NAV_SECTIONS } from "./settings-sections";
+import { SETTINGS_NAV_SECTIONS } from "@/lib/settings-sections";
 import {
   SettingsSidebarContent,
   type SettingsSidebarPluginSettingSearch,

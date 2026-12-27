@@ -2,7 +2,7 @@ import type {
   ServerAccessStatus,
   SystemMachineProvider,
 } from "@bb/server-contract";
-import type { MachineAccessState } from "../src/components/settings/MachineAccessSettings";
+import type { MachineAccessState } from "@/components/machines/MachineAccessSettings";
 import modalLogoUrl from "../../../plugins/environment-modal-sandbox/modal-logo.svg";
 
 const noop = () => {};

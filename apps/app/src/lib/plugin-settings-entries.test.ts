@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildPluginSettingsEntries,
   type PluginSettingsCandidate,
-} from "./plugin-settings-entries";
+} from "@/lib/plugin-settings-entries";
 
 function candidate(
   overrides: Partial<PluginSettingsCandidate> & { id: string },

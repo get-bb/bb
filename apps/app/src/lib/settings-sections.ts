@@ -65,3 +65,5 @@ export function getSettingsTargetPath(target: SettingsTarget): string {
   }
   return `${SETTINGS_ROUTE_PATH}/projects/${encodeURIComponent(target.projectId)}`;
 }
+
+export const SETTINGS_SEARCH_ANCHOR_STATE_KEY = "settingsSearchAnchor";
