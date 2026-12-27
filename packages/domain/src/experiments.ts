@@ -58,5 +58,5 @@ export const earlyAdopterExperiments: Experiments = {
   bbHarness: true,
   mcpGateway: true,
   sidebarPagination: true,
-  storedTimeline: false,
+  storedTimeline: true,
 };
