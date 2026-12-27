@@ -24,7 +24,7 @@ function messagePlan(message: EventProjectionMessage): TimelineMessagePlan {
   return { kind: "message", message };
 }
 
-function planTurn(
+export function planTurn(
   turn: EventProjectionTurn,
   completedTurnDisplay: CompletedTurnDisplay,
   rowIdPrefix: string,

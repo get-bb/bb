@@ -93,7 +93,7 @@ interface ThreadTimelineFromEventsBaseOptions {
   workspaceRoot: string | null;
 }
 
-interface ThreadTimelineFromEventsOptions extends ThreadTimelineFromEventsBaseOptions {
+export interface ThreadTimelineFromEventsOptions extends ThreadTimelineFromEventsBaseOptions {
   includeNestedRows: boolean;
   omitSettledDelegationChildRows: boolean;
 }
@@ -184,13 +184,19 @@ type ThreadTimelineTurnDetailsFromEventsResult =
       rows: TimelineRow[];
     };
 
-interface BuildTimelineRowsOptions {
+export interface BuildTimelineRowsOptions {
   completedTurnDisplay: CompletedTurnDisplay;
   includeNestedRows: boolean;
   omitSettledDelegationChildRows: boolean;
   rowIdPrefix: string;
   summarizeShellCommands: boolean;
   workspaceRoot: string | null;
+  convertedRows?: WeakMap<EventProjectionMessage, ConvertedMessageRows>;
+}
+
+export interface ConvertedMessageRows {
+  rowIdPrefix: string;
+  rows: TimelineSourceRow[];
 }
 
 interface BuildGenericOperationSystemRowArgs {
@@ -570,7 +576,21 @@ function buildTimelineOperationDetail(
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
-function convertMessage(
+export function convertMessage(
+  message: EventProjectionMessage,
+  options: BuildTimelineRowsOptions,
+): TimelineSourceRow[] {
+  const converted = options.convertedRows?.get(message);
+  if (converted?.rowIdPrefix === options.rowIdPrefix) return converted.rows;
+  const rows = buildMessageRows(message, options);
+  options.convertedRows?.set(message, {
+    rowIdPrefix: options.rowIdPrefix,
+    rows,
+  });
+  return rows;
+}
+
+function buildMessageRows(
   message: EventProjectionMessage,
   options: BuildTimelineRowsOptions,
 ): TimelineSourceRow[] {
@@ -802,6 +822,7 @@ function convertMessage(
         rowIdPrefix: `${base.id}:child:`,
         summarizeShellCommands: options.summarizeShellCommands,
         workspaceRoot: options.workspaceRoot,
+        convertedRows: options.convertedRows,
       };
       const omitChildRows =
         options.omitSettledDelegationChildRows &&
@@ -943,7 +964,7 @@ function convertMessage(
   }
 }
 
-function isSuppressedSystemMessage(
+export function isSuppressedSystemMessage(
   message: EventProjectionUserMessage,
 ): boolean {
   return (
@@ -953,7 +974,7 @@ function isSuppressedSystemMessage(
   );
 }
 
-function convertSteerMessage(
+export function convertSteerMessage(
   message: EventProjectionMessage,
   rowIdPrefix: string,
 ): TimelineUserConversationRow {
@@ -1174,7 +1195,7 @@ function materializeTimelineMessages(
   return rows;
 }
 
-function materializeTimelinePlan(
+export function materializeTimelinePlan(
   item: TimelineRowPlan,
   options: BuildTimelineRowsOptions,
 ): TimelineRow[] {
@@ -1215,25 +1236,21 @@ function buildTimelineRows(
   options: BuildTimelineRowsOptions,
   steerRows: readonly TimelineRow[],
 ): TimelineRow[] {
-  const planned = [
+  return orderTimelineRows([
     ...planTimelineRows(
       projection,
       options.completedTurnDisplay,
       options.rowIdPrefix,
     ).flatMap((item) => materializeTimelinePlan(item, options)),
     ...steerRows,
-  ];
+  ]);
+}
+
+export function orderTimelineRows(planned: TimelineRow[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   appendRows(
     rows,
-    planned
-      .map((row, index) => ({ index, row }))
-      .sort(
-        (left, right) =>
-          left.row.sourceSeqStart - right.row.sourceSeqStart ||
-          left.index - right.index,
-      )
-      .map(({ row }) => row),
+    planned.sort((left, right) => left.sourceSeqStart - right.sourceSeqStart),
   );
   return rows;
 }
