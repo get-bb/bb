@@ -1944,6 +1944,26 @@ function toConversationOutlineAttachmentSummary(
   return { imageCount, fileCount };
 }
 
+export function toConversationOutlineItem(
+  row: TimelineRow,
+): ThreadConversationOutlineItem | null {
+  if (
+    row.kind !== "conversation" ||
+    (row.role === "user" &&
+      row.initiator === "system" &&
+      row.systemMessageKind !== "unlabeled")
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    messageSeq: row.messageSeq,
+    role: row.role,
+    preview: toConversationOutlinePreview(row.text),
+    attachmentSummary: toConversationOutlineAttachmentSummary(row.attachments),
+  };
+}
+
 interface BuildThreadConversationRowsOptions extends BuildThreadConversationOutlineOptions {
   includeNestedRows: boolean;
 }
@@ -2078,33 +2098,18 @@ function selectThreadConversationOutline(
           workspaceRoot: resolveThreadWorkspaceRoot(db, thread),
         },
       });
-      const items: ReturnType<ConversationOutlineSelection["project"]> = [];
-      for (const row of [...timeline.rows, ...timeline.pendingSteers]) {
-        if (row.kind !== "conversation") {
-          continue;
-        }
-        if (
-          row.role === "user" &&
-          row.initiator === "system" &&
-          row.systemMessageKind !== "unlabeled"
-        ) {
-          continue;
-        }
-        items.push({
-          sourceSeqStart: row.sourceSeqStart,
-          sourceSeqEnd: row.sourceSeqEnd,
-          item: {
-            id: row.id,
-            messageSeq: row.messageSeq,
-            role: row.role,
-            preview: toConversationOutlinePreview(row.text),
-            attachmentSummary: toConversationOutlineAttachmentSummary(
-              row.attachments,
-            ),
-          },
-        });
-      }
-      return items;
+      return [...timeline.rows, ...timeline.pendingSteers].flatMap((row) => {
+        const item = toConversationOutlineItem(row);
+        return item === null
+          ? []
+          : [
+              {
+                sourceSeqStart: row.sourceSeqStart,
+                sourceSeqEnd: row.sourceSeqEnd,
+                item,
+              },
+            ];
+      });
     },
   };
 }
@@ -2135,10 +2140,21 @@ export function buildThreadConversationOutline(
   });
 }
 
-interface GetThreadMessageOptions extends BuildThreadConversationOutlineOptions {
+export interface ThreadMessageSelection {
   seq: number;
   before: number;
   after: number;
+}
+
+interface GetThreadMessageOptions
+  extends BuildThreadConversationOutlineOptions, ThreadMessageSelection {}
+
+export function messageNotFound(threadId: string, seq: number): ApiError {
+  return new ApiError(
+    404,
+    "message_not_found",
+    `Thread ${threadId} has no message ${seq}; an edit may have removed it or a context clear hidden it`,
+  );
 }
 
 export function getThreadMessage(
@@ -2152,13 +2168,7 @@ export function getThreadMessage(
   });
   const index = rows.findIndex((row) => row.messageSeq === options.seq);
   const message = rows[index];
-  if (message === undefined) {
-    throw new ApiError(
-      404,
-      "message_not_found",
-      `Thread ${thread.id} has no message ${options.seq}; an edit may have removed it or a context clear hidden it`,
-    );
-  }
+  if (message === undefined) throw messageNotFound(thread.id, options.seq);
   return {
     message,
     before: rows.slice(Math.max(0, index - options.before), index),
