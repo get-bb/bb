@@ -34,6 +34,60 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("tracks RPC refresh scopes without scanning the cache on unrelated updates", () => {
+  vi.useFakeTimers();
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { queryKeyHashFn: (key) => "custom:" + JSON.stringify(key) },
+    },
+  });
+  const cache = queryClient.getQueryCache();
+  const hooks = createRpcQueryHooks(() => ({
+    pluginId: "demo",
+    queryClient,
+    call: vi.fn(),
+    subscribe: vi.fn(),
+  }));
+  const read = { pluginId: "demo", method: "items", input: { keys: ["a"] } };
+  const view = renderHook(() => [
+    hooks.experimental_useRpcRefresh(read).isRefreshing,
+    hooks.experimental_useRpcRefresh({ ...read, keyed: true }).isRefreshing,
+    hooks.experimental_useRpcRefresh().isRefreshing,
+  ]);
+  const scans = vi.spyOn(cache, "findAll");
+  function update(
+    pluginId: string,
+    input: object,
+    fetchStatus: "fetching" | "idle",
+  ) {
+    act(() => {
+      const queryKey = ["plugin-rpc", pluginId, read.method, input];
+      cache
+        .build(queryClient, queryClient.defaultQueryOptions({ queryKey }))
+        .setState({ fetchStatus });
+      vi.advanceTimersByTime(1);
+    });
+  }
+  update("other", read.input, "fetching");
+  expect(view.result.current).toEqual([false, false, false]);
+  expect(scans).not.toHaveBeenCalled();
+
+  update("demo", { keys: ["b"] }, "fetching");
+  expect(view.result.current).toEqual([false, false, true]);
+  scans.mockClear();
+  update("demo", { keyed: true }, "fetching");
+  expect(view.result.current).toEqual([false, true, true]);
+  update("demo", read.input, "fetching");
+  expect(view.result.current).toEqual([true, true, true]);
+  update("demo", { keyed: true }, "idle");
+  expect(view.result.current).toEqual([true, true, true]);
+  update("demo", read.input, "idle");
+  expect(view.result.current).toEqual([false, false, true]);
+  expect(scans.mock.calls.some(([filter]) => filter?.exact)).toBe(false);
+  update("demo", { keys: ["b"] }, "idle");
+  expect(view.result.current).toEqual([false, false, false]);
+});
+
 it("updates selected load state without rendering unchanged rows again", async () => {
   const rendered = vi.fn();
   const Rows = memo(({ values }: { values: Record<string, number> }) => {
