@@ -148,6 +148,11 @@ import {
   createPluginRpcCallerSdk,
   type PluginRpcCallerCredential,
 } from "./plugin-rpc-caller.js";
+import {
+  eventLoopTurnIsSpent,
+  nextEventLoopTurn,
+  waitForUnspentEventLoopTurn,
+} from "../system/event-loop-turn.js";
 import type { PluginInteractionResult } from "../interactions/pending-interactions.js";
 import type { PluginEventLog } from "./plugin-log.js";
 import {
@@ -800,6 +805,10 @@ export function createPluginApi(options: {
   const kv: PluginKvStorage = {
     async get(key) {
       assertLive();
+      if (eventLoopTurnIsSpent()) {
+        await waitForUnspentEventLoopTurn();
+        assertLive();
+      }
       const raw = getPluginKvValue(db, pluginId, key);
       if (raw === undefined) return undefined;
       return JSON.parse(raw);
@@ -818,13 +827,19 @@ export function createPluginApi(options: {
         );
       }
       setPluginKvValue(db, pluginId, key, json);
+      if (eventLoopTurnIsSpent()) await nextEventLoopTurn();
     },
     async delete(key) {
       assertLive();
       deletePluginKvValue(db, pluginId, key);
+      if (eventLoopTurnIsSpent()) await nextEventLoopTurn();
     },
     async list(kvPrefix) {
       assertLive();
+      if (eventLoopTurnIsSpent()) {
+        await waitForUnspentEventLoopTurn();
+        assertLive();
+      }
       return listPluginKvKeys(db, pluginId, kvPrefix);
     },
   };
