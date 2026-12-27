@@ -7,8 +7,10 @@ import {
   THREAD_TIMELINE_EXCLUDED_EVENT_TYPES,
   ThreadTimelineProjector,
   type ThreadEventWithMeta,
+  type ThreadTimelineLiveStatus,
   type ThreadTimelineProjectorOptions,
 } from "@bb/thread-view";
+import type { TimelineRow } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toThreadEventWithMeta } from "../../../src/services/threads/timeline.js";
 import {
@@ -71,11 +73,17 @@ function readEvents(
   }).map(toThreadEventWithMeta);
 }
 
-function fullBuildRows(
+function fullBuild(
   events: ThreadEventWithMeta[],
   options: ThreadTimelineProjectorOptions,
-) {
-  return buildThreadTimelineFromEvents({
+): { rows: readonly TimelineRow[]; status: ThreadTimelineLiveStatus } {
+  const {
+    rows,
+    activeThinking,
+    activeWorkflows,
+    activeBackgroundCommands,
+    pendingSteers,
+  } = buildThreadTimelineFromEvents({
     acceptedClientRequestContext: {
       acceptedClientRequestEvents: [],
       rejectedClientRequestEvents: [],
@@ -83,7 +91,16 @@ function fullBuildRows(
     contextWindowEvents: [],
     events,
     options: { ...options, isLatestPage: true },
-  }).rows;
+  });
+  return {
+    rows,
+    status: {
+      activeThinking,
+      activeWorkflows,
+      activeBackgroundCommands,
+      pendingSteers,
+    },
+  };
 }
 
 const seeds = Array.from({ length: 24 }, (_, index) => ({
@@ -145,13 +162,16 @@ describe("timeline projector", () => {
           for (const { options, projector } of held) {
             projector.setThreadStatus(status);
             expect(projector.append(added)).toBe(true);
+            const expected = fullBuild(events, {
+              ...options,
+              threadStatus: status,
+            });
+            const label = `seed ${seed}, ${options.completedTurnDisplay}, after: ${operations.slice(-12).join(" → ")}`;
             expect(
-              describeRowDifference(
-                projector.rows(),
-                fullBuildRows(events, { ...options, threadStatus: status }),
-              ),
-              `seed ${seed}, ${options.completedTurnDisplay}, after: ${operations.slice(-12).join(" → ")}`,
+              describeRowDifference(projector.rows(), expected.rows),
+              label,
             ).toBeNull();
+            expect(projector.liveStatus(), label).toEqual(expected.status);
           }
         }
       });

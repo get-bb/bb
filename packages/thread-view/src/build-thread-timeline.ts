@@ -139,15 +139,18 @@ export function startThreadTimelineProjectionFold(
   );
 }
 
-export interface ThreadTimelineFromEventsResult {
-  activePromptMode: ThreadTimelineActivePromptMode | null;
+export interface ThreadTimelineLiveStatus {
   activeThinking: ActiveThinking | null;
   activeWorkflows: TimelineWorkflowWorkRow[];
   activeBackgroundCommands: TimelineWorkflowWorkRow[];
+  pendingSteers: TimelineUserConversationRow[];
+}
+
+export interface ThreadTimelineFromEventsResult extends ThreadTimelineLiveStatus {
+  activePromptMode: ThreadTimelineActivePromptMode | null;
   contextWindowUsage: ThreadContextWindowUsage | null;
   extensionStates: Record<string, JsonValue>;
   modelFallback: ThreadTimelineModelFallback | null;
-  pendingSteers: TimelineUserConversationRow[];
   pendingTodos: ThreadTimelinePendingTodos | null;
   providerCommands: ProviderCommand[] | null;
   sessionOptions: ThreadTimelineSessionOption[] | null;
@@ -373,6 +376,15 @@ function buildWorkflowWorkRow(
     completedAt: message.completedAt,
     ...rowPresentation(message),
   };
+}
+
+export function buildActiveTaskRows(
+  messages: readonly TimelineWorkflowMessage[],
+): TimelineWorkflowWorkRow[] {
+  return messages.flatMap((message) => {
+    const row = buildWorkflowWorkRow(message, ROOT_TIMELINE_ROW_ID_PREFIX);
+    return row ? [row] : [];
+  });
 }
 
 function isDelegationLifecycleChildRow(row: TimelineRow): boolean {
@@ -1320,15 +1332,9 @@ export function buildThreadTimelineFromProjection(
           threadStatus: args.options.threadStatus,
         }),
     activeThinking: projection.state.activeThinking,
-    activeWorkflows: projection.state.activeWorkflows.flatMap((message) => {
-      const row = buildWorkflowWorkRow(message, ROOT_TIMELINE_ROW_ID_PREFIX);
-      return row ? [row] : [];
-    }),
-    activeBackgroundCommands: projection.state.activeBackgroundCommands.flatMap(
-      (message) => {
-        const row = buildWorkflowWorkRow(message, ROOT_TIMELINE_ROW_ID_PREFIX);
-        return row ? [row] : [];
-      },
+    activeWorkflows: buildActiveTaskRows(projection.state.activeWorkflows),
+    activeBackgroundCommands: buildActiveTaskRows(
+      projection.state.activeBackgroundCommands,
     ),
     contextWindowUsage: extractThreadContextWindowUsage(
       args.contextWindowEvents,

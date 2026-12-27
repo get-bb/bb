@@ -1,8 +1,10 @@
+import type { TimelineRow } from "@bb/server-contract";
 import { expect } from "vitest";
 import {
   buildThreadTimelineFromEvents,
   ThreadTimelineProjector,
   type ThreadEventWithMeta,
+  type ThreadTimelineLiveStatus,
   type ThreadTimelineProjectorOptions,
 } from "../src/index.js";
 import { EMPTY_ACCEPTED_CLIENT_REQUEST_CONTEXT } from "../src/accepted-client-request-context.js";
@@ -18,17 +20,34 @@ export const projectorOptions: ThreadTimelineProjectorOptions = {
   workspaceRoot: null,
 };
 
-export function fullBuildRows(
+export function fullBuild(
   events: readonly ThreadEventWithMeta[],
   options: ThreadTimelineProjectorOptions,
-) {
-  return buildThreadTimelineFromEvents({
+): { rows: readonly TimelineRow[]; status: ThreadTimelineLiveStatus } {
+  const {
+    rows,
+    activeThinking,
+    activeWorkflows,
+    activeBackgroundCommands,
+    pendingSteers,
+  } = buildThreadTimelineFromEvents({
     acceptedClientRequestContext: EMPTY_ACCEPTED_CLIENT_REQUEST_CONTEXT,
     contextWindowEvents: [],
     events: [...events],
     options: { ...options, isLatestPage: true },
-  }).rows;
+  });
+  return {
+    rows,
+    status: {
+      activeThinking,
+      activeWorkflows,
+      activeBackgroundCommands,
+      pendingSteers,
+    },
+  };
 }
+
+const LOG_LENGTH_COMPARED_AT_EVERY_EVENT = 40;
 
 export function expectProjectorMatchesFullBuild(
   events: readonly ThreadEventWithMeta[],
@@ -49,10 +68,19 @@ export function expectProjectorMatchesFullBuild(
       projector.rows();
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      expect(() => fullBuildRows(seen, options)).toThrow(error.message);
+      expect(() => fullBuild(seen, options)).toThrow(error.message);
       startOver(seen);
+      continue;
+    }
+    if (
+      ordered.length <= LOG_LENGTH_COMPARED_AT_EVERY_EVENT ||
+      seen.length === ordered.length
+    ) {
+      expect({
+        rows: projector.rows(),
+        status: projector.liveStatus(),
+      }).toEqual(fullBuild(seen, options));
     }
   }
-  expect(projector.rows()).toEqual(fullBuildRows(ordered, options));
   return restarts;
 }

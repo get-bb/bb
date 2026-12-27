@@ -110,7 +110,7 @@ interface BuildDetailedProjectionArgs {
   turnMessageDetail: BuildEventProjectionOptions["turnMessageDetail"];
 }
 
-function selectActiveWorkflowMessages(
+export function selectActiveWorkflowMessages(
   messages: readonly EventProjectionMessage[],
 ): EventProjectionWorkflowMessage[] {
   const running: EventProjectionWorkflowMessage[] = [];
@@ -130,12 +130,16 @@ function selectActiveWorkflowMessages(
   );
 }
 
-type EventProjectionCallMessage = Extract<
+export type EventProjectionCallMessage = Extract<
   EventProjectionMessage,
   { callId: string }
 >;
 
-function isEventProjectionCallMessage(
+export interface CallMessageLookup {
+  get(callId: string): EventProjectionCallMessage | undefined;
+}
+
+export function isEventProjectionCallMessage(
   message: EventProjectionMessage,
 ): message is EventProjectionCallMessage {
   switch (message.kind) {
@@ -179,7 +183,7 @@ function buildCallMessageById(
 
 function isDirectBackgroundTaskForCurrentAgent(
   message: EventProjectionWorkflowMessage,
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): boolean {
   if (!message.parentToolCallId) {
     return true;
@@ -190,7 +194,7 @@ function isDirectBackgroundTaskForCurrentAgent(
 
 function getBackgroundAgentModel(
   message: EventProjectionWorkflowMessage,
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): string | null {
   if (
     !isBackgroundAgentTaskType(message.taskType) ||
@@ -223,7 +227,7 @@ function getBackgroundTaskFamilyId(
 
 function enrichBackgroundAgentModels(
   messages: readonly EventProjectionMessage[],
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): void {
   const modelByTaskFamilyId = new Map<string, string>();
   for (const message of messages) {
@@ -249,7 +253,7 @@ function enrichBackgroundAgentModels(
 
 function getRootSpawningCallId(
   message: EventProjectionWorkflowMessage,
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): string | undefined {
   let callId = message.parentToolCallId;
   const visited = new Set<string>();
@@ -264,9 +268,9 @@ function getRootSpawningCallId(
   return undefined;
 }
 
-function selectActiveBackgroundCommandMessages(
+export function selectActiveBackgroundCommandMessages(
   messages: readonly EventProjectionMessage[],
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): EventProjectionWorkflowMessage[] {
   const representedRootCallIds = new Set<string>();
   for (const message of messages) {
