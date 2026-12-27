@@ -12,6 +12,10 @@ export const experimentsSection: SettingsSectionData = {
         keywords: ["custom", "thread list", "desktop", "mobile", "load more"],
       },
       {
+        title: "Faster timelines",
+        keywords: ["speed", "slow", "long thread", "cache"],
+      },
+      {
         title: "Server performance diagnostics",
         keywords: ["cpu profile", "logs"],
       },
