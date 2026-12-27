@@ -1,9 +1,7 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
-import { experimental_useRpcKeyedQuery } from "@get-bb/plugin-sdk/app";
+import { defineService, state } from "@get-bb/plugin";
+import { useObserveKeys, useService } from "@get-bb/plugin/app";
 import { z } from "zod";
 
-const GIT_PLUGIN_ID = "bb--git";
-const PULL_REQUEST_PLUGIN_ID = "bb--github-pr-status";
 const MAX_KEYS = 200;
 
 const keysInput = z.object({ keys: z.array(z.string().min(1)) });
@@ -23,11 +21,11 @@ const gitStatusRowSchema = z.looseObject({
     .optional(),
 });
 
-const gitReadContract = defineRpcContract({
-  status: {
+export const Git = defineService("bb--git", {
+  status: state({
     input: keysInput,
     output: z.record(z.string(), gitStatusRowSchema),
-  },
+  }),
 });
 
 const pullRequestRowSchema = z.looseObject({
@@ -43,11 +41,11 @@ const pullRequestRowSchema = z.looseObject({
     .optional(),
 });
 
-const pullRequestReadContract = defineRpcContract({
-  pullRequests: {
+export const PullRequestStatus = defineService("bb--github-pr-status", {
+  pullRequests: state({
     input: keysInput,
     output: z.record(z.string(), pullRequestRowSchema),
-  },
+  }),
 });
 
 export interface WorkspaceChanges {
@@ -84,15 +82,9 @@ export function useWorkspaceChanges(
   environmentIds: readonly string[],
 ): ReadonlyMap<string, WorkspaceChanges> {
   const keys = environmentIds.slice(0, MAX_KEYS);
-  const query = experimental_useRpcKeyedQuery({
-    pluginId: GIT_PLUGIN_ID,
-    contract: gitReadContract,
-    method: "status",
-    keys,
-    enabled: keys.length > 0,
-  });
+  const { data } = useObserveKeys(useService(Git).status, keys);
   const rows = new Map<string, WorkspaceChanges>();
-  for (const [environmentId, row] of Object.entries(query.data ?? {})) {
+  for (const [environmentId, row] of Object.entries(data)) {
     if (row.outcome !== "available" || row.workspace === undefined) continue;
     rows.set(environmentId, {
       insertions: row.workspace.allChanges.insertions,
@@ -107,15 +99,12 @@ export function useWorkspacePullRequests(
   environmentIds: readonly string[],
 ): ReadonlyMap<string, WorkspacePullRequest> {
   const keys = environmentIds.slice(0, MAX_KEYS);
-  const query = experimental_useRpcKeyedQuery({
-    pluginId: PULL_REQUEST_PLUGIN_ID,
-    contract: pullRequestReadContract,
-    method: "pullRequests",
+  const { data } = useObserveKeys(
+    useService(PullRequestStatus).pullRequests,
     keys,
-    enabled: keys.length > 0,
-  });
+  );
   const rows = new Map<string, WorkspacePullRequest>();
-  for (const [environmentId, row] of Object.entries(query.data ?? {})) {
+  for (const [environmentId, row] of Object.entries(data)) {
     if (row.outcome !== "available" || row.pullRequest === undefined) continue;
     const pullRequest = row.pullRequest;
     rows.set(environmentId, {

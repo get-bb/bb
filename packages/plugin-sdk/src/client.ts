@@ -13,9 +13,30 @@ export interface Observable<T> {
 
 /** Live streams deliver current state, not a lossless history of changes. */
 export type StreamSnapshot<T> =
-  | { readonly status: "loading" }
+  | { readonly status: "loading"; readonly data?: undefined }
   | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "error"; readonly error: Error };
+  | {
+      readonly status: "error";
+      readonly error: Error;
+      /** The last value that was read. */
+      readonly data: T;
+    }
+  | {
+      readonly status: "error";
+      readonly error: Error;
+      /** Nothing was read before the error. */
+      readonly data?: undefined;
+    };
+
+/** An error keeps the last value, so a view can go on showing it. */
+export function failedSnapshot<T>(
+  error: Error,
+  last: StreamSnapshot<T> | undefined,
+): StreamSnapshot<T> {
+  return last && "data" in last
+    ? { status: "error", error, data: last.data as T }
+    : { status: "error", error };
+}
 
 /** An app service identity shared by key across independently bundled plugins. */
 export interface ClientService<T extends object> {
@@ -24,6 +45,8 @@ export interface ClientService<T extends object> {
 }
 
 export interface StreamRead {
+  /** Show the last value at once when a view comes back, and read again behind it. */
+  remember?: boolean;
   legacyGroup?: import("./service.js").LegacyGroup;
   keyed?: boolean;
   tagsForKey?: (key: string) => readonly string[];
@@ -59,6 +82,7 @@ export interface AppProducts {
   readonly "@bb/workspace": import("./workspace.js").AppWorkspace;
   readonly "@bb/composer": import("./surface.js").Composer;
   readonly "@bb/navigate": import("./surface.js").Navigation;
+  readonly "@bb/sdk": import("./app-contract.js").PluginBrowserBbSdk;
   readonly [providers]: AppProviders;
   readonly [projects]: AppProjects;
   readonly [environments]: AppEnvironments;

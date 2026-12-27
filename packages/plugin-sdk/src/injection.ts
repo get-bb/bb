@@ -15,6 +15,7 @@ export const hosts = "@bb/hosts";
 export const threads = "@bb/threads";
 export const testApply = Symbol.for("@get-bb/plugin-sdk/test-apply");
 export const testProducts = Symbol.for("@get-bb/plugin-sdk/test-products");
+export const testGraph = Symbol.for("@get-bb/plugin-sdk/test-graph");
 export const background = "@bb/background";
 export const cli = "@bb/cli";
 export const slots = "@bb/slots";

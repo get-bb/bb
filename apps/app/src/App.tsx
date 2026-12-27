@@ -91,12 +91,13 @@ import { PluginJobsHost } from "./components/plugin/PluginJobsHost";
 import { RouteLoadingSkeleton } from "./components/ui/route-loading-skeleton";
 import { ThreadTimelineLoadingSkeleton } from "./components/thread/timeline/ThreadTimelineLoadingSkeleton";
 import { trackCriticalLoad } from "./lib/split-prefetch";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
+import { loadSettingsViews } from "@/settings-sections/parts";
 
 const SettingsView = lazy(() =>
-  import("./views/SettingsView").then((m) => ({
-    default: m.SettingsView,
-  })),
+  Promise.all([import("./views/SettingsView"), loadSettingsViews()]).then(
+    ([m]) => ({ default: m.SettingsView }),
+  ),
 );
 const PluginsView = lazy(() =>
   import("./views/ToolsView").then((m) => ({
@@ -332,7 +333,9 @@ export function AppRoutes() {
   }, [isRootComposeView]);
   return (
     <AppLayout>
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={<RouteLoadingSkeleton isBoundedPane={false} variant="page" />}
+      >
         <Routes>
           <Route
             path="/settings/usage"

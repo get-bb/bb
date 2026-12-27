@@ -16,8 +16,9 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { experimental_createProcessLifeline } from "@get-bb/plugin-sdk/testing";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { experimental_createProcessLifeline } from "@get-bb/plugin/testing";
+import { startHost } from "@get-bb/plugin/testing/host";
+import { environmentHostProgressSchema } from "bb-environment-provider-host/progress";
 import {
   afterAll,
   beforeAll,
@@ -29,6 +30,7 @@ import {
 } from "vitest";
 import * as hostGit from "bb-environment-provider-host/git";
 import { withGitRefMutationLock } from "bb-environment-provider-host/locks";
+import { WorktreeHost } from "./contract.js";
 import { createWorktreeHostEntry } from "./host.js";
 
 const execFileAsync = promisify(execFile);
@@ -142,9 +144,10 @@ async function createDetachedSingleBranchRepository(
 }
 
 function createHarness(dataDir: string) {
-  return experimental_createHostEntryHarness(createWorktreeHostEntry(), {
-    experimental_paths: { dataDir, tempDir: join(dataDir, "tmp") },
+  const host = startHost(createWorktreeHostEntry(), {
+    paths: { dataDir, tempDir: join(dataDir, "tmp") },
   });
+  return { ...host.service(WorktreeHost), host };
 }
 
 function createInput(args: {
@@ -181,9 +184,9 @@ async function commitIn(cwd: string, file: string): Promise<string> {
 }
 
 function progressText(harness: ReturnType<typeof createHarness>): string {
-  return harness
-    .experimental_getSignals()
-    .map((event) => event.payload.text)
+  return harness.host
+    .emitted(WorktreeHost, "progress")
+    .map((payload) => environmentHostProgressSchema.parse(payload).text)
     .join("\n");
 }
 
@@ -199,9 +202,8 @@ describe.concurrent("worktree host entry", () => {
       const { sourcePath, dataDir } =
         await createSourceRepository(onTestFinished);
       const harness = createHarness(dataDir);
-      onTestFinished(() => harness.experimental_dispose());
-      const created = await harness.experimental_call(
-        "create",
+      onTestFinished(() => harness.host.stop());
+      const created = await harness.create(
         createInput({
           operationId: "create-state",
           sourcePath,
@@ -241,7 +243,7 @@ describe.concurrent("worktree host entry", () => {
         repositoryPath: sourcePath,
         baseBranch: created.baseBranch,
       };
-      const result = await harness.experimental_call("remove", {
+      const result = await harness.remove({
         operationId: "remove-state",
         pathKey: "saved-state",
         path: created.path,
@@ -267,7 +269,7 @@ describe.concurrent("worktree host entry", () => {
         await git(created.path, "update-ref", "-d", state);
       }
       expect(
-        await harness.experimental_call("remove", {
+        await harness.remove({
           operationId: "remove-resolved-state",
           pathKey: "saved-state",
           path: created.path,
@@ -286,9 +288,8 @@ describe.concurrent("worktree host entry", () => {
     const { sourcePath, dataDir } =
       await createSourceRepository(onTestFinished);
     const harness = createHarness(dataDir);
-    onTestFinished(() => harness.experimental_dispose());
-    const created = await harness.experimental_call(
-      "create",
+    onTestFinished(() => harness.host.stop());
+    const created = await harness.create(
       createInput({
         operationId: "create-rebased",
         sourcePath,
@@ -317,7 +318,7 @@ describe.concurrent("worktree host entry", () => {
     expect(existsSync(join(gitDir, "REBASE_HEAD"))).toBe(true);
 
     expect(
-      await harness.experimental_call("remove", {
+      await harness.remove({
         operationId: "remove-rebased",
         pathKey: "rebased",
         path: created.path,
@@ -338,9 +339,8 @@ describe.concurrent("worktree host entry", () => {
       const { sourcePath, dataDir } =
         await createSourceRepository(onTestFinished);
       const harness = createHarness(dataDir);
-      onTestFinished(() => harness.experimental_dispose());
-      const created = await harness.experimental_call(
-        "create",
+      onTestFinished(() => harness.host.stop());
+      const created = await harness.create(
         createInput({
           operationId: "create-readonly",
           sourcePath,
@@ -356,7 +356,7 @@ describe.concurrent("worktree host entry", () => {
       await chmod(module, 0o555);
 
       expect(
-        await harness.experimental_call("remove", {
+        await harness.remove({
           operationId: "remove-readonly",
           pathKey: "readonly",
           path: created.path,
@@ -387,7 +387,7 @@ describe.concurrent("worktree host entry", () => {
       await git(sourcePath, "commit", "-am", "advance remote");
       await git(sourcePath, "branch", "-f", "release", "HEAD");
       const remoteHead = (await git(sourcePath, "rev-parse", "HEAD")).trim();
-      const result = await createHarness(dataDir).experimental_call("create", {
+      const result = await createHarness(dataDir).create({
         ...createInput({
           operationId: "stale-base",
           sourcePath: clone,
@@ -434,7 +434,7 @@ describe.concurrent("worktree host entry", () => {
       const remoteHead = (await git(sourcePath, "rev-parse", "HEAD")).trim();
       const harness = createHarness(dataDir);
       try {
-        const result = await harness.experimental_call("create", {
+        const result = await harness.create({
           ...createInput({
             operationId: "local-work",
             sourcePath: clone,
@@ -452,7 +452,7 @@ describe.concurrent("worktree host entry", () => {
           base === "origin/main" ? remoteHead : localHead,
         );
       } finally {
-        await harness.experimental_dispose();
+        await harness.host.stop();
       }
     },
   );
@@ -482,7 +482,7 @@ describe.concurrent("worktree host entry", () => {
       await git(clone, "remote", "set-url", "origin", join(root, "missing"));
       const harness = createHarness(dataDir);
       try {
-        const result = await harness.experimental_call("create", {
+        const result = await harness.create({
           ...createInput({
             operationId: "offline",
             sourcePath: clone,
@@ -509,7 +509,7 @@ describe.concurrent("worktree host entry", () => {
           `Using the last fetched ${lastFetched} (${lastFetchedHead.slice(0, 7)}`,
         );
       } finally {
-        await harness.experimental_dispose();
+        await harness.host.stop();
       }
     },
   );
@@ -528,7 +528,7 @@ describe.concurrent("worktree host entry", () => {
       await git(clone, "remote", "set-url", "origin", join(root, "missing"));
       const harness = createHarness(dataDir);
       try {
-        const result = await harness.experimental_call("create", {
+        const result = await harness.create({
           ...createInput({
             operationId: "offline-ahead",
             sourcePath: clone,
@@ -547,7 +547,7 @@ describe.concurrent("worktree host entry", () => {
         );
         expect(progressText(harness)).not.toMatch(/fetch/iu);
       } finally {
-        await harness.experimental_dispose();
+        await harness.host.stop();
       }
     },
   );
@@ -562,7 +562,7 @@ describe.concurrent("worktree host entry", () => {
     await git(clone, "remote", "set-url", "origin", join(root, "missing"));
     const harness = createHarness(dataDir);
     try {
-      const result = await harness.experimental_call("create", {
+      const result = await harness.create({
         ...createInput({
           operationId: "offline-explicit",
           sourcePath: clone,
@@ -580,7 +580,7 @@ describe.concurrent("worktree host entry", () => {
         existsSync(join(dataDir, "worktrees", "offline-explicit", "clone")),
       ).toBe(false);
     } finally {
-      await harness.experimental_dispose();
+      await harness.host.stop();
     }
   });
 
@@ -604,8 +604,7 @@ describe.concurrent("worktree host entry", () => {
       const harness = createHarness(dataDir);
       const controller = new AbortController();
       const created = harness
-        .experimental_call(
-          "create",
+        .create(
           {
             ...createInput({
               operationId: "cancelled-fetch",
@@ -627,7 +626,7 @@ describe.concurrent("worktree host entry", () => {
       expect(
         existsSync(join(dataDir, "worktrees", "cancelled-fetch", "clone")),
       ).toBe(false);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     },
   );
 
@@ -667,7 +666,7 @@ describe.concurrent("worktree host entry", () => {
       await writeFile(lockPath, "another Git writer\n");
       const harness = createHarness(dataDir);
       try {
-        const result = await harness.experimental_call("create", {
+        const result = await harness.create({
           ...createInput({
             operationId: "config-lock",
             sourcePath,
@@ -701,7 +700,7 @@ describe.concurrent("worktree host entry", () => {
         expect(await readFile(lockPath, "utf8")).toBe("another Git writer\n");
         expect(await readFile(configPath, "utf8")).toBe(originalConfig);
       } finally {
-        await harness.experimental_dispose();
+        await harness.host.stop();
       }
     },
   );
@@ -720,7 +719,7 @@ describe.concurrent("worktree host entry", () => {
 
     for (const path of [canonicalPath, `${canonicalPath}/`, aliasPath]) {
       expect(
-        await harness.experimental_call("resolveExistingWorktree", {
+        await harness.resolveExistingWorktree({
           sourcePath,
           path,
         }),
@@ -739,14 +738,14 @@ describe.concurrent("worktree host entry", () => {
     await symlink(dataDir, dataAlias, "junction");
     const harness = createHarness(dataAlias);
 
-    expect(
-      await harness.experimental_call("listWorktrees", { sourcePath }),
-    ).toEqual({ worktrees: [] });
+    expect(await harness.listWorktrees({ sourcePath })).toEqual({
+      worktrees: [],
+    });
     for (const [index, target] of [sourcePath, worktreePath].entries()) {
       const aliasPath = join(root, `alias-${index}`);
       await symlink(target, aliasPath, "junction");
       expect(
-        await harness.experimental_call("resolveExistingWorktree", {
+        await harness.resolveExistingWorktree({
           sourcePath,
           path: aliasPath,
         }),
@@ -766,7 +765,7 @@ describe.concurrent("worktree host entry", () => {
     const harness = createHarness(dataDir);
 
     expect(
-      await harness.experimental_call("resolveExistingWorktree", {
+      await harness.resolveExistingWorktree({
         sourcePath,
         path: `${canonicalPath}/`,
       }),
@@ -775,7 +774,7 @@ describe.concurrent("worktree host entry", () => {
       message: expect.stringContaining("prunable worktree"),
     });
     expect(
-      await harness.experimental_call("resolveExistingWorktree", {
+      await harness.resolveExistingWorktree({
         sourcePath,
         path: join(root, "missing"),
       }),
@@ -791,9 +790,9 @@ describe.concurrent("worktree host entry", () => {
     const { sourcePath, dataDir } =
       await createSourceRepository(onTestFinished);
     const harness = createHarness(dataDir);
-    expect(
-      await harness.experimental_call("defaultBaseBranch", { sourcePath }),
-    ).toEqual({ branch: "main" });
+    expect(await harness.defaultBaseBranch({ sourcePath })).toEqual({
+      branch: "main",
+    });
     await git(sourcePath, "update-ref", "refs/remotes/origin/main", "HEAD");
     await git(
       sourcePath,
@@ -801,14 +800,14 @@ describe.concurrent("worktree host entry", () => {
       "refs/remotes/origin/HEAD",
       "refs/remotes/origin/main",
     );
-    expect(
-      await harness.experimental_call("defaultBaseBranch", { sourcePath }),
-    ).toEqual({ branch: "origin/main" });
+    expect(await harness.defaultBaseBranch({ sourcePath })).toEqual({
+      branch: "origin/main",
+    });
     await writeFile(join(sourcePath, "README.md"), "ahead");
     await git(sourcePath, "commit", "-am", "local ahead");
-    expect(
-      await harness.experimental_call("defaultBaseBranch", { sourcePath }),
-    ).toEqual({ branch: "main" });
+    expect(await harness.defaultBaseBranch({ sourcePath })).toEqual({
+      branch: "main",
+    });
   });
 
   it.for([
@@ -826,8 +825,7 @@ describe.concurrent("worktree host entry", () => {
       );
       const harness = createHarness(dataDir);
       const pathKey = "special-name";
-      const result = await harness.experimental_call(
-        "create",
+      const result = await harness.create(
         createInput({
           operationId: "create-special",
           sourcePath,
@@ -842,7 +840,7 @@ describe.concurrent("worktree host entry", () => {
       if (result.status !== "created") throw new Error(result.message);
       expect(existsSync(join(result.path, "README.md"))).toBe(true);
       expect(
-        await harness.experimental_call("remove", {
+        await harness.remove({
           operationId: "remove-special",
           pathKey,
           path: null,
@@ -851,7 +849,7 @@ describe.concurrent("worktree host entry", () => {
         }),
       ).toEqual({ status: "removed" });
       expect(existsSync(join(dataDir, "worktrees", pathKey))).toBe(false);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     },
   );
 
@@ -869,8 +867,7 @@ describe.concurrent("worktree host entry", () => {
       repositoryName,
     );
     const harness = createHarness(dataDir);
-    const result = await harness.experimental_call(
-      "create",
+    const result = await harness.create(
       createInput({
         operationId: "long-name",
         sourcePath,
@@ -883,7 +880,7 @@ describe.concurrent("worktree host entry", () => {
     expect(Buffer.byteLength(basename(result.path), "utf8")).toBe(200);
     expect(basename(result.path)).toMatch(/-[a-f0-9]{16}$/u);
     expect(existsSync(join(result.path, "README.md"))).toBe(true);
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("provisions the same specially named repository concurrently", async ({
@@ -895,8 +892,7 @@ describe.concurrent("worktree host entry", () => {
     );
     const harness = createHarness(dataDir);
     const [first, second] = await Promise.all([
-      harness.experimental_call(
-        "create",
+      harness.create(
         createInput({
           operationId: "concurrent-first",
           sourcePath,
@@ -904,8 +900,7 @@ describe.concurrent("worktree host entry", () => {
           branchName: "bb/concurrent-1",
         }),
       ),
-      harness.experimental_call(
-        "create",
+      harness.create(
         createInput({
           operationId: "concurrent-second",
           sourcePath,
@@ -922,7 +917,7 @@ describe.concurrent("worktree host entry", () => {
     expect(basename(first.path)).toBe(basename(second.path));
     expect(existsSync(join(first.path, "README.md"))).toBe(true);
     expect(existsSync(join(second.path, "README.md"))).toBe(true);
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it.skipIf(process.platform === "win32")(
@@ -942,8 +937,7 @@ describe.concurrent("worktree host entry", () => {
       const harness = createHarness(dataDir);
       const controller = new AbortController();
       const created = harness
-        .experimental_call(
-          "create",
+        .create(
           createInput({
             operationId: "cancelled-create",
             sourcePath,
@@ -960,7 +954,7 @@ describe.concurrent("worktree host entry", () => {
       expect(performance.now() - abortedAt).toBeLessThan(3_000);
       await hook?.exited;
       expect(hook?.alive()).toBe(false);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     },
   );
 
@@ -976,7 +970,7 @@ describe.concurrent("worktree host entry", () => {
     await git(sourcePath, "commit", "-m", "release only");
     await git(sourcePath, "checkout", "main");
     const harness = createHarness(dataDir);
-    const result = await harness.experimental_call("create", {
+    const result = await harness.create({
       operationId: "named",
       sourcePath,
       pathKey: "thr_1",
@@ -994,7 +988,7 @@ describe.concurrent("worktree host entry", () => {
     expect(
       (await git(result.path, "rev-parse", "--abbrev-ref", "HEAD")).trim(),
     ).toBe("bb/named-thr_1");
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("creates on an explicit base from a detached single-branch checkout", async ({
@@ -1003,7 +997,7 @@ describe.concurrent("worktree host entry", () => {
     const { sourcePath, dataDir } =
       await createDetachedSingleBranchRepository(onTestFinished);
     const harness = createHarness(dataDir);
-    const result = await harness.experimental_call("create", {
+    const result = await harness.create({
       operationId: "detached",
       sourcePath,
       pathKey: "thr_detached",
@@ -1018,7 +1012,7 @@ describe.concurrent("worktree host entry", () => {
     });
     if (result.status !== "created") throw new Error(result.message);
     expect(existsSync(join(result.path, "README.md"))).toBe(true);
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("re-runs create with the same path key without replacing a valid worktree", async ({
@@ -1035,19 +1029,19 @@ describe.concurrent("worktree host entry", () => {
       branchName: "bb/restart",
     });
     const firstHarness = createHarness(dataDir);
-    const first = await firstHarness.experimental_call("create", input);
+    const first = await firstHarness.create(input);
     if (first.status !== "created") throw new Error(first.message);
     await writeFile(join(first.path, "survives.txt"), "kept\n");
-    await firstHarness.experimental_dispose();
+    await firstHarness.host.stop();
 
     const restartedHarness = createHarness(dataDir);
-    const resumed = await restartedHarness.experimental_call("create", {
+    const resumed = await restartedHarness.create({
       ...input,
       operationId: "resumed",
     });
     expect(resumed).toEqual(first);
     expect(existsSync(join(first.path, "survives.txt"))).toBe(true);
-    await restartedHarness.experimental_dispose();
+    await restartedHarness.host.stop();
   });
 
   it("creates a detached worktree, names its branch later, and resumes either step", async ({
@@ -1067,14 +1061,14 @@ describe.concurrent("worktree host entry", () => {
       branchName: null,
     };
     const harness = createHarness(dataDir);
-    const created = await harness.experimental_call("create", input);
+    const created = await harness.create(input);
     if (created.status !== "created") throw new Error(created.message);
     expect(created.ownsBranch).toBe(false);
     expect(
       (await git(created.path, "rev-parse", "--abbrev-ref", "HEAD")).trim(),
     ).toBe("HEAD");
     await writeFile(join(created.path, "setup-output.txt"), "kept\n");
-    expect(await harness.experimental_call("create", input)).toEqual(created);
+    expect(await harness.create(input)).toEqual(created);
 
     const name = {
       operationId: "name",
@@ -1082,10 +1076,10 @@ describe.concurrent("worktree host entry", () => {
       path: created.path,
       branchName: "bb/named-later-thr_later",
     };
-    expect(await harness.experimental_call("nameBranch", name)).toEqual({
+    expect(await harness.nameBranch(name)).toEqual({
       status: "named",
     });
-    expect(await harness.experimental_call("nameBranch", name)).toEqual({
+    expect(await harness.nameBranch(name)).toEqual({
       status: "named",
     });
     expect(
@@ -1095,9 +1089,9 @@ describe.concurrent("worktree host entry", () => {
       (await git(sourcePath, "rev-parse", "main")).trim(),
     );
     expect(await branchConfig(sourcePath, "bb/named-later-thr_later")).toBe("");
-    expect(await harness.experimental_call("create", input)).toEqual(created);
+    expect(await harness.create(input)).toEqual(created);
     expect(existsSync(join(created.path, "setup-output.txt"))).toBe(true);
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("completes a recovered worktree without running core setup", async ({
@@ -1127,8 +1121,7 @@ describe.concurrent("worktree host entry", () => {
     );
 
     const harness = createHarness(dataDir);
-    const resumed = await harness.experimental_call(
-      "create",
+    const resumed = await harness.create(
       createInput({
         operationId: "resume-interrupted",
         sourcePath,
@@ -1140,7 +1133,7 @@ describe.concurrent("worktree host entry", () => {
     expect(resumed).toMatchObject({ status: "created", path: targetPath });
     expect(existsSync(setupMarker)).toBe(false);
     expect(progressText(harness)).not.toContain("Running .bb-env-setup.sh");
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("replaces an invalid target before recreating the expected branch", async ({
@@ -1155,10 +1148,10 @@ describe.concurrent("worktree host entry", () => {
       pathKey: "replace",
       branchName: "bb/expected",
     });
-    const first = await harness.experimental_call("create", input);
+    const first = await harness.create(input);
     if (first.status !== "created") throw new Error(first.message);
     await git(first.path, "checkout", "-b", "wrong-branch");
-    const replaced = await harness.experimental_call("create", {
+    const replaced = await harness.create({
       ...input,
       operationId: "retry",
     });
@@ -1166,7 +1159,7 @@ describe.concurrent("worktree host entry", () => {
     expect(
       (await git(first.path, "rev-parse", "--abbrev-ref", "HEAD")).trim(),
     ).toBe("bb/expected");
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("leaves setup execution to core", async ({ onTestFinished }) => {
@@ -1180,8 +1173,7 @@ describe.concurrent("worktree host entry", () => {
     await git(sourcePath, "commit", "-m", "add setup script");
     const harness = createHarness(dataDir);
     expect(
-      await harness.experimental_call(
-        "create",
+      await harness.create(
         createInput({
           operationId: "setup",
           sourcePath,
@@ -1194,11 +1186,15 @@ describe.concurrent("worktree host entry", () => {
     expect(progressText(harness)).not.toContain("setup-line-one");
     expect(progressText(harness)).not.toContain("setup-line-two");
     expect(
-      harness
-        .experimental_getSignals()
-        .every((event) => event.payload.operationId === "setup"),
+      harness.host
+        .emitted(WorktreeHost, "progress")
+        .every(
+          (payload) =>
+            environmentHostProgressSchema.parse(payload).operationId ===
+            "setup",
+        ),
     ).toBe(true);
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it("leaves a dirty earlier attempt alone when it holds the branch", async ({
@@ -1207,8 +1203,7 @@ describe.concurrent("worktree host entry", () => {
     const { sourcePath, dataDir } =
       await createSourceRepository(onTestFinished);
     const harness = createHarness(dataDir);
-    const first = await harness.experimental_call(
-      "create",
+    const first = await harness.create(
       createInput({
         operationId: "first",
         sourcePath,
@@ -1218,8 +1213,7 @@ describe.concurrent("worktree host entry", () => {
     );
     if (first.status !== "created") throw new Error(first.message);
     await writeFile(join(first.path, "notes.txt"), "work in progress\n");
-    const retry = await harness.experimental_call(
-      "create",
+    const retry = await harness.create(
       createInput({
         operationId: "retry",
         sourcePath,
@@ -1232,7 +1226,7 @@ describe.concurrent("worktree host entry", () => {
       message: expect.stringContaining("uncommitted changes"),
     });
     expect(existsSync(join(first.path, "notes.txt"))).toBe(true);
-    await harness.experimental_dispose();
+    await harness.host.stop();
   });
 
   it(
@@ -1252,8 +1246,7 @@ describe.concurrent("worktree host entry", () => {
       await git(sourcePath, "add", ".");
       await git(sourcePath, "commit", "-m", "add teardown script");
       const harness = createHarness(dataDir);
-      const created = await harness.experimental_call(
-        "create",
+      const created = await harness.create(
         createInput({
           operationId: "create",
           sourcePath,
@@ -1272,7 +1265,7 @@ describe.concurrent("worktree host entry", () => {
         },
       );
       lingering.unref();
-      const removed = await harness.experimental_call("remove", {
+      const removed = await harness.remove({
         operationId: "remove",
         pathKey: "thr_6",
         path: created.path,
@@ -1287,7 +1280,7 @@ describe.concurrent("worktree host entry", () => {
       expect(existsSync(join(root, "teardown.marker"))).toBe(false);
       expect(existsSync(created.path)).toBe(false);
       expect(await readdir(join(dataDir, "worktrees"))).toEqual([]);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     },
   );
   describe("owned branch cleanup", () => {
@@ -1298,8 +1291,7 @@ describe.concurrent("worktree host entry", () => {
       storedBaseBranch?: string,
     ) {
       const harness = createHarness(dataDir);
-      const created = await harness.experimental_call(
-        "create",
+      const created = await harness.create(
         createInput({
           operationId: "create",
           sourcePath,
@@ -1310,7 +1302,7 @@ describe.concurrent("worktree host entry", () => {
       if (created.status !== "created") throw new Error(created.message);
       expect(created.ownsBranch).toBe(true);
       const remove = () =>
-        harness.experimental_call("remove", {
+        harness.remove({
           operationId: "remove",
           pathKey: branchName.replaceAll("/", "-"),
           path: created.path,
@@ -1343,7 +1335,7 @@ describe.concurrent("worktree host entry", () => {
       expect(progressText(owned.harness)).toContain(
         "Deleted branch bb/clean-thr_1",
       );
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("deletes a branch whose commits are already on a remote", async ({
@@ -1355,7 +1347,7 @@ describe.concurrent("worktree host entry", () => {
       await git(clone, "push", "origin", "bb/pushed-thr_2");
       expect(await owned.remove()).toEqual({ status: "removed" });
       expect(await branchExists(clone, "bb/pushed-thr_2")).toBe(false);
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("keeps a branch with commits that exist nowhere else and reports why", async ({
@@ -1372,7 +1364,7 @@ describe.concurrent("worktree host entry", () => {
       expect(progressText(owned.harness)).toContain(
         "Kept branch bb/unpushed-thr_3 because it has commits that are on no remote or tag, not in its base, and not squash-merged into its base",
       );
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("keeps a branch whose commits survive only on another local branch", async ({
@@ -1386,7 +1378,7 @@ describe.concurrent("worktree host entry", () => {
       expect(
         (await git(clone, "rev-parse", "refs/heads/bb/copied-thr_9")).trim(),
       ).toBe(head);
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("deletes the branch it created when a post-checkout hook fails the create", async ({
@@ -1400,9 +1392,8 @@ describe.concurrent("worktree host entry", () => {
         { mode: 0o755 },
       );
       const harness = createHarness(dataDir);
-      onTestFinished(() => harness.experimental_dispose());
-      const created = await harness.experimental_call(
-        "create",
+      onTestFinished(() => harness.host.stop());
+      const created = await harness.create(
         createInput({
           operationId: "create",
           sourcePath,
@@ -1448,7 +1439,7 @@ describe.concurrent("worktree host entry", () => {
         }
         expect(await owned.remove()).toEqual({ status: "removed" });
         expect(await branchExists(clone, branch)).toBe(!deleted);
-        await owned.harness.experimental_dispose();
+        await owned.harness.host.stop();
       },
     );
 
@@ -1467,7 +1458,7 @@ describe.concurrent("worktree host entry", () => {
       await git(clone, "fetch", "--prune", "origin");
       expect(await owned.remove()).toEqual({ status: "removed" });
       expect(await branchExists(clone, branch)).toBe(false);
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("keeps its branch when another checkout has it and never touches the user's branch", async ({
@@ -1484,7 +1475,7 @@ describe.concurrent("worktree host entry", () => {
       expect(progressText(owned.harness)).toContain(
         "Kept branch bb/shared-thr_4 because another worktree has it checked out",
       );
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("leaves branches alone when removal carries no owned branch", async ({
@@ -1493,8 +1484,7 @@ describe.concurrent("worktree host entry", () => {
       const { sourcePath, dataDir } =
         await createSourceRepository(onTestFinished);
       const harness = createHarness(dataDir);
-      const created = await harness.experimental_call(
-        "create",
+      const created = await harness.create(
         createInput({
           operationId: "create",
           sourcePath,
@@ -1504,7 +1494,7 @@ describe.concurrent("worktree host entry", () => {
       );
       if (created.status !== "created") throw new Error(created.message);
       expect(
-        await harness.experimental_call("remove", {
+        await harness.remove({
           operationId: "remove",
           pathKey: "legacy",
           path: created.path,
@@ -1513,7 +1503,7 @@ describe.concurrent("worktree host entry", () => {
         }),
       ).toEqual({ status: "removed" });
       expect(await branchExists(sourcePath, "bb/legacy-thr_5")).toBe(true);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     });
 
     it("still reports removal when the repository has moved away", async ({
@@ -1523,7 +1513,7 @@ describe.concurrent("worktree host entry", () => {
         await createSourceRepository(onTestFinished);
       const harness = createHarness(dataDir);
       expect(
-        await harness.experimental_call("remove", {
+        await harness.remove({
           operationId: "remove",
           pathKey: "gone",
           path: join(dataDir, "worktrees", "gone", "repo"),
@@ -1536,7 +1526,7 @@ describe.concurrent("worktree host entry", () => {
         }),
       ).toEqual({ status: "removed" });
       expect(await branchExists(sourcePath, "main")).toBe(true);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     });
 
     it("restores a deleted pushed branch from its remote and owns it again", async ({
@@ -1548,7 +1538,7 @@ describe.concurrent("worktree host entry", () => {
       await git(clone, "push", "origin", "bb/restore-thr_7");
       await owned.remove();
       expect(await branchExists(clone, "bb/restore-thr_7")).toBe(false);
-      const restored = await owned.harness.experimental_call("create", {
+      const restored = await owned.harness.create({
         ...createInput({
           operationId: "restore",
           sourcePath: clone,
@@ -1567,7 +1557,7 @@ describe.concurrent("worktree host entry", () => {
           await git(restored.path, "rev-parse", "--abbrev-ref", "@{upstream}")
         ).trim(),
       ).toBe("origin/bb/restore-thr_7");
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("owns a branch it kept again when a restore reuses it", async ({
@@ -1582,7 +1572,7 @@ describe.concurrent("worktree host entry", () => {
           await git(clone, "config", "--get", "branch.bb/kept-thr_8.bbOwned")
         ).trim(),
       ).toBe("true");
-      const restored = await owned.harness.experimental_call("create", {
+      const restored = await owned.harness.create({
         ...createInput({
           operationId: "restore",
           sourcePath: clone,
@@ -1594,7 +1584,7 @@ describe.concurrent("worktree host entry", () => {
       if (restored.status !== "created") throw new Error(restored.message);
       expect(restored.ownsBranch).toBe(true);
       expect((await git(restored.path, "rev-parse", "HEAD")).trim()).toBe(head);
-      await owned.harness.experimental_dispose();
+      await owned.harness.host.stop();
     });
 
     it("does not claim a branch it never kept when a restore reuses it", async ({
@@ -1604,7 +1594,7 @@ describe.concurrent("worktree host entry", () => {
         await createSourceRepository(onTestFinished);
       await git(sourcePath, "branch", "my-feature");
       const harness = createHarness(dataDir);
-      const restored = await harness.experimental_call("create", {
+      const restored = await harness.create({
         ...createInput({
           operationId: "restore",
           sourcePath,
@@ -1615,7 +1605,7 @@ describe.concurrent("worktree host entry", () => {
       });
       if (restored.status !== "created") throw new Error(restored.message);
       expect(restored.ownsBranch).toBe(false);
-      await harness.experimental_dispose();
+      await harness.host.stop();
     });
   });
 });
@@ -1633,8 +1623,8 @@ describe.concurrent("folder worktrees", () => {
       return folderPath;
     };
     const harness = createHarness(dataDir);
-    onTestFinished(() => harness.experimental_dispose());
-    const main = await harness.experimental_call("create", {
+    onTestFinished(() => harness.host.stop());
+    const main = await harness.create({
       ...createInput({
         operationId: "create",
         sourcePath,
@@ -1653,7 +1643,7 @@ describe.concurrent("folder worktrees", () => {
     const project = await createProject(onTestFinished);
     const api = await project.folder("api");
     const sameName = await project.folder("app");
-    const created = await project.harness.experimental_call("createFolders", {
+    const created = await project.harness.createFolders({
       operationId: "folders",
       sourcePath: project.sourcePath,
       path: project.main.path,
@@ -1677,7 +1667,7 @@ describe.concurrent("folder worktrees", () => {
       ...created.folders.map((folder) => [folder.sourcePath, folder.path]),
     ] as const) {
       expect(
-        await project.harness.experimental_call("nameBranch", {
+        await project.harness.nameBranch({
           operationId: `name-${path}`,
           sourcePath,
           path,
@@ -1693,7 +1683,7 @@ describe.concurrent("folder worktrees", () => {
     }
 
     expect(
-      await project.harness.experimental_call("remove", {
+      await project.harness.remove({
         operationId: "remove",
         pathKey: "thr_folders",
         path: project.main.path,
@@ -1727,7 +1717,7 @@ describe.concurrent("folder worktrees", () => {
     await mkdir(join(api, "nested"), { recursive: true });
     await mkdir(plain, { recursive: true });
     expect(
-      await project.harness.experimental_call("listFolderRepositories", {
+      await project.harness.listFolderRepositories({
         paths: [api, join(api, "nested"), plain],
       }),
     ).toEqual({ paths: [api] });
@@ -1736,7 +1726,7 @@ describe.concurrent("folder worktrees", () => {
       [[project.sourcePath], `same Git repository as ${project.sourcePath}`],
     ] as const) {
       expect(
-        await project.harness.experimental_call("createFolders", {
+        await project.harness.createFolders({
           operationId: "folders",
           sourcePath: project.sourcePath,
           path: project.main.path,
@@ -1767,7 +1757,7 @@ describe.concurrent("folder worktrees", () => {
         mode: 0o755,
       },
     );
-    const created = await project.harness.experimental_call("createFolders", {
+    const created = await project.harness.createFolders({
       operationId: "folders",
       sourcePath: project.sourcePath,
       path: project.main.path,
@@ -1795,9 +1785,8 @@ describe("warm worktree handoff", () => {
     const { sourcePath, clone, dataDir } =
       await createClonedRepository(onTestFinished);
     const harness = createHarness(dataDir);
-    onTestFinished(() => harness.experimental_dispose());
-    const created = await harness.experimental_call(
-      "create",
+    onTestFinished(() => harness.host.stop());
+    const created = await harness.create(
       createInput({
         operationId: "create-warm",
         sourcePath: clone,
@@ -1844,16 +1833,15 @@ describe("warm worktree handoff", () => {
   }) => {
     const { clone, harness, path, head, base, claim, name } =
       await warmWorktree(onTestFinished);
-    expect(await harness.experimental_call("claimPoolMember", claim())).toEqual(
-      { status: "usable", base: base(head), head },
-    );
+    expect(await harness.claimPoolMember(claim())).toEqual({
+      status: "usable",
+      base: base(head),
+      head,
+    });
     expect((await git(path, "branch", "--show-current")).trim()).toBe(
       "bb/env_warm",
     );
-    await harness.experimental_call(
-      "nameHandedOffBranch",
-      name("bb/fix-login-thr_1"),
-    );
+    await harness.nameHandedOffBranch(name("bb/fix-login-thr_1"));
     expect((await git(path, "branch", "--show-current")).trim()).toBe(
       "bb/fix-login-thr_1",
     );
@@ -1870,9 +1858,11 @@ describe("warm worktree handoff", () => {
     const { sourcePath, clone, harness, path, head, base, claim } =
       await warmWorktree(onTestFinished);
     const upstream = await commitIn(sourcePath, "upstream.txt");
-    expect(await harness.experimental_call("claimPoolMember", claim())).toEqual(
-      { status: "usable", base: base(upstream), head },
-    );
+    expect(await harness.claimPoolMember(claim())).toEqual({
+      status: "usable",
+      base: base(upstream),
+      head,
+    });
     expect((await git(path, "rev-parse", "HEAD")).trim()).toBe(upstream);
     expect((await git(path, "branch", "--show-current")).trim()).toBe(
       "bb/env_warm",
@@ -1882,7 +1872,7 @@ describe("warm worktree handoff", () => {
     );
     expect(await git(path, "status", "--porcelain")).toBe("");
     expect(
-      await harness.experimental_call("refreshPoolBase", {
+      await harness.refreshPoolBase({
         sourcePath: clone,
         memberPaths: [path],
       }),
@@ -1915,9 +1905,11 @@ describe("warm worktree handoff", () => {
       });
     onTestFinished(() => gitSpy.mockRestore());
 
-    expect(
-      await harness.experimental_call("claimPoolMember", claim(base(upstream))),
-    ).toEqual({ status: "usable", base: base(upstream), head });
+    expect(await harness.claimPoolMember(claim(base(upstream)))).toEqual({
+      status: "usable",
+      base: base(upstream),
+      head,
+    });
     expect(deadline.signal.aborted).toBe(true);
     expect((await git(path, "rev-parse", "HEAD")).trim()).toBe(upstream);
   });
@@ -1941,9 +1933,9 @@ describe("warm worktree handoff", () => {
       await holding;
     });
     const started = Date.now();
-    expect(
-      await harness.experimental_call("claimPoolMember", claim(null, 300)),
-    ).toEqual({ status: "timed-out" });
+    expect(await harness.claimPoolMember(claim(null, 300))).toEqual({
+      status: "timed-out",
+    });
     expect(Date.now() - started).toBeLessThan(2_000);
     expect((await git(path, "rev-parse", "HEAD")).trim()).toBe(head);
     expect((await git(path, "branch", "--show-current")).trim()).toBe(
@@ -1956,7 +1948,7 @@ describe("warm worktree handoff", () => {
   }) => {
     const { clone, harness, path } = await warmWorktree(onTestFinished);
     expect(
-      await harness.experimental_call("refreshPoolBase", {
+      await harness.refreshPoolBase({
         sourcePath: `${clone}-missing`,
         memberPaths: [path],
       }),
@@ -1964,7 +1956,7 @@ describe("warm worktree handoff", () => {
     const plain = `${clone}-plain`;
     await mkdir(plain);
     expect(
-      await harness.experimental_call("refreshPoolBase", {
+      await harness.refreshPoolBase({
         sourcePath: plain,
         memberPaths: [],
       }),
@@ -1980,19 +1972,14 @@ describe("warm worktree handoff", () => {
     const rewritten = await commitIn(sourcePath, "rewritten.txt");
     await git(sourcePath, "branch", "-f", "main", rewritten);
     await git(sourcePath, "checkout", "main");
-    const refreshed = await harness.experimental_call("refreshPoolBase", {
+    const refreshed = await harness.refreshPoolBase({
       sourcePath: clone,
       memberPaths: [path],
     });
     if (refreshed.status !== "refreshed") throw new Error("Expected a refresh");
     expect(refreshed.commit).toBe(rewritten);
     expect(refreshed.members[0]?.onBase).toBe(false);
-    expect(
-      await harness.experimental_call(
-        "claimPoolMember",
-        claim(base(rewritten)),
-      ),
-    ).toEqual({
+    expect(await harness.claimPoolMember(claim(base(rewritten)))).toEqual({
       status: "refused",
       base: base(rewritten),
       reason: "it is not on origin/main",
@@ -2004,13 +1991,11 @@ describe("warm worktree handoff", () => {
   }) => {
     const { clone, harness, head, claim } = await warmWorktree(onTestFinished);
     await git(clone, "remote", "set-url", "origin", `${clone}-missing`);
-    expect(await harness.experimental_call("claimPoolMember", claim())).toEqual(
-      {
-        status: "usable",
-        base: { ref: "origin/main", commit: head, offline: true },
-        head,
-      },
-    );
+    expect(await harness.claimPoolMember(claim())).toEqual({
+      status: "usable",
+      base: { ref: "origin/main", commit: head, offline: true },
+      head,
+    });
   });
 
   it("refuses a warm worktree that sits on another branch while its placeholder still exists", async ({
@@ -2019,9 +2004,7 @@ describe("warm worktree handoff", () => {
     const { harness, path, head, base, claim } =
       await warmWorktree(onTestFinished);
     await git(path, "switch", "-c", "someone-elses");
-    expect(
-      await harness.experimental_call("claimPoolMember", claim(base(head))),
-    ).toEqual({
+    expect(await harness.claimPoolMember(claim(base(head)))).toEqual({
       status: "refused",
       base: base(head),
       reason: "it was used on someone-elses",
@@ -2032,11 +2015,8 @@ describe("warm worktree handoff", () => {
     onTestFinished,
   }) => {
     const { clone, harness, path, name } = await warmWorktree(onTestFinished);
-    await harness.experimental_call(
-      "nameHandedOffBranch",
-      name("bb/interrupted-thr_4"),
-    );
-    const removed = await harness.experimental_call("remove", {
+    await harness.nameHandedOffBranch(name("bb/interrupted-thr_4"));
+    const removed = await harness.remove({
       operationId: "remove-interrupted",
       pathKey: "env_warm-1",
       path,
@@ -2058,7 +2038,7 @@ describe("warm worktree handoff", () => {
     const { clone, harness, path } = await warmWorktree(onTestFinished);
     await git(path, "branch", "-m", "bb/env_warm", "bb/orphan-thr_5");
     expect(
-      await harness.experimental_call("restorePoolMember", {
+      await harness.restorePoolMember({
         sourcePath: clone,
         path,
         placeholder: "bb/env_warm",
@@ -2077,7 +2057,7 @@ describe("warm worktree handoff", () => {
     await git(path, "branch", "-m", "bb/env_warm", "bb/used-thr_6");
     await commitIn(path, "work.txt");
     expect(
-      await harness.experimental_call("restorePoolMember", {
+      await harness.restorePoolMember({
         sourcePath: clone,
         path,
         placeholder: "bb/env_warm",
@@ -2107,9 +2087,10 @@ describe("warm worktree handoff", () => {
       await holding;
     });
     const started = Date.now();
-    expect(
-      await harness.experimental_call("claimPoolMember", claim(base(head))),
-    ).toEqual({ status: "busy", base: base(head) });
+    expect(await harness.claimPoolMember(claim(base(head)))).toEqual({
+      status: "busy",
+      base: base(head),
+    });
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

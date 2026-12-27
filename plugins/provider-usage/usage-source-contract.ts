@@ -1,4 +1,3 @@
-import { defineService, remote } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 
 export const usagePlanSchema = z.object({
@@ -116,13 +115,3 @@ export type UsageResource = z.infer<typeof usageResourceSchema> &
   UsageMeasurement;
 export const usageListMethod = "provider-usage.v1.listResources";
 export const usageFetchMethod = "provider-usage.v1.getResource";
-export const usageSource = defineService("provider-usage.v1", {
-  listResources: remote({
-    input: usageListInputSchema,
-    output: usageResourceListSchema,
-  }),
-  getResource: remote({
-    input: usageFetchInputSchema,
-    output: usageMeasurementSchema,
-  }),
-});

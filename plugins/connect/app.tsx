@@ -1,39 +1,47 @@
-import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
+import { Navigate, Shell } from "@get-bb/plugin";
+import { SetupGuide } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/app";
+import { lazy } from "@get-bb/plugin/experimental-ui";
+import { AccountSetup } from "bb-plugin-bb-account/src/contract.js";
+import { Connect } from "./src/contract.js";
 
 const loadSections = () => import("./sections.js");
 
-const ConnectSettingsSection = experimental_lazy(() =>
+const ConnectSettingsSection = lazy(() =>
   loadSections().then((module) => ({
     default: module.ConnectSettingsSection,
   })),
 );
 
-const MobilePairingSection = experimental_lazy(() =>
+const MobilePairingSection = lazy(() =>
   loadSections().then((module) => ({
     default: module.MobilePairingSection,
   })),
 );
 
-const ConnectSetupGuideSection = experimental_lazy(() =>
+const ConnectSetupGuideSection = lazy(() =>
   loadSections().then((module) => ({
     default: module.ConnectSetupGuideSection,
   })),
 );
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "remote-access",
-    description:
-      "Use this bb from any device, anywhere — powered by getbb.app.",
-    component: ConnectSettingsSection,
-  });
-  app.slots.settingsSection({
-    id: "mobile-pairing",
-    experimental_page: "mobile",
-    component: MobilePairingSection,
-  });
-  app.slots.internal_DO_NOT_USE_setupGuideSection({
-    id: "remote-access",
-    component: ConnectSetupGuideSection,
-  });
+export default definePlugin({
+  inject: [AccountSetup, Connect, Navigate, SetupGuide, Shell],
+  apply(ctx) {
+    ctx.shell.settingsSection.add({
+      id: "remote-access",
+      description:
+        "Use this bb from any device, anywhere — powered by getbb.app.",
+      component: ConnectSettingsSection,
+    });
+    ctx.shell.settingsSection.add({
+      id: "mobile-pairing",
+      page: "mobile",
+      component: MobilePairingSection,
+    });
+    ctx.setupGuide.section.add({
+      id: "remote-access",
+      component: ConnectSetupGuideSection,
+    });
+  },
 });

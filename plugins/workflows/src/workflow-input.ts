@@ -1,4 +1,10 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type {
+  Client,
+  Environments,
+  Files,
+  Providers,
+  Threads,
+} from "@get-bb/plugin";
 import {
   resolveWorkflowSource,
   type ResolvedWorkflowSource,
@@ -14,23 +20,25 @@ interface PreparedWorkflowSource extends ResolvedWorkflowSource {
   validation: WorkflowValidationSummary;
 }
 
-export type ProviderReads = Pick<
-  BbPluginApi["sdk"]["providers"],
-  "list" | "models"
->;
+export interface SourceServices {
+  readonly environments: Client<typeof Environments>;
+  readonly files: Client<typeof Files>;
+  readonly providers: Client<typeof Providers>;
+  readonly threads: Client<typeof Threads>;
+}
+
 export async function prepareWorkflowSource(
-  bb: BbPluginApi,
-  providers: ProviderReads,
+  { environments, files, providers, threads }: SourceServices,
   context: WorkflowSourceContext,
   input: WorkflowSourceInput,
 ): Promise<PreparedWorkflowSource> {
   const resolved = await resolveWorkflowSource(input, context, {
     async getThreadEnvironmentId(threadId) {
-      const thread = await bb.sdk.threads.get({ threadId });
+      const thread = await threads.get(threadId);
       return thread.environmentId;
     },
     async getEnvironment(environmentId) {
-      const environment = await bb.sdk.environments.get({ environmentId });
+      const environment = await environments.get(environmentId);
       return {
         id: environment.id,
         projectId: environment.projectId,
@@ -38,8 +46,8 @@ export async function prepareWorkflowSource(
         path: environment.path,
       };
     },
-    readFile(input) {
-      return bb.sdk.files.read(input);
+    readFile({ hostId, ...file }) {
+      return files.onHost(hostId).read(file);
     },
   });
   const validation = await validateWorkflowSource(

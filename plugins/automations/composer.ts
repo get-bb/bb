@@ -1,8 +1,8 @@
-import type { ComposerCustomization } from "@get-bb/plugin-sdk/next/app";
 import type {
+  ComposerCustomization,
   ComposerDraftReplacement,
   ComposerDraftSnapshot,
-} from "@get-bb/plugin-sdk/app";
+} from "@get-bb/plugin/ui";
 
 export const CREATE_AUTOMATION_PROMPT = "Create a new bb automation to ";
 

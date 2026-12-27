@@ -1,9 +1,9 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -15,7 +15,6 @@ import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore, isOn } from "./access.js";
 import { MIGRATIONS } from "./connections.js";
 import entry, { EXPERIMENT_KEY } from "./server.js";
-const plugin = testFactory(entry);
 import { createFakeServer } from "./testing/fake-server.js";
 import { TOKEN_HEADER } from "./tokens.js";
 
@@ -62,7 +61,7 @@ async function load() {
     const { threadId } = z.object({ threadId: z.string() }).parse(input);
     return { id: threadId, projectId: THREADS[threadId] ?? "proj_none" };
   });
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   const cli = (...argv: string[]) => host.harness.behavior.runCli(argv);
   const rpc = (method: string, input: unknown) =>
     host.harness.behavior.callRpc(method, input);

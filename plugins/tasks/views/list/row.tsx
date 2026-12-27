@@ -5,10 +5,12 @@ import type {
   Task,
   TaskThread,
 } from "../../shared/contract.js";
-import { experimental_matchesShortcutKey as matchesShortcutKey } from "@get-bb/plugin-sdk/app";
+import { Outlet } from "@get-bb/plugin/app";
+import { matchesShortcutKey } from "@get-bb/plugin/experimental-ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
+import { TasksView } from "../../contract.js";
 import { cn } from "@/lib/utils";
 import type { TaskRowMeta } from "./data.js";
 import {
@@ -265,6 +267,7 @@ export const TaskRow = memo(function TaskRow({
               {subTasks.done}/{subTasks.total}
             </button>
           ) : null}
+          <Outlet of={TasksView} slot="rowBadge" props={{ taskId: task.id }} />
           <LabelChips task={task} labelsById={labelsById} />
           {task.dueDate !== null ? (
             <span className={`${RAIL_CHIP_CLASS} shrink-0 tabular-nums`}>

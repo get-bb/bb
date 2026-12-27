@@ -1,4 +1,4 @@
-import type { PluginKvStorage } from "@get-bb/plugin-sdk";
+import type { Client, Storage } from "@get-bb/plugin";
 import { z } from "zod";
 import { profileResponseSchema, type AccountProfile } from "./hosted.js";
 
@@ -28,7 +28,7 @@ export interface AccountStore {
 }
 
 export function createKvAccountStore(
-  kv: Pick<PluginKvStorage, "get" | "set" | "delete">,
+  kv: Pick<Client<typeof Storage>["kv"], "get" | "set" | "delete">,
 ): AccountStore {
   return {
     async readCredential() {

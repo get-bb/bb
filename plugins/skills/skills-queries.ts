@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DeleteSkillRequest, SkillSummary } from "@bb/server-contract";
-import { useSdk } from "@get-bb/plugin-sdk/app";
+import { useSdk } from "@get-bb/plugin/ui";
 import { projectSkillsQueryKey, projectSkillsOptions } from "./detail-queries";
 const skillFilesQueryKey = (projectId: string, skillId: string) =>
   ["skillFiles", projectId, skillId] as const;

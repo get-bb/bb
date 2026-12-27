@@ -26,6 +26,7 @@ import {
   bumpThreadEventRewriteGeneration,
   type ConversationOutlineRewrite,
 } from "./event-rewrite-generation.js";
+import { resetThreadTimeline } from "./thread-timelines.js";
 import {
   getHighWaterMarks,
   getContextWindowUsagePruningBoundarySequence,
@@ -607,6 +608,9 @@ function advanceThreadPruningTransaction(
           cursor.sequence = 0;
           cursor.step = 0;
         }
+      }
+      if (removed > 0 && threadId !== null && policy === "provider-env-values") {
+        resetThreadTimeline(tx, threadId);
       }
       cursor.updatedAt = now;
       tx.update(threadPruningCursors)

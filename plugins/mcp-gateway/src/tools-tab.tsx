@@ -1,17 +1,15 @@
 import { useState } from "react";
-import {
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import type { Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
   SettingsList,
   SettingsListMessage,
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 
-type Contract = typeof rpcContract;
-type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
+type Contract = Client<typeof McpGateway, "app">;
+type ToolList = Awaited<ReturnType<Contract["toolsList"]>>;
 type Tool = ToolList["tools"][number];
 
 export const TOOLS_SHOWN = 6;
@@ -74,7 +72,7 @@ export function ToolsTab({
   listing: ToolList | null;
   onSwitched(tool: string, enabled: boolean): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [showAll, setShowAll] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +82,7 @@ export function ToolsTab({
     setError(null);
     onSwitched(tool.tool, enabled);
     try {
-      await rpc.call("tools.setEnabled", {
+      await rpc.toolsSetEnabled({
         connection: connectionId,
         tool: tool.tool,
         enabled,

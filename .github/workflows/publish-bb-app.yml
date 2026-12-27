@@ -396,7 +396,13 @@ jobs:
   # error. That is expected and does not affect the bb-app jobs. See
   # docs/bb-release-process.md#publishing-the-plugin-sdk.
   publish-plugin-sdk:
-    name: Publish @get-bb/plugin-sdk
+    name: Publish @get-bb/${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      # @get-bb/plugin depends on the SDK version in this commit, so the SDK goes first.
+      max-parallel: 1
+      matrix:
+        package: [plugin-sdk, plugin]
     # Same fork guard as the publish job: this job also runs on the schedule
     # trigger, while the nightly desktop, iOS and release-publish jobs stay
     # behind `needs` chains rooted at it.
@@ -414,14 +420,14 @@ jobs:
     # Serializing this job lets the second run observe the first one's publish
     # and skip. Job-level concurrency does not affect the bb-app jobs.
     concurrency:
-      group: publish-plugin-sdk
+      group: publish-${{ matrix.package }}
       cancel-in-progress: false
 
     steps:
       - name: Require main branch
         if: ${{ github.ref != 'refs/heads/main' }}
         run: |
-          echo "::error::Publish @get-bb/plugin-sdk must run from the main branch, got ${GITHUB_REF}."
+          echo "::error::Publish @get-bb/${{ matrix.package }} must run from the main branch, got ${GITHUB_REF}."
           exit 1
 
       - name: Checkout repository
@@ -455,20 +461,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build the SDK
-        run: pnpm exec turbo run build --filter=@get-bb/plugin-sdk --output-logs=new-only
+      - name: Build the package
+        run: pnpm exec turbo run build --filter=@get-bb/${{ matrix.package }} --output-logs=new-only
 
-      - name: Resolve the settled SDK version
-        id: sdk_version
+      - name: Resolve the settled version
+        id: version
         run: |
           set -euo pipefail
 
           # The version is whatever the repo already says it is. Never bump or
           # derive one at publish time.
-          sdk_version="$(node -p "require('./packages/plugin-sdk/package.json').version")"
-          echo "SDK_VERSION=${sdk_version}" >> "$GITHUB_ENV"
-          echo "version=${sdk_version}" >> "$GITHUB_OUTPUT"
-          echo "Local @get-bb/plugin-sdk version is ${sdk_version}."
+          version="$(node -p "require('./packages/${{ matrix.package }}/package.json').version")"
+          echo "PACKAGE_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Local @get-bb/${{ matrix.package }} version is ${version}."
 
       - name: Check whether this version is already on npm
         id: published
@@ -478,45 +484,45 @@ jobs:
           # `npm view` exits non-zero both for "no such version" and for real
           # registry errors, so distinguish them from the captured output
           # rather than from the exit code alone.
-          if view_output="$(npm view "@get-bb/plugin-sdk@${SDK_VERSION}" version 2>&1)"; then
+          if view_output="$(npm view "@get-bb/${{ matrix.package }}@${PACKAGE_VERSION}" version 2>&1)"; then
             if [[ -n "$view_output" ]]; then
-              echo "@get-bb/plugin-sdk@${SDK_VERSION} already published, skipping."
+              echo "@get-bb/${{ matrix.package }}@${PACKAGE_VERSION} already published, skipping."
               echo "already_published=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           elif ! grep -qiE "E404|no match(ing)? version|is not in this registry" <<<"$view_output"; then
-            echo "::error::Could not query npm for @get-bb/plugin-sdk@${SDK_VERSION}: ${view_output}"
+            echo "::error::Could not query npm for @get-bb/${{ matrix.package }}@${PACKAGE_VERSION}: ${view_output}"
             exit 1
           fi
 
-          echo "@get-bb/plugin-sdk@${SDK_VERSION} is not on npm; it will be published."
+          echo "@get-bb/${{ matrix.package }}@${PACKAGE_VERSION} is not on npm; it will be published."
           echo "already_published=false" >> "$GITHUB_OUTPUT"
 
-      - name: Preview npm package
+      # pnpm writes real versions where the manifest has workspace ranges. Its
+      # prepack rebuilds dist (and bundled-types for the SDK).
+      - name: Pack
         if: ${{ steps.published.outputs.already_published == 'false' }}
-        working-directory: packages/plugin-sdk
-        run: npm pack --dry-run
+        working-directory: packages/${{ matrix.package }}
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/package"
 
-      - name: npm publish dry run
-        if: ${{ steps.published.outputs.already_published == 'false' && env.RELEASE_DRY_RUN == 'true' }}
-        working-directory: packages/plugin-sdk
-        run: npm publish --dry-run
-
+      # npm wants a dist-tag for a prerelease version. publishConfig.access is
+      # already public in the manifest, so no --access flag is needed.
       - name: Publish to npm
-        if: ${{ steps.published.outputs.already_published == 'false' && env.RELEASE_DRY_RUN != 'true' }}
-        working-directory: packages/plugin-sdk
-        # prepack rebuilds bundled-types and dist; publishConfig.access is
-        # already public in the manifest, so no --access flag is needed.
-        run: npm publish
+        if: ${{ steps.published.outputs.already_published == 'false' }}
+        run: |
+          args=()
+          if [[ "$PACKAGE_VERSION" == *-* ]]; then args+=(--tag next); fi
+          if [[ "$RELEASE_DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+          npm publish "$RUNNER_TEMP"/package/*.tgz "${args[@]}"
 
-      - name: Summarize the SDK release
+      - name: Summarize the release
         env:
           ALREADY_PUBLISHED: ${{ steps.published.outputs.already_published }}
         run: |
           {
-            echo "## @get-bb/plugin-sdk"
+            echo "## @get-bb/${{ matrix.package }}"
             echo
-            echo "- version: \`$SDK_VERSION\`"
+            echo "- version: \`$PACKAGE_VERSION\`"
             echo "- already published: \`$ALREADY_PUBLISHED\`"
             echo "- dry run: \`$RELEASE_DRY_RUN\`"
             echo "- commit: \`${GITHUB_SHA}\`"

@@ -1,4 +1,4 @@
-import { experimental_saveFile } from "@get-bb/plugin-sdk/app";
+import { saveFile } from "@get-bb/plugin/experimental-ui";
 import { useEffect, useState } from "react";
 import { attachmentDownloadUrl } from "../../shared/attachments.js";
 import type { Attachment } from "../../shared/contract.js";
@@ -201,7 +201,7 @@ export function AttachmentsGrid({
         download={attachment.fileName}
         onClick={(event) => {
           event.preventDefault();
-          void experimental_saveFile({
+          void saveFile({
             url: attachmentDownloadUrl(attachment.id),
             fileName: attachment.fileName,
           });

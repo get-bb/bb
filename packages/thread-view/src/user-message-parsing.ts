@@ -14,6 +14,7 @@ import type {
   EventProjectionUserMessage,
 } from "./event-projection-types.js";
 import { messageId } from "./format-helpers.js";
+import { PROVIDER_INPUT_MESSAGE_KIND } from "./provider-input-row.js";
 import { assertNever } from "./assert-never.js";
 import { eventProjectionMessageTurnScopeFields } from "./message-scope.js";
 import { parseAgentMessageEnvelope } from "./agent-message-envelope.js";
@@ -495,7 +496,11 @@ export function parseProviderUserMessage(
   }
   return {
     kind: "user",
-    id: messageId(decoded.threadId, "provider-input", decoded.item.id),
+    id: messageId(
+      decoded.threadId,
+      PROVIDER_INPUT_MESSAGE_KIND,
+      decoded.item.id,
+    ),
     threadId: decoded.threadId,
     messageSeq: meta.seq,
     sourceEvent: { seq: meta.seq, part: 0 },

@@ -1,12 +1,15 @@
+import { Cli, Projects, Storage } from "@get-bb/plugin";
+import { Lifecycle, PromptHistory } from "@get-bb/plugin/experimental";
 import {
   cliCommand,
+  CliError,
   defineCli,
-  PluginCliError,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
-import type { ComposerDraft } from "@get-bb/plugin-sdk";
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
+import type { ComposerDraft } from "@get-bb/plugin/ui";
 import {
-  promptLibraryRpcContract,
+  PromptLibrary,
   promptTitleSchema,
   type PromptRow,
   type SearchPromptsInput,
@@ -37,15 +40,18 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-export default function promptLibraryPlugin(bb: BbPluginApi): void {
-  const db = bb.storage.database();
-  bb.storage.migrate(db, STARRED_PROMPT_MIGRATIONS);
+const inject = [Cli, Lifecycle, Projects, PromptHistory, Storage] as const;
+const provides = [PromptLibrary] as const;
+export default definePlugin({ inject, provides, apply });
+function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
+  const db = ctx.storage.sqlite();
+  ctx.storage.migrate(db, STARRED_PROMPT_MIGRATIONS);
   const store = createStarredPromptStore(db);
 
   const controller = new AbortController();
   const index = createSearchIndex<SearchItem>();
   const historyCache = createHistoryCache(
-    (args) => bb.sdk.experimental_promptHistory.list(args),
+    (args) => ctx.promptHistory.list(args),
     async (entries) => {
       for (
         let offset = 0;
@@ -78,7 +84,7 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
   function refreshNames(): Promise<void> {
     if (namesPending !== null) return namesPending;
     if (Date.now() - namesRefreshedAt < 60_000) return Promise.resolve();
-    namesPending = bb.sdk.projects
+    namesPending = ctx.projects
       .list({ includePersonal: true, signal: controller.signal })
       .then((projects) => {
         names = new Map(projects.map((project) => [project.id, project.name]));
@@ -108,15 +114,17 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
     return refresh;
   }
 
-  const warmup = setImmediate(() => {
-    if (refreshedAt === -Infinity && historyError === null)
-      void loadHistory().catch(() => {});
-    void refreshNames().catch(() => {});
-  });
-  bb.onDispose(async () => {
-    clearImmediate(warmup);
-    controller.abort();
-    await Promise.allSettled([refresh, namesPending]);
+  ctx.effect(() => {
+    const warmup = setImmediate(() => {
+      if (refreshedAt === -Infinity && historyError === null)
+        void loadHistory().catch(() => {});
+      void refreshNames().catch(() => {});
+    });
+    return async () => {
+      clearImmediate(warmup);
+      controller.abort();
+      await Promise.allSettled([refresh, namesPending]);
+    };
   });
 
   function inScope(candidate: HistoryCandidate, input: SearchPromptsInput) {
@@ -273,7 +281,7 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
 
   function setTitle(id: string, title: string | null) {
     if (!store.setTitle(id, title)) {
-      throw new PluginCliError(`Unknown starred prompt: ${id}`, {
+      throw new CliError(`Unknown starred prompt: ${id}`, {
         code: "unknown_prompt",
         hint: "Run `bb prompts list` for starred prompt ids.",
       });
@@ -281,7 +289,7 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
     return { id, title };
   }
 
-  bb.rpc.register(promptLibraryRpcContract, {
+  ctx.provide(PromptLibrary, {
     search,
     star: ({ prompt, title }) => ({
       id: star({ text: prompt.text, mentions: prompt.mentions }, title).id,
@@ -290,15 +298,13 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
     unstar: ({ id }) => ({ unstarred: store.unstar(id) }),
     markUsed({ id }) {
       store.markUsed(id, Date.now());
-      return null;
     },
     recordInsertion() {
-      bb.internal_DO_NOT_USE_recordPluginUse();
-      return null;
+      ctx.lifecycle.recordUse();
     },
   });
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "prompts",
       summary: "Search previous prompts and manage starred prompts",
@@ -471,10 +477,9 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
                 ? positionals.title.length > 0
                 : positionals.title.length === 0
             ) {
-              throw new PluginCliError(
-                "Provide a title or --clear, but not both.",
-                { code: "invalid_arguments" },
-              );
+              throw new CliError("Provide a title or --clear, but not both.", {
+                code: "invalid_arguments",
+              });
             }
             const title = promptTitleSchema.parse(
               options.clear ? null : positionals.title.join(" "),
@@ -502,13 +507,10 @@ export default function promptLibraryPlugin(bb: BbPluginApi): void {
           options: { json: JSON_OPTION },
           run({ options, positionals }) {
             if (!store.unstar(positionals.id)) {
-              throw new PluginCliError(
-                `Unknown starred prompt: ${positionals.id}`,
-                {
-                  code: "unknown_prompt",
-                  hint: "Run `bb prompts list` for starred prompt ids.",
-                },
-              );
+              throw new CliError(`Unknown starred prompt: ${positionals.id}`, {
+                code: "unknown_prompt",
+                hint: "Run `bb prompts list` for starred prompt ids.",
+              });
             }
             return {
               exitCode: 0,

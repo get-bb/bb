@@ -41,7 +41,7 @@ import {
   parsePluginSource,
   runInstallCommand,
 } from "../../../src/services/plugins/install-sources.js";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import { createPluginService } from "../../../src/services/plugins/plugin-service.js";
 import { testLogger } from "../../helpers/test-app.js";
 import { expectCorePluginFoldersUnclaimable } from "../../helpers/core-plugin-folders.js";
@@ -491,7 +491,7 @@ async function createPluginInstallFixture() {
   const dataDir = join(workDir, "data");
   const counters = { materializationCount: 0 };
   const service = createPluginService({
-    aiServices: createAiServiceRegistry(),
+    aiServices: createAiServices({ changed: () => {} }),
     telemetry: createNoopTelemetryService(),
     db,
     hub: {
@@ -1191,7 +1191,7 @@ describe("plugin install flows", () => {
       const clonesBefore = fixture.counters.materializationCount;
 
       service = fixture.service = createPluginService({
-        aiServices: createAiServiceRegistry(),
+        aiServices: createAiServices({ changed: () => {} }),
         telemetry: createNoopTelemetryService(),
         db,
         hub: {
@@ -1295,7 +1295,7 @@ describe("plugin install flows", () => {
       await mkdir(`${entry.rootDir}.promoting`, { recursive: true });
       await writeFile(join(`${entry.rootDir}.promoting`, "partial"), "copy");
       service = fixture.service = createPluginService({
-        aiServices: createAiServiceRegistry(),
+        aiServices: createAiServices({ changed: () => {} }),
         telemetry: createNoopTelemetryService(),
         db,
         hub: {

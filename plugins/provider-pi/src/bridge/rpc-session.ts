@@ -266,6 +266,7 @@ export class PiRpcSession {
   }
 
   async resolveModel(selection: string): Promise<PiModelRef> {
+    await this.channelRequest({ method: "refresh-models" });
     const resolution = resolvePiModelSelection(
       selection,
       await this.availableModels(this.requireChild()),

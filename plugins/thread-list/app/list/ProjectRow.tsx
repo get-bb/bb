@@ -43,12 +43,12 @@ import { createPortal } from "react-dom";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { toast } from "sonner";
 import {
-  experimental_ThreadStatusGlyph as ThreadStatusGlyph,
-  experimental_useArchiveEnvironmentThreads,
-  useBbNavigate,
-  useEnvironmentProviders,
-  useSdk,
-} from "@get-bb/plugin-sdk/app";
+  ThreadStatusGlyph,
+  useArchiveEnvironmentThreads,
+} from "@get-bb/plugin/experimental-ui";
+import { useEnvironmentProviders, useSdk } from "@get-bb/plugin/ui";
+import { Composer } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { NO_HIDDEN_THREADS, useHiddenThreadsStatus } from "./groupRollups.js";
 import {
   findEnvironmentDisplayProvider,
@@ -650,7 +650,7 @@ const DroppableSectionItemRow = memo(function DroppableSectionItemRow({
 function useArchiveEnvironmentThreadGroupAction({
   environmentId,
 }: UseArchiveEnvironmentThreadGroupActionArgs): UseArchiveEnvironmentThreadGroupActionResult {
-  const archiveEnvironmentThreads = experimental_useArchiveEnvironmentThreads();
+  const archiveEnvironmentThreads = useArchiveEnvironmentThreads();
   const [archiveThreadsPending, setArchiveThreadsPending] = useState(false);
   const onArchiveThreads = useCallback(() => {
     setArchiveThreadsPending(true);
@@ -997,7 +997,7 @@ const EnvironmentThreadGroupRow = memo(function EnvironmentThreadGroupRow({
           nodeDepth: nodeDepth - 1,
         })
       : undefined;
-  const navigate = useBbNavigate();
+  const composer = useService(Composer);
   const sectionWhenUnpinned = nodes.every(
     (node) => node.thread.sectionId === representativeThread.sectionId,
   )
@@ -1009,14 +1009,14 @@ const EnvironmentThreadGroupRow = memo(function EnvironmentThreadGroupRow({
   const handleCreateNewThread = useCallback(
     (split: boolean) => {
       onProjectSelect?.();
-      navigate.toCompose({
+      composer.open({
         ...environmentComposeTarget(environmentThreadGroup),
         placement: { sectionId, pinned },
         focusPrompt: true,
         ...(split ? { split: true } : {}),
       });
     },
-    [environmentThreadGroup, navigate, onProjectSelect, sectionId, pinned],
+    [environmentThreadGroup, composer, onProjectSelect, sectionId, pinned],
   );
   const nodeItems = useMemo<ProjectThreadItem[]>(
     () => nodes.map((node) => ({ kind: "thread", node })),

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import server from "./server.js";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+
+const READ = "svc.concurrency-limit.configuration";
+const UPDATE = "svc.concurrency-limit.update";
 
 async function renderSettings(
   rpc: Record<string, (input: unknown) => unknown>,
@@ -87,13 +89,13 @@ describe("Concurrency limit settings", () => {
     const owner = new AbortController();
     let reads = 0;
     try {
-      await testFactory(server)(bb);
+      await startPlugin(server, { bb });
       const app = await loadPluginApp(() => import("./app"), {
         pluginId: "concurrency-limit",
         remote: {
           signal: owner.signal,
           call: (_id, method, input) => {
-            if (method === "getConfiguration") reads++;
+            if (method === READ) reads++;
             return harness.callRpc(method, input);
           },
           onInvalidate: (_id, listener) =>
@@ -117,10 +119,6 @@ describe("Concurrency limit settings", () => {
         });
       });
       await waitFor(() => expect(field.getAttribute("value")).toBe("7"));
-      expect(harness.realtimeSignals.map((s) => s.channel)).toEqual([
-        "configuration-changed",
-        "configuration-changed",
-      ]);
       slot.unmount();
       const before = reads;
       await harness.runCli(["global", "unlimited"]);
@@ -132,12 +130,12 @@ describe("Concurrency limit settings", () => {
   });
   it("saves overall and per-host limits without accepting invalid numbers", async () => {
     const slot = await renderSettings({
-      getConfiguration: () => ({
+      [READ]: () => ({
         globalLimit: null,
         hostOverrides: [],
         hosts,
       }),
-      setConfiguration: (input) => {
+      [UPDATE]: (input) => {
         const configuration = configurationInput(input);
         return {
           ...configuration,
@@ -165,15 +163,15 @@ describe("Concurrency limit settings", () => {
     expect((await slot.findByRole("alert")).textContent).toBe(
       "Use a whole number from 0 to 10000, or leave blank.",
     );
-    expect(
-      slot.rpcCalls.filter((call) => call.method === "setConfiguration"),
-    ).toHaveLength(0);
+    expect(slot.rpcCalls.filter((call) => call.method === UPDATE)).toHaveLength(
+      0,
+    );
 
     fireEvent.change(overall, { target: { value: "3" } });
     fireEvent.blur(overall);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "setConfiguration",
+        method: UPDATE,
         input: { globalLimit: 3, hostOverrides: [] },
       }),
     );
@@ -185,7 +183,7 @@ describe("Concurrency limit settings", () => {
     fireEvent.blur(laptop);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "setConfiguration",
+        method: UPDATE,
         input: {
           globalLimit: 3,
           hostOverrides: [{ hostId: "host-a", limit: 2 }],

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import { z } from "zod";
 import { canonicalJson } from "../proposal.js";
 import {
@@ -53,52 +53,55 @@ export const exitSchema = z.strictObject({
 });
 export type ProcessExit = z.infer<typeof exitSchema>;
 
-export const stdioHostContract = defineRpcContract({
-  "stdio.resolve": {
-    input: z.strictObject({
-      command: commandNameSchema,
-      cwd: absolutePathSchema.nullable(),
+export const StdioHost = defineService(
+  "bb--mcp-gateway/stdio",
+  {
+    resolve: method({
+      input: z.strictObject({
+        command: commandNameSchema,
+        cwd: absolutePathSchema.nullable(),
+      }),
+      output: z.strictObject({
+        path: z.string().nullable(),
+        home: z.string(),
+        cwdExists: z.boolean(),
+        platform: z.string(),
+      }),
     }),
-    output: z.strictObject({
-      path: z.string().nullable(),
-      home: z.string(),
-      cwdExists: z.boolean(),
-      platform: z.string(),
+    start: method({
+      input: z.strictObject({
+        session: sessionSchema,
+        hostId: z.string().min(1),
+        launch: hostLaunchSchema,
+        digest: z.string().regex(/^[0-9a-f]{64}$/u),
+        env: z.record(envNameSchema, envValueSchema),
+      }),
+      output: z.strictObject({ pid: z.number().int() }),
+    }),
+    write: method({
+      input: z.strictObject({
+        session: sessionSchema,
+        messages: z.array(z.string().max(MAX_MESSAGE_BYTES)).min(1).max(256),
+      }),
+      output: z.strictObject({ written: z.number().int() }),
+    }),
+    read: method({
+      input: z.strictObject({
+        session: sessionSchema,
+        after: z.number().int().min(0),
+        waitMs: z.number().int().min(0).max(30_000),
+      }),
+      output: z.strictObject({
+        messages: z.array(z.string()),
+        next: z.number().int(),
+        stderr: z.array(z.string()),
+        exit: exitSchema.nullable(),
+      }),
+    }),
+    stop: method({
+      input: z.strictObject({ session: sessionSchema }),
+      output: z.strictObject({ stopped: z.boolean() }),
     }),
   },
-  "stdio.start": {
-    input: z.strictObject({
-      session: sessionSchema,
-      hostId: z.string().min(1),
-      launch: hostLaunchSchema,
-      digest: z.string().regex(/^[0-9a-f]{64}$/u),
-      env: z.record(envNameSchema, envValueSchema),
-    }),
-    output: z.strictObject({ pid: z.number().int() }),
-  },
-  "stdio.write": {
-    input: z.strictObject({
-      session: sessionSchema,
-      messages: z.array(z.string().max(MAX_MESSAGE_BYTES)).min(1).max(256),
-    }),
-    output: z.strictObject({ written: z.number().int() }),
-  },
-  "stdio.read": {
-    input: z.strictObject({
-      session: sessionSchema,
-      after: z.number().int().min(0),
-      waitMs: z.number().int().min(0).max(30_000),
-    }),
-    output: z.strictObject({
-      messages: z.array(z.string()),
-      next: z.number().int(),
-      stderr: z.array(z.string()),
-      exit: exitSchema.nullable(),
-    }),
-  },
-  "stdio.stop": {
-    input: z.strictObject({ session: sessionSchema }),
-    output: z.strictObject({ stopped: z.boolean() }),
-  },
-});
-export type StdioHostContract = typeof stdioHostContract;
+  { on: "host" },
+);

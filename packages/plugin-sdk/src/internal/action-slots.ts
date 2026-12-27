@@ -6,6 +6,9 @@ import type {
 import { requireFunction } from "./composer-customization-validation.js";
 import { composerTarget } from "./composer-slots.js";
 
+const targetOf = (composer: Parameters<typeof composerTarget>[0] | null) =>
+  composer === null ? null : composerTarget(composer);
+
 export function registerPanelAction(
   slots: PluginAppBuilder["slots"],
   { id, title, icon, layout, component, run }: NewThreadPanelActionRegistration,
@@ -64,8 +67,20 @@ export function registerMessageAction(
     ...(item === undefined
       ? {}
       : {
-          experimental_item: ({ message, requestEdit, data, panel }) =>
-            item({ message, requestEdit, data, panel }),
+          experimental_item: ({
+            message,
+            requestEdit,
+            data,
+            panel,
+            composer,
+          }) =>
+            item({
+              message,
+              requestEdit,
+              data,
+              panel,
+              composer: targetOf(composer),
+            }),
         }),
     ...(selectionItem === undefined
       ? {}
@@ -75,8 +90,17 @@ export function registerMessageAction(
             requestEdit,
             data,
             panel,
+            composer,
             selection,
-          }) => selectionItem({ message, requestEdit, data, panel, selection }),
+          }) =>
+            selectionItem({
+              message,
+              requestEdit,
+              data,
+              panel,
+              composer: targetOf(composer),
+              selection,
+            }),
         }),
     ...(run === undefined
       ? {}
@@ -86,7 +110,7 @@ export function registerMessageAction(
               threadId,
               message,
               selectedText,
-              composer: composer === null ? null : composerTarget(composer),
+              composer: targetOf(composer),
               panel,
             }),
         }),

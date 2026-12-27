@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  experimental_useExperiment,
-  useRpc,
-  type PluginTimelineRendererProps,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon, useExperiment } from "@get-bb/plugin/experimental-ui";
+import type { TimelineRendererProps } from "@get-bb/plugin/ui";
+import type { Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
-import type { rpcContract } from "../server.js";
+import { McpGateway } from "../contract.js";
 import {
   APPS_PROTOCOL_VERSION,
   appMessageText,
@@ -20,10 +17,8 @@ import {
   buildAppCsp,
 } from "./csp.js";
 
-type Contract = typeof rpcContract;
-type AppView = NonNullable<
-  StandardSchemaV1InferOutput<Contract["apps.get"]["output"]>["app"]
->;
+type Contract = Client<typeof McpGateway, "app">;
+type AppView = NonNullable<Awaited<ReturnType<Contract["appsGet"]>>["app"]>;
 
 const EXPERIMENT = "mcpGateway";
 const GATEWAY_CALL_TOOL = "bb_mcp_call_tool";
@@ -142,7 +137,7 @@ function AskStrip({
 }
 
 function AppPanel({ app }: { app: AppView }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const holder = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(START_HEIGHT);
   const [asks, setAsks] = useState<PendingAsk[]>([]);
@@ -187,12 +182,11 @@ function AppPanel({ app }: { app: AppView }) {
       send: (message) => port?.postMessage(message),
       host: {
         async callTool(name, args) {
-          return (
-            await rpc.call("apps.callTool", { ...base, name, arguments: args })
-          ).result;
+          return (await rpc.appsCallTool({ ...base, name, arguments: args }))
+            .result;
         },
         async readResource(uri) {
-          return (await rpc.call("apps.readResource", { ...base, uri })).result;
+          return (await rpc.appsReadResource({ ...base, uri })).result;
         },
         openLink: (url) => ask({ kind: "link", url }),
         async sendMessage(text) {
@@ -201,7 +195,7 @@ function AppPanel({ app }: { app: AppView }) {
             text: appMessageText(app.connection.name, text),
           });
           if (!allowed) return false;
-          await rpc.call("apps.sendMessage", { ...base, text });
+          await rpc.appsSendMessage({ ...base, text });
           return true;
         },
         log: () => undefined,
@@ -311,17 +305,17 @@ function AppPanel({ app }: { app: AppView }) {
   );
 }
 
-export function McpAppRow(props: PluginTimelineRendererProps) {
+export function McpAppRow(props: TimelineRendererProps) {
   const { row, Original } = props;
-  const enabled = experimental_useExperiment(EXPERIMENT);
-  const rpc = useRpc<Contract>();
+  const enabled = useExperiment(EXPERIMENT);
+  const rpc = useService(McpGateway);
   const [app, setApp] = useState<AppView | null>(null);
   const callId: unknown = row.callId;
   const settled = row.status !== "pending";
   useEffect(() => {
     if (!enabled || !settled || typeof callId !== "string") return;
     let current = true;
-    rpc.call("apps.get", { threadId: row.threadId, callId }).then(
+    rpc.appsGet({ threadId: row.threadId, callId }).then(
       (answer) => {
         if (current) setApp(answer.app);
       },

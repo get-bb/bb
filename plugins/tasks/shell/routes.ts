@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 
 export const PANEL_PATH = "tasks";
 
@@ -69,7 +70,7 @@ export interface TasksNavigation {
 }
 
 export function useTasksNavigation(): TasksNavigation {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   return useMemo(
     () => ({
       go: (route, options) => {

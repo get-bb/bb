@@ -18,7 +18,7 @@ import {
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { readSettingsSearchAnchor } from "./settings-search";
-import { SETTINGS_NAV_SECTIONS } from "./settings-sections";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 import {
   SettingsSidebarContent,
   type SettingsSidebarPluginSettingSearch,
@@ -113,7 +113,7 @@ function renderSidebar({
               activePluginId,
               activeSection: activePluginId === null ? "general" : null,
               pluginEntries: [configurablePlugin],
-              sections: SETTINGS_NAV_SECTIONS,
+              sections: CORE_SETTINGS_SECTIONS,
             }}
             onResizeMouseDown={() => {}}
             pluginSettingSearch={{
@@ -122,7 +122,7 @@ function renderSidebar({
               onActivate: () => {},
               ...pluginSettingSearch,
             }}
-            searchConditions={new Set()}
+            hiddenSettings={{}}
           />
         </SidebarProvider>
       </AppCommandProvider>
@@ -234,7 +234,7 @@ describe("SettingsSidebarContent search", () => {
                 activePluginId: null,
                 activeSection: "general",
                 pluginEntries: [configurablePlugin],
-                sections: SETTINGS_NAV_SECTIONS,
+                sections: CORE_SETTINGS_SECTIONS,
               }}
               onResizeMouseDown={() => {}}
               pluginSettingSearch={{
@@ -242,7 +242,7 @@ describe("SettingsSidebarContent search", () => {
                 isLoading: false,
                 onActivate: () => {},
               }}
-              searchConditions={new Set()}
+              hiddenSettings={{}}
             />
           </SidebarProvider>
         </AppCommandProvider>

@@ -14,19 +14,19 @@ import {
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import type {
-  experimental_PluginServerBridge,
-  experimental_PluginServerBridgeHost,
-} from "@get-bb/plugin-sdk";
+  ServerBridge,
+  ServerBridgeHost,
+} from "@get-bb/plugin/experimental";
 import { PI_CONTEXT } from "./harness.js";
 import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 
 export type OfferedPluginTool = Parameters<
-  experimental_PluginServerBridge["turnStart"]
+  ServerBridge["turnStart"]
 >[0]["dynamicTools"][number] & {
   namespace?: ToolNamespace;
 };
 
-type CallTool = experimental_PluginServerBridgeHost["callTool"];
+type CallTool = ServerBridgeHost["callTool"];
 type ToolCallResponse = Awaited<ReturnType<CallTool>>;
 type ToolOutput = NonNullable<ToolExecutionResult["output"]>;
 

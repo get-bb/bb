@@ -17,7 +17,7 @@ import { buildPluginServer } from "@bb/plugin-build";
 import { createMigratedConnection } from "@bb/db/testing";
 import { PLUGIN_SDK_MAJOR, PLUGIN_SDK_VERSION } from "@bb/domain";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -75,7 +75,7 @@ describe("prebuilt server bundle loading", () => {
 
   function createService() {
     return createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -250,7 +250,7 @@ export default function plugin() {
     await symlink(realDataDir, linkedDataDir, "dir");
     const linkedDb = createMigratedConnection();
     const linkedService = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db: linkedDb,
       hub: {

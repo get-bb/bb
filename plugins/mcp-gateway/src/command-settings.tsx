@@ -1,10 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  experimental_Icon as Icon,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import type { Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -16,35 +14,29 @@ import { Label } from "@/components/ui/label";
 import { planAudience } from "./access-text.js";
 import type { Audience, ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import { commandLine, splitCommandLine } from "./stdio/spec.js";
 import { WhoCanUse } from "./who-can-use.js";
 
-type Contract = typeof rpcContract;
-type Connection = StandardSchemaV1InferOutput<
-  Contract["connections.list"]["output"]
+type Contract = Client<typeof McpGateway, "app">;
+type Connection = Awaited<
+  ReturnType<Contract["connectionsList"]>
 >["connections"][number];
-type Probe = StandardSchemaV1InferOutput<
-  Contract["connections.test"]["output"]
->;
-type Review = StandardSchemaV1InferOutput<
-  Contract["connections.reviewCommand"]["output"]
->;
-type Machines = StandardSchemaV1InferOutput<
-  Contract["imports.machines"]["output"]
->;
+type Probe = Awaited<ReturnType<Contract["connectionsTest"]>>;
+type Review = Awaited<ReturnType<Contract["connectionsReviewCommand"]>>;
+type Machines = Awaited<ReturnType<Contract["importsMachines"]>>;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 function useMachines(): Machines | null {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [machines, setMachines] = useState<Machines | null>(null);
   useEffect(() => {
     let active = true;
     rpc
-      .call("imports.machines", null)
+      .importsMachines()
       .then((list) => {
         if (active) setMachines(list);
       })
@@ -77,7 +69,7 @@ export function useMachineStatus(
   hostIds: readonly string[],
   onBack: () => void,
 ): Machines | null {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [machines, setMachines] = useState<Machines | null>(null);
   const back = useRef(onBack);
   const before = useRef("");
@@ -96,7 +88,7 @@ export function useMachineStatus(
     let active = true;
     const load = (): void => {
       void rpc
-        .call("imports.machines", null)
+        .importsMachines()
         .then((list) => {
           if (active) setMachines(list);
         })
@@ -287,7 +279,7 @@ export function AddCommand({
   onCancel(): void;
   onAdded(connection: Connection, probe: Probe | null): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const machines = useMachines();
   const homeProject =
     homeProjectId === null
@@ -343,7 +335,7 @@ export function AddCommand({
       if (host === null) throw new Error("Pick the machine it runs on.");
       const [command = "", ...args] = split.argv;
       setReview(
-        await rpc.call("connections.reviewCommand", {
+        await rpc.connectionsReviewCommand({
           hostId: host,
           command,
           args,
@@ -357,7 +349,7 @@ export function AddCommand({
   const approve = (): Promise<void> =>
     run(async () => {
       if (review === null) return;
-      const result = await rpc.call("connections.addCommand", {
+      const result = await rpc.connectionsAddCommand({
         connection: {
           name:
             name.trim() === "" ? fallbackName || "Local server" : name.trim(),
@@ -383,7 +375,7 @@ export function AddCommand({
       let connection = added.connection;
       if (plan.update !== null) {
         connection = (
-          await rpc.call("connections.update", {
+          await rpc.connectionsUpdate({
             connection: connection.id,
             update: plan.update,
           })
@@ -391,7 +383,7 @@ export function AddCommand({
       }
       for (const { projectId, override } of plan.overrides) {
         connection = (
-          await rpc.call("access.setProject", {
+          await rpc.accessSetProject({
             projectId,
             connection: connection.id,
             override,
@@ -730,7 +722,7 @@ export function CommandRows({
   connection: Connection;
   onChanged(connection: Connection): void;
 }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const known = useContext(MachinesContext);
   const fetched = useMachines();
   const machines = known ?? fetched;
@@ -759,7 +751,7 @@ export function CommandRows({
   };
   const loadLogs = (): void => {
     void rpc
-      .call("connections.logs", { connection: connection.id })
+      .connectionsLogs({ connection: connection.id })
       .then((result) => setLogs(result.lines))
       .catch((logError: unknown) => setLogs([errorMessage(logError)]));
   };
@@ -779,7 +771,7 @@ export function CommandRows({
                 void run(async () => {
                   onChanged(
                     (
-                      await rpc.call("connections.revokeLaunch", {
+                      await rpc.connectionsRevokeLaunch({
                         connection: connection.id,
                       })
                     ).connection,
@@ -839,7 +831,7 @@ export function CommandRows({
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  const result = await rpc.call("connections.approveLaunch", {
+                  const result = await rpc.connectionsApproveLaunch({
                     connection: connection.id,
                     digest: launch.digest,
                   });
@@ -887,7 +879,7 @@ export function CommandRows({
               const filled = Object.fromEntries(
                 Object.entries(values).filter(([, value]) => value !== ""),
               );
-              const result = await rpc.call("connections.setEnvValues", {
+              const result = await rpc.connectionsSetEnvValues({
                 connection: connection.id,
                 values: filled,
               });

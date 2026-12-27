@@ -3,6 +3,8 @@ import {
   rpcInvalidationTags,
   type ContractTagDeclarations,
 } from "@get-bb/plugin-sdk/internal/rpc-tags";
+import { openTables } from "@get-bb/plugin/internal/tables";
+import { listenToThreadWrites } from "./plugin-thread-writes.js";
 import {
   createThreadEventGate,
   type ThreadEventGate,
@@ -139,9 +141,18 @@ import type {
 import { requestEnvironmentProviderRecheck } from "./plugin-environment-provider-registry.js";
 import { requestServerAccessRecheck } from "./plugin-server-access-registry.js";
 import {
+  listenOnLocalNetwork,
+  releaseLocalNetwork,
+} from "../server-routes/local-network.js";
+import {
   createPluginRpcCallerSdk,
   type PluginRpcCallerCredential,
 } from "./plugin-rpc-caller.js";
+import {
+  eventLoopTurnIsSpent,
+  nextEventLoopTurn,
+  waitForUnspentEventLoopTurn,
+} from "../system/event-loop-turn.js";
 import type { PluginInteractionResult } from "../interactions/pending-interactions.js";
 import type { PluginEventLog } from "./plugin-log.js";
 import {
@@ -535,8 +546,17 @@ export function experimentValue(db: DbConnection, key: string): boolean {
   return experiments[key] === true;
 }
 
+const TABLES_FROM_CORE: Readonly<Record<string, readonly string[]>> = {
+  "bb--prompt-history": ["prompt_history_entries"],
+};
+
 export function createPluginApi(options: {
   recordPluginUse: () => void;
+  /** Only plugins that ship with bb keep tables in its database. */
+  bundled: boolean;
+  terminalShells: (
+    onDispose: (dispose: () => void) => void,
+  ) => BbPluginApi["internal_DO_NOT_USE_terminalShells"] | undefined;
   pluginId: string;
   pluginLog: PluginEventLog;
   db: DbConnection;
@@ -785,6 +805,10 @@ export function createPluginApi(options: {
   const kv: PluginKvStorage = {
     async get(key) {
       assertLive();
+      if (eventLoopTurnIsSpent()) {
+        await waitForUnspentEventLoopTurn();
+        assertLive();
+      }
       const raw = getPluginKvValue(db, pluginId, key);
       if (raw === undefined) return undefined;
       return JSON.parse(raw);
@@ -803,13 +827,19 @@ export function createPluginApi(options: {
         );
       }
       setPluginKvValue(db, pluginId, key, json);
+      if (eventLoopTurnIsSpent()) await nextEventLoopTurn();
     },
     async delete(key) {
       assertLive();
       deletePluginKvValue(db, pluginId, key);
+      if (eventLoopTurnIsSpent()) await nextEventLoopTurn();
     },
     async list(kvPrefix) {
       assertLive();
+      if (eventLoopTurnIsSpent()) {
+        await waitForUnspentEventLoopTurn();
+        assertLive();
+      }
       return listPluginKvKeys(db, pluginId, kvPrefix);
     },
   };
@@ -1325,6 +1355,7 @@ export function createPluginApi(options: {
     },
   };
 
+  const releaseListeners = () => releaseLocalNetwork(serverAccessProviders);
   const experimental_serverAccess: import("@get-bb/plugin-sdk").PluginServerAccess =
     {
       register(declaration) {
@@ -1347,6 +1378,16 @@ export function createPluginApi(options: {
       recheck() {
         assertLive();
         requestServerAccessRecheck(options.pluginId);
+      },
+      listenOn(addresses) {
+        assertLive();
+        const listening = listenOnLocalNetwork(
+          serverAccessProviders,
+          addresses,
+        );
+        if (!disposeHooks.includes(releaseListeners))
+          disposeHooks.push(releaseListeners);
+        return listening;
       },
     };
 
@@ -1416,6 +1457,44 @@ export function createPluginApi(options: {
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
       options.recordPluginUse();
+    },
+    get internal_DO_NOT_USE_database() {
+      assertLive();
+      if (!options.bundled)
+        throw new Error(
+          "Only plugins that ship with bb can keep tables in its database for now. Use Storage.",
+        );
+      return openTables({
+        pluginId,
+        database: db,
+        adopted: TABLES_FROM_CORE[pluginId],
+        assertLive,
+      });
+    },
+    internal_DO_NOT_USE_onThreadWrite(event, listener) {
+      assertLive();
+      if (!options.bundled)
+        throw new Error(
+          "Only plugins that ship with bb can listen while bb saves a thread for now. Use the events of Threads.",
+        );
+      const stop = listenToThreadWrites(db, {
+        event,
+        listener,
+        onError: (error) =>
+          log.error(
+            `thread-writes/${event}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+          ),
+      });
+      disposeHooks.push(stop);
+      return stop;
+    },
+    get internal_DO_NOT_USE_terminalShells() {
+      assertLive();
+      const shells = options.terminalShells((dispose) => {
+        disposeHooks.push(dispose);
+      });
+      if (shells === undefined) throw new Error("This bb runs no terminals");
+      return shells;
     },
     pluginId,
     log,

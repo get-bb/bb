@@ -107,7 +107,9 @@ function Host({ context }: { context: PluginTabContext }) {
   const ownerId =
     context.kind === "thread"
       ? getThreadFixedTabOwnerId("example")
-      : getPluginFixedTabOwnerId("example", context.panelId);
+      : context.kind === "new-thread"
+        ? "new-thread"
+        : getPluginFixedTabOwnerId("example", context.panelId);
   const destinations: AppFixedTabDestination[] = slots.map((slot) =>
     slot.availability === "action"
       ? {

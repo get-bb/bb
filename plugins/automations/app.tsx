@@ -1,24 +1,27 @@
+import { Composer, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 import {
-  experimental_lazy,
-  experimental_THREAD_INFO_SECTION_GROUPS,
-  type PluginNavPanelProps,
-} from "@get-bb/plugin-sdk/app";
+  lazy,
+  THREAD_INFO_SECTION_GROUPS,
+} from "@get-bb/plugin/experimental-ui";
+import type { NavPanelProps } from "@get-bb/plugin/ui";
 import { composerCustomization as automationMenu } from "./composer";
 import { PANEL_PATH, parseSubPath, useAutomation } from "./automation-route.js";
+import { Automations } from "./src/contract.js";
 
 const loadPanel = () => import("./panel.js");
 
-const AutomationsPanel = experimental_lazy(() =>
+const AutomationsPanel = lazy(() =>
   loadPanel().then((module) => ({ default: module.AutomationsPanel })),
 );
 
-const AutomationsThreadInfoSection = experimental_lazy(() =>
+const AutomationsThreadInfoSection = lazy(() =>
   loadPanel().then((module) => ({
     default: module.AutomationsThreadInfoSection,
   })),
 );
 
-function useAutomationsPageTitle({ subPath }: PluginNavPanelProps) {
+function useAutomationsPageTitle({ subPath }: NavPanelProps) {
   const parsed = parseSubPath(subPath);
   const { automation } = useAutomation(parsed?.route ?? null);
   return parsed
@@ -31,19 +34,11 @@ function useAutomationsPageTitle({ subPath }: PluginNavPanelProps) {
     : { title: subPath === "browse" ? "Browse" : "Installed" };
 }
 
-import { automations } from "./src/contract.js";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import {
-  composerCustomization,
-  navigation,
-  threadInfoSection,
-} from "@get-bb/plugin-sdk/next/app";
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots", "navigate", "composer", automations],
+  inject: [Automations, Composer, Navigate, Shell, ThreadsView],
   apply(ctx) {
-    ctx.slots.register(composerCustomization, automationMenu);
-    ctx.slots.register(navigation, {
+    ctx.composer.customization.add(automationMenu);
+    ctx.shell.navPanel.add({
       id: "automations",
       title: "Automations",
       icon: "Repeat",
@@ -51,9 +46,9 @@ export default definePlugin({
       component: AutomationsPanel,
       usePageTitle: useAutomationsPageTitle,
     });
-    ctx.slots.register(threadInfoSection, {
+    ctx.threadsView.infoSection.add({
       id: "automations",
-      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      group: THREAD_INFO_SECTION_GROUPS.related,
       order: 0,
       component: AutomationsThreadInfoSection,
     });

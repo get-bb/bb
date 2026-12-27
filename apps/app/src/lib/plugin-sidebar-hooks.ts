@@ -59,7 +59,7 @@ import { openThreadForPlugin } from "./plugin-navigation-hooks";
 import { openNewThread } from "./split-layout/openNewThread";
 import { getProjectComposeRoutePath } from "./route-paths";
 import { useThreadRequests } from "@/lib/thread-requests";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 export { lookupCachedThread, resolveThread } from "./cached-thread.js";
 const EMPTY_THREADS: readonly PluginSidebarThread[] = [];
 const EMPTY_PROJECTS: readonly PluginSidebarProject[] = [];

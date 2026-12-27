@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import { z } from "zod";
 
 export const usagePlanSchema = z.object({
@@ -113,17 +113,26 @@ export const usageFetchInputSchema = z.object({
 export type UsageMeasurement = z.infer<typeof usageMeasurementSchema>;
 export const usageListMethod = "provider-usage.v1.listResources";
 export const usageFetchMethod = "provider-usage.v1.getResource";
-export const usageSourceRpcContract = defineRpcContract({
-  [usageListMethod]: {
-    input: usageListInputSchema,
-    output: usageResourceListSchema,
-    experimental_description:
-      "Cheap complete inventory of resources owned by this source. Reads local metadata only; never refreshes quota or contacts providers. IDs are stable and source-local. Resource order is display order. Shared label preserves empty groups. Resources may disappear between list and fetch.",
+export const UsageSource = defineService(
+  "provider-acp/usage",
+  {
+    listResources: method({
+      input: usageListInputSchema,
+      output: usageResourceListSchema,
+      description:
+        "Cheap complete inventory of resources owned by this source. Reads local metadata only; never refreshes quota or contacts providers. IDs are stable and source-local. Resource order is display order. Shared label preserves empty groups. Resources may disappear between list and fetch.",
+      alias: { method: usageListMethod, discoverable: true },
+    }),
+    getResource: method({
+      input: usageFetchInputSchema,
+      output: usageMeasurementSchema,
+      description:
+        "Returns actual usage for exactly one listed resource, even when refresh is false. False permits cached observations; true requests a fresh attempt. Never collects other resources as a side effect. A removed resource fails the RPC; consumers relist. Per-account authentication and collection failures are usage states. observedAt is the last successful measurement time.",
+      alias: { method: usageFetchMethod, discoverable: true },
+    }),
   },
-  [usageFetchMethod]: {
-    input: usageFetchInputSchema,
-    output: usageMeasurementSchema,
-    experimental_description:
-      "Returns actual usage for exactly one listed resource, even when refresh is false. False permits cached observations; true requests a fresh attempt. Never collects other resources as a side effect. A removed resource fails the RPC; consumers relist. Per-account authentication and collection failures are usage states. observedAt is the last successful measurement time.",
+  {
+    description:
+      "Host-local usage owned by the acp provider plugin. Inventory reads metadata only. Independent of display plugins.",
   },
-});
+);

@@ -109,7 +109,7 @@ interface PluginScheduleSweeper {
 }
 
 type PeriodicSweepDeps = LoggedPendingInteractionWorkSessionDeps &
-  Pick<AppDeps, "walCheckpointer"> & {
+  Pick<AppDeps, "storedTimelines" | "walCheckpointer"> & {
     pluginSchedules: PluginScheduleSweeper;
     /** Liveness directory for `plugin:<id>` wait holders. */
     plugins: QueueWaitPluginDirectory & PluginDatabaseDirectory;
@@ -425,7 +425,11 @@ function archivedThreadTeardownSweep(
   return defineItemSweep({
     name: "archived-thread-teardown",
     concurrency: 1,
-    list: () => listArchivedThreadsPendingTeardown(deps.db),
+    list: () =>
+      listArchivedThreadsPendingTeardown(
+        deps.db,
+        deps.terminalSessions.listThreadIdsWithOpenTerminals(),
+      ),
     key: (thread) => thread.id,
     process: (thread) => {
       if (!archiveUndoGraceKeepsTerminals(thread, now)) {
@@ -694,6 +698,13 @@ export const PERIODIC_SWEEP_JOBS: readonly PeriodicSweepJob[] = [
     name: "completed-event-output-migration",
     background: false,
     sweep: completedEventOutputMigrationSweep,
+  },
+  {
+    cadenceMs: 0,
+    category: "retention",
+    name: "stored-timeline-cleanup",
+    background: true,
+    sweep: ({ storedTimelines }, now) => storedTimelines.cleanupSweep(now),
   },
   {
     cadenceMs: 0,

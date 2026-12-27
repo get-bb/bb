@@ -1,16 +1,12 @@
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { getSkillsLibraryRoutePath, getSkillsRoutePath } from "@bb/client-core";
 import { useQuery } from "@tanstack/react-query";
-import { useSdk, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
-import {
-  projectSkillsOptions,
-  registryEntryOptions,
-  skillsQueryClient,
-} from "./detail-queries";
-import { parseSkillsPage } from "./routes";
+import { useSdk, type NavPanelProps } from "@get-bb/plugin/ui";
+import { projectSkillsOptions, skillsQueryClient } from "./detail-queries";
+import { useSkillsPage } from "./use-skills-page";
 
-export function useSkillsPageTitle({ subPath }: PluginNavPanelProps) {
-  const page = parseSkillsPage(subPath);
+export function useSkillsPageTitle({ subPath }: NavPanelProps) {
+  const { page } = useSkillsPage(subPath);
   const sdk = useSdk();
   const client = skillsQueryClient(sdk);
   const local = useQuery(
@@ -25,11 +21,12 @@ export function useSkillsPageTitle({ subPath }: PluginNavPanelProps) {
     },
     client,
   );
-  const registry = useQuery(
-    registryEntryOptions(sdk, page.kind === "registry" ? page.id : undefined),
-    client,
-  );
-  if (page.kind === "not-found") return null;
+  if (
+    page.kind === "loading" ||
+    page.kind === "no-marketplace" ||
+    page.kind === "not-found"
+  )
+    return null;
   const library = page.kind === "library" || page.kind === "skill";
   const collection = library ? "My skills" : "Browse";
   if (!("id" in page))
@@ -37,7 +34,7 @@ export function useSkillsPageTitle({ subPath }: PluginNavPanelProps) {
   const label =
     page.kind === "skill"
       ? (local.data ?? "Skill")
-      : (registry.data?.name ?? "Registry skill");
+      : page.id.slice(page.id.lastIndexOf("/") + 1);
   return {
     breadcrumbs: [
       {

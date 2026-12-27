@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import plugin, { TASKS_PLUGIN_VERSION } from "./server";
 
 describe("Tasks plugin scaffold", () => {
   it("registers the CLI and RPC surfaces after opening plugin storage", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
 
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
 
     expect(harness.logEntries).toEqual([
       {

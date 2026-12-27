@@ -1,12 +1,12 @@
 import { useMemo } from "react";
+import { resolveThreadStatus } from "@get-bb/plugin/experimental-ui";
 import {
-  experimental_resolveThreadStatus,
   useSidebarSplitLayout,
   useSidebarThreadRowStatuses,
-  type PluginSidebarSplitPane,
-  type PluginSidebarThreadRowStatus,
-  type PluginThreadStatus,
-} from "@get-bb/plugin-sdk/app";
+  type SidebarSplitPane,
+  type SidebarThreadRowStatus,
+  type ThreadStatus,
+} from "@get-bb/plugin/ui";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { useThreadsHaveDraft } from "./sidebarDraftPresence.js";
 
@@ -16,7 +16,7 @@ export interface ThreadSplitIndicatorTarget {
 
 interface ThreadGroupSplitIndicator {
   isOpenInSplit: boolean;
-  miniMap: PluginSidebarSplitPane[] | null;
+  miniMap: SidebarSplitPane[] | null;
 }
 
 const NO_INDICATOR: ThreadGroupSplitIndicator = {
@@ -34,7 +34,7 @@ export function useThreadGroupSplitIndicator(
       return NO_INDICATOR;
     }
     const threadIds = new Set(threads.map((thread) => thread.id));
-    const slots = layout.panes.map<PluginSidebarSplitPane>((pane) => ({
+    const slots = layout.panes.map<SidebarSplitPane>((pane) => ({
       paneId: pane.paneId,
       rect: pane.rect,
       isMe: pane.threadId !== null && threadIds.has(pane.threadId),
@@ -48,7 +48,7 @@ export function useThreadGroupSplitIndicator(
 
 export function usePluginThreadRowStatusForThreads(
   threads: readonly { id: string }[],
-): PluginSidebarThreadRowStatus | null {
+): SidebarThreadRowStatus | null {
   const statuses = useSidebarThreadRowStatuses();
   return useMemo(() => {
     for (const thread of threads) {
@@ -63,12 +63,12 @@ export const NO_HIDDEN_THREADS: readonly SidebarThread[] = [];
 
 export function useHiddenThreadsStatus(
   threads: readonly SidebarThread[],
-  rowStatus: PluginSidebarThreadRowStatus | null,
-): PluginThreadStatus {
+  rowStatus: SidebarThreadRowStatus | null,
+): ThreadStatus {
   const hasUnsubmittedDraft = useThreadsHaveDraft(threads);
   return useMemo(
     () =>
-      experimental_resolveThreadStatus({
+      resolveThreadStatus({
         thread: null,
         hiddenThreads: threads,
         hasUnsubmittedDraft,

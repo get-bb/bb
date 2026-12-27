@@ -1,4 +1,3 @@
-import { spawnHostProcess as spawn, hostToolchain } from "@bb/process-utils";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -12,130 +11,14 @@ import {
 } from "@bb/host-daemon-contract/skill-tree";
 import matter from "gray-matter";
 import { ApiError } from "../../errors.js";
-import { REGISTRY_SKILL_NAME_PATTERN } from "./registry-parse.js";
+import { SKILL_NAME_PATTERN } from "./injected-skills.js";
 import {
   REGISTRY_SKILL_PROVENANCE_FILE_NAME,
   writeRegistrySkillProvenance,
 } from "./registry-skill-provenance.js";
-import { sliceUtf16Head } from "@bb/text-utils";
 
 const SKILL_FILE_NAME = "SKILL.md";
-const SKILLS_INSTALL_TIMEOUT_MS = 120_000;
-const MAX_INSTALL_OUTPUT_BYTES = 1_000_000;
 const MAX_SKILL_DIRECTORIES = 1_000;
-const REGISTRY_SKILLS_CLI_VERSION = "1.5.19";
-
-interface InstallCommandResult {
-  ok: boolean;
-  stderr: string;
-  stdout: string;
-}
-
-function appendBounded(current: string, chunk: unknown): string {
-  if (current.length >= MAX_INSTALL_OUTPUT_BYTES) return current;
-  return sliceUtf16Head(`${current}${String(chunk)}`, MAX_INSTALL_OUTPUT_BYTES);
-}
-
-function registrySkillsCliInvocation(args: {
-  cwd: string;
-  packageRef: string;
-  skillId: string;
-}): {
-  args: string[];
-  command: string;
-  options: { cwd: string; env: NodeJS.ProcessEnv };
-} {
-  const allowedKeys =
-    process.platform === "win32"
-      ? [
-          "PATH",
-          "Path",
-          "PATHEXT",
-          "SYSTEMROOT",
-          "SystemRoot",
-          "COMSPEC",
-          "ComSpec",
-          "TEMP",
-          "TMP",
-          "USERPROFILE",
-          "APPDATA",
-          "LOCALAPPDATA",
-          "ELECTRON_RUN_AS_NODE",
-        ]
-      : ["PATH", "HOME", "TMPDIR", "ELECTRON_RUN_AS_NODE"];
-  const env: NodeJS.ProcessEnv = { DISABLE_TELEMETRY: "1" };
-  for (const key of allowedKeys) {
-    const value = process.env[key];
-    if (value !== undefined) env[key] = value;
-  }
-  return {
-    command: process.execPath,
-    args: [
-      hostToolchain.bundledNpmCli("npx"),
-      "-y",
-      `skills@${REGISTRY_SKILLS_CLI_VERSION}`,
-      "add",
-      args.packageRef,
-      "--agent",
-      "universal",
-      "--skill",
-      args.skillId,
-      "--copy",
-      "--yes",
-    ],
-    options: { cwd: args.cwd, env },
-  };
-}
-
-async function runRegistrySkillsCli(args: {
-  cwd: string;
-  packageRef: string;
-  skillId: string;
-}): Promise<InstallCommandResult> {
-  const invocation = registrySkillsCliInvocation({
-    cwd: args.cwd,
-    packageRef: args.packageRef,
-    skillId: args.skillId,
-  });
-  return new Promise((resolve) => {
-    const child = spawn(
-      invocation.command,
-      invocation.args,
-      invocation.options,
-    );
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    let settled = false;
-    const finish = (result: InstallCommandResult) => {
-      if (settled) return;
-      settled = true;
-      resolve(result);
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-    }, SKILLS_INSTALL_TIMEOUT_MS);
-    child.stdout.on("data", (chunk) => {
-      stdout = appendBounded(stdout, chunk);
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr = appendBounded(stderr, chunk);
-    });
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      finish({ ok: false, stdout, stderr: stderr || error.message });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      finish({
-        ok: !timedOut && code === 0,
-        stdout,
-        stderr: timedOut ? "Skill install timed out" : stderr,
-      });
-    });
-  });
-}
 
 async function validateSkillFile(
   skillFilePath: string,
@@ -316,11 +199,11 @@ function installConflict(skillId: string): ApiError {
 
 export async function installServerRegistrySkill(args: {
   dataDir: string;
-  packageRef: string;
+  download(directory: string): Promise<{ directory: string }>;
   registrySkillId: string;
   skillId: string;
 }): Promise<{ filePath: string }> {
-  if (!REGISTRY_SKILL_NAME_PATTERN.test(args.skillId)) {
+  if (!SKILL_NAME_PATTERN.test(args.skillId)) {
     throw new ApiError(
       400,
       "invalid_registry_skill",
@@ -359,25 +242,8 @@ export async function installServerRegistrySkill(args: {
         `Skill "${args.skillId}" is already installed in bb`,
       );
     }
-    const result = await runRegistrySkillsCli({
-      cwd: extractionRoot,
-      packageRef: args.packageRef,
-      skillId: args.skillId,
-    });
-    if (!result.ok) {
-      const detail = result.stderr.trim() || result.stdout.trim();
-      throw new ApiError(
-        502,
-        "registry_install_failed",
-        detail || "Unable to download the skill package",
-      );
-    }
-    const extractedSkillPath = path.join(
-      extractionRoot,
-      ".agents",
-      "skills",
-      args.skillId,
-    );
+    const { directory: extractedSkillPath } =
+      await args.download(extractionRoot);
     await validateSkillFile(
       path.join(extractedSkillPath, SKILL_FILE_NAME),
       args.skillId,

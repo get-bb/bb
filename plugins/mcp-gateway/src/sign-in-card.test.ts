@@ -1,8 +1,9 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
+import type { InteractionResult } from "@get-bb/plugin/server";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -10,9 +11,8 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import entry, { EXPERIMENT_KEY } from "./server.js";
-const plugin = testFactory(entry);
+import { fakeInteractions } from "./testing/fake-interactions.js";
 import { createSignInPrompt } from "./sign-in-card.js";
-import type { PluginInteractionResult } from "@get-bb/plugin-sdk";
 import {
   createFakeAuthServer,
   protectServer,
@@ -58,7 +58,7 @@ async function world() {
     await authSocket.close();
   });
   host.harness.sdk.stub("projects.list", () => []);
-  await plugin(host.bb);
+  await startPlugin(entry, { bb: host.bb });
   await host.harness.behavior.runCli(["add", url, "--name", "Notes"]);
 
   const cards = () =>
@@ -157,17 +157,15 @@ describe("the sign-in card in the thread", () => {
       reason: "user";
     }) => void = () => undefined;
     const prompt = createSignInPrompt({
-      ui: {
-        requestInput: (_request, options) => {
-          requests.push({ signal: options?.signal });
-          return new Promise((resolve) => {
-            answer = resolve;
-            options?.signal?.addEventListener("abort", () =>
-              resolve({ outcome: "cancelled", reason: "request-aborted" }),
-            );
-          });
-        },
-      },
+      interactions: fakeInteractions((_request, options) => {
+        requests.push({ signal: options?.signal });
+        return new Promise((resolve) => {
+          answer = resolve;
+          options?.signal?.addEventListener("abort", () =>
+            resolve({ outcome: "cancelled", reason: "request-aborted" }),
+          );
+        });
+      }),
       connection: (id) => ({ id, name: "Notes", url: "https://n.example" }),
       isSignedIn: (id) => signedIn.has(id),
       organization: () => null,
@@ -284,14 +282,12 @@ describe("createSignInPrompt", () => {
       reason: "user";
     }) => void = () => undefined;
     const prompt = createSignInPrompt({
-      ui: {
-        requestInput: (request) => {
-          requests.push(request);
-          return new Promise((resolve) => {
-            answer = resolve;
-          });
-        },
-      },
+      interactions: fakeInteractions((request) => {
+        requests.push(request);
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      }),
       connection: (id) => ({
         id,
         name: "Notes",
@@ -323,20 +319,18 @@ describe("createSignInPrompt", () => {
     let ready = false;
     const requests: { threadId: string; title: string; payload: unknown }[] =
       [];
-    const answers: ((value: PluginInteractionResult) => void)[] = [];
+    const answers: ((value: InteractionResult) => void)[] = [];
     const prompt = createSignInPrompt({
-      ui: {
-        requestInput: (request) => {
-          requests.push({
-            threadId: request.threadId,
-            title: request.title,
-            payload: request.payload,
-          });
-          return new Promise((resolve) => {
-            answers.push(resolve);
-          });
-        },
-      },
+      interactions: fakeInteractions((request) => {
+        requests.push({
+          threadId: request.threadId,
+          title: request.title,
+          payload: request.payload,
+        });
+        return new Promise((resolve) => {
+          answers.push(resolve);
+        });
+      }),
       connection: (id) => ({ id, name: id, url: `https://${id}.test/mcp` }),
       isSignedIn: () => false,
       organization: () => ({ label: "acme.okta.com", covers: 2, ready }),

@@ -44,13 +44,16 @@ export function compareEntries(base, entries) {
   if (before.size !== base.length || after.size !== entries.length)
     throw Error("Duplicate plugin package and runtime");
   const next = "context-preview.1";
+  const rank = (entry) => ["legacy", next, "plugin.1"].indexOf(entry?.kind);
   for (const [key, entry] of before) {
-    if (entry.kind === next && after.get(key)?.kind !== next)
-      issues.push("Lost Next entry: " + key + " (" + entry.path + ")");
+    if (rank(entry) > 0 && rank(after.get(key)) < rank(entry))
+      issues.push(
+        "Moved back to an older API: " + key + " (" + entry.path + ")",
+      );
   }
   for (const [key, entry] of after) {
     const prior = before.get(key);
-    if (entry.kind === "legacy") continue;
+    if (entry.kind === "legacy" || entry.kind === "plugin.1") continue;
     if (entry.kind !== next || typeof entry.usesLegacy !== "boolean") {
       issues.push("Cannot verify grants: " + entry.path);
     } else if (

@@ -1,16 +1,15 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/testing";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { CatalogTool } from "./engine/gateway.js";
 import { NAMESPACE_DESCRIPTION_MAX } from "./projected.js";
 import gateway, { EXPERIMENT_KEY } from "./server.js";
-const plugin = testFactory(gateway);
 import { createFakeServer } from "./testing/fake-server.js";
 import { listSourceTools, registerToolSource } from "./tool-source.js";
 
@@ -45,7 +44,7 @@ async function load() {
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
-  await plugin(host.bb);
+  await startPlugin(gateway, { bb: host.bb });
   await host.harness.behavior.runCli(["add", url, "--name", "Docs"]);
   return host;
 }

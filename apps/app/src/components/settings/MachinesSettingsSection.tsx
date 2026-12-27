@@ -49,7 +49,7 @@ import { machineAttentionIssue } from "@/hooks/useMachineAttention";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 import { SettingsInfoNote } from "./SettingsInfoNote";
 
 const PERMISSION_MODE_PRESENTATION: Record<
@@ -351,7 +351,6 @@ export function MachinesSettingsSection({
 
   return (
     <SettingsPage
-      section="machines"
       action={
         <Button
           size="sm"

@@ -6,7 +6,7 @@
   "description": "Routes Claude and Codex API traffic across provider account pools.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.325"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Account Pooler [Experimental]",
@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

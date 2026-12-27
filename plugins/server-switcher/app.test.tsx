@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ExperimentalServers } from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import type { Servers } from "@get-bb/plugin/experimental-ui";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 
 afterEach(cleanup);
 
@@ -13,7 +13,7 @@ async function loadSwitcher() {
   return item;
 }
 
-function servers(overrides: Partial<ExperimentalServers> = {}) {
+function servers(overrides: Partial<Servers> = {}) {
   return {
     status: "ready",
     servers: [
@@ -36,7 +36,7 @@ function servers(overrides: Partial<ExperimentalServers> = {}) {
     addServer: vi.fn(),
     accountSignIn: { label: "Sign in to bb Connect…", start: vi.fn() },
     ...overrides,
-  } satisfies ExperimentalServers;
+  } satisfies Servers;
 }
 
 describe("server switcher", () => {

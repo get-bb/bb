@@ -3,10 +3,14 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ProjectBranchesResponse } from "@bb/server-contract";
 import { readProjectBranchOptions } from "@/lib/project-branch-options";
+import { HttpError } from "@/lib/api";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePluginBranches } from "./usePluginBranchPickerState";
+import {
+  usePluginBranches,
+  usePluginCheckoutState,
+} from "./usePluginBranchPickerState";
 
 vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
   useSidebarNavigation: () => ({ data: undefined }),
@@ -40,10 +44,35 @@ const BRANCHES = {
   selectedBranch: null,
 } satisfies ProjectBranchesResponse;
 
-describe("usePluginBranches", () => {
+describe("plugin branch picker state", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("leaves the pending state after a branch lookup fails on another machine", async () => {
+    const { wrapper } = createQueryClientTestHarness();
+    vi.mocked(readProjectBranchOptions)
+      .mockResolvedValueOnce(BRANCHES)
+      .mockRejectedValueOnce(
+        new HttpError({
+          status: 404,
+          code: "invalid_request",
+          message: "No source",
+        }),
+      );
+
+    const { result, rerender } = renderHook(
+      (hostId: string) =>
+        usePluginCheckoutState({ hostId, projectId: "project-1" }),
+      { wrapper, initialProps: "host-1" },
+    );
+    await waitFor(() => expect(result.current.currentBranch).toBe("main"));
+
+    rerender("host-2");
+    expect(result.current.isGit).toBeNull();
+    expect(result.current.currentBranch).toBeNull();
+    await waitFor(() => expect(result.current.isGit).toBe(false));
   });
 
   it("searches cached branches and refreshes them from the host", async () => {

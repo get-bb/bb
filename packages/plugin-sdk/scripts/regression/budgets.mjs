@@ -95,6 +95,8 @@ if (base) {
         "/" +
         current.length +
         " Next entries, " +
+        current.filter((entry) => entry.kind === "plugin.1").length +
+        " on @get-bb/plugin, " +
         adopted.filter((entry) => entry.usesLegacy).length +
         " with legacy",
     );

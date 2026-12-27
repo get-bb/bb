@@ -1,3 +1,8 @@
+import {
+  eventLoopTurnIsSpent,
+  nextEventLoopTurn,
+} from "../system/event-loop-turn.js";
+
 interface PendingCleanup {
   hostId: string | null;
   run(): Promise<void>;
@@ -9,13 +14,23 @@ interface CleanupQueue {
   active: number;
   hosts: Set<string | null>;
   pending: PendingCleanup[];
+  waitingForTurn: boolean;
 }
 
 const queues = new WeakMap<object, CleanupQueue>();
 const MAX_ACTIVE_CLEANUPS = 4;
 
 function drain(queue: CleanupQueue): void {
-  while (queue.active < MAX_ACTIVE_CLEANUPS) {
+  if (queue.waitingForTurn) return;
+  while (queue.pending.length > 0 && queue.active < MAX_ACTIVE_CLEANUPS) {
+    if (eventLoopTurnIsSpent()) {
+      queue.waitingForTurn = true;
+      void nextEventLoopTurn().then(() => {
+        queue.waitingForTurn = false;
+        drain(queue);
+      });
+      return;
+    }
     const index = queue.pending.findIndex(
       (task) => !queue.hosts.has(task.hostId),
     );
@@ -42,7 +57,12 @@ export function withEnvironmentCleanupSlot(
 ): Promise<void> {
   let queue = queues.get(db);
   if (queue === undefined) {
-    queue = { active: 0, hosts: new Set(), pending: [] };
+    queue = {
+      active: 0,
+      hosts: new Set(),
+      pending: [],
+      waitingForTurn: false,
+    };
     queues.set(db, queue);
   }
   return new Promise<void>((resolve, reject) => {

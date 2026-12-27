@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { z } from "zod";
-import type { PluginKvStorage } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import {
   accountSchema,
   accountSecretSchema,
@@ -100,7 +100,7 @@ export class AccountStore {
   private mutationLock: Promise<void> | null = null;
 
   constructor(
-    private readonly kv: PluginKvStorage,
+    private readonly kv: StorageApi["kv"],
     private readonly secretsDir: string,
   ) {}
 
@@ -578,7 +578,7 @@ function matchesStoredToken(
 
 export class RoutingStore {
   constructor(
-    private readonly kv: PluginKvStorage,
+    private readonly kv: StorageApi["kv"],
     private readonly now: () => number = Date.now,
   ) {}
 

@@ -1,9 +1,6 @@
-import type { Context, Threads } from "@get-bb/plugin-sdk/next";
+import type { Client, Server, Storage, Threads } from "@get-bb/plugin";
+import type { ServerContext } from "@get-bb/plugin/server";
 import { randomUUID } from "node:crypto";
-import type {
-  ExperimentalPluginRpcCaller,
-  PluginThreadEventPayloads,
-} from "@get-bb/plugin-sdk";
 import { EnvHttpProxyAgent, fetch as undiciFetch } from "undici";
 import type { Dispatcher } from "undici";
 import { z } from "zod";
@@ -26,9 +23,11 @@ import {
 import type { Presence } from "./presence.js";
 import type { PushSubscriptionStore } from "./subscriptions.js";
 
-type ThreadResponse = PluginThreadEventPayloads["thread.idle"]["thread"];
-type PendingInteraction =
-  PluginThreadEventPayloads["interaction.pending"]["interaction"];
+type ThreadsClient = Client<typeof Threads>;
+type ThreadResponse = Awaited<ReturnType<ThreadsClient["get"]>>;
+type PendingInteraction = Awaited<
+  ReturnType<ThreadsClient["interactions"]["list"]>
+>[number];
 
 const EXPO_PUSH_BATCH_SIZE = 100;
 const DEFAULT_COALESCE_MS = 2_000;
@@ -208,22 +207,26 @@ interface PendingExpoReceipt {
   subscriptionId: string;
 }
 
-type SenderCaller = ExperimentalPluginRpcCaller | { kind: "local" };
 export interface PushSender {
   checkExpoReceipts(signal: AbortSignal): Promise<void>;
   getLastOutcome(): LastSendOutcome;
-  onInteractionPending(
-    payload: PluginThreadEventPayloads["interaction.pending"],
-  ): void;
-  onThreadFailed(payload: PluginThreadEventPayloads["thread.failed"]): void;
-  onThreadIdle(payload: PluginThreadEventPayloads["thread.idle"]): void;
-  onThreadRead(
-    payload: PluginThreadEventPayloads["experimental_thread.read"],
-  ): void;
+  onInteractionPending(payload: {
+    thread: ThreadResponse;
+    interaction: PendingInteraction;
+  }): void;
+  onThreadFailed(payload: {
+    thread: ThreadResponse;
+    error: string | null;
+  }): void;
+  onThreadIdle(payload: {
+    thread: ThreadResponse;
+    lastAssistantText: string | null;
+  }): void;
+  onThreadRead(payload: { thread: ThreadResponse }): void;
   receive(id: string): void;
   send(
     input: SendNotificationInput,
-    caller: SenderCaller,
+    caller: string,
   ): Promise<DeliveryChannel[]>;
   settle(): Promise<void>;
   start(): Promise<void>;
@@ -233,10 +236,10 @@ export interface PushSender {
 export interface CreatePushSenderArgs {
   notify(message: ClientNotification): Promise<void>;
   dismiss(message: ClientNotificationDismissal): Promise<void>;
-  threads: Threads;
-  storage: Context<["storage"]>["storage"];
-  logger: Context<["logger"]>["logger"];
-  server: Context<["server"]>["server"];
+  threads: ThreadsClient;
+  storage: Client<typeof Storage>;
+  logger: ServerContext["log"];
+  server: Client<typeof Server>;
   subscriptions: PushSubscriptionStore;
   getExpoPushUrl(): Promise<string>;
   getNotificationLevel(thread: {
@@ -322,9 +325,8 @@ function needsAttention(thread: ThreadResponse, eventAt: number): boolean {
   );
 }
 
-function describeCaller(caller: SenderCaller): string {
-  if (caller.kind === "local") return "a local service";
-  return caller.kind === "plugin" ? `plugin ${caller.pluginId}` : "a client";
+function describeCaller(caller: string): string {
+  return caller === "bb" ? "a client" : `plugin ${caller}`;
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
@@ -778,7 +780,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
 
   async function send(
     input: SendNotificationInput,
-    caller: SenderCaller,
+    caller: string,
   ): Promise<DeliveryChannel[]> {
     if (!running) {
       throw new SendNotificationError(

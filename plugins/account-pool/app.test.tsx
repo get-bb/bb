@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { AccountPool } from "./src/contract.js";
+import { accountSchema } from "./src/contracts.js";
 import type {
   AccountPoolConfig,
   AccountSummary,
@@ -9,7 +12,9 @@ import type {
   PoolStatus,
 } from "./src/contracts.js";
 
-const app = await loadPluginApp(() => import("./app"));
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "account-pool",
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -138,11 +143,13 @@ function render(
     app.settingsSections[0]!,
     {},
     {
-      rpc: {
-        "status.get": () => status(accounts),
-        "config.get": () => config(),
-        ...extraRpc,
-      },
+      services: [
+        fakeService(AccountPool, {
+          status: () => status(accounts),
+          config: () => config(),
+          ...extraRpc,
+        }),
+      ],
       openUrl: () => true,
       experimental_copyToClipboard: copyToClipboard,
     },
@@ -158,7 +165,7 @@ describe("Account Pool settings", () => {
       ),
     );
     const live = deferred<PoolStatus>();
-    const slot = render([], { "status.get": () => live.promise });
+    const slot = render([], { status: () => live.promise });
     expect(slot.getByText("person@example.com")).toBeTruthy();
     expect(slot.getByText("21%")).toBeTruthy();
     expect(slot.getByText("refreshing usage…")).toBeTruthy();
@@ -177,10 +184,29 @@ describe("Account Pool settings", () => {
     expect(cached.accounts[0]?.limitWindows[0]?.utilization).toBe(0.6);
   });
 
+  it("reads accounts and settings again when the server says they changed", async () => {
+    let used = 0.2;
+    let threshold = 0.98;
+    const slot = render([], {
+      status: () =>
+        status([account({ limitWindows: [claudeWindow("primary", used)] })]),
+      config: () => config({ switchThreshold: threshold }),
+    });
+    expect(await slot.findByText("20%")).toBeTruthy();
+    used = 0.7;
+    await slot.emitRealtime("svc.account-pool.accountsChanged", {});
+    expect(await slot.findByText("70%")).toBeTruthy();
+    threshold = 0.8;
+    await slot.emitRealtime("svc.account-pool.configChanged", {});
+    fireEvent.click(slot.getByRole("button", { name: "Advanced" }));
+    const field = await slot.findByLabelText("Quota switch threshold");
+    await waitFor(() => expect(field).toHaveProperty("value", "80"));
+  });
+
   it("ignores a malformed status cache and shows the loading state", async () => {
     window.localStorage.setItem(STATUS_CACHE_KEY, '{"accounts":"nope"}');
     const live = deferred<PoolStatus>();
-    const slot = render([], { "status.get": () => live.promise });
+    const slot = render([], { status: () => live.promise });
     expect(slot.getAllByText("Loading…")).toHaveLength(2);
     live.resolve(status());
     expect(await slot.findByText("person@example.com")).toBeTruthy();
@@ -207,30 +233,37 @@ describe("Account Pool settings", () => {
 
   it("confirms Remove before dispatching its RPC contract", async () => {
     const slot = render([account()], {
-      "account.remove": () => ({ removed: true }),
+      removeAccount: () => ({ removed: true }),
     });
     fireEvent.pointerDown(
       await slot.findByRole("button", { name: "person@example.com actions" }),
     );
     fireEvent.click(await slot.findByText("Remove"));
     expect(await slot.findByText("Remove person@example.com?")).toBeTruthy();
-    expect(slot.rpcCalls.some((call) => call.method === "account.remove")).toBe(
-      false,
-    );
+    expect(
+      slot.rpcCalls.some(
+        (call) => call.method === "svc.account-pool.removeAccount",
+      ),
+    ).toBe(false);
     fireEvent.click(slot.getByRole("button", { name: "Remove" }));
-    expect(slot.rpcCalls).toContainEqual({
-      method: "account.remove",
-      input: { id: account().id },
-    });
+    await waitFor(() =>
+      expect(slot.rpcCalls).toContainEqual({
+        method: "svc.account-pool.removeAccount",
+        input: { id: account().id },
+      }),
+    );
   });
 
   it("signs an existing account in again in place and completes into it", async () => {
     const slot = render([account({ label: "Reserve", enabled: false })], {
-      "login.start": () => ({
+      startLogin: () => ({
         sessionId: "22222222-2222-4222-8222-222222222222",
         authorizeUrl: "https://claude.ai/oauth/authorize?state=state",
       }),
-      "login.complete": () => account({ label: "Reserve", enabled: false }),
+      completeLogin: () =>
+        accountSchema
+          .strip()
+          .parse(account({ label: "Reserve", enabled: false })),
     });
     fireEvent.pointerDown(
       await slot.findByRole("button", { name: "Reserve actions" }),
@@ -240,7 +273,7 @@ describe("Account Pool settings", () => {
       await slot.findByRole("dialog", { name: "Sign in again to Reserve" }),
     ).toBeTruthy();
     expect(slot.rpcCalls).toContainEqual({
-      method: "login.start",
+      method: "svc.account-pool.startLogin",
       input: { kind: "relogin", accountId: account().id },
     });
     fireEvent.change(slot.getByLabelText("Claude authorization code"), {
@@ -255,11 +288,11 @@ describe("Account Pool settings", () => {
     const refusal =
       "This login is for spouse@example.com, not person@example.com.";
     const slot = render([account()], {
-      "login.start": () => ({
+      startLogin: () => ({
         sessionId: "22222222-2222-4222-8222-222222222222",
         authorizeUrl: "https://claude.ai/oauth/authorize?state=state",
       }),
-      "login.complete": () => {
+      completeLogin: () => {
         throw new Error(refusal);
       },
     });
@@ -283,7 +316,7 @@ describe("Account Pool settings", () => {
 
   it("edits the switch threshold as a percentage and saves it as a fraction", async () => {
     const slot = render([account()], {
-      "config.set": () => config({ switchThreshold: 0.9 }),
+      setConfig: () => config({ switchThreshold: 0.9 }),
     });
     fireEvent.click(await slot.findByRole("button", { name: "Advanced" }));
     const threshold = await slot.findByLabelText("Quota switch threshold");
@@ -297,15 +330,17 @@ describe("Account Pool settings", () => {
     expect(
       await slot.findByText("Must be above 0% and at most 100%."),
     ).toBeTruthy();
-    expect(slot.rpcCalls.some((call) => call.method === "config.set")).toBe(
-      false,
-    );
+    expect(
+      slot.rpcCalls.some(
+        (call) => call.method === "svc.account-pool.setConfig",
+      ),
+    ).toBe(false);
 
     fireEvent.change(threshold, { target: { value: "90" } });
     fireEvent.blur(threshold);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "config.set",
+        method: "svc.account-pool.setConfig",
         input: { switchThreshold: 0.9 },
       }),
     );
@@ -314,14 +349,14 @@ describe("Account Pool settings", () => {
 
   it("rotates the token of the machine whose row was clicked", async () => {
     const slot = render([account()], {
-      "status.get": () => ({
+      status: () => ({
         ...status(),
         hosts: [
           { hostId: "host-one", hostName: "bee", mintedAt: 1, lastUsedAt: 2 },
           { hostId: "host-two", hostName: null, mintedAt: 1, lastUsedAt: null },
         ],
       }),
-      "token.rotate": () => ({
+      rotateToken: () => ({
         hostId: "host-two",
         hostName: null,
         mintedAt: 3,
@@ -336,7 +371,7 @@ describe("Account Pool settings", () => {
     );
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "token.rotate",
+        method: "svc.account-pool.rotateToken",
         input: { machine: "host-two" },
       }),
     );
@@ -370,9 +405,9 @@ describe("Account Pool settings", () => {
     async (compact) => {
       mockCompactViewport(compact);
       const slot = render([], {
-        "codexLogin.start": codexLoginStart,
-        "codexLogin.poll": () => ({ status: "pending" }),
-        "codexLogin.cancel": () => ({ cancelled: true }),
+        startCodexLogin: codexLoginStart,
+        pollCodexLogin: () => ({ status: "pending" }),
+        cancelCodexLogin: () => ({ cancelled: true }),
       });
       fireEvent.click(
         await slot.findByRole("button", { name: "Sign in to Codex" }),
@@ -381,7 +416,7 @@ describe("Account Pool settings", () => {
       fireEvent.click(slot.getByRole("button", { name: "Close" }));
       await waitFor(() =>
         expect(slot.rpcCalls).toContainEqual({
-          method: "codexLogin.cancel",
+          method: "svc.account-pool.cancelCodexLogin",
           input: { sessionId: codexLoginStart().sessionId },
         }),
       );
@@ -391,8 +426,9 @@ describe("Account Pool settings", () => {
         ),
       );
       const polls = () =>
-        slot.rpcCalls.filter((call) => call.method === "codexLogin.poll")
-          .length;
+        slot.rpcCalls.filter(
+          (call) => call.method === "svc.account-pool.pollCodexLogin",
+        ).length;
       const settled = polls();
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(polls()).toBe(settled);
@@ -403,7 +439,7 @@ describe("Account Pool settings", () => {
     const copy = deferred<boolean>();
     const slot = render(
       [],
-      { "codexLogin.start": codexLoginStart },
+      { startCodexLogin: codexLoginStart },
       () => copy.promise,
     );
     fireEvent.click(
@@ -426,7 +462,7 @@ describe("Account Pool settings", () => {
     const copy = deferred<boolean>();
     const slot = render(
       [],
-      { "codexLogin.start": codexLoginStart },
+      { startCodexLogin: codexLoginStart },
       () => copy.promise,
     );
     fireEvent.click(
@@ -454,9 +490,9 @@ describe("Account Pool settings", () => {
     const slot = render(
       [],
       {
-        "codexLogin.start": codexLoginStart,
-        "codexLogin.poll": () => ({ status: "pending" }),
-        "codexLogin.cancel": () => ({ cancelled: true }),
+        startCodexLogin: codexLoginStart,
+        pollCodexLogin: () => ({ status: "pending" }),
+        cancelCodexLogin: () => ({ cancelled: true }),
       },
       () => copy.promise,
     );
@@ -477,7 +513,7 @@ describe("Account Pool settings", () => {
     fireEvent.click(slot.getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "codexLogin.cancel",
+        method: "svc.account-pool.cancelCodexLogin",
         input: { sessionId: codexLoginStart().sessionId },
       }),
     );
@@ -486,7 +522,7 @@ describe("Account Pool settings", () => {
   it("offers a fresh Codex login after device-code polling fails", async () => {
     let starts = 0;
     const slot = render([], {
-      "codexLogin.start": () => {
+      startCodexLogin: () => {
         starts += 1;
         return {
           sessionId: "33333333-3333-4333-8333-333333333333",
@@ -496,7 +532,7 @@ describe("Account Pool settings", () => {
           intervalMs: 1,
         };
       },
-      "codexLogin.poll": () => ({ status: "error", message: "Code expired." }),
+      pollCodexLogin: () => ({ status: "error", message: "Code expired." }),
     });
     fireEvent.click(
       await slot.findByRole("button", { name: "Sign in to Codex" }),
@@ -522,7 +558,7 @@ describe("Account Pool settings", () => {
       const accounts = [first, second, other];
       let finishSave = () => {};
       const slot = render(accounts, {
-        "account.reorder": () =>
+        reorderAccounts: () =>
           new Promise<null>((resolve) => {
             finishSave = () => {
               accounts.splice(0, 2, second, first);
@@ -535,7 +571,7 @@ describe("Account Pool settings", () => {
       fireEvent.keyDown(document, { code: "Space" });
       await waitFor(() =>
         expect(slot.rpcCalls).toContainEqual({
-          method: "account.reorder",
+          method: "svc.account-pool.reorderAccounts",
           input: { provider, accountIds: [second.id, first.id] },
         }),
       );
@@ -567,7 +603,7 @@ describe("Account Pool settings", () => {
         }),
       ],
       {
-        "account.reorder": () => {
+        reorderAccounts: () => {
           throw new Error("Refresh the account list and try again.");
         },
       },
@@ -606,7 +642,9 @@ describe("Account Pool settings", () => {
         expect(handle.getAttribute("aria-pressed")).toBeNull(),
       );
       expect(
-        slot.rpcCalls.filter((call) => call.method === "account.reorder"),
+        slot.rpcCalls.filter(
+          (call) => call.method === "svc.account-pool.reorderAccounts",
+        ),
       ).toEqual([]);
       expect(
         slot

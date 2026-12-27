@@ -1,11 +1,12 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { personalWorkspaceHostContract } from "./contract.js";
+import { EnvironmentProviders } from "@get-bb/plugin/experimental";
+import { definePlugin } from "@get-bb/plugin/server";
+import { PersonalFolders } from "./contract.js";
 import { PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 
 export default definePlugin({
-  inject: ["environmentProviders"],
+  inject: [EnvironmentProviders, PersonalFolders],
   apply(ctx) {
-    const host = ctx.remote.host(personalWorkspaceHostContract);
+    const folders = ctx.environmentPersonalWorkspaceFolders;
     ctx.environmentProviders.register({
       apiVersion: 2,
       id: PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID,
@@ -15,9 +16,10 @@ export default definePlugin({
       requires: { projectless: true },
       async create({ host: machine, pathKey, signal }) {
         try {
-          const created = await host.createWorkspace(
+          const created = await folders.create(
+            machine.id,
             { pathKey },
-            { hostId: machine.id, signal },
+            { signal },
           );
           return {
             status: "created",
@@ -28,7 +30,6 @@ export default definePlugin({
           if (signal.aborted) throw error;
           return {
             status: "failed",
-
             message: error instanceof Error ? error.message : String(error),
           };
         }
@@ -41,7 +42,7 @@ export default definePlugin({
           };
         }
         try {
-          await host.removeWorkspace({ pathKey, path }, { hostId, signal });
+          await folders.remove(hostId, { pathKey, path }, { signal });
           return { status: "removed" };
         } catch (error) {
           if (signal.aborted) throw error;

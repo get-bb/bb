@@ -24,7 +24,10 @@ import type {
   HostDaemonServerRoutes,
 } from "@bb/host-daemon-contract";
 import { z } from "zod";
-import type { ServerAccessGrant } from "@get-bb/plugin-sdk";
+import type {
+  ServerAccessGrant,
+  ServerAccessListening,
+} from "@get-bb/plugin-sdk";
 import type {
   ServerAccessAvailability,
   ServerAccessStatus,
@@ -80,6 +83,7 @@ const availabilitySchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("available"),
     serverUrl: reachableUrlSchema.optional(),
+    otherUrls: z.array(reachableUrlSchema).optional(),
   }),
   z.object({ status: z.literal("setup-required"), message: z.string() }),
   z.object({ status: z.literal("unavailable"), message: z.string() }),
@@ -115,16 +119,6 @@ export function machineServerUrl(deps: Pick<Dependencies, "db">) {
   };
 }
 
-const LOCAL_NETWORK_PROVIDER = {
-  id: LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID,
-  displayName: "Local network",
-  description:
-    "Devices on this network reach bb directly. Anyone on the network can use bb, so only turn this on for a network you trust.",
-  pluginId: null,
-  routeKind: "local-network",
-  record: null,
-} satisfies ServerAccessProviderEntry;
-
 const MANUAL_PROVIDER = {
   id: MANUAL_SERVER_ACCESS_PROVIDER_ID,
   displayName: "Manual",
@@ -143,7 +137,6 @@ export function orderedServerAccessProviders(
 ): ServerAccessProviderEntry[] {
   const routesEnabled = serverRoutesEnabled(deps);
   const registered: ServerAccessProviderEntry[] = [
-    ...(routesEnabled ? [LOCAL_NETWORK_PROVIDER] : []),
     ...listServerAccessProviders().map((record) => ({
       id: record.provider.id,
       displayName: record.provider.displayName,
@@ -172,51 +165,25 @@ export function orderedServerAccessProviders(
     .map(({ entry }) => entry);
 }
 
+export function localNetworkPermission(
+  deps: Pick<Dependencies, "db">,
+): ServerAccessListening["permission"] {
+  if (
+    !serverRoutesEnabled(deps) ||
+    !getAppSettings(deps.db).localNetworkEnabled
+  )
+    return "off";
+  return isSignInRequired(deps.db) ? "allowed" : "sign-in-required";
+}
+
 export function isLocalNetworkOn(deps: Pick<Dependencies, "db">): boolean {
-  return (
-    serverRoutesEnabled(deps) &&
-    getAppSettings(deps.db).localNetworkEnabled &&
-    isSignInRequired(deps.db)
-  );
+  return localNetworkPermission(deps) === "allowed";
 }
 
 async function providerAvailability(
   deps: Pick<Dependencies, "db">,
   entry: ServerAccessProviderEntry,
 ): Promise<ProviderAvailability> {
-  if (entry.id === LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID) {
-    const state = localNetworkState();
-    if (!isLocalNetworkOn(deps)) {
-      return {
-        availability: {
-          status: "setup-required",
-          message: getAppSettings(deps.db).localNetworkEnabled
-            ? "Turn on Require sign-in in Settings → Devices (or run `bb access require-sign-in on`) so bb opens to this network only for signed-in devices"
-            : "Add it to let devices on this network reach bb",
-        },
-        urls: [],
-        answered: true,
-      };
-    }
-    const first = state.urls[0];
-    if (first === undefined) {
-      return {
-        availability: {
-          status: "unavailable",
-          message:
-            state.listenerError ??
-            "This computer has no private local network address",
-        },
-        urls: [],
-        answered: true,
-      };
-    }
-    return {
-      availability: { status: "available", serverUrl: first },
-      urls: state.urls,
-      answered: true,
-    };
-  }
   if (entry.record === null) {
     const { url } = machineServerUrl(deps);
     return url === null
@@ -260,7 +227,9 @@ async function providerAvailability(
     urls:
       availability.status === "available" &&
       availability.serverUrl !== undefined
-        ? [availability.serverUrl.replace(/\/$/u, "")]
+        ? [availability.serverUrl, ...(availability.otherUrls ?? [])].map(
+            (url) => url.replace(/\/$/u, ""),
+          )
         : [],
     answered: true,
   };
@@ -311,7 +280,10 @@ export async function serverAccessOverview(
         id: entry.id,
         displayName: entry.displayName,
         description: entry.description,
-        pluginId: entry.pluginId,
+        pluginId:
+          entry.id === LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID
+            ? null
+            : entry.pluginId,
         routeKind: entry.routeKind,
         availability,
         urls,
@@ -321,7 +293,7 @@ export async function serverAccessOverview(
       localNetwork: {
         bindHost: local.bindHost,
         addresses: local.addresses,
-        listenerError: local.listenerError,
+        listenerError: local.error,
       },
     },
   };
@@ -355,6 +327,11 @@ function admitRouteOrigins(
     if (checked.some(({ entry }) => entry.id === admitted.providerId)) {
       continue;
     }
+    if (
+      admitted.providerId === LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID &&
+      !isLocalNetworkOn(deps)
+    )
+      continue;
     if (
       admitted.pluginId !== null &&
       getInstalledPlugin(deps.db, admitted.pluginId)?.enabled === true
@@ -439,7 +416,7 @@ async function acquireGrant(
     signal: AbortSignal;
     recordFailure: boolean;
   },
-): Promise<ServerAccessGrant> {
+): Promise<{ grant: ServerAccessGrant; otherUrls: string[] }> {
   const { entry } = args;
   args.signal.throwIfAborted();
   const host = getHost(deps.db, args.hostId);
@@ -450,6 +427,7 @@ async function acquireGrant(
     providerId: entry.id,
   });
   let grant: ServerAccessGrant;
+  let otherUrls: string[] = [];
   if (entry.record === null) {
     const { availability } = await providerAvailability(deps, entry);
     if (availability.status !== "available")
@@ -477,6 +455,7 @@ async function acquireGrant(
     if (availability.status !== "available") {
       throw new Error(availability.message);
     }
+    otherUrls = availability.otherUrls ?? [];
     if (previous === null) {
       upsertHostServerAccessGrant(deps.db, {
         hostId: args.hostId,
@@ -520,7 +499,7 @@ async function acquireGrant(
     grantId: grant.id,
   });
   args.signal.throwIfAborted();
-  return grant;
+  return { grant, otherUrls };
 }
 
 function providersReachableBy(
@@ -576,7 +555,7 @@ async function resolve(
   let firstError: unknown = null;
   for (const entry of candidates) {
     try {
-      const grant = await acquireGrant(deps, {
+      const { grant } = await acquireGrant(deps, {
         entry,
         key: args.key,
         hostId: args.hostId,
@@ -704,21 +683,19 @@ export async function routesForHost(
         : [];
     }
     try {
-      const grant = await acquireGrant(deps, {
+      const { grant, otherUrls } = await acquireGrant(deps, {
         entry,
         key: options.hostId,
         hostId: options.hostId,
         signal: options.signal,
         recordFailure: false,
       });
-      return [
-        {
-          providerId: entry.id,
-          kind: entry.routeKind,
-          url: grant.serverUrl.replace(/\/$/u, ""),
-          headers: grant.headers ?? {},
-        },
-      ];
+      return [grant.serverUrl, ...otherUrls].map((url) => ({
+        providerId: entry.id,
+        kind: entry.routeKind,
+        url: url.replace(/\/$/u, ""),
+        headers: grant.headers ?? {},
+      }));
     } catch (error) {
       deps.logger.info(
         {
@@ -759,8 +736,6 @@ export async function routesForHost(
 export function serverAccessProviderDisplayName(
   providerId: string,
 ): string | null {
-  if (providerId === LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID)
-    return LOCAL_NETWORK_PROVIDER.displayName;
   if (providerId === MANUAL_SERVER_ACCESS_PROVIDER_ID)
     return MANUAL_PROVIDER.displayName;
   return (

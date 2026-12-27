@@ -1,10 +1,9 @@
 import { toast } from "sonner";
-import {
-  definePluginApp,
-  type ComposerSendMenuItem,
-} from "@get-bb/plugin-sdk/app";
+import { Composer } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import type { ComposerMenuItem } from "@get-bb/plugin/ui";
 
-const saveDraft: ComposerSendMenuItem = {
+const saveDraft: ComposerMenuItem = {
   id: "drafts",
   label: "Save draft…",
   icon: "EditFile",
@@ -29,10 +28,13 @@ const saveDraft: ComposerSendMenuItem = {
   },
 };
 
-export default definePluginApp((app) => {
-  app.composer.customize({
-    id: "drafts",
-    scopes: ["thread", "new-thread", "threads"],
-    sendMenu: [saveDraft],
-  });
+export default definePlugin({
+  inject: [Composer],
+  apply(ctx) {
+    ctx.composer.customization.add({
+      id: "drafts",
+      scopes: ["thread", "new-thread", "threads"],
+      sendMenu: [saveDraft],
+    });
+  },
 });

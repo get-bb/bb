@@ -137,7 +137,7 @@ function callIdsWithRunningBackgroundTasks(
 function interruptPendingToolMessage(
   state: ProjectionState,
   message: EventProjectionMessage,
-  stillRunningCallIds: ReadonlySet<string>,
+  stillRunningCallIds: Pick<ReadonlySet<string>, "has">,
   completedAt: number | null,
 ): void {
   switch (message.kind) {
@@ -276,35 +276,51 @@ export function finalizeProjectionState({
 
   const stillRunningCallIds = callIdsWithRunningBackgroundTasks(state.messages);
   for (const message of state.messages) {
-    const finalization = getMessageTurnFinalization(
-      message,
-      state.pendingFinalizationByTurnId,
-    );
-    if (!finalization && preservePending) continue;
-
-    interruptPendingToolMessage(
-      state,
-      message,
-      stillRunningCallIds,
-      finalization?.completedAt ?? state.threadInterruptedAt,
-    );
-    if (finalization) {
-      finalizePendingMessageForInterruptedTurn(message, finalization);
-      continue;
-    }
-
-    if (message.kind === "file-edit" && message.status === "pending") {
-      message.status = "interrupted";
-    }
-    if (message.kind !== "operation") continue;
-    if (
-      options?.threadStatus === "idle" &&
-      message.opType === "compaction" &&
-      message.scope.kind === "turn" &&
-      state.closedTurnIds.has(message.scope.turnId)
-    ) {
-      continue;
-    }
-    finalizeOperationMessage(message, options);
+    finalizeProjectionMessage({ message, options, state, stillRunningCallIds });
   }
+}
+
+interface FinalizeProjectionMessageArgs extends FinalizeProjectionMessagesArgs {
+  message: EventProjectionMessage;
+  stillRunningCallIds: Pick<ReadonlySet<string>, "has">;
+}
+
+export function finalizeProjectionMessage({
+  message,
+  options,
+  state,
+  stillRunningCallIds,
+}: FinalizeProjectionMessageArgs): void {
+  const finalization = getMessageTurnFinalization(
+    message,
+    state.pendingFinalizationByTurnId,
+  );
+  if (!finalization && shouldPreservePendingMessages(options?.threadStatus)) {
+    return;
+  }
+
+  interruptPendingToolMessage(
+    state,
+    message,
+    stillRunningCallIds,
+    finalization?.completedAt ?? state.threadInterruptedAt,
+  );
+  if (finalization) {
+    finalizePendingMessageForInterruptedTurn(message, finalization);
+    return;
+  }
+
+  if (message.kind === "file-edit" && message.status === "pending") {
+    message.status = "interrupted";
+  }
+  if (message.kind !== "operation") return;
+  if (
+    options?.threadStatus === "idle" &&
+    message.opType === "compaction" &&
+    message.scope.kind === "turn" &&
+    state.closedTurnIds.has(message.scope.turnId)
+  ) {
+    return;
+  }
+  finalizeOperationMessage(message, options);
 }

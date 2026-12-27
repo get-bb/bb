@@ -2,7 +2,7 @@ import { experimental_killPortableProcess } from "@get-bb/plugin-sdk/provider-br
 import {
   experimental_trackChildProcesses,
   type ExperimentalChildProcessTracker,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";

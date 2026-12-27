@@ -2,11 +2,8 @@
 
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type {
-  PluginComposerApi,
-  PluginComposerScope,
-} from "@get-bb/plugin-sdk/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import type { ComposerScope, ComposerTarget } from "@get-bb/plugin/ui";
 
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
@@ -19,14 +16,12 @@ const picker = app.composerCustomizations[0]!.banners![0]!;
 
 const HOUR_MS = 60 * 60 * 1000;
 
-function fakeComposer(fields: Partial<PluginComposerApi>): PluginComposerApi {
-  return fields as PluginComposerApi;
+function fakeComposer(fields: Partial<ComposerTarget>): ComposerTarget {
+  return fields as ComposerTarget;
 }
 
-function openPicker(
-  options: { scope?: PluginComposerScope; text?: string } = {},
-) {
-  const scope: PluginComposerScope = options.scope ?? {
+function openPicker(options: { scope?: ComposerScope; text?: string } = {}) {
+  const scope: ComposerScope = options.scope ?? {
     kind: "thread",
     threadId: "thr_scope",
     projectId: "proj_test",

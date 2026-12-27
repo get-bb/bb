@@ -1,9 +1,9 @@
 import {
-  experimental_copyToClipboard as copyToClipboard,
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
-  useSettings,
-  type ExperimentalThreadContextCardProps,
-} from "@get-bb/plugin-sdk/app";
+  copyToClipboard,
+  ThreadContextCardRow,
+  type ThreadContextCardProps,
+} from "@get-bb/plugin/experimental-ui";
+import { useSettings } from "@get-bb/plugin/ui";
 import { useRef, useState } from "react";
 import {
   getThreadContextCardMenuOffsets,
@@ -210,7 +210,7 @@ function PullRequestRow({
 export function PullRequestContextCardRow({
   threadId,
   environment,
-}: ExperimentalThreadContextCardProps) {
+}: ThreadContextCardProps) {
   const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const entries = useThreadPullRequests({ threadId, environment }, { enabled });
   if (entries.length > 1) return null;

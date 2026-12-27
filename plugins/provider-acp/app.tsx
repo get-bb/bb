@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  definePluginApp,
-  experimental_Icon as Icon,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@get-bb/plugin/experimental-ui";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { Shell } from "@get-bb/plugin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,11 +10,11 @@ import {
   SettingsListItem,
   SettingsListMessage,
 } from "@/components/ui/settings-section";
-import type { acpRegistryRpcContract } from "./src/registry-service.js";
+import {
+  AcpRegistry,
+  type AcpRegistryView as RegistryView,
+} from "./src/registry-contract.js";
 
-type RegistryView = StandardSchemaV1InferOutput<
-  (typeof acpRegistryRpcContract)["listRegistry"]["output"]
->;
 type RegistryAgent = RegistryView["agents"][number];
 
 function errorMessage(error: unknown): string {
@@ -52,7 +49,7 @@ function agentNote(agent: RegistryAgent): string | null {
 }
 
 function AcpRegistrySettings() {
-  const rpc = useRpc<typeof acpRegistryRpcContract>();
+  const registry = useService(AcpRegistry);
   const [view, setView] = useState<RegistryView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>("load");
@@ -83,11 +80,11 @@ function AcpRegistrySettings() {
 
   useEffect(() => {
     activeRef.current = true;
-    settle(rpc.call("listRegistry", { refresh: false }));
+    settle(registry.listRegistry({ refresh: false }));
     return () => {
       activeRef.current = false;
     };
-  }, [rpc, settle]);
+  }, [registry, settle]);
 
   const agents = useMemo(
     () => (view?.agents ?? []).filter((agent) => matchesQuery(agent, query)),
@@ -110,7 +107,7 @@ function AcpRegistrySettings() {
           variant="outline"
           disabled={busy !== null}
           onClick={() =>
-            run("refresh", () => rpc.call("listRegistry", { refresh: true }))
+            run("refresh", () => registry.listRegistry({ refresh: true }))
           }
         >
           {busy === "refresh" ? "Refreshing…" : "Refresh"}
@@ -171,7 +168,7 @@ function AcpRegistrySettings() {
                         aria-label={`${agent.status === "available" ? "Add" : "Update"} ${agent.name}`}
                         onClick={() =>
                           run(agent.id, () =>
-                            rpc.call("addRegistryAgent", { id: agent.id }),
+                            registry.addRegistryAgent({ id: agent.id }),
                           )
                         }
                       >
@@ -187,7 +184,7 @@ function AcpRegistrySettings() {
                         aria-label={`Remove ${agent.name}`}
                         onClick={() =>
                           run(agent.id, () =>
-                            rpc.call("removeAgent", { id: agent.id }),
+                            registry.removeAgent({ id: agent.id }),
                           )
                         }
                       >
@@ -219,12 +216,15 @@ function AcpRegistrySettings() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "registry",
-    title: "Agent registry",
-    description:
-      "Agents from the official ACP registry. Adding one makes it a provider in the thread composer; it runs through npx or uvx on the machine that hosts the thread.",
-    component: AcpRegistrySettings,
-  });
+export default definePlugin({
+  inject: [AcpRegistry, Shell],
+  apply(ctx) {
+    ctx.shell.settingsSection.add({
+      id: "registry",
+      title: "Agent registry",
+      description:
+        "Agents from the official ACP registry. Adding one makes it a provider in the thread composer; it runs through npx or uvx on the machine that hosts the thread.",
+      component: AcpRegistrySettings,
+    });
+  },
 });

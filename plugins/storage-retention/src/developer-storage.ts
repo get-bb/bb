@@ -8,7 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isFsErrorWithCode } from "./fs-errors.js";
 import { removeTree } from "bb-environment-provider-host/remove-tree";
-import type { hostStorageContract } from "./host-contract.js";
+import type { Machine } from "./host-contract.js";
 
 const launchRecordSchema = z.object({ repoRoot: z.string().min(1) });
 const runtimeRecordSchema = z.object({ entryPath: z.string().min(1) });
@@ -120,7 +120,7 @@ async function daemonRunning(directory: string) {
 }
 
 function assertDeveloperInput(
-  input: z.infer<typeof hostStorageContract.inspectDeveloperEntries.input>,
+  input: z.infer<typeof Machine.members.inspectDeveloperEntries.input>,
 ) {
   if (
     !path.isAbsolute(input.rootPath) ||
@@ -133,7 +133,7 @@ function assertDeveloperInput(
 }
 
 export async function inspectDeveloperEntries(
-  input: z.infer<typeof hostStorageContract.inspectDeveloperEntries.input>,
+  input: z.infer<typeof Machine.members.inspectDeveloperEntries.input>,
   signal: AbortSignal,
 ) {
   assertDeveloperInput(input);
@@ -252,7 +252,7 @@ async function stopInstance(directory: string, signal: AbortSignal) {
 }
 
 export async function removeDeveloperEntries(
-  input: z.infer<typeof hostStorageContract.removeDeveloperEntries.input>,
+  input: z.infer<typeof Machine.members.removeDeveloperEntries.input>,
   signal: AbortSignal,
   retainWorker: () => { dispose(): void },
 ) {

@@ -15,11 +15,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarRenameProvider } from "../rows/SidebarInlineRename.js";
 import { Provider, createStore } from "jotai";
 import {
-  installTestPluginRuntime,
-  renderSlot,
+  loadPluginApp,
   type PluginSdkTestFakes,
   type RenderedSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+  renderSlot,
+} from "@get-bb/plugin/testing/app";
 import type { SectionThreadDndState } from "../dnd/useSectionThreadDnd.js";
 import type { ProjectThreadListState } from "./ProjectRow.js";
 import { buildPinnedSidebarState } from "../model/pinned-sidebar-threads.js";
@@ -37,7 +37,9 @@ import {
   sidebarOrganizationModeAtom,
 } from "../preferences/atoms.js";
 
-installTestPluginRuntime();
+const app = await loadPluginApp(() => import("../../app"), {
+  pluginId: "thread-list",
+});
 const {
   ChronologicalSectionThreadSections,
   ProjectRow,
@@ -134,6 +136,7 @@ function renderTree(
       },
       sidebarDraftThreadIds: draftThreadIds,
       sdk,
+      appContext: app,
     },
   );
 }

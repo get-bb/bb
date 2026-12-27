@@ -1696,6 +1696,14 @@ export function ThreadDetailPromptArea({
     sentMessageEdit,
     sentMessageEditInput,
   ]);
+  const isPickerModelPending =
+    (isDefaultExecutionOptionsLoading &&
+      defaultExecutionOptions === undefined &&
+      !isFallbackModelActive &&
+      !isHandoffSelection &&
+      executionInputSources.model !== "explicit") ||
+    (!modelCatalogIsSettled &&
+      !modelOptions.some((option) => option.value === selectedModel));
   const bottomExecutionConfig = useMemo(
     () => ({
       providerRouting:
@@ -1709,13 +1717,14 @@ export function ThreadDetailPromptArea({
         hasMultiple: hasMultipleProviders,
       },
       model: {
-        active: effectiveSelectedModel
-          ? { model: effectiveSelectedModel }
-          : null,
-        selected: selectedModel,
+        active:
+          !isPickerModelPending && effectiveSelectedModel
+            ? { model: effectiveSelectedModel }
+            : null,
+        selected: isPickerModelPending ? "" : selectedModel,
         options: modelOptions,
         moreOptions: moreModelOptions,
-        isLoading: isLoadingModels,
+        isLoading: isPickerModelPending || isLoadingModels,
         loadFailed: modelLoadFailed,
         loadError: modelLoadError,
         onChange: handleModelChange,
@@ -1762,6 +1771,7 @@ export function ThreadDetailPromptArea({
       handleModelChange,
       handleProviderChange,
       isLoadingModels,
+      isPickerModelPending,
       modelLoadFailed,
       modelLoadError,
       modelOptions,
@@ -1799,6 +1809,7 @@ export function ThreadDetailPromptArea({
       ...compactExecutionConfig,
       model: {
         ...compactExecutionConfig.model,
+        isLoading: isLoadingModels,
         active: { model: inlineEditingQueuedMessage.model },
         selected: inlineEditingQueuedMessage.model,
         onChange: (model: string) =>
@@ -1842,6 +1853,7 @@ export function ThreadDetailPromptArea({
   }, [
     compactExecutionConfig,
     inlineEditingQueuedMessage,
+    isLoadingModels,
     resolveReasoningForModel,
     updateInlineQueuedMessage,
   ]);

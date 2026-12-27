@@ -9,13 +9,13 @@ import {
   sidebarSortDirectionAtom,
 } from "../preferences/atoms.js";
 import { usePreferencesReady } from "../preferences/PreferencesSync.js";
-import {
-  experimental_useSidebarThreads,
-  type PluginSidebarProject,
-  type PluginSidebarSection,
-  type PluginSidebarThread,
-  type PluginSidebarThreadsState,
-} from "@get-bb/plugin-sdk/app";
+import { useSidebarThreads } from "@get-bb/plugin/experimental-ui";
+import type {
+  SidebarProject as PluginSidebarProject,
+  SidebarSection,
+  SidebarThread as PluginSidebarThread,
+  SidebarThreadsState,
+} from "@get-bb/plugin/ui";
 import type { SidebarThread } from "./sidebar-thread.js";
 
 export interface SidebarProject {
@@ -33,8 +33,8 @@ export interface SidebarHost {
 }
 
 export interface SidebarData {
-  status: PluginSidebarThreadsState["status"];
-  sections: readonly PluginSidebarSection[];
+  status: SidebarThreadsState["status"];
+  sections: readonly SidebarSection[];
   projects: SidebarProject[];
   personalProject: SidebarProject | null;
   hostsById: ReadonlyMap<string, SidebarHost>;
@@ -89,10 +89,10 @@ const EMPTY_THREADS: SidebarThread[] = [];
 const EMPTY_HOSTS: readonly SidebarHost[] = [];
 
 export function buildSidebarData(
-  status: PluginSidebarThreadsState["status"],
+  status: SidebarThreadsState["status"],
   threads: readonly PluginSidebarThread[],
   projects: readonly PluginSidebarProject[],
-  sections: readonly PluginSidebarSection[],
+  sections: readonly SidebarSection[],
   hosts: readonly SidebarHost[] = [],
   previous: SidebarData | null = null,
 ): SidebarData {
@@ -160,17 +160,17 @@ export function buildSidebarData(
 }
 
 interface SidebarDataCacheEntry {
-  status: PluginSidebarThreadsState["status"];
+  status: SidebarThreadsState["status"];
   threads: readonly PluginSidebarThread[];
   projects: readonly PluginSidebarProject[];
-  sections: readonly PluginSidebarSection[];
+  sections: readonly SidebarSection[];
   hosts: readonly SidebarHost[];
   data: SidebarData;
 }
 
 let sidebarDataCache: SidebarDataCacheEntry | null = null;
 
-export function getSidebarData(state: PluginSidebarThreadsState): SidebarData {
+export function getSidebarData(state: SidebarThreadsState): SidebarData {
   const cached = sidebarDataCache;
   const hosts = state.experimental_hosts ?? EMPTY_HOSTS;
   if (
@@ -233,7 +233,7 @@ export function useSidebarData() {
     !groupUnread &&
     lifecycles.length === 1 &&
     lifecycles[0] === "active";
-  const state = experimental_useSidebarThreads({
+  const state = useSidebarThreads({
     experimental_lifecycles: lifecycles,
     experimental_enabled: preferencesReady,
     experimental_paginateActive: paginate,

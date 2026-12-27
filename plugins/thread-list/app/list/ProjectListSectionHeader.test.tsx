@@ -5,13 +5,13 @@ import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  PluginSidebarSplitLayout,
-  PluginSidebarThreadRowStatus,
-} from "@get-bb/plugin-sdk/app";
+  SidebarSplitLayout,
+  SidebarThreadRowStatus,
+} from "@get-bb/plugin/ui";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 import type { SectionThreadDndState } from "../dnd/useSectionThreadDnd.js";
 import { makeSidebarThread } from "../model/fixtures.js";
 import { SidebarScrollAreaProvider } from "../ui/sidebar.js";
@@ -28,8 +28,8 @@ function Slot({ children }: { children: ReactNode }) {
 function renderTree(
   children: ReactNode,
   options: {
-    splitLayout?: PluginSidebarSplitLayout;
-    rowStatuses?: Record<string, PluginSidebarThreadRowStatus>;
+    splitLayout?: SidebarSplitLayout;
+    rowStatuses?: Record<string, SidebarThreadRowStatus>;
   } = {},
 ) {
   return renderSlot(

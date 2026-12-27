@@ -22,7 +22,6 @@ async function linksFor(text: string, cols = 80, cwd = "/repo/src") {
   const openFile = vi.fn();
   const provider = createTerminalFileLinkProvider({
     terminal,
-    hostId: "host_remote",
     getCwd: () => cwd,
     openFile,
   });
@@ -34,25 +33,13 @@ async function linksFor(text: string, cols = 80, cwd = "/repo/src") {
 }
 
 it.each([
-  ["src/main.ts", "/repo/src/src/main.ts", null],
-  [
-    "./main.ts:12",
-    "/repo/src/main.ts",
-    { kind: "line", line: 12, column: null },
-  ],
-  ["../test.ts:12:3:", "/repo/test.ts", { kind: "line", line: 12, column: 3 }],
-  ["(/tmp/test.ts:8:2)", "/tmp/test.ts", { kind: "line", line: 8, column: 2 }],
-  [
-    '"/tmp/my file.ts":8:2',
-    "/tmp/my file.ts",
-    { kind: "line", line: 8, column: 2 },
-  ],
-  [
-    "C:\\src\\main.ts:4:9",
-    "C:\\src\\main.ts",
-    { kind: "line", line: 4, column: 9 },
-  ],
-])("opens %s on the terminal host", async (text, path, location) => {
+  ["src/main.ts", { path: "src/main.ts" }],
+  ["./main.ts:12", { path: "./main.ts", line: 12 }],
+  ["../test.ts:12:3:", { path: "../test.ts", line: 12, column: 3 }],
+  ["(/tmp/test.ts:8:2)", { path: "/tmp/test.ts", line: 8, column: 2 }],
+  ['"/tmp/my file.ts":8:2', { path: "/tmp/my file.ts", line: 8, column: 2 }],
+  ["C:\\src\\main.ts:4:9", { path: "C:\\src\\main.ts", line: 4, column: 9 }],
+])("opens %s", async (text, file) => {
   const { links, openFile } = await linksFor(text);
   const detected = await links(1);
   expect(detected).toHaveLength(1);
@@ -63,8 +50,8 @@ it.each([
     detected[0]!.text,
   );
   expect(openFile).toHaveBeenCalledExactlyOnceWith({
-    target: { kind: "host", hostId: "host_remote", path },
-    location,
+    cwd: "/repo/src",
+    ...file,
   });
 });
 

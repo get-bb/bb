@@ -7,9 +7,9 @@ import { ReactNodeViewRenderer } from "@tiptap/react";
 import { PromptMentionPillNodeView } from "./PromptMentionPillNodeView";
 import { parsePromptEditorMentionAttrs } from "./prompt-editor-serialization";
 import {
-  experimental_describePromptMention as describePromptMention,
-  experimental_promptMentionClipboardAttributes as promptMentionClipboardAttributes,
-} from "@get-bb/plugin-sdk/app";
+  describePromptMention,
+  promptMentionClipboardAttributes,
+} from "@get-bb/plugin/experimental-ui";
 
 interface MentionRenderArgs {
   node: Pick<ProseMirrorNode, "attrs">;

@@ -1,4 +1,4 @@
-import type { ExperimentalPluginPanelPage } from "@get-bb/plugin-sdk/app";
+import type { PanelPage } from "@get-bb/plugin/experimental-ui";
 
 export const NEW_CHAT_PANEL_PATH = "new";
 
@@ -13,7 +13,7 @@ export function environmentIdFromSubPath(subPath: string): string | null {
 }
 
 export function openNewChatEnvironmentId(
-  page: ExperimentalPluginPanelPage | null,
+  page: PanelPage | null,
   pluginId: string,
 ): string | null {
   if (page === null || page.pluginId !== pluginId) return null;

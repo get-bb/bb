@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { useAtomValue, useStore } from "jotai";
-import { experimental_usePluginId } from "@get-bb/plugin-sdk/app";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
-import type entry from "../../app.js";
+import { usePluginId } from "@get-bb/plugin/experimental-ui";
+import type { Client } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
+import { Layout } from "../../shared/layout.js";
 import {
   applyRemotePreferenceSignal,
   attachPreferencesStore,
@@ -15,10 +16,8 @@ export function usePreferencesReady(): boolean {
   return useAtomValue(preferencesReadyAtom());
 }
 
-const useEntry = createContextHook<typeof entry>();
-
 function subscribe(
-  { layout, on }: ReturnType<typeof useEntry>,
+  layout: Client<typeof Layout, "app">,
   pluginId: string,
   store: ReturnType<typeof useStore>,
 ) {
@@ -36,24 +35,20 @@ function subscribe(
       );
     }
   }
-  const off = on("layout/changed", applyRemotePreferenceSignal);
   const stop = source.subscribe(update);
   update();
-  return () => {
-    stop();
-    off();
-  };
+  return stop;
 }
 
 let owners = 0;
 let unsubscribe: (() => void) | undefined;
 
 export function usePreferencesSync(): void {
-  const ctx = useEntry();
+  const layout = useService(Layout);
   const store = useStore();
-  const pluginId = experimental_usePluginId();
+  const pluginId = usePluginId();
   useEffect(() => {
-    unsubscribe ??= subscribe(ctx, pluginId, store);
+    unsubscribe ??= subscribe(layout, pluginId, store);
     owners++;
     return () => {
       if (--owners === 0) {
@@ -61,7 +56,8 @@ export function usePreferencesSync(): void {
         unsubscribe = undefined;
       }
     };
-  }, [pluginId, ctx, store]);
+  }, [pluginId, layout, store]);
+  useEvent(Layout, "changed", applyRemotePreferenceSignal);
 }
 
 export function PreferencesSync() {

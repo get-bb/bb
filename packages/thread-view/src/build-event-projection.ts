@@ -75,7 +75,7 @@ import {
 } from "./event-projection-state.js";
 
 type ProjectedUserMessage = Extract<EventProjectionMessage, { kind: "user" }>;
-interface ClientTurnRequestedWithMeta {
+export interface ClientTurnRequestedWithMeta {
   event: Extract<ThreadEvent, { type: "client/turn/requested" }>;
   meta: ThreadEventWithMeta["meta"];
 }
@@ -110,7 +110,7 @@ interface BuildDetailedProjectionArgs {
   turnMessageDetail: BuildEventProjectionOptions["turnMessageDetail"];
 }
 
-function selectActiveWorkflowMessages(
+export function selectActiveWorkflowMessages(
   messages: readonly EventProjectionMessage[],
 ): EventProjectionWorkflowMessage[] {
   const running: EventProjectionWorkflowMessage[] = [];
@@ -130,12 +130,16 @@ function selectActiveWorkflowMessages(
   );
 }
 
-type EventProjectionCallMessage = Extract<
+export type EventProjectionCallMessage = Extract<
   EventProjectionMessage,
   { callId: string }
 >;
 
-function isEventProjectionCallMessage(
+export interface CallMessageLookup {
+  get(callId: string): EventProjectionCallMessage | undefined;
+}
+
+export function isEventProjectionCallMessage(
   message: EventProjectionMessage,
 ): message is EventProjectionCallMessage {
   switch (message.kind) {
@@ -179,7 +183,7 @@ function buildCallMessageById(
 
 function isDirectBackgroundTaskForCurrentAgent(
   message: EventProjectionWorkflowMessage,
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): boolean {
   if (!message.parentToolCallId) {
     return true;
@@ -190,7 +194,7 @@ function isDirectBackgroundTaskForCurrentAgent(
 
 function getBackgroundAgentModel(
   message: EventProjectionWorkflowMessage,
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): string | null {
   if (
     !isBackgroundAgentTaskType(message.taskType) ||
@@ -223,7 +227,7 @@ function getBackgroundTaskFamilyId(
 
 function enrichBackgroundAgentModels(
   messages: readonly EventProjectionMessage[],
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): void {
   const modelByTaskFamilyId = new Map<string, string>();
   for (const message of messages) {
@@ -249,7 +253,7 @@ function enrichBackgroundAgentModels(
 
 function getRootSpawningCallId(
   message: EventProjectionWorkflowMessage,
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): string | undefined {
   let callId = message.parentToolCallId;
   const visited = new Set<string>();
@@ -264,9 +268,9 @@ function getRootSpawningCallId(
   return undefined;
 }
 
-function selectActiveBackgroundCommandMessages(
+export function selectActiveBackgroundCommandMessages(
   messages: readonly EventProjectionMessage[],
-  callMessageById: ReadonlyMap<string, EventProjectionCallMessage>,
+  callMessageById: CallMessageLookup,
 ): EventProjectionWorkflowMessage[] {
   const representedRootCallIds = new Set<string>();
   for (const message of messages) {
@@ -311,7 +315,7 @@ function selectActiveBackgroundCommandMessages(
   );
 }
 
-function buildClientTurnRequestById(
+export function buildClientTurnRequestById(
   events: ThreadEventWithMeta[],
 ): Map<string, ClientTurnRequestedWithMeta> {
   const requestById = new Map<string, ClientTurnRequestedWithMeta>();
@@ -361,7 +365,7 @@ function buildSelectedStartedTurnIds(
   return turnIds;
 }
 
-function buildAcceptedRootClientTurnIds(
+export function buildAcceptedRootClientTurnIds(
   events: ThreadEventWithMeta[],
   clientRequestById: ReadonlyMap<string, ClientTurnRequestedWithMeta>,
 ): ReadonlySet<string> {
@@ -477,7 +481,7 @@ function getCompactionTurnFinalization(
   return undefined;
 }
 
-interface ProjectionFoldLookups {
+export interface ProjectionFoldLookups {
   acceptedClientRequestById: ReturnType<typeof buildAcceptedClientRequestById>;
   acceptedRootClientTurnIds: ReadonlySet<string>;
   clientRequestById: Map<string, ClientTurnRequestedWithMeta>;
@@ -517,7 +521,7 @@ function createProjectionFoldLookups(
   };
 }
 
-function foldProjectionEvent(
+export function foldProjectionEvent(
   state: ProjectionState,
   lookups: ProjectionFoldLookups,
   options: BuildEventProjectionMessagesOptions | undefined,
@@ -817,7 +821,7 @@ function nestDelegatedTurnMessages(
   });
 }
 
-function shouldSettleStreamingText(
+export function shouldSettleStreamingText(
   options: BuildEventProjectionMessagesOptions | undefined,
 ): boolean {
   return (
@@ -868,12 +872,13 @@ function buildFlatProjectionData(
   for (const event of args.events) {
     foldProjectionEvent(state, lookups, args.options, event);
   }
-  state.messages.push(
-    ...collectItemRecordMessages(
-      state.items,
-      shouldSettleStreamingText(args.options),
-    ),
+  const itemMessages = collectItemRecordMessages(
+    state.items,
+    shouldSettleStreamingText(args.options),
   );
+  for (const item of itemMessages) {
+    state.messages.push(item);
+  }
   return finishFlatProjection(
     state,
     args.events,
@@ -1021,7 +1026,9 @@ function copyProjectionStateForFinish(
     interruptedTurnFinalizationChangesState(state, itemMessages)
   ) {
     const copy: ProjectionState = { ...structuredClone(rest), items };
-    copy.messages.push(...itemMessages.map((message) => ({ ...message })));
+    for (const item of itemMessages) {
+      copy.messages.push({ ...item });
+    }
     return copy;
   }
   return {

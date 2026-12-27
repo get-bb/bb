@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
+  fakeService,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+  type StartedPlugin,
+} from "@get-bb/plugin/testing";
 import { isAllowedBaseUrl } from "bb-plugin-bb-account/src/base-url";
+import { Account, AccountSetup } from "bb-plugin-bb-account/src/contract";
 import { createBbAccountPlugin } from "bb-plugin-bb-account/src/plugin";
 import { StubGetbb } from "bb-plugin-bb-account/src/testing/stub-getbb";
 import {
@@ -25,18 +28,11 @@ const ACCOUNT_OPTIONS = {
   allowedBaseUrl: (origin: string) => origin.startsWith("http://127.0.0.1:"),
 };
 
-interface RpcArgs {
-  pluginId: string;
-  method: string;
-  input?: unknown;
-  outputSchema: { parse(value: unknown): unknown };
-  signal?: AbortSignal;
-}
-
 let stub: StubGetbb;
 let accountHost: FakePluginHost;
 let connectHost: FakePluginHost;
-let accountRunning = true;
+let accountPlugin: StartedPlugin;
+let connectPlugin: StartedPlugin;
 let serverMoving = false;
 let blockedAccountReads = 0;
 let successfulAccountReads = 0;
@@ -46,60 +42,67 @@ let accountPollGate: Promise<void> | null = null;
 let tunnelService: { controller: AbortController; done: Promise<void> } | null =
   null;
 
-async function callAccountRpc(args: RpcArgs): Promise<unknown> {
-  if (
-    args.method === "bb-account.v1.waitForStatusChange" &&
-    accountPollGate !== null
-  ) {
-    const gate = accountPollGate;
-    accountPollGate = null;
-    await gate;
-  }
+async function readAccount<T>(read: () => Promise<T>): Promise<T> {
   if (serverMoving) {
     blockedAccountReads += 1;
-    return Promise.reject(
-      new experimental_BbHttpError({
-        status: 503,
-        code: "server_moving",
-        message: "Changes are paused",
-        body: null,
-      }),
-    );
+    throw new Error("Changes are paused");
   }
-  if (args.method === "bb-account.v1.connectCredential") credentialReads += 1;
-  const failRead =
-    args.method === "bb-account.v1.connectCredential" &&
-    credentialReads === failCredentialRead;
-  if (args.pluginId !== "bb-account" || !accountRunning || failRead) {
-    return Promise.reject(
-      new experimental_BbHttpError({
-        status: 503,
-        code: "plugin_not_running",
-        message: `${args.pluginId} is not running`,
-        body: null,
-      }),
-    );
-  }
-  const call = accountHost.harness
-    .callRpc(args.method, args.input ?? null, {
-      experimental_caller: { kind: "plugin", pluginId: "connect" },
-    })
-    .then((result) => {
-      successfulAccountReads += 1;
-      return args.outputSchema.parse(result);
-    });
-  const signal = args.signal;
-  if (signal === undefined) return call;
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    signal.addEventListener("abort", () => reject(signal.reason), {
-      once: true,
-    });
-    call.then(resolve, reject);
-  });
+  const result = await read();
+  successfulAccountReads += 1;
+  return result;
+}
+
+const accountServices = [
+  fakeService(Account, {
+    status: () =>
+      readAccount(() => accountPlugin.service(Account, "connect").status()),
+    async waitForStatusChange(input) {
+      const gate = accountPollGate;
+      accountPollGate = null;
+      await gate;
+      return readAccount(() =>
+        accountPlugin.service(Account, "connect").waitForStatusChange(input),
+      );
+    },
+    fetch: (input) =>
+      readAccount(() => accountPlugin.service(Account, "connect").fetch(input)),
+  }),
+  fakeService(AccountSetup, {
+    connectCredential: () => {
+      credentialReads += 1;
+      if (credentialReads === failCredentialRead) {
+        throw new Error("bb account isn't running (it is restarting)");
+      }
+      return readAccount(() =>
+        accountPlugin.service(AccountSetup, "connect").connectCredential(),
+      );
+    },
+    adoptConnectCredential: (input) =>
+      readAccount(() =>
+        accountPlugin
+          .service(AccountSetup, "connect")
+          .adoptConnectCredential(input),
+      ),
+    confirmRefusedCredential: (input) =>
+      readAccount(() =>
+        accountPlugin
+          .service(AccountSetup, "connect")
+          .confirmRefusedCredential(input),
+      ),
+    redeemCode: (input) =>
+      readAccount(() =>
+        accountPlugin.service(AccountSetup, "connect").redeemCode(input),
+      ),
+  }),
+];
+
+function startAccount(): void {
+  for (const service of accountServices) connectPlugin.offer(service);
+}
+
+function stopAccount(): void {
+  connectPlugin.withdraw(Account);
+  connectPlugin.withdraw(AccountSetup);
 }
 
 async function loadBoth(
@@ -107,7 +110,9 @@ async function loadBoth(
   accountOptions: Parameters<typeof createBbAccountPlugin>[0] = ACCOUNT_OPTIONS,
 ): Promise<void> {
   accountHost = createFakePluginHost({ pluginId: "bb-account" });
-  await createBbAccountPlugin(accountOptions)(accountHost.bb);
+  accountPlugin = await startPlugin(createBbAccountPlugin(accountOptions), {
+    bb: accountHost.bb,
+  });
   connectHost = createFakePluginHost({
     pluginId: "connect",
     sdk: {
@@ -120,12 +125,12 @@ async function loadBoth(
       hosts: {
         get: async () => ({ id: "host-server", name: "Server" }) as never,
       },
-      plugins: { callRpc: callAccountRpc as never },
     },
   });
   await seedConnect?.(connectHost);
-  await createConnectPlugin({ accountRetryMinMs: 20 })(
-    connectHost.bb as Parameters<ReturnType<typeof createConnectPlugin>>[0],
+  connectPlugin = await startPlugin(
+    createConnectPlugin({ accountRetryMinMs: 20 }),
+    { bb: connectHost.bb, services: accountServices },
   );
 }
 
@@ -173,7 +178,6 @@ async function storedCredential(): Promise<string> {
 
 beforeEach(async () => {
   stub = await StubGetbb.start();
-  accountRunning = true;
   serverMoving = false;
   blockedAccountReads = 0;
   successfulAccountReads = 0;
@@ -383,10 +387,15 @@ describe("connect on top of bb account", () => {
     startTunnel();
     await waitForConnected(1);
 
-    accountRunning = false;
-    accountHost = await accountHost.harness.reload(
-      createBbAccountPlugin(ACCOUNT_OPTIONS),
-    );
+    stopAccount();
+    accountHost = await accountHost.harness.reload(async (bb) => {
+      accountPlugin = await startPlugin(
+        createBbAccountPlugin(ACCOUNT_OPTIONS),
+        {
+          bb,
+        },
+      );
+    });
     await vi.waitFor(
       async () => {
         expect((await connectStatus()).paired).toBe(false);
@@ -394,7 +403,7 @@ describe("connect on top of bb account", () => {
       { timeout: 8_000 },
     );
 
-    accountRunning = true;
+    startAccount();
     await waitForConnected(2);
   });
   it("retries when bb account is briefly unavailable while handing over the credential", async () => {

@@ -1,16 +1,10 @@
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
+import { Threads, type Client } from "@get-bb/plugin";
+import { definePlugin, HttpError } from "@get-bb/plugin/server";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { createScriptRunScope } from "./script-runner.js";
-import {
-  testFactory,
-  definePlugin,
-  type Threads,
-} from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import { createTestService as createAutomationService } from "./test-service.js";
-
-const plugin = testFactory(entry);
 
 const PROJECT_ID = "proj_test";
 const THREAD_ID = "thr_target";
@@ -77,16 +71,17 @@ async function createHost(
       },
     },
   });
-  await plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-  let work: Threads | undefined;
-  await testFactory(
+  await startPlugin(entry, { bb: host.bb });
+  let work: Client<typeof Threads> | undefined;
+  await startPlugin(
     definePlugin({
-      inject: ["threads"],
+      inject: [Threads],
       apply(ctx) {
         work = ctx.threads;
       },
     }),
-  )(host.bb);
+    { bb: host.bb },
+  );
   if (!work) throw new Error("Missing threads");
   return { ...host, work };
 }
@@ -177,7 +172,7 @@ describe("target thread read failures", () => {
     {
       cause: "a verified missing thread",
       readThread: async () => {
-        throw new experimental_BbHttpError({
+        throw new HttpError({
           status: 404,
           code: null,
           message: "thread not found",

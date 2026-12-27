@@ -97,7 +97,6 @@ function pendingTitle(harness: TestAppHarness) {
   registerFakeAiService(harness.deps.aiServices, {
     id: "codex",
     pluginId: "provider-codex",
-    builtin: true,
     complete: () =>
       new Promise<string>((resolve) => {
         started = true;

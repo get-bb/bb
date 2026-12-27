@@ -1,16 +1,10 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { EnvironmentChangeKind } from "@bb/domain";
 import {
   gitFilesTag,
   gitRefsTag,
   gitStatusTag,
   gitViewedTag,
 } from "../contract.js";
-
-type SubscribeArgs = Parameters<BbPluginApi["sdk"]["subscribe"]>[0];
-type EnvironmentChangedEvent = Parameters<
-  Extract<SubscribeArgs, { event: "environment:changed" }>["callback"]
->[0];
-export type EnvironmentChangeKind = EnvironmentChangedEvent["changes"][number];
 
 const DEBOUNCE_MS = 50;
 const MAX_WAIT_MS = 250;

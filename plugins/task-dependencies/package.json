@@ -1,0 +1,59 @@
+{
+  "name": "bb-plugin-bb--task-dependencies",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Say which tasks block which, and see it in Tasks",
+  "engines": {
+    "bb": ">=0.0",
+    "bbPluginSdk": ">=0.6.330"
+  },
+  "bb": {
+    "name": "Task dependencies",
+    "description": "Say which tasks block which, and see it in Tasks",
+    "branding": {
+      "icon": "GitBranch"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "exports": {
+    "./contract": "./contract.ts"
+  },
+  "keywords": [
+    "bb-plugin"
+  ],
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
+    "prepare:bundled": "bb-plugin-build prepare-bundled"
+  },
+  "dependencies": {
+    "@bb/shared-ui": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
+    "@get-bb/plugin-sdk": "workspace:*",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "bb-plugin-tasks": "workspace:*",
+    "better-sqlite3": "13.0.3",
+    "cron-parser": "^5.10.7",
+    "hono": "4.13.23",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

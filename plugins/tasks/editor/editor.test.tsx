@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactElement } from "react";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { renderTasks } from "../test-app.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { POINTER_COARSE_QUERY } from "@/components/ui/hooks/use-pointer-coarse";
@@ -11,7 +11,7 @@ import { TasksEditor } from "./tasks-editor.js";
 afterEach(cleanup);
 
 function renderEditor(ui: ReactElement) {
-  return renderSlot({ component: () => ui }, {});
+  return renderTasks({ component: () => ui }, {});
 }
 
 function mockPointerCoarse(matches: boolean): () => void {
@@ -290,7 +290,7 @@ describe("links", () => {
   it.each([false, true])(
     "opens web links through the bb URL handler (read-only: %s)",
     async (readOnly) => {
-      const slot = renderSlot(
+      const slot = renderTasks(
         { component: TasksEditor },
         {
           value: "Read [the guide](https://example.com/guide).",
@@ -309,7 +309,7 @@ describe("links", () => {
   it.each([{ shiftKey: true }, { button: 2 }])(
     "leaves selection gestures on a link alone (%o)",
     async (init) => {
-      const slot = renderSlot(
+      const slot = renderTasks(
         { component: TasksEditor },
         {
           value: "Read [the guide](https://example.com/guide).",

@@ -4,7 +4,9 @@ import { debugSandbox } from "./debug-sandbox.js";
 import { imageDefinition } from "./image-definition.js";
 import { registerRpcAndCli } from "./account.js";
 import { z } from "zod";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { definePlugin, type ServerPlugin } from "@get-bb/plugin/server";
+import { Terminals } from "@get-bb/plugin";
+import { inject, optional, provides, type ModalContext } from "./context.js";
 import { resolveSettings, SETTING_DESCRIPTORS } from "./configuration.js";
 import {
   createModalSandboxClient,
@@ -31,19 +33,16 @@ export interface ModalSandboxDeps {
   sleep: (delayMs: number) => Promise<void>;
 }
 
-export function createModalSandboxPlugin(
-  deps: ModalSandboxDeps,
-): (bb: BbPluginApi) => Promise<void> {
-  return async (bb) => {
-    const image = imageDefinition(bb);
-    const launchOptions = modalLaunchOptions(bb, image);
-    const settings = bb.settings.define(SETTING_DESCRIPTORS);
+export function createModalSandboxPlugin(deps: ModalSandboxDeps): ServerPlugin {
+  async function apply(ctx: ModalContext): Promise<void> {
+    const image = imageDefinition(ctx);
+    const launchOptions = modalLaunchOptions(ctx, image);
 
     async function currentSettings() {
-      return resolveSettings(await settings.get());
+      return resolveSettings(ctx.settings);
     }
 
-    const allocations = modalAllocations(bb, deps.now);
+    const allocations = modalAllocations(ctx, deps.now);
     const backend = createModalSandboxBackend({
       clientFactory: (credentials) =>
         allocations.wrap(deps.clientFactory(credentials)),
@@ -53,19 +52,19 @@ export function createModalSandboxPlugin(
       sleep: deps.sleep,
     });
 
-    bb.onDispose(() => backend.close());
+    ctx.effect(() => () => backend.close());
 
-    const debug = debugSandbox(bb, image, () => backend.debugContext());
+    const debug = debugSandbox(ctx, image, () => backend.debugContext());
 
     async function inspectMachine({ hostId }: { hostId: string }) {
-      const stored = await bb.experimental_machines.getResource(hostId);
+      const stored = await ctx.machineProviders.getResource(hostId);
       if (stored === null)
         throw new Error("No provider resource for this machine.");
       return backend.inspect(backend.parseResource(stored));
     }
 
     registerRpcAndCli(
-      bb,
+      ctx,
       image,
       launchOptions,
       () => backend.connectionStatus(),
@@ -75,10 +74,10 @@ export function createModalSandboxPlugin(
 
     const idleKey = (hostId: string) => `idle/${hostId}`;
     async function bumpIdle(hostId: string): Promise<void> {
-      await bb.storage.kv.set(idleKey(hostId), deps.now());
+      await ctx.storage.kv.set(idleKey(hostId), deps.now());
     }
     async function bumpOwnedMachine(hostId: string): Promise<void> {
-      const host = await bb.sdk.hosts.get({ hostId });
+      const host = await ctx.hosts.get(hostId);
       if (
         host.machineProviderId === backend.definition.id &&
         host.lifecycle.phase === "active"
@@ -86,10 +85,10 @@ export function createModalSandboxPlugin(
         await bumpIdle(hostId);
       }
     }
-    bb.events.on("experimental_thread.events", async ({ thread }) => {
+    ctx.on("threads/appended", async ({ thread }) => {
       if (thread.status !== "starting" && thread.status !== "active") return;
       if (thread.environmentId === null) {
-        const hosts = await bb.sdk.hosts.list();
+        const hosts = await ctx.hosts.list();
         for (const host of hosts) {
           if (
             host.machineProviderId !== backend.definition.id ||
@@ -100,7 +99,7 @@ export function createModalSandboxPlugin(
             await bumpIdle(host.id);
             continue;
           }
-          const resource = await bb.experimental_machines.getResource(host.id);
+          const resource = await ctx.machineProviders.getResource(host.id);
           if (
             resource !== null &&
             backend.allocationKey(backend.parseResource(resource)) === thread.id
@@ -110,21 +109,21 @@ export function createModalSandboxPlugin(
         }
         return;
       }
-      const environment = await bb.sdk.environments.get({
-        environmentId: thread.environmentId,
-      });
+      const environment = await ctx.environments.get(thread.environmentId);
       await bumpOwnedMachine(environment.hostId);
     });
-    bb.events.on("experimental_terminal.input", async ({ terminal }) => {
-      await bumpOwnedMachine(terminal.hostId);
+    ctx.inject([Terminals], (terminals) => {
+      terminals.on("terminals/typed", async ({ terminal }) => {
+        await bumpOwnedMachine(terminal.hostId);
+      });
     });
-    bb.background.schedule("pause-idle-machines", "* * * * *", async () => {
+    ctx.background.schedule("pause-idle-machines", "* * * * *", async () => {
       const resolved = await currentSettings();
       if (!resolved.ok) return;
       const { client } = await backend.debugContext();
-      await sweepModalAllocations(bb, allocations, client, deps.now());
+      await sweepModalAllocations(ctx, allocations, client, deps.now());
       if (resolved.settings.idleMs === null) return;
-      const hosts = await bb.sdk.hosts.list();
+      const hosts = await ctx.hosts.list();
       for (const host of hosts) {
         if (
           host.machineProviderId !== backend.definition.id ||
@@ -132,7 +131,7 @@ export function createModalSandboxPlugin(
         )
           continue;
         try {
-          const stored = await bb.storage.kv.get<unknown>(idleKey(host.id));
+          const stored = await ctx.storage.kv.get<unknown>(idleKey(host.id));
           const lastActivity =
             stored === undefined ? null : z.number().finite().parse(stored);
           if (lastActivity === null) {
@@ -141,20 +140,18 @@ export function createModalSandboxPlugin(
           }
           if (deps.now() < lastActivity + resolved.settings.idleMs) continue;
           if (host.ownerThreadId !== null) {
-            const owner = await bb.sdk.threads
-              .get({ threadId: host.ownerThreadId })
+            const owner = await ctx.threads
+              .get(host.ownerThreadId)
               .catch(() => null);
             if (owner?.status === "starting" || owner?.status === "active") {
               await bumpIdle(host.id);
               continue;
             }
           }
-          await bb.sdk.hosts.experimental_suspend({ hostId: host.id });
+          await ctx.hosts.suspend(host.id);
         } catch (error) {
           if (hasErrorCode(error, "machine_busy")) continue;
-          const current = await bb.sdk.hosts
-            .get({ hostId: host.id })
-            .catch(() => null);
+          const current = await ctx.hosts.get(host.id).catch(() => null);
           if (
             current?.lifecycle.phase === "suspending" ||
             current?.lifecycle.phase === "suspended" ||
@@ -162,22 +159,22 @@ export function createModalSandboxPlugin(
           ) {
             continue;
           }
-          bb.log.warn(
+          ctx.log.warn(
             `Idle pause failed for ${host.id}: ${errorMessage(error)}`,
           );
         }
       }
     });
 
-    registerSandboxBackend(bb, backend, {
+    registerSandboxBackend(ctx, backend, {
       now: deps.now,
       onConnected: bumpIdle,
     });
 
-    for (const host of await bb.sdk.hosts.list()) {
+    for (const host of await ctx.hosts.list()) {
       if (host.machineProviderId !== backend.definition.id) continue;
       try {
-        const stored = await bb.experimental_machines.getResource(host.id);
+        const stored = await ctx.machineProviders.getResource(host.id);
         if (stored === null) continue;
         const resource = backend.parseResource(stored);
         if (resource.sandboxId !== null)
@@ -189,15 +186,28 @@ export function createModalSandboxPlugin(
             expiresAt: deps.now() + SANDBOX_LIFETIME_MS,
           });
       } catch (error) {
-        bb.log.warn(
+        ctx.log.warn(
           `Modal allocation import failed for ${host.id}: ${errorMessage(error)}`,
         );
       }
     }
 
     const loaded = await currentSettings();
-    if (!loaded.ok) bb.status.needsConfiguration(loaded.message);
-  };
+    if (!loaded.ok) {
+      ctx.background.service("account", () => {
+        throw Object.assign(new Error(loaded.message), {
+          name: "NeedsConfigurationError",
+        });
+      });
+    }
+  }
+  return definePlugin({
+    inject,
+    optional,
+    provides,
+    settings: SETTING_DESCRIPTORS,
+    apply,
+  });
 }
 
 export default createModalSandboxPlugin({

@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Server, System } from "@get-bb/plugin";
 import { z } from "zod";
 import { SignInError } from "./errors.js";
 import { addressKind, systemResolve } from "./guard.js";
@@ -55,7 +55,11 @@ export function isLoopbackOrigin(origin: string): boolean {
 }
 
 export function createOrigins(
-  bb: Pick<BbPluginApi, "pluginId" | "sdk" | "server">,
+  bb: {
+    pluginId: string;
+    server: Pick<Client<typeof Server>, "appUrl" | "loopbackBaseUrl">;
+    system: Pick<Client<typeof System>, "config">;
+  },
   options: { fetch?: typeof fetch; resolve?: Resolve; now?: () => number } = {},
 ): Origins {
   const fetcher = options.fetch ?? fetch;
@@ -70,9 +74,9 @@ export function createOrigins(
       const origin = originOf(address);
       if (origin !== null) origins.add(origin);
     };
-    add(bb.server.experimental_appUrl);
+    add(bb.server.appUrl);
     try {
-      const config = await bb.sdk.system.config();
+      const config = await bb.system.config();
       for (const route of config.routes) add(route.url);
       add(config.serverAccess.effectiveUrl);
       for (const provider of config.serverAccess.providers)

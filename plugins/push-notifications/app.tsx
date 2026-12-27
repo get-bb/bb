@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  useBbNavigate,
-  useBbContext,
-  useSettings,
-} from "@get-bb/plugin-sdk/app";
-import { notifications } from "./contract.js";
+import { useBbContext, useSettings } from "@get-bb/plugin/ui";
+import { Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
+import { Notifications } from "./contract.js";
 import {
   clientChannel,
   createClientDelivery,
@@ -14,17 +12,9 @@ import {
 } from "./client.js";
 import { notificationsThreadAction } from "./notificationsAction.js";
 
-import {
-  appOverlay,
-  settingsSection,
-  threadAction,
-} from "@get-bb/plugin-sdk/next/app";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 function NotificationDelivery() {
-  const events = useEntry();
-  const navigate = useBbNavigate();
-  const { delivery: client } = events;
+  const navigate = useService(Navigate);
+  const client = useService(Notifications);
   const { values } = useSettings();
   const { threadId } = useBbContext();
   const currentThreadId = useRef(threadId);
@@ -55,44 +45,35 @@ function NotificationDelivery() {
       }),
     [client],
   );
-  useEffect(
-    () =>
-      events.on("delivery/received", (payload) => {
-        const channel = clientChannel();
-        const enabled =
-          channel !== null && values?.[`${channel}Enabled`] === true;
-        const current = delivery.current;
-        if (current === null) return;
+  useEvent(Notifications, "received", (payload) => {
+    const channel = clientChannel();
+    const enabled = channel !== null && values?.[`${channel}Enabled`] === true;
+    const current = delivery.current;
+    if (current === null) return;
 
-        void current
-          .deliver(payload, enabled)
-          .then(() => {
-            if (
-              !enabled ||
-              channel === null ||
-              !payload.channels.includes(channel) ||
-              notificationPermission() !== "granted"
-            ) {
-              return;
-            }
-            return client.acknowledge({ id: payload.id });
-          })
-          .catch(() => undefined);
-      }),
-    [events, values, client],
-  );
-  useEffect(
-    () =>
-      events.on("delivery/dismissed", (payload) =>
-        delivery.current?.dismiss(payload),
-      ),
-    [events],
+    void current
+      .deliver(payload, enabled)
+      .then(() => {
+        if (
+          !enabled ||
+          channel === null ||
+          !payload.channels.includes(channel) ||
+          notificationPermission() !== "granted"
+        ) {
+          return;
+        }
+        return client.acknowledge({ id: payload.id });
+      })
+      .catch(() => undefined);
+  });
+  useEvent(Notifications, "dismissed", (payload) =>
+    delivery.current?.dismiss(payload),
   );
   return null;
 }
 
 function NotificationSettings() {
-  const { delivery: client } = useEntry();
+  const client = useService(Notifications);
   const { values } = useSettings();
   const channel = clientChannel();
   const [permission, setPermission] = useState(notificationPermission);
@@ -192,20 +173,17 @@ function NotificationSettings() {
   );
 }
 
-const entry = definePlugin({
-  runtime: "app",
-  inject: ["slots", notifications],
-  apply({ slots }) {
-    slots.register(appOverlay, {
+export default definePlugin({
+  inject: [Navigate, Notifications, Shell, ThreadsView],
+  apply(ctx) {
+    ctx.shell.appOverlay.add({
       id: "delivery",
       component: NotificationDelivery,
     });
-    slots.register(settingsSection, {
+    ctx.shell.settingsSection.add({
       id: "device",
       component: NotificationSettings,
     });
-    slots.register(threadAction, notificationsThreadAction);
+    ctx.threadsView.action.add(notificationsThreadAction);
   },
 });
-const useEntry = createContextHook<typeof entry>();
-export default entry;

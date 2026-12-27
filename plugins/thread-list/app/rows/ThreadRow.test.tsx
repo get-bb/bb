@@ -20,21 +20,21 @@ import {
   type RenamePresentationOutcome,
 } from "@/components/ui/inline-rename-presentation-cases";
 import type {
-  PluginSidebarProject,
-  PluginSidebarSplitLayout,
-  PluginSidebarThread,
-  PluginSidebarThreadRowStatus,
-  PluginProvidersState,
-  PluginThreadActionEntry,
-} from "@get-bb/plugin-sdk/app";
+  SidebarProject,
+  SidebarSplitLayout,
+  SidebarThread,
+  SidebarThreadRowStatus,
+  ProvidersState,
+} from "@get-bb/plugin/ui";
 import {
-  installTestPluginRuntime,
-  renderSlot,
+  loadPluginApp,
   type PluginSdkTestFakes,
   type RenderedSlot,
   type TestThreadActionsResolver,
   type TestThreadBulkActionsResolver,
-} from "@get-bb/plugin-sdk/testing/app";
+  renderSlot,
+} from "@get-bb/plugin/testing/app";
+import type { PluginThreadActionEntry } from "@get-bb/plugin-sdk/app";
 import {
   makeSidebarEnvironment,
   makeSidebarThread,
@@ -52,7 +52,9 @@ import {
   ThreadRowActionsCustomizingContext,
 } from "../list/customizeRowActionsContext.js";
 
-installTestPluginRuntime();
+const app = await loadPluginApp(() => import("../../app"), {
+  pluginId: "thread-list",
+});
 const { SidebarDraftPresenceSync } =
   await import("../list/sidebarDraftPresence.js");
 const { ThreadRowNavigationProvider } =
@@ -71,15 +73,13 @@ const DEFAULT_OPTIONS: ThreadRowOptions = {
   isCompact: false,
 };
 
-function createThread(
-  overrides: Partial<PluginSidebarThread> = {},
-): PluginSidebarThread {
+function createThread(overrides: Partial<SidebarThread> = {}): SidebarThread {
   return makeSidebarThread(overrides);
 }
 
 function activity(
-  overrides: Partial<PluginSidebarThread["activity"]>,
-): PluginSidebarThread["activity"] {
+  overrides: Partial<SidebarThread["activity"]>,
+): SidebarThread["activity"] {
   return {
     workflows: 0,
     backgroundAgents: 0,
@@ -90,9 +90,9 @@ function activity(
 }
 
 interface HarnessProps {
-  thread: PluginSidebarThread;
-  projects?: PluginSidebarProject[];
-  providers?: PluginProvidersState["providers"];
+  thread: SidebarThread;
+  projects?: SidebarProject[];
+  providers?: ProvidersState["providers"];
   isCompactViewport?: boolean;
   crossProjectId?: string | null;
   isActive?: boolean;
@@ -100,7 +100,7 @@ interface HarnessProps {
   onRowEvent?: () => void;
   onCustomizeRowActions?: (threadId: string) => void;
   onFinishCustomizingRowActions?: (restoreFocus: boolean) => void;
-  siblings?: PluginSidebarThread[];
+  siblings?: SidebarThread[];
 }
 
 function ThreadRowHarness({
@@ -182,14 +182,14 @@ function ThreadRowHarness({
 }
 
 interface RenderThreadRowArgs extends Omit<HarnessProps, "thread"> {
-  thread?: PluginSidebarThread;
+  thread?: SidebarThread;
   hasComposerDraft?: boolean;
   hiddenDraftThreadIds?: string[];
   shortcutKey?: string;
-  pluginStatus?: PluginSidebarThreadRowStatus;
-  splitLayout?: PluginSidebarSplitLayout;
-  projects?: PluginSidebarProject[];
-  providers?: PluginProvidersState["providers"];
+  pluginStatus?: SidebarThreadRowStatus;
+  splitLayout?: SidebarSplitLayout;
+  projects?: SidebarProject[];
+  providers?: ProvidersState["providers"];
   sdk?: PluginSdkTestFakes;
   threadActions?: TestThreadActionsResolver;
   threadBulkActions?: TestThreadBulkActionsResolver;
@@ -209,7 +209,7 @@ function renderThreadRow({
   threadBulkActions,
   ...harness
 }: RenderThreadRowArgs = {}): RenderedSlot & {
-  rerenderThreadRow(nextThread: PluginSidebarThread): void;
+  rerenderThreadRow(nextThread: SidebarThread): void;
 } {
   renderedRowThreads.set(thread.id, thread);
   const slot = renderSlot(
@@ -238,10 +238,11 @@ function renderThreadRow({
       sdk,
       threadActions,
       threadBulkActions,
+      appContext: app,
     },
   );
   return Object.assign(slot, {
-    rerenderThreadRow(nextThread: PluginSidebarThread) {
+    rerenderThreadRow(nextThread: SidebarThread) {
       renderedRowThreads.set(nextThread.id, nextThread);
       slot.lifecycle.rerender(
         <ThreadRowHarness
@@ -291,7 +292,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const renderedRowThreads = new Map<string, PluginSidebarThread>();
+const renderedRowThreads = new Map<string, SidebarThread>();
 
 interface RanThreadAction {
   key: string;
@@ -1010,6 +1011,7 @@ describe("ThreadRow", () => {
       {},
       {
         sidebarThreads: { threads: [thread], projects: [] },
+        appContext: app,
       },
     );
     const link = screen.getByRole("link", { name: "Open Thread" });

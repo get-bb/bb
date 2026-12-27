@@ -15,6 +15,16 @@ function underAny(roots) {
   return (rel) => roots.some((root) => rel.startsWith(root));
 }
 
+const SETTINGS_SCREEN_ENTRY_FILES = new Set([
+  "apps/app/src/components/layout/AppLayout.tsx",
+  "apps/app/src/components/layout/routeSidebar.tsx",
+  "apps/app/src/components/plugin/PluginSettings.tsx",
+  "apps/app/src/settings-sections/parts.ts",
+  "apps/app/src/views/MachineSettingsView.tsx",
+  "apps/app/src/views/ProjectDetailSettingsView.tsx",
+  "apps/app/src/views/SettingsView.tsx",
+]);
+
 export const RULES = [
   {
     id: "no-arbitrary-text-size",
@@ -68,6 +78,20 @@ export const RULES = [
       /from\s+["'](?:@radix-ui\/react-dialog|@radix-ui\/react-alert-dialog|vaul)["']/gu,
     message:
       "Import dialogs and drawers from @bb/shared-ui. Raw Radix/vaul modals add inert/aria-hidden to the app root; compact slide-outs, pickers and popovers use the shared persistent responsive drawer (@bb/shared-ui/responsive-drawer).",
+  },
+  {
+    id: "settings-screen-stays-separate",
+    files: (rel) =>
+      rel.startsWith("apps/app/src/") &&
+      /\.tsx?$/u.test(rel) &&
+      !TEST_FILE.test(rel) &&
+      !STORY_FILE.test(rel) &&
+      !rel.startsWith("apps/app/src/components/settings/") &&
+      !SETTINGS_SCREEN_ENTRY_FILES.has(rel),
+    pattern:
+      /["'](?:@\/components|(?:\.\.?\/)+(?:components\/)?)\/?settings\//gu,
+    message:
+      "Other parts of the app must not import the settings screen, so it can move into a plugin. Link to it with @/lib/settings-sections, and keep code that others need next to its other users.",
   },
   {
     id: "vitest-shared-worker-projects",

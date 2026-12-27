@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { renderApiIndexes } from "./api-index.mjs";
+import { renderRenamedIndex } from "./renamed-index.mjs";
 
 const outputDir = process.argv[2];
 if (outputDir === undefined) {
@@ -12,7 +13,10 @@ const sdkRoot = path.resolve(import.meta.dirname, "..");
 const targetDir = path.resolve(outputDir);
 await mkdir(targetDir, { recursive: true });
 
-for (const { filename, content } of renderApiIndexes(sdkRoot)) {
+for (const { filename, content } of [
+  ...renderApiIndexes(sdkRoot),
+  renderRenamedIndex(),
+]) {
   const target = path.join(targetDir, filename);
   const current = await readFile(target, "utf8").catch((error) => {
     if (error.code === "ENOENT") return null;

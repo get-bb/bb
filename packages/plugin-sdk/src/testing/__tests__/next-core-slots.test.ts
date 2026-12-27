@@ -18,6 +18,7 @@ it("keeps the native collector responsible for every placement and provider form
       apply({ slots }) {
         slots.register(t.composerRenderer, view);
         slots.register(t.sourceCodeRenderer, view);
+        slots.register(t.terminalRenderer, view);
         slots.register(t.threadContextCardRow, card);
         slots.register(t.threadContextCardSection, card);
         slots.register(t.threadContextSegment, {
@@ -52,6 +53,7 @@ it("keeps the native collector responsible for every placement and provider form
   for (const entries of [
     captured.composers,
     captured.sourceCodeRenderers,
+    captured.terminalRenderers,
     captured.threadContextCardRows,
     captured.threadContextCardSections,
     captured.threadHeaderTitles,
@@ -155,7 +157,13 @@ it("projects item, selection and panel actions without leaking the browser SDK",
   const message = { id: "m" };
   const selection = { text: "ok", markdown: "ok" };
   const extra = { sdk: {}, threadRequests: {}, navigate: vi.fn() };
-  const item = { panel, message, data: 7, requestEdit: null };
+  const item = {
+    panel,
+    composer: null,
+    message,
+    data: 7,
+    requestEdit: null,
+  };
   const input = {
     ...extra,
     ...item,

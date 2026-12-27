@@ -1,11 +1,11 @@
+import type { Cli, Client } from "@get-bb/plugin";
 import {
+  CliError,
   cliCommand,
-  PluginCliError,
   defineCli,
-  type BbPluginApi,
-  type PluginCliContext,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+  type CliContext,
+  type CliResult,
+} from "@get-bb/plugin/server";
 import type { JsonValue } from "./types.js";
 import type {
   WorkflowCallInspection,
@@ -16,7 +16,10 @@ import type { WorkflowRunRow } from "./data.js";
 import type { WorkflowSourceInput } from "./source-resolution.js";
 import { parseStoredWorkflowSettings } from "./settings.js";
 import { utf8Prefix } from "./utf8.js";
-import { prepareWorkflowSource } from "./workflow-input.js";
+import {
+  prepareWorkflowSource,
+  type SourceServices,
+} from "./workflow-input.js";
 
 const STATUS_INLINE_RESULT_MAX_BYTES = 8 * 1024;
 const STATUS_DISPLAY_TEXT_MAX_BYTES = 1_024;
@@ -28,25 +31,23 @@ const MAX_HISTORY_LIMIT = 100;
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_LIST_LIMIT = 50;
 
-function success(value: unknown): PluginCliResult {
+function success(value: unknown): CliResult {
   return { exitCode: 0, stdout: `${JSON.stringify(value)}\n` };
 }
 
-function jsonLines(records: readonly unknown[]): PluginCliResult {
+function jsonLines(records: readonly unknown[]): CliResult {
   return {
     exitCode: 0,
     stdout: `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
   };
 }
 
-function requireContext(ctx: PluginCliContext): {
+function requireContext(ctx: CliContext): {
   projectId: string;
   threadId: string;
 } {
   if (ctx.projectId === undefined || ctx.threadId === undefined) {
-    throw new PluginCliError(
-      "This command must run inside a BB project thread",
-    );
+    throw new CliError("This command must run inside a BB project thread");
   }
   return { projectId: ctx.projectId, threadId: ctx.threadId };
 }
@@ -305,11 +306,11 @@ const SOURCE_CONSTRAINT = {
 } as const;
 
 export function registerWorkflowCli(
-  bb: BbPluginApi,
-  directory: import("./workflow-input.js").ProviderReads,
+  cli: Client<typeof Cli>,
+  services: SourceServices,
   service: WorkflowService,
 ): void {
-  bb.cli.register(
+  cli.register(
     defineCli({
       name: "workflows",
       summary: "Run and inspect durable BB workflows",
@@ -338,8 +339,7 @@ export function registerWorkflowCli(
           async run(input, ctx) {
             const context = requireContext(ctx);
             const prepared = await prepareWorkflowSource(
-              bb,
-              directory,
+              services,
               context,
               sourceInput(input.options, ctx.cwd),
             );
@@ -367,8 +367,7 @@ export function registerWorkflowCli(
           async run(input, ctx) {
             const context = requireContext(ctx);
             const prepared = await prepareWorkflowSource(
-              bb,
-              directory,
+              services,
               context,
               sourceInput(input.options, ctx.cwd),
             );

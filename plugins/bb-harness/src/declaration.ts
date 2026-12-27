@@ -33,6 +33,6 @@ export const providerDeclaration = {
     { id: "max", label: "Max" },
   ],
   composerActions: [],
-  experimental_activeTurnDisplay: "rollup",
+  activeTurnDisplay: "rollup",
   models: {},
 } as const;

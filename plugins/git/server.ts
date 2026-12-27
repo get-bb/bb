@@ -1,10 +1,26 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
-import { resolveEnvironmentMergeBaseBranch } from "@bb/domain";
-import { experimental_PluginRpcRefusal } from "@get-bb/plugin-sdk";
+import {
+  Cli,
+  Environments,
+  Files,
+  Hosts,
+  Storage,
+  Threads,
+} from "@get-bb/plugin";
+import {
+  definePlugin,
+  Refusal,
+  type ServerContext,
+  type SettingDescriptors,
+} from "@get-bb/plugin/server";
+import {
+  resolveEnvironmentMergeBaseBranch,
+  type EnvironmentChangeKind,
+} from "@bb/domain";
 import {
   GIT_SHOW_CHANGES_SETTING,
   GIT_SHOW_COMMIT_BUTTON_SETTING,
   GIT_SNAPSHOT_MAX_FILE_LISTS,
+  GitHost,
   gitFilesTag,
   gitRefsTag,
   gitStatusTag,
@@ -16,12 +32,11 @@ import {
   type GitPatchResult,
   type GitStatusRow,
 } from "./contract.js";
-import { workingTree } from "./working-tree.js";
+import { Git } from "./rpc-contract.js";
 import { createGitCli } from "./server/cli.js";
 import {
   createCoalescedInvalidator,
   tagsForEnvironmentChanges,
-  type EnvironmentChangeKind,
 } from "./server/invalidation.js";
 import {
   createGitReads,
@@ -67,39 +82,41 @@ type WatchedMethod =
   | "branches"
   | "viewed";
 
-const dependencies = [
-  "legacy",
-  "files",
-  "environments",
-  "threads",
-  "hosts",
-  "storage",
-  "logger",
-  "settings",
-  "cli",
+const inject = [
+  Cli,
+  Environments,
+  Files,
+  Hosts,
+  Storage,
+  Threads,
+  GitHost,
 ] as const;
-const provides = { workingTree };
-export default definePlugin({
-  inject: dependencies,
-  provides,
-  apply: registerGit,
-});
-function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
-  const legacyChanges = ctx.legacy.rpc;
-  ctx.settings.define({
-    [GIT_SHOW_CHANGES_SETTING]: {
-      type: "boolean",
-      label: "Show Git changes above the composer",
-      description: "Show changed files and the merge base above the composer.",
-      default: true,
-    },
-    [GIT_SHOW_COMMIT_BUTTON_SETTING]: {
-      type: "boolean",
-      label: "Show Commit button",
-      description: "Show Commit in the thread header and actions menu.",
-      default: false,
-    },
-  });
+const provides = [Git] as const;
+const settings = {
+  [GIT_SHOW_CHANGES_SETTING]: {
+    type: "boolean",
+    label: "Show Git changes above the composer",
+    description: "Show changed files and the merge base above the composer.",
+    default: true,
+    live: true,
+  },
+  [GIT_SHOW_COMMIT_BUTTON_SETTING]: {
+    type: "boolean",
+    label: "Show Commit button",
+    description: "Show Commit in the thread header and actions menu.",
+    default: false,
+    live: true,
+  },
+} as const satisfies SettingDescriptors;
+export default definePlugin({ inject, provides, settings, apply: registerGit });
+function registerGit(
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof settings
+  >,
+) {
   const watchedEnvironments = new Map<string, number>();
   const fileObservers = new Map<string, Set<() => void>>();
   const watchedStatus = new Map<string, number>();
@@ -152,9 +169,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
       .catch((error: unknown) => ({
         outcome: "failed" as const,
         message:
-          error instanceof experimental_PluginRpcRefusal
-            ? error.message
-            : "Git status unavailable.",
+          error instanceof Refusal ? error.message : "Git status unavailable.",
       }));
   }
 
@@ -193,7 +208,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
       ),
     );
     const direct = tags.filter((tag) => !probed.has(tag));
-    if (direct.length > 0) legacyChanges.experimental_invalidate(direct);
+    if (direct.length > 0) publication.refreshTags(direct);
     if (probed.size > 0) runProbe(environmentId, probed);
   }
 
@@ -221,12 +236,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
             servedFiles.delete(environmentId);
             publishFiles(environmentId);
           }
-          if (
-            changed.length === 1 &&
-            changed[0] === gitStatusTag(environmentId)
-          )
-            publication.refresh("status", { keys: [environmentId] });
-          else legacyChanges.experimental_invalidate(changed);
+          publication.refreshTags(changed);
         }
         if (state.pending.size > 0) {
           invalidator.invalidate(environmentId, [...state.pending]);
@@ -342,7 +352,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
   }
 
   function subscribeToChanges(): () => void {
-    const stopThreads = ctx.on("thread/changed", (event) => {
+    const stopThreads = ctx.on("threads/changed", (event) => {
       const threadId = event.id;
       if (threadId === undefined) return;
       if (
@@ -359,10 +369,10 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
         threadTurnEnded(threadId);
       }
     });
-    const stopEnvironments = ctx.on("environment/changed", (event) => {
+    const stopEnvironments = ctx.on("environments/changed", (event) => {
       if (event.id !== undefined) environmentChanged(event.id, event.changes);
     });
-    const stopHosts = ctx.on("host/changed", (event) => {
+    const stopHosts = ctx.on("hosts/changed", (event) => {
       if (event.type === "reconnected") return;
       if (
         event.id !== undefined &&
@@ -491,7 +501,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
       if (!listeners.size) fileObservers.delete(environmentId);
     };
   }
-  const publication = ctx.provide("workingTree", {
+  const publication = ctx.provide(Git, {
     files: {
       async read({ environmentId, target, ignoreWhitespace }) {
         const result = await reads.files(
@@ -504,11 +514,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
         return result;
       },
 
-      watch({
-        input: { environmentId, target, ignoreWhitespace },
-        signal,
-        refresh,
-      }) {
+      watch({ environmentId, target, ignoreWhitespace }, { signal, refresh }) {
         watchFilesQuery(environmentId, { target, ignoreWhitespace }, signal);
         return watchWorkingTree(environmentId, "files", signal, refresh);
       },
@@ -528,14 +534,14 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
           context.signal,
         ),
 
-      watch({ input, signal, refresh }) {
-        return watchWorkingTree(input.environmentId, "diff", signal, refresh);
+      watch({ environmentId }, { signal, refresh }) {
+        return watchWorkingTree(environmentId, "diff", signal, refresh);
       },
     },
     repos: {
       read: ({ environmentId }) => reads.repos(environmentId),
-      watch({ input, signal, refresh }) {
-        return watchWorkingTree(input.environmentId, "repos", signal, refresh);
+      watch({ environmentId }, { signal, refresh }) {
+        return watchWorkingTree(environmentId, "repos", signal, refresh);
       },
     },
     otherRepoChanges: {
@@ -553,7 +559,7 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
         );
       },
 
-      watch({ key: environmentId, signal, refresh }) {
+      watch(environmentId, { signal, refresh }) {
         const stop = watchWorkingTree(
           environmentId,
           "otherRepoChanges",
@@ -589,8 +595,8 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
         );
         return Object.fromEntries(results);
       },
-      watch({ key, signal }) {
-        watchEnvironment(key, "status", signal);
+      watch(environmentId, { signal }) {
+        watchEnvironment(environmentId, "status", signal);
       },
     },
     workspaceStatus: ({ environmentId, mergeBaseBranch }, context) =>
@@ -647,6 +653,13 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
         );
         return results;
       },
+      initialRefresh: false,
+      watch(key, { signal }) {
+        const environmentId = parseGitPatchKey(key)?.environmentId;
+        if (environmentId !== undefined) {
+          watchEnvironment(environmentId, "patches", signal);
+        }
+      },
     },
     fileSide: ({ environmentId, query }) =>
       reads.fileSide(environmentId, query),
@@ -659,12 +672,20 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
           ...(query === undefined ? {} : { query }),
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         }),
+      initialRefresh: false,
+      watch({ environmentId }, { signal }) {
+        watchEnvironment(environmentId, "branches", signal);
+      },
     },
     fetchRemoteBranches: ({ environmentId }) =>
       reads.fetchRemoteBranches(environmentId),
     viewed: {
       read: ({ environmentId, target, paths }) =>
         viewed.list(environmentId, target, paths),
+      initialRefresh: false,
+      watch({ environmentId }, { signal }) {
+        watchEnvironment(environmentId, "viewed", signal);
+      },
     },
     markViewed: ({ environmentId, target, path, revision }) =>
       viewed.mark(environmentId, target, path, revision),
@@ -694,11 +715,11 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
       }
       return { ok: true as const };
     },
-    async refresh({ environmentId }) {
+    refresh({ environmentId }) {
       reads.clearCaches(environmentId);
       generations.reset(environmentId);
       publishFiles(environmentId);
-      legacyChanges.experimental_invalidate([
+      publication.refreshTags([
         gitStatusTag(environmentId),
         gitFilesTag(environmentId),
         gitRefsTag(environmentId),
@@ -706,30 +727,6 @@ function registerGit(ctx: Context<typeof dependencies, typeof provides>) {
       return { ok: true as const };
     },
   });
-
-  for (const method of ["patches", "branches", "viewed"] as const) {
-    legacyChanges.experimental_whileWatched(method, (read, signal) => {
-      if ("key" in read) {
-        const environmentId =
-          method === "patches"
-            ? parseGitPatchKey(read.key)?.environmentId
-            : read.key;
-        if (environmentId !== undefined) {
-          watchEnvironment(environmentId, method, signal);
-        }
-        return;
-      }
-      const input = read.input;
-      if (
-        typeof input === "object" &&
-        input !== null &&
-        !Array.isArray(input) &&
-        typeof input.environmentId === "string"
-      ) {
-        watchEnvironment(input.environmentId, method, signal);
-      }
-    });
-  }
 
   ctx.cli.register(createGitCli(reads, viewed));
   ctx.effect(() => () => {

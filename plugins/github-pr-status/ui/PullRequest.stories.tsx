@@ -4,7 +4,7 @@ import {
   CONTEXT_CARD_INSET_CLASS,
 } from "@bb/shared-ui/chrome-style-tokens";
 import { cn } from "@bb/shared-ui/lib/utils";
-import type { ExperimentalThreadContextSegmentReference } from "@get-bb/plugin-sdk/app";
+import type { ThreadContextSegmentReference } from "@get-bb/plugin/experimental-ui";
 import type { PullRequest } from "../contract";
 import {
   PullRequestActionButtons,
@@ -82,7 +82,7 @@ function SegmentStage({
   width,
 }: {
   pullRequest: PullRequest;
-  segments: readonly ExperimentalThreadContextSegmentReference[];
+  segments: readonly ThreadContextSegmentReference[];
   width: "desktop" | "mobile";
 }) {
   return (
@@ -123,7 +123,7 @@ function SegmentRow({
   segments,
 }: {
   pullRequest: PullRequest;
-  segments: readonly ExperimentalThreadContextSegmentReference[];
+  segments: readonly ThreadContextSegmentReference[];
 }) {
   return (
     <div className="flex w-full min-w-0 items-start gap-3 overflow-x-auto">

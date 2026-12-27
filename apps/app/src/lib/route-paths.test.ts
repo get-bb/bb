@@ -18,7 +18,7 @@ import {
   LEGACY_AUTOMATIONS_ROUTE_PATH,
   resolveRouteHref,
 } from "./route-paths";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 describe("route path helpers", () => {
   it.each(["/projects/proj_one/settings", "/settings/projects/proj_one"])(

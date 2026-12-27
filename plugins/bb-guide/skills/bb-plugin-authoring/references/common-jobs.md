@@ -1,0 +1,272 @@
+# Common jobs with `@get-bb/plugin`
+
+One short example for each. Read [plugin-api.md](plugin-api.md) first for how a
+plugin is put together. The types in `node_modules/@get-bb/plugin/dist/` have
+every option.
+
+## On the server
+
+### Give agents a tool
+
+```ts
+import { Agents } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { z } from "zod";
+
+export default definePlugin({
+  inject: [Agents],
+  apply(ctx) {
+    ctx.agents.tool({
+      name: "roll_dice",
+      description: "Roll a die and return the number.",
+      input: z.object({ sides: z.number().int().min(2).max(100) }),
+      async execute({ sides }, { threadId }) {
+        ctx.log.info(`rolled in ${threadId}`);
+        return String(1 + Math.floor(Math.random() * sides));
+      },
+    });
+  },
+});
+```
+
+Return text, or `{ content, isError: true }` when it fails.
+
+### Add a command
+
+```ts
+import { Cli } from "@get-bb/plugin";
+import { cliCommand, defineCli, definePlugin } from "@get-bb/plugin/server";
+
+export default definePlugin({
+  inject: [Cli],
+  apply(ctx) {
+    ctx.cli.register(
+      defineCli({
+        name: "notes",
+        summary: "Read and write notes",
+        commands: {
+          add: cliCommand({
+            summary: "Add a note",
+            positionals: [
+              { name: "text", description: "The note", required: true },
+            ],
+            options: {
+              pinned: { type: "boolean", description: "Keep it on top" },
+            },
+            async run({ positionals, options }) {
+              const where = options.pinned ? "on top" : "to the list";
+              return {
+                exitCode: 0,
+                stdout: `Added "${positionals.text}" ${where}`,
+              };
+            },
+          }),
+        },
+      }),
+    );
+  },
+});
+```
+
+People and agents run `bb notes add "Ship it"`.
+
+### Store data
+
+```ts
+import { Storage } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+
+export default definePlugin({
+  inject: [Storage],
+  async apply(ctx) {
+    await ctx.storage.kv.set("last-start", Date.now());
+
+    const db = ctx.storage.sqlite();
+    ctx.storage.migrate(db, [
+      "CREATE TABLE notes (id TEXT PRIMARY KEY, text TEXT NOT NULL)",
+    ]);
+    db.prepare("INSERT OR REPLACE INTO notes VALUES (?, ?)").run("a", "Hello");
+  },
+});
+```
+
+`kv` holds JSON values up to 256 KB each. For more, use SQLite. Add new
+statements to the end of the list in `migrate`, and never change an old one.
+
+### Do something later, or all the time
+
+```ts
+import { Background } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+
+export default definePlugin({
+  inject: [Background],
+  apply(ctx) {
+    ctx.background.schedule("tidy", "0 3 * * *", async () => {
+      ctx.log.info("Every night at three");
+    });
+    ctx.background.service("poll", async ({ signal }) => {
+      while (!signal.aborted) {
+        await fetch("https://example.com/feed", { signal });
+        await new Promise((resolve) => setTimeout(resolve, 60_000));
+      }
+    });
+  },
+});
+```
+
+bb starts a service again when it throws.
+
+### Hold or refuse a message
+
+```ts
+import { Threads } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+
+export default definePlugin({
+  inject: [Threads],
+  settings: {
+    paused: { type: "boolean", label: "Hold messages", default: false },
+  },
+  apply(ctx) {
+    ctx.on("threads/beforeDispatch", () =>
+      ctx.settings.paused
+        ? { action: "wait", reason: "Messages are on hold" }
+        : { action: "proceed" },
+    );
+    void ctx.threads.recheckQueue();
+  },
+});
+```
+
+`{ action: "reject", message }` refuses it. bb asks again when you call
+`ctx.threads.recheckQueue()`.
+
+## In the app
+
+Each `add` takes an `id` that is unique in your plugin.
+
+```tsx
+import { Shell, ThreadsView } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+
+const Page = () => <p>Notes</p>;
+const Tab = () => <p>Notes for this thread</p>;
+const About = () => <p>Notes are kept for 30 days.</p>;
+
+export default definePlugin({
+  inject: [Shell, ThreadsView],
+  apply(ctx) {
+    // A page, with a link in the left sidebar
+    ctx.shell.navPanel.add({
+      id: "notes",
+      title: "Notes",
+      icon: "FileText",
+      path: "notes",
+      component: Page,
+    });
+    // A tab in a thread's side panel, opened from New tab
+    ctx.shell.tab.add({
+      id: "notes",
+      title: "Notes",
+      icon: "FileText",
+      context: { kind: "thread" },
+      availability: "action",
+      component: Tab,
+    });
+    // A section on the plugin's own settings page
+    ctx.shell.settingsSection.add({
+      id: "about",
+      title: "About",
+      component: About,
+    });
+    // A command in the palette, with a shortcut
+    ctx.shell.command.add({
+      id: "hello",
+      title: "Say hello",
+      defaultShortcut: { key: "h", mod: true, alt: true },
+      run: () => ctx.log.info("Hello"),
+    });
+    // An entry in each thread's menu
+    ctx.threadsView.action.add({
+      id: "log",
+      title: "Log this thread",
+      icon: "FileText",
+      group: "organize",
+      item: ({ thread }) => ({
+        label: "Log this thread",
+        icon: "FileText",
+        run: () => ctx.log.info(thread.id),
+      }),
+    });
+  },
+});
+```
+
+## Test a page against its server
+
+```tsx
+// @vitest-environment jsdom
+import { Shell, defineService, method, state } from "@get-bb/plugin";
+import * as App from "@get-bb/plugin/app";
+import * as Server from "@get-bb/plugin/server";
+import { startPlugin } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { fireEvent } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { z } from "zod";
+
+// In a plugin these three are in contract.ts, server.ts and app.tsx.
+const Counter = defineService("counter", {
+  value: state({ output: z.number() }),
+  add: method({}),
+});
+const server = Server.definePlugin({
+  provides: [Counter],
+  apply(ctx) {
+    let value = 0;
+    const counter = ctx.provide(Counter, {
+      value: async () => value,
+      async add() {
+        value += 1;
+        counter.refresh("value");
+      },
+    });
+  },
+});
+function Page() {
+  const counter = App.useService(Counter);
+  const value = App.useObserve(counter.value());
+  return (
+    <button onClick={() => counter.add()}>{value.data ?? "Loading"}</button>
+  );
+}
+const app = App.definePlugin({
+  inject: [Shell, Counter],
+  apply: ({ shell }) =>
+    shell.navPanel.add({
+      id: "counter",
+      title: "Counter",
+      icon: "Zap",
+      path: "counter",
+      component: Page,
+    }),
+});
+
+it("counts", async () => {
+  const started = await startPlugin(server);
+  const loaded = await loadPluginApp(app, { pluginId: "counter" });
+  const page = renderSlot(
+    loaded.navPanels[0]!,
+    { subPath: "" },
+    { services: started.services },
+  );
+  fireEvent.click(await page.findByText("0"));
+  expect(await page.findByText("1")).toBeTruthy();
+  await started.stop();
+});
+```
+
+Pass `services: [fakeService(Counter, { value: () => 3 })]` to test the page
+alone. `bb plugin new` writes a page test and the `vitest.config.ts` that it
+needs.

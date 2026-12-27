@@ -345,7 +345,7 @@ describe("Account Pooler sign-in", () => {
     const extra = { ...base, id: "claude-bb-example", name: "BB example" };
     live.replace({
       version: 1,
-      piVersion: "1.11.0",
+      piVersion: "1.12.0",
       groups: [
         {
           provider: "anthropic",

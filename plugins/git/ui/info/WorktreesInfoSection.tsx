@@ -1,10 +1,10 @@
 import { useState } from "react";
 import {
-  experimental_InfoSection as InfoSection,
-  experimental_machineIconName,
-  experimental_ThreadInfoEnvironmentRows as ThreadInfoEnvironmentRows,
-  type ExperimentalThreadInfoProps,
-} from "@get-bb/plugin-sdk/app";
+  InfoSection,
+  machineIconName,
+  ThreadInfoEnvironmentRows,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
 import { Icon } from "@bb/shared-ui/icon";
 import { INFO_LIST_LEADING_CLASS } from "@bb/shared-ui/info-list-row";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -42,9 +42,7 @@ function groupByMachine(worktrees: readonly Worktree[]): MachineGroup[] {
       group = {
         id,
         name: worktree.host?.name ?? "Unknown machine",
-        icon:
-          worktree.host?.icon ??
-          experimental_machineIconName({ kind: null, os: null }),
+        icon: worktree.host?.icon ?? machineIconName({ kind: null, os: null }),
         hostId: worktree.host?.id ?? null,
         state: null,
         worktrees: [],
@@ -226,7 +224,7 @@ export function WorktreesInfoSection({
   threadId,
   projectId,
   environment,
-}: ExperimentalThreadInfoProps) {
+}: ThreadInfoProps) {
   if (environment !== null) return null;
   return (
     <ThreadWorktrees

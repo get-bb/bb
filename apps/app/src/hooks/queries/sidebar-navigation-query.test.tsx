@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { request } from "@/lib/api";
 import { apiClient } from "@/lib/api-server";
 import { sdk } from "@/lib/sdk";
-import { earlyAdopterExperiments } from "@bb/domain";
+import { earlyAdopterExperiments, graduatedExperiments } from "@bb/domain";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { systemConfigQueryKey } from "./query-keys";
 
@@ -120,7 +120,10 @@ describe("useSidebarNavigation", () => {
         queryClient.setQueryData(
           systemConfigQueryKey(),
           makeSystemConfig({
-            experiments: earlyAdopterExperiments,
+            experiments: {
+              ...earlyAdopterExperiments,
+              ...graduatedExperiments,
+            },
           }),
         );
       });
@@ -138,6 +141,7 @@ describe("useSidebarNavigation", () => {
           makeSystemConfig({
             experiments: {
               ...earlyAdopterExperiments,
+              ...graduatedExperiments,
               sidebarPagination: false,
             },
           }),
@@ -175,7 +179,9 @@ describe("useSidebarNavigation", () => {
     const first = compact("default-start");
     const small = compact("small-start");
     vi.spyOn(sdk.system, "config").mockResolvedValue(
-      makeSystemConfig({ experiments: earlyAdopterExperiments }),
+      makeSystemConfig({
+        experiments: { ...earlyAdopterExperiments, ...graduatedExperiments },
+      }),
     );
     const loadNext = vi.spyOn(sdk.threads, "sidebarPage").mockResolvedValue({
       threads: [continuation],
@@ -220,7 +226,9 @@ describe("useSidebarNavigation", () => {
   it("requests the full badge ID lists only in the native desktop shell", async () => {
     vi.stubGlobal("bbDesktop", { setAttentionThreads: vi.fn() });
     vi.spyOn(sdk.system, "config").mockResolvedValue(
-      makeSystemConfig({ experiments: earlyAdopterExperiments }),
+      makeSystemConfig({
+        experiments: { ...earlyAdopterExperiments, ...graduatedExperiments },
+      }),
     );
     vi.mocked(request).mockResolvedValue(BOOTSTRAP);
     const { wrapper } = viewportHarness(false);

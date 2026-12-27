@@ -1,10 +1,10 @@
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
 import {
-  experimental_SidebarNavigationIcon as SidebarNavigationIcon,
-  experimental_useSidebarNavigation,
-  experimental_useSidebarNavigationSplit,
-  type ExperimentalSidebarNavigationItem,
-} from "@get-bb/plugin-sdk/app";
+  SidebarNavigationIcon,
+  useSidebarNavigation,
+  useSidebarNavigationSplit,
+  type SidebarNavigationItem,
+} from "@get-bb/plugin/experimental-ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ShortcutPill } from "@/components/ui/shortcut-pill";
@@ -68,9 +68,9 @@ const RailButton = forwardRef<HTMLButtonElement, RailButtonProps>(
 );
 RailButton.displayName = "RailButton";
 
-function RailItem({ item }: { item: ExperimentalSidebarNavigationItem }) {
-  const { activeItemId, actions } = experimental_useSidebarNavigation();
-  const split = experimental_useSidebarNavigationSplit(item.id);
+function RailItem({ item }: { item: SidebarNavigationItem }) {
+  const { activeItemId, actions } = useSidebarNavigation();
+  const split = useSidebarNavigationSplit(item.id);
   const label = navigationBadgeAccessibleLabel(item.label, item.badge);
 
   return (
@@ -113,7 +113,7 @@ function RailItem({ item }: { item: ExperimentalSidebarNavigationItem }) {
 }
 
 export function Rail() {
-  const { items, isHomeActive, actions } = experimental_useSidebarNavigation();
+  const { items, isHomeActive, actions } = useSidebarNavigation();
 
   const destinations = items.filter(
     (item) => item.action.kind !== "new-thread",
@@ -177,9 +177,8 @@ export function Rail() {
 }
 
 export function RailNewThreadButton() {
-  const { items, actions, isShortcutModifierHeld } =
-    experimental_useSidebarNavigation();
-  const split = experimental_useSidebarNavigationSplit(NEW_THREAD_ITEM_ID);
+  const { items, actions, isShortcutModifierHeld } = useSidebarNavigation();
+  const split = useSidebarNavigationSplit(NEW_THREAD_ITEM_ID);
   const item = items.find((candidate) => candidate.id === NEW_THREAD_ITEM_ID);
   if (item === undefined) return null;
   const shortcut = isShortcutModifierHeld ? item.shortcut : null;

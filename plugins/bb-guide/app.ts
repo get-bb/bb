@@ -1,9 +1,9 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { composerCustomization } from "@get-bb/plugin-sdk/next/app";
-import {
-  type ComposerDraftReplacement,
-  type ComposerDraftSnapshot,
-} from "@get-bb/plugin-sdk/app";
+import { Composer } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import type {
+  ComposerDraftReplacement,
+  ComposerDraftSnapshot,
+} from "@get-bb/plugin/ui";
 
 const CREATE_PLUGIN_PROMPT = "Create a new bb plugin that ";
 
@@ -32,10 +32,9 @@ export function withCreatePluginPrompt(
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Composer],
   apply(ctx) {
-    ctx.slots.register(composerCustomization, {
+    ctx.composer.customization.add({
       id: "create-plugin",
       plusMenu: [
         {

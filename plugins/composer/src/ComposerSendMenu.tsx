@@ -12,11 +12,11 @@ import { cn } from "@/lib/utils";
 import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
 import { CompactLongPressMenu } from "@/components/ui/compact-long-press-menu";
 import {
-  experimental_useComposerContributions as useComposerContributions,
-  type ExperimentalComposerAction,
-} from "@get-bb/plugin-sdk/app";
+  useComposerContributions,
+  type ComposerAction,
+} from "@get-bb/plugin/experimental-ui";
 
-const MODIFIER_LABELS: Record<ExperimentalComposerAction["kind"], string> = {
+const MODIFIER_LABELS: Record<ComposerAction["kind"], string> = {
   send: "Send",
   queue: "Queue",
   steer: "Steer",
@@ -32,7 +32,7 @@ export function ComposerSendMenu({
 }: {
   children: ReactNode;
   isPointerCoarse: boolean;
-  modifierKind: ExperimentalComposerAction["kind"] | null;
+  modifierKind: ComposerAction["kind"] | null;
   hasInput: boolean;
   canSubmit: boolean;
   onSubmit: (() => void) | undefined;
@@ -108,7 +108,11 @@ export function ComposerSendMenu({
       )}
     >
       {children}
-      <DropdownMenu open={open && canSubmit} onOpenChange={handleOpenChange}>
+      <DropdownMenu
+        modal={false}
+        open={open && canSubmit}
+        onOpenChange={handleOpenChange}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             type="button"

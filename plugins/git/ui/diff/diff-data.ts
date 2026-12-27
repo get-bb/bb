@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  experimental_useRpcKeyedQuery as useRpcKeyedQuery,
-  experimental_useRpcMutation as useRpcMutation,
-  experimental_useRpcQuery as useRpcQuery,
-} from "@get-bb/plugin-sdk/app";
+  useMutation,
+  useObserveKeys,
+  useRefresh,
+  useService,
+} from "@get-bb/plugin/app";
 import {
   GIT_PATCHES_MAX_KEYS,
   gitPatchKey,
@@ -15,10 +16,9 @@ import {
   type GitViewedFile,
   type WorkspaceDiffTarget,
 } from "../../contract.js";
-import { gitRpcContract } from "../../rpc-contract.js";
-import { useGitViewed } from "../queries.js";
+import { Git } from "../../rpc-contract.js";
+import { useGitRead, useGitViewed } from "../queries.js";
 
-const UNCOMMITTED_TARGET: WorkspaceDiffTarget = { type: "uncommitted" };
 const PATCH_REQUEST_DEBOUNCE_MS = 80;
 
 interface ShownDiffFiles {
@@ -33,16 +33,16 @@ export function useDiffFiles(args: {
   ignoreWhitespace: boolean;
   enabled: boolean;
 }) {
-  const query = useRpcQuery({
-    contract: gitRpcContract,
-    method: "files",
-    input: {
-      environmentId: args.environmentId,
-      target: args.target ?? UNCOMMITTED_TARGET,
-      ignoreWhitespace: args.ignoreWhitespace,
-    },
-    enabled: args.enabled && args.target !== undefined,
-  });
+  const git = useService(Git);
+  const query = useGitRead(
+    args.enabled && args.target !== undefined
+      ? git.files({
+          environmentId: args.environmentId,
+          target: args.target,
+          ignoreWhitespace: args.ignoreWhitespace,
+        })
+      : undefined,
+  );
   const [shown, setShown] = useState<ShownDiffFiles | null>(null);
   if (
     query.data !== undefined &&
@@ -62,7 +62,7 @@ export function useDiffFiles(args: {
           ignoreWhitespace: args.ignoreWhitespace,
           result: query.data,
         }
-      : query.isLoading
+      : query.isLoading || !args.enabled
         ? shown
         : null;
   return {
@@ -98,12 +98,15 @@ export function useDiffViewedRevisions(args: {
     paths: args.paths,
     enabled: args.enabled && args.paths.length > 0,
   });
+  const [lastShown, setLastShown] = useState(data);
+  if (args.enabled && lastShown !== data) setLastShown(data);
+  const viewed = args.enabled ? data : lastShown;
   const viewedRevisionByPath = useMemo(
     () =>
-      new Map((data?.files ?? []).map((file) => [file.path, file.revision])),
-    [data],
+      new Map((viewed?.files ?? []).map((file) => [file.path, file.revision])),
+    [viewed],
   );
-  return { viewedRevisionByPath, isLoaded: data !== undefined, isFetching };
+  return { viewedRevisionByPath, isLoaded: viewed !== undefined, isFetching };
 }
 
 function withViewed(
@@ -121,23 +124,22 @@ export function useSetDiffFileViewed(args: {
   paths: readonly string[];
 }): (entry: DiffFileEntry, viewed: boolean) => void {
   const { environmentId, target, paths } = args;
-  const viewedInput = viewedQueryInput(environmentId, target, paths);
-  const { mutate: markViewed } = useRpcMutation({
-    contract: gitRpcContract,
-    method: "markViewed",
-    optimistic: (input, cache) => {
-      cache.update("viewed", viewedInput, (current) => ({
+  const git = useService(Git);
+  const viewedFiles = git.viewed(
+    viewedQueryInput(environmentId, target, paths),
+  );
+  const { run: markViewed } = useMutation(git.markViewed, {
+    optimistic: (predict, input) => {
+      predict(viewedFiles, (current) => ({
         files: withViewed(current.files, input.path, input.revision),
       }));
     },
   });
-  const { mutate: clearViewed } = useRpcMutation({
-    contract: gitRpcContract,
-    method: "clearViewed",
-    optimistic: (input, cache) => {
+  const { run: clearViewed } = useMutation(git.clearViewed, {
+    optimistic: (predict, input) => {
       const { path } = input;
       if (path === undefined) return;
-      cache.update("viewed", viewedInput, (current) => ({
+      predict(viewedFiles, (current) => ({
         files: withViewed(current.files, path, null),
       }));
     },
@@ -169,6 +171,7 @@ export interface DiffPatchState {
   error?: string;
 }
 
+const NO_KEYS: readonly string[] = [];
 const EMPTY_PATHS: ReadonlySet<string> = new Set();
 const IDLE_PATCH_STATE: DiffPatchState = { status: "idle" };
 const LOADING_PATCH_STATE: DiffPatchState = { status: "loading" };
@@ -271,13 +274,13 @@ export function useDiffPatchStates(args: {
     () => (requestedSignature === "" ? [] : requestedSignature.split("\n")),
     [requestedSignature],
   );
-  const query = useRpcKeyedQuery({
-    contract: gitRpcContract,
-    method: "patches",
-    keys: requestedKeys,
-    enabled: enabled && requestedKeys.length > 0,
-  });
-  const rows = query.data;
+  const { patches } = useService(Git);
+  const {
+    data: rows,
+    error,
+    refreshing: isFetching,
+  } = useObserveKeys(patches, enabled ? requestedKeys : NO_KEYS);
+  const { refresh } = useRefresh(patches({ keys: requestedKeys }));
   useEffect(() => {
     const liveKeys = new Set(keyByPath.values());
     setRetained((current) => {
@@ -288,7 +291,7 @@ export function useDiffPatchStates(args: {
           next.set(key, { outcome: "available", patch: entry });
         }
       }
-      for (const [key, value] of Object.entries(rows ?? {})) {
+      for (const [key, value] of Object.entries(rows)) {
         if (liveKeys.has(key)) next.set(key, value);
       }
       const unchanged =
@@ -298,7 +301,6 @@ export function useDiffPatchStates(args: {
     });
   }, [initialPatchByPath, keyByPath, rows]);
 
-  const { error, isFetching, refetchKeys } = query;
   const [retryingKeys, setRetryingKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -316,7 +318,7 @@ export function useDiffPatchStates(args: {
       const key = keyByPath.get(path);
       if (key === undefined) return IDLE_PATCH_STATE;
       if (retryingKeys.has(key)) return LOADING_PATCH_STATE;
-      const row = rows?.[key] ?? retained.get(key);
+      const row = rows[key] ?? retained.get(key);
       if (row !== undefined) return patchResultState(row);
       if (!subscribedKeys.has(key)) return IDLE_PATCH_STATE;
       if (error !== null && !isFetching) {
@@ -355,7 +357,7 @@ export function useDiffPatchStates(args: {
       const key = keyByPath.get(path);
       if (key === undefined) return;
       setRetryingKeys((current) => new Set([...current, key]));
-      void refetchKeys([key]).finally(() => {
+      void refresh(patches({ keys: [key] })).finally(() => {
         setRetryingKeys((current) => {
           const next = new Set(current);
           next.delete(key);
@@ -363,7 +365,7 @@ export function useDiffPatchStates(args: {
         });
       });
     },
-    [keyByPath, loadPath, refetchKeys],
+    [keyByPath, loadPath, patches, refresh],
   );
   return useMemo(
     () => ({ getPatchState, loadPath, retry }),

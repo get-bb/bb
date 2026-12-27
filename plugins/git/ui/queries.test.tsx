@@ -3,12 +3,14 @@
 import { act, cleanup, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
-import { gitRpcContract } from "../rpc-contract.js";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import { useGitBranches } from "./queries.js";
+import {
+  gitService,
+  wire,
+  gitApp,
+  type GitHandlers,
+} from "./test-thread-context.js";
 
 afterEach(() => {
   cleanup();
@@ -44,7 +46,7 @@ function Branches() {
 it("keeps the last branches on screen while the next search loads", async () => {
   typed = "";
   let releaseSearch = () => {};
-  const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
+  const rpc: GitHandlers = {
     branches: ({ query }) => {
       const result = {
         branches: query === undefined ? ["main", "release"] : ["release"],
@@ -63,9 +65,9 @@ it("keeps the last branches on screen while the next search loads", async () => 
     { component: Branches },
     {},
     {
-      rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
+      services: [gitService(rpc)],
       pluginId: "bb--git",
+      appContext: gitApp,
     },
   );
   await waitFor(() =>
@@ -76,7 +78,7 @@ it("keeps the last branches on screen while the next search loads", async () => 
   });
   await waitFor(() =>
     expect(
-      rendered.rpcCalls.filter((call) => call.method === "branches"),
+      rendered.rpcCalls.filter((call) => call.method === wire("branches")),
     ).toHaveLength(2),
   );
   expect(rendered.container.textContent).toBe("main,release");

@@ -1,14 +1,17 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
 import {
-  messageDirective,
   type MessageDirectiveProps,
-  codeFenceRenderer,
-  type CodeFenceRendererProps,
-  fileOpener,
   type FileOpenerProps,
   type FileOpenerSource,
-} from "@get-bb/plugin-sdk/next/app";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+  Markdown,
+} from "@get-bb/plugin/ui";
+import {
+  type CodeFenceRendererProps,
+  FilePreview,
+  WideBlock,
+  useExperiment,
+} from "@get-bb/plugin/experimental-ui";
 import {
   useEffect,
   useLayoutEffect,
@@ -22,13 +25,6 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  experimental_FilePreview as FilePreview,
-  experimental_WideBlock as WideBlock,
-  experimental_useExperiment as useExperiment,
-  Markdown,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
-import {
   FRAME_HEIGHT_BEFORE_FIRST_REPORT,
   FRAME_MAX_HEIGHT,
   FRAME_MIN_HEIGHT,
@@ -39,7 +35,7 @@ import {
   readFrameContentHeight,
   readFrameLinkRequest,
 } from "./frame";
-import type { inlineVisRpcContract, PreviewTarget } from "./server.js";
+import { InlineVis, type PreviewTarget } from "./contract.js";
 import { appFontCss, useFrameTheme } from "./theme";
 
 type PreviewSource = "workspace" | "thread-storage";
@@ -545,8 +541,8 @@ function InlineVisDirective({
   message,
   previewCache,
 }: MessageDirectiveProps & { previewCache: PreviewCache }) {
-  const rpc = useRpc<typeof inlineVisRpcContract>();
-  const { navigate } = useEntry();
+  const service = useService(InlineVis);
+  const navigate = useService(Navigate);
   const fileAttr = attributes.file?.trim() ?? "";
   const sourceAttr = attributes.source;
   const heightAttr = attributes.height;
@@ -589,7 +585,7 @@ function InlineVisDirective({
 
     void (async () => {
       try {
-        const result = await rpc.call("preparePreview", {
+        const result = await service.preparePreview({
           threadId: message.threadId,
           file: fileAttr,
           ...(sourceAttr === undefined ? {} : { source: sourceAttr }),
@@ -628,7 +624,7 @@ function InlineVisDirective({
     heightError,
     message.threadId,
     previewCache,
-    rpc,
+    service,
     sourceAttr,
   ]);
 
@@ -834,7 +830,7 @@ function InlinedPageFrame({
   content: string;
   baseHref: string;
 }) {
-  const rpc = useRpc<typeof inlineVisRpcContract>();
+  const service = useService(InlineVis);
   const targetKey = JSON.stringify(target);
   const latestTarget = useRef(target);
   useLayoutEffect(() => {
@@ -843,7 +839,7 @@ function InlinedPageFrame({
   const [inlined, setInlined] = useState<string | null>(null);
   useEffect(() => {
     const cleanup = new AbortController();
-    rpc.call("inlineAssets", { target: latestTarget.current, content }).then(
+    service.inlineAssets({ target: latestTarget.current, content }).then(
       (result) => {
         if (!cleanup.signal.aborted) setInlined(result.content);
       },
@@ -852,7 +848,7 @@ function InlinedPageFrame({
       },
     );
     return () => cleanup.abort();
-  }, [rpc, targetKey, content]);
+  }, [service, targetKey, content]);
   if (inlined === null) return null;
   return (
     <ThemedFrame
@@ -893,12 +889,11 @@ function InlineVisPageOpener({ path, source, Original }: FileOpenerProps) {
   );
 }
 
-const entry = definePlugin({
-  runtime: "app",
-  inject: ["slots", "navigate"],
+export default definePlugin({
+  inject: [InlineVis, Navigate, Shell, ThreadsView],
   apply(ctx) {
     const previewCache: PreviewCache = new Map();
-    ctx.slots.register(messageDirective, {
+    ctx.threadsView.messageDirective.add({
       id: "inline-vis",
       component: (props) => (
         <InlineVisDirective
@@ -913,18 +908,16 @@ const entry = definePlugin({
         />
       ),
     });
-    ctx.slots.register(fileOpener, {
+    ctx.shell.fileOpener.add({
       id: PAGE_OPENER_ID,
       title: "Inline visualization page",
       extensions: [],
       component: InlineVisPageOpener,
     });
-    ctx.slots.register(codeFenceRenderer, {
+    ctx.shell.codeFenceRenderer.add({
       id: "inline-vis",
       languages: ["inline-vis"],
       component: InlineVisFence,
     });
   },
 });
-const useEntry = createContextHook<typeof entry>();
-export default entry;

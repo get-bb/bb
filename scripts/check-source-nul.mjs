@@ -13,6 +13,7 @@ const binaryExtensions = new Set([
   ".mp3",
   ".wasm",
   ".woff2",
+  ".br",
 ]);
 const { stdout } = await promisify(execFile)("git", ["ls-files", "-z"], {
   maxBuffer: 16 * 1024 * 1024,

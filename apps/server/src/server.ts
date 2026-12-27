@@ -878,6 +878,10 @@ export function createApp(
     },
     pluginHostArtifacts: deps.pluginHostArtifacts,
     aiServices: deps.aiServices,
+    agentSkills: deps.agentSkills,
+    skillRegistry: deps.skillRegistry,
+    promptHistory: deps.promptHistory,
+    terminalSessions: deps.terminalSessions,
     ensureSharedPortTunnel: (hostId) =>
       deps.sharedPorts.ensureTunnelIdentity(hostId, () =>
         callHostRetryableOnlineRpcForWork(deps, {

@@ -185,6 +185,13 @@ it for that provider, and `default` removes the override. It applies to
 existing threads too, including `bb thread log`. Settings → Providers has the
 same per-provider switch.
 
+Reasoning: the model picker shows a slider for models whose reasoning levels
+are ordered. Click the level name for the full list. A separate mode button
+(such as ∞ for Persistent) selects that level instead of the slider value; click
+again to restore the previous effort. Models with other custom levels show only
+the list. From the CLI, pass `--reasoning-level`; see
+`bb guide thread-messaging`.
+
 App links: explicit Markdown links to apps such as Linear and Reflect open on
 the viewing device, with confirmation unless that scheme was previously
 allowed. Choose Always allow to save an approval on that device. Settings →
@@ -232,12 +239,6 @@ connect over the first one that answers, and adds Settings → Devices, where
 sign in with a pairing code; see Server access and Sign in other devices in
 `bb guide machines`. It defaults on for early adopters. Turning it off, or on
 again, also turns Require sign-in off.
-`reasoningSlider` shows a stepped control in the model picker for ordered
-reasoning levels. Click the level name for the full list. A separate mode
-button (such as ∞ for Persistent) selects that level instead of the slider
-value; click again to restore the previous effort. Try it with
-`bb settings experiment reasoningSlider on` or
-`system.updateExperiments({ reasoningSlider: true })` in the SDK.
 `pluginUpdates` lists plugin updates on Settings → Updates with Update and
 Update all, and counts them in the sidebar updates badge; see `bb guide plugins`.
 `inlineVisEmbedAssets` embeds the images, media, scripts and stylesheets an
@@ -256,11 +257,15 @@ continued.
 once with `bb mcp-gateway add <url>` and call its tools from any thread. While
 it is off the plugin registers nothing and stored connections are kept. The
 `mcp-gateway` skill has the commands. It defaults on for early adopters.
+`storedTimeline` keeps each thread's timeline ready to show instead of
+rebuilding it from the thread's history. It defaults on for early adopters.
+Turning it off with `bb settings experiment storedTimeline off` goes back to
+rebuilding and removes the kept rows.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
-`replyToThreads`, `bbHarness`, and `mcpGateway`; an experiment you set yourself keeps your
-value.
+`replyToThreads`, `bbHarness`, `mcpGateway`, `sidebarPagination`, and
+`storedTimeline`; an experiment you set yourself keeps your value.
 
 Launcher settings
 
@@ -391,7 +396,7 @@ Every surface only one plugin can draw follows the same rule, bb's own
 plugins included: your pick wins while its plugin is enabled, otherwise
 Automatic uses the first plugin you installed (by plugin id), then bb's own
 (bundled or from bb's official marketplace), then bb's built-in view. Besides the thread list, navigation and composer
-keys, the picks are `diff.provider`, `sourceCode.provider` and
+keys, the picks are `diff.provider`, `sourceCode.provider`, `terminal.provider` and
 `threadHeader.titleProvider` (each also takes `__builtin__` for bb's own), and
 the JSON maps `fileOpener.byExtension`, `fileOpener.byFilename` (for files
 an opener claims by whole name, such as `dockerfile` or `.env`),

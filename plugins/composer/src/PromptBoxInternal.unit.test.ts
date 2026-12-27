@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import type { ComposerMention } from "@get-bb/plugin-sdk/app";
+import type { ComposerMention } from "@get-bb/plugin/ui";
 import {
   arePromptEditorValuesEqual,
   suppressPromptEditorAnchorActivation,

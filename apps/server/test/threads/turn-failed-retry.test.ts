@@ -1,8 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -1318,13 +1317,12 @@ describe("pooled provider retry integration", () => {
         now: () => number;
         env: NodeJS.ProcessEnv;
         fetch: typeof fetch;
-      }) => Parameters<typeof testFactory>[0] =
+      }) => Parameters<typeof startPlugin>[0] =
         poolModule.createAccountPoolPlugin;
       const retryModule = await import(
         new URL("../../../../plugins/provider-retry/server.ts", import.meta.url)
           .href
       );
-      const providerRetryPlugin = testFactory(retryModule.default);
       const retryAvailabilityMethod = "provider-retry.v1.availability";
       const retryAvailabilitySchema = z.object({
         kind: z.literal("blocked"),
@@ -1394,7 +1392,7 @@ describe("pooled provider retry integration", () => {
               },
             ),
         });
-        await testFactory(poolEntry)(pool.bb);
+        await startPlugin(poolEntry, { bb: pool.bb });
         await pool.harness.behavior.callRpc("account.add", {
           provider: "claude",
           apiKey: "test-account",
@@ -1441,7 +1439,7 @@ describe("pooled provider retry integration", () => {
         const failed = buildTurnFailedEvent(harness.db, thread.id);
         if (failed === null) throw new Error("Expected a failed turn");
         expect(failed.rateLimits).toBeNull();
-        await providerRetryPlugin(retry.bb);
+        await startPlugin(retryModule.default, retry);
         expect(
           (await retry.harness.behavior.emitThreadEvent("turn.failed", failed))
             .errors,
@@ -1573,8 +1571,8 @@ describe("pooled provider retry integration", () => {
               "../../../../plugins/provider-retry/server.ts",
               import.meta.url,
             ).href
-          )) as { default: Parameters<typeof testFactory>[0] };
-          await testFactory(retryEntry)(retry.bb);
+          )) as { default: Parameters<typeof startPlugin>[0] };
+          await startPlugin(retryEntry, retry);
           const result = await retry.harness.behavior.emitThreadEvent(
             "turn.failed",
             failure,

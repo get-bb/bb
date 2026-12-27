@@ -1,13 +1,13 @@
 import { useState } from "react";
 import {
-  experimental_PermissionModePicker as PermissionModePicker,
-  experimental_ProviderModelPicker as ProviderModelPicker,
-  type ExperimentalProviderModelPickerValue,
-} from "@get-bb/plugin-sdk/app";
+  PermissionModePicker,
+  ProviderModelPicker,
+  type ProviderModelPickerValue,
+} from "@get-bb/plugin/experimental-ui";
 import type { Preset, PresetPermissionMode } from "../../shared/contract.js";
 import { PRESET_ENVIRONMENT_KINDS } from "../../shared/contract.js";
 import { errorMessage } from "../../shared/errors.js";
-import type { TasksRpc } from "../../shell/data.js";
+import type { TasksClient } from "../../shell/data.js";
 import { selectMachines, useTasksQuery } from "../../shell/data.js";
 import {
   Dialog,
@@ -29,7 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "./shared.js";
 
-type ReasoningLevel = ExperimentalProviderModelPickerValue["reasoningLevel"];
+type ReasoningLevel = ProviderModelPickerValue["reasoningLevel"];
 type EnvironmentKind = (typeof PRESET_ENVIRONMENT_KINDS)[number];
 
 export const PERMISSION_LABELS: Record<PresetPermissionMode, string> = {
@@ -69,7 +69,7 @@ export interface PresetDraft {
   providerId: string;
   modelId: string;
   reasoningLevel: ReasoningLevel;
-  serviceTier: ExperimentalProviderModelPickerValue["serviceTier"];
+  serviceTier: ProviderModelPickerValue["serviceTier"];
   permissionMode: PresetPermissionMode;
   environmentKind: EnvironmentKind;
   baseBranch: string;
@@ -106,7 +106,7 @@ function presetDraft(preset: Preset): PresetDraft {
 }
 
 export async function savePresetDraft(
-  rpc: TasksRpc,
+  api: TasksClient,
   editing: Preset | null,
   draft: PresetDraft,
 ): Promise<void> {
@@ -126,9 +126,9 @@ export async function savePresetDraft(
     instructions: draft.instructions,
   };
   if (editing) {
-    await rpc.call("updatePreset", { presetId: editing.id, ...fields });
+    await api.updatePreset({ presetId: editing.id, ...fields });
   } else {
-    await rpc.call("createPreset", fields);
+    await api.createPreset(fields);
   }
 }
 
@@ -151,7 +151,10 @@ export function PresetDialog({
   const set = <K extends keyof PresetDraft>(key: K, value: PresetDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
-  const machinesQuery = useTasksQuery("listMachines", {}, selectMachines);
+  const machinesQuery = useTasksQuery(
+    (api) => api.listMachines({}),
+    selectMachines,
+  );
   const machines = machinesQuery.data;
 
   const canSubmit =
@@ -159,7 +162,7 @@ export function PresetDialog({
     draft.providerId.trim() !== "" &&
     draft.modelId.trim() !== "" &&
     !submitting;
-  const pickerValue: ExperimentalProviderModelPickerValue = {
+  const pickerValue: ProviderModelPickerValue = {
     providerId: draft.providerId,
     model: draft.modelId,
     reasoningLevel: draft.reasoningLevel,

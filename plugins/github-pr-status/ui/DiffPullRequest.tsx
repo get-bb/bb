@@ -1,8 +1,7 @@
-import { experimental_useRpcKeyedQuery } from "@get-bb/plugin-sdk/app";
-import { pullRequestsReadContract } from "../read-contract";
+import { useObserveKeys, useService } from "@get-bb/plugin/app";
 import { PullRequestBadge } from "./PullRequestRowMetadata";
 import { useOpenUrlClick } from "./PullRequestContextSegment";
-import type { PullRequest } from "../contract";
+import { PullRequestStatus, type PullRequest } from "../contract";
 
 function DiffPullRequestLink({ pullRequest }: { pullRequest: PullRequest }) {
   const onClick = useOpenUrlClick(pullRequest.url);
@@ -21,12 +20,8 @@ function DiffPullRequestLink({ pullRequest }: { pullRequest: PullRequest }) {
 }
 
 export function DiffPullRequest({ environmentId }: { environmentId: string }) {
-  const query = experimental_useRpcKeyedQuery({
-    contract: pullRequestsReadContract,
-    method: "pullRequests",
-    keys: [environmentId],
-  });
-  const row = query.data?.[environmentId];
+  const { pullRequests } = useService(PullRequestStatus);
+  const row = useObserveKeys(pullRequests, [environmentId]).data[environmentId];
   return row?.outcome === "available" ? (
     <DiffPullRequestLink pullRequest={row.pullRequest} />
   ) : null;

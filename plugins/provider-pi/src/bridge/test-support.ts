@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import { z } from "zod";
 import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
-import { experimental_trackChildProcesses } from "@get-bb/plugin-sdk/testing";
+import { experimental_trackChildProcesses } from "@get-bb/plugin/testing";
 import type {
   BridgeJsonRpcId,
   BridgeJsonRpcObject,

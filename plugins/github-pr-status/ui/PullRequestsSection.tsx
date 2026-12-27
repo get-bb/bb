@@ -1,11 +1,11 @@
 import {
-  experimental_InfoList as InfoList,
-  experimental_InfoSection as InfoSection,
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
-  useSettings,
-  type ExperimentalThreadContextCardProps,
-  type ExperimentalThreadInfoProps,
-} from "@get-bb/plugin-sdk/app";
+  InfoList,
+  InfoSection,
+  ThreadContextCardRow,
+  type ThreadContextCardProps,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
+import { useSettings } from "@get-bb/plugin/ui";
 import { useMemo } from "react";
 import { SHOW_PULL_REQUEST_SETTING } from "../contract";
 import { listPullRequestLines } from "./pull-request-list";
@@ -59,7 +59,7 @@ function CardLine({ line }: { line: PullRequestLine }) {
 export function PullRequestsContextCardSection({
   threadId,
   environment,
-}: ExperimentalThreadContextCardProps) {
+}: ThreadContextCardProps) {
   const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const lines = usePullRequestLines(
     useThreadPullRequests({ threadId, environment }, { enabled }),
@@ -99,7 +99,7 @@ function InfoLine({ line }: { line: PullRequestLine }) {
 export function PullRequestsInfoSection({
   threadId,
   environment,
-}: ExperimentalThreadInfoProps) {
+}: ThreadInfoProps) {
   const lines = usePullRequestLines(
     useThreadPullRequests({ threadId, environment }),
   );

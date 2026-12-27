@@ -1,4 +1,4 @@
-import { experimental_getHostPathComparisonKey as hostPath } from "@get-bb/plugin-sdk";
+import { getHostPathComparisonKey as hostPath } from "@get-bb/plugin/server";
 
 type ThreadLink = { environmentIds: Set<string>; threadId: string | null };
 

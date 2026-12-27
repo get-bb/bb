@@ -1,13 +1,12 @@
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type PluginCliContext,
-  type PluginCliRegistration,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+  type CliContext,
+  type CliResult,
+} from "@get-bb/plugin/server";
 import type { z } from "zod";
-import type { rpcContract } from "./contracts.js";
+import type { openSchema } from "./contracts.js";
 
 export type BrowserCliMethod =
   | "open"
@@ -22,7 +21,7 @@ export type BrowserCliMethod =
 export interface BrowserCliInput {
   threadId: string;
   sessionId?: string;
-  selection?: z.input<typeof rpcContract.open.input>["selection"];
+  selection?: z.input<typeof openSchema>["selection"];
   script?: string;
   timeoutMs?: number;
   page?: string;
@@ -57,18 +56,15 @@ const JSON_OPTION = {
 const REOPEN_HINT =
   "Open a new session with `bb browser-automation open --backend <desktop|local> --machine <host-id>`.";
 
-function resolveThreadId(
-  option: string | undefined,
-  ctx: PluginCliContext,
-): string {
+function resolveThreadId(option: string | undefined, ctx: CliContext): string {
   const threadId = option ?? ctx.threadId;
   if (threadId === undefined || threadId === "") {
-    throw new PluginCliError("Run from a BB thread or pass --thread <id>", {
+    throw new CliError("Run from a BB thread or pass --thread <id>", {
       code: "thread_required",
     });
   }
   if (ctx.threadId !== undefined && threadId !== ctx.threadId) {
-    throw new PluginCliError(
+    throw new CliError(
       "CLI calls from a thread cannot access another thread's browser session",
       { code: "cross_thread" },
     );
@@ -77,11 +73,8 @@ function resolveThreadId(
 }
 
 export function createBrowserAutomationCli(deps: {
-  execute(
-    request: BrowserCliRequest,
-    ctx: PluginCliContext,
-  ): Promise<PluginCliResult>;
-}): PluginCliRegistration {
+  execute(request: BrowserCliRequest, ctx: CliContext): Promise<CliResult>;
+}): ReturnType<typeof defineCli> {
   return defineCli({
     name: "browser-automation",
     summary: "Persistent DevBrowser desktop and headless sessions",
@@ -133,7 +126,7 @@ export function createBrowserAutomationCli(deps: {
               input.options.desktop !== undefined ||
               input.options.tab !== undefined
             ) {
-              throw new PluginCliError(
+              throw new CliError(
                 "Local sessions require --headless and cannot select desktop tabs",
                 { code: "invalid_selection" },
               );
@@ -148,7 +141,7 @@ export function createBrowserAutomationCli(deps: {
           }
           const instanceId = input.options.desktop;
           if (instanceId === undefined || input.options.headless) {
-            throw new PluginCliError(
+            throw new CliError(
               "Desktop sessions require --desktop <instance-id> and cannot use --headless",
               { code: "invalid_selection" },
             );
@@ -360,12 +353,12 @@ export function createBrowserAutomationCli(deps: {
   });
 }
 
-export function browserCliFailure(error: unknown): PluginCliError {
-  if (error instanceof PluginCliError) return error;
+export function browserCliFailure(error: unknown): CliError {
+  if (error instanceof CliError) return error;
   const message =
     error instanceof Error ? error.message : "Browser command failed";
   if (/cancelled or timed out/u.test(message)) {
-    return new PluginCliError(message, {
+    return new CliError(message, {
       code: "session_unavailable",
       hint: `${REOPEN_HINT} If the script needs longer, pass a larger \`--timeout\` (maximum 120 seconds).`,
     });
@@ -375,16 +368,16 @@ export function browserCliFailure(error: unknown): PluginCliError {
       message,
     )
   ) {
-    return new PluginCliError(message, {
+    return new CliError(message, {
       code: "session_unavailable",
       hint: REOPEN_HINT,
     });
   }
   if (/screenshot|JPEG/iu.test(message)) {
-    return new PluginCliError(message, {
+    return new CliError(message, {
       code: "screenshot_limit",
       hint: "Return at most 4 JPEG screenshots per run, 500 KB combined.",
     });
   }
-  return new PluginCliError(message, { code: "command_failed" });
+  return new CliError(message, { code: "command_failed" });
 }

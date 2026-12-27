@@ -1,4 +1,3 @@
-const PLUGIN_SDK_PACKAGE = "@get-bb/plugin-sdk";
 const SHARED_UI_PACKAGE = "@bb/shared-ui";
 const DEPENDENCY_FIELDS = [
   "dependencies",
@@ -86,7 +85,7 @@ export function registryPackages(items, { shimmedPackages, versions }) {
 
 export function forkPluginPackageJson(
   manifest,
-  { sdkSpecifier, workspaceBinsByPackage, registryDependencies },
+  { packages, workspaceBinsByPackage, registryDependencies },
 ) {
   const forked = structuredClone(manifest);
   const droppedDevDependencies = [];
@@ -95,8 +94,8 @@ export function forkPluginPackageJson(
     if (dependencies === undefined) continue;
     for (const [name, specifier] of Object.entries(dependencies)) {
       if (!isWorkspaceSpecifier(specifier)) continue;
-      if (name === PLUGIN_SDK_PACKAGE) {
-        dependencies[name] = sdkSpecifier;
+      if (packages.has(name)) {
+        dependencies[name] = packages.get(name);
         continue;
       }
       if (name === SHARED_UI_PACKAGE) {

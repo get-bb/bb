@@ -1,3 +1,4 @@
+import { RequiredPluginNotice } from "@/components/plugin/RequiredPluginNotice";
 import {
   useCallback,
   useEffect,
@@ -130,12 +131,12 @@ export function SidebarNavigationProviderMount({
   if (resolved.kind === "loading") return null;
   if (resolved.kind === "missing") {
     return (
-      <div
-        role="status"
-        data-sidebar-navigation-placeholder="missing"
-        className="px-4 py-2 text-sm text-muted-foreground"
-      >
-        No navigation plugin is enabled.
+      <div data-sidebar-navigation-placeholder="missing">
+        <RequiredPluginNotice
+          pluginId="navigation"
+          part="sidebar navigation"
+          className="px-4 py-2"
+        />
       </div>
     );
   }

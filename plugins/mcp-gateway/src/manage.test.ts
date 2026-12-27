@@ -1,8 +1,7 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
-import type { JsonValue } from "@get-bb/plugin-sdk";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { HttpError } from "@get-bb/plugin/server";
+import type { JsonValue } from "@get-bb/plugin/ui";
 import { generateKeyPairSync } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -84,7 +83,7 @@ async function load(
     const { path } = z.object({ path: z.string() }).parse(raw);
     const content = options.files?.[path];
     if (content === undefined) {
-      throw new experimental_BbHttpError({
+      throw new HttpError({
         code: null,
         status: 404,
         message: "not found",
@@ -122,7 +121,7 @@ async function load(
     work.then(settled, settled);
     return work;
   };
-  await testFactory(
+  await startPlugin(
     gatewayEntry({
       ...(options.imports === undefined
         ? {}
@@ -131,7 +130,8 @@ async function load(
         ? {}
         : { signInPrompt: () => options.signInPrompt ?? null }),
     }),
-  )(host.bb);
+    { bb: host.bb },
+  );
   const agentTool = (threadId: string, name: string, input: unknown) =>
     track(
       host.harness.behavior.callAgentTool(name, input, {

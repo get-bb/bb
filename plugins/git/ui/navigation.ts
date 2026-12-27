@@ -1,9 +1,6 @@
-import type { AppContext } from "@get-bb/plugin-sdk/next";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 
-const useGitContext = createContextHook<{
-  contextType: AppContext<["navigate"]>;
-}>();
 export function useGitNavigation() {
-  return useGitContext().navigate;
+  return useService(Navigate);
 }

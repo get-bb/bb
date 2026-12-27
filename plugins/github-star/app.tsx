@@ -1,14 +1,11 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
-import {
-  definePluginApp,
-  experimental_usePluginId,
-  useBbNavigate,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
+import { Navigate, Shell } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { usePluginId } from "@get-bb/plugin/experimental-ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import type { githubStarRpcContract } from "./server.js";
+import { GitHubStar } from "./contract.js";
 
 export const REPOSITORY_URL = "https://github.com/get-bb/bb";
 export const IDLE_MS = 30_000;
@@ -112,13 +109,13 @@ function StarToast({ onStar, pluginId, toastId }: StarToastProps) {
 }
 
 function GitHubStarPrompt() {
-  const rpc = useRpc<typeof githubStarRpcContract>();
-  const navigate = useBbNavigate();
+  const star = useService(GitHubStar);
+  const navigate = useService(Navigate);
   const navigateRef = useRef(navigate);
   useEffect(() => {
     navigateRef.current = navigate;
   }, [navigate]);
-  const pluginId = experimental_usePluginId();
+  const pluginId = usePluginId();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,7 +124,7 @@ function GitHubStarPrompt() {
       while (!signal.aborted) {
         await waitForIdle(signal);
         if (signal.aborted) return;
-        const { outcome } = await rpc.call("claim", null);
+        const { outcome } = await star.claim();
         if (outcome === "done") return;
         if (outcome === "show") {
           toast.custom(
@@ -147,14 +144,14 @@ function GitHubStarPrompt() {
     };
     run().catch(() => undefined);
     return () => controller.abort();
-  }, [pluginId, rpc]);
+  }, [pluginId, star]);
 
   return null;
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_appOverlay({
-    id: "prompt",
-    component: GitHubStarPrompt,
-  });
+export default definePlugin({
+  inject: [GitHubStar, Navigate, Shell],
+  apply(ctx) {
+    ctx.shell.appOverlay.add({ id: "prompt", component: GitHubStarPrompt });
+  },
 });

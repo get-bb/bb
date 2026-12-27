@@ -31,21 +31,21 @@ import { blurActiveKeyboardInputWithin } from "@bb/shared-ui/overlay-trigger";
 import { Pill } from "@bb/shared-ui/pill";
 import { TruncateStart } from "@bb/shared-ui/truncate-start";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
+import { useBranches } from "@get-bb/plugin/experimental-ui";
+import type {
+  JsonValue,
+  EnvironmentProviderInputsProps,
+} from "@get-bb/plugin/ui";
+import { Navigate, Shell } from "@get-bb/plugin";
+import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
-  definePluginApp,
-  experimental_useBranches,
-  useBbNavigate,
-  useRealtime,
-  useRpc,
-  type JsonValue,
-  type PluginEnvironmentProviderInputsProps,
-} from "@get-bb/plugin-sdk/app";
-import { WARM_POOLS_CHANGED_CHANNEL } from "./channels.js";
-import type { DiscoveredWorktree } from "./contract.js";
+  Worktrees,
+  type DiscoveredWorktree,
+  type WarmPoolStatus,
+} from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import { WarmPoolSettings } from "./warm-pool-settings.js";
-import type { WorktreeInputs, worktreeRpcContract } from "./server.js";
-import type { WarmPoolStatus } from "./warm-pools.js";
+import type { WorktreeInputs } from "./server.js";
 
 const DEFAULT_INPUTS: WorktreeInputs = {
   branch: { kind: "default" },
@@ -180,10 +180,10 @@ function WorktreeInputsControl({
   target,
   value,
   onChange,
-}: PluginEnvironmentProviderInputsProps) {
+}: EnvironmentProviderInputsProps) {
   const hostId = target.kind === "existing-host" ? target.hostId : null;
-  const rpc = useRpc<typeof worktreeRpcContract>();
-  const navigate = useBbNavigate();
+  const client = useService(Worktrees);
+  const navigate = useService(Navigate);
   const [worktreeResult, setWorktreeResult] = useState<{
     projectId: string;
     hostId: string;
@@ -204,12 +204,11 @@ function WorktreeInputsControl({
   } | null>(null);
   const [baseRefresh, setBaseRefresh] = useState(0);
   const [open, setOpen] = useState(false);
-  const [warmResult, setWarmResult] = useState<{
-    projectId: string;
-    hostId: string;
-    ready: number;
-  } | null>(null);
-  const warmRequest = useRef(0);
+  const warmPools = useObserve(
+    open && projectId !== null && hostId !== null
+      ? client.warmPoolStatus({})
+      : undefined,
+  );
   const [folderResult, setFolderResult] = useState<{
     projectId: string;
     hostId: string;
@@ -227,7 +226,7 @@ function WorktreeInputsControl({
     existingPath === null ? "new" : "existing";
   const [intent, setIntent] = useState<WorktreeIntent>(selectedIntent);
 
-  const branchState = experimental_useBranches({
+  const branchState = useBranches({
     hostId,
     projectId,
     query: intent === "new" ? deferredQuery.trim().toLowerCase() : "",
@@ -258,7 +257,7 @@ function WorktreeInputsControl({
       error: false,
     });
     try {
-      const result = await rpc.call("listExistingWorktrees", {
+      const result = await client.listExistingWorktrees({
         projectId,
         hostId,
       });
@@ -281,7 +280,7 @@ function WorktreeInputsControl({
           error: true,
         });
     }
-  }, [projectId, hostId, rpc]);
+  }, [projectId, hostId, client]);
 
   useEffect(() => {
     return () => {
@@ -289,38 +288,11 @@ function WorktreeInputsControl({
     };
   }, [refreshWorktrees]);
 
-  const refreshWarmPool = useCallback(() => {
-    const request = ++warmRequest.current;
-    if (!open || projectId === null || hostId === null) return;
-    rpc.call("warmPoolStatus", {}).then(
-      (status) => {
-        if (request === warmRequest.current)
-          setWarmResult({
-            projectId,
-            hostId,
-            ready: warmReadyCount(status, projectId, hostId),
-          });
-      },
-      () => {
-        if (request === warmRequest.current)
-          setWarmResult({ projectId, hostId, ready: 0 });
-      },
-    );
-  }, [open, projectId, hostId, rpc]);
-
-  useEffect(() => {
-    refreshWarmPool();
-    return () => {
-      warmRequest.current += 1;
-    };
-  }, [refreshWarmPool]);
-  useRealtime(WARM_POOLS_CHANGED_CHANNEL, refreshWarmPool);
-
   const hasFolders = folders.length > 0;
   useEffect(() => {
     if ((!open && !hasFolders) || projectId === null || hostId === null) return;
     let active = true;
-    rpc.call("listBranchableFolders", { projectId, hostId }).then(
+    client.listBranchableFolders({ projectId, hostId }).then(
       (result) => {
         if (active)
           setFolderResult({ projectId, hostId, folders: result.folders });
@@ -332,7 +304,7 @@ function WorktreeInputsControl({
     return () => {
       active = false;
     };
-  }, [open, hasFolders, projectId, hostId, rpc]);
+  }, [open, hasFolders, projectId, hostId, client]);
 
   const loadedFolders =
     folderResult?.projectId === projectId && folderResult?.hostId === hostId
@@ -366,8 +338,8 @@ function WorktreeInputsControl({
     if (projectId === null || branchName !== null || existingPath !== null)
       return;
     let active = true;
-    void rpc
-      .call("defaultBaseBranch", { projectId, hostId })
+    void client
+      .defaultBaseBranch({ projectId, hostId })
       .then((result) => {
         if (active) setBaseResult({ projectId, hostId, branch: result.branch });
       })
@@ -377,7 +349,7 @@ function WorktreeInputsControl({
     return () => {
       active = false;
     };
-  }, [projectId, hostId, branchName, existingPath, baseRefresh, rpc]);
+  }, [projectId, hostId, branchName, existingPath, baseRefresh, client]);
 
   useEffect(() => {
     if (open) setIntent(selectedIntent);
@@ -420,8 +392,8 @@ function WorktreeInputsControl({
       : null;
   const baseBranchLabel = branchName ?? defaultBase ?? "default";
   const warmReady =
-    warmResult?.projectId === projectId && warmResult?.hostId === hostId
-      ? warmResult.ready
+    warmPools?.status === "ready" && projectId !== null && hostId !== null
+      ? warmReadyCount(warmPools.data, projectId, hostId)
       : 0;
   const offeredFolders = loadedFolders ?? [];
   const folderOptions = [
@@ -476,7 +448,7 @@ function WorktreeInputsControl({
   };
   const openWorktreeSettings = () => {
     updateOpen(false);
-    navigate.experimental_toSettings();
+    navigate.toSettings();
   };
 
   return (
@@ -727,16 +699,19 @@ function WorktreeInputsControl({
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "warm-worktrees",
-    title: "Warm worktrees",
-    description:
-      "Worktrees set up ahead of time, so new threads on the default branch start right away. Each machine keeps the project's count unless you set its own.",
-    component: WarmPoolSettings,
-  });
-  app.slots.experimental_environmentProviderInputs({
-    environmentProviderId: GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID,
-    component: WorktreeInputsControl,
-  });
+export default definePlugin({
+  inject: [Navigate, Shell, Worktrees],
+  apply(ctx) {
+    ctx.shell.settingsSection.add({
+      id: "warm-worktrees",
+      title: "Warm worktrees",
+      description:
+        "Worktrees set up ahead of time, so new threads on the default branch start right away. Each machine keeps the project's count unless you set its own.",
+      component: WarmPoolSettings,
+    });
+    ctx.shell.environmentProviderInputs.add({
+      environmentProviderId: GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID,
+      component: WorktreeInputsControl,
+    });
+  },
 });

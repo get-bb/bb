@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import { MachineAccessControls } from "@/components/settings/MachineAccessSettings";
+import { MachineAccessControls } from "@/components/machines/MachineAccessSettings";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { machineServerAccessReady } from "@/components/machines/machine-server-access";
 import {
@@ -37,7 +37,7 @@ import {
   getMutationErrorMessage,
   isAbortLikeError,
 } from "@/lib/mutation-errors";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 const MANUAL_MACHINE_PROVIDER_ID = "manual";
 

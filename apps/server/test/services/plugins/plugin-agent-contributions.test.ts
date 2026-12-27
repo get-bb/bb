@@ -6,7 +6,7 @@ import { type DbConnection } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { encodeClientTurnRequestIdNumber } from "@bb/domain";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -14,7 +14,6 @@ import {
 import {
   SkillTreeRegistry,
   resolveProjectSkillSourceFromContent,
-  resolveSkillCatalogEntries,
 } from "../../../src/services/skills/injected-skills.js";
 import {
   buildExecutionOptions,
@@ -35,6 +34,7 @@ import {
   type TestAppHarness,
 } from "../../helpers/test-app.js";
 import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
+import { resolveSkillCatalogEntries } from "../../helpers/agent-skills.js";
 
 const logger = testLogger as unknown as Logger;
 
@@ -105,7 +105,7 @@ describe("plugin skills tier", () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-skills-test-"));
     service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -217,7 +217,7 @@ describe("plugin agent contributions reach thread runtime config", () => {
   it("isolates resolver failures and timeouts", async () => {
     const db = createMigratedConnection();
     const service = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {

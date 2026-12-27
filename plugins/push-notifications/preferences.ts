@@ -1,4 +1,4 @@
-import type { Threads } from "@get-bb/plugin-sdk/next";
+import type { Client, Threads } from "@get-bb/plugin";
 import { z } from "zod";
 
 export const notificationLevelSchema = z.enum(["all", "input-only", "muted"]);
@@ -166,7 +166,7 @@ export interface NotificationPreferences {
 }
 
 export function createNotificationPreferences(args: {
-  threads: Threads;
+  threads: Client<typeof Threads>;
   getDefaults(): Promise<NotificationDefaults>;
   publish(threadIds: readonly string[]): void;
 }): NotificationPreferences {

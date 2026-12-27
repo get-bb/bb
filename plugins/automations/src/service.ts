@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { isAbsolute, join } from "node:path";
-import type { Projects } from "@get-bb/plugin-sdk/next";
+import type { Client, Projects } from "@get-bb/plugin";
 import { z } from "zod";
 import {
   createAutomation,
@@ -78,7 +78,7 @@ import {
   projectPathForHost,
 } from "./working-directory.js";
 
-type ProjectReads = Pick<Projects, "list" | "get">;
+type ProjectReads = Pick<Client<typeof Projects>, "list" | "get">;
 export interface SystemReads {
   config(): Promise<{ primaryHostId: string | null }>;
 }

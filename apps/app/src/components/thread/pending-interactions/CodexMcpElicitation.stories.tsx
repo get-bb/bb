@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { JsonValue } from "@bb/domain";
-import { collectPluginAppRegistrations } from "@/lib/plugin-app-definition";
+import { collectFixturePlugin } from "@/test/fixtures/plugin-context";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   removePluginSlotRegistrations,
@@ -9,8 +9,13 @@ import {
 import { PluginPendingInteractionComposer } from "@/components/plugin/PluginPendingInteractionComposer";
 import { loadPluginAppDefinition } from "../../../../.ladle/plugin-app-module";
 
-const codexApp = await loadPluginAppDefinition(
-  import.meta.glob<unknown>("../../../../../../plugins/provider-codex/app.tsx"),
+const { appContext, pendingInteractions } = collectFixturePlugin(
+  "provider-codex",
+  await loadPluginAppDefinition(
+    import.meta.glob<unknown>(
+      "../../../../../../plugins/provider-codex/app.tsx",
+    ),
+  ),
 );
 
 export default { title: "plugins/Codex MCP elicitation" };
@@ -19,10 +24,7 @@ function Elicitation({ title, data }: { title: string; data: JsonValue }) {
   useEffect(() => {
     setPluginSlotRegistrations(
       "provider-codex",
-      makePluginRegistrationSet({
-        pendingInteractions:
-          collectPluginAppRegistrations(codexApp).pendingInteractions,
-      }),
+      makePluginRegistrationSet({ appContext, pendingInteractions }),
     );
     return () => removePluginSlotRegistrations("provider-codex");
   }, []);

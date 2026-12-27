@@ -19,6 +19,7 @@
   "include": [
     "server.ts",
     "app.tsx",
+    "app.test.tsx",
     "app/**/*.ts",
     "app/**/*.tsx",
     "vitest.config.ts"

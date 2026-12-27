@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import Ajv from "ajv";
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
+import type { ServerContext } from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
   WORKFLOW_CALL_CACHE_VERSION,
@@ -80,7 +81,10 @@ import {
   type ReadDecision,
 } from "./retry-handoff.js";
 import { parseStoredAgentOptions } from "./validation.js";
-import { prepareWorkflowSource } from "./workflow-input.js";
+import {
+  prepareWorkflowSource,
+  type SourceServices,
+} from "./workflow-input.js";
 
 const executionValuesSchema = z.object({
   model: z.string().min(1),
@@ -360,7 +364,6 @@ export interface WorkflowService {
   inspectActiveForThread(threadId: string): WorkflowRunInspection[];
   list(projectId: string, limit: number): WorkflowRunRow[];
   stop(runId: string): Promise<boolean>;
-  updateSettings(settings: WorkflowSettings): void;
   runWorker(signal: AbortSignal): Promise<void>;
   onThreadIdle(threadId: string, output: string | null): void;
   onThreadFailed(threadId: string, error: string | null): void;
@@ -402,23 +405,21 @@ export interface WorkflowRunInspectionPage {
 
 export function createWorkflowService(
   {
-    legacy: bb,
+    log,
     pluginId,
-    providers: directory,
-    refresh,
     readDecision,
-  }: {
-    legacy: BbPluginApi;
-    pluginId: string;
-    providers: import("./workflow-input.js").ProviderReads;
-    readDecision: ReadDecision;
-    refresh(threadId: string): void;
-  },
+    refresh,
+    ...services
+  }: SourceServices &
+    Pick<ServerContext, "log" | "pluginId"> & {
+      readDecision: ReadDecision;
+      refresh(threadId: string): void;
+    },
   db: Db,
-  initialSettings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
+  settings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
 ): WorkflowService {
+  const { threads } = services;
   let shuttingDown = false;
-  let currentSettings = initialSettings;
   let workRequested = true;
   let wakeWaiter: (() => void) | null = null;
 
@@ -479,7 +480,7 @@ export function createWorkflowService(
 
   async function originUnavailable(threadId: string): Promise<boolean> {
     try {
-      const origin = await bb.sdk.threads.get({ threadId });
+      const origin = await threads.get(threadId);
       return origin.archivedAt != null;
     } catch (error) {
       if (isMissingThread(error)) return true;
@@ -510,7 +511,7 @@ export function createWorkflowService(
         if (await originUnavailable(threadId))
           await onOriginUnavailable(threadId);
       } catch (error) {
-        bb.log.warn(
+        log.warn(
           `Could not reconcile workflow origin ${threadId}: ${message(error)}`,
         );
       }
@@ -527,18 +528,18 @@ export function createWorkflowService(
   async function discoverWorkers(): Promise<void> {
     let offset = 0;
     while (true) {
-      const threads = await bb.sdk.threads.list({
+      const page = await threads.list({
         originPluginId: pluginId,
         includeHidden: true,
         archived: false,
         limit: 100,
         offset,
       });
-      for (const thread of threads) {
+      for (const thread of page) {
         if (hasWorker(db, thread.id)) continue;
         try {
           const metadata = ownershipSchema.safeParse(
-            await bb.sdk.threads.getPluginMetadata({ threadId: thread.id }),
+            await threads.metadata.get(thread.id),
           );
           if (!metadata.success) continue;
           const owner = metadata.data;
@@ -551,13 +552,13 @@ export function createWorkflowService(
           );
         } catch (error) {
           if (!isMissingThread(error))
-            bb.log.warn(
+            log.warn(
               `Could not discover workflow worker ${thread.id}: ${message(error)}`,
             );
         }
       }
-      if (threads.length < 100) break;
-      offset += threads.length;
+      if (page.length < 100) break;
+      offset += page.length;
     }
   }
 
@@ -582,12 +583,12 @@ export function createWorkflowService(
   async function stopChild(threadId: string): Promise<void> {
     const pending = childStops.get(threadId);
     if (pending !== undefined) return pending;
-    const stopping = bb.sdk.threads
-      .stop({ threadId })
+    const stopping = threads
+      .stop(threadId)
       .then(() => undefined)
       .catch((error) => {
         if (!isMissingThread(error)) {
-          bb.log.warn(
+          log.warn(
             `Could not stop workflow worker ${threadId}: ${message(error)}`,
           );
         }
@@ -602,14 +603,12 @@ export function createWorkflowService(
   }
 
   async function resolveOrigin(input: StartWorkflowInput) {
-    const thread = await bb.sdk.threads.get({ threadId: input.originThreadId });
+    const thread = await threads.get(input.originThreadId);
     if (thread.environmentId === null) {
       throw new Error("Workflow origin thread has no environment");
     }
     const defaults = executionValuesSchema.parse(
-      await bb.sdk.threads.defaultExecutionOptions({
-        threadId: input.originThreadId,
-      }),
+      await threads.defaultExecutionOptions(input.originThreadId),
     );
     return {
       environmentId: thread.environmentId,
@@ -671,7 +670,7 @@ export function createWorkflowService(
       source: input.source,
       sourceHash: createHash("sha256").update(input.source).digest("hex"),
       argsJson: JSON.stringify(input.args),
-      settingsJson: JSON.stringify(currentSettings),
+      settingsJson: JSON.stringify(settings),
       resumedFromRunId: input.resumedFromRunId,
     });
     wakeWorker();
@@ -762,7 +761,7 @@ export function createWorkflowService(
       model: run.originModel,
       reasoningLevel: run.originReasoningLevel,
     };
-    const providers = await directory.list({
+    const providers = await services.providers.list({
       environmentId: run.environmentId,
     });
     throwIfCancelled(signal);
@@ -774,7 +773,7 @@ export function createWorkflowService(
         `Provider ${JSON.stringify(requested.provider)} is not available on this workflow host`,
       );
     }
-    const catalog = await directory.models({
+    const catalog = await services.providers.models({
       environmentId: run.environmentId,
       providerId: requested.provider,
       selectedModel: requested.model,
@@ -977,7 +976,7 @@ export function createWorkflowService(
         }
         throwIfCancelled(signal);
         spawningCalls.add(call.id);
-        const child = await bb.sdk.threads.spawn({
+        const child = await threads.spawn({
           lifecycleOwnerThreadId: run.originThreadId,
           pluginMetadata: {
             workflowWorker: 1,
@@ -1044,7 +1043,7 @@ export function createWorkflowService(
           }
           call = reopened;
           publishRunsChanged(run.originThreadId);
-          bb.log.info(
+          log.info(
             `[${run.id}] Agent call ${callIndex + 1} keeps worker ${failedWorker}: ${handoff.reason}`,
           );
           try {
@@ -1055,7 +1054,7 @@ export function createWorkflowService(
           }
         }
         if (providerRetryGaveUp !== null) {
-          bb.log.info(
+          log.info(
             `[${run.id}] Agent call ${callIndex + 1} is not retried: provider retry declined it (${providerRetryGaveUp})`,
           );
           throw failure;
@@ -1069,7 +1068,7 @@ export function createWorkflowService(
         if (queued === null) throw failure;
         call = queued;
         publishRunsChanged(run.originThreadId);
-        bb.log.warn(
+        log.warn(
           `[${run.id}] Retrying agent call ${callIndex + 1} after transient provider failure ` +
             `(${call.providerRetryAttempts}/${PROVIDER_RETRY_DELAYS_MS.length}) in ${delay} ms: ${detail}`,
         );
@@ -1086,13 +1085,13 @@ export function createWorkflowService(
     while (true) {
       let handoff: RetryHandoff;
       try {
-        handoff = await readRetryHandoff(bb, readDecision, {
+        handoff = await readRetryHandoff(threads, readDecision, {
           threadId,
           failedAt,
           now: Date.now(),
         });
       } catch (error) {
-        bb.log.warn(
+        log.warn(
           `Could not read the retry state of workflow worker ${threadId}: ${message(error)}`,
         );
         handoff =
@@ -1116,16 +1115,16 @@ export function createWorkflowService(
     signal.addEventListener("abort", stopOnAbort, { once: true });
     if (origin === "handed-off") {
       try {
-        const current = await bb.sdk.threads.get({ threadId });
+        const current = await threads.get(threadId);
         throwIfCancelled(signal);
         if (current.status === "idle") {
-          const output = await bb.sdk.threads.output({ threadId });
+          const output = await threads.output(threadId);
           throwIfCancelled(signal);
-          onThreadIdle(threadId, output.output);
+          onThreadIdle(threadId, output);
         } else if (
           current.status === "error" &&
           (
-            await readRetryHandoff(bb, readDecision, {
+            await readRetryHandoff(threads, readDecision, {
               threadId,
               failedAt: Date.now(),
               now: Date.now(),
@@ -1142,7 +1141,7 @@ export function createWorkflowService(
           await stopChild(threadId);
           throw error;
         }
-        bb.log.warn(
+        log.warn(
           `Could not reconcile workflow worker ${threadId}: ${message(error)}`,
         );
       }
@@ -1252,17 +1251,10 @@ export function createWorkflowService(
       }
 
       try {
-        await bb.sdk.threads.send({
+        await threads.send(
           threadId,
-          mode: "auto",
-          input: [
-            {
-              type: "text",
-              text: `Structured result missing or invalid (${detail}). Call bb_workflow_result with one value matching the required schema. Corrective turn ${attempts} of ${MAX_REPAIR_ATTEMPTS}.`,
-              mentions: [],
-            },
-          ],
-        });
+          `Structured result missing or invalid (${detail}). Call bb_workflow_result with one value matching the required schema. Corrective turn ${attempts} of ${MAX_REPAIR_ATTEMPTS}.`,
+        );
         return;
       } catch (error) {
         const correctionError = `Could not request structured-output correction: ${message(error)}`;
@@ -1293,7 +1285,7 @@ export function createWorkflowService(
     idleHandlers.add(call.id);
     const task = handleThreadIdle(threadId, output)
       .catch((error) => {
-        bb.log.error(
+        log.error(
           `Could not handle idle workflow worker ${threadId}: ${message(error)}`,
         );
         failThreadCall(
@@ -1437,10 +1429,9 @@ export function createWorkflowService(
         await onOriginUnavailable(latest.originThreadId);
         return;
       }
-      await bb.sdk.threads.send({
-        threadId: latest.originThreadId,
-        mode: "steer-if-active",
-        input: [
+      await threads.send(
+        latest.originThreadId,
+        [
           {
             type: "text",
             text: formatWorkflowNotification(
@@ -1451,7 +1442,8 @@ export function createWorkflowService(
             visibility: "agent-only",
           },
         ],
-      });
+        { mode: "steer-if-active" },
+      );
       markNotificationSent(db, run.id);
     } catch (error) {
       const detail = message(error);
@@ -1469,7 +1461,7 @@ export function createWorkflowService(
           run.id,
           `Origin thread is unavailable: ${detail}`,
         );
-        bb.log.warn(
+        log.warn(
           `Settled workflow notification ${run.id} without delivery because its origin thread is unavailable`,
         );
         return;
@@ -1484,7 +1476,7 @@ export function createWorkflowService(
         error: detail,
         nextAttemptAt: Date.now() + delay,
       });
-      bb.log.error(
+      log.error(
         `Could not notify workflow origin for ${run.id}; retrying in ${delay} ms: ${detail}`,
       );
     }
@@ -1580,8 +1572,7 @@ export function createWorkflowService(
       ) {
         const prepareAndLaunch = async () => {
           const prepared = await prepareWorkflowSource(
-            bb,
-            directory,
+            services,
             { projectId: run.projectId, environmentId: run.environmentId },
             workflowReferenceToSourceInput(reference),
           );
@@ -1632,7 +1623,7 @@ export function createWorkflowService(
         return result;
       },
       log(text) {
-        bb.log.info(`[${run.id}] ${text}`);
+        log.info(`[${run.id}] ${text}`);
       },
       phase(title) {
         updateRunPhase(db, run.id, title);
@@ -1689,7 +1680,7 @@ export function createWorkflowService(
 
   function isMissingThread(error: unknown): boolean {
     return (
-      error instanceof experimental_BbHttpError &&
+      error instanceof HttpError &&
       (error.status === 404 || error.code === "thread_not_found")
     );
   }
@@ -1698,12 +1689,12 @@ export function createWorkflowService(
     for (const call of listRunningCalls(db)) {
       const threadId = call.childThreadId!;
       try {
-        const thread = await bb.sdk.threads.get({ threadId });
+        const thread = await threads.get(threadId);
         if (thread.archivedAt != null) {
           failThreadCall(threadId, "Workflow worker was archived");
         } else if (thread.status === "idle") {
-          const output = await bb.sdk.threads.output({ threadId });
-          onThreadIdle(threadId, output.output);
+          const output = await threads.output(threadId);
+          onThreadIdle(threadId, output);
           await idleHandlerTasks.get(call.id);
         } else if (thread.status === "error") {
           failThreadCall(threadId, "Workflow worker is in an error state");
@@ -1712,7 +1703,7 @@ export function createWorkflowService(
         if (isMissingThread(error)) {
           failThreadCall(threadId, "Workflow worker was deleted");
         } else {
-          bb.log.warn(
+          log.warn(
             `Could not reconcile workflow worker ${threadId}: ${message(error)}`,
           );
         }
@@ -1735,12 +1726,12 @@ export function createWorkflowService(
 
   async function archiveRetiredWorker(threadId: string): Promise<boolean> {
     try {
-      await bb.sdk.threads.stop({ threadId });
-      await bb.sdk.threads.archive({ threadId });
+      await threads.stop(threadId);
+      await threads.archive(threadId);
       return true;
     } catch (error) {
       if (isMissingThread(error)) return true;
-      bb.log.warn(
+      log.warn(
         `Could not archive retired workflow worker ${threadId}: ${message(error)}`,
       );
       return false;
@@ -1762,7 +1753,7 @@ export function createWorkflowService(
       try {
         await operation();
       } catch (error) {
-        bb.log.error(
+        log.error(
           `Workflow maintenance step ${name} failed: ${message(error)}`,
         );
       }
@@ -1790,7 +1781,7 @@ export function createWorkflowService(
       try {
         await operation();
       } catch (error) {
-        bb.log.error(
+        log.error(
           `Workflow startup reconciliation ${name} failed: ${message(error)}`,
         );
       }
@@ -1800,11 +1791,11 @@ export function createWorkflowService(
     let lastMaintenanceAt = -Infinity;
     let dueAt = 0;
     while (!signal.aborted) {
-      const shouldClaim = workRequested;
+      const shouldClaim = workRequested || Date.now() >= dueAt;
       workRequested = false;
       if (shouldClaim) maintenanceRequested = true;
-      while (shouldClaim && active.size < currentSettings.maxActiveRuns) {
-        const run = claimQueuedRun(db, currentSettings.maxActiveRuns);
+      while (shouldClaim && active.size < settings.maxActiveRuns) {
+        const run = claimQueuedRun(db, settings.maxActiveRuns);
         if (run === null) break;
         publishRunsChanged(run.originThreadId);
         const controller = new AbortController();
@@ -1832,7 +1823,7 @@ export function createWorkflowService(
         try {
           await notify(pending);
         } catch (error) {
-          bb.log.error(
+          log.error(
             `Workflow notification maintenance failed for ${pending.id}: ${message(error)}`,
           );
         }
@@ -1881,10 +1872,6 @@ export function createWorkflowService(
     inspectActiveForThread,
     list: (projectId, limit) => listRuns(db, { projectId, limit }),
     stop,
-    updateSettings(settings) {
-      currentSettings = settings;
-      wakeWorker();
-    },
     runWorker,
     onThreadIdle,
     onOriginUnavailable,

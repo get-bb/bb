@@ -5,24 +5,15 @@ import { StrictMode } from "react";
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
 import { Transaction } from "@tiptap/pm/state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeService } from "@get-bb/plugin/testing";
 import {
   loadPluginApp,
   renderSlot,
   type RenderSlotOptions,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
+import { Docs } from "./contract";
+import type { Proposal } from "./proposals";
 
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-
-let combinedSurface: object | undefined;
-await loadPluginApp(
-  definePlugin({
-    runtime: "app",
-    inject: ["navigate"],
-    apply(ctx) {
-      combinedSurface = ctx;
-    },
-  }),
-);
 const app = await loadPluginApp(() => import("./app"));
 const docsRegistration = app.navPanels[0]!;
 const navigationView = app.tabs.find(
@@ -101,6 +92,39 @@ afterEach(() => {
   }
 });
 
+type DocsHandlers = Exclude<
+  Parameters<typeof fakeService<typeof Docs>>[1],
+  undefined | ((...args: never[]) => unknown)
+>;
+
+interface RenderDocsOptions extends Omit<
+  RenderSlotOptions,
+  "rpc" | "services"
+> {
+  docs?: DocsHandlers;
+}
+
+const renderDocs = <Props extends object>(
+  registration: { component: React.ComponentType<Props> },
+  props: Props,
+  { docs, ...options }: RenderDocsOptions,
+) => {
+  const service = fakeService(Docs, docs);
+  const slot = renderSlot(registration, props, {
+    ...options,
+    services: [service],
+  });
+  return Object.assign(slot, {
+    refreshTags(tags: string[]) {
+      service.refreshTags(tags);
+      return slot.settled();
+    },
+  });
+};
+
+const wire = (method: keyof typeof Docs.members) =>
+  `svc.simple-notes.${method}`;
+
 interface NoteSummary {
   path: string;
   title: string;
@@ -130,7 +154,18 @@ function listNotesResult(
       hostId: null,
       rootPath: "/Users/me/Notes",
     },
-    hosts: [{ id: "host_local", name: "My Mac", status: "connected" }],
+    hosts: [
+      {
+        id: "host_local",
+        name: "My Mac",
+        status: "connected" as const,
+        maxPermissionMode: "full" as const,
+        lastSeenAt: null,
+        lastRejectedProtocolVersion: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
     entries,
     entryOrder,
     notes,
@@ -186,7 +221,7 @@ function documentResult(
   path: string,
   content: string,
   sha256 = "sha",
-  proposal: unknown = null,
+  proposal: Proposal | null = null,
   vaultId = "personal",
 ) {
   return { vaultId, path, content, sha256, proposal, preview };
@@ -199,9 +234,9 @@ function saved(path: string, sha256 = "next-sha") {
 function renderDocument(
   path: string,
   title: string,
-  options: RenderSlotOptions,
+  options: RenderDocsOptions,
 ) {
-  return renderSlot(
+  return renderDocs(
     app.messageDirectives[0]!,
     {
       attributes: { vault: "personal", path, title },
@@ -216,10 +251,10 @@ function renderDocument(
     },
     {
       ...options,
-      rpc: {
+      docs: {
         readDocument: () =>
           documentResult(path, "Original paragraph.", "original-sha"),
-        ...options.rpc,
+        ...options.docs,
       },
     },
   );
@@ -247,17 +282,17 @@ function renderLinkedDocument(
   const path = `articles/link-${++linkedDocumentSequence}.md`;
   const options = {
     openUrl: () => true,
-    rpc: {
+    docs: {
       listNotes: () =>
         listNotesResult([
           { path, title: "Start", preview: "", modifiedAtMs: 1 },
         ]),
       readDocument: () => documentResult(path, content),
     },
-  } satisfies RenderSlotOptions;
+  } satisfies RenderDocsOptions;
   if (surface === "directive") return renderDocument(path, "Start", options);
   if (surface === "panel")
-    return renderSlot(
+    return renderDocs(
       app.threadPanelActions[0]!,
       {
         threadId: "thr_1",
@@ -266,7 +301,7 @@ function renderLinkedDocument(
       },
       options,
     );
-  return renderSlot(docsRegistration, { subPath: `personal/${path}` }, options);
+  return renderDocs(docsRegistration, { subPath: `personal/${path}` }, options);
 }
 
 describe("Docs nav panel", () => {
@@ -275,7 +310,7 @@ describe("Docs nav panel", () => {
       saved((rawInput as { path: string }).path),
     );
     const slot = renderDocument("round-trip.md", "Round trip", {
-      rpc: {
+      docs: {
         readDocument: () =>
           documentResult(
             "round-trip.md",
@@ -307,12 +342,12 @@ describe("Docs nav panel", () => {
         <navigationView.component {...props} />
       </StrictMode>
     );
-    const slot = renderSlot(
+    const slot = renderDocs(
       { ...docsRegistration, component: StrictDocsSurfaces },
       { subPath: "personal" },
       {
-        appContext: combinedSurface,
-        rpc: {
+        appContext: app,
+        docs: {
           listNotes: () => {
             requests += 1;
             return listNotesResult([]);
@@ -328,11 +363,11 @@ describe("Docs nav panel", () => {
 
   it("shows an initial notebook error and lets the user retry", async () => {
     let requests = 0;
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal" },
       {
-        rpc: {
+        docs: {
           listNotes: () => {
             requests += 1;
             if (requests === 1) throw new Error("Host unavailable");
@@ -349,11 +384,11 @@ describe("Docs nav panel", () => {
   });
 
   it("keeps folder children together in the native navigation view", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [
@@ -399,11 +434,11 @@ describe("Docs nav panel", () => {
   });
 
   it("passes note paths with spaces to host navigation without pre-encoding", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult([
               {
@@ -432,11 +467,11 @@ describe("Docs nav panel", () => {
   it("syncs the editor workspace to vault changes from panel navigation and history", async () => {
     const panel = docsRegistration;
     const PanelContent = panel.component;
-    const slot = renderSlot(
+    const slot = renderDocs(
       panel,
       { subPath: "personal/one.md" },
       {
-        rpc: {
+        docs: {
           listNotes: (rawInput: unknown) => {
             const input = rawInput as { vaultId?: string } | undefined;
             const vaultId = input?.vaultId ?? "personal";
@@ -477,14 +512,14 @@ describe("Docs nav panel", () => {
     slot.rerender(<PanelContent subPath="work/two.md" />);
     await slot.findByText("Work");
     expect(slot.rpcCalls).toContainEqual({
-      method: "readDocument",
+      method: wire("readDocument"),
       input: { vaultId: "work", path: "two.md" },
     });
 
     slot.rerender(<PanelContent subPath="personal/one.md" />);
     await slot.findByText("Personal");
     expect(slot.rpcCalls).toContainEqual({
-      method: "readDocument",
+      method: wire("readDocument"),
       input: { vaultId: "personal", path: "one.md" },
     });
   });
@@ -507,12 +542,12 @@ describe("Docs nav panel", () => {
         <navigationView.component {...props} />
       </>
     );
-    const slot = renderSlot(
+    const slot = renderDocs(
       { ...docsRegistration, component: Surfaces },
       { subPath: "personal/personal.md" },
       {
-        appContext: combinedSurface,
-        rpc: {
+        appContext: app,
+        docs: {
           listNotes: (rawInput: unknown) => {
             const input = rawInput as { vaultId?: string } | undefined;
             const vaultId = input?.vaultId ?? "personal";
@@ -543,9 +578,9 @@ describe("Docs nav panel", () => {
     await slot.findByText("Personal document");
     await slot.findByText("Personal note");
 
-    await slot.experimental_invalidateRpc(["tree:work"]);
+    await slot.refreshTags(["tree:work"]);
     expect(pending).toHaveLength(0);
-    const personalRefresh = slot.experimental_invalidateRpc(["tree:personal"]);
+    const personalRefresh = slot.refreshTags(["tree:personal"]);
     await waitFor(() => expect(pending).toHaveLength(1));
     for (const request of pending.splice(0))
       request.resolve(notebook("personal"));
@@ -565,7 +600,7 @@ describe("Docs nav panel", () => {
     fireEvent.click(slot.getAllByRole("button", { name: "New note" }).at(-1)!);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
-        method: "createNote",
+        method: wire("createNote"),
         input: { vaultId: "work", parent: "", name: "Untitled" },
       }),
     );
@@ -579,11 +614,11 @@ describe("Docs nav panel", () => {
         input.content.startsWith("# Renamed") ? "renamed.md" : input.path,
       );
     });
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/draft.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResultForVault("personal", "draft.md", "Draft"),
           readDocument: (rawInput: unknown) => {
@@ -623,11 +658,11 @@ describe("Docs nav panel", () => {
   it("keeps the open document on screen until the next one loads", async () => {
     const PanelContent = docsRegistration.component;
     const next = deferred<ReturnType<typeof documentResult>>();
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/switch-first.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResultForVault("personal", "switch-first.md", "First"),
           readDocument: (rawInput: unknown) => {
@@ -661,11 +696,11 @@ describe("Docs nav panel", () => {
 
   it("focuses an opened document without scrolling it to the end", async () => {
     const scrollIntoView = vi.spyOn(Transaction.prototype, "scrollIntoView");
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/long.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResultForVault("personal", "long.md", "Long"),
           readDocument: (rawInput: unknown) => {
@@ -695,11 +730,11 @@ describe("Docs nav panel", () => {
   });
 
   it("focuses the end of the document when the space below it is clicked", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/whitespace.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResultForVault("personal", "whitespace.md", "Space"),
           readDocument: (rawInput: unknown) => {
@@ -725,11 +760,11 @@ describe("Docs nav panel", () => {
       deferred<ReturnType<typeof listNotesResultForVault>>();
     let workNotebookRequested = false;
     const PanelContent = docsRegistration.component;
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/deferred.md" },
       {
-        rpc: {
+        docs: {
           listNotes: (rawInput: unknown) => {
             const input = rawInput as { vaultId?: string } | undefined;
             if (input?.vaultId === "work") {
@@ -764,7 +799,7 @@ describe("Docs nav panel", () => {
     await waitFor(
       () =>
         expect(
-          slot.rpcCalls.some((call) => call.method === "saveDocument"),
+          slot.rpcCalls.some((call) => call.method === wire("saveDocument")),
         ).toBe(true),
       { timeout: 2_000 },
     );
@@ -785,7 +820,7 @@ describe("Docs nav panel", () => {
     expect(
       slot.rpcCalls.filter(
         (call) =>
-          call.method === "listNotes" &&
+          call.method === wire("listNotes") &&
           ((call.input as { vaultId?: string }).vaultId ?? "personal") ===
             "personal",
       ),
@@ -805,11 +840,11 @@ describe("Docs nav panel", () => {
     const pendingWorkNotebook =
       deferred<ReturnType<typeof listNotesResultForVault>>();
     let workNotebookRequested = false;
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal/personal.md" },
       {
-        rpc: {
+        docs: {
           listNotes: (rawInput: unknown) => {
             const input = rawInput as { vaultId?: string } | undefined;
             if (input?.vaultId === "work") {
@@ -829,9 +864,9 @@ describe("Docs nav panel", () => {
     await slot.findByText("Personal note");
     fireEvent.click(slot.getByRole("button", { name: "New note" }));
     await waitFor(() =>
-      expect(slot.rpcCalls.some((call) => call.method === "createNote")).toBe(
-        true,
-      ),
+      expect(
+        slot.rpcCalls.some((call) => call.method === wire("createNote")),
+      ).toBe(true),
     );
 
     slot.rerender(<navigationView.component subPath="work/work.md" />);
@@ -847,7 +882,7 @@ describe("Docs nav panel", () => {
     expect(
       slot.rpcCalls.filter(
         (call) =>
-          call.method === "listNotes" &&
+          call.method === wire("listNotes") &&
           ((call.input as { vaultId?: string }).vaultId ?? "personal") ===
             "personal",
       ),
@@ -888,11 +923,11 @@ describe("Docs nav panel", () => {
       const saveDocument = vi.fn((rawInput: unknown) =>
         saved((rawInput as { path: string }).path),
       );
-      const slot = renderSlot(
+      const slot = renderDocs(
         app.navPanels[0]!,
         { subPath: `personal/${name}.md` },
         {
-          rpc: {
+          docs: {
             listNotes: () =>
               listNotesResult([
                 {
@@ -940,11 +975,11 @@ describe("Docs nav panel", () => {
     const saveDocument = vi.fn((rawInput: unknown) =>
       saved((rawInput as { path: string }).path),
     );
-    const slot = renderSlot(
+    const slot = renderDocs(
       app.navPanels[0]!,
       { subPath: "personal/video-page.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () => listNotesResult([]),
           readDocument: (rawInput: unknown) =>
             documentResult(
@@ -981,11 +1016,11 @@ describe("Docs nav panel", () => {
     const saveDocument = vi.fn((rawInput: unknown) =>
       saved((rawInput as { path: string }).path),
     );
-    const slot = renderSlot(
+    const slot = renderDocs(
       app.navPanels[0]!,
       { subPath: "personal/wiki-page.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult([
               {
@@ -1025,11 +1060,11 @@ describe("Docs nav panel", () => {
 
   it("keeps a leading thematic break visible in the editor", async () => {
     const content = "---\n\nSome intro text.\n\n---\n\nMore text.\n";
-    const slot = renderSlot(
+    const slot = renderDocs(
       app.navPanels[0]!,
       { subPath: "personal/break.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult([
               {
@@ -1054,11 +1089,11 @@ describe("Docs nav panel", () => {
   });
 
   it("renders nested folders, images, and sandboxed HTML directives", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       app.navPanels[0]!,
       { subPath: "personal/projects/article.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [
@@ -1192,11 +1227,11 @@ describe("Docs nav panel", () => {
   );
 
   it("creates a note inside the currently selected folder", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal/projects/existing.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [
@@ -1228,7 +1263,7 @@ describe("Docs nav panel", () => {
 
     await waitFor(() => {
       expect(slot.rpcCalls).toContainEqual({
-        method: "createNote",
+        method: wire("createNote"),
         input: { vaultId: "personal", parent: "projects", name: "Untitled" },
       });
     });
@@ -1240,11 +1275,11 @@ describe("Docs nav panel", () => {
   });
 
   it("deletes a file directly from its context menu", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal/projects/old.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [
@@ -1277,7 +1312,7 @@ describe("Docs nav panel", () => {
 
     await waitFor(() => {
       expect(slot.rpcCalls).toContainEqual({
-        method: "deletePath",
+        method: wire("deletePath"),
         input: { vaultId: "personal", path: "projects/old.md" },
       });
     });
@@ -1290,11 +1325,11 @@ describe("Docs nav panel", () => {
   });
 
   it("reorders files by dragging within a folder", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult([
               {
@@ -1325,7 +1360,7 @@ describe("Docs nav panel", () => {
 
     await waitFor(() => {
       expect(slot.rpcCalls).toContainEqual({
-        method: "reorderFiles",
+        method: wire("reorderFiles"),
         input: {
           vaultId: "personal",
           parent: "",
@@ -1336,11 +1371,11 @@ describe("Docs nav panel", () => {
   });
 
   it("moves a file when it is dropped onto a folder", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal/old.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [
@@ -1376,7 +1411,7 @@ describe("Docs nav panel", () => {
 
     await waitFor(() => {
       expect(slot.rpcCalls).toContainEqual({
-        method: "movePath",
+        method: wire("movePath"),
         input: {
           vaultId: "personal",
           from: "old.md",
@@ -1395,11 +1430,11 @@ describe("Docs nav panel", () => {
   });
 
   it("moves a nested file back to the top level", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal/projects/old.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [
@@ -1438,7 +1473,7 @@ describe("Docs nav panel", () => {
 
     await waitFor(() => {
       expect(slot.rpcCalls).toContainEqual({
-        method: "movePath",
+        method: wire("movePath"),
         input: {
           vaultId: "personal",
           from: "projects/old.md",
@@ -1494,7 +1529,7 @@ describe("Docs nav panel", () => {
       .mockResolvedValue(file);
     const render = () =>
       renderDocument("cached-draft.md", "Cached draft", {
-        rpc: {
+        docs: {
           readDocument,
         },
       });
@@ -1546,7 +1581,7 @@ describe("Docs nav panel", () => {
     try {
       const slot = renderDocument("tall-inline.md", "Tall document", {
         experimental_panel: { openTab },
-        rpc: {
+        docs: {
           readDocument: (rawInput: unknown) =>
             documentResult(
               (rawInput as { path: string }).path,
@@ -1594,7 +1629,7 @@ describe("Docs nav panel", () => {
   it("preserves the composer draft and attaches the document when asking for changes", async () => {
     const slot = renderDocument("ask-inline.md", "Launch email", {
       composer: { text: "Keep this instruction." },
-      rpc: {
+      docs: {
         readDocument: (rawInput: unknown) =>
           documentResult(
             (rawInput as { path: string }).path,
@@ -1633,10 +1668,10 @@ describe("Docs nav panel", () => {
         content: "Revised paragraph.",
         status: action === "reject" ? "pending" : "undone",
         resolvedSha256: action === "reject" ? null : "original-sha",
-      };
+      } satisfies Proposal;
       let resolution = deferred<void>();
-      let current: Record<string, unknown> = pending;
-      const resolved = async (next: Record<string, unknown>) => {
+      let current: Proposal = pending;
+      const resolved = async (next: Proposal) => {
         await resolution.promise;
         current = next;
         return next;
@@ -1658,7 +1693,7 @@ describe("Docs nav panel", () => {
           }),
         );
       const slot = renderDocument(pending.path, "Proposal", {
-        rpc: {
+        docs: {
           readDocument: () =>
             documentResult(
               pending.path,
@@ -1666,7 +1701,7 @@ describe("Docs nav panel", () => {
               "original-sha",
               current,
             ),
-          resolveProposal,
+          resolveProposal: (input) => resolveProposal(input),
         },
       });
       const steps = action === "reject" ? ["Reject", "Undo"] : ["Redo"];
@@ -1686,7 +1721,7 @@ describe("Docs nav panel", () => {
           slot.getByRole("textbox", { name: "Document content" }),
         ).toBeTruthy();
         await act(async () => resolution.resolve());
-        await slot.experimental_invalidateRpc([`doc:personal:${pending.path}`]);
+        await slot.refreshTags([`doc:personal:${pending.path}`]);
         await waitFor(() => expect(slot.queryByRole("status")).toBeNull());
         expect(resolveProposal).toHaveBeenLastCalledWith({
           vaultId: "personal",
@@ -1716,7 +1751,7 @@ describe("Docs nav panel", () => {
       content: "Revised **formatted baseline**.",
       status: "pending",
       resolvedSha256: null,
-    };
+    } satisfies Proposal;
     const readDocument = vi.fn(() =>
       documentResult(
         pending.path,
@@ -1726,7 +1761,7 @@ describe("Docs nav panel", () => {
       ),
     );
     const slot = renderDocument(pending.path, "Scoped example", {
-      rpc: { readDocument },
+      docs: { readDocument },
     });
     await slot.findByRole("textbox", { name: "Document content" });
     const baselines = parse.mock.calls
@@ -1744,13 +1779,13 @@ describe("Docs nav panel", () => {
     );
     parse.mockRestore();
     readDocument.mockClear();
-    await slot.experimental_invalidateRpc(["vault:other"]);
-    await slot.experimental_invalidateRpc(["doc:personal:other.md"]);
-    await slot.experimental_invalidateRpc(["tree:personal"]);
+    await slot.refreshTags(["vault:other"]);
+    await slot.refreshTags(["doc:personal:other.md"]);
+    await slot.refreshTags(["tree:personal"]);
     expect(readDocument).not.toHaveBeenCalled();
-    await slot.experimental_invalidateRpc([`doc:personal:${pending.path}`]);
+    await slot.refreshTags([`doc:personal:${pending.path}`]);
     await waitFor(() => expect(readDocument).toHaveBeenCalledTimes(1));
-    await slot.experimental_invalidateRpc(["vault:personal"]);
+    await slot.refreshTags(["vault:personal"]);
     await waitFor(() => expect(readDocument).toHaveBeenCalledTimes(2));
   });
 
@@ -1762,20 +1797,33 @@ describe("Docs nav panel", () => {
       projectId: "project_1",
       experimental_hostId: "host_remote",
     } as const;
-    const file = { content: "# Remote plan", sha256: "sha" };
+    const file = {
+      path: "/Users/shared/notes/plan.mdx",
+      content: "# Remote plan",
+      contentEncoding: "utf8" as const,
+      sizeBytes: 1,
+      sha256: "sha",
+    };
     const saveOpenedFile = vi.fn((rawInput: unknown) => {
       const input = rawInput as { content: string; expectedSha256: string };
       if (input.expectedSha256 !== file.sha256)
-        return { outcome: "conflict", currentSha256: file.sha256 };
+        return {
+          outcome: "conflict" as const,
+          currentSha256: file.sha256,
+        };
       file.content = input.content;
       file.sha256 = `sha-${saveOpenedFile.mock.calls.length}`;
-      return { outcome: "written", sha256: file.sha256 };
+      return {
+        outcome: "written" as const,
+        sha256: file.sha256,
+        sizeBytes: 1,
+      };
     });
-    const slot = renderSlot(
+    const slot = renderDocs(
       app.fileOpeners[0]!,
       { path: "/Users/shared/notes/plan.mdx", source, Original: () => null },
       {
-        rpc: {
+        docs: {
           openFile: () => ({
             file: { ...file },
             preview,
@@ -1788,7 +1836,7 @@ describe("Docs nav panel", () => {
 
     const body = await slot.findByText("Remote plan");
     expect(slot.rpcCalls).toContainEqual({
-      method: "openFile",
+      method: wire("openFile"),
       input: { source, path: "/Users/shared/notes/plan.mdx" },
     });
     body.textContent = "Updated remote plan";
@@ -1826,7 +1874,7 @@ describe("Docs nav panel", () => {
     async (surface) => {
       const path = "dashboards/metrics.html";
       const options = {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult(
               [],
@@ -1837,10 +1885,10 @@ describe("Docs nav panel", () => {
             ),
           preparePreview: () => preview,
         },
-      } satisfies RenderSlotOptions;
+      } satisfies RenderDocsOptions;
       const slot =
         surface === "panel"
-          ? renderSlot(
+          ? renderDocs(
               app.threadPanelActions[0]!,
               {
                 threadId: "thr_1",
@@ -1849,7 +1897,7 @@ describe("Docs nav panel", () => {
               },
               options,
             )
-          : renderSlot(
+          : renderDocs(
               docsRegistration,
               { subPath: `personal/${path}` },
               options,
@@ -1869,11 +1917,11 @@ describe("Docs nav panel", () => {
 
   it("searches the latest note previews when search opens", async () => {
     let preview = "Old body";
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult([
               { path: "draft.md", title: "Draft", preview, modifiedAtMs: 1 },
@@ -1889,16 +1937,16 @@ describe("Docs nav panel", () => {
     });
     await slot.findByText("Draft");
     expect(
-      slot.rpcCalls.filter((call) => call.method === "listNotes"),
+      slot.rpcCalls.filter((call) => call.method === wire("listNotes")),
     ).toHaveLength(2);
   });
 
   it("filters the vault tree by note title", async () => {
-    const slot = renderSlot(
+    const slot = renderDocs(
       navigationView,
       { subPath: "personal" },
       {
-        rpc: {
+        docs: {
           listNotes: () =>
             listNotesResult([
               {
@@ -1955,7 +2003,7 @@ function fakeVault(initial: Record<string, string>) {
     files.set(path, file);
     return file;
   };
-  const rpc = {
+  const docs = {
     listNotes: () =>
       listNotesResult(
         [...files.keys()].map((path) => ({
@@ -1968,7 +2016,7 @@ function fakeVault(initial: Record<string, string>) {
     readNote: (rawInput: unknown) => {
       const { path } = rawInput as { path: string };
       const file = current(path);
-      return { path, ...file, contentEncoding: "utf8", sizeBytes: 1 };
+      return { path, ...file, contentEncoding: "utf8" as const, sizeBytes: 1 };
     },
     readProposal: () => null,
     preparePreview: () => preview,
@@ -1986,9 +2034,12 @@ function fakeVault(initial: Record<string, string>) {
         input.expectedSha256 !== undefined &&
         existing?.sha256 !== input.expectedSha256
       )
-        return { outcome: "conflict", currentSha256: existing?.sha256 ?? null };
+        return {
+          outcome: "conflict" as const,
+          currentSha256: existing?.sha256 ?? null,
+        };
       return {
-        outcome: "written",
+        outcome: "written" as const,
         sha256: write(input.path, input.content).sha256,
         sizeBytes: 1,
       };
@@ -2010,22 +2061,22 @@ function fakeVault(initial: Record<string, string>) {
     },
   };
   return {
-    rpc,
+    docs,
     content: (path: string) => files.get(path)?.content,
     async remoteWrite(
-      slot: ReturnType<typeof renderSlot>,
+      slot: ReturnType<typeof renderDocs>,
       path: string,
       content: string | null,
     ) {
       if (content === null) files.delete(path);
       else write(path, content);
       await slot.emitRealtime("vault-changed", { vaultId: "personal", path });
-      await slot.experimental_invalidateRpc([`doc:personal:${path}`]);
+      await slot.refreshTags([`doc:personal:${path}`]);
     },
   };
 }
 
-function paragraph(slot: ReturnType<typeof renderSlot>, text: string) {
+function paragraph(slot: ReturnType<typeof renderDocs>, text: string) {
   const match = [...slot.container.querySelectorAll(".tiptap p")].find(
     (element) => element.textContent?.startsWith(text),
   );
@@ -2039,7 +2090,7 @@ describe("Docs live documents", () => {
       "live-card.md": "First paragraph.\n\nSecond paragraph.\n",
     });
     const slot = renderDocument("live-card.md", "Live card", {
-      rpc: vault.rpc,
+      docs: vault.docs,
     });
     await slot.findByText("Second paragraph.");
     const first = paragraph(slot, "First");
@@ -2065,7 +2116,7 @@ describe("Docs live documents", () => {
   it("does not undo another writer's change", async () => {
     const vault = fakeVault({ "undo-card.md": "Original body.\n" });
     const slot = renderDocument("undo-card.md", "Undo card", {
-      rpc: vault.rpc,
+      docs: vault.docs,
     });
     const editor = await slot.findByRole("textbox", {
       name: "Document content",
@@ -2089,10 +2140,10 @@ describe("Docs live documents", () => {
 
   it("shows another writer's save in the open Docs page", async () => {
     const vault = fakeVault({ "live-page.md": "# Live page\n\nOld body.\n" });
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/live-page.md" },
-      { rpc: vault.rpc },
+      { docs: vault.docs },
     );
     await slot.findByText("Old body.");
     await vault.remoteWrite(
@@ -2105,10 +2156,10 @@ describe("Docs live documents", () => {
 
   it("does not recreate a document another writer moved away", async () => {
     const vault = fakeVault({ "moved-page.md": "# Moved\n\nBody.\n" });
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/moved-page.md" },
-      { rpc: vault.rpc },
+      { docs: vault.docs },
     );
     await slot.findByText("Body.");
     await vault.remoteWrite(slot, "moved-page.md", null);
@@ -2125,14 +2176,17 @@ describe("Docs live documents", () => {
 
   it("keeps the same editor when the preview link is renewed", async () => {
     let baseUrl = "/api/v1/file-previews/first";
-    const slot = renderSlot(
+    const slot = renderDocs(
       docsRegistration,
       { subPath: "personal/lease-page.md" },
       {
-        rpc: {
+        docs: {
           listNotes: () => listNotesResult([]),
           readNote: () => ({
+            path: "lease-page.md",
             content: "# Lease\n\n![Pixel](./pixel.png)\n\nBody.\n",
+            contentEncoding: "utf8" as const,
+            sizeBytes: 1,
             sha256: "sha",
           }),
           preparePreview: () => ({ baseUrl, expiresAtMs: Date.now() + 60_000 }),
@@ -2156,7 +2210,7 @@ describe("Docs live documents", () => {
       vaultId: "personal",
       path: "lease-page.md",
     });
-    await slot.experimental_invalidateRpc(["doc:personal:lease-page.md"]);
+    await slot.refreshTags(["doc:personal:lease-page.md"]);
     await waitFor(() =>
       expect(slot.container.querySelector("img")?.getAttribute("src")).toBe(
         "/api/v1/file-previews/renewed/pixel.png",

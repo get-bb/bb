@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import {
-  experimental_DetailRow as DetailRow,
-  type ExperimentalThreadInfoProps,
-} from "@get-bb/plugin-sdk/app";
+  DetailRow,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { CopyableInlineLabelView } from "@bb/shared-ui/copy-button";
 import { useSdkClipboardCopy } from "@bb/shared-ui/sdk-clipboard-copy";
@@ -50,7 +50,7 @@ function CopyableValue({
   );
 }
 
-export function BranchInfoRow({ environment }: ExperimentalThreadInfoProps) {
+export function BranchInfoRow({ environment }: ThreadInfoProps) {
   const { workspace } = useGitStatus(environment?.id ?? null);
   return workspace === undefined ? null : (
     <BranchRowView workspace={workspace} />
@@ -84,7 +84,7 @@ export function BranchRowView({ workspace }: { workspace: WorkspaceStatus }) {
   );
 }
 
-export function MergeBaseInfoRow({ environment }: ExperimentalThreadInfoProps) {
+export function MergeBaseInfoRow({ environment }: ThreadInfoProps) {
   const environmentId = environment?.id ?? null;
   const { workspace } = useGitStatus(environmentId);
   const mergeBase = useMergeBase(environmentId, workspace);
@@ -167,10 +167,7 @@ export function formatBranchComparison({
   return `Even with ${baseBranch}`;
 }
 
-export function GitStatusInfoRow({
-  threadId,
-  environment,
-}: ExperimentalThreadInfoProps) {
+export function GitStatusInfoRow({ threadId, environment }: ThreadInfoProps) {
   const environmentId = environment?.id ?? null;
   const { workspace, failure, errorMessage } = useGitStatus(environmentId);
   const openDiff = useOpenWorktreeDiff(threadId);

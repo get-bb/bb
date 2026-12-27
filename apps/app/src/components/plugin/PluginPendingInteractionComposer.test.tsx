@@ -19,10 +19,7 @@ import {
   setPluginSlotRegistrations,
   type PluginRegistrationSet,
 } from "@/lib/plugin-slots";
-import {
-  collectPluginAppRegistrations,
-  isPluginAppDefinition,
-} from "@/lib/plugin-app-definition";
+import { isPluginAppDefinition } from "@/lib/plugin-app-definition";
 import { installPluginRuntime } from "@/lib/plugin-frontend";
 import {
   markPluginFrontendsSettled,
@@ -33,6 +30,7 @@ import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
 import { PluginPendingInteractionComposer } from "./PluginPendingInteractionComposer";
 import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import { collectFixturePlugin } from "@/test/fixtures/plugin-context";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { sdk } from "@/lib/sdk";
 
@@ -51,9 +49,7 @@ const PI_APP_MODULE = resolve(
   "../../../../../plugins/provider-pi/app.tsx",
 );
 
-async function loadPiPendingInteractions(): Promise<
-  NonNullable<PluginRegistrationSet["pendingInteractions"]>
-> {
+async function loadPiRegistrations(): Promise<PluginRegistrationSet> {
   installPluginRuntime();
   const module: { default?: unknown } = await import(
     /* @vite-ignore */ PI_APP_MODULE
@@ -61,7 +57,11 @@ async function loadPiPendingInteractions(): Promise<
   if (!isPluginAppDefinition(module.default)) {
     throw new Error("provider-pi's app.tsx exports no plugin app definition");
   }
-  return collectPluginAppRegistrations(module.default).pendingInteractions;
+  const { appContext, pendingInteractions } = collectFixturePlugin(
+    "provider-pi",
+    module.default,
+  );
+  return makePluginRegistrationSet({ appContext, pendingInteractions });
 }
 
 function renderComposer(ui: React.ReactElement) {
@@ -227,10 +227,7 @@ describe("PluginPendingInteractionComposer", () => {
   });
 
   it("submits a numbered pi selection through the shared question form", async () => {
-    setPluginSlotRegistrations(
-      "provider-pi",
-      registrations(await loadPiPendingInteractions()),
-    );
+    setPluginSlotRegistrations("provider-pi", await loadPiRegistrations());
     const data = {
       requestId: "ui-1",
       method: "select" as const,

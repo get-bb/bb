@@ -128,9 +128,11 @@ function rpcMethodOf(body: unknown): string | null {
   }
 }
 
+const callScopes = new AsyncLocalStorage<{ owner: symbol; scope: CallScope }>();
+
 export class Upstream {
   readonly #options: UpstreamOptions;
-  readonly #scopes = new AsyncLocalStorage<CallScope>();
+  readonly #scopeOwner = Symbol();
 
   readonly #requestScopes = new Map<string, CallScope>();
 
@@ -266,7 +268,9 @@ export class Upstream {
     this.#running.add(scope);
     this.#lastUsed = Date.now();
     try {
-      return await this.#scopes.run(scope, () => run(client));
+      return await callScopes.run({ owner: this.#scopeOwner, scope }, () =>
+        run(client),
+      );
     } finally {
       this.#running.delete(scope);
       this.#lastUsed = Date.now();
@@ -476,7 +480,9 @@ export class Upstream {
         : { fetch: this.#options.fetch }),
     });
     return async (input, init) => {
-      const scope = this.#scopes.getStore();
+      const current = callScopes.getStore();
+      const scope =
+        current?.owner === this.#scopeOwner ? current.scope : undefined;
       const logs = currentLogRoute();
       if ((init?.method ?? "GET").toUpperCase() === "GET") {
         try {

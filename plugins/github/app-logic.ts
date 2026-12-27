@@ -1,9 +1,7 @@
-import type { PluginRpcResult } from "@get-bb/plugin-sdk/app";
-import type { githubRpcContract } from "./server.js";
+import type { z } from "zod";
+import type { itemSchema } from "./contract.js";
 
-export type Item = PluginRpcResult<
-  (typeof githubRpcContract)["listItems"]
->["items"][number];
+export type Item = z.infer<typeof itemSchema>;
 
 export type Route =
   | { view: "issues" }

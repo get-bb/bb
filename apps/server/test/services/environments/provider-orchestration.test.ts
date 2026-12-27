@@ -24,9 +24,11 @@ import {
   createThreadStartup,
 } from "../../../src/services/threads/thread-startup-store.js";
 import { z } from "zod";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { loadCheckoutPlugin } from "../../helpers/checkout-plugin.js";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  loadCheckoutPlugin,
+  loadServerPlugin,
+} from "../../helpers/checkout-plugin.js";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { handleUpdateEnvironmentDirectoryToolCall } from "../../../src/services/threads/thread-environment-directory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -2703,26 +2705,13 @@ describe("worktree adoption cleanup", () => {
         const fake = createFakePluginHost({
           pluginId: "environment-git-worktree",
           experimental_callHostRpc: async ({ method }) => {
-            if (method !== "remove")
+            if (method !== "svc.environment-git-worktree.host.remove")
               throw new Error(`Unexpected host operation: ${method}`);
             return { status: "removed" };
           },
         });
-        const module = z
-          .object({
-            default: z.custom<(bb: BbPluginApi) => Promise<void>>(
-              (value) => typeof value === "function",
-            ),
-          })
-          .parse(
-            await import(
-              new URL(
-                "../../../../../plugins/environment-git-worktree/server.ts",
-                import.meta.url,
-              ).href
-            ),
-          );
-        await module.default(fake.bb);
+        const start = await loadServerPlugin("environment-git-worktree");
+        await start(fake.bb);
         const provider =
           fake.harness.registrations.environmentProviders.get("git-worktree");
         if (provider === undefined)
@@ -2780,7 +2769,7 @@ describe("worktree adoption cleanup", () => {
         );
         if (owned)
           expect(fake.harness.experimental_hostRpcCalls[0]).toMatchObject({
-            method: "remove",
+            method: "svc.environment-git-worktree.host.remove",
             input: { path: existing.path, pathKey: "original-key" },
           });
       }),

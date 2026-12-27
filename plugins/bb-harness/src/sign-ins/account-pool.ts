@@ -12,7 +12,8 @@ import { openAICodexResponsesApi } from "@earendil-works/pi-ai/api/openai-codex-
 import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client } from "@get-bb/plugin";
+import type { Plugins } from "@get-bb/plugin/experimental";
 import { z } from "zod";
 
 export const ACCOUNT_POOL_ROUTE_METHOD = "account-pool.v1.route";
@@ -93,10 +94,10 @@ export interface AccountPool {
   present: () => Promise<boolean>;
 }
 
-export function accountPoolFrom(bb: BbPluginApi): AccountPool {
+export function accountPoolFrom(plugins: Client<typeof Plugins>): AccountPool {
   const source = async () =>
     (
-      await bb.sdk.plugins.experimental_discoverRpc({
+      await plugins.experimental_discoverRpc({
         method: ACCOUNT_POOL_ROUTE_METHOD,
       })
     )[0];
@@ -105,7 +106,7 @@ export function accountPoolFrom(bb: BbPluginApi): AccountPool {
     if (found === undefined) {
       return { kind: "absent" };
     }
-    return bb.sdk.plugins.callRpc({
+    return plugins.callRpc({
       pluginId: found.pluginId,
       method: ACCOUNT_POOL_ROUTE_METHOD,
       input: { api },

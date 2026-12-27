@@ -1,7 +1,7 @@
 import {
-  experimental_DetailRow as DetailRow,
-  type ExperimentalThreadInfoProps,
-} from "@get-bb/plugin-sdk/app";
+  DetailRow,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
 import {
   describePullRequestStatus,
   getPullRequestNextStep,
@@ -64,10 +64,7 @@ export function PullRequestRow({ pullRequest }: { pullRequest: PullRequest }) {
   );
 }
 
-export function PullRequestInfoRow({
-  threadId,
-  environment,
-}: ExperimentalThreadInfoProps) {
+export function PullRequestInfoRow({ threadId, environment }: ThreadInfoProps) {
   const entries = useThreadPullRequests({ threadId, environment });
   if (entries.length > 1) return null;
   return entries.map(({ environmentId, pullRequest }) => (

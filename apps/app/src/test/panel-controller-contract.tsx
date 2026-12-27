@@ -1,12 +1,14 @@
-import { useLayoutEffect, type ReactNode } from "react";
-import { act } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
+import { act, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   BbNavigate,
   ExperimentalFilePreviewOptions,
   ExperimentalOpenTabOptions,
   ExperimentalPanelController,
+  ExperimentalPanelSurface,
   ExperimentalPanelTabs,
+  ExperimentalTabPresentation,
   ExperimentalTabReference,
   JsonValue,
 } from "@get-bb/plugin-sdk";
@@ -20,6 +22,7 @@ import {
   experimental_usePanelTabs as usePanelTabs,
 } from "@/lib/plugin-sdk-hooks";
 import { useFixedPanelTabsState } from "@/lib/fixed-panel-tabs";
+import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import {
   TabVisibleContext,
   useTabVisible,
@@ -66,6 +69,7 @@ export interface PanelContractSurface {
     tab: ExperimentalTabReference;
     panelTabId: (params: JsonValue | undefined) => string;
   };
+  panelSurface?: ExperimentalPanelSurface;
   fixed: { targeted: ContractTab; untargeted: ContractTab } | null;
   foreignTab: ExperimentalTabReference;
   toggleRestoresActiveTab: boolean;
@@ -111,6 +115,61 @@ export function ContractTargetedFixedTab({
 export function ContractActionTab({ params }: { params: JsonValue | null }) {
   return <div data-testid="contract-action-tab">{JSON.stringify(params)}</div>;
 }
+
+export const contractAnyPanelTab = {
+  id: "anywhere",
+  context: { kind: "panel" },
+  availability: "action",
+} as const;
+
+export function ContractAnyPanelTab({
+  surface,
+}: {
+  surface: ExperimentalPanelSurface;
+}) {
+  return (
+    <output data-testid="contract-panel-surface">
+      {JSON.stringify(surface)}
+    </output>
+  );
+}
+
+export function contractAction(tab: ExperimentalTabReference) {
+  return { tab, panelTabId: contractActionPanelTabId(tab.id) };
+}
+
+interface ContractLifecycleState {
+  present: (params: JsonValue | null) => ExperimentalTabPresentation;
+  close: (params: JsonValue | null) => void | Promise<void>;
+}
+
+const idleLifecycle: ContractLifecycleState = {
+  present: () => ({}),
+  close: () => undefined,
+};
+let lifecycle = idleLifecycle;
+const lifecycleListeners = new Set<() => void>();
+
+function setContractLifecycle(next: Partial<ContractLifecycleState>) {
+  act(() => {
+    lifecycle = { ...idleLifecycle, ...next };
+    for (const listener of lifecycleListeners) listener();
+  });
+}
+
+function subscribeToLifecycle(listener: () => void) {
+  lifecycleListeners.add(listener);
+  return () => {
+    lifecycleListeners.delete(listener);
+  };
+}
+
+export const contractTabLifecycle = {
+  usePresentation: ({ params }: { params: JsonValue | null }) =>
+    useSyncExternalStore(subscribeToLifecycle, () => lifecycle).present(params),
+  onClose: ({ params }: { params: JsonValue | null }) =>
+    lifecycle.close(params),
+};
 
 export interface ContractPanelRef {
   current: ExperimentalPanelController | null;
@@ -192,7 +251,9 @@ function actionOptions(
 export interface PanelContractSupport {
   fixedTabs: boolean;
   actionTabs: boolean;
+  actionTabLifecycle: boolean;
   navigation: boolean;
+  panelTab?: boolean;
 }
 
 function required<T>(value: T | null): T {
@@ -206,6 +267,12 @@ export function describePanelControllerContract(
   mount: MountPanelContractSurface,
 ) {
   describe(`panel controller contract: ${surfaceName}`, () => {
+    afterEach(() => {
+      lifecycle = idleLifecycle;
+      resetAllCrashedPluginSlotsForTest();
+      vi.restoreAllMocks();
+    });
+
     it.runIf(supports.fixedTabs)(
       "opens a fixed tab and reveals the side panel",
       async () => {
@@ -350,6 +417,136 @@ export function describePanelControllerContract(
           ),
         ).toBe(true);
         expect(surface.snapshot().isOpen).toBe(false);
+      },
+    );
+
+    it.runIf(supports.actionTabs)(
+      "gives the action instance with the same key its new params and title",
+      async () => {
+        const surface = await mount();
+        const open = (key: string, n: number, title: string) =>
+          call(() =>
+            surface.panel().openTab({
+              tab: { ...surface.action.tab, availability: "action" },
+              key,
+              params: { n },
+              title,
+            }),
+          );
+        const pluginTabs = () =>
+          surface
+            .tabs()
+            .tabs.flatMap(({ detail, title }) =>
+              detail.kind === "plugin" && detail.params !== null
+                ? [[title, detail.params]]
+                : [],
+            );
+        expect(open("a", 1, "One")).toBe(true);
+        expect(open("b", 1, "Same params")).toBe(true);
+        expect(open("a", 2, "Two")).toBe(true);
+        expect(pluginTabs()).toEqual([
+          ["Two", { n: 2 }],
+          ["Same params", { n: 1 }],
+        ]);
+        expect(surface.tabs().selectedKey).toBe(
+          surface.tabs().tabs.find(({ title }) => title === "Two")?.key,
+        );
+        const before = surface.snapshot();
+        expect(open("", 3, "Empty key")).toBe(false);
+        expect(surface.snapshot()).toEqual(before);
+        expect(
+          call(() =>
+            surface.panel().toggleTab({
+              tab: { ...surface.action.tab, availability: "action" },
+              key: "a",
+              params: { n: 9 },
+            }),
+          ),
+        ).toBe(true);
+        expect(surface.snapshot().isOpen).toBe(false);
+      },
+    );
+
+    it.runIf(supports.actionTabLifecycle)(
+      "shows an open instance's live title and status while another tab is selected",
+      async () => {
+        const surface = await mount();
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        call(() => surface.panel().openTab(actionOptions(surface, { n: 1 })));
+        call(() => surface.panel().openTab(actionOptions(surface, { n: 2 })));
+        const first = surface.action.panelTabId({ n: 1 });
+        const firstTab = () =>
+          surface.tabs().tabs.find((tab) => tab.key === first);
+        const openedTitle = firstTab()?.title;
+        const showForFirst =
+          (presentation: ExperimentalTabPresentation) =>
+          (params: JsonValue | null) =>
+            JSON.stringify(params) === '{"n":1}' ? presentation : {};
+        setContractLifecycle({ present: showForFirst({ title: "Building" }) });
+        expect(firstTab()).toMatchObject({ title: "Building", status: null });
+        setContractLifecycle({
+          present: showForFirst({ title: "Built", status: "done" }),
+        });
+        expect(firstTab()).toMatchObject({ title: "Built", status: "done" });
+        expect(
+          surface
+            .tabs()
+            .tabs.find((tab) => tab.key === surface.action.panelTabId({ n: 2 }))
+            ?.title,
+        ).toBe(openedTitle);
+        setContractLifecycle({
+          present: () => {
+            throw new Error("broken title");
+          },
+        });
+        expect(firstTab()).toMatchObject({ title: openedTitle, status: null });
+        expect(warn).toHaveBeenCalled();
+      },
+    );
+
+    it.runIf(supports.actionTabLifecycle)(
+      "runs onClose with the closed instance's params and puts the tab back when it fails",
+      async () => {
+        const surface = await mount();
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        call(() => surface.panel().openTab(actionOptions(surface, { n: 1 })));
+        call(() => surface.panel().openTab(actionOptions(surface, { n: 2 })));
+        const first = surface.action.panelTabId({ n: 1 });
+        const second = surface.action.panelTabId({ n: 2 });
+        const before = surface.snapshot();
+        let fail = (_error: Error): void => undefined;
+        const close = vi.fn(
+          (_params: JsonValue | null) =>
+            new Promise<void>((_resolve, reject) => {
+              fail = reject;
+            }),
+        );
+        setContractLifecycle({ close });
+        call(() => surface.panel().closeTab(first));
+        expect(close.mock.calls).toEqual([[{ n: 1 }]]);
+        expect(surface.snapshot().tabIds).not.toContain(first);
+        await callAsync(async () => fail(new Error("still running")));
+        expect(surface.snapshot()).toEqual(before);
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining("still running"),
+        );
+
+        setContractLifecycle({ close: () => undefined });
+        await callAsync(async () => surface.panel().closeTab(second));
+        expect(surface.snapshot().tabIds).not.toContain(second);
+        expect(surface.snapshot().tabIds).toContain(first);
+      },
+    );
+
+    it.runIf(supports.panelTab ?? false)(
+      "tells the tab which side panel it is in",
+      async () => {
+        const surface = await mount();
+        call(() => surface.panel().openTab(actionOptions(surface, { n: 1 })));
+        const text = (await screen.findByTestId("contract-panel-surface"))
+          .textContent;
+        expect(JSON.parse(text ?? "null")).toEqual(surface.panelSurface);
       },
     );
 

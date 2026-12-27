@@ -1,8 +1,8 @@
 import { useMemo, type ReactNode } from "react";
-import {
-  type ExperimentalThreadContextSegmentInput,
-  type ExperimentalThreadContextSegmentProps,
-} from "@get-bb/plugin-sdk/app";
+import type {
+  ThreadContextSegmentInput,
+  ThreadContextSegmentProps,
+} from "@get-bb/plugin/experimental-ui";
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { Icon } from "@bb/shared-ui/icon";
 import { getMergeBaseBranchCandidateGroups } from "../merge-base-branch-candidates";
@@ -77,7 +77,7 @@ function useWorktreesHaveChanges(threadId: string, enabled: boolean): boolean {
 export function useChangedFilesSegmentVisible({
   threadId,
   environment,
-}: ExperimentalThreadContextSegmentInput): boolean {
+}: ThreadContextSegmentInput): boolean {
   const show = useShowGitChanges();
   const environmentId = show ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
@@ -159,7 +159,7 @@ export function ChangedFilesSegmentView({
   action,
   onFileClick,
 }: Pick<
-  ExperimentalThreadContextSegmentProps,
+  ThreadContextSegmentProps,
   "segments" | "isExpanded" | "onToggle" | "toggleRef" | "collapseRef"
 > & {
   part: SegmentPart;
@@ -221,7 +221,7 @@ function SegmentContent({
   environmentId,
   onOpen,
   ...props
-}: ExperimentalThreadContextSegmentProps & {
+}: ThreadContextSegmentProps & {
   environmentId: string;
   part: SegmentPart;
   onOpen?: () => void;
@@ -275,7 +275,7 @@ function WorktreesSegmentView({
   part,
   worktrees,
   ...props
-}: ExperimentalThreadContextSegmentProps & {
+}: ThreadContextSegmentProps & {
   part: SegmentPart;
   worktrees: readonly Worktree[];
 }) {
@@ -379,7 +379,7 @@ function WorktreesSegmentView({
 function WorktreesSegmentContent({
   part,
   ...props
-}: ExperimentalThreadContextSegmentProps & { part: SegmentPart }) {
+}: ThreadContextSegmentProps & { part: SegmentPart }) {
   const show = useShowGitChanges();
   return (
     <ThreadWorktrees
@@ -393,9 +393,7 @@ function WorktreesSegmentContent({
 }
 
 export function changedFilesSegmentPart(part: SegmentPart) {
-  return function ChangedFilesSegmentPart(
-    props: ExperimentalThreadContextSegmentProps,
-  ) {
+  return function ChangedFilesSegmentPart(props: ThreadContextSegmentProps) {
     return props.environment === null ? (
       <WorktreesSegmentContent {...props} part={part} />
     ) : (

@@ -1,9 +1,13 @@
 import { parseJSONRPCMessage } from "@modelcontextprotocol/client";
 import type { JSONRPCMessage, Transport } from "@modelcontextprotocol/client";
-import type { ExperimentalHostClient } from "@get-bb/plugin-sdk";
-import type { HostLaunch, ProcessExit, StdioHostContract } from "./contract.js";
+import type { Client } from "@get-bb/plugin";
+import type {
+  HostLaunch,
+  ProcessExit,
+  StdioHost as StdioHostService,
+} from "./contract.js";
 
-export type StdioHost = Pick<ExperimentalHostClient<StdioHostContract>, "call">;
+export type StdioHost = Client<typeof StdioHostService>;
 
 export interface ProcessEvents {
   started(pid: number): void;
@@ -57,10 +61,10 @@ export class HostProcessTransport implements Transport {
     if (this.#started) throw new Error("the process was already started");
     this.#started = true;
     const { hostId, session, launch, digest, env } = this.#input;
-    const { pid } = await this.#host.call(
-      "stdio.start",
+    const { pid } = await this.#host.start(
+      hostId,
       { session, hostId, launch, digest, env },
-      { hostId, timeoutMs: START_TIMEOUT_MS },
+      { timeoutMs: START_TIMEOUT_MS },
     );
     this.#input.events.started(pid);
     void this.#read();
@@ -98,11 +102,7 @@ export class HostProcessTransport implements Transport {
   async #stop(): Promise<void> {
     const { hostId, session } = this.#input;
     try {
-      await this.#host.call(
-        "stdio.stop",
-        { session },
-        { hostId, timeoutMs: 15_000 },
-      );
+      await this.#host.stop(hostId, { session }, { timeoutMs: 15_000 });
     } catch {}
   }
 
@@ -112,11 +112,10 @@ export class HostProcessTransport implements Transport {
     while (this.#queue.length > 0 && !this.#finished) {
       const batch = this.#queue.splice(0, WRITE_BATCH);
       try {
-        await this.#host.call(
-          "stdio.write",
-          { session, messages: batch.map((entry) => entry.text) },
-          { hostId },
-        );
+        await this.#host.write(hostId, {
+          session,
+          messages: batch.map((entry) => entry.text),
+        });
         for (const entry of batch) entry.resolve();
       } catch (error) {
         const failure =
@@ -132,10 +131,10 @@ export class HostProcessTransport implements Transport {
     while (!this.#finished) {
       let result;
       try {
-        result = await this.#host.call(
-          "stdio.read",
+        result = await this.#host.read(
+          hostId,
           { session, after: this.#after, waitMs: this.#readWaitMs },
-          { hostId, timeoutMs: this.#readWaitMs + 15_000 },
+          { timeoutMs: this.#readWaitMs + 15_000 },
         );
       } catch (error) {
         if (this.#finished) return;

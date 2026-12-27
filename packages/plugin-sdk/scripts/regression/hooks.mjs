@@ -11,6 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+function namedTags(harness) {
+  return harness.experimental_rpcInvalidations.map((tags) =>
+    tags.filter((tag) => !tag.startsWith("svc.")),
+  );
+}
+
 export async function drafts({
   draftsPlugin,
   createFakePluginHost,
@@ -84,8 +90,12 @@ export async function capacity({
     });
     const saved = await harness.callRpc("getConfiguration");
     assert.equal(saved.globalLimit, 1);
-    assert.equal(harness.realtimeSignals.length, 1);
-    trace.push(saved, harness.realtimeSignals[0]);
+    // The new API also sends events under its own channel names.
+    const signals = harness.realtimeSignals.filter(
+      ({ channel }) => !channel.startsWith("svc."),
+    );
+    assert.equal(signals.length, 1);
+    trace.push(saved, signals[0]);
     trace.push(await bb.storage.kv.get("configuration"), harness.recheckCount);
     assert.equal(harness.recheckCount, 1);
     const decide = async (input, action) => {
@@ -218,6 +228,10 @@ export async function retention({
 export async function retentionWorker({ retentionHost, createWorker }) {
   const rootPath = await mkdtemp(join(tmpdir(), "bb-retention-replay-"));
   const worker = createWorker(retentionHost);
+  const prefix =
+    retentionHost.apiVersion === "plugin.1"
+      ? "svc.bb--storage-retention.machine."
+      : "";
   const trash = ".bb-trash-fixture";
   const discard = { rootPath, names: [trash], recreate: false };
   try {
@@ -226,11 +240,14 @@ export async function retentionWorker({ retentionHost, createWorker }) {
     await writeFile(marker, "keep until committed");
     await writeFile(join(rootPath, "neighbor"), "untouched");
     await assert.rejects(
-      worker.experimental_call("discard", { ...discard, names: [".."] }),
+      worker.experimental_call(prefix + "discard", {
+        ...discard,
+        names: [".."],
+      }),
       /Invalid storage entry/,
     );
     await assert.rejects(
-      worker.experimental_call("discard", discard, {
+      worker.experimental_call(prefix + "discard", discard, {
         signal: AbortSignal.abort(),
       }),
       { name: "AbortError" },
@@ -238,7 +255,7 @@ export async function retentionWorker({ retentionHost, createWorker }) {
     const kept = await readFile(marker, "utf8");
     assert.equal(kept, "keep until committed");
     assert.equal(worker.experimental_getRetainedWorkerLeaseCount(), 0);
-    const result = await worker.experimental_call("discard", discard);
+    const result = await worker.experimental_call(prefix + "discard", discard);
     assert.deepEqual(result, { removed: [trash] });
     const held = worker.experimental_getRetainedWorkerLeaseCount();
     assert.equal(held, 1);
@@ -256,11 +273,13 @@ export async function retentionWorker({ retentionHost, createWorker }) {
     assert.equal(neighbor, "untouched");
     await worker.experimental_dispose();
     await assert.rejects(
-      worker.experimental_call("homeDirectory", null),
+      worker.experimental_call(prefix + "homeDirectory", null),
       /disposed/,
     );
     return [
-      Object.keys(retentionHost.contract),
+      Object.keys(retentionHost.contract).map((name) =>
+        name.slice(prefix.length),
+      ),
       kept,
       result,
       held,
@@ -323,7 +342,9 @@ export async function threadListPreferences({
     const reset = await harness.callRpc("resetPreference", { key });
     const final = await read();
     assert.deepEqual(final, before);
-    const signals = harness.realtimeSignals;
+    const signals = harness.realtimeSignals.filter(
+      ({ channel }) => !channel.startsWith("svc."),
+    );
     assert.deepEqual(
       signals,
       ["machine", "project", "chronological"].map((value, i) => ({
@@ -331,7 +352,7 @@ export async function threadListPreferences({
         payload: { key, value, origin: i === 0 ? "window-a" : null },
       })),
     );
-    const tags = harness.experimental_rpcInvalidations;
+    const tags = namedTags(harness);
     assert.deepEqual(
       tags,
       Array.from({ length: 4 }, () => ["preferences"]),
@@ -397,19 +418,11 @@ export async function notificationLevels({
         ancestorCap: { level: "muted", threadId: "parent" },
       },
     });
-    assert.deepEqual(harness.experimental_rpcInvalidations, [
-      ["thread:parent", "thread:child"],
-    ]);
+    const tags = namedTags(harness);
+    assert.deepEqual(tags, [["thread:parent", "thread:child"]]);
     const devices = await harness.callRpc("pushSubscriptions.list", {});
     assert.deepEqual(devices, { subscriptions: [] });
-    return [
-      published,
-      before,
-      written,
-      after,
-      harness.experimental_rpcInvalidations,
-      devices,
-    ];
+    return [published, before, written, after, tags, devices];
   } finally {
     await harness.dispose();
   }

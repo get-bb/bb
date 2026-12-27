@@ -1,26 +1,24 @@
-import {
-  experimental_machineIconName,
-  type PluginEnvironmentProvider,
-} from "@get-bb/plugin-sdk/app";
+import { machineIconName } from "@get-bb/plugin/experimental-ui";
+import type { EnvironmentProvider } from "@get-bb/plugin/ui";
 import type { IconName } from "@/components/ui/icon";
 
 export type EnvironmentWorkspaceDisplayProviderLookup =
   | { status: "loading" }
   | {
       status: "loaded";
-      provider: PluginEnvironmentProvider | null;
+      provider: EnvironmentProvider | null;
       environmentProviderId: string | null;
     };
 
 export const UNNAMED_ENVIRONMENT_LABEL = "Environment";
 
-const UNKNOWN_MACHINE_ICON_NAME: IconName = experimental_machineIconName({
+const UNKNOWN_MACHINE_ICON_NAME: IconName = machineIconName({
   kind: null,
   os: null,
 });
 
 export function findEnvironmentDisplayProvider(
-  providers: readonly PluginEnvironmentProvider[] | undefined,
+  providers: readonly EnvironmentProvider[] | undefined,
   environmentProviderId: string | null,
 ): EnvironmentWorkspaceDisplayProviderLookup {
   if (environmentProviderId === null) {

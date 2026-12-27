@@ -5,11 +5,11 @@ import {
   decisions as contract,
   readRetryDiagnostic,
   type RetryDiagnostic,
-} from "bb-plugin-provider-retry/src/diagnostics.js";
+} from "./fixtures/provider-retry/diagnostics.js";
 import {
   decideRetry,
   DEFAULT_MAXIMUM_WAIT_MS,
-} from "bb-plugin-provider-retry/src/retry-policy.js";
+} from "./fixtures/provider-retry/retry-policy.js";
 
 type Report = (value: RetryDiagnostic | null) => void;
 const decisions = defineService("provider-retry:decisions", contract.methods, {

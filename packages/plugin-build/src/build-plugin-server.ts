@@ -7,7 +7,15 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   init as initModuleLexer,
@@ -29,6 +37,7 @@ import {
 } from "./plugin-manifest.js";
 import {
   describeUnresolvedSdkImport,
+  missingDependenciesProblem,
   PLUGIN_SDK_PACKAGE_NAME,
 } from "./plugin-sdk-install.js";
 import {
@@ -175,7 +184,8 @@ export async function buildPluginServer(
     const bundle = await esbuild.build({
       metafile: true,
       entryPoints: [serverEntry],
-      outfile: stagedJsPath,
+      outfile: jsPath,
+      write: false,
       bundle: true,
       format,
       platform: "node",
@@ -364,6 +374,9 @@ export async function buildPluginServer(
     inputs = Object.keys(bundle.metafile.inputs)
       .filter((input) => !input.startsWith("(") && !/^[\w-]{2,}:/u.test(input))
       .map((input) => resolve(process.cwd(), input));
+    for (const output of bundle.outputFiles) {
+      await writeFile(join(stageDir, basename(output.path)), output.contents);
+    }
     await writeFile(
       stagedMetaPath,
       JSON.stringify(
@@ -386,6 +399,11 @@ export async function buildPluginServer(
         join(distDir, "package.json"),
       );
     }
+  } catch (error) {
+    if (!/could not resolve/iu.test(String(error))) throw error;
+    const problem = await missingDependenciesProblem(rootDir);
+    if (problem === null) throw error;
+    throw new Error(problem, { cause: error });
   } finally {
     await rm(stageDir, { recursive: true, force: true });
   }

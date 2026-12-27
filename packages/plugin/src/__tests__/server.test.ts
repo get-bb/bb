@@ -1,0 +1,708 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import {
+  Background,
+  defineService,
+  event,
+  hook,
+  local,
+  method,
+  state,
+  Storage,
+  Threads,
+} from "../index.js";
+import { definePlugin as defineHost } from "../host.js";
+import { definePlugin } from "../server.js";
+import {
+  experimental_createHostEntryHarness,
+  startHost,
+} from "../testing/host.js";
+import {
+  createFakePluginHost,
+  fakeService,
+  makeThreadResponse,
+  startPlugin,
+} from "../testing/index.js";
+
+const Tasks = defineService("tasks", {
+  blockers: state({ id: z.string(), output: z.array(z.string()) }),
+  close: method({
+    id: z.string(),
+    input: z.object({ note: z.string().max(5) }),
+    output: z.boolean(),
+  }),
+  closed: event(z.object({ id: z.string() })),
+  beforeClose: hook({
+    input: z.object({ id: z.string() }),
+    output: z.object({ allow: z.boolean() }),
+  }),
+  format: local<(id: string) => string>(),
+});
+const Links = defineService("links", { count: method({ output: z.number() }) });
+
+const tasks = definePlugin({
+  provides: [Tasks],
+  apply(ctx) {
+    const open = new Map([["1", ["2", "3"]]]);
+    const service = ctx.provide(Tasks, (caller) => ({
+      blockers: (id) => open.get(id) ?? [],
+      async close(id, { note }) {
+        for (const ask of service.listeners("beforeClose"))
+          if (!(await ask({ id })).allow) return false;
+        open.set(id, []);
+        service.refresh("blockers", id);
+        await service.emit("closed", { id: `${id} ${caller.plugin} ${note}` });
+        return true;
+      },
+      format: (id) => `#${id}`,
+    }));
+  },
+});
+
+function fakeTasks() {
+  let blockers = ["2"];
+  const close = vi.fn(async (_id: string) => true);
+  const service = fakeService(Tasks, { blockers: () => blockers, close });
+  return {
+    service,
+    close,
+    set(next: string[]) {
+      blockers = next;
+      service.refresh("blockers");
+    },
+  };
+}
+
+describe("a provider", () => {
+  it("validates calls and gives each caller its own implementation", async () => {
+    const { bb } = createFakePluginHost({ pluginId: "tasks" });
+    const plugin = await startPlugin(tasks, { bb });
+    const client = plugin.service(Tasks, "links");
+    await expect(client.close("1", { note: "too long" })).rejects.toThrow(
+      /tasks.close/,
+    );
+    const seen: unknown[] = [];
+    const live = client.blockers("1");
+    const stop = live.subscribe(() => seen.push(live.getSnapshot()));
+    await vi.waitFor(() =>
+      expect(seen.at(-1)).toEqual({ status: "ready", data: ["2", "3"] }),
+    );
+    await expect(client.close("1", { note: "ok" })).resolves.toBe(true);
+    await vi.waitFor(() =>
+      expect(seen.at(-1)).toEqual({ status: "ready", data: [] }),
+    );
+    stop();
+    expect(await client.blockers("1")).toEqual([]);
+    expect(client.format("1")).toBe("#1");
+    await plugin.stop();
+    await expect(client.close("1", { note: "ok" })).rejects.toThrow("stopped");
+  });
+
+  it("refreshes one value, or every value under an id", async () => {
+    const Pages = defineService("pages", {
+      page: state({
+        id: z.string(),
+        input: z.object({ at: z.number() }),
+        output: z.number(),
+      }),
+    });
+    let version = 0;
+    const pages = fakeService(Pages, { page: () => version });
+    const { bb } = createFakePluginHost({ pluginId: "reader" });
+    const seen: Record<string, number> = {};
+    await startPlugin(
+      definePlugin({
+        inject: [Pages],
+        apply(ctx) {
+          ctx.effect(() => {
+            const stops = (["a", "b"] as const).flatMap((id) =>
+              [1, 2].map((at) => {
+                const page = ctx.pages.page(id, { at });
+                return page.subscribe(() => {
+                  const next = page.getSnapshot();
+                  if (next.status === "ready") seen[id + at] = next.data;
+                });
+              }),
+            );
+            return () => stops.forEach((stop) => stop());
+          });
+        },
+      }),
+      { bb, services: [pages] },
+    );
+    const settled = (expected: Record<string, number>) =>
+      vi.waitFor(() => expect(seen).toEqual(expected));
+    await settled({ a1: 0, a2: 0, b1: 0, b2: 0 });
+    version = 1;
+    pages.refresh("page", "a", { at: 1 });
+    await settled({ a1: 1, a2: 0, b1: 0, b2: 0 });
+    version = 2;
+    pages.refresh("page", "a");
+    await settled({ a1: 2, a2: 2, b1: 0, b2: 0 });
+    version = 3;
+    pages.refresh("page");
+    await settled({ a1: 3, a2: 3, b1: 3, b2: 3 });
+  });
+
+  it("refreshes values by tag, and works only while somebody follows", async () => {
+    const Lists = defineService("lists", {
+      open: state({
+        input: z.object({ list: z.string().default("all") }),
+        output: z.number(),
+        tags: ({ input }) => ["list:" + input.list],
+      }),
+    });
+    let version = 0;
+    const watching: string[] = [];
+    const lists = fakeService(Lists, {
+      open: {
+        read: () => version,
+        watch({ list }, { signal }) {
+          watching.push(list);
+          signal.addEventListener("abort", () => watching.pop());
+        },
+      },
+    });
+    const { bb } = createFakePluginHost({ pluginId: "reader" });
+    const seen: number[] = [];
+    const plugin = await startPlugin(
+      definePlugin({
+        inject: [Lists],
+        apply(ctx) {
+          ctx.effect(() => {
+            const open = ctx.lists.open({});
+            return open.subscribe(() => {
+              const next = open.getSnapshot();
+              if (next.status === "ready") seen.push(next.data);
+            });
+          });
+        },
+      }),
+      { bb, services: [lists] },
+    );
+    await vi.waitFor(() => expect(seen).toEqual([0]));
+    expect(watching).toEqual(["all"]);
+    version = 1;
+    lists.refreshTags(["list:other"]);
+    lists.refreshTags(["list:all"]);
+    await vi.waitFor(() => expect(seen).toEqual([0, 1]));
+    await plugin.stop();
+    expect(watching).toEqual([]);
+  });
+
+  it("reads a value again once its watch runs, unless the provider opts out", async () => {
+    const Pages = defineService("pages", {
+      page: state({ output: z.number() }),
+      patch: state({ output: z.number() }),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "pages" });
+    const watching: string[] = [];
+    const plugin = await startPlugin(
+      definePlugin({
+        provides: [Pages],
+        apply(ctx) {
+          ctx.provide(Pages, {
+            page: { read: () => 1, watch: () => void watching.push("page") },
+            patch: {
+              read: () => 1,
+              initialRefresh: false,
+              watch: () => void watching.push("patch"),
+            },
+          });
+        },
+      }),
+      { bb },
+    );
+    for (const name of ["patch", "page"])
+      harness.experimental_watchRpc(`svc.pages.${name}`, { input: null });
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations).toHaveLength(1),
+    );
+    expect(watching.sort()).toEqual(["page", "patch"]);
+    expect(harness.experimental_rpcInvalidations[0]).toHaveLength(1);
+    expect(harness.experimental_rpcInvalidations[0]![0]).toContain(
+      "svc.pages.page",
+    );
+    await plugin.stop();
+  });
+
+  it("sends an event on its V1 channel too", async () => {
+    const Doors = defineService("doors", {
+      closed: event(z.object({ id: z.string() }), { alias: "door-closed" }),
+      opened: event(z.object({ id: z.string() })),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "doors" });
+    const plugin = await startPlugin(
+      definePlugin({
+        provides: [Doors],
+        apply(ctx) {
+          const doors = ctx.provide(Doors, {});
+          ctx.effect(() => {
+            void doors.emit("closed", { id: "1" });
+            void doors.emit("opened", { id: "2" });
+          });
+        },
+      }),
+      { bb },
+    );
+    await vi.waitFor(() =>
+      expect(harness.realtimeSignals).toEqual([
+        { channel: "svc.doors.closed", payload: { id: "1" } },
+        { channel: "door-closed", payload: { id: "1" } },
+        { channel: "svc.doors.opened", payload: { id: "2" } },
+      ]),
+    );
+    await plugin.stop();
+  });
+
+  it("watches a value for remote followers of the new and the V1 name", async () => {
+    const Counts = defineService("tasks", {
+      count: state({
+        input: z.object({ taskId: z.string() }),
+        output: z.number(),
+        alias: "taskCount",
+      }),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+    const watching = new Set<string>();
+    await startPlugin(
+      definePlugin({
+        provides: [Counts],
+        apply(ctx) {
+          ctx.provide(Counts, {
+            count: {
+              read: () => 1,
+              watch({ taskId }) {
+                watching.add(taskId);
+                return () => watching.delete(taskId);
+              },
+            },
+          });
+        },
+      }),
+      { bb },
+    );
+    for (const method of ["taskCount", "svc.tasks.count"]) {
+      const stop = harness.experimental_watchRpc(method, {
+        input: { taskId: "1" },
+      });
+      await vi.waitFor(() => expect([...watching]).toEqual(["1"]));
+      stop();
+      expect(watching.size).toBe(0);
+    }
+  });
+
+  it("follows a value with keyTags one key at a time", async () => {
+    const Git = defineService("git", {
+      status: state({
+        input: z.object({ keys: z.array(z.string()) }),
+        output: z.record(z.string(), z.number()),
+        keyTags: (key) => [`repo:${key}`],
+        alias: "status",
+      }),
+    });
+    const watching = new Set<string>();
+    let reads = 0;
+    const status = {
+      read: ({ keys }: { keys: string[] }) => {
+        reads++;
+        return Object.fromEntries(keys.map((key) => [key, reads]));
+      },
+      watch(key: string) {
+        watching.add(key);
+        return () => void watching.delete(key);
+      },
+    };
+    const git = fakeService(Git, { status });
+    await startPlugin(
+      definePlugin({
+        inject: [Git],
+        apply(ctx) {
+          const value = ctx.git.status({ keys: ["a", "b"] });
+          ctx.effect(() => value.subscribe(() => {}));
+        },
+      }),
+      {
+        bb: createFakePluginHost({ pluginId: "links" }).bb,
+        services: [git],
+      },
+    );
+    await vi.waitFor(() => expect([...watching]).toEqual(["a", "b"]));
+    for (const refresh of [
+      () => git.refresh("status", { keys: ["b", "c"] }),
+      () => git.refreshTags(["repo:a"]),
+      () => git.refresh("status"),
+    ]) {
+      const before = reads;
+      refresh();
+      await vi.waitFor(() => expect(reads).toBe(before + 1));
+    }
+    const before = reads;
+    git.refresh("status", { keys: ["c"] });
+    git.refreshTags(["repo:c"]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads).toBe(before);
+
+    const { bb, harness } = createFakePluginHost({ pluginId: "git" });
+    await startPlugin(
+      definePlugin({
+        provides: [Git],
+        apply: (ctx) => void ctx.provide(Git, { status }),
+      }),
+      { bb },
+    );
+    for (const method of ["status", "svc.git.status"]) {
+      const stop = harness.experimental_watchRpc(method, { key: "z" });
+      await vi.waitFor(() => expect([...watching]).toContain("z"));
+      stop();
+      expect([...watching]).toEqual(["a", "b"]);
+    }
+  });
+
+  it("answers the same calls over RPC", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+    await startPlugin(tasks, { bb });
+    await expect(
+      harness.callRpc("svc.tasks.close", { id: "1", input: { note: "ok" } }),
+    ).resolves.toBe(true);
+    await expect(harness.callRpc("svc.tasks.blockers", "1")).resolves.toEqual(
+      [],
+    );
+    expect(harness.realtimeSignals.map(({ payload }) => payload)).toEqual([
+      { id: "1 bb ok" },
+    ]);
+  });
+
+  it("fails when a listed service was never provided", async () => {
+    const { bb } = createFakePluginHost({ pluginId: "tasks" });
+    await expect(
+      startPlugin(definePlugin({ provides: [Tasks], apply() {} }), { bb }),
+    ).rejects.toThrow("never provided");
+  });
+});
+
+describe("a consumer", () => {
+  it("follows state, hears events and answers hooks of a faked service", async () => {
+    const fake = fakeTasks();
+    const { bb } = createFakePluginHost({ pluginId: "links" });
+    const heard: unknown[] = [];
+    await startPlugin(
+      definePlugin({
+        inject: [Tasks],
+        apply(ctx) {
+          ctx.on("tasks/closed", ({ id }) => void heard.push(id));
+          ctx.on("tasks/beforeClose", async ({ id }) => ({
+            allow: (await ctx.tasks.blockers(id)).length === 0,
+          }));
+        },
+      }),
+      { bb, services: [fake.service] },
+    );
+    await fake.service.emit("closed", { id: "1" });
+    expect(heard).toEqual(["1"]);
+    const [ask] = fake.service.listeners("beforeClose");
+    expect(ask!.plugin).toBe("links");
+    expect(await ask!({ id: "1" })).toEqual({ allow: false });
+    fake.set([]);
+    expect(await ask!({ id: "1" })).toEqual({ allow: true });
+  });
+
+  it("explains a missing service, a missing grant and an unfilled fake", async () => {
+    const { bb } = createFakePluginHost({ pluginId: "links" });
+    await expect(
+      startPlugin(definePlugin({ inject: [Tasks], apply() {} }), { bb }),
+    ).rejects.toThrow("fakeService");
+    await expect(
+      startPlugin(
+        definePlugin({ apply: (ctx) => void Reflect.get(ctx, "threads") }),
+        { bb },
+      ),
+    ).rejects.toThrow("Add its contract to inject");
+    await expect(
+      startPlugin(
+        definePlugin({
+          inject: [Tasks],
+          async apply(ctx) {
+            await ctx.tasks.blockers("1");
+          },
+        }),
+        { bb, services: [fakeService(Tasks)] },
+      ),
+    ).rejects.toThrow('The fake "tasks" has no "blockers"');
+  });
+
+  it("runs optional setup only when the service is there", async () => {
+    const entry = (seen: string[]) =>
+      definePlugin({
+        optional: [Tasks],
+        apply(ctx) {
+          ctx.inject([Tasks], (child) => {
+            seen.push("start");
+            child.effect(() => () => void seen.push("stop"));
+          });
+        },
+      });
+    const without: string[] = [];
+    await startPlugin(entry(without), {
+      bb: createFakePluginHost({ pluginId: "links" }).bb,
+    });
+    expect(without).toEqual([]);
+    const seen: string[] = [];
+    const plugin = await startPlugin(entry(seen), {
+      bb: createFakePluginHost({ pluginId: "links" }).bb,
+      services: [fakeTasks().service],
+    });
+    expect(seen).toEqual(["start"]);
+    plugin.withdraw(Tasks);
+    expect(seen).toEqual(["start", "stop"]);
+    plugin.offer(fakeTasks().service);
+    plugin.offer(fakeTasks().service);
+    expect(seen).toEqual(["start", "stop", "start", "stop", "start"]);
+    await plugin.stop();
+    expect(seen).toHaveLength(6);
+  });
+});
+
+it("stops waiting for a provider when the caller gives up", async () => {
+  const plugin = await startPlugin(
+    definePlugin({
+      provides: [Links],
+      apply: (ctx) =>
+        void ctx.provide(Links, { count: () => new Promise<number>(() => {}) }),
+    }),
+    { bb: createFakePluginHost({ pluginId: "links" }).bb },
+  );
+  await expect(
+    plugin.service(Links).count({ signal: AbortSignal.timeout(5) }),
+  ).rejects.toThrow("timeout");
+});
+
+describe("the fake bb", () => {
+  it("serves core services, events and hooks", async () => {
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "links",
+      sdk: { threads: { listRunning: async () => [] } },
+    });
+    const idle: string[] = [];
+    await startPlugin(
+      definePlugin({
+        inject: [Background, Storage, Threads],
+        async apply(ctx) {
+          await ctx.storage.kv.set("a", 1);
+          ctx.on("threads/idle", ({ thread }) => void idle.push(thread.id));
+          ctx.on("threads/beforeDispatch", async () =>
+            (await ctx.threads.listRunning()).length
+              ? { action: "wait", reason: "busy" }
+              : { action: "proceed" },
+          );
+          ctx.background.service("loop", async ({ signal }) => {
+            await new Promise((resolve) =>
+              signal.addEventListener("abort", resolve, { once: true }),
+            );
+          });
+        },
+      }),
+      { bb },
+    );
+    expect(await bb.storage.kv.get("a")).toBe(1);
+    await harness.behavior.emitThreadEvent("thread.idle", {
+      thread: makeThreadResponse({ id: "t" }),
+      lastAssistantText: null,
+    });
+    expect(idle).toEqual(["t"]);
+    expect(harness.registrations.hooks["message.dispatch"]).not.toBeNull();
+    const loop = harness.behavior.runService("loop");
+    loop.controller.abort();
+    await loop.done;
+  });
+
+  it("replaces a stored setting that its schema rejects, unless told to keep it", async () => {
+    const list = {
+      type: "string",
+      label: "List",
+      default: "",
+      schema: z.string().regex(/^[a-z,]*$/),
+    } as const;
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      settings: { strict: "a,1", kept: "a,1" },
+    });
+    const seen: unknown[] = [];
+    await startPlugin(
+      definePlugin({
+        settings: { strict: list, kept: { ...list, keepInvalid: true } },
+        apply: (ctx) => void seen.push(ctx.settings.strict, ctx.settings.kept),
+      }),
+      { bb },
+    );
+    expect(seen).toEqual(["", "a,1"]);
+  });
+
+  it("adds nothing while its experiment is off", async () => {
+    const entry = definePlugin({
+      experiment: "links",
+      settings: { key: { type: "string", label: "Key", required: true } },
+      provides: [Links],
+      apply: (ctx) =>
+        void ctx.provide(Links, { count: () => ctx.settings.key.length }),
+    });
+    const off = await startPlugin(entry, {
+      bb: createFakePluginHost({ pluginId: "links" }).bb,
+    });
+    expect(off.services).toEqual([]);
+    const on = await startPlugin(entry, {
+      bb: createFakePluginHost({ pluginId: "links", experiments: ["links"] })
+        .bb,
+      settings: { key: "ab" },
+    });
+    expect(await on.service(Links).count()).toBe(2);
+  });
+
+  it("reads settings, and refuses to start without a required one", async () => {
+    const entry = definePlugin({
+      settings: {
+        key: { type: "string", label: "Key", required: true },
+        size: { type: "number", label: "Size", default: 3 },
+      },
+      provides: [Links],
+      apply(ctx) {
+        ctx.provide(Links, {
+          count: () => ctx.settings.size + ctx.settings.key.length,
+        });
+      },
+    });
+    const { bb } = createFakePluginHost({ pluginId: "links" });
+    await expect(startPlugin(entry, { bb })).rejects.toThrow('"key"');
+    const next = createFakePluginHost({ pluginId: "links" });
+    const plugin = await startPlugin(entry, {
+      bb: next.bb,
+      settings: { key: "ab" },
+    });
+    expect(await plugin.service(Links).count()).toBe(5);
+  });
+});
+
+it("calls a machine, and hears when its worker dies", async () => {
+  const Machine = defineService(
+    "links/machine",
+    { scan: method({ output: z.string() }) },
+    { on: "host" },
+  );
+  const calls: unknown[] = [];
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "links",
+    experimental_callHostRpc({ hostId, timeoutMs }) {
+      calls.push(timeoutMs);
+      return `from ${hostId}`;
+    },
+  });
+  const exited: string[] = [];
+  await startPlugin(
+    definePlugin({
+      inject: [Machine],
+      provides: [Links],
+      apply(ctx) {
+        ctx.on(
+          "links/machine/exited",
+          ({ hostId }) => void exited.push(hostId),
+        );
+        ctx.provide(Links, {
+          count: async () =>
+            (await ctx.linksMachine.scan("m1", { timeoutMs: 90_000 })).length,
+        });
+      },
+    }),
+    { bb },
+  );
+  await expect(harness.callRpc("svc.links.count", null)).resolves.toBe(7);
+  expect(calls).toEqual([90_000]);
+  await harness.behavior.experimental_emitHostWorkerExit("m1");
+  expect(exited).toEqual(["m1"]);
+});
+
+it("answers a machine method under its V1 name too", async () => {
+  const Machine = defineService(
+    "links/machine",
+    {
+      scan: method({
+        id: z.string(),
+        input: z.object({ deep: z.boolean() }),
+        output: z.string(),
+        alias: { method: "scanFolder", id: "path" },
+        retryable: true,
+      }),
+    },
+    { on: "host" },
+  );
+  const entry = () =>
+    defineHost({
+      provides: [Machine],
+      apply: (ctx) =>
+        ctx.provide(Machine, { scan: (path, { deep }) => `${path} ${deep}` }),
+    });
+  expect(entry().contract["scanFolder"]!.experimental_retryable).toBe(true);
+  const worker = startHost(entry());
+  expect(await worker.service(Machine).scan("/a", { deep: true })).toBe(
+    "/a true",
+  );
+  await worker.stop();
+  const old = experimental_createHostEntryHarness(entry());
+  await expect(
+    old.experimental_call("scanFolder", { path: "/a", deep: false }),
+  ).resolves.toBe("/a false");
+});
+
+it("starts a host entry again for the next worker, but not after a failed start", async () => {
+  const Machine = defineService(
+    "files/machine",
+    { ping: method({ output: z.number() }) },
+    { on: "host" },
+  );
+  const stopped: number[] = [];
+  let starts = 0;
+  const entry = defineHost({
+    provides: [Machine],
+    apply(ctx) {
+      const start = ++starts;
+      if (start === 3) throw new Error("no disk");
+      ctx.effect(() => () => void stopped.push(start));
+      ctx.provide(Machine, { ping: () => start });
+    },
+  });
+  for (const expected of [1, 2]) {
+    const worker = startHost(entry);
+    expect(await worker.service(Machine).ping()).toBe(expected);
+    await worker.stop();
+    expect(stopped).toHaveLength(expected);
+  }
+  const broken = startHost(entry);
+  await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
+  await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
+  expect(starts).toBe(3);
+});
+
+it("publishes what a service says about itself", async () => {
+  const Usage = defineService(
+    "usage",
+    { read: method({ alias: { method: "usage.read", discoverable: true } }) },
+    { description: "How much is left" },
+  );
+  const { bb, harness } = createFakePluginHost();
+  const plugin = await startPlugin(
+    definePlugin({
+      provides: [Usage],
+      apply: (ctx) => void ctx.provide(Usage, { read() {} }),
+    }),
+    { bb },
+  );
+  expect(harness.registrations.experimental_publishedRpcMethods).toEqual([
+    expect.objectContaining({
+      method: "usage.read",
+      registrationDescription: "How much is left",
+    }),
+  ]);
+  await plugin.stop();
+  expect(() =>
+    defineService("usage", { read: method() }, { description: " " }),
+  ).toThrow('Service "usage" has an empty description');
+});

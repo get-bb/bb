@@ -1,32 +1,25 @@
-import {
-  defineService,
-  type Observable,
-  type StreamSnapshot,
-  type ServiceClient,
-} from "@get-bb/plugin-sdk/next";
-import type { keepAwake } from "./configuration.js";
+import type { Client, Observable, StreamSnapshot } from "@get-bb/plugin";
+import type { KeepAwake } from "./configuration.js";
 
-type ConfigurationService = ServiceClient<typeof keepAwake>;
+type ConfigurationService = Client<typeof KeepAwake, "app">;
 type ConfigurationView = Awaited<
-  ReturnType<ConfigurationService["getConfiguration"]>
+  ReturnType<ConfigurationService["configuration"]>
 >;
 type State = {
   view: ConfigurationView | null;
   saveState: "idle" | "saving" | "saved" | "error";
   error: string | null;
 };
-type Model = Observable<State> & {
+export type SettingsModel = Observable<State> & {
   updateConfiguration(
     update: (current: ConfigurationView) => ConfigurationView,
   ): void;
 };
 
-export const settingsModel = defineService<Model>("keep-awake:settings");
-
 export function createSettingsModel(
   source: Observable<StreamSnapshot<ConfigurationView>>,
-  service: Pick<ConfigurationService, "setConfiguration">,
-): Model {
+  service: Pick<ConfigurationService, "update">,
+): SettingsModel {
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
   let state: State = { view: null, saveState: "idle", error: null };
@@ -80,7 +73,7 @@ export function createSettingsModel(
       publish({ view, saveState: "saving", error: null });
       queue = queue.then(async () => {
         try {
-          const result = await service.setConfiguration({
+          const result = await service.update({
             enabled: view.enabled,
             selection: view.selection,
           });

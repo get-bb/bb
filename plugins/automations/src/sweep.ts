@@ -14,8 +14,7 @@ import {
   readRetryHandoff,
   RETRY_DECISION_WAIT_MS,
   type RetryHandoff,
-  type GetRetryDecisions,
-  type FindRetryDecision,
+  type ReadDecision,
   type RetryHandoffApi,
 } from "./retry-handoff.js";
 import { publishAutomationChange } from "./realtime.js";
@@ -68,8 +67,7 @@ async function readFailedRunHandoff(
   args: {
     automation: AutomationRow;
     now: number;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
   },
 ): Promise<RetryHandoff> {
   const [latestRun] = listAutomationRuns(db, {
@@ -90,8 +88,7 @@ async function readFailedRunHandoff(
     handoff = await readRetryHandoff(bb, {
       threadId: latestRun.threadId,
       failedAt: latestRun.finishedAt,
-      getRetryDecisions: args.getRetryDecisions,
-      fallback: args.fallback,
+      readDecision: args.readDecision,
       now: args.now,
     });
   } catch (error) {
@@ -122,8 +119,7 @@ async function processDueAutomation(
     agentHostsAvailable: boolean;
     resolveWorkingDirectory: ScriptWorkingDirectoryResolver;
     scriptRuns: ScriptRunScope;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
   },
 ): Promise<void> {
   if (args.automation.nextRunAt === null) return;
@@ -155,8 +151,7 @@ async function processDueAutomation(
   const handoff: RetryHandoff =
     execution.mode === "agent"
       ? await readFailedRunHandoff(bb, db, {
-          getRetryDecisions: args.getRetryDecisions,
-          fallback: args.fallback,
+          readDecision: args.readDecision,
           automation: args.automation,
           now: args.now,
         })
@@ -228,8 +223,7 @@ export async function sweepDueAutomations(
     pluginDataDir: string;
     serverHostId: string | null;
     scriptRuns: ScriptRunScope;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
     now?: number;
   },
 ): Promise<void> {
@@ -246,8 +240,7 @@ export async function sweepDueAutomations(
     try {
       await processDueAutomation(bb, db, {
         threads: args.threads,
-        getRetryDecisions: args.getRetryDecisions,
-        fallback: args.fallback,
+        readDecision: args.readDecision,
         pluginDataDir: args.pluginDataDir,
         automation,
         now,

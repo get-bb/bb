@@ -1,6 +1,10 @@
+import type { PromptHistory } from "../prompt-history.js";
 import type { EnvironmentRemoval, DynamicToolNamespace } from "@bb/domain";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
-import type { AiServiceRegistry } from "../ai/ai-service-registry.js";
+import type { AiServices } from "../ai/ai-services.js";
+import type { AgentSkills } from "../skills/agent-skills.js";
+import type { SkillRegistry } from "../skills/skill-registry.js";
+import type { TerminalSessions } from "../terminals/terminal-sessions.js";
 import type { DbConnection, HostRow, WalCheckpointer } from "@bb/db";
 import type {
   DynamicTool,
@@ -90,7 +94,11 @@ export interface PluginServiceDeps {
     registered(providerId: string): void;
   };
   pluginHostArtifacts?: PluginHostArtifactRegistry;
-  aiServices: AiServiceRegistry;
+  aiServices: AiServices;
+  agentSkills?: Pick<AgentSkills, "connect">;
+  skillRegistry?: Pick<SkillRegistry, "connect">;
+  promptHistory?: Pick<PromptHistory, "connect">;
+  terminalSessions?: Pick<TerminalSessions, "connect" | "shellsFor">;
   onSettingsChanged?: (pluginId: string) => void;
   onPluginsChanged?: () => void;
   /**

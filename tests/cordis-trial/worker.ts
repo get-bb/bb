@@ -1,7 +1,7 @@
 import { Context } from "cordis";
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
-import { keepAwakeHost } from "bb-plugin-keep-awake/host.js";
-import { keepAwakeHostContract } from "bb-plugin-keep-awake/contract.js";
+import { keepAwakeHost } from "./fixtures/keep-awake/host.js";
+import { keepAwakeHostContract } from "./fixtures/keep-awake/contract.js";
 
 declare module "cordis" {
   interface Context {

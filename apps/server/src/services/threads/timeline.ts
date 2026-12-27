@@ -39,6 +39,7 @@ import {
   type AcceptedClientRequestContext,
   type EventProjection,
   type ThreadEventWithMeta,
+  type ThreadTimelineLiveStatus,
 } from "@bb/thread-view";
 import { sliceUtf16Head } from "@bb/text-utils";
 import type {
@@ -54,6 +55,7 @@ import type {
   ThreadConversationOutlineResponse,
   TimelineConversationAttachments,
   ThreadConversationOutlineAttachmentSummary,
+  ThreadHeadStateResponse,
   ThreadMessageResponse,
   TimelineConversationRow,
   TimelineRow,
@@ -156,6 +158,7 @@ import {
 } from "./timeline-selection-memo.js";
 import {
   paginateTimelineRows,
+  type PaginatedTimelineRowsResult,
   type ThreadTimelinePageKind,
   type ThreadTimelinePageRequest,
 } from "./timeline-pagination.js";
@@ -246,17 +249,26 @@ interface ThreadTimelineSurface {
   workspaceRoot: string | null;
 }
 
-interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions {
+export interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions {
   eventBudget: number;
   responseByteBudget?: number;
   maxSeq: number;
   page: ThreadTimelinePageRequest;
 }
 
-interface BuildTimelineTurnSummaryDetailsOptions extends TimelineTurnSummarySelection {
+export interface TimelineTurnDetailsSelection extends TimelineTurnSummarySelection {
+  itemId: string | null;
+}
+
+export interface TimelineTurnDetailsRows {
+  expiresAt: number | null;
+  rows: TimelineRow[];
+}
+
+interface BuildTimelineTurnSummaryDetailsOptions extends TimelineTurnDetailsSelection {
   beforeCursor?: string;
   deferContent: boolean;
-  itemId: string | null;
+  readKeptRows?: () => TimelineTurnDetailsRows | null;
   completedTurnDisplay: CompletedTurnDisplay;
   includeDiagnosticOperations: boolean;
   summarizeShellCommands: boolean;
@@ -312,6 +324,11 @@ export type ThreadTimelineWindow = Omit<ThreadTimelineResponse, "tag">;
 
 interface BuildThreadTimelineInternalResult {
   expiresAt: number | null;
+  owned: {
+    rows: readonly TimelineRow[];
+    sequenceEnd: number;
+    sequenceStart: number;
+  };
   profile: ThreadTimelineBuildProfile;
   response: ThreadTimelineWindow;
 }
@@ -1461,6 +1478,45 @@ function selectTrimmedOrFreshRows(
   }
 }
 
+export function describeThreadTimelineWindow(args: {
+  completedTurnDisplay: CompletedTurnDisplay;
+  contextBoundarySeq: number | null;
+  headState: ThreadHeadStateResponse | null;
+  liveStatus: ThreadTimelineLiveStatus | null;
+  page: PaginatedTimelineRowsResult;
+  snapshot: TimelineSnapshot;
+}): ThreadTimelineWindow {
+  const { headState, liveStatus, page, snapshot } = args;
+  return {
+    maxSeq: snapshot.maxSeq,
+    rows: page.rows,
+    contextBoundarySeq: args.contextBoundarySeq,
+    completedTurnDisplay: args.completedTurnDisplay,
+    activePromptMode: headState?.activePromptMode ?? null,
+    activeThinking: liveStatus?.activeThinking ?? null,
+    activeWorkflows: liveStatus?.activeWorkflows ?? [],
+    activeBackgroundCommands: liveStatus?.activeBackgroundCommands ?? [],
+    pendingSteers: liveStatus?.pendingSteers ?? [],
+    pendingTodos: headState?.pendingTodos ?? null,
+    extensionStates: headState?.extensionStates ?? {},
+    providerCommands: headState?.providerCommands ?? null,
+    sessionOptions: headState?.sessionOptions ?? null,
+    modelFallback: headState?.modelFallback ?? null,
+    contextWindowUsage: headState?.contextWindowUsage ?? undefined,
+    timelinePage: {
+      returnedSegmentCount: page.returnedSegmentCount,
+      olderCursor: bindTimelineCursor(
+        page.olderCursor,
+        snapshot,
+        page.contentCursor,
+      ),
+      historySnapshot: timelineSnapshotKey(snapshot),
+      olderRowsSourceSeqEnd: page.olderRowsSourceSeqEnd,
+      olderRowUpdates: page.olderRowUpdates,
+    },
+  };
+}
+
 function buildThreadTimelineInternal(
   db: DbConnection,
   thread: Thread,
@@ -1521,28 +1577,40 @@ function buildThreadTimelineInternal(
           threadId: thread.id,
         }
       : null;
-  const { decodedPrefix, selection: storedEventSelection } =
-    measureThreadTimelineStage(profile, "event-query", () => {
-      if (memoArgs === null) {
-        return { decodedPrefix: null, selection: selectRows(null).selection };
-      }
-      const lookup = measureThreadTimelineStage(
-        profile,
-        "selection-memo-lookup",
-        () => lookupLatestTimelineSelection(db, memoArgs),
-      );
-      if (lookup.selection !== null) {
-        return {
-          decodedPrefix: lookup.decodedPrefix,
-          selection: lookup.selection,
-        };
-      }
-      const result = selectTrimmedOrFreshRows(lookup.trimSource, (source) =>
-        selectRows(lookup.budgetFloor, source),
-      );
-      rememberLatestTimelineSelection(db, memoArgs, lookup, result);
-      return { decodedPrefix: null, selection: result.selection };
-    });
+  const {
+    decodedPrefix,
+    foldSlot,
+    selection: storedEventSelection,
+  } = measureThreadTimelineStage(profile, "event-query", () => {
+    if (memoArgs === null) {
+      return {
+        decodedPrefix: null,
+        foldSlot: null,
+        selection: selectRows(null).selection,
+      };
+    }
+    const lookup = measureThreadTimelineStage(
+      profile,
+      "selection-memo-lookup",
+      () => lookupLatestTimelineSelection(db, memoArgs),
+    );
+    if (lookup.selection !== null) {
+      return {
+        foldSlot: lookup.foldSlot,
+        decodedPrefix: lookup.decodedPrefix,
+        selection: lookup.selection,
+      };
+    }
+    const result = selectTrimmedOrFreshRows(lookup.trimSource, (source) =>
+      selectRows(lookup.budgetFloor, source),
+    );
+    rememberLatestTimelineSelection(db, memoArgs, lookup, result);
+    return {
+      decodedPrefix: null,
+      foldSlot: lookup.foldSlot,
+      selection: result.selection,
+    };
+  });
   const eventSelection =
     options.maxInlineOutputChars === null
       ? {
@@ -1621,17 +1689,11 @@ function buildThreadTimelineInternal(
           acceptedClientRequestContext,
           events: decodedEvents,
           fold:
-            memoArgs === null || !active
+            foldSlot === null || !active
               ? undefined
-              : keepTimelineProjectionFold(db, profile, {
+              : keepTimelineProjectionFold(foldSlot, profile, {
                   decodedRows: decodedRawEvents,
                   key: JSON.stringify([
-                    thread.id,
-                    memoArgs.epochSequenceStart,
-                    memoArgs.eventBudget,
-                    memoArgs.excludeDiagnosticEvents,
-                    memoArgs.maxInlineOutputChars,
-                    memoArgs.page.segmentLimit,
                     includeDiagnosticOperations,
                     options.providerDisplayName ?? null,
                     snapshot.status,
@@ -1644,7 +1706,6 @@ function buildThreadTimelineInternal(
                       events: decodedEvents,
                       options: timelineOptions,
                     }),
-                  threadId: thread.id,
                 }),
           options: timelineOptions,
         }),
@@ -1758,39 +1819,21 @@ function buildThreadTimelineInternal(
   profile.responseRowCount = paginatedTimeline.rows.length;
   profile.returnedSegmentCount = paginatedTimeline.returnedSegmentCount;
 
-  const response: ThreadTimelineWindow = {
-    maxSeq: snapshot.maxSeq,
-    rows: paginatedTimeline.rows,
-    contextBoundarySeq,
+  const response = describeThreadTimelineWindow({
     completedTurnDisplay: options.completedTurnDisplay,
-    activePromptMode: headState?.activePromptMode ?? null,
-    activeThinking:
-      options.page.kind === "latest" ? timeline.activeThinking : null,
-    activeWorkflows:
-      options.page.kind === "latest" ? timeline.activeWorkflows : [],
-    activeBackgroundCommands:
-      options.page.kind === "latest" ? timeline.activeBackgroundCommands : [],
-    pendingSteers: options.page.kind === "latest" ? timeline.pendingSteers : [],
-    pendingTodos: headState?.pendingTodos ?? null,
-    extensionStates: headState?.extensionStates ?? {},
-    providerCommands: headState?.providerCommands ?? null,
-    sessionOptions: headState?.sessionOptions ?? null,
-    modelFallback: headState?.modelFallback ?? null,
-    contextWindowUsage: headState?.contextWindowUsage ?? undefined,
-    timelinePage: {
-      returnedSegmentCount: paginatedTimeline.returnedSegmentCount,
-      olderCursor: bindTimelineCursor(
-        paginatedTimeline.olderCursor,
-        snapshot,
-        paginatedTimeline.contentCursor,
-      ),
-      historySnapshot: timelineSnapshotKey(snapshot),
-      olderRowsSourceSeqEnd: paginatedTimeline.olderRowsSourceSeqEnd,
-      olderRowUpdates: paginatedTimeline.olderRowUpdates,
-    },
-  };
+    contextBoundarySeq,
+    headState,
+    liveStatus: options.page.kind === "latest" ? timeline : null,
+    page: paginatedTimeline,
+    snapshot,
+  });
   return {
     expiresAt: retainedOutputPreviews.expiresAt,
+    owned: {
+      rows: pageableTimelineRows,
+      sequenceEnd: eventSelection.ownedSequenceEnd,
+      sequenceStart: eventSelection.ownedSequenceStart,
+    },
     response,
     profile: completeThreadTimelineBuildProfile(profile, options),
   };
@@ -1857,6 +1900,37 @@ export function buildThreadTimelineWithProfile(
   });
 }
 
+export function buildLatestTimelineRows(
+  db: DbConnection,
+  thread: Thread,
+  options: Omit<BuildThreadTimelineOptions, "page">,
+): {
+  response: ThreadTimelineWindow;
+  rows: TimelineRow[];
+  sequenceStart: number;
+} {
+  return runEventLoopWorkSync(`timeline-check ${thread.id}`, () => {
+    const { owned, response } = db.transaction(() =>
+      buildThreadTimelineInternal(db, thread, {
+        ...options,
+        page: {
+          kind: "latest",
+          segmentLimit: THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
+        },
+      }),
+    );
+    return {
+      response,
+      rows: owned.rows.filter(
+        ({ sourceSeqStart }) =>
+          sourceSeqStart >= owned.sequenceStart &&
+          sourceSeqStart < owned.sequenceEnd,
+      ),
+      sequenceStart: owned.sequenceStart,
+    };
+  });
+}
+
 interface BuildThreadConversationOutlineOptions {
   completedTurnDisplay: CompletedTurnDisplay;
   includeClearedContextHistory: boolean;
@@ -1869,7 +1943,7 @@ interface LoadThreadConversationOutlineOptions extends BuildThreadConversationOu
 }
 
 const CONVERSATION_OUTLINE_PREVIEW_MAX_LENGTH = 200;
-const CONVERSATION_OUTLINE_PROJECTION_VERSION = 3;
+const CONVERSATION_OUTLINE_PROJECTION_VERSION = 4;
 const conversationOutlineItemsSchema =
   threadConversationOutlineItemSchema.array();
 
@@ -1907,6 +1981,26 @@ function toConversationOutlineAttachmentSummary(
     return null;
   }
   return { imageCount, fileCount };
+}
+
+export function toConversationOutlineItem(
+  row: TimelineRow,
+): ThreadConversationOutlineItem | null {
+  if (
+    row.kind !== "conversation" ||
+    (row.role === "user" &&
+      row.initiator === "system" &&
+      row.systemMessageKind !== "unlabeled")
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    messageSeq: row.messageSeq,
+    role: row.role,
+    preview: toConversationOutlinePreview(row.text),
+    attachmentSummary: toConversationOutlineAttachmentSummary(row.attachments),
+  };
 }
 
 interface BuildThreadConversationRowsOptions extends BuildThreadConversationOutlineOptions {
@@ -2060,27 +2154,19 @@ function selectThreadConversationOutline(
         },
       });
       const pendingSteers = new Set<TimelineRow>(timeline.pendingSteers);
-      const items: ReturnType<ConversationOutlineSelection["project"]> = [];
-      for (const row of [...timeline.rows, ...timeline.pendingSteers]) {
-        if (row.kind !== "conversation") {
-          continue;
-        }
-        items.push({
-          isPendingSteer: pendingSteers.has(row),
-          sourceSeqStart: row.sourceSeqStart,
-          sourceSeqEnd: row.sourceSeqEnd,
-          item: {
-            id: row.id,
-            messageSeq: row.messageSeq,
-            role: row.role,
-            preview: toConversationOutlinePreview(row.text),
-            attachmentSummary: toConversationOutlineAttachmentSummary(
-              row.attachments,
-            ),
-          },
-        });
-      }
-      return items;
+      return [...timeline.rows, ...timeline.pendingSteers].flatMap((row) => {
+        const item = toConversationOutlineItem(row);
+        return item === null
+          ? []
+          : [
+              {
+                isPendingSteer: pendingSteers.has(row),
+                sourceSeqStart: row.sourceSeqStart,
+                sourceSeqEnd: row.sourceSeqEnd,
+                item,
+              },
+            ];
+      });
     },
   };
 }
@@ -2112,10 +2198,21 @@ export function buildThreadConversationOutline(
   });
 }
 
-interface GetThreadMessageOptions extends BuildThreadConversationOutlineOptions {
+export interface ThreadMessageSelection {
   seq: number;
   before: number;
   after: number;
+}
+
+interface GetThreadMessageOptions
+  extends BuildThreadConversationOutlineOptions, ThreadMessageSelection {}
+
+export function messageNotFound(threadId: string, seq: number): ApiError {
+  return new ApiError(
+    404,
+    "message_not_found",
+    `Thread ${threadId} has no message ${seq}; an edit may have removed it or a context clear hidden it`,
+  );
 }
 
 export function getThreadMessage(
@@ -2129,13 +2226,7 @@ export function getThreadMessage(
   });
   const index = rows.findIndex((row) => row.messageSeq === options.seq);
   const message = rows[index];
-  if (message === undefined) {
-    throw new ApiError(
-      404,
-      "message_not_found",
-      `Thread ${thread.id} has no message ${options.seq}; an edit may have removed it or a context clear hidden it`,
-    );
-  }
+  if (message === undefined) throw messageNotFound(thread.id, options.seq);
   return {
     message,
     before: rows.slice(Math.max(0, index - options.before), index),
@@ -2492,6 +2583,7 @@ function buildTimelineTurnSummaryDetailsPage(
   const contentCursor = readTimelineContentCursor(detailsPage);
   const projection = getOrProjectTimelineTurnDetails(db, {
     project: () =>
+      options.readKeptRows?.() ??
       projectTimelineTurnSummaryDetails(
         db,
         thread,
@@ -2541,7 +2633,7 @@ function projectTimelineTurnSummaryDetails(
   readRange: TimelineTurnDetailsReadRange,
   snapshot: TimelineSnapshot,
   now: number,
-): { expiresAt: number | null; rows: TimelineRow[] } {
+): TimelineTurnDetailsRows {
   const includeDiagnosticOperations = options.includeDiagnosticOperations;
   const detailsWindow = {
     beforeSequence: Math.min(readRange.sequenceEnd, snapshot.maxSeq) + 1,

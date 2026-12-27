@@ -4,11 +4,11 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { z } from "zod";
 import type { SecretBox } from "./secrets.js";
 
-type Database = ReturnType<BbPluginApi["storage"]["database"]>;
+type Database = ReturnType<StorageApi["sqlite"]>;
 
 export const SESSION_TOKEN_PREFIX = "bbgw_s_";
 

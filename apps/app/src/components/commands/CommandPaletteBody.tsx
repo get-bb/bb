@@ -26,8 +26,8 @@ import { buildPluginPagePaletteActions } from "@/lib/command-palette/palette-plu
 import {
   buildPluginSettingsEntries,
   type PluginSettingsCandidate,
-} from "@/components/settings/plugin-settings-entries";
-import { useSettingsNavSections } from "@/components/settings/settings-nav";
+} from "@/lib/plugin-settings-entries";
+import { useSettingsNavSections } from "@/hooks/useSettingsNavSections";
 import {
   PALETTE_SECTION_LABEL_CLASS,
   PaletteShell,

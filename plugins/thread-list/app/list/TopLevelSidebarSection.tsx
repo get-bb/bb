@@ -36,7 +36,7 @@ import {
   useSectionDropTargetState,
 } from "../dnd/useSectionDropTargetState.js";
 import type { SidebarSortableDragBindings } from "@/components/ui/sortable-motion";
-import { experimental_ThreadStatusGlyph as ThreadStatusGlyph } from "@get-bb/plugin-sdk/app";
+import { ThreadStatusGlyph } from "@get-bb/plugin/experimental-ui";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import {
   NO_HIDDEN_THREADS,

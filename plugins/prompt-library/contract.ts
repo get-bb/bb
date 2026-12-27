@@ -1,7 +1,5 @@
-import {
-  defineRpcContract,
-  type ComposerDraftReplacement,
-} from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
+import type { ComposerDraftReplacement } from "@get-bb/plugin/ui";
 import { z } from "zod";
 
 const mentionSchema = z.intersection(
@@ -156,8 +154,8 @@ export const searchPromptsInputSchema = z
   .strict();
 export type SearchPromptsInput = z.infer<typeof searchPromptsInputSchema>;
 
-export const promptLibraryRpcContract = defineRpcContract({
-  search: {
+export const PromptLibrary = defineService("prompt-library", {
+  search: method({
     input: searchPromptsInputSchema,
     output: z
       .object({
@@ -166,8 +164,9 @@ export const promptLibraryRpcContract = defineRpcContract({
         historyError: z.string().nullable(),
       })
       .strict(),
-  },
-  star: {
+    alias: "search",
+  }),
+  star: method({
     input: z
       .object({
         title: promptTitleSchema.optional().default(null),
@@ -178,20 +177,23 @@ export const promptLibraryRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ id: z.string() }).strict(),
-  },
-  setTitle: {
+    alias: "star",
+  }),
+  setTitle: method({
     input: z
       .object({ id: z.string().min(1), title: promptTitleSchema })
       .strict(),
     output: z.object({ id: z.string(), title: z.string().nullable() }).strict(),
-  },
-  unstar: {
+    alias: "setTitle",
+  }),
+  unstar: method({
     input: z.object({ id: z.string().min(1) }).strict(),
     output: z.object({ unstarred: z.boolean() }).strict(),
-  },
-  markUsed: {
+    alias: "unstar",
+  }),
+  markUsed: method({
     input: z.object({ id: z.string().min(1) }).strict(),
-    output: z.null(),
-  },
-  recordInsertion: { input: z.null(), output: z.null() },
+    alias: "markUsed",
+  }),
+  recordInsertion: method({ alias: "recordInsertion" }),
 });

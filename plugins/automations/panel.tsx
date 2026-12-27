@@ -3,13 +3,16 @@ import { CREATE_AUTOMATION_PROMPT } from "./composer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  experimental_InfoList as InfoList,
-  experimental_InfoListRow as InfoListRow,
-  experimental_InfoSection as InfoSection,
-  type ExperimentalThreadInfoProps,
-  type PluginNavPanelProps,
-} from "@get-bb/plugin-sdk/app";
+  InfoList,
+  InfoListRow,
+  InfoSection,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
+import type { NavPanelProps } from "@get-bb/plugin/ui";
+import { Composer, Navigate } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
+import { Automations } from "./src/contract.js";
 import type {
   AutomationDetailReadResult,
   AutomationDetailResponse,
@@ -45,7 +48,6 @@ import {
 import { ResourceListState } from "@/components/ui/resource-list";
 import { cn } from "@/lib/utils";
 import {
-  useAutomationContext,
   automationQueryClient,
   errorText,
   PANEL_PATH,
@@ -66,7 +68,7 @@ function useOverview(): {
   error: string | null;
   refetch: () => void;
 } {
-  const { automations, on } = useAutomationContext();
+  const automations = useService(Automations);
   const [state, setState] = useState<{
     entries: OverviewEntry[] | null;
     error: string | null;
@@ -132,10 +134,7 @@ function useOverview(): {
       runRefetch(false);
     }, 75);
   }, [runRefetch]);
-  useEffect(
-    () => on("automations/changed", scheduleRefetch),
-    [on, scheduleRefetch],
-  );
+  useEvent(Automations, "changed", scheduleRefetch);
   return { ...state, refetch };
 }
 
@@ -144,7 +143,7 @@ const THREAD_INFO_AUTOMATION_LIMIT = 3;
 function useTargetThreadAutomations(
   threadId: string,
 ): readonly AutomationReadResult[] {
-  const { automations, on } = useAutomationContext();
+  const automations = useService(Automations);
   const queryKey = useMemo(
     () => ["automations-targeting-thread", threadId],
     [threadId],
@@ -158,18 +157,14 @@ function useTargetThreadAutomations(
     },
     automationQueryClient,
   );
-  useEffect(
-    () =>
-      on("automations/changed", (signal) => {
-        if (signal.kind === "automations-changed") {
-          void automationQueryClient.invalidateQueries(
-            { queryKey },
-            { cancelRefetch: false },
-          );
-        }
-      }),
-    [on, queryKey],
-  );
+  useEvent(Automations, "changed", (signal) => {
+    if (signal.kind === "automations-changed") {
+      void automationQueryClient.invalidateQueries(
+        { queryKey },
+        { cancelRefetch: false },
+      );
+    }
+  });
   return query.data ?? [];
 }
 
@@ -178,7 +173,7 @@ function AutomationThreadInfoRow({
 }: {
   automation: AutomationReadResult;
 }) {
-  const { navigate } = useAutomationContext();
+  const navigate = useService(Navigate);
   const problem = "problem" in automation;
   const repairable = problem && automation.problem === "missing-agent-prompt";
   const status = problem
@@ -217,9 +212,7 @@ function AutomationThreadInfoRow({
   );
 }
 
-export function AutomationsThreadInfoSection({
-  threadId,
-}: ExperimentalThreadInfoProps) {
+export function AutomationsThreadInfoSection({ threadId }: ThreadInfoProps) {
   const automations = useTargetThreadAutomations(threadId);
   if (automations.length === 0) return null;
   return (
@@ -248,7 +241,7 @@ interface RunsState {
 function useRuns(
   route: DetailRoute,
 ): RunsState & { loadMore: () => void; retry: () => void } {
-  const { automations, on } = useAutomationContext();
+  const automations = useService(Automations);
   const { projectId, automationId } = route;
   const [state, setState] = useState<RunsState>({
     runs: [],
@@ -334,23 +327,19 @@ function useRuns(
   useEffect(() => {
     loadFirstPage();
   }, [loadFirstPage]);
-  useEffect(
-    () =>
-      on("automations/changed", (signal) => {
-        if (
-          signal.kind === "automation-runs-changed" &&
-          signal.projectId === projectId
-        ) {
-          loadFirstPage();
-        }
-      }),
-    [on, projectId, loadFirstPage],
-  );
+  useEvent(Automations, "changed", (signal) => {
+    if (
+      signal.kind === "automation-runs-changed" &&
+      signal.projectId === projectId
+    ) {
+      loadFirstPage();
+    }
+  });
   return { ...state, loadMore, retry: loadFirstPage };
 }
 
 function useMutations() {
-  const { automations } = useAutomationContext();
+  const automations = useService(Automations);
   return {
     pause: automations.pause,
     resume: automations.resume,
@@ -422,7 +411,7 @@ function OverviewView({
   activeMode: AutomationCollectionMode;
   onModeChange: (mode: AutomationCollectionMode) => void;
 }) {
-  const { composer } = useAutomationContext();
+  const composer = useService(Composer);
   const { entries, error, refetch } = useOverview();
   const mutations = useMutations();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -525,7 +514,8 @@ function DetailView({
   initialEditing: boolean;
   onBack: () => void;
 }) {
-  const { navigate, composer } = useAutomationContext();
+  const navigate = useService(Navigate);
+  const composer = useService(Composer);
   const { automation, error, refetch } = useAutomation(route);
   const [editingRequested, setEditingRequested] = useState(initialEditing);
   const overviewState = useOverview();
@@ -733,8 +723,8 @@ function AutomationsPageFrame({
   );
 }
 
-export function AutomationsPanel({ subPath }: PluginNavPanelProps) {
-  const { navigate } = useAutomationContext();
+export function AutomationsPanel({ subPath }: NavPanelProps) {
+  const navigate = useService(Navigate);
   const parsedRoute = useMemo(() => parseSubPath(subPath), [subPath]);
   const collectionMode: AutomationCollectionMode =
     subPath === "browse" ? "browse" : "installed";

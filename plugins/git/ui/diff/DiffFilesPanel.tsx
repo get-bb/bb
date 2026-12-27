@@ -7,9 +7,9 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  experimental_useCanOpenFileExternally as useCanOpenFileExternally,
-  type ExperimentalLiveFileTarget,
-} from "@get-bb/plugin-sdk/app";
+  useCanOpenFileExternally,
+  type LiveFileTarget,
+} from "@get-bb/plugin/experimental-ui";
 import { getDiffShadowRoots } from "@bb/shared-ui/git-diff/patch-text";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import type { RequestDiffFileContents } from "@bb/shared-ui/git-diff/card-body";
@@ -82,7 +82,7 @@ interface DiffFilesPanelProps {
   isPlaceholder: boolean;
   isLive: boolean;
   filePathRoot?: string | null;
-  resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
+  resolveFileTarget: (path: string) => LiveFileTarget;
   scrollToPath?: string | null;
   onScrolledToPath?: () => void;
   onOpenFileInEditor?: (path: string) => void;
@@ -442,7 +442,7 @@ interface DiffFileRowProps {
   beforeShrink: (entry: DiffFileEntry) => void;
   setViewed: (entry: DiffFileEntry, viewed: boolean) => void;
   filePathRoot?: string | null;
-  resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
+  resolveFileTarget: (path: string) => LiveFileTarget;
   patchState: DiffPatchState;
   loadPath: (path: string) => void;
   retry: (path: string) => void;

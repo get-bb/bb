@@ -7,51 +7,59 @@ import {
 } from "@bb/server-contract";
 import { ApiError } from "../errors.js";
 import { createJobRegistry } from "../services/lib/job-registry.js";
-import {
-  githubRepoForSource,
-  hasLoadableSkillContent,
-  packageRefForSource,
-  parsePageParameter,
-  parsePerPageParameter,
-  REGISTRY_SKILL_NAME_PATTERN,
-  REGISTRY_SOURCE_PATTERN,
-  hasUnsafePathSegment,
-} from "../services/skills/registry-parse.js";
-import {
-  fetchRegistryRepositoryStars,
-  fetchRegistrySkillDetail,
-  listRegistrySkills,
-  resolveRegistrySkillById,
-} from "../services/skills/registry-proxy.js";
 import { installServerRegistrySkill } from "../services/skills/registry-skill-install.js";
 import type { AppDeps } from "../types.js";
 
-export function registerSkillsRegistryRoutes(app: Hono, deps: AppDeps): void {
-  async function proxyUpstream<T>(run: () => Promise<T>): Promise<T> {
-    try {
-      return await run();
-    } catch (error) {
-      if (error instanceof ApiError && error.status < 500) throw error;
-      deps.logger.warn(
-        {
-          error: error instanceof Error ? error.message : String(error),
-        },
-        "skills.sh registry fetch failed",
-      );
-      throw new ApiError(
-        503,
-        "skills_registry_unavailable",
-        "skills.sh is unavailable",
-      );
-    }
+const DEFAULT_PAGE_SIZE = 24;
+const MAX_PAGE = 100_000;
+const MAX_PAGE_SIZE = 100;
+
+export function parsePageParameter(value: string | undefined): number {
+  if (value === undefined) return 0;
+  const page = Number(value);
+  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(page) || page > MAX_PAGE) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `page must be a nonnegative integer no greater than ${MAX_PAGE}`,
+    );
   }
+  return page;
+}
+
+export function parsePerPageParameter(value: string | undefined): number {
+  if (value === undefined) return DEFAULT_PAGE_SIZE;
+  if (!/^\d+$/u.test(value)) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      "perPage must be a positive integer",
+    );
+  }
+  const perPage = Number(value);
+  if (
+    !Number.isSafeInteger(perPage) ||
+    perPage < 1 ||
+    perPage > MAX_PAGE_SIZE
+  ) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `perPage must be between 1 and ${MAX_PAGE_SIZE}`,
+    );
+  }
+  return perPage;
+}
+
+export function registerSkillsRegistryRoutes(app: Hono, deps: AppDeps): void {
+  const registry = deps.skillRegistry;
 
   app.get("/skills-registry", async (context) => {
     const query = context.req.query("q") ?? "";
     const page = parsePageParameter(context.req.query("page"));
     const perPage = parsePerPageParameter(context.req.query("perPage"));
     return context.json(
-      await proxyUpstream(() => listRegistrySkills(query, page, perPage)),
+      await registry.use((api) => api.search({ query, page, perPage })),
     );
   });
 
@@ -65,7 +73,7 @@ export function registerSkillsRegistryRoutes(app: Hono, deps: AppDeps): void {
       );
     }
     return context.json(
-      await proxyUpstream(() => resolveRegistrySkillById(id)),
+      await registry.use((api) => api.get({ registrySkillId: id })),
     );
   });
 
@@ -77,75 +85,31 @@ export function registerSkillsRegistryRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(400, "invalid_request", "Expected registry skill ids");
     }
     const ids = [...new Set(body.data.ids)];
-    const entries = (
-      await Promise.all(
-        ids.map(async (id): Promise<RegistrySkill | null> => {
-          try {
-            return await resolveRegistrySkillById(id);
-          } catch {
-            return null;
-          }
-        }),
-      )
-    ).filter((entry): entry is RegistrySkill => entry !== null);
-    return context.json({ entries });
+    const entries = await registry.use((api) =>
+      Promise.all(
+        ids.map((id): Promise<RegistrySkill | null> =>
+          api.get({ registrySkillId: id }).catch(() => null),
+        ),
+      ),
+    );
+    return context.json({
+      entries: entries.filter((entry) => entry !== null),
+    });
   });
 
   app.get("/skills-registry/repository-stars", async (context) => {
-    const source = context.req.query("source");
-    if (
-      source === undefined ||
-      source.length === 0 ||
-      source.length > 2_048 ||
-      !REGISTRY_SOURCE_PATTERN.test(source) ||
-      githubRepoForSource(source) === null
-    ) {
-      throw new ApiError(
-        400,
-        "invalid_request",
-        "Expected a valid GitHub repository source",
-      );
-    }
-    const stars = await fetchRegistryRepositoryStars(source);
-    if (stars === null) {
-      throw new ApiError(
-        503,
-        "registry_repository_stars_unavailable",
-        "GitHub repository stars are unavailable",
-      );
-    }
-    return context.json({ stars });
+    const source = context.req.query("source") ?? "";
+    return context.json(
+      await registry.use((api) => api.repositoryStars({ source })),
+    );
   });
 
   app.get("/skills-registry/detail", async (context) => {
-    const source = context.req.query("source");
-    const skillId = context.req.query("skillId");
-    if (
-      source === undefined ||
-      source.length === 0 ||
-      source.length > 2_048 ||
-      !REGISTRY_SOURCE_PATTERN.test(source) ||
-      hasUnsafePathSegment(source) ||
-      skillId === undefined ||
-      !REGISTRY_SKILL_NAME_PATTERN.test(skillId)
-    ) {
-      throw new ApiError(
-        400,
-        "invalid_request",
-        "Expected a valid source and skillId",
-      );
-    }
-    const detail = await proxyUpstream(() =>
-      fetchRegistrySkillDetail(source, skillId),
+    const source = context.req.query("source") ?? "";
+    const skillId = context.req.query("skillId") ?? "";
+    return context.json(
+      await registry.use((api) => api.detail({ source, skillId })),
     );
-    if (!hasLoadableSkillContent(detail)) {
-      throw new ApiError(
-        404,
-        "registry_skill_unavailable",
-        "Registry skill source is unavailable",
-      );
-    }
-    return context.json(detail);
   });
 
   const installJobs = createJobRegistry<RegistrySkillInstallJob>({
@@ -166,8 +130,9 @@ export function registerSkillsRegistryRoutes(app: Hono, deps: AppDeps): void {
     if (!body.success) {
       throw new ApiError(400, "invalid_request", "Expected registrySkillId");
     }
-    const registrySkill = await resolveRegistrySkillById(
-      body.data.registrySkillId,
+    const { registrySkillId } = body.data;
+    const registrySkill = await registry.use((api) =>
+      api.get({ registrySkillId }),
     );
     return installJobs.start({
       key: registrySkill.id,
@@ -180,7 +145,10 @@ export function registerSkillsRegistryRoutes(app: Hono, deps: AppDeps): void {
       run: async ({ job }) => {
         const result = await installServerRegistrySkill({
           dataDir: deps.config.dataDir,
-          packageRef: packageRefForSource(registrySkill.source),
+          download: (directory) =>
+            registry.use((api) =>
+              api.download({ registrySkillId: registrySkill.id, directory }),
+            ),
           registrySkillId: registrySkill.id,
           skillId: registrySkill.skillId,
         });
