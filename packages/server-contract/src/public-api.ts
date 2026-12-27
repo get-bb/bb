@@ -61,7 +61,7 @@ import {
   type AppKeybindingOverrides,
   type Environment,
   type ExperimentUpdates,
-  type Experiments,
+  type ReportedExperiments,
   type Host,
   type PendingInteraction,
   type ProjectExecutionDefaults,
@@ -2279,7 +2279,7 @@ export const publicApiRoutes = {
       request: jsonRequest<EmptyInput, ExperimentUpdates>(
         experimentUpdatesSchema,
       ),
-      response: jsonResponse<Experiments>(),
+      response: jsonResponse<ReportedExperiments>(),
     }),
     appearance: defineRoute({
       path: "/settings/appearance",

@@ -392,7 +392,10 @@ export function registerSystemRoutes(
     );
     await pluginService.experimentsChanged();
     deps.hub.notifySystem(["config-changed"]);
-    return context.json(getExperiments(deps.db));
+    return context.json({
+      ...getExperiments(deps.db),
+      ...graduatedExperiments,
+    });
   });
 
   async function requireKnownTheme(themeId: string): Promise<void> {

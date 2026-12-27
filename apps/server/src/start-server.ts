@@ -1,5 +1,6 @@
 import { holdMessagesUntil } from "./services/plugins/plugin-thread-writes.js";
 import { createPromptHistory } from "./services/prompt-history.js";
+import { createStoredTimelines } from "./services/threads/stored-timelines.js";
 import { createDesktopAppUpdateService } from "./services/system/desktop-app-update.js";
 import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
@@ -298,6 +299,13 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const skillRegistry = createSkillRegistry();
   const promptHistory = createPromptHistory();
   holdMessagesUntil(db, promptHistory.ready());
+  const storedTimelines = createStoredTimelines({
+    config: runtimeConfig,
+    db,
+    hub,
+    logger,
+    providerRegistry,
+  });
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
   const providerLiveCommands = createProviderLiveCommandsCache();
@@ -444,6 +452,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       aiServices,
       skillRegistry,
       promptHistory,
+      storedTimelines,
       agentSkills,
       skillTreeRegistry,
       telemetry,
@@ -535,6 +544,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginSchedules: pluginService,
     plugins: pluginService,
     telemetry,
+    storedTimelines,
     terminalSessions,
     terminalShells,
     walCheckpointer,
