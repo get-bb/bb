@@ -10,6 +10,7 @@ import {
 } from "../retained-event-output.js";
 import { events, maintenanceScanCursors } from "../schema.js";
 import { bumpThreadEventRewriteGeneration } from "./event-rewrite-generation.js";
+import { resetThreadTimeline } from "./thread-timelines.js";
 import {
   insertPreparedRetainedEventOutput,
   prepareCompletedEventOutputData,
@@ -786,6 +787,7 @@ function migrateNextCompletedEventOutput(
       if (prepared.data !== candidate.data)
         markThreadPruningPolicyWork(tx, [candidate.thread_id], "resolved-items");
       bumpThreadEventRewriteGeneration(tx, candidate.thread_id);
+      resetThreadTimeline(tx, candidate.thread_id);
       if (retained) {
         insertPreparedRetainedEventOutput(tx, {
           eventId: candidate.id,

@@ -17,6 +17,13 @@ import {
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
 import { upsertThreadConversationOutlineRecord } from "../../src/data/thread-conversation-outlines.js";
+import {
+  finishThreadTimelineWrite,
+  startThreadTimelineWrite,
+  TIMELINE_ROOT_PATH,
+  writeStoredTimelineRows,
+  type StoredTimelineRow,
+} from "../../src/data/thread-timelines.js";
 import { createPromptHistoryEntryId, createThreadId } from "../../src/ids.js";
 import { insertThreadPluginMetadata } from "../../src/data/thread-plugin-metadata.js";
 import {
@@ -853,6 +860,7 @@ function seedThreadState(
         threadId: thread.id,
       });
     }
+    seedThreadTimeline(db, fixture);
     upsertThreadConversationOutlineRecord(db, {
       threadId: fixture.threadId,
       projectionKey: `v3:${fixture.latestSequence}`,
@@ -891,6 +899,78 @@ function seedThreadState(
         });
       }
     }
+  });
+}
+
+export const TIMELINE_ROOT_ROWS_PER_TURN = 3;
+
+export function storedTimelineRowsOf(
+  fixture: HistoryFixture,
+): StoredTimelineRow[] {
+  return fixture.turns.flatMap((turn, index) => {
+    const position = index * TIMELINE_ROOT_ROWS_PER_TURN;
+    const rowOf = (
+      overrides: Pick<StoredTimelineRow, "position" | "sourceSeqStart"> &
+        Partial<StoredTimelineRow>,
+    ): StoredTimelineRow => ({
+      parentPath: TIMELINE_ROOT_PATH,
+      sourceSeqEnd: overrides.sourceSeqStart,
+      startsSegment: false,
+      childCount: 0,
+      showsChildren: false,
+      messageSeq: null,
+      delegationItemId: null,
+      outputSequence: null,
+      outputRetentionJson: null,
+      data: JSON.stringify({ id: turn.turnId, text: promptFor(index, 0) }),
+      ...overrides,
+    });
+    return [
+      rowOf({
+        position,
+        sourceSeqStart: turn.requestSequence,
+        startsSegment: true,
+        messageSeq: turn.requestSequence,
+      }),
+      rowOf({
+        position: position + 1,
+        sourceSeqStart: turn.requestSequence + 1,
+        sourceSeqEnd: turn.completedSequence,
+        childCount: turn.commandItemIds.length,
+      }),
+      ...turn.commandItemIds.map((itemId, child) =>
+        rowOf({
+          parentPath: `${position + 1}`,
+          position: child,
+          sourceSeqStart: turn.requestSequence + 2 + child,
+          delegationItemId: child === 0 ? itemId : null,
+        }),
+      ),
+      rowOf({
+        position: position + 2,
+        sourceSeqStart: turn.completedSequence - 1,
+        messageSeq: turn.completedSequence - 1,
+      }),
+    ];
+  });
+}
+
+export function seedThreadTimeline(
+  db: DbConnection,
+  fixture: HistoryFixture,
+): void {
+  startThreadTimelineWrite(db, {
+    projectionKey: "v1",
+    threadId: fixture.threadId,
+  });
+  writeStoredTimelineRows(db, {
+    rows: storedTimelineRowsOf(fixture),
+    threadId: fixture.threadId,
+  });
+  finishThreadTimelineWrite(db, {
+    liveStatusJson: "{}",
+    maxSequence: fixture.latestSequence,
+    threadId: fixture.threadId,
   });
 }
 

@@ -19,6 +19,11 @@ import {
   advanceThreadPruning,
   type ThreadPruningPolicy,
 } from "../../src/data/thread-pruning.js";
+import {
+  finishThreadTimelineWrite,
+  getStoredThreadTimeline,
+  startThreadTimelineWrite,
+} from "../../src/data/thread-timelines.js";
 import { createThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS } from "../../src/retained-event-output.js";
@@ -28,6 +33,7 @@ import { createMigratedConnection } from "../../src/testing.js";
 import { getOwnerUserId } from "../../src/data/users.js";
 interface RewriteCase {
   between?: (threadId: string) => InsertEventInput[];
+  keepsTimeline?: true;
   name: string;
   noop: (db: DbConnection, threadId: string) => number;
   rewrite: (db: DbConnection, threadId: string) => number;
@@ -73,7 +79,14 @@ function expectGenerationBump(
   threadId: string,
   bumped: boolean,
   mutate: () => void,
+  resetsTimeline: boolean = bumped,
 ): void {
+  startThreadTimelineWrite(db, { projectionKey: "stored", threadId });
+  finishThreadTimelineWrite(db, {
+    liveStatusJson: "{}",
+    maxSequence: 1,
+    threadId,
+  });
   upsertThreadConversationOutlineRecord(db, {
     itemsJson: "[]",
     projectionKey: "stored",
@@ -84,6 +97,9 @@ function expectGenerationBump(
   expect(getThreadEventRewriteGeneration(threadId) !== before).toBe(bumped);
   expect(getThreadConversationOutlineRecord(db, threadId) === null).toBe(
     bumped,
+  );
+  expect(getStoredThreadTimeline(db, threadId)?.maxSequence).toBe(
+    resetsTimeline ? null : 1,
   );
 }
 
@@ -223,6 +239,7 @@ describe("thread event rewrite generation", () => {
       rewrite: (db, threadId) => deleteSuffix(db, threadId, 2),
     },
     {
+      keepsTimeline: true,
       name: "a rate-limit snapshot prune",
       seed: (threadId) => [rateLimits(threadId, 1)],
       noop: (db) => pruneThreadEvents(db, "rate-limits"),
@@ -231,6 +248,7 @@ describe("thread event rewrite generation", () => {
       rewrite: (db) => pruneThreadEvents(db, "rate-limits"),
     },
     {
+      keepsTimeline: true,
       name: "a resolved delta prune",
       seed: (threadId) =>
         [1, 2, 3].map((sequence) =>
@@ -261,6 +279,30 @@ describe("thread event rewrite generation", () => {
       rewrite: (db) => pruneThreadEvents(db, "resolved-items"),
     },
     {
+      name: "a scrub of a provider environment value",
+      seed: (threadId) => [
+        row(
+          threadId,
+          1,
+          "provider.env-resolved",
+          { entries: [{ name: "TOKEN", source: "plugin" }] },
+          { scope: threadScope() },
+        ),
+      ],
+      noop: (db) => pruneThreadEvents(db, "provider-env-values"),
+      between: (threadId) => [
+        row(
+          threadId,
+          2,
+          "provider.env-resolved",
+          { entries: [{ name: "TOKEN", source: "shell", value: "secret" }] },
+          { scope: threadScope() },
+        ),
+      ],
+      rewrite: (db) => pruneThreadEvents(db, "provider-env-values"),
+    },
+    {
+      keepsTimeline: true,
       name: "a background task progress prune",
       seed: (threadId) => [taskProgress(threadId, 1)],
       noop: (db) => pruneThreadEvents(db, "resolved-items"),
@@ -279,9 +321,15 @@ describe("thread event rewrite generation", () => {
     });
     insertEvents(db, noopNotifier, testCase.between?.(threadId) ?? []);
     const otherBefore = getThreadEventRewriteGeneration(otherThreadId);
-    expectGenerationBump(db, threadId, true, () => {
-      expect(testCase.rewrite(db, threadId)).toBeGreaterThan(0);
-    });
+    expectGenerationBump(
+      db,
+      threadId,
+      true,
+      () => {
+        expect(testCase.rewrite(db, threadId)).toBeGreaterThan(0);
+      },
+      testCase.keepsTimeline !== true,
+    );
     expect(getThreadEventRewriteGeneration(otherThreadId)).toBe(otherBefore);
   });
 

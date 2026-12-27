@@ -294,7 +294,15 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 
 const USERS_MIGRATION_WHEN = 1796793724467;
 
+export function dropThreadTimelineTables(db: DbConnection): void {
+  db.$client.exec(`
+    DROP TABLE IF EXISTS thread_timeline_rows;
+    DROP TABLE IF EXISTS thread_timelines;
+  `);
+}
+
 export function dropUsersSchema(db: DbConnection): void {
+  dropThreadTimelineTables(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);

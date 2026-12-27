@@ -987,6 +987,61 @@ export const threadConversationOutlines = sqliteTable(
   },
 );
 
+export const threadTimelines = sqliteTable(
+  "thread_timelines",
+  {
+    threadId: text("thread_id")
+      .primaryKey()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    projectionKey: text("projection_key").notNull(),
+    maxSequence: integer("max_sequence"),
+    liveStatusJson: text("live_status_json"),
+  },
+  (table) => [
+    index("thread_timelines_unfinished_idx")
+      .on(table.threadId)
+      .where(sql`${table.maxSequence} IS NULL`),
+  ],
+);
+
+export const threadTimelineRows = sqliteTable(
+  "thread_timeline_rows",
+  {
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threadTimelines.threadId, { onDelete: "cascade" }),
+    parentPath: text("parent_path").notNull(),
+    position: integer("position").notNull(),
+    sourceSeqStart: integer("source_seq_start").notNull(),
+    sourceSeqEnd: integer("source_seq_end").notNull(),
+    startsSegment: integer("starts_segment", { mode: "boolean" }).notNull(),
+    childCount: integer("child_count").notNull(),
+    showsChildren: integer("shows_children", { mode: "boolean" }).notNull(),
+    messageSeq: integer("message_seq"),
+    delegationItemId: text("delegation_item_id"),
+    outputSequence: integer("output_sequence"),
+    outputRetentionJson: text("output_retention_json"),
+    data: text("data").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.threadId, table.parentPath, table.position] }),
+    index("thread_timeline_rows_root_sequence_idx")
+      .on(
+        table.threadId,
+        table.sourceSeqStart,
+        table.sourceSeqEnd,
+        table.startsSegment,
+      )
+      .where(sql`${table.parentPath} = ''`),
+    index("thread_timeline_rows_message_idx")
+      .on(table.threadId, table.messageSeq, table.parentPath, table.position)
+      .where(sql`${table.messageSeq} IS NOT NULL`),
+    index("thread_timeline_rows_delegation_idx")
+      .on(table.threadId, table.delegationItemId)
+      .where(sql`${table.delegationItemId} IS NOT NULL`),
+  ],
+);
+
 export const threadDynamicContextFileStates = sqliteTable(
   "thread_dynamic_context_file_states",
   {

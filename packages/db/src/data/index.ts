@@ -49,6 +49,7 @@ export * from "./thread-run-state.js";
 export * from "./thread-sections.js";
 export * from "./thread-environment-links.js";
 export * from "./thread-tabs.js";
+export * from "./thread-timelines.js";
 export * from "./threads.js";
 export * from "./ui-preferences.js";
 export * from "./users.js";

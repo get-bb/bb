@@ -46,6 +46,27 @@ import {
   replaceStoredThreadTabs,
 } from "../../src/data/thread-tabs.js";
 import {
+  deleteStoredTimelineRows,
+  deleteUnfinishedThreadTimelineBatch,
+  findStoredTimelineSegmentStart,
+  finishThreadTimelineWrite,
+  getStoredThreadTimeline,
+  listLastStoredTimelineRootRows,
+  listStoredTimelineChildRows,
+  listStoredTimelineDelegationRows,
+  listStoredTimelineMessageKeys,
+  listStoredTimelineRootMessageRows,
+  listStoredTimelineRootRowsReaching,
+  listStoredTimelineRowKeys,
+  listUnfinishedThreadTimelineIds,
+  resetAllThreadTimelines,
+  resetThreadTimeline,
+  startThreadTimelineWrite,
+  TIMELINE_ROOT_PATH,
+  writeStoredTimelineRows,
+  type StoredTimelineRow,
+} from "../../src/data/thread-timelines.js";
+import {
   archiveThread,
   countNonDeletedAssignedChildThreads,
   countThreads,
@@ -124,6 +145,8 @@ import {
   GITHUB_PLUGIN_ID,
   INSTALLED_PLUGIN_IDS,
   seedThreads,
+  storedTimelineRowsOf,
+  TIMELINE_ROOT_ROWS_PER_TURN,
   type ThreadsSeed,
 } from "./threads-cases-seed.js";
 import {
@@ -142,6 +165,7 @@ const RUN_STATE = "packages/db/src/data/thread-run-state.ts";
 const TABS = "packages/db/src/data/thread-tabs.ts";
 const PLUGIN_METADATA = "packages/db/src/data/thread-plugin-metadata.ts";
 const OUTLINES = "packages/db/src/data/thread-conversation-outlines.ts";
+const TIMELINES = "packages/db/src/data/thread-timelines.ts";
 const PRUNING = "packages/db/src/data/thread-pruning.ts";
 const PRUNING_WORK = "packages/db/src/data/thread-pruning-work.ts";
 const PURGES = "packages/db/src/data/thread-purges.ts";
@@ -195,6 +219,9 @@ function purgeThreadRows(db: DbConnection, threadId: string): void {
 
 let reorderArgs: Omit<ReorderPinnedThreadArgs, "db" | "notifier"> | null = null;
 let nextOutlineItemsJson = "";
+let nextTimelineRows: readonly StoredTimelineRow[] = [];
+const TIMELINE_PAGE_SEGMENTS = 20;
+const TIMELINE_WRITE_ROWS = 100;
 
 function requireReorderArgs(): Omit<
   ReorderPinnedThreadArgs,
@@ -789,6 +816,145 @@ const OUTLINE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   },
 ];
 
+const TIMELINE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
+  {
+    name: `${TIMELINES}#resetThreadTimeline`,
+    run: (db, fixture) => resetThreadTimeline(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#resetAllThreadTimelines`,
+    run: (db) => resetAllThreadTimelines(db),
+  },
+  {
+    name: `${TIMELINES}#listUnfinishedThreadTimelineIds`,
+    run: (db) => listUnfinishedThreadTimelineIds(db),
+  },
+  {
+    name: `${TIMELINES}#deleteUnfinishedThreadTimelineBatch`,
+    prepare: (db, fixture) => resetThreadTimeline(db, fixture.threadId),
+    run: (db, fixture) =>
+      deleteUnfinishedThreadTimelineBatch(db, {
+        maxRows: TIMELINE_WRITE_ROWS,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#getStoredThreadTimeline`,
+    run: (db, fixture) => getStoredThreadTimeline(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#findStoredTimelineSegmentStart`,
+    run: (db, fixture) =>
+      findStoredTimelineSegmentStart(db, {
+        beforeSequence: fixture.latestSequence + 1,
+        segmentLimit: TIMELINE_PAGE_SEGMENTS,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listLastStoredTimelineRootRows`,
+    run: (db, fixture) =>
+      listLastStoredTimelineRootRows(db, {
+        beforeSequence: fixture.latestSequence + 1,
+        limit: 750,
+        sequenceStart: turnAt(fixture, -TIMELINE_PAGE_SEGMENTS).requestSequence,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineRootRowsReaching`,
+    growsWith: {
+      history: "Reads the index entry of each row above the page",
+    },
+    run: (db, fixture) =>
+      listStoredTimelineRootRowsReaching(db, {
+        sequence: turnAt(fixture, -TIMELINE_PAGE_SEGMENTS).requestSequence,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineChildRows`,
+    run: (db, fixture) =>
+      listStoredTimelineChildRows(db, {
+        end: 200,
+        parentPath: `${(fixture.turns.length - 1) * TIMELINE_ROOT_ROWS_PER_TURN + 1}`,
+        start: 0,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineDelegationRows`,
+    run: (db, fixture) =>
+      listStoredTimelineDelegationRows(db, {
+        itemId: first(turnAt(fixture, -1).commandItemIds, "command item"),
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineRootMessageRows`,
+    growsWith: {
+      history: "Reads each message of the thread",
+    },
+    run: (db, fixture) =>
+      listStoredTimelineRootMessageRows(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineMessageKeys`,
+    growsWith: {
+      history: "Reads one index entry for each message of the thread",
+    },
+    run: (db, fixture) => listStoredTimelineMessageKeys(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineRowKeys`,
+    growsWith: {
+      history: "Reads one index entry for each saved row of the thread",
+      turnSize: "Reads one index entry for each saved row of the thread",
+    },
+    run: (db, fixture) => listStoredTimelineRowKeys(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#startThreadTimelineWrite`,
+    run: (db, fixture) =>
+      startThreadTimelineWrite(db, {
+        projectionKey: "v2",
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#finishThreadTimelineWrite`,
+    run: (db, fixture) =>
+      finishThreadTimelineWrite(db, {
+        liveStatusJson: "{}",
+        maxSequence: fixture.latestSequence + 1,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#writeStoredTimelineRows`,
+    prepare: (_db, fixture) => {
+      nextTimelineRows =
+        storedTimelineRowsOf(fixture).slice(-TIMELINE_WRITE_ROWS);
+    },
+    run: (db, fixture) =>
+      writeStoredTimelineRows(db, {
+        rows: nextTimelineRows,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#deleteStoredTimelineRows`,
+    run: (db, fixture) =>
+      deleteStoredTimelineRows(db, {
+        keys: Array.from({ length: TIMELINE_WRITE_ROWS }, (_, position) => ({
+          parentPath: TIMELINE_ROOT_PATH,
+          position,
+        })),
+        threadId: fixture.threadId,
+      }),
+  },
+];
+
 const PRUNING_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   {
     name: `${PRUNING}#getNextThreadPruningPolicy`,
@@ -1108,6 +1274,7 @@ export const THREADS_COST_GROUP = registerCostGroup<ThreadsSeed>({
     ...TAB_CASES,
     ...PLUGIN_METADATA_CASES,
     ...OUTLINE_CASES,
+    ...TIMELINE_CASES,
     ...PRUNING_CASES,
     ...PURGE_CASES,
     ...PROMPT_HISTORY_CASES,
