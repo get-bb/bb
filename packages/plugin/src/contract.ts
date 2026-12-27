@@ -68,6 +68,14 @@ export interface ReplaceableSlot<
 > extends Slot<Props> {
   readonly replaceable: ReplaceablePart;
 }
+/** A slot whose entries carry data, such as a label, for the owner to read. */
+export interface DataSlot<
+  Props extends object = object,
+  Data extends object = object,
+> extends Slot<Props> {
+  readonly carriesData: true;
+  readonly dataTypes?: (data: Data) => void;
+}
 export interface Local<T = unknown> {
   readonly kind: "local";
   readonly type?: T;
@@ -412,6 +420,16 @@ export interface SlotClient<Props extends object> {
     component: import("react").ComponentType<Props>;
   }): void;
 }
+/** Add during `apply`. The owner reads `data` without drawing the component. */
+export interface DataSlotClient<Props extends object, Data extends object> {
+  add(entry: {
+    id: string;
+    order?: number;
+    /** Plain values only. Put anything that runs in the component. */
+    data: Data;
+    component: import("react").ComponentType<Props>;
+  }): void;
+}
 /** Offer another view for a part. The person picks which one is shown. */
 export interface ReplaceableSlotClient<Props extends object> {
   add(entry: {
@@ -430,17 +448,19 @@ type ClientMember<M, On, R> = M extends { readonly kind: "method" }
   ? CallMember<M, On, R>
   : M extends { readonly kind: "state" }
     ? (...args: [...IdIn<M>, ...InputIn<M>]) => Live<Result<M>>
-    : M extends Slot<infer P>
-      ? M extends NativeSlot<infer Add>
-        ? { add: Add }
-        : M extends { readonly replaceable: ReplaceablePart }
-          ? ReplaceableSlotClient<P>
-          : SlotClient<P>
-      : M extends Local<infer T>
-        ? R extends On
-          ? T
-          : never
-        : never;
+    : M extends DataSlot<infer P, infer D>
+      ? DataSlotClient<P, D>
+      : M extends Slot<infer P>
+        ? M extends NativeSlot<infer Add>
+          ? { add: Add }
+          : M extends { readonly replaceable: ReplaceablePart }
+            ? ReplaceableSlotClient<P>
+            : SlotClient<P>
+        : M extends Local<infer T>
+          ? R extends On
+            ? T
+            : never
+          : never;
 /** A core slot whose `add` has its own type. */
 export interface NativeSlot<Add> extends Slot<never> {
   readonly native: true;

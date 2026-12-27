@@ -1,8 +1,27 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
-import type { NativeEvent, NativeSlot, Service } from "./contract.js";
+import {
+  slot as plainSlot,
+  type DataSlot,
+  type NativeEvent,
+  type NativeSlot,
+  type Service,
+} from "./contract.js";
 import { core, declare, type CoreService } from "./core.js";
 
 // Services that work today but whose shape may still change in a minor release.
+
+export type { DataSlot, DataSlotClient } from "./contract.js";
+/**
+ * A slot whose entries carry data, such as a label and an icon. Read them with
+ * `useSlotEntries`, and draw one with `Outlet` and `only`, both from
+ * `@get-bb/plugin/experimental-ui`.
+ */
+export function slot<Props extends object, Data extends object>(): DataSlot<
+  Props,
+  Data
+> {
+  return Object.freeze({ ...plainSlot<Props>(), carriesData: true });
+}
 
 export const EnvironmentProviders: CoreService<
   "environment-providers",

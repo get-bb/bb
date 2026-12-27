@@ -313,6 +313,19 @@ still arrive after the change.
 
 **Checks:** [thread write tests][thread-writes].
 
+## 22. A slot's entries can carry data
+
+An owner that lists entries and draws one of them, such as settings pages or tabs,
+needs each one's label and icon before it draws anything. A slot from
+`@get-bb/plugin/experimental` names the type of that data, and the owner reads it
+with `useSlotEntries`.
+
+Data is plain values, copied and frozen when the entry is added. Anything that
+runs stays in the component, which bb draws as the plugin that it belongs to. So
+no function of one plugin runs as another, and a list never loads a component.
+
+**Checks:** [app loader tests][app-loader].
+
 [thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
 [tables]: ../../packages/plugin/src/__tests__/tables.test.ts
 [plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts

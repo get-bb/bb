@@ -1,5 +1,4 @@
 import {
-  createElement,
   useCallback,
   useEffect,
   useMemo,
@@ -26,6 +25,7 @@ import type {
   Slot,
 } from "./contract.js";
 import { checkEntry } from "./entry.js";
+import { drawOutlet, runtime, useScope } from "./scope.js";
 
 export type AppContext<
   D extends readonly Service[] = readonly [],
@@ -92,65 +92,6 @@ interface Remote {
   pack(args: readonly unknown[]): unknown;
   unpack(packed: unknown): unknown[];
 }
-interface Mutation {
-  mutate(packed: unknown): Promise<unknown>;
-  readonly pendingInputs: readonly unknown[];
-  readonly error: Error | null;
-  reset(): void;
-}
-interface Runtime {
-  useAppContext?: () => object | undefined;
-  pluginSdkApp?: {
-    experimental_useRpcMutation(options: {
-      pluginId: string;
-      contract: object;
-      method: string;
-      optimistic(
-        packed: unknown,
-        cache: {
-          update(
-            method: string,
-            input: unknown,
-            next: (current: unknown) => unknown,
-          ): void;
-          updateKey(
-            method: string,
-            key: string,
-            next: (current: unknown) => unknown,
-          ): void;
-        },
-      ): void;
-    }): Mutation;
-    experimental_useRpcKeyedQuery(options: {
-      pluginId: string;
-      contract: object;
-      method: string;
-      keys: readonly string[];
-      select?(entries: object): unknown;
-    }): {
-      readonly data: unknown;
-      readonly error: Error | null;
-      readonly isLoading: boolean;
-      readonly isFetching: boolean;
-    };
-    experimental_useRpcRefresh(only?: object): {
-      refresh(read?: object): Promise<void>;
-      isRefreshing: boolean;
-    };
-  };
-}
-interface ViewScope {
-  on?(name: string, listener: (payload: never) => void): () => void;
-  service?(service: Service): unknown;
-  Outlet?: (props: {
-    service: Service;
-    slot: string;
-    props: object;
-    children?: ReactNode;
-  }) => ReactElement | null;
-}
-const runtime = () =>
-  (globalThis as { __bbPluginRuntime?: Runtime }).__bbPluginRuntime;
 const remoteKey = Symbol.for("bb.plugin.remote");
 // A refresh button passes its event to the handler.
 const isRemote = (value: unknown) =>
@@ -161,13 +102,6 @@ function remoteOf(target: unknown): Remote {
     throw new TypeError("Expected a method or a state of a plugin's service");
   return remote as Remote;
 }
-function useScope(): ViewScope {
-  const scope = runtime()?.useAppContext?.();
-  if (!scope)
-    throw new Error("Use plugin hooks inside a component that bb renders");
-  return scope;
-}
-
 /** The service inside a component. List it in this entry's `inject` or `provides`. */
 export function useService<S extends Service>(service: S): Client<S, "app"> {
   const scope = useScope();
@@ -391,15 +325,7 @@ export function Outlet<S extends Service, const K extends SlotNames<S>>(
     ? { props?: SlotProps<S, K> }
     : { props: SlotProps<S, K> }),
 ): ReactElement | null {
-  const scope = useScope();
-  if (!scope.Outlet)
-    throw new Error("This plugin's app entry does not use @get-bb/plugin");
-  return createElement(scope.Outlet, {
-    service: props.of,
-    slot: props.slot,
-    props: props.props ?? {},
-    children: props.children,
-  });
+  return drawOutlet(props);
 }
 
 export { experimental_PluginRpcCallError as CallError } from "@get-bb/plugin-sdk/app";

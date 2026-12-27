@@ -10,6 +10,7 @@ import {
 } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type { ComponentType } from "react";
 import type { SlotNames, SlotProps } from "../app.js";
+import type { SlotData } from "../slot-entries.js";
 import type { FakeService, Served, ServedInApp } from "./index.js";
 import type {
   ReplaceablePart,
@@ -48,6 +49,8 @@ export function addedTo<S extends Service, const K extends SlotNames<S>>(
       ? ReplacementProps<SlotProps<S, K>>
       : SlotProps<S, K>
   >;
+  /** What the entry says about itself, when the slot carries data. */
+  data: SlotData<S, K>;
 }[] {
   const target = slotTarget(service as unknown as GraphService, slot);
   const items = Reflect.get(app, "appSlots") as {

@@ -1,4 +1,10 @@
-import { createContext, createElement, useContext } from "react";
+import {
+  createContext,
+  createElement,
+  useContext,
+  useMemo,
+  type ReactNode,
+} from "react";
 import { useAtomValue } from "jotai";
 import type { CreateAppOutlet } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { pluginPartPickAtom } from "@/lib/plugin-choice-picks";
@@ -6,7 +12,7 @@ import {
   REPLACEMENT_RULE,
   useExclusiveResolution,
 } from "@/lib/plugin-replacement-preference";
-import { usePluginSlotKind } from "@/lib/plugin-slots";
+import { usePluginSlotKind, type PluginSlotSnapshot } from "@/lib/plugin-slots";
 import { pluginRootProps } from "@/lib/portal-scope";
 import {
   PluginContext,
@@ -19,10 +25,42 @@ import { PluginSlotMount } from "./PluginSlotMount";
 
 const Ancestors = createContext<readonly symbol[]>([]);
 
+type AppSlot = PluginSlotSnapshot["appSlots"][number];
+type AppSlotContribution = Extract<AppSlot, { kind: "contribution" }>;
+
+function entryKey({ pluginId, id }: AppSlotContribution): string {
+  return pluginId + ":" + id;
+}
+
+function contributionsTo(
+  slots: readonly AppSlot[],
+  target: string,
+): AppSlotContribution[] {
+  return slots
+    .filter((slot) => slot.kind === "contribution")
+    .filter((slot) => slot.target === target)
+    .sort((a, b) => a.order - b.order);
+}
+
+function useSlotEntries(id: string) {
+  const target = usePluginId() + ":" + id;
+  const slots = usePluginSlotKind("appSlots");
+  return useMemo(
+    () =>
+      contributionsTo(slots, target).map((slot) => ({
+        key: entryKey(slot),
+        id: slot.id,
+        pluginId: slot.pluginId,
+        data: slot.data,
+      })),
+    [slots, target],
+  );
+}
+
 function createReplaceableOutlet(
   id: string,
   token: symbol,
-): ReturnType<CreateAppOutlet> {
+): (props: Parameters<ReturnType<CreateAppOutlet>>[0]) => ReactNode {
   return function ReplaceableOutlet({ input, children }) {
     const pluginId = usePluginId();
     const ownership = useContext(PluginSlotOwnershipContext);
@@ -75,14 +113,12 @@ function createReplaceableOutlet(
   };
 }
 
-export const createAppOutlet: CreateAppOutlet = ({
-  id,
-  mode,
-  replaceable,
-  token,
-}) => {
-  if (replaceable) return createReplaceableOutlet(id, token);
-  return function AppOutlet({ input, exclude, children }) {
+function createListOutlet(
+  id: string,
+  token: symbol,
+  mode: "single" | "list",
+): (props: Parameters<ReturnType<CreateAppOutlet>>[0]) => ReactNode {
+  return function AppOutlet({ input, exclude, only, children }) {
     const pluginId = usePluginId();
     const slots = usePluginSlotKind("appSlots");
     const ancestors = useContext(Ancestors);
@@ -94,12 +130,11 @@ export const createAppOutlet: CreateAppOutlet = ({
     );
     if (!owner || ancestors.includes(token)) return null;
     const target = pluginId + ":" + id;
-    const contributions = slots
-      .filter((slot) => slot.kind === "contribution")
-      .filter(
-        (slot) => slot.target === target && !exclude?.includes(slot.pluginId),
-      )
-      .sort((a, b) => a.order - b.order);
+    const contributions = contributionsTo(slots, target).filter(
+      (slot) =>
+        !exclude?.includes(slot.pluginId) &&
+        (only === undefined || entryKey(slot) === only),
+    );
     if (!contributions.length) return children ?? null;
     const active =
       mode === "single" ? contributions.slice(0, 1) : contributions;
@@ -127,4 +162,17 @@ export const createAppOutlet: CreateAppOutlet = ({
       </Ancestors.Provider>
     );
   };
-};
+}
+
+export const createAppOutlet: CreateAppOutlet = ({
+  id,
+  mode,
+  replaceable,
+  token,
+}) =>
+  Object.assign(
+    replaceable
+      ? createReplaceableOutlet(id, token)
+      : createListOutlet(id, token, mode),
+    { useEntries: () => useSlotEntries(id) },
+  );

@@ -15,6 +15,8 @@ import {
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
 import * as graphApp from "@get-bb/plugin/app";
+import * as graphExperimental from "@get-bb/plugin/experimental";
+import * as graphUi from "@get-bb/plugin/experimental-ui";
 import { z } from "zod";
 import { defineSlot, homepageSection } from "@get-bb/plugin-sdk/next/app";
 import {
@@ -772,6 +774,127 @@ describe("@get-bb/plugin app entries", () => {
     expect(root.textContent).toBe("own 1");
     act(() => store.set(pick, "__automatic__"));
     await load();
+  });
+
+  it("reads what each plugin says about its entry, and draws only the chosen one", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    const Book = graph.defineService(
+      "book",
+      {
+        chapter: graphExperimental.slot<
+          { page: number },
+          { label: string; words: readonly string[] }
+        >(),
+      },
+      { on: "app" },
+    );
+    let open: string | undefined;
+    const drawn: string[] = [];
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [Book],
+      apply(ctx) {
+        ctx.shell.homepageSection.add({
+          id: "book",
+          title: "Book",
+          component: function Contents() {
+            const chapters = graphUi.useSlotEntries(Book, "chapter");
+            return createElement(
+              "div",
+              null,
+              chapters
+                .map(({ key, data }) => key + "=" + data.label + data.words)
+                .join(" "),
+              " | ",
+              open === undefined
+                ? null
+                : createElement(graphUi.Outlet<typeof Book, "chapter">, {
+                    of: Book,
+                    slot: "chapter",
+                    props: { page: 3 },
+                    only: open,
+                    children: "gone",
+                  }),
+            );
+          },
+        });
+      },
+    });
+    const writer = (name: string, order: number) =>
+      graphApp.definePlugin({
+        inject: [Book],
+        apply(ctx) {
+          ctx.book.chapter.add({
+            id: "one",
+            order,
+            data: { label: name.toUpperCase(), words: [name] },
+            component: ({ page }) => {
+              drawn.push(name);
+              return name + " page " + page;
+            },
+          });
+        },
+      });
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) => ({
+      default: url.includes("/book/")
+        ? owner
+        : url.includes("/alpha/")
+          ? writer("alpha", 2)
+          : writer("beta", 1),
+    }));
+    const load = async (...ids: string[]) => {
+      await act(
+        async () => await reconcile(ids.map((id) => candidate(id, "1"))),
+      );
+      await settleLazyModules();
+    };
+    await load("book", "alpha", "beta");
+    expect(root.textContent).toBe("beta:one=BETAbeta alpha:one=ALPHAalpha | ");
+    expect(drawn).toEqual([]);
+
+    open = "alpha:one";
+    await load("book", "alpha");
+    expect(root.textContent).toBe("alpha:one=ALPHAalpha | alpha page 3");
+    expect(new Set(drawn)).toEqual(new Set(["alpha"]));
+
+    await load("book", "beta");
+    expect(root.textContent).toBe("beta:one=BETAbeta | gone");
+    await load();
+  });
+
+  it.each([
+    ["a function", { label: () => "x" }, "data.label must be plain data"],
+    ["a class instance", { when: [new Date()] }, "data.when[0] must be plain"],
+    ["nothing", undefined, "needs data"],
+  ])("refuses %s as the data of an entry", async (_name, data, error) => {
+    const Book = graph.defineService(
+      "book",
+      { chapter: graphExperimental.slot<object, object>() },
+      { on: "app" },
+    );
+    const { state, deps, reconcile } = reconcileHarness([]);
+    deps.importModule.mockResolvedValue({
+      default: graphApp.definePlugin({
+        inject: [Book],
+        apply: (ctx) =>
+          ctx.book.chapter.add({
+            id: "one",
+            data: data as object,
+            component: () => null,
+          }),
+      }),
+    });
+    await reconcile([candidate("alpha", "1")]);
+    const record = state.records.get("alpha");
+    expect(record).toMatchObject({ status: "failed" });
+    expect(record).toHaveProperty(
+      "error",
+      expect.stringContaining('"book.chapter" entry "one"'),
+    );
+    expect(record).toHaveProperty("error", expect.stringContaining(error));
   });
 
   it("asks a replacement for the title that Settings shows", async () => {
