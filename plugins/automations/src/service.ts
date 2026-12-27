@@ -462,35 +462,40 @@ async function toEditableAutomationReadResult(args: {
 
 async function cleanupSupersededScript(args: {
   bb: Pick<ServiceApi, "logger">;
+  scriptRuns: ScriptRunScope;
   pluginDataDir: string;
   automationId: string;
   previous: AutomationExecution;
   next: AutomationExecution;
 }): Promise<void> {
   if (args.previous.mode !== "script") return;
-  try {
-    if (args.next.mode !== "script") {
-      await deleteAutomationScriptDir({
-        dataDir: args.pluginDataDir,
-        automationId: args.automationId,
-      });
-      return;
-    }
-    if (
-      args.previous.scriptFile !== undefined &&
-      args.next.scriptFile !== undefined &&
-      args.previous.scriptFile !== args.next.scriptFile
-    ) {
-      await deleteAutomationScriptFile({
-        dataDir: args.pluginDataDir,
-        automationId: args.automationId,
-        scriptFile: args.previous.scriptFile,
-      });
-    }
-  } catch (error) {
+  const warn = (error: unknown): void => {
     args.bb.logger.warn(
       `Failed to remove superseded script for automation ${args.automationId}: ${errorMessage(error)}`,
     );
+  };
+  const location = {
+    dataDir: args.pluginDataDir,
+    automationId: args.automationId,
+  };
+  if (args.next.mode !== "script") {
+    await deleteAutomationScriptDir(location).catch(warn);
+    return;
+  }
+  const scriptFile = args.previous.scriptFile;
+  if (
+    scriptFile === undefined ||
+    args.next.scriptFile === undefined ||
+    scriptFile === args.next.scriptFile
+  )
+    return;
+  const remove = () =>
+    deleteAutomationScriptFile({ ...location, scriptFile }).catch(warn);
+  const users = args.scriptRuns.runsUsing(args.automationId, scriptFile);
+  if (users.length === 0) {
+    await remove();
+  } else {
+    void Promise.allSettled(users).then(remove);
   }
 }
 
@@ -869,6 +874,7 @@ export function createAutomationService(args: {
       if (patch.execution !== undefined) {
         await cleanupSupersededScript({
           bb,
+          scriptRuns,
           pluginDataDir,
           automationId: current.id,
           previous: currentExecution,
@@ -977,11 +983,17 @@ export function createAutomationService(args: {
                 execution,
                 onFailure: closeFailedRun,
                 scriptRuns,
-                resolveWorkingDirectory: createScriptWorkingDirectoryResolver({
-                  projects: bb.projects,
-                  pluginDataDir,
-                  serverHostId: (await args.system.config()).primaryHostId,
-                }),
+                resolveWorkingDirectory: async (
+                  projectId,
+                  workingDirectory,
+                ) => {
+                  const resolve = createScriptWorkingDirectoryResolver({
+                    projects: bb.projects,
+                    pluginDataDir,
+                    serverHostId: (await args.system.config()).primaryHostId,
+                  });
+                  return resolve(projectId, workingDirectory);
+                },
               });
             }
           } catch (error) {

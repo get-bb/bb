@@ -101,28 +101,48 @@ export interface ScriptRunResult {
 
 export interface ScriptRunScope {
   readonly signal: AbortSignal;
-  track(run: Promise<void>): Promise<void>;
+  track(
+    automationId: string,
+    scriptFile: string | undefined,
+    run: Promise<void>,
+  ): Promise<void>;
+  runsUsing(automationId: string, scriptFile: string): Promise<void>[];
   stop(): Promise<void>;
 }
 
 export function createScriptRunScope(): ScriptRunScope {
   const controller = new AbortController();
-  const running = new Set<Promise<void>>();
+  const running = new Map<
+    Promise<void>,
+    { automationId: string; scriptFile: string | undefined }
+  >();
   return {
     signal: controller.signal,
-    track(run) {
-      running.add(run);
+    track(automationId, scriptFile, run) {
+      running.set(run, { automationId, scriptFile });
       const untrack = (): void => {
         running.delete(run);
       };
       run.then(untrack, untrack);
       return run;
     },
+    runsUsing(automationId, scriptFile) {
+      const users: Promise<void>[] = [];
+      for (const [run, file] of running) {
+        if (
+          file.automationId === automationId &&
+          file.scriptFile === scriptFile
+        ) {
+          users.push(run);
+        }
+      }
+      return users;
+    },
     async stop() {
       controller.abort();
       let waitTimer: NodeJS.Timeout | undefined;
       await Promise.race([
-        Promise.allSettled(running),
+        Promise.allSettled(running.keys()),
         new Promise<void>((resolve) => {
           waitTimer = setTimeout(resolve, SCRIPT_STOP_WAIT_MS);
         }),
