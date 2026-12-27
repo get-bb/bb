@@ -48,7 +48,7 @@ import {
   buildSettingsSearchItems,
   searchSettings,
   type PluginSettingSearchEntry,
-  type SettingsSearchCondition,
+  type HiddenSettings,
   type SettingsSearchItem,
 } from "./settings-search";
 import {
@@ -56,7 +56,7 @@ import {
   SETTINGS_SEARCH_ANCHOR_STATE_KEY,
 } from "@/lib/settings-sections";
 import { usePluginSettingSearch } from "./usePluginSettingSearch";
-import { useSettingsSearchConditions } from "./useSettingsSearchConditions";
+import { HiddenSettingsCollector } from "./HiddenSettingsCollector";
 import { isImeComposing, isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 interface SettingsSidebarProps {
@@ -77,9 +77,9 @@ export interface SettingsSidebarPluginSettingSearch {
 }
 
 interface SettingsSidebarContentProps extends SettingsSidebarProps {
+  hiddenSettings: HiddenSettings;
   navigation: SettingsSidebarNavigation;
   pluginSettingSearch: SettingsSidebarPluginSettingSearch;
-  searchConditions: ReadonlySet<SettingsSearchCondition>;
   testIdPrefix?: string;
 }
 
@@ -278,10 +278,10 @@ function SettingsSearchResults({
 export function SettingsSidebarContent({
   backTo,
   onResizeMouseDown,
+  hiddenSettings,
   isResizing,
   navigation,
   pluginSettingSearch,
-  searchConditions,
   testIdPrefix = "settings",
 }: SettingsSidebarContentProps) {
   const { activePluginId, activeSection, pluginEntries, sections } = navigation;
@@ -296,12 +296,12 @@ export function SettingsSidebarContent({
   const searchItems = useMemo(
     () =>
       buildSettingsSearchItems({
-        conditions: searchConditions,
+        hiddenSettings,
         pluginEntries,
         pluginSettings: pluginSettingSearch.entries,
         sections,
       }),
-    [pluginEntries, pluginSettingSearch.entries, searchConditions, sections],
+    [hiddenSettings, pluginEntries, pluginSettingSearch.entries, sections],
   );
   const results = useMemo(
     () => searchSettings(query, searchItems),
@@ -491,7 +491,7 @@ export function SettingsSidebar({
   isResizing,
 }: SettingsSidebarProps) {
   const navigation = useSettingsNavState();
-  const searchConditions = useSettingsSearchConditions();
+  const [hiddenSettings, setHiddenSettings] = useState<HiddenSettings>({});
   const [searchActivated, setSearchActivated] = useState(false);
   const pluginSettings = usePluginSettingSearch({
     enabled: searchActivated,
@@ -499,17 +499,23 @@ export function SettingsSidebar({
   });
 
   return (
-    <SettingsSidebarContent
-      backTo={backTo}
-      isResizing={isResizing}
-      navigation={navigation}
-      onResizeMouseDown={onResizeMouseDown}
-      pluginSettingSearch={{
-        entries: pluginSettings.entries,
-        isLoading: pluginSettings.isLoading,
-        onActivate: () => setSearchActivated(true),
-      }}
-      searchConditions={searchConditions}
-    />
+    <>
+      <HiddenSettingsCollector
+        onChange={setHiddenSettings}
+        sections={navigation.sections}
+      />
+      <SettingsSidebarContent
+        backTo={backTo}
+        isResizing={isResizing}
+        navigation={navigation}
+        onResizeMouseDown={onResizeMouseDown}
+        pluginSettingSearch={{
+          entries: pluginSettings.entries,
+          isLoading: pluginSettings.isLoading,
+          onActivate: () => setSearchActivated(true),
+        }}
+        hiddenSettings={hiddenSettings}
+      />
+    </>
   );
 }

@@ -122,7 +122,7 @@ function renderSidebar({
               onActivate: () => {},
               ...pluginSettingSearch,
             }}
-            searchConditions={new Set()}
+            hiddenSettings={{}}
           />
         </SidebarProvider>
       </AppCommandProvider>
@@ -242,7 +242,7 @@ describe("SettingsSidebarContent search", () => {
                 isLoading: false,
                 onActivate: () => {},
               }}
-              searchConditions={new Set()}
+              hiddenSettings={{}}
             />
           </SidebarProvider>
         </AppCommandProvider>

@@ -11,7 +11,7 @@ import {
 } from "@/lib/plugin-slots";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { FullPage } from "@/views/SettingsView.stories";
-import { SETTINGS_SEARCH_INDEX } from "./settings-search";
+import { SETTINGS_SECTION_SEARCHES } from "./settings-section-searches";
 import {
   SETTINGS_NAV_SECTIONS,
   type SettingsNavSection,
@@ -22,7 +22,7 @@ const LOCAL_URL = "http://localhost:3000/";
 const REMOTE_URL = "http://192.168.1.20:3000/";
 
 const sectionsWithSettings = SETTINGS_NAV_SECTIONS.filter(
-  (section) => SETTINGS_SEARCH_INDEX[section.id].settings.length > 0,
+  (section) => SETTINGS_SECTION_SEARCHES[section.id].settings.length > 0,
 );
 
 function registerReplacementPlugin() {
@@ -114,7 +114,7 @@ describe("settings search index", () => {
       registerReplacementPlugin();
       renderSection(section);
 
-      const titles = SETTINGS_SEARCH_INDEX[section.id].settings.map(
+      const titles = SETTINGS_SECTION_SEARCHES[section.id].settings.map(
         (setting) => setting.title,
       );
       await waitFor(() => {
