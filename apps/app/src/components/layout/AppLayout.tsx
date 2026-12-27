@@ -139,7 +139,7 @@ import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { BackToAppCommandHandler } from "./BackToAppCommandHandler";
 import { HistoryCommandHandlers } from "./HistoryCommandHandlers";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 const SettingsPageTitlePublisher = lazy(
   () => import("@/components/settings/SettingsPageTitlePublisher"),

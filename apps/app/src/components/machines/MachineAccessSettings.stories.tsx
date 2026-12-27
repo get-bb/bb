@@ -2,7 +2,7 @@ import type { ServerAccessStatus } from "@bb/server-contract";
 import {
   MachineAccessSettingsContent,
   MobileServerAccessContent,
-} from "./MachineAccessSettings";
+} from "@/components/machines/MachineAccessSettings";
 import {
   CONNECT_PAIRED,
   CONNECT_UNAVAILABLE,

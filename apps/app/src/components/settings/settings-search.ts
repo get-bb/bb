@@ -1,10 +1,11 @@
 import type { IconName } from "@bb/shared-ui/icon";
-import type { PluginSettingsEntry } from "./plugin-settings-entries";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
 import {
   type SettingsNavSection,
   type SettingsSectionId,
   getSettingsTargetPath,
-} from "./settings-sections";
+  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
+} from "@/lib/settings-sections";
 
 export type SettingsSearchCondition =
   | "markdownRendererChoices"
@@ -498,8 +499,6 @@ export function searchSettings(
     )
     .map((match) => match.item);
 }
-
-export const SETTINGS_SEARCH_ANCHOR_STATE_KEY = "settingsSearchAnchor";
 
 export function readSettingsSearchAnchor(state: unknown): string | null {
   if (

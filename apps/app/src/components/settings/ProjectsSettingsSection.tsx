@@ -38,8 +38,8 @@ import { useQuickCreateProject } from "@/hooks/useQuickCreateProject";
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "./sortable-settings-rows";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+} from "@/components/ui/sortable-settings-rows";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 export function formatGitRemote(url: string): string {
   const sshMatch = /^[^@]+@([^:]+):(.+?)(?:\.git)?$/.exec(url);

@@ -30,7 +30,7 @@ import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { isEditableKeyboardTarget } from "@/lib/app-keybindings";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
 import { pluginShellSummaryQueryOptions } from "@/hooks/queries/plugin-shell-summary-queries";
-import type { PluginSettingsCandidate } from "@/components/settings/plugin-settings-entries";
+import type { PluginSettingsCandidate } from "@/lib/plugin-settings-entries";
 import { appQueryClient } from "@/lib/app-query-client";
 import { LazyCommandPaletteBody } from "./LazyCommandPaletteBody";
 import { ThreadSearchPalettePlaceholder } from "./ThreadSearchPalettePlaceholder";

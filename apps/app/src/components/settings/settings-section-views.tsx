@@ -5,7 +5,7 @@ import { ArchivedThreadsSettingsSection } from "./ArchivedThreadsSettingsSection
 import { BrowserSettingsSection } from "./BrowserSettingsSection";
 import { DevicesSettingsSection } from "./DevicesSettingsSection";
 import { KeyboardSettingsSection } from "./KeyboardSettingsSection";
-import { MachineAccessSettings } from "./MachineAccessSettings";
+import { MachineAccessSettings } from "@/components/machines/MachineAccessSettings";
 import { MachineEnvironmentSettings } from "./MachineEnvironmentSettings";
 import { MachinesSettingsSection } from "./MachinesSettingsSection";
 import { MarketplacesSettingsSection } from "./MarketplacesSettingsSection";
@@ -19,7 +19,7 @@ import { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";
 import { GeneralSettings } from "./sections/general";
 import { InstalledPluginsSettings } from "./sections/installed-plugins";
 import { ProvidersSettings } from "./sections/providers";
-import type { SettingsSectionId } from "./settings-sections";
+import type { SettingsSectionId } from "@/lib/settings-sections";
 
 export interface SettingsSectionView {
   component: ComponentType;

@@ -14,7 +14,7 @@ import { resolveSettingsRoute } from "./settings-nav";
 import {
   getSettingsSectionLabel,
   getSettingsTargetPath,
-} from "./settings-sections";
+} from "@/lib/settings-sections";
 
 interface SettingsCrumb {
   label: string;

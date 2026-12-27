@@ -25,8 +25,10 @@ import {
   messageDirectivePicksAtom,
   MARKDOWN_SETTINGS_TITLE,
 } from "@/lib/plugin-choice-picks";
-import { SETTINGS_SEARCH_ANCHOR_STATE_KEY } from "@/components/settings/settings-search";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import {
+  getSettingsTargetPath,
+  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
+} from "@/lib/settings-sections";
 import {
   replacementProviderKey,
   type ExclusiveBootState,

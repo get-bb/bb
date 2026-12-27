@@ -152,4 +152,24 @@ describe("check-repo-rules CLI", { timeout: 30_000 }, () => {
     expect(result.code).toBe(1);
     expect(result.out).toContain("--write");
   });
+
+  it("keeps other app code from importing the settings screen", () => {
+    const importNav =
+      'import { useSettingsNavState } from "@/components/settings/settings-nav";\n';
+    put("apps/app/src/components/sidebar/Badge.tsx", importNav);
+    put(
+      "apps/app/src/components/dialogs/Dialog.tsx",
+      'import { SettingsPage } from "../settings/SettingsPage";\n',
+    );
+    put("apps/app/src/components/settings/Page.tsx", importNav);
+    put("apps/app/src/views/SettingsView.tsx", importNav);
+    put("apps/app/src/components/sidebar/Badge.test.tsx", importNav);
+    commitAll();
+    expect(
+      Object.keys(scan(dir).counts["settings-screen-stays-separate"]).sort(),
+    ).toEqual([
+      "apps/app/src/components/dialogs/Dialog.tsx",
+      "apps/app/src/components/sidebar/Badge.tsx",
+    ]);
+  });
 });

@@ -8,7 +8,7 @@ import { parseChangelog } from "../../../../../changelog-parser";
 import {
   findReleaseEntry,
   resolveReleaseUpdateVersion,
-} from "./release-notes-model";
+} from "@/components/app-update/release-notes-model";
 
 function desktopInfo(overrides: Partial<BbDesktopInfo>): BbDesktopInfo {
   return {

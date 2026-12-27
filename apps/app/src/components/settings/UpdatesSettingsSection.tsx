@@ -127,7 +127,7 @@ import {
   resolveReleaseUpdateVersion,
   resolveSourceUpdateNotes,
   type ReleaseVersionInput,
-} from "./release-notes-model";
+} from "@/components/app-update/release-notes-model";
 import { recordReleaseNotesOpened } from "./release-notes";
 import { ReleaseNotesPanel } from "./ReleaseNotesPanel";
 

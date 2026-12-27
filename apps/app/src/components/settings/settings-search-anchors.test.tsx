@@ -16,7 +16,7 @@ import {
   SETTINGS_NAV_SECTIONS,
   type SettingsNavSection,
   getSettingsTargetPath,
-} from "./settings-sections";
+} from "@/lib/settings-sections";
 
 const LOCAL_URL = "http://localhost:3000/";
 const REMOTE_URL = "http://192.168.1.20:3000/";

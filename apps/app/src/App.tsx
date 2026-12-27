@@ -91,7 +91,7 @@ import { PluginJobsHost } from "./components/plugin/PluginJobsHost";
 import { RouteLoadingSkeleton } from "./components/ui/route-loading-skeleton";
 import { ThreadTimelineLoadingSkeleton } from "./components/thread/timeline/ThreadTimelineLoadingSkeleton";
 import { trackCriticalLoad } from "./lib/split-prefetch";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 const SettingsView = lazy(() =>
   import("./views/SettingsView").then((m) => ({

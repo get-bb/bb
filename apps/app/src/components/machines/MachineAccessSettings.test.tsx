@@ -16,7 +16,7 @@ import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import {
   MachineAccessSettings,
   MobileServerAccess,
-} from "./MachineAccessSettings";
+} from "@/components/machines/MachineAccessSettings";
 
 type SystemConfig = ReturnType<typeof makeSystemConfig>;
 type ServerAccessProvider = SystemConfig["serverAccess"]["providers"][number];

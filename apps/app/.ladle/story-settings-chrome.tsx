@@ -4,13 +4,13 @@ import { AppPageHeader } from "@/components/layout/AppPageHeader";
 import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { SETTINGS_SECTION_VIEWS } from "@/components/settings/settings-section-views";
-import type { PluginSettingsEntry } from "@/components/settings/plugin-settings-entries";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
 import type { SettingsSearchCondition } from "@/components/settings/settings-search";
 import {
   SETTINGS_NAV_SECTIONS,
   type SettingsSectionId,
   getSettingsTargetPath,
-} from "@/components/settings/settings-sections";
+} from "@/lib/settings-sections";
 import {
   Sidebar,
   SidebarInset,

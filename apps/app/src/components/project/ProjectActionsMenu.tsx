@@ -18,7 +18,7 @@ import {
 import { usePathPickerHost } from "@/hooks/useLocalPathPicker";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { useProjectActions } from "./ProjectActionsProvider";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 interface ProjectActionsMenuBaseProps {
   project: ProjectResponse;
