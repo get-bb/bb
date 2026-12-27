@@ -79,6 +79,7 @@ import {
   getDatabaseDataVersion,
   getThreadEventRewriteGeneration,
 } from "./event-rewrite-generation.js";
+import { resetThreadTimeline } from "./thread-timelines.js";
 import { deriveStoredEventItemFieldsFromSource } from "../stored-event-item-fields.js";
 import {
   listRuntimeHostThreadIds,
@@ -346,6 +347,7 @@ export function deleteThreadEventSuffixInTransaction(
     .run();
   if (result.changes > 0) {
     bumpThreadEventRewriteGeneration(db, args.threadId);
+    resetThreadTimeline(db, args.threadId);
     rewindResolvedItemPruning(db, {
       threadId: args.threadId,
       beforeSequence: args.cutoffSequence,
@@ -578,6 +580,7 @@ export function insertEvents(
           const highWaterMark = highWaterMarks[input.threadId];
           if (highWaterMark !== undefined && input.sequence <= highWaterMark) {
             bumpThreadEventRewriteGeneration(tx, input.threadId);
+            resetThreadTimeline(tx, input.threadId);
             rewindResolvedItemPruning(tx, {
               threadId: input.threadId,
               beforeSequence: input.sequence,
@@ -4537,6 +4540,37 @@ export function listStoredThreadNoticeAndInteractionRows(
   ).all({
     beforeSequence: args.beforeSequence,
     sequenceStart: args.sequenceStart,
+    threadId: args.threadId,
+  });
+}
+
+export function listStoredEventRowsAtSequences(
+  db: DbConnection,
+  args: {
+    maxInlineOutputChars: InlineOutputCharLimit;
+    sequences: readonly number[];
+    threadId: string;
+  },
+): StoredEventRow[] {
+  return prepareCachedQueryVariant(
+    db,
+    `events.atSequences:${args.maxInlineOutputChars}`,
+    (connection) =>
+      connection
+        .select(
+          storedEventRowFieldsWithInlineOutputLimit(args.maxInlineOutputChars),
+        )
+        .from(sql`json_each(${placeholder("sequences")}) AS requested`)
+        .crossJoin(events)
+        .where(
+          and(
+            eq(events.threadId, placeholder("threadId")),
+            eq(events.sequence, sql`requested.value`),
+          ),
+        )
+        .prepare(),
+  ).all({
+    sequences: JSON.stringify(args.sequences),
     threadId: args.threadId,
   });
 }

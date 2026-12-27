@@ -88,6 +88,7 @@ import {
   listStoredEventRowMetadata,
   listStoredEventRows,
   listStoredEventRowsByParentToolCallIds,
+  listStoredEventRowsAtSequences,
   listStoredEventRowsInSequenceRange,
   listStoredItemLifecycleRowsByItems,
   listStoredRootConversationOutlineEventRows,
@@ -1257,6 +1258,17 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
         maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
         threadId: fixture.threadId,
         throughSequence: fixture.latestSequence,
+      }),
+  },
+  {
+    name: `${EVENTS}#listStoredEventRowsAtSequences`,
+    run: (db, fixture) =>
+      listStoredEventRowsAtSequences(db, {
+        maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
+        sequences: fixture.turns
+          .slice(-20)
+          .map(({ completedSequence }) => completedSequence),
+        threadId: fixture.threadId,
       }),
   },
   {
