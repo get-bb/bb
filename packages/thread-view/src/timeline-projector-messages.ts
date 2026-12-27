@@ -1,4 +1,8 @@
-import { getThreadEventScopeTurnId, type ThreadEvent } from "@bb/domain";
+import {
+  getThreadEventScopeTurnId,
+  type ActiveThinking,
+  type ThreadEvent,
+} from "@bb/domain";
 import {
   EMPTY_ACCEPTED_CLIENT_REQUEST_CONTEXT,
   type AcceptedClientRequest,
@@ -22,7 +26,10 @@ import type {
   EventProjectionUserMessage,
 } from "./event-projection-types.js";
 import type { ThreadEventWithMeta } from "./group-event-projection-turns.js";
-import { readItemRecordMessages } from "./item-record-messages.js";
+import {
+  readItemRecordMessages,
+  selectItemRecordActiveThinking,
+} from "./item-record-messages.js";
 import type { ItemRecord } from "./item-records.js";
 import { normalizeProvisioningFailures } from "./normalize-provisioning-failures.js";
 
@@ -199,6 +206,12 @@ export class TimelineProjectorMessages {
 
   isDelegatedTurn(turnId: string): boolean {
     return this.state.delegationParentToolCallIdsByTurnId.has(turnId);
+  }
+
+  activeThinking(): ActiveThinking | null {
+    return this.options.threadStatus === "active"
+      ? selectItemRecordActiveThinking(this.state.items)
+      : null;
   }
 
   requestMeta(requestId: string): ThreadEventWithMeta["meta"] | undefined {

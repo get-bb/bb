@@ -4,6 +4,14 @@ import {
 } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
 import {
+  isEventProjectionCallMessage,
+  selectActiveBackgroundCommandMessages,
+  selectActiveWorkflowMessages,
+  type CallMessageLookup,
+  type EventProjectionCallMessage,
+} from "./build-event-projection.js";
+import {
+  buildActiveTaskRows,
   convertMessage,
   convertSteerMessage,
   isSuppressedSystemMessage,
@@ -11,6 +19,7 @@ import {
   orderTimelineRows,
   type BuildTimelineRowsOptions,
   type ThreadTimelineFromEventsOptions,
+  type ThreadTimelineLiveStatus,
 } from "./build-thread-timeline.js";
 import type { EventProjectionMessage } from "./event-projection-types.js";
 import {
@@ -159,6 +168,10 @@ export class ThreadTimelineProjector {
   private readonly childrenByCallId = new Map<string, PlacedMessage[]>();
   private readonly messagesByKey = new Map<string, PlacedMessage[]>();
   private readonly userMessages: PlacedMessage[] = [];
+  private readonly taskMessages: PlacedMessage[] = [];
+  private readonly callMessageById: CallMessageLookup = {
+    get: (callId) => this.latestCall(callId),
+  };
   private lastSequence = Number.NEGATIVE_INFINITY;
   private currentRows: TimelineRow[] | null = null;
 
@@ -225,6 +238,26 @@ export class ThreadTimelineProjector {
     }
     this.currentRows = orderTimelineRows(planned);
     return this.currentRows;
+  }
+
+  liveStatus(): ThreadTimelineLiveStatus {
+    this.rows();
+    const tasks = this.taskMessages.map(({ message }) => message);
+    return {
+      activeThinking: this.messages.activeThinking(),
+      activeWorkflows: buildActiveTaskRows(selectActiveWorkflowMessages(tasks)),
+      activeBackgroundCommands: buildActiveTaskRows(
+        selectActiveBackgroundCommandMessages(tasks, this.callMessageById),
+      ),
+      pendingSteers: this.messages
+        .readSteerMessages()
+        .filter(
+          (message) =>
+            message.turnRequest.status === "pending" &&
+            !isSuppressedSystemMessage(message),
+        )
+        .map((message) => convertSteerMessage(message, "")),
+    };
   }
 
   private applyTurnEvent({ event, meta }: ThreadEventWithMeta): void {
@@ -297,6 +330,9 @@ export class ThreadTimelineProjector {
     if (isVisibleRootUserMessage(message)) {
       insertInOrder(this.userMessages, placed, compareMessages);
     }
+    if (message.kind === "workflow") {
+      insertInOrder(this.taskMessages, placed, compareMessages);
+    }
     this.invalidateAround(placed);
   }
 
@@ -324,7 +360,25 @@ export class ThreadTimelineProjector {
     if (isVisibleRootUserMessage(message)) {
       removeInOrder(this.userMessages, placed, compareMessages);
     }
+    if (message.kind === "workflow") {
+      removeInOrder(this.taskMessages, placed, compareMessages);
+    }
     this.invalidateAround(placed);
+  }
+
+  private latestCall(callId: string): EventProjectionCallMessage | undefined {
+    let latest: PlacedMessage | undefined;
+    let call: EventProjectionCallMessage | undefined;
+    for (const each of this.messagesByKey.get(callId) ?? []) {
+      if (
+        isEventProjectionCallMessage(each.message) &&
+        (latest === undefined || compareMessages(latest, each) < 0)
+      ) {
+        latest = each;
+        call = each.message;
+      }
+    }
+    return call;
   }
 
   private invalidateAround(placed: PlacedMessage): void {

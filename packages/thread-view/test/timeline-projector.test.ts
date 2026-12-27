@@ -1,4 +1,4 @@
-import type { ThreadEventRow } from "@bb/domain";
+import type { ThreadEventBackgroundTaskItem, ThreadEventRow } from "@bb/domain";
 import {
   encodeClientTurnRequestIdNumber,
   threadScope,
@@ -11,7 +11,7 @@ import {
 } from "../src/index.js";
 import {
   expectProjectorMatchesFullBuild,
-  fullBuildRows,
+  fullBuild,
   projectorOptions,
 } from "./projector-equivalence.js";
 import {
@@ -152,6 +152,7 @@ const scenarios: Record<
 function backgroundTask(
   seq: number,
   type: "item/started" | "item/backgroundTask/completed",
+  overrides: Partial<ThreadEventBackgroundTaskItem> = {},
 ): ThreadEventWithMeta {
   const isDone = type === "item/backgroundTask/completed";
   return {
@@ -170,6 +171,7 @@ function backgroundTask(
         skipTranscript: false,
         foreground: false,
         parentToolCallId: "call-1",
+        ...overrides,
       },
     },
     meta: { id: `task-${seq}`, seq, createdAt: seq },
@@ -204,6 +206,92 @@ describe("ThreadTimelineProjector", () => {
     ];
 
     expectProjectorMatchesFullBuild(events, projectorOptions);
+  });
+
+  it("lists workflows, commands and thinking while they run", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const events = [
+      ...fromRows([
+        event.turnStarted(),
+        event.toolCallStarted({ itemId: "call-1", tool: "Bash" }),
+      ]),
+      backgroundTask(3, "item/started"),
+      backgroundTask(4, "item/started", {
+        id: "workflow-1",
+        parentToolCallId: undefined,
+        taskType: "local_workflow",
+      }),
+      ...fromRows([
+        event.reasoningDelta({ seq: 5, delta: "First", itemId: "thought" }),
+        event.reasoningDelta({ seq: 6, delta: " then", itemId: "thought" }),
+      ]),
+    ];
+    const projector = new ThreadTimelineProjector(projectorOptions);
+    projector.append(events);
+
+    expect(projector.liveStatus()).toMatchObject({
+      activeThinking: { text: "First then" },
+      activeWorkflows: [{ itemId: "workflow-1" }],
+      activeBackgroundCommands: [{ itemId: "task-1" }],
+    });
+    projector.setThreadStatus("idle");
+    expect(projector.liveStatus().activeThinking).toBeNull();
+    expectProjectorMatchesFullBuild(
+      [
+        ...events,
+        backgroundTask(7, "item/backgroundTask/completed"),
+        backgroundTask(8, "item/backgroundTask/completed", {
+          id: "workflow-1",
+          parentToolCallId: undefined,
+          taskType: "local_workflow",
+        }),
+      ],
+      projectorOptions,
+    );
+  });
+
+  it("shows a command of a subagent only while no agent above it runs", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const agentTask = { id: "agent-task", taskType: "local_agent" };
+    const nestedCommand = { id: "nested", parentToolCallId: "call-2" };
+    expectProjectorMatchesFullBuild(
+      [
+        ...fromRows([
+          event.turnStarted(),
+          event.delegationStarted(agent("call-1")),
+          event.turnStarted(childTurn),
+          event.toolCallStarted({
+            itemId: "call-2",
+            tool: "Bash",
+            turnId: "child-1",
+          }),
+        ]),
+        backgroundTask(5, "item/started", nestedCommand),
+        backgroundTask(6, "item/started", agentTask),
+        backgroundTask(7, "item/backgroundTask/completed", agentTask),
+      ],
+      projectorOptions,
+    );
+  });
+
+  it("keeps a sent message pending until a turn takes it in", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const events = fromRows([
+      event.turnStarted(),
+      event.clientTurnRequested({
+        requestId: requestId(1),
+        target: { kind: "steer", expectedTurnId: "turn-1" },
+        text: "Also this",
+      }),
+    ]);
+    const projector = new ThreadTimelineProjector(projectorOptions);
+    projector.append(events);
+    expect(projector.liveStatus().pendingSteers).toHaveLength(1);
+
+    projector.append(
+      fromRows([event.inputAccepted({ clientRequestId: requestId(1) })]),
+    );
+    expect(projector.liveStatus().pendingSteers).toHaveLength(0);
   });
 
   it.each([50, 2_000])(
@@ -264,7 +352,7 @@ describe("ThreadTimelineProjector", () => {
     projector.setThreadStatus("idle");
     const stopped = projector.rows();
     expect(stopped).toEqual(
-      fullBuildRows(events, { ...projectorOptions, threadStatus: "idle" }),
+      fullBuild(events, { ...projectorOptions, threadStatus: "idle" }).rows,
     );
     expect(stopped).not.toEqual(running);
 

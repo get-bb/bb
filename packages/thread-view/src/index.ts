@@ -46,6 +46,7 @@ export { formatShellCommandForDisplay } from "./shell-command-display.js";
 export {
   buildThreadTimelineFromEvents,
   buildThreadTimelineFromProjection,
+  type ThreadTimelineLiveStatus,
   projectThreadTimelineEvents,
   startThreadTimelineProjectionFold,
   buildThreadTimelineTurnDetailsFromEvents,
