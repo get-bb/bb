@@ -15,7 +15,11 @@ import type {
   SystemMachineProvider,
 } from "@bb/server-contract";
 import { MemoryRouter } from "react-router-dom";
-import { defaultExperiments, type Host } from "@bb/domain";
+import {
+  defaultExperiments,
+  graduatedExperiments,
+  type Host,
+} from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
 import { serverMoveStatusQueryKey } from "@/hooks/queries/query-keys";
@@ -116,7 +120,11 @@ function systemConfig(): SystemConfigResponse {
   return makeSystemConfig({
     primaryHostId: "host_primary",
     primaryHostPlatform: "darwin",
-    experiments: { ...defaultExperiments, serverMove: true },
+    experiments: {
+      ...defaultExperiments,
+      ...graduatedExperiments,
+      serverMove: true,
+    },
   });
 }
 
