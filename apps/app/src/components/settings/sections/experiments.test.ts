@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visibleExperimentKeys } from "./SettingsView";
+import { visibleExperimentKeys } from "./experiments";
 
 describe("visibleExperimentKeys", () => {
   it("hides performance diagnostics when startup permission is absent", () => {

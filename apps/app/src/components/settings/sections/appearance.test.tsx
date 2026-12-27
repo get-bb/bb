@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultAppTheme } from "@bb/domain";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { AppearanceSettingsSection } from "./SettingsView";
+import { AppearanceSettingsSection } from "./appearance";
 
 afterEach(async () => {
   cleanup();

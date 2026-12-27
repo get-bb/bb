@@ -351,7 +351,6 @@ export function MachinesSettingsSection({
 
   return (
     <SettingsPage
-      section="machines"
       action={
         <Button
           size="sm"

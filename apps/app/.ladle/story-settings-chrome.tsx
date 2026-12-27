@@ -2,10 +2,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { AppPageHeader } from "@/components/layout/AppPageHeader";
 import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
-import {
-  SettingsPage,
-  settingsPageOwnsHeader,
-} from "@/components/settings/SettingsPage";
+import { SettingsPage } from "@/components/settings/SettingsPage";
+import { SETTINGS_SECTION_VIEWS } from "@/components/settings/settings-section-views";
 import type { PluginSettingsEntry } from "@/components/settings/plugin-settings-entries";
 import type { SettingsSearchCondition } from "@/components/settings/settings-search";
 import {
@@ -100,6 +98,7 @@ export function SettingsStoryChrome({
       : route.kind === "project"
         ? "projects"
         : "machines");
+  const { description, layout } = SETTINGS_SECTION_VIEWS[resolvedActiveSection];
 
   return (
     <SidebarProvider
@@ -142,10 +141,10 @@ export function SettingsStoryChrome({
             ) : (
               <PageShell contentClassName="pt-4 md:pt-5">
                 <div className="mx-auto w-full max-w-3xl pb-10">
-                  {settingsPageOwnsHeader(resolvedActiveSection) ? (
+                  {layout === "own-header" ? (
                     children
                   ) : (
-                    <SettingsPage section={resolvedActiveSection}>
+                    <SettingsPage description={description}>
                       {children}
                     </SettingsPage>
                   )}
