@@ -121,7 +121,7 @@ export function createClaudeAdapter(options: {
         },
         signal: AbortSignal.timeout(USAGE_REQUEST_TIMEOUT_MS),
       });
-      let result: UsageRefreshResult = { kind: "done" };
+      let result: UsageRefreshResult = { kind: "failed" };
       if (response.ok) {
         const payload = await response.json().catch(() => null);
         if (typeof payload === "object" && payload !== null) {
@@ -131,9 +131,10 @@ export function createClaudeAdapter(options: {
             context.quotas.get(context.account.id),
             context.now(),
           );
-          if (quota !== null) context.quotas.put(quota);
-        } else {
-          result = { kind: "failed" };
+          if (quota !== null) {
+            context.quotas.put(quota);
+            result = { kind: "done" };
+          }
         }
       } else {
         result = await failedUsageRefresh(response, context.now());

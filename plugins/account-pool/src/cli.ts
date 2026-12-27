@@ -649,6 +649,15 @@ export function registerPoolCli(
                 code: "account_not_found",
               });
             }
+            const failure = operations.usageCheckFailure(id);
+            if (failure !== null && account.error === null) {
+              throw new CliError(
+                failure === "rate-limited"
+                  ? `Usage checks for ${id} are rate-limited. Try again later.`
+                  : `Could not check usage for ${id}: no new reading was received.`,
+                { code: "usage_refresh_failed" },
+              );
+            }
             return {
               exitCode: 0,
               stdout: input.options.json

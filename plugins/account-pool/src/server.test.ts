@@ -9458,3 +9458,77 @@ it("refreshes usage and drops a stale 5h window while a streaming request is in 
   }
   while (!(await reader.read()).done) {}
 });
+
+it.each(["empty", "rate-limited"] as const)(
+  "reports %s usage checks through account refresh without discarding cached usage",
+  async (failure) => {
+    let now = Date.now();
+    let fail = false;
+    let calls = 0;
+    const { host, account } = await createFixture({
+      upstreamUrl: "https://upstream.example",
+      source: "oauth",
+      options: {
+        now: () => now,
+        usageUrl: "https://upstream.example/usage",
+        claudeLogin: async () =>
+          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+        fetch: async (input) => {
+          if (new URL(String(input)).pathname !== "/usage")
+            return Response.json({});
+          calls++;
+          if (fail)
+            return failure === "empty"
+              ? Response.json({})
+              : new Response(null, {
+                  status: 429,
+                  headers: { "retry-after": "300" },
+                });
+          return Response.json({
+            seven_day: {
+              utilization: 0,
+              resets_at: String(Math.floor(now / 1_000) + 86_400),
+            },
+          });
+        },
+      },
+    });
+    const usage = async (refresh: boolean) =>
+      usageMeasurementSchema.parse(
+        await host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: account.id,
+          refresh,
+        }),
+      );
+    const refresh = () =>
+      host.harness.behavior.runCli(["account", "refresh", account.id]);
+    const observedAt = now;
+    expect(account.observedAt).toBe(observedAt);
+    now += 7 * 3_600_000;
+    fail = true;
+    expect(await usage(false)).toMatchObject({
+      observedAt,
+      usage: { status: "ok", windows: [{ usedPercent: 0 }] },
+    });
+    const before = calls;
+    const result = await refresh();
+    expect(calls - before).toBe(failure === "empty" ? 1 : 0);
+    const list = await host.harness.behavior.runCli([
+      "account",
+      "list",
+      "--json",
+    ]);
+    expect(JSON.parse(list.stdout)).toMatchObject({
+      accounts: [{ observedAt, error: null }],
+    });
+    expect.soft(result.exitCode, result.stdout).toBe(1);
+    expect
+      .soft(result.stderr)
+      .toMatch(failure === "empty" ? /check usage/i : /rate.limit/i);
+    expect.soft((await usage(true)).usage.status).toBe("error");
+    fail = false;
+    now += 300_000;
+    expect((await refresh()).exitCode).toBe(0);
+    expect((await usage(false)).observedAt).toBe(now);
+  },
+);

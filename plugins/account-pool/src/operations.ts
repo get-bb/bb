@@ -276,6 +276,10 @@ export class PoolOperations {
     this.onAccountsChanged();
   }
 
+  usageCheckFailure(id: string) {
+    return this.hub.usageCheckFailure(id);
+  }
+
   async refreshUsage(id: string): Promise<AccountSummary | null> {
     if ((await this.accounts.get(id)) === null) return null;
     await this.hub.refreshUsage(id, true);
