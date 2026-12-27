@@ -42,7 +42,7 @@ import { appQueryClient } from "./app-query-client";
 import { wsManager } from "./ws";
 import { createAppWorkspace, createAppResources } from "./app-resources";
 import { getPluginBoundSdk } from "./plugin-bound-sdk";
-import { sdk } from "./sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createAppThreads } from "./app-threads";
 import {
   setServerPluginsStarting,

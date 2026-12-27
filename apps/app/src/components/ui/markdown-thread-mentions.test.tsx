@@ -20,14 +20,14 @@ import {
 import { MarkdownPreview } from "@/components/ui/markdown-preview";
 import { remarkThreadMentions } from "@/components/ui/markdown-thread-mentions";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { setPreferredTheme } from "@/hooks/useTheme";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: {

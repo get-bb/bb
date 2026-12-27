@@ -2,7 +2,7 @@ import { QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { Environment } from "@bb/domain";
 import { createAppQueryClient } from "@/lib/query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { environmentQueryOptions } from "../queries/environment-queries";
 import {
   makeEnvironment,
@@ -24,7 +24,7 @@ import {
   rollbackEnvironmentNameUpdateTransaction,
 } from "./environment-workspace-cache-owner";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { environments: { get: vi.fn() } },
 }));
 

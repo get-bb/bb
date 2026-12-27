@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import type { PluginMentionTrigger } from "@bb/client-core";
@@ -11,7 +11,7 @@ import {
   usePromptMentionTriggers,
 } from "./usePromptMentions";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { system: { config: vi.fn() } },
 }));
 

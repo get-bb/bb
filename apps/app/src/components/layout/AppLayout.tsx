@@ -114,7 +114,7 @@ import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";
 import { IframeDragGuardOverlay } from "@/lib/iframe-drag-guard";
 import { dispatchBrowserViewBoundsSync } from "@/lib/browser-view-bounds-sync";
 import { useFaviconBadge } from "@/lib/favicon-color-preference";
-import { shellSetBadge } from "@/lib/native-shell";
+import { shellSetBadge } from "@bb/app-kit/native-shell";
 import {
   desktopAttentionThreads,
   shouldShowFaviconAttentionDot,

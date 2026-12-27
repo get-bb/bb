@@ -8,7 +8,7 @@ import { useProviderCliStatusRecheckOnFocus } from "./useProviderCliStatusRechec
 
 const providerCliStatusMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { hosts: { providerCliStatus: providerCliStatusMock } },
 }));
 

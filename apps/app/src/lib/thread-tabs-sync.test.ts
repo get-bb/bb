@@ -26,8 +26,8 @@ import {
 
 const updateThreadTabs = vi.hoisted(() => vi.fn());
 
-vi.mock("./sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: { threads: { tabs: { update: updateThreadTabs } } },

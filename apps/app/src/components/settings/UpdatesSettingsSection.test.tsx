@@ -37,7 +37,7 @@ import { appToast } from "@/components/ui/app-toast";
 import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { buildUpdateInventoryPlugins } from "@/hooks/useUpdateInventory";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useDesktopUpdateInfo } from "@/hooks/useDesktopUpdateInfo";
 import {
   useUpdateInventory,
@@ -67,7 +67,7 @@ vi.mock("@/components/ui/app-toast", () => ({
   },
 }));
 
-vi.mock("@/lib/sdk", async () => {
+vi.mock("@bb/app-kit/sdk", async () => {
   const { makeProviderInfo } = await import("@bb/test-helpers/domain-fixtures");
   const { makeSystemConfig } = await import("@/test/fixtures/system-config");
   return {

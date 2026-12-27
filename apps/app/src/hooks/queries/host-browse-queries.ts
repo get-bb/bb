@@ -3,7 +3,7 @@ import type {
   HostDirectoryListing,
   HostDiscoveredReposResponse,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   hostDirectoryQueryKey,
   hostDiscoveredReposQueryKey,

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ProjectSourceFolder } from "@bb/domain";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useProjectDetailRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { projectSourceFoldersQueryKey } from "./query-keys";
 

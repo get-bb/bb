@@ -6,8 +6,8 @@ import { createDeferredPromise } from "@bb/test-helpers";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { afterEach, expect, it, vi } from "vitest";
 import { appToast } from "@/components/ui/app-toast";
-import { request } from "@/lib/api";
-import { sdk } from "@/lib/sdk";
+import { request } from "@bb/app-kit/api";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   makeProjectWithThreadsResponse,
   makeSidebarBootstrapResponse,
@@ -63,14 +63,14 @@ function writeEveryThreadList(
 vi.mock("@/components/ui/app-toast", () => ({
   appToast: { error: vi.fn() },
 }));
-vi.mock("@/lib/api-server", () => ({
+vi.mock("@bb/app-kit/api-server", () => ({
   apiClient: { "sidebar-bootstrap": { $get: vi.fn() } },
 }));
-vi.mock("@/lib/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/api")>()),
+vi.mock("@bb/app-kit/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@bb/app-kit/api")>()),
   request: vi.fn(),
 }));
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     system: { config: vi.fn(async () => makeSystemConfig()) },
     threads: {

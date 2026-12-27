@@ -16,11 +16,11 @@ import type {
 } from "@bb/server-contract";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { MoveServerDialog } from "./MoveServerDialog";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     experimental_server: {
       checkMove: vi.fn(),

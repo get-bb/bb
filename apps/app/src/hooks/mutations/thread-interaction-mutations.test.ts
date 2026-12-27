@@ -1,9 +1,9 @@
 import { MutationObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { HttpError } from "@/lib/api";
+import { HttpError } from "@bb/app-kit/api";
 import { createAppQueryClient } from "@/lib/query-client";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import type { PendingInteraction } from "@bb/domain";
 import { threadPendingInteractionsQueryKey } from "../queries/query-keys";
 import {
@@ -11,7 +11,7 @@ import {
   visibleResolveInteractionError,
 } from "./thread-interaction-mutations";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     threads: { interactions: { resolve: vi.fn() } },
   },

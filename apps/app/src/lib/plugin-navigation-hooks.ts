@@ -8,7 +8,7 @@ import type {
   PluginBrowserBbSdk,
 } from "@get-bb/plugin-sdk";
 import { usePluginId } from "@/components/plugin/plugin-context";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { getPluginBoundSdk } from "@/lib/plugin-bound-sdk";
 import {
   getPluginPanelRoutePath,

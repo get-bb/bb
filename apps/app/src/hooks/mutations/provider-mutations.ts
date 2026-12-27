@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { applyProviderAvailabilityChange } from "../cache-owners/system-cache-effects";
 
 export function useSetProviderEnabled() {

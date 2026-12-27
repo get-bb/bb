@@ -14,7 +14,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import type { TerminalSession } from "@bb/server-contract";
 import { createTerminalFixedPanelTab } from "@bb/client-core";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useBbNavigate } from "@/lib/plugin-navigation-hooks";
 import {
   experimental_useAppPanel as useAppPanel,

@@ -4,7 +4,7 @@ import {
   getNativeShell,
   shellReportPath,
   shellReportReady,
-} from "./native-shell";
+} from "@bb/app-kit/native-shell";
 
 export function NativeShellReporter() {
   const shell = getNativeShell();

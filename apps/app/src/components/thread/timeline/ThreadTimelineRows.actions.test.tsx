@@ -42,7 +42,7 @@ import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/pl
 import { collectThreadChatMessageActions } from "@/lib/plugin-message-actions";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
 import { createDeferredPromise } from "@bb/test-helpers";
 import type { ThreadResponse } from "@bb/server-contract";

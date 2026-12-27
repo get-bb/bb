@@ -3,13 +3,13 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ProjectBranchesResponse } from "@bb/server-contract";
 import { readProjectBranchOptions } from "@/lib/project-branch-options";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useProjectSourceBranches } from "./project-queries";
 import { projectSourceBranchesQueryKeyPrefix } from "./query-keys";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { projects: { branches: vi.fn() } },
 }));
 

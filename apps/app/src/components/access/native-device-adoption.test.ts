@@ -7,7 +7,7 @@ import {
   type NativeDeviceAccessMode,
 } from "@bb/mobile-bridge";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetNativeShellForTests } from "@/lib/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 import {
   adoptNativeShellDeviceOnce,
   resetNativeDeviceAdoptionForTests,

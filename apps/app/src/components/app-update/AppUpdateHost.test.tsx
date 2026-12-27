@@ -16,7 +16,7 @@ import { BbHttpError } from "@bb/sdk/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appToast } from "@/components/ui/app-toast";
 import { systemAppUpdateQueryKey } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { AppUpdateHost } from "./AppUpdateHost";
 import {
@@ -24,7 +24,7 @@ import {
   openAppUpdateResultDetails,
 } from "./app-update-details-store";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     system: {
       acknowledgeAppUpdate: vi.fn(),

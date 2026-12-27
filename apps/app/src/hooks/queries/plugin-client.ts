@@ -1,5 +1,5 @@
 import { createBrowserBbSdk } from "@bb/sdk/browser";
-import { appSurfaceRequestInit } from "@/lib/app-surface";
+import { appSurfaceRequestInit } from "@bb/app-kit/app-surface";
 
 type FetchLike = typeof fetch;
 

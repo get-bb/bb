@@ -3,7 +3,7 @@ import {
   type BbDesktopServerChoice,
   type BbDesktopServerList,
 } from "@bb/desktop-contract";
-import { getNativeShell } from "./native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 
 export type ServerChoice = BbDesktopServerChoice;
 

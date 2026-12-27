@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock("@/lib/sdk", async () => {
+vi.mock("@bb/app-kit/sdk", async () => {
   const actual = await import("@bb/sdk/browser");
   return {
     BbHttpError: actual.BbHttpError,

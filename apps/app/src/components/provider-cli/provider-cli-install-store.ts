@@ -12,8 +12,8 @@ import { appQueryClient } from "@/lib/app-query-client";
 import { openProviderCliInstallLog } from "./provider-cli-install-log";
 import { invalidateHostProviderCliStatus } from "@/hooks/cache-owners/provider-cli-status-cache-owner";
 import { invalidateSystemExecutionOptions } from "@/hooks/cache-owners/system-cache-effects";
-import { asHttpError, getHttpErrorMessage } from "@/lib/http-error";
-import { sdk } from "@/lib/sdk";
+import { asHttpError, getHttpErrorMessage } from "@bb/app-kit/http-error";
+import { sdk } from "@bb/app-kit/sdk";
 import type { OnboardingFailureDetail } from "@bb/server-contract";
 import { classifyProviderCliInstallFailure } from "@/components/provider-cli/provider-cli-install-failure";
 import {

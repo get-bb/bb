@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const redeemPairing = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { experimental_access: { redeemPairing } },
 }));
 

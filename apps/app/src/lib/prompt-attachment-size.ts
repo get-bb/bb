@@ -1,5 +1,5 @@
 import { PROMPT_ATTACHMENT_MAX_BYTES } from "@bb/domain";
-import { BbHttpError } from "@/lib/sdk";
+import { BbHttpError } from "@bb/app-kit/sdk";
 
 export class PromptAttachmentSizeError extends Error {
   constructor(message: string) {

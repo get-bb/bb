@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ThreadSearchResponse } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useDebouncedValue } from "../useDebouncedValue";
 import { threadSearchQueryKey } from "./query-keys";
 

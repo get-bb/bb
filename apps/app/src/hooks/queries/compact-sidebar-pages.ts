@@ -7,7 +7,7 @@ import {
   type SidebarThreadPageResponse,
 } from "@bb/server-contract";
 import { useCallback, useEffect, useMemo } from "react";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   compactSidebarNavigationQueryKey,
   compactSidebarPagesQueryKey,

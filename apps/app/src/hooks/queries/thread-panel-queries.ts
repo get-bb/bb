@@ -14,7 +14,7 @@ import type {
 } from "@bb/server-contract";
 import type { PathListOptions } from "@/lib/path-list-options";
 import type { ThreadStorageFileListOptions } from "@/lib/thread-storage-files";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useThreadDetailRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { resolveThreadTimelinePlaceholder } from "./query-placeholders";
 import {

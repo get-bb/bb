@@ -25,7 +25,7 @@ import {
 } from "./sidebar";
 import { setCompactSecondaryPanelSwipeOpening } from "./secondary-panel-shelf-visibility";
 import { buildBridgeInjectionScript } from "@bb/mobile-bridge";
-import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
+import { resetNativeShellForTests } from "@bb/app-kit/native-shell";
 
 function installNativeShell() {
   Object.defineProperty(window, "ReactNativeWebView", {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { useThreadDetailBootstrap } from "./thread-queries";
 import { useThreadDefaultExecutionOptions } from "./thread-default-execution-options-query";
@@ -11,7 +11,7 @@ import {
   threadQueuedMessagesQueryKey,
 } from "./query-keys";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     threads: {
       get: vi.fn(() => new Promise(() => {})),

@@ -60,7 +60,7 @@ vi.mock("@/hooks/mutations/thread-interaction-mutations", () => ({
   }),
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { threads: { interactions: { respond: vi.fn(), cancel: vi.fn() } } },
 }));
 

@@ -39,7 +39,7 @@ import {
   usePromptDraftController,
   type PromptDraftController,
 } from "@/hooks/usePromptDraftStorage";
-import { BbHttpError } from "@/lib/sdk";
+import { BbHttpError } from "@bb/app-kit/sdk";
 import type { ExperimentalComposerSelection } from "@get-bb/plugin-sdk";
 import { setComposerTextEffect } from "@/lib/composer-text-effects";
 import {

@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("./api-server", () => ({
+vi.mock("@bb/app-kit/api-server", () => ({
   apiClient: {
     system: {
       config: {
@@ -43,7 +43,7 @@ vi.mock("./api-host-daemon", () => ({
   fetchWorkspaceOpenTargets: vi.fn(async () => []),
 }));
 
-vi.mock("./sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     system: {
       config: mocks.fetchSdkSystemConfig,
@@ -70,7 +70,7 @@ import {
   requestLocalHostDaemonAccessAtom,
 } from "./system-config-atoms";
 import { appQueryClient } from "./app-query-client";
-import { sdk } from "./sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { systemConfigQueryOptions } from "@/hooks/queries/system-queries";
 import { createRealtimeCacheEffects } from "@/hooks/realtime-cache-effects";

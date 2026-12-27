@@ -120,7 +120,7 @@ import {
   useSystemProviders,
 } from "@/hooks/queries/system-queries";
 import { useMobileAppReleases } from "@/hooks/queries/system-settings-queries";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   isReleaseVersion,
   nightlyBaseVersion,

@@ -4,7 +4,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { SystemProviderState } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { hostProviderStateQueryKey } from "./query-keys";
 import { requireEnabledQueryArg } from "./query-helpers";
 

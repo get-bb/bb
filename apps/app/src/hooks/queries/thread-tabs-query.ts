@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import type { ThreadTabsResponse } from "@bb/server-contract";
 import { resolveFetchedThreadTabs } from "@/hooks/cache-owners/thread-tabs-cache-owner";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { threadTabsQueryKey } from "./query-keys";
 import { RESUME_REFETCH_QUERY_POLICY } from "./query-policies";
 

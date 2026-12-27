@@ -310,6 +310,9 @@ importers:
 
   apps/app:
     dependencies:
+      '@bb/app-kit':
+        specifier: workspace:*
+        version: link:../../packages/app-kit
       '@bb/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
@@ -1876,6 +1879,46 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/app-kit:
+    dependencies:
+      '@bb/config':
+        specifier: workspace:*
+        version: link:../config
+      '@bb/core-ui':
+        specifier: workspace:*
+        version: link:../core-ui
+      '@bb/desktop-contract':
+        specifier: workspace:*
+        version: link:../desktop-contract
+      '@bb/mobile-bridge':
+        specifier: workspace:*
+        version: link:../mobile-bridge
+      '@bb/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@bb/server-contract':
+        specifier: workspace:*
+        version: link:../server-contract
+    devDependencies:
+      '@bb/test-helpers':
+        specifier: workspace:*
+        version: link:../test-helpers
+      '@bb/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
+      tsrs:
+        specifier: 0.18.0-ts7.1.0-dev.20260929
+        version: 0.18.0-ts7.1.0-dev.20260929
       typescript:
         specifier: npm:@typescript/typescript6@^6.0.2
         version: '@typescript/typescript6@6.0.2'

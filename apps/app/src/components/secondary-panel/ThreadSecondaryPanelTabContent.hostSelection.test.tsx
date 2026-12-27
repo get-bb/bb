@@ -6,7 +6,7 @@ import type { TextFilePreview } from "@bb/client-core";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { HostScopedFilePreviewTabContent } from "./ThreadSecondaryPanelTabContent";
 
-vi.mock("@/lib/sdk", () => ({ sdk: {} }));
+vi.mock("@bb/app-kit/sdk", () => ({ sdk: {} }));
 
 vi.mock("@/hooks/useLocalFileLinkOpener", () => ({
   useLocalFileLinkOpener: () => ({ openLink: () => false }),

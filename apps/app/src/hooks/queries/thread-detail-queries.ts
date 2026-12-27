@@ -16,7 +16,7 @@ import type {
   TimelineRow,
   TimelineTurnSummaryDetailsResponse,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   useThreadDetailRealtimeSubscription,
   useThreadTimelineRealtimeSubscription,

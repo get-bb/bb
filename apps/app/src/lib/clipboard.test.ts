@@ -7,7 +7,7 @@ const toastMocks = vi.hoisted(() => ({
   success: vi.fn(),
 }));
 const nativeMocks = vi.hoisted(() => ({ getNativeShell: vi.fn() }));
-vi.mock("@/lib/native-shell/native-shell", () => nativeMocks);
+vi.mock("@bb/app-kit/native-shell", () => nativeMocks);
 
 vi.mock("@/components/ui/app-toast", () => ({
   appToast: toastMocks,

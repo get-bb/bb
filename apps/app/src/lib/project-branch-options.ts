@@ -2,8 +2,8 @@ import type {
   ProjectBranchesArgs,
   ProjectBranchesResult,
 } from "@bb/sdk/browser";
-import { request, requestOptions } from "./api";
-import { apiClient } from "./api-server";
+import { request, requestOptions } from "@bb/app-kit/api";
+import { apiClient } from "@bb/app-kit/api-server";
 
 export function readProjectBranchOptions(
   input: ProjectBranchesArgs,

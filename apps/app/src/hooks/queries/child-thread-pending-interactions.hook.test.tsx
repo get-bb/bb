@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { threads: { interactions: { list: mocks.list } } },
 }));
 

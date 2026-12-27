@@ -10,7 +10,7 @@ import {
   makeThreadWithRuntime,
 } from "@bb/test-helpers/domain-fixtures";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import type { ExecutionControlsProps } from "@/components/promptbox/ExecutionControls";
 
 vi.doUnmock("@/hooks/useThreadCreationOptions");

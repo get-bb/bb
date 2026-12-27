@@ -8,7 +8,7 @@ import { createDeferredPromise } from "@bb/test-helpers";
 import { makeThreadQueuedMessage as makeThreadQueuedMessageFixture } from "@bb/test-helpers/domain-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppQueryClient } from "@/lib/query-client";
-import { BbHttpError, sdk } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@bb/app-kit/sdk";
 import { subscribeComposerSubmitted } from "@/lib/composer-submissions";
 import { wsManager } from "@/lib/ws";
 import {
@@ -29,8 +29,8 @@ import {
   sendThreadQueuedMessageMutationOptions,
 } from "./thread-runtime-mutations";
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: {

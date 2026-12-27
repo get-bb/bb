@@ -27,7 +27,7 @@ import type {
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { systemExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
 import { useSystemExecutionOptions } from "@/hooks/queries/system-queries";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { registerActiveComposerCandidate } from "@/lib/active-composer";
 import { expectNonmodalPicker } from "@/test/nonmodal-picker";
@@ -60,7 +60,7 @@ const commandHandlers = vi.hoisted(
   () => new Map<string, CapturedCommandHandler>(),
 );
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     system: {
       executionOptions: vi.fn(() => new Promise<never>(() => undefined)),

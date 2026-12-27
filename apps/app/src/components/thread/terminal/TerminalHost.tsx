@@ -18,7 +18,7 @@ import { PluginReplacementSlot } from "@/components/plugin/PluginReplacementSlot
 import type { MarkdownPreviewLinkHandler } from "@/components/ui/markdown-link";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
-import { getNativeShell } from "@/lib/native-shell/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 import { ThreadTerminalView } from "./ThreadTerminalView";
 import { useTerminalAppearance } from "./terminal-appearance";

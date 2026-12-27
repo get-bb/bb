@@ -4,7 +4,7 @@ import {
   lifecycleApiErrorSchema,
   type LifecycleApiError,
 } from "@bb/server-contract";
-import { HttpError } from "./api";
+import { HttpError } from "@bb/app-kit/api";
 
 type LifecycleErrorSeverity = "info" | "warning" | "error";
 export type LifecycleErrorOperation =

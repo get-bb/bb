@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ProjectExecutionDefaults } from "@bb/domain";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useProjectDetailRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { requireProjectId, type QueryOptions } from "./query-helpers";
 import { projectDefaultExecutionOptionsQueryKey } from "./query-keys";

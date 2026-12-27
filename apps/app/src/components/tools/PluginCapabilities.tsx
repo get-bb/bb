@@ -42,7 +42,7 @@ import {
 } from "@/lib/route-paths";
 import { getPluginHomepageSectionAnchor } from "@/lib/plugin-homepage-section";
 import { projectSkillsQueryKey } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 function pluginActivityIcon(state: "running" | "ok" | "error" | null): {

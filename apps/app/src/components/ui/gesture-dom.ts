@@ -1,4 +1,4 @@
-import { isInsideNativeShell } from "@/lib/native-shell/native-shell";
+import { isInsideNativeShell } from "@bb/app-kit/native-shell";
 
 const BROWSER_NAVIGATION_EDGE_PX = 24;
 

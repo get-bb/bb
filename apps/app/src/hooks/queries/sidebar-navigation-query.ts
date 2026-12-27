@@ -6,8 +6,8 @@ import {
   type SidebarBootstrapResponse,
 } from "@bb/server-contract";
 import { listSidebarNavigationThreads } from "@/hooks/cache-owners/query-cache";
-import { apiClient } from "@/lib/api-server";
-import { request, requestOptions } from "@/lib/api";
+import { apiClient } from "@bb/app-kit/api-server";
+import { request, requestOptions } from "@bb/app-kit/api";
 import {
   useEnvironmentListRealtimeSubscription,
   useHostListRealtimeSubscription,

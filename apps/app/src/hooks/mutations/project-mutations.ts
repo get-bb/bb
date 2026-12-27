@@ -5,7 +5,7 @@ import type {
   UpdateProjectRequest,
   UploadedPromptAttachment,
 } from "@bb/server-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { registerLocalAttachmentPreview } from "@/lib/attachment-local-previews";
 import { uploadWithinPromptAttachmentLimit } from "@/lib/prompt-attachment-size";
 import {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { appToast } from "@/components/ui/app-toast";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
-import { getNativeShell } from "@/lib/native-shell/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 import { buildMessageClipboardHtml } from "./message-clipboard";
 
 interface CopyToClipboardOptions {

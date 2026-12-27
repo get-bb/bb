@@ -1,5 +1,5 @@
 import { BbRequestTimeoutError } from "@bb/sdk/browser";
-import { asHttpError } from "@/lib/http-error";
+import { asHttpError } from "@bb/app-kit/http-error";
 
 export type OperationFailureReason =
   | "host_unavailable"

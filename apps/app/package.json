@@ -20,6 +20,7 @@
     "bench": "cross-env BB_SIDEBAR_BENCH=1 vitest run --config vitest.config.ts src/components/sidebar/sidebar.bench.test.tsx"
   },
   "dependencies": {
+    "@bb/app-kit": "workspace:*",
     "@bb/client-core": "workspace:*",
     "@bb/config": "workspace:*",
     "@bb/core-ui": "workspace:*",

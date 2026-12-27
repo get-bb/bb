@@ -3,8 +3,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ProjectBranchesResponse } from "@bb/server-contract";
 import { readProjectBranchOptions } from "@/lib/project-branch-options";
-import { HttpError } from "@/lib/api";
-import { sdk } from "@/lib/sdk";
+import { HttpError } from "@bb/app-kit/api";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +16,7 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
   useSidebarNavigation: () => ({ data: undefined }),
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { projects: { branches: vi.fn() } },
 }));
 

@@ -10,11 +10,11 @@ import {
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import type { Host } from "@bb/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { MachineTypeSettings } from "./MachineTypeSettings";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: { hosts: { update: vi.fn() } },
 }));
 

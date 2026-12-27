@@ -1,0 +1,62 @@
+{
+  "name": "@bb/app-kit",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./src/api.ts",
+      "default": "./src/api.ts"
+    },
+    "./api-server": {
+      "source": "./src/api-server.ts",
+      "types": "./src/api-server.ts",
+      "default": "./src/api-server.ts"
+    },
+    "./app-surface": {
+      "source": "./src/app-surface.ts",
+      "types": "./src/app-surface.ts",
+      "default": "./src/app-surface.ts"
+    },
+    "./http-error": {
+      "source": "./src/http-error.ts",
+      "types": "./src/http-error.ts",
+      "default": "./src/http-error.ts"
+    },
+    "./native-shell": {
+      "source": "./src/native-shell.ts",
+      "types": "./src/native-shell.ts",
+      "default": "./src/native-shell.ts"
+    },
+    "./sdk": {
+      "source": "./src/sdk.ts",
+      "types": "./src/sdk.ts",
+      "default": "./src/sdk.ts"
+    }
+  },
+  "scripts": {
+    "clean": "rimraf tsconfig.tsbuildinfo",
+    "typecheck": "tsrs --noEmit",
+    "lint": "oxlint src",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@bb/config": "workspace:*",
+    "@bb/core-ui": "workspace:*",
+    "@bb/desktop-contract": "workspace:*",
+    "@bb/mobile-bridge": "workspace:*",
+    "@bb/sdk": "workspace:*",
+    "@bb/server-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@bb/test-helpers": "workspace:*",
+    "@bb/tsconfig": "workspace:*",
+    "@types/node": "^22.20.5",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.2"
+  }
+}

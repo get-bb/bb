@@ -140,7 +140,7 @@ import {
   getProjectComposeRoutePath,
   isProjectlessProjectId,
 } from "@/lib/route-paths";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   buildReuseThreadOptions,
   resolveHostEnvironmentProvider,

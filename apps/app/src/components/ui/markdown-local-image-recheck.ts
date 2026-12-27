@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { fetchWithAppSurface } from "@/lib/app-surface";
+import { fetchWithAppSurface } from "@bb/app-kit/app-surface";
 
 export const MarkdownLocalImageRecheckContext = createContext<number | null>(
   null,

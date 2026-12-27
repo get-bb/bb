@@ -122,8 +122,8 @@ vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: { plugins: [] } }),
   useCachedPluginList: () => undefined,
 }));
-vi.mock("@/lib/sdk", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/sdk")>()),
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@bb/app-kit/sdk")>()),
   sdk: {
     system: {
       experimental_recordTelemetryEvent: vi.fn().mockResolvedValue(undefined),

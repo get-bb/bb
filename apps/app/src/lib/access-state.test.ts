@@ -10,7 +10,7 @@ import {
   showPairingScreen,
   watchSessionOnSocketLoss,
 } from "./access-state";
-import { HttpError } from "./api";
+import { HttpError } from "@bb/app-kit/api";
 
 afterEach(() => {
   resetAccessStateForTest();

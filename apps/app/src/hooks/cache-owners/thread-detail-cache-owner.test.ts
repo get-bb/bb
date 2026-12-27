@@ -6,7 +6,7 @@ import {
   makeHost,
 } from "@bb/test-helpers/domain-fixtures";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { environmentQueryOptions } from "../queries/environment-queries";
 import { hostsQueryOptions } from "../queries/host-queries";
 import {
@@ -16,7 +16,7 @@ import {
 } from "../queries/query-keys";
 import { ingestThreadDetailBootstrap } from "./thread-detail-cache-owner";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     environments: { get: vi.fn() },
     hosts: { list: vi.fn() },

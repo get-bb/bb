@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 
 export const LOCAL_FILE_TEST_HOST_ID = "host-local-files";

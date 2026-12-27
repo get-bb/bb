@@ -22,7 +22,7 @@ import {
   showPairingScreen,
   watchSessionOnSocketLoss,
 } from "./lib/access-state";
-import { sdk } from "./lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { startInitialThreadReads } from "./lib/initial-thread-reads";
 import { wsManager } from "./lib/ws";
 import { pairingCodeFromHash } from "./components/access/pairing-code";

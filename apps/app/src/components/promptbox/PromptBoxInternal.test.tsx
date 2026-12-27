@@ -13,7 +13,7 @@ import {
   testTypeaheadConfig,
 } from "@/test/fixtures/composer-search";
 import { resolveThreadMentionDropTarget } from "@/lib/thread-mention-drop";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import type { PromptTextMention } from "@bb/domain";
 import { createDeferredPromise } from "@bb/test-helpers";
 import type { TiptapEditorHTMLElement } from "@tiptap/core";

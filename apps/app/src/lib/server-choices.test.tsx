@@ -21,7 +21,10 @@ import {
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
 import { createBbDesktopApi } from "../test/bb-desktop-test-utils";
-import { getNativeShell, resetNativeShellForTests } from "./native-shell";
+import {
+  getNativeShell,
+  resetNativeShellForTests,
+} from "@bb/app-kit/native-shell";
 import { getServerChoices, resetServerChoicesForTests } from "./server-choices";
 import {
   useIsDesktopLocalServerActive,

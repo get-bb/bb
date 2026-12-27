@@ -3,7 +3,7 @@ import { setPluginAssetIcons } from "@bb/shared-ui/icon-registry";
 import { evictPluginShellSummary } from "@/hooks/cache-owners/plugin-cache-owner";
 import { pluginShellSummaryQueryKey } from "@/hooks/queries/query-keys";
 import { onSignedOut } from "./access-state";
-import { asHttpError } from "./http-error";
+import { asHttpError } from "@bb/app-kit/http-error";
 import { setPluginLogoUrls } from "./plugin-logos";
 
 export function isPluginAccessDenied(error: unknown): boolean {

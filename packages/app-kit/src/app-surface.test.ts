@@ -4,7 +4,7 @@ import {
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetNativeShellForTests } from "@/lib/native-shell";
+import { resetNativeShellForTests } from "./native-shell";
 import { appSurfaceRequestInit, getAppSurface } from "./app-surface";
 
 const mobileHandshake: NativeShellHandshake = {

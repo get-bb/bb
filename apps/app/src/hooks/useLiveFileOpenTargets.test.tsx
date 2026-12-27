@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   getEnvironment: vi.fn(),
 }));
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@bb/app-kit/sdk", () => ({
   sdk: {
     environments: { get: mocks.getEnvironment },
     threads: { storageLocation: vi.fn() },

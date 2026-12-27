@@ -7,7 +7,7 @@ import { PluginContext } from "@/components/plugin/plugin-context";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import ThreadInfoEntries from "@/core-contributions/components/ThreadInfoEntries";
 import { CORE_THREAD_CONTEXT_ITEMS } from "@/lib/core-thread-context";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   createThreadInfoQueryClient,
   seedThreadInfo,

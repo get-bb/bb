@@ -37,8 +37,8 @@ vi.mock("@/hooks/mutations/thread-interaction-mutations", () => ({
   }),
 }));
 
-vi.mock("@/lib/sdk", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/sdk")>()),
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@bb/app-kit/sdk")>()),
   sdk: {
     threads: {
       stop: mocks.stop,

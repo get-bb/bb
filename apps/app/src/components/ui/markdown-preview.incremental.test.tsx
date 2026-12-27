@@ -35,8 +35,8 @@ import { MarkdownPreview } from "./markdown-preview";
 await LazyMarkdownHtml.preload();
 await import("./markdown-katex.js");
 
-vi.mock("@/lib/sdk", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/sdk")>();
+vi.mock("@bb/app-kit/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@bb/app-kit/sdk")>();
   return {
     ...actual,
     sdk: {

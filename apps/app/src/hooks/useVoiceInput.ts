@@ -6,7 +6,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { getNativeShell } from "@/lib/native-shell/native-shell";
+import { getNativeShell } from "@bb/app-kit/native-shell";
 import {
   startMediaRecorderCapture,
   startNativeVoiceCapture,

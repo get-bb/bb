@@ -17,7 +17,7 @@ import {
   type PluginListItem,
 } from "@/hooks/queries/plugin-settings-queries";
 import { pluginServicesQueryKey } from "@/hooks/queries/query-keys";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 export function PluginProvidedServices({ plugin }: { plugin: PluginListItem }) {
   const provides = plugin.context?.provides ?? [];

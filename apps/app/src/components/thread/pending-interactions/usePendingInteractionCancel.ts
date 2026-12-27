@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useStopThread } from "@/hooks/mutations/thread-runtime-mutations";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 interface PendingInteractionCancelTarget {
   interactionId: string;

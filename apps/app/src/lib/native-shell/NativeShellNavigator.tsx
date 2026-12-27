@@ -1,6 +1,9 @@
 import { useEffect, useEffectEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { getNativeShell, shellReportCapabilities } from "./native-shell";
+import {
+  getNativeShell,
+  shellReportCapabilities,
+} from "@bb/app-kit/native-shell";
 
 export function NativeShellNavigator() {
   const shell = getNativeShell();

@@ -41,7 +41,7 @@ import {
   useAppCommandShortcut,
 } from "@/components/commands/AppCommandProvider";
 import { MACOS_APP_REGION_NO_DRAG_CLASS } from "@/lib/bb-desktop";
-import { canOpenNativeScreen, shellOpenNative } from "@/lib/native-shell";
+import { canOpenNativeScreen, shellOpenNative } from "@bb/app-kit/native-shell";
 import { useSettingsNavState } from "./settings-nav";
 import type { SettingsNavState } from "./settings-nav";
 import {

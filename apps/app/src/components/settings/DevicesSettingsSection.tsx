@@ -20,7 +20,7 @@ import {
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
-import { getHttpErrorMessage, asHttpError } from "@/lib/http-error";
+import { getHttpErrorMessage, asHttpError } from "@bb/app-kit/http-error";
 import { formatRelativeTime } from "@/lib/relative-time";
 import {
   accessCredentialsQueryKey,
@@ -29,7 +29,7 @@ import {
 import { writeCachedRequireSignIn } from "@/hooks/cache-owners/system-config-cache-owner";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 
 function errorText(error: unknown): string {
   const httpError = asHttpError(error);

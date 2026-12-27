@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import type { Host } from "@bb/domain";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useHostListRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { keepNewerByUpdatedAt } from "@/hooks/cache-owners/cache-effect-utils";

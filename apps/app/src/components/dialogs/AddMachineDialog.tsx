@@ -30,7 +30,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import { InlineTextButton, PendingStatus } from "@bb/shared-ui/sign-in-panel";
 import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
 import { useHosts } from "@/hooks/queries/host-queries";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import { useClipboardCopy } from "@/lib/clipboard";
 import { Link } from "react-router-dom";
 import {

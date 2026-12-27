@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { PATHS_EXIST_MAX_PATHS } from "@bb/host-daemon-contract";
-import { sdk } from "@/lib/sdk";
+import { sdk } from "@bb/app-kit/sdk";
 import {
   hostPathExistenceQueryKey,
   hostPathExistsQueryKey,
