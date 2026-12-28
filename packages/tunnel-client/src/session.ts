@@ -19,6 +19,7 @@ import {
 } from "@bb/tunnel-contract";
 import { headersForLoopbackRequest } from "./headers.js";
 import type { TunnelClientLogger } from "./logger.js";
+import { declaredLength, RequestUpload } from "./request-upload.js";
 
 const HEARTBEAT_INTERVAL_MS = 20_000;
 const HEARTBEAT_DEADLINE_MS = 60_000;
@@ -34,7 +35,10 @@ const INITIAL_THREAD_LOAD_PATH =
   /^\/api\/v1\/threads\/[^/]+\/(?:timeline|conversation-outline)(?:\?|$)/u;
 
 interface OriginHttpRequestArgs {
-  body: Buffer | undefined | ((request: ClientRequest) => void);
+  body:
+    | Buffer
+    | undefined
+    | { length: number | undefined; start: (request: ClientRequest) => void };
   headers: Record<string, string>;
   method: string;
   signal: AbortSignal;
@@ -53,9 +57,11 @@ export function requestOriginHttp(
       resolve,
     );
     originRequest.once("error", reject);
-    if (typeof body === "function") {
-      originRequest.setHeader("Transfer-Encoding", "chunked");
-      body(originRequest);
+    if (body !== undefined && !Buffer.isBuffer(body)) {
+      if (body.length === undefined)
+        originRequest.setHeader("Transfer-Encoding", "chunked");
+      else originRequest.setHeader("Content-Length", body.length);
+      body.start(originRequest);
       originRequest.flushHeaders();
     } else {
       if (body !== undefined)
@@ -110,7 +116,7 @@ export function isBareBbRealtimeWs(
 
 interface HttpStream {
   meta: OpenHttpFrame;
-  upload?: ClientRequest;
+  upload?: RequestUpload;
   abort: AbortController;
 }
 interface WsStream {
@@ -155,6 +161,7 @@ export class TunnelSession {
     string,
     { retryAt: number; reason: string }
   >();
+  private readonly uploadBudget = { pending: 0 };
   private readonly httpStreams = new Map<number, HttpStream>();
   private readonly wsStreams = new Map<number, WsStream>();
   private lastAck = Date.now();
@@ -323,10 +330,21 @@ export class TunnelSession {
       }
       case "body-chunk":
       case "body-end": {
-        const request = this.httpStreams.get(frame.streamId)?.upload;
-        if (!request || request.destroyed || request.writableEnded) return;
-        if (frame.type === "body-end") request.end();
-        else request.write(frame.data);
+        const stream = this.httpStreams.get(frame.streamId);
+        if (!stream?.upload) return;
+        const reason = stream.upload.receive(
+          frame.type === "body-end" ? undefined : frame.data,
+        );
+        if (reason !== undefined) {
+          stream.abort.abort();
+          this.httpStreams.delete(frame.streamId);
+          this.send({
+            type: "close-stream",
+            streamId: frame.streamId,
+            code: 1011,
+            reason,
+          });
+        }
         return;
       }
       case "open-ws":
@@ -457,13 +475,22 @@ export class TunnelSession {
     });
     try {
       const startedAt = performance.now();
+      const length = meta.hasBody ? declaredLength(meta.headers) : undefined;
       const res = await requestOriginHttp({
         url: new URL(`${resolved.origin.replace(/\/$/u, "")}${meta.path}`),
         method: meta.method,
         headers,
         body: meta.hasBody
-          ? (request) => {
-              stream.upload = request;
+          ? {
+              length,
+              start: (request) => {
+                stream.upload = new RequestUpload(
+                  request,
+                  length,
+                  this.options.tunnel,
+                  this.uploadBudget,
+                );
+              },
             }
           : undefined,
         signal: stream.abort.signal,
@@ -525,8 +552,7 @@ export class TunnelSession {
         });
       }
     } finally {
-      if (stream.upload && !stream.upload.writableFinished)
-        stream.upload.destroy();
+      stream.upload?.dispose();
       if (this.httpStreams.get(streamId) === stream)
         this.httpStreams.delete(streamId);
     }
