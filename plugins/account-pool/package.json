@@ -17,6 +17,9 @@
     "server": "./src/server.ts",
     "app": "./app.tsx"
   },
+  "exports": {
+    "./contract": "./contract.ts"
+  },
   "scripts": {
     "typecheck": "tsrs --noEmit",
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",

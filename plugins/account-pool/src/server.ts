@@ -41,7 +41,8 @@ import {
   type ParentPool,
 } from "./parent-pool.js";
 import { createHub } from "./hub.js";
-import { createPluginRouteHandler, PoolRoute } from "./plugin-route.js";
+import { PoolRoute } from "../contract.js";
+import { createPluginRouteHandler } from "./plugin-route.js";
 import { PoolOperations } from "./operations.js";
 import { createRpcHandlers } from "./rpc.js";
 import { ClaudeOAuthLogin } from "./oauth-login.js";

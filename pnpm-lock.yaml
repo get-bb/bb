@@ -3072,12 +3072,24 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      bb-plugin-account-pool:
+        specifier: workspace:*
+        version: link:../../plugins/account-pool
       bb-plugin-bb--git:
         specifier: workspace:*
         version: link:../../plugins/git
       bb-plugin-bb--github-pr-status:
         specifier: workspace:*
         version: link:../../plugins/github-pr-status
+      bb-plugin-bb--skills:
+        specifier: workspace:*
+        version: link:../../plugins/skills
+      bb-plugin-bb-account:
+        specifier: workspace:*
+        version: link:../../plugins/bb-account
+      bb-plugin-provider-retry:
+        specifier: workspace:*
+        version: link:../../plugins/provider-retry
       bb-plugin-tasks:
         specifier: workspace:*
         version: link:../../plugins/tasks
@@ -6750,9 +6762,9 @@ importers:
 
   plugins/provider-retry:
     dependencies:
-      valibot:
-        specifier: ^1.6.0
-        version: 1.6.0(@typescript/typescript6@6.0.2)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@bb/plugin-build':
         specifier: workspace:*
