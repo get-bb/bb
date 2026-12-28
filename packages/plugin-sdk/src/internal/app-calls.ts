@@ -2,9 +2,13 @@
 // made with the app's SDK, next to the live values that the app reads.
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { AppThreads, AppProducts, Observable } from "../client.js";
-import type { AppSidebar, Sidebar } from "../sidebar.js";
 import type { AppWorkspace, Workspace, WorkspaceThread } from "../workspace.js";
-import type { PromptHistory } from "./graph-types.js";
+import type {
+  MoreOfHosts,
+  MoreOfProjects,
+  MoreOfThreads,
+  PromptHistory,
+} from "./graph-types.js";
 import type { Files } from "../files.js";
 import type {
   AppProviders,
@@ -32,14 +36,14 @@ import {
   projectResources,
   type ResolveSdk,
 } from "./resources.js";
-import { preferenceService, systemService } from "./system.js";
-import { wrapAppAction } from "./app-actions.js";
 import {
-  aiServiceClient,
-  machineEnvironmentService,
-  platformService,
-  systemSettingsService,
-} from "./next-system.js";
+  moreOfSystem,
+  preferenceService,
+  systemService,
+  type MoreOfSystem,
+} from "./system.js";
+import { wrapAppAction } from "./app-actions.js";
+import { aiServiceClient } from "./next-system.js";
 import { serverMoveService } from "./server-move.js";
 import { terminalService } from "./terminals.js";
 import { threadService } from "./threads.js";
@@ -53,12 +57,19 @@ type ThreadCalls = Omit<Calls<Threads>, "events" | "queue"> & {
 type Followed<Value, Call extends (...args: never[]) => unknown> = Value &
   PromiseLike<Awaited<ReturnType<Call>>>;
 
-export type ThreadsInApp = ThreadCalls & AppThreads;
-export type ProjectsInApp = Calls<Projects> & AppProjects;
+export type ThreadsInApp = ThreadCalls & MoreOfThreads & AppThreads;
+export type ProjectsInApp = Calls<Projects> & MoreOfProjects & AppProjects;
 export type EnvironmentsInApp = Calls<Environments> & AppEnvironments;
-export type HostsInApp = Calls<Hosts> & AppHosts;
-export type SystemInApp = Omit<Calls<System>, "guide"> & AppSystem;
-export type SidebarInApp = Sidebar & AppSidebar;
+export interface HostsInApp extends Calls<Hosts>, AppHosts {
+  /** Open this computer's own folder dialog. */
+  pickFolder(
+    hostId: string,
+    options?: { signal?: AbortSignal },
+  ): ReturnType<MoreOfHosts["pickFolder"]>;
+}
+export type SystemInApp = Omit<Calls<System>, "guide"> &
+  MoreOfSystem &
+  AppSystem;
 export interface WorkspaceInApp extends Omit<AppWorkspace, "thread"> {
   thread(
     id: string,
@@ -90,14 +101,22 @@ export interface ProvidersInApp
 const onServer = () => {
   throw new Error("Only a server entry can do this");
 };
-function threads(sdk: ResolveSdk, signal: AbortSignal): ThreadCalls {
+function threads(
+  sdk: ResolveSdk,
+  signal: AbortSignal,
+): ThreadCalls & MoreOfThreads {
   const {
     onChange: _,
     events: { follow: _follow, ...events },
     queue: { recheck: _recheck, ...queue },
     ...calls
   } = threadService(sdk, signal, true, { follow: onServer, recheck: onServer });
-  return { ...calls, events, queue };
+  return {
+    ...calls,
+    events,
+    queue,
+    sidebarPage: async (options) => sdk().threads.sidebarPage(options),
+  };
 }
 function withoutListeners<T extends object>(service: T): Calls<T> {
   const {
@@ -179,26 +198,32 @@ const area =
 const calls: Readonly<Record<string, Make>> = {
   threads,
   projects: (sdk, signal) =>
-    withoutListeners(projectResources(sdk, signal, true)),
+    ({
+      ...withoutListeners(projectResources(sdk, signal, true)),
+      sidebarBootstrap: async (options) =>
+        sdk().projects.sidebarBootstrap(options),
+    }) satisfies Calls<Projects> & MoreOfProjects,
   environments: (sdk, signal) =>
     withoutListeners(environmentResources(sdk, signal, true)),
-  hosts: (sdk, signal) => withoutListeners(hostResources(sdk, signal, true)),
+  hosts: (sdk, signal, products) =>
+    ({
+      ...withoutListeners(hostResources(sdk, signal, true)),
+      async pickFolder(hostId, options) {
+        const dialogs = products["@bb/dialogs"];
+        if (!dialogs)
+          throw new Error("The folder dialog is not available in this app");
+        return dialogs.pickFolder({ ...options, hostId });
+      },
+    }) satisfies Omit<HostsInApp, "observe">,
   providers: (sdk, signal, products) =>
     providers(sdk, signal, products["@bb/providers"]),
   files: fileService,
   terminals: (sdk, signal) => terminalService(sdk, signal, true),
   system(sdk, signal) {
     const { guide: _, ...system } = systemService(sdk, signal);
-    return withoutListeners(system);
+    return { ...withoutListeners(system), ...moreOfSystem(sdk, signal) };
   },
   workspace: workspaceService,
-  sidebar: (sdk): Sidebar => ({
-    bootstrap: async (options) => sdk().projects.sidebarBootstrap(options),
-    page: async (options) => sdk().threads.sidebarPage(options),
-  }),
-  platform: platformService,
-  "system-settings": systemSettingsService,
-  "machine-environment": machineEnvironmentService,
   "ai-services": aiServiceClient,
   "server-move": serverMoveService,
   "prompt-history": (sdk): PromptHistory => ({
@@ -209,7 +234,6 @@ const calls: Readonly<Record<string, Make>> = {
       sdk().threads.promptHistory({ ...options, threadId }),
   }),
   theme: area("theme"),
-  status: area("status"),
   access: area("experimental_access"),
   "desktop-browsers": area("experimental_desktopBrowsers"),
   preferences: preferenceService,

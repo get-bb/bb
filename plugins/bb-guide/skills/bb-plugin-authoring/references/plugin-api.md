@@ -436,21 +436,21 @@ Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
 and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 
 May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
-`DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
-`Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `ServerAccess`, `ServerMove`, `Sidebar`,
-`SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
+`DesktopBrowsers`, `EnvironmentProviders`, `Lifecycle`, `MachineProviders`, `Plugins`,
+`PromptHistory`, `ServerAccess`, `ServerMove`, `SkillRegistry`, `Skills`, `Theme` and
+`ThreadSections`.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.
 
 An app entry makes the same calls as a server entry. The exceptions are the
 services that only make sense on the server: `Agents`, `AgentSkills`, `Background`,
-`Cli`, `EnvironmentProviders`, `HostConnections`, `Http`, `Lifecycle`,
+`Cli`, `EnvironmentProviders`, `Http`, `Lifecycle`,
 `MachineProviders`, `Mentions`, `Server`, `ServerAccess`, `SkillRegistry` and
 `Storage`. Inject the service, then call
 `useService(Threads).send(id, "Continue")`. To show a value that stays current, use
-`observe`: `useObserve(useService(Threads).observe(id))`. Only a server entry
+`observe`: `useObserve(useService(Threads).observe(id))`. `Hosts` and `Projects` give
+the whole list when you leave out the ID. Only a server entry
 listens to events and hooks, registers a provider, and follows a thread's events.
 
 A hook of bb's answers in the order plugins were installed.

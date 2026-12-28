@@ -24,7 +24,6 @@ export type {
   PreferencesInApp,
   ProjectsInApp,
   ProvidersInApp,
-  SidebarInApp,
   SystemInApp,
   TerminalsInApp,
   ThreadsInApp,
@@ -44,13 +43,8 @@ export type {
 } from "../terminals.js";
 export type { Interaction, Interactions } from "../interactions.js";
 export type { ProviderDeclaration } from "../providers.js";
-export type { Sidebar, Dialogs, AppSidebar, AppDialogs } from "../sidebar.js";
-export type {
-  AiServices,
-  MachineEnvironment,
-  Platform,
-  SystemSettings,
-} from "../next-system.js";
+export type { AiServices } from "../next-system.js";
+export type { MoreOfSystem } from "./system.js";
 export type { Composer, Navigation, ThreadRequests } from "../surface.js";
 export type {
   BrowserToolbarActionProps,
@@ -110,12 +104,29 @@ export interface EnvironmentProviders {
 export type MachineProviders = BbPluginApi["experimental_machines"];
 export type ServerAccess = BbPluginApi["experimental_serverAccess"];
 
-/** Host-local network plumbing that bb owns. */
-export interface HostConnections {
+type FolderPicker = PluginBbSdk["hosts"]["pickFolder"];
+export interface MoreOfHosts {
+  /** Open the machine's own folder dialog, for the machine that the person sits at. */
+  pickFolder(
+    hostId: string,
+    options: Omit<Parameters<FolderPicker>[0], "hostId">,
+  ): ReturnType<FolderPicker>;
+  /** Open a tunnel to a machine, to reach the ports that it shares. */
   ensureSharedPortTunnel: BbPluginApi["hosts"]["ensureSharedPortTunnel"];
+  /** Say which ports of a machine this plugin shares. Replaces the last list. */
   declareSharedPorts: BbPluginApi["hosts"]["declareSharedPorts"];
-  /** The header that marks requests arriving through bb's own tunnel. */
-  tunnelMarker(): BbPluginApi["server"]["experimental_tunnelMarker"];
+}
+export interface MoreOfServer {
+  /** The header that bb's own tunnel puts on a request. */
+  readonly tunnelMarker: BbPluginApi["server"]["experimental_tunnelMarker"];
+}
+export interface MoreOfProjects {
+  /** What the sidebar shows first: projects, sections and threads. */
+  sidebarBootstrap: PluginBbSdk["projects"]["sidebarBootstrap"];
+}
+export interface MoreOfThreads {
+  /** The next page of the threads in the sidebar. */
+  sidebarPage: PluginBbSdk["threads"]["sidebarPage"];
 }
 
 export interface Lifecycle {
@@ -180,7 +191,6 @@ export interface SkillRegistry {
 }
 export type Theme = PluginBbSdk["theme"];
 export type ThreadSections = PluginBbSdk["threadSections"];
-export type Status = PluginBbSdk["status"];
 /** A message that bb is saving to a thread. */
 export interface MessageSent {
   readonly threadId: string;

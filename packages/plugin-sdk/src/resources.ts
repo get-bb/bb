@@ -148,6 +148,10 @@ export interface Projects {
   };
 }
 export interface AppProjects {
+  /** All projects, also the personal one. */
+  observe(): Observable<
+    ResourceSnapshot<Readonly<Awaited<ReturnType<ProjectApi["list"]>>>>
+  >;
   observe(
     id: string,
   ): Observable<ResourceSnapshot<Awaited<ReturnType<ProjectApi["get"]>>>>;

@@ -128,8 +128,6 @@ const coreClients: Readonly<Record<string, keyof AppProducts>> = {
   terminals: "@bb/terminals",
   system: "@bb/system",
   preferences: "@bb/preferences",
-  sidebar: "@bb/sidebar",
-  dialogs: "@bb/dialogs",
   composer: "@bb/composer",
   navigate: "@bb/navigate",
   "threads/view": "@bb/threadsView",
