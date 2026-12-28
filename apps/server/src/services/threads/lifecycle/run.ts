@@ -22,6 +22,8 @@ import type {
   LoggedPendingInteractionWorkSessionDeps,
 } from "../../../types.js";
 import { NotificationBuffer } from "../../lib/notification-buffer.js";
+import { queueChildThreadTurnNotificationBatchItem } from "../child-thread-notifications.js";
+import { isParentNotifiableChildThread } from "../thread-parent.js";
 import {
   appendSystemErrorEventInTransaction,
   appendThreadEventInTransaction,
@@ -308,6 +310,42 @@ export function runThreadLifecycleInTransaction(
   };
 }
 
+function persistParentInterruption(
+  deps: LoggedPendingInteractionWorkSessionDeps,
+  outcome: ThreadLifecycleOutcome,
+): ThreadLifecycleOutcome {
+  const { thread, effects } = outcome;
+  if (thread === null || !isParentNotifiableChildThread(thread, "interrupted"))
+    return outcome;
+  const effect = effects.find((item) => item.kind === "notify-parent");
+  if (effect?.notice.turnStatus !== "interrupted") return outcome;
+  const { turnId, interruption } = effect.notice;
+  const { parentThreadId } = thread;
+  try {
+    queueChildThreadTurnNotificationBatchItem(deps, {
+      childThread: {
+        id: thread.id,
+        projectId: thread.projectId,
+        title: thread.title,
+      },
+      parentThreadId,
+      turnStatus: "interrupted",
+      turnId,
+      interruption: {
+        reason: interruption.reason,
+        ...(interruption.cause === null ? {} : { cause: interruption.cause }),
+      },
+    });
+  } catch (err) {
+    deps.logger.warn(
+      { err, threadId: thread.id, parentThreadId },
+      "Retrying parent interruption notice after commit",
+    );
+    return outcome;
+  }
+  return { ...outcome, effects: effects.filter((item) => item !== effect) };
+}
+
 export function runThreadLifecycleTransaction(
   deps: LoggedPendingInteractionWorkSessionDeps,
   threadId: string,
@@ -315,12 +353,14 @@ export function runThreadLifecycleTransaction(
 ): ThreadLifecycleOutcome {
   const notifications = new NotificationBuffer();
   const outcome = deps.db.transaction(
-    (tx) =>
-      runThreadLifecycleInTransaction(
+    (tx) => {
+      const result = runThreadLifecycleInTransaction(
         { ...deps, db: tx, hub: notifications },
         threadId,
         input,
-      ),
+      );
+      return persistParentInterruption(deps, result);
+    },
     { behavior: "immediate" },
   );
   notifications.flushInto(deps.hub);

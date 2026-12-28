@@ -262,7 +262,7 @@ interface AcpThreadSession {
   awaitingLateCompactionReport: boolean;
   queuedInputs: AcpPendingTurnInput[];
   steering: AcpSessionSteering | undefined;
-  steersInFlight: Set<Promise<void>>;
+  steersInFlight: Map<AcpPendingTurnInput, Promise<void>>;
   promptOptions: BridgeExecutionOptions | undefined;
   promptRequestPending: boolean;
   cancelRequested: boolean;
@@ -2806,7 +2806,7 @@ async function startAgentSession(
     awaitingLateCompactionReport: false,
     queuedInputs: [],
     steering: undefined,
-    steersInFlight: new Set(),
+    steersInFlight: new Map(),
     promptOptions: undefined,
     promptRequestPending: false,
     cancelRequested: false,
@@ -3449,21 +3449,36 @@ function deliverSteer(
 ): void {
   const steering = session.steering;
   const prompt = buildInputContentBlocks(session, pending.input);
+  const previous = session.queuedInputs.at(-1);
+  const hasQueuedFallback = session.queuedInputs.some(
+    (queued) => !session.steersInFlight.has(queued),
+  );
+  session.queuedInputs.push(pending);
   if (
     steering === undefined ||
+    hasQueuedFallback ||
     !canSteerRunningPrompt(session, pending) ||
     !steering.takes(prompt)
   ) {
-    session.queuedInputs.push(pending);
     if (pending.interrupt) {
       requestSteerCancel(session);
     }
     return;
   }
-  const delivery = pushSteer(session, steering, pending, prompt).finally(() => {
-    session.steersInFlight.delete(delivery);
+  const priorDelivery =
+    previous && !previous.accepted
+      ? session.steersInFlight.get(previous)
+      : undefined;
+  const delivery = pushSteer(
+    session,
+    steering,
+    pending,
+    prompt,
+    priorDelivery,
+  ).finally(() => {
+    session.steersInFlight.delete(pending);
   });
-  session.steersInFlight.add(delivery);
+  session.steersInFlight.set(pending, delivery);
 }
 
 function canSteerRunningPrompt(
@@ -3475,9 +3490,17 @@ function canSteerRunningPrompt(
     !session.stopping &&
     !session.cancelRequested &&
     !session.connection.exited &&
-    session.queuedInputs.length === 0 &&
-    isDeepStrictEqual(pending.options, session.promptOptions)
+    session.promptOptions !== undefined &&
+    isDeepStrictEqual(
+      steerablePromptOptions(pending.options),
+      steerablePromptOptions(session.promptOptions),
+    )
   );
+}
+
+function steerablePromptOptions(options: BridgeExecutionOptions) {
+  const { instructions: _instructions, envVars: _envVars, ...rest } = options;
+  return rest;
 }
 
 function steerAgent(session: AcpThreadSession): AcpSteerAgent {
@@ -3493,7 +3516,19 @@ async function pushSteer(
   steering: AcpSessionSteering,
   pending: AcpPendingTurnInput,
   prompt: AcpContentBlock[],
+  priorDelivery: Promise<void> | undefined,
 ): Promise<void> {
+  if (priorDelivery) {
+    await priorDelivery;
+    if (!session.steersInFlight.has(pending)) return;
+    if (
+      session.queuedInputs[0] !== pending ||
+      !canSteerRunningPrompt(session, pending)
+    ) {
+      if (pending.interrupt) requestSteerCancel(session);
+      return;
+    }
+  }
   let outcome: AcpSteerOutcome;
   try {
     outcome = await steering.send(steerAgent(session), {
@@ -3503,15 +3538,13 @@ async function pushSteer(
   } catch {
     outcome = "refused";
   }
+  const index = session.queuedInputs.indexOf(pending);
+  if (index === -1) return;
   if (outcome === "injected") {
+    session.queuedInputs.splice(index, 1);
     acceptTurnInput(session, pending);
     return;
   }
-  if (session.stopping || session.activePromptKind !== "turn") {
-    dropTurnInput(pending, "ACP turn ended before the steer was sent");
-    return;
-  }
-  session.queuedInputs.push(pending);
   if (outcome === "refused" && pending.interrupt) {
     requestSteerCancel(session);
   }
@@ -3519,7 +3552,7 @@ async function pushSteer(
 
 async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   while (session.steersInFlight.size > 0) {
-    await Promise.all(session.steersInFlight);
+    await Promise.all(session.steersInFlight.values());
   }
 }
 
@@ -3586,6 +3619,7 @@ function takeTurnInputRequestId(
 }
 
 function dropQueuedTurnInputs(session: AcpThreadSession, reason: string): void {
+  session.steersInFlight.clear();
   for (const pending of session.queuedInputs.splice(0)) {
     dropTurnInput(pending, reason);
   }
@@ -3733,7 +3767,12 @@ function runTurn(
             inputAccepted = true;
             acceptTurnInput(session, pending);
           }
-          if (session.queuedInputs.some((queued) => queued.interrupt)) {
+          if (
+            session.queuedInputs.some(
+              (queued) =>
+                queued.interrupt && !session.steersInFlight.has(queued),
+            )
+          ) {
             requestSteerCancel(session);
           }
           try {
