@@ -4764,6 +4764,45 @@ describe("acp bridge", () => {
       });
     });
 
+    it.each([
+      { instructions: "A plugin added context" },
+      { envVars: { EXAMPLE_SETTING: "updated" } },
+    ])(
+      "steers in place when only session context changes: %j",
+      async (context) => {
+        const requests = await steerARunningCommand(
+          { FAKE_ACP_STEERING: "inject" },
+          undefined,
+          RUNNING_PROMPT,
+          { options: executionOptions(context) },
+        );
+
+        expect(methods(requests)).toContain("_session/steering");
+        expectSteeredWithoutCancel(requests);
+        expect(promptTexts(requests)).toEqual([RUNNING_PROMPT]);
+        expect(agentMessageTexts().join("")).toBe(
+          "steered:steer-textcommand-finished",
+        );
+      },
+    );
+
+    it("queues a steer that also changes the permission mode", async () => {
+      const requests = await steerARunningCommand(
+        { FAKE_ACP_STEERING: "inject" },
+        undefined,
+        RUNNING_PROMPT,
+        {
+          options: executionOptions({
+            instructions: "A plugin added context",
+            permissionMode: "accept-edits",
+          }),
+        },
+      );
+
+      expect(methods(requests)).not.toContain("_session/steering");
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+    });
+
     it("lets the command finish and sends the steer as the next prompt when the agent cannot take steering", async () => {
       const requests = await steerARunningCommand({});
 

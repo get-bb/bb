@@ -3476,8 +3476,17 @@ function canSteerRunningPrompt(
     !session.cancelRequested &&
     !session.connection.exited &&
     session.queuedInputs.length === 0 &&
-    isDeepStrictEqual(pending.options, session.promptOptions)
+    session.promptOptions !== undefined &&
+    isDeepStrictEqual(
+      steerablePromptOptions(pending.options),
+      steerablePromptOptions(session.promptOptions),
+    )
   );
+}
+
+function steerablePromptOptions(options: BridgeExecutionOptions) {
+  const { instructions: _instructions, envVars: _envVars, ...rest } = options;
+  return rest;
 }
 
 function steerAgent(session: AcpThreadSession): AcpSteerAgent {
