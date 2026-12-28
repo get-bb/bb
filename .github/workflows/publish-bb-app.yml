@@ -399,10 +399,10 @@ jobs:
     name: Publish @get-bb/${{ matrix.package }}
     strategy:
       fail-fast: false
-      # @get-bb/plugin depends on the SDK version in this commit, so the SDK goes first.
+      # Each package needs the version of the one before it in this commit.
       max-parallel: 1
       matrix:
-        package: [plugin-sdk, plugin]
+        package: [plugin-sdk, plugin, plugins]
     # Same fork guard as the publish job: this job also runs on the schedule
     # trigger, while the nightly desktop, iOS and release-publish jobs stay
     # behind `needs` chains rooted at it.

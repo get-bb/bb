@@ -301,6 +301,14 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@get-bb/plugins#build": {
+      "dependsOn": ["topo", "@get-bb/plugin#build"],
+      "outputs": ["dist/**"]
+    },
+    "@get-bb/plugins#test": {
+      "dependsOn": ["@get-bb/plugins#build", "topo"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"]
+    },
     "bb-plugin-memory#build": {
       "dependsOn": ["topo", "@get-bb/plugin#build", "@get-bb/plugin-sdk#build"],
       "inputs": [

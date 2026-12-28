@@ -315,6 +315,10 @@ event or export, a new required argument, or a narrower result. Keep the old
 call next to the new one instead. Services in `@get-bb/plugin/experimental` are
 not compared.
 
+It also publishes `@get-bb/plugins`, the services of bb's own plugins. Each file
+in `packages/plugins/src` lists what one plugin offers to others. When one of
+them changes, raise the version in `packages/plugins/package.json`.
+
 Because a published version is never republished, an already-released version's
 published content must never change underneath it. `check-npm-version-guard.mjs`
 enforces that on every PR from the `checks` job in `ci.yml`:
@@ -334,6 +338,7 @@ does:
 ```bash
 node packages/plugin-sdk/scripts/check-npm-version-guard.mjs
 node packages/plugin-sdk/scripts/check-npm-version-guard.mjs --api
+node packages/plugin-sdk/scripts/check-npm-version-guard.mjs --contracts
 ```
 
 ### Trusted publishing configuration

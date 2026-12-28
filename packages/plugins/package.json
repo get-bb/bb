@@ -1,0 +1,53 @@
+{
+  "name": "@get-bb/plugins",
+  "version": "1.0.0-rc.1",
+  "description": "The services of bb's own plugins, for plugins that use or extend them",
+  "license": "MIT",
+  "homepage": "https://github.com/get-bb/bb#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/get-bb/bb.git",
+    "directory": "packages/plugins"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    "./tasks": {
+      "source": "./src/tasks.ts",
+      "types": "./dist/tasks.d.ts",
+      "default": "./dist/tasks.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "clean": "rimraf dist tsconfig.tsbuildinfo",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "prepack": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@bb/tsconfig": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
+    "@types/node": "^22.20.5",
+    "bb-plugin-tasks": "workspace:*",
+    "esbuild": "^0.28.2",
+    "rollup": "^4.70.0",
+    "rollup-plugin-dts": "^6.5.1",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@get-bb/plugin": "^1.0.0-rc.1",
+    "zod": "^4.6.5"
+  }
+}

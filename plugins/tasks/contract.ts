@@ -13,10 +13,10 @@ import {
   taskChangesSchema,
   taskFilterSchema,
   taskSchema,
-} from "./shared/contract.js";
+} from "./shared/task-schemas.js";
 import { taskListTags, taskReadTags } from "./shared/tags.js";
 
-export type { Task } from "./shared/contract.js";
+export type { Task } from "./shared/task-schemas.js";
 
 export const Tasks = defineService("tasks", {
   get: state({
