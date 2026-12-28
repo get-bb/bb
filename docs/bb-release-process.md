@@ -42,9 +42,10 @@ Set `dry_run=false` to publish both npm and the signed desktop nightly.
 A stable release refreshes the nightly channel too. A nightly version is the
 next patch above the version on `main`, so a new `latest` release moves ahead of
 the newest nightly. To prevent a nightly channel that is older than `latest`, a
-non-dry `npm_tag=latest` run adds a `publish-nightly` job. That job derives
-`<next patch>-nightly.<run id>.<attempt>` from the release commit, publishes it
-under the `nightly` dist-tag, and the `nightly-desktop` job then moves the
+non-dry `npm_tag=latest` run also publishes the release commit as
+`<next patch>-nightly.<run id>.<attempt>`. The `pack-nightly` job builds and
+smokes that package while the stable one is on its way, the `publish-nightly` job
+uploads it under the `nightly` dist-tag, and the `nightly-desktop` job then moves the
 `desktop-nightly` release. The nightly npm publish runs after npm accepts the
 stable version, so a nightly failure cannot affect the stable release. It does
 not wait for npm to serve the stable version, so both versions can be in npm's
@@ -54,6 +55,11 @@ npm scans every new version for malware before serving it, which has taken 9 to
 25 minutes for `bb-app`. The `verify-publish` and `verify-publish-nightly` jobs
 wait up to about 40 minutes for that. No other job waits for them, because the
 desktop and mobile apps build from source and never read npm.
+
+The Android APK also builds from the start of the run
+(`nightly-mobile-android-build`), and `publish-android.yml` publishes it after the
+nightly npm publish. The iOS build starts only after that publish, because its
+EAS build submits itself to TestFlight.
 
 The publish job does not run the test suites. CI runs them on every push to
 `main`, so the job builds and smokes the package, then waits for the CI run of
@@ -186,8 +192,8 @@ gh workflow run publish-bb-app.yml \
 This run publishes the npm release and the stable desktop app, then republishes
 the nightly channel from the same commit, so it also builds the `bb Nightly`
 desktop app. You can trigger it right after the push: it waits for CI by itself.
-Expect the stable desktop in roughly the first 20 minutes and the whole run to
-take about 35 minutes, or longer when npm's scan is slow.
+Expect the stable desktop in roughly the first 10 minutes and the whole run to
+take about 25 minutes, or longer when npm's scan is slow.
 
 Use prerelease dist-tags such as `alpha` only when the user explicitly asks for
 a separate prerelease channel. npm Trusted Publishing authenticates
