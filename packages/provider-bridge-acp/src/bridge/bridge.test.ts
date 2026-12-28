@@ -4764,6 +4764,216 @@ describe("acp bridge", () => {
       });
     });
 
+    it.each([
+      { instructions: "A plugin added context" },
+      { envVars: { EXAMPLE_SETTING: "updated" } },
+    ])(
+      "steers in place when only session context changes: %j",
+      async (context) => {
+        const requests = await steerARunningCommand(
+          { FAKE_ACP_STEERING: "inject" },
+          undefined,
+          RUNNING_PROMPT,
+          { options: executionOptions(context) },
+        );
+
+        expect(methods(requests)).toContain("_session/steering");
+        expectSteeredWithoutCancel(requests);
+        expect(promptTexts(requests)).toEqual([RUNNING_PROMPT]);
+        expect(agentMessageTexts().join("")).toBe(
+          "steered:steer-textcommand-finished",
+        );
+      },
+    );
+
+    it("queues a steer that also changes the permission mode", async () => {
+      const requests = await steerARunningCommand(
+        { FAKE_ACP_STEERING: "inject" },
+        undefined,
+        RUNNING_PROMPT,
+        {
+          options: executionOptions({
+            instructions: "A plugin added context",
+            permissionMode: "accept-edits",
+          }),
+        },
+      );
+
+      expect(methods(requests)).not.toContain("_session/steering");
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+    });
+
+    const firstId = "creq_bcdefghjkm";
+    const secondId = "creq_cdefghjkmn";
+    const thirdId = "creq_defghjkmnp";
+
+    async function startSteerBurst(
+      mode: string,
+      runningPrompt = RUNNING_PROMPT,
+    ) {
+      const requestLog = join(workspaceDir, "requests.jsonl");
+      const gate = join(workspaceDir, "release-steer");
+      const { providerThreadId } = await startThread({
+        ...(mode === "fx" ? { dialectId: "fx" } : {}),
+        envVars: {
+          ...(mode === "fx"
+            ? {
+                FAKE_ACP_AGENT_META: JSON.stringify({ fx: { steering: true } }),
+              }
+            : {}),
+          FAKE_ACP_LOAD_SESSION: "1",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+          FAKE_ACP_STEERING: mode,
+          FAKE_ACP_FIRST_STEER_GATE: gate,
+        },
+        permissionCli: {
+          full: ["--full"],
+          workspaceWrite: ["--workspace"],
+          insertAfterArgs: 1,
+        },
+      });
+      const requests = () => loggedAcpRequests(requestLog);
+      const accepted = () =>
+        threadEventsOfType("turn/input/accepted").map(
+          (event) => event.clientRequestId,
+        );
+      async function steer(
+        clientRequestId: string,
+        text: string,
+        permissionMode: "full" | "accept-edits" = "full",
+        interrupt = false,
+      ) {
+        const id = sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId,
+          interrupt,
+          input: [{ type: "text", text, mentions: [] }],
+          options: executionOptions({
+            instructions: "new context",
+            permissionMode,
+          }),
+        });
+        expect((await waitForResponse(id)).error).toBeUndefined();
+      }
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: runningPrompt, mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () => threadEventsOfType("item/started").at(0),
+        "the command to start",
+      );
+      await steer(firstId, "first echo-argv");
+      if (mode !== "fx") {
+        await waitFor(
+          () =>
+            requests().find(
+              (request) => request.method === "_session/steering",
+            ),
+          "the first live steer",
+        );
+      }
+      return {
+        providerThreadId,
+        steer,
+        requests,
+        accepted,
+        release: () => writeFileSync(gate, ""),
+      };
+    }
+
+    it.each(["refuse", "prompt-required"])(
+      "replays steers in submission order across a permission change after delayed %s",
+      async (mode) => {
+        const turn = await startSteerBurst(mode);
+        await turn.steer(secondId, "second echo-argv");
+        await turn.steer(thirdId, "third echo-argv", "accept-edits");
+        turn.release();
+        await waitForTurnCompleted();
+
+        expect(promptTexts(turn.requests())).toEqual([
+          RUNNING_PROMPT,
+          "first echo-argv",
+          "second echo-argv",
+          "third echo-argv",
+        ]);
+        expect(turn.accepted()).toEqual([
+          CLIENT_REQUEST_ID,
+          firstId,
+          secondId,
+          thirdId,
+        ]);
+        expect(agentMessageTexts().join("")).toBe(
+          "command-finishedargv:--fullargv:--fullargv:--workspace",
+        );
+        expect(notifications("session/replaced")).toHaveLength(1);
+        expectSteeredWithoutCancel(turn.requests());
+      },
+    );
+
+    it.each(["inject", "fx"])(
+      "delivers overlapping %s steers in submission order while the tool stays open",
+      async (mode) => {
+        const turn = await startSteerBurst(mode, "hang-with-open-command");
+        await turn.steer(secondId, "second", "full", true);
+        await turn.steer(thirdId, "third");
+        turn.release();
+        await waitFor(
+          () =>
+            agentMessageTexts().join("").includes("steered:third")
+              ? turn.accepted().at(3)
+              : undefined,
+          "all three live steers",
+        );
+
+        expect(turn.accepted()).toEqual([
+          CLIENT_REQUEST_ID,
+          firstId,
+          secondId,
+          thirdId,
+        ]);
+        expect(agentMessageTexts().join("")).toBe(
+          "steered:first echo-argvsteered:secondsteered:third",
+        );
+        expect(methods(turn.requests())).not.toContain("session/cancel");
+        await stopThread(turn.providerThreadId);
+      },
+    );
+
+    it("honors a later interrupt at the tool boundary after a delayed refusal", async () => {
+      const running = "run-command:400:then-hang";
+      const turn = await startSteerBurst("refuse", running);
+      await turn.steer(secondId, "second", "full", true);
+      turn.release();
+      await waitForTurnCompleted();
+
+      expect(commandStatuses()).toEqual(["completed"]);
+      expect(methods(turn.requests())).toContain("session/cancel");
+      expect(promptTexts(turn.requests())).toEqual([
+        running,
+        "first echo-argv",
+        "second",
+      ]);
+      expect(turn.accepted()).toEqual([CLIENT_REQUEST_ID, firstId, secondId]);
+    });
+
+    it("drops a delayed refusal and its followers on stop", async () => {
+      const turn = await startSteerBurst("refuse", "hang-with-open-command");
+      await turn.steer(secondId, "second");
+      const stopped = stopThread(turn.providerThreadId);
+      turn.release();
+      await stopped;
+
+      expect(turn.accepted()).toEqual([CLIENT_REQUEST_ID]);
+      expect(promptTexts(turn.requests())).toEqual(["hang-with-open-command"]);
+      expect(
+        methods(turn.requests()).filter(
+          (method) => method === "_session/steering",
+        ),
+      ).toHaveLength(1);
+    });
+
     it("lets the command finish and sends the steer as the next prompt when the agent cannot take steering", async () => {
       const requests = await steerARunningCommand({});
 
