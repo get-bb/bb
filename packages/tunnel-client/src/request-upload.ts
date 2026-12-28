@@ -4,7 +4,10 @@ import type { HeaderPair } from "@bb/tunnel-contract";
 
 const PAUSE_AT = 4 * 1024 * 1024;
 const PAUSE_INTERVAL_BYTES = 2 * 1024 * 1024;
-const MAX_SHARED_PAUSE_MS = 16;
+const PAUSE_MS = 16;
+const DRAIN_GRACE_MS = 64;
+const DRAIN_GRACE_BACKLOG = 20 * 1024 * 1024;
+const DRAIN_GRACE_PROGRESS = 8 * 1024 * 1024;
 const STREAM_BACKLOG = 32 * 1024 * 1024;
 const SESSION_BACKLOG = 64 * 1024 * 1024;
 const MIN_WRITE_COST = 4096;
@@ -28,6 +31,7 @@ export function declaredLength(headers: HeaderPair[]): number | undefined {
 export class RequestUpload {
   private pending = 0;
   private sincePause = 0;
+  private drainedBytes = 0;
   private releasePause: (() => void) | undefined;
   private finalByte: Buffer | undefined;
 
@@ -63,7 +67,8 @@ export class RequestUpload {
         if (!data.byteLength) return;
       }
     }
-    const cost = Math.max(MIN_WRITE_COST, data.byteLength);
+    const bytes = data.byteLength;
+    const cost = Math.max(MIN_WRITE_COST, bytes);
     if (
       this.pending + cost > STREAM_BACKLOG ||
       budget.pending + cost > SESSION_BACKLOG
@@ -78,6 +83,7 @@ export class RequestUpload {
       resume?.();
       if (!this.pending) return;
       this.pending -= cost;
+      this.drainedBytes += bytes;
       budget.pending -= cost;
     });
     if (
@@ -99,7 +105,13 @@ export class RequestUpload {
       clearTimeout(timer);
       this.tunnel.resume();
     };
-    const timer = setTimeout(release, MAX_SHARED_PAUSE_MS);
+    const allowDrainGrace =
+      this.drainedBytes >= DRAIN_GRACE_PROGRESS &&
+      this.pending >= DRAIN_GRACE_BACKLOG;
+    const timer = setTimeout(
+      release,
+      allowDrainGrace ? DRAIN_GRACE_MS : PAUSE_MS,
+    );
     this.releasePause = release;
     return release;
   }
