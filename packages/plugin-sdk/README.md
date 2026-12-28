@@ -1,8 +1,8 @@
 # @get-bb/plugin-sdk
 
-> Write new plugins with [`@get-bb/plugin`](https://github.com/get-bb/bb/tree/main/packages/plugin).
-> This package has the V1 API and the `/next` preview. Plugins that use them
-> keep working. `bb plugin migrate --api` lists how to move one.
+> Write plugins with this package; `bb plugin new` sets one up. The next API,
+> [`@get-bb/plugin`](https://github.com/get-bb/bb/tree/main/packages/plugin), is
+> a preview that still changes. Plugins on this package keep working.
 
 The typed facade BB plugin authors compile against. The root preserves the
 complete `BbPluginApi` and `BbSdk` contract; `./app` is the frontend runtime

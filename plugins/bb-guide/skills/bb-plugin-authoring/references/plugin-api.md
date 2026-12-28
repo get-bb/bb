@@ -1,9 +1,9 @@
-# The plugin API: `@get-bb/plugin`
+# The new plugin API (preview): `@get-bb/plugin`
 
-Use this for every new plugin. `bb plugin new <name>` creates one. Plugins on
-the older `bb.*` API keep working; `bb plugin migrate --api` lists how each
-call changes. For an agent tool, a command, SQLite, a schedule, a thread tab or a
-page test, copy from [common-jobs.md](common-jobs.md).
+This API is a preview and still changes. Use it only when the plugin already
+does, or when the user asks for it: `bb plugin new <name> --preview-api`. For
+an agent tool, a command, SQLite, a schedule, a thread tab or a page test, copy
+from [common-jobs.md](common-jobs.md).
 
 ## The idea
 

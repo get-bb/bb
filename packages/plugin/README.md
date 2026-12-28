@@ -1,6 +1,9 @@
 # @get-bb/plugin
 
-Everything you need to write a bb plugin.
+> This is a preview of bb's next plugin API, and names still change between
+> releases. `bb plugin new` uses
+> [`@get-bb/plugin-sdk`](https://github.com/get-bb/bb/tree/main/packages/plugin-sdk);
+> add `--preview-api` to try this one.
 
 A plugin is a function. It names the services it needs, bb passes them in on
 `ctx`, and bb removes everything it did when it stops. A plugin can also

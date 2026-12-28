@@ -124,14 +124,17 @@ before changing loader, artifact or release policy.
 
 ## 7. Ship the API as its own package
 
-New plugins import `@get-bb/plugin`, which starts at 1.0. The `/next` syntax
+`@get-bb/plugin` is the new API, and it starts at 1.0. Until it is stable, new
+plugins use V1: `bb plugin new` creates a V1 plugin, and
+`bb plugin new --preview-api` creates one on `@get-bb/plugin`. The `/next` syntax
 gets no new features, and bundled plugins are not converted to it. V1 and
 preview entries run unchanged in `@get-bb/plugin-sdk` 0.x.
 
 This replaces "make `/next` stable". A new package gives the new API a clean
 version number without breaking the major check that every V1 plugin depends
-on. The [authoring reference][reference] documents it, `bb plugin new` creates
-it, and `bb plugin migrate --api` lists what to change in a V1 plugin.
+on. The API still changes often, so a new plugin on it could break with the
+next update. The [authoring reference][reference] documents it, and
+`bb plugin migrate --api` lists what to change in a V1 plugin.
 
 **Checks:** [every V1 capability has a service][v1]; the [released
 contracts][contracts] of a major version must stay compatible with the current

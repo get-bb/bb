@@ -2509,35 +2509,40 @@ describe("plugin install flows", () => {
     ).rejects.toThrowError(/reserves for its own folders under plugins\//);
   });
 
-  test("the bb plugin new scaffold installs and loads through the plugin service", async ({
-    fixture,
-  }) => {
-    const { workDir, service } = fixture;
+  test.for([
+    { api: "@get-bb/plugin-sdk", previewApi: false },
+    { api: "@get-bb/plugin", previewApi: true },
+  ])(
+    "the bb plugin new scaffold on $api installs and loads through the plugin service",
+    async ({ previewApi }, { fixture }) => {
+      const { workDir, service } = fixture;
 
-    const targetDir = join(workDir, "bb-plugin-scaffolded");
-    await scaffoldPlugin({
-      targetDir,
-      packageName: "bb-plugin-scaffolded",
-      bbVersion: "0.9.0",
-    });
-    await stat(join(targetDir, "skills", "example-todos", "SKILL.md"));
-    await stat(join(targetDir, ".gitignore"));
-    await stat(join(targetDir, "README.md"));
-    await linkScaffoldDependencies(targetDir);
-
-    const entry = await service.install(`path:${targetDir}`, {
-      kind: "root",
-    });
-    expect(entry.id).toBe("scaffolded");
-    expect(entry.status).toBe("running");
-    expect(entry.statusDetail).toBeNull();
-
-    await expect(
-      scaffoldPlugin({
+      const targetDir = join(workDir, "bb-plugin-scaffolded");
+      await scaffoldPlugin({
         targetDir,
         packageName: "bb-plugin-scaffolded",
         bbVersion: "0.9.0",
-      }),
-    ).rejects.toThrowError(/already exists/);
-  });
+        previewApi,
+      });
+      await stat(join(targetDir, "skills", "example-todos", "SKILL.md"));
+      await stat(join(targetDir, ".gitignore"));
+      await stat(join(targetDir, "README.md"));
+      await linkScaffoldDependencies(targetDir);
+
+      const entry = await service.install(`path:${targetDir}`, {
+        kind: "root",
+      });
+      expect(entry.id).toBe("scaffolded");
+      expect(entry.status).toBe("running");
+      expect(entry.statusDetail).toBeNull();
+
+      await expect(
+        scaffoldPlugin({
+          targetDir,
+          packageName: "bb-plugin-scaffolded",
+          bbVersion: "0.9.0",
+        }),
+      ).rejects.toThrowError(/already exists/);
+    },
+  );
 });
