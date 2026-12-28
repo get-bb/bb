@@ -413,10 +413,13 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
     if (payload.sectionId) {
       requireThreadSection(deps, payload.sectionId);
     }
+    const source = getRequestSource(context);
     const thread = await createThreadFromRequest(deps, {
       ...payload,
-      ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
-        senderThreadId: payload.senderThreadId,
+      ...attributeToVerifiedCaller(deps.logger, source, {
+        senderThreadId:
+          payload.senderThreadId ??
+          (source.kind === "agent" ? source.threadId : undefined),
         originPluginId: payload.originPluginId,
       }),
       createdByUserId: getRequestUser(context),

@@ -804,6 +804,7 @@ export function ThreadDetailPromptArea({
     enabled: thread.archivedAt === null,
     environmentId: thread.environmentId ?? undefined,
     environmentHostId,
+    catalogThreadId: thread.id,
     scope: "component-local",
     resetKey: thread.id,
     sessionOptionSelections: liveSessionOptionSelections,

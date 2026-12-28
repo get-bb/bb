@@ -115,6 +115,7 @@ export type UsageResource = z.infer<typeof usageResourceSchema> &
   UsageMeasurement;
 export const usageListMethod = "provider-usage.v1.listResources";
 export const usageFetchMethod = "provider-usage.v1.getResource";
+export const usageRenameMethod = "provider-usage.v1.renameResource";
 export const PoolUsage = defineService(
   "account-pool/usage",
   {
@@ -132,8 +133,16 @@ export const PoolUsage = defineService(
         "Returns actual usage for exactly one listed resource, even when refresh is false. False permits cached observations; true requests a fresh attempt. Never collects other resources as a side effect. A removed resource fails the RPC; consumers relist. Per-account authentication and collection failures are usage states. observedAt is the last successful measurement time.",
       alias: { method: usageFetchMethod, discoverable: true },
     }),
+    renameResource: method({
+      input: z.object({ resourceId: z.string().min(1), name: z.string() }),
+      output: z.object({ label: z.string().min(1) }),
+      description:
+        "Optional for a source. Changes the display label of one listed resource in the source that owns it, so every surface shows the same name. Never changes account identity, credentials, or routing. An unusable name or a removed resource fails the RPC with a message for the person.",
+      alias: { method: usageRenameMethod, discoverable: true },
+    }),
   },
   {
+    version: "1.1",
     description:
       "Usage windows for Account Pooler's signed-in subscription accounts, independent of routing settings and host-local credentials. API-key accounts have no usage windows and are not listed.",
   },

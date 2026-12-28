@@ -1,6 +1,11 @@
 import type { Implementation } from "@get-bb/plugin";
-import { accountPlan, type AccountSummary } from "./contracts.js";
+import {
+  accountPlan,
+  accountRenameInputSchema,
+  type AccountSummary,
+} from "./contracts.js";
 import type { AccountPoolHub } from "./hub.js";
+import type { PoolOperations } from "./operations.js";
 import type { PoolUsage, UsageResource } from "./usage-contract.js";
 
 export function usageWindowLabel(
@@ -35,6 +40,7 @@ async function subscriptionAccounts(
 
 export function createUsageSource(
   hub: AccountPoolHub,
+  operations: Pick<PoolOperations, "rename">,
   now: () => number = () => Date.now(),
 ): Implementation<typeof PoolUsage> {
   return {
@@ -46,12 +52,24 @@ export function createUsageSource(
           id: account.id,
           accountKey: accountKey(account),
           providerId: account.provider === "claude" ? "claude-code" : "codex",
-          label:
-            account.email ??
-            (account.provider === "claude" ? "Claude Code" : "Codex"),
+          label: account.label,
           scope: { kind: "shared" as const },
         })),
       };
+    },
+    async renameResource({ resourceId, name }) {
+      const parsed = accountRenameInputSchema.safeParse({
+        accountId: resourceId,
+        name,
+      });
+      if (!parsed.success)
+        throw new Error(parsed.error.issues[0]?.message ?? "Invalid name.");
+      const account = await operations.rename(
+        parsed.data.accountId,
+        parsed.data.name,
+      );
+      if (account === null) throw new Error("Usage resource no longer exists.");
+      return { label: account.label };
     },
     async getResource({ resourceId, refresh }) {
       if (

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { DbConnection } from "./connection.js";
+import { installProviderRouteLock } from "./data/provider-route-lock.js";
 import {
   compatibleMigrationHashes,
   publishedMigrationWhensByTag,
@@ -1486,4 +1487,5 @@ export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
   warnAboutFutureAppliedMigrations(db, options);
   validateAppliedMigrationHistory(db, migrationsFolder);
   validatePendingInteractionsSchema(db);
+  installProviderRouteLock(db);
 }

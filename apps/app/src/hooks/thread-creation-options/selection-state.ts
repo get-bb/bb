@@ -36,6 +36,8 @@ export interface ExecutionOptionsRouting {
   environmentId?: string;
   hostId?: string;
   projectId?: string;
+  threadId?: string;
+  modelScope?: string;
 }
 
 export interface ProviderRouting {
@@ -59,6 +61,8 @@ export interface UsePromptModelReasoningOptions {
   sessionOptionSelections?: SessionOptionSelections;
   preferenceProjectId?: string | null;
   catalogProjectId?: string;
+  catalogThreadId?: string;
+  modelScope?: string;
   resolveProviderRouting?: (
     environmentSelectionValue: string,
   ) => ProviderRouting;

@@ -30,7 +30,10 @@ import {
   expectedFallbackErrorLogFields,
   runtimeErrorLogFields,
 } from "../lib/error-log-fields.js";
-import { resolveHostProviderEnv } from "../plugins/plugin-agent-contributions.js";
+import {
+  resolveHostProviderEnv,
+  type ModelCatalogScope,
+} from "../plugins/plugin-agent-contributions.js";
 import {
   requireBridgeLaunchForProviderId,
   resolveBridgeLaunchForProviderId,
@@ -96,6 +99,7 @@ export interface ProviderModelCatalogStore {
       hostId: string;
       provider: ProviderInfo;
       cwd: string | null;
+      modelCatalog: ModelCatalogScope | null;
       access: ProviderModelCatalogAccess;
     },
   ): Promise<ProviderModelCatalogReadResult>;
@@ -133,8 +137,12 @@ interface CatalogRefresh {
   promise: Promise<void>;
 }
 
+interface CatalogEntryKey extends ProviderModelCatalogRowKey {
+  variant: string | null;
+}
+
 interface CatalogEntry {
-  key: ProviderModelCatalogRowKey;
+  key: CatalogEntryKey;
   good: CatalogGood | null;
   failure: CatalogFailure | null;
   unavailableDetail: string | null;
@@ -190,31 +198,42 @@ interface CatalogLaunch {
   bridgeLaunch: HostDaemonBridgeLaunch;
   contributedEnv: HostDaemonContributedEnvEntry[];
   fingerprint: string;
+  variant: string | null;
 }
 
 async function resolveCatalogLaunch(args: {
   hostId: string;
   providerId: string;
   bridgeLaunch: HostDaemonBridgeLaunch;
+  modelCatalog: ModelCatalogScope | null;
 }): Promise<CatalogLaunch> {
   const { bridgeLaunch } = args;
-  const contributedEnv = await resolveHostProviderEnv(
-    args.hostId,
-    args.providerId,
-  );
-  const fingerprint = createHash("sha256")
-    .update(
-      JSON.stringify([
-        args.providerId,
-        bridgeLaunch.pluginId,
-        bridgeLaunch.source,
-        bridgeLaunch.providerOptions,
-        bridgeLaunch.envPassthrough,
-        contributedEnv.map((entry) => [entry.name, entry.value]),
-      ]),
-    )
-    .digest("hex");
-  return { bridgeLaunch, contributedEnv, fingerprint };
+  const resolveLaunch = async (modelCatalog: ModelCatalogScope | null) => {
+    const contributedEnv = await resolveHostProviderEnv(
+      args.hostId,
+      args.providerId,
+      modelCatalog,
+    );
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify([
+          args.providerId,
+          bridgeLaunch.pluginId,
+          bridgeLaunch.source,
+          bridgeLaunch.providerOptions,
+          bridgeLaunch.envPassthrough,
+          contributedEnv.map((entry) => [entry.name, entry.value]),
+        ]),
+      )
+      .digest("hex");
+    return { bridgeLaunch, contributedEnv, fingerprint };
+  };
+  const shared = { ...(await resolveLaunch(null)), variant: null };
+  if (args.modelCatalog === null) return shared;
+  const scoped = await resolveLaunch(args.modelCatalog);
+  return scoped.fingerprint === shared.fingerprint
+    ? shared
+    : { ...scoped, variant: scoped.fingerprint };
 }
 
 function parseStoredModels(json: string): AvailableModel[] | null {
@@ -226,8 +245,13 @@ function parseStoredModels(json: string): AvailableModel[] | null {
   }
 }
 
-function entryMapKey(key: ProviderModelCatalogRowKey): string {
-  return JSON.stringify([key.hostId, key.providerId, key.scopeKey]);
+function entryMapKey(key: CatalogEntryKey): string {
+  return JSON.stringify([
+    key.hostId,
+    key.providerId,
+    key.scopeKey,
+    key.variant,
+  ]);
 }
 
 function keepDiscoveredReasoning(
@@ -413,7 +437,7 @@ export function createProviderModelCatalogStore(options: {
 
   function loadEntry(
     deps: Pick<WorkSessionDeps, "db">,
-    key: ProviderModelCatalogRowKey,
+    key: CatalogEntryKey,
   ): CatalogEntry {
     const mapKey = entryMapKey(key);
     const existing = entries.get(mapKey);
@@ -424,7 +448,7 @@ export function createProviderModelCatalogStore(options: {
     }
     const entry: CatalogEntry = {
       key,
-      good: loadStoredGood(deps, key),
+      good: key.variant === null ? loadStoredGood(deps, key) : null,
       failure: null,
       unavailableDetail: null,
       refresh: null,
@@ -457,10 +481,10 @@ export function createProviderModelCatalogStore(options: {
 
   function persistGood(
     deps: WorkSessionDeps,
-    key: ProviderModelCatalogRowKey,
+    { variant, ...key }: CatalogEntryKey,
     good: CatalogGood,
   ): void {
-    if (isServerMoveFrozen(deps.db)) {
+    if (variant !== null || isServerMoveFrozen(deps.db)) {
       return;
     }
     try {
@@ -514,6 +538,7 @@ export function createProviderModelCatalogStore(options: {
           hostId,
           providerId,
           scope: scopeKey === "" ? "host" : "workspace",
+          scopedToThread: entry.key.variant !== null,
           durationMs: now - refresh.startedAt,
           ...fields,
         },
@@ -745,6 +770,7 @@ export function createProviderModelCatalogStore(options: {
           hostId: args.hostId,
           providerId: args.providerId,
           scopeKey,
+          variant: null,
         };
         const good =
           entries.get(entryMapKey(key))?.good ?? loadStoredGood(deps, key);
@@ -762,6 +788,7 @@ export function createProviderModelCatalogStore(options: {
         hostId: args.hostId,
         providerId: args.provider.id,
         bridgeLaunch: requireBridgeLaunchForProviderId(deps, args.provider.id),
+        modelCatalog: null,
       });
       const entry = loadEntry(deps, {
         hostId: args.hostId,
@@ -773,6 +800,7 @@ export function createProviderModelCatalogStore(options: {
           )
             ? args.cwd
             : "",
+        variant: null,
       });
       const before = pickerView(entry, launch.fingerprint);
       entry.refresh = null;
@@ -795,6 +823,7 @@ export function createProviderModelCatalogStore(options: {
         hostId: args.hostId,
         providerId: args.provider.id,
         bridgeLaunch: requireBridgeLaunchForProviderId(deps, args.provider.id),
+        modelCatalog: args.modelCatalog,
       });
       const { fingerprint } = launch;
       const entry = loadEntry(deps, {
@@ -807,6 +836,7 @@ export function createProviderModelCatalogStore(options: {
           )
             ? args.cwd
             : "",
+        variant: launch.variant,
       });
       for (let refreshed = false; ; refreshed = true) {
         const decision = evaluate(
@@ -853,12 +883,14 @@ export function createProviderModelCatalogStore(options: {
         hostId: args.hostId,
         providerId: args.provider.id,
         bridgeLaunch,
+        modelCatalog: null,
       });
       const { fingerprint } = launch;
       const entry = loadEntry(deps, {
         hostId: args.hostId,
         providerId: args.provider.id,
         scopeKey: "",
+        variant: null,
       });
       if (entry.refresh?.fingerprint === fingerprint) {
         return;

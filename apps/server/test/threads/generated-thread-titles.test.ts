@@ -1,4 +1,9 @@
-import { createThread, getThread, getOwnerUserId } from "@bb/db";
+import {
+  createThread,
+  getThread,
+  insertThreadPluginMetadata,
+  getOwnerUserId,
+} from "@bb/db";
 import {
   type ResolvedThreadExecutionOptions,
   systemThreadProvisioningEventDataSchema,
@@ -837,6 +842,31 @@ describe("generated thread titles", () => {
       ).toEqual([]);
     });
   });
+  it("never sends a thread with a required provider route to an AI service", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const thread = seedThread(harness.deps, { projectId: project.id });
+      insertThreadPluginMetadata(harness.db, {
+        threadId: thread.id,
+        pluginId: "account-pool",
+        metadata: { "bb.requiredProviderRoute": { providerId: "codex" } },
+      });
+      await expect(
+        generateThreadMetadataWithOutcome(harness.deps, {
+          input: textInput("Improve the generated title fallback path"),
+          threadId: thread.id,
+        }),
+      ).resolves.toMatchObject({
+        metadata: null,
+        reason: "required-provider-route",
+      });
+      expect(completeTitle).not.toHaveBeenCalled();
+    });
+  });
+
   it("skips generation when thread titles are turned off", async () => {
     await withTestHarness(async (harness) => {
       await harness.deps.aiServices.select({

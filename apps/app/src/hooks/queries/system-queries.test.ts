@@ -552,6 +552,43 @@ describe("useSystemExecutionOptions", () => {
     expect(remembered("proj-b")).toEqual([CODEX_MODEL]);
   });
 
+  it("never remembers one account's or thread's models as the machine's", async () => {
+    const accountModel = { ...CODEX_MODEL, model: "account-only-model" };
+    vi.mocked(sdk.system.executionOptions).mockImplementation(async (args) =>
+      args?.modelScope === undefined && args?.threadId === undefined
+        ? CODEX_CATALOG
+        : { ...CODEX_CATALOG, models: [accountModel] },
+    );
+    const route = { hostId: "host-a", providerId: "codex" };
+    await warmExecutionOptions(route, (data) =>
+      expect(data).toEqual(CODEX_CATALOG),
+    );
+    for (const scope of [
+      { modelScope: "acct-team" },
+      { threadId: "thr-team" },
+    ]) {
+      const observer = observe(
+        createQueryClientTestHarness().queryClient,
+        liveSystemExecutionOptionsQueryOptions({ ...route, ...scope }),
+      );
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data?.models).toEqual([
+          accountModel,
+        ]),
+      );
+      expect(sdk.system.executionOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ ...route, ...scope }),
+      );
+    }
+    stopObserving();
+
+    vi.mocked(sdk.system.executionOptions).mockImplementation(pendingForever);
+    expect(
+      reloadExecutionOptions(route, createQueryClientTestHarness().queryClient)
+        .data?.models,
+    ).toEqual([CODEX_MODEL]);
+  });
+
   it("replays the host's provider list so a custom provider paints as itself", async () => {
     const customProvider = makeProviderInfo({
       id: "acp:my-agent",

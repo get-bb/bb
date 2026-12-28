@@ -45,6 +45,7 @@ import type {
 } from "./store.js";
 import { parentRequestHeaders, type ParentPool } from "./parent-pool.js";
 import { isHostUnreachableTransportError } from "./upstream-transport.js";
+import type { ThreadAccountRouting } from "./thread-routing.js";
 
 const ROUTE = "/api/v1/plugins/account-pool/http";
 const DEFAULT_REFRESH_URL = "https://platform.claude.com/v1/oauth/token";
@@ -103,6 +104,10 @@ interface HubOptions {
   now: () => number;
   drainTimeoutMs: number;
   getParentRoute: () => ParentPool | null;
+  threadRouting: Pick<
+    ThreadAccountRouting,
+    "resolveRequest" | "served" | "sessionServed"
+  > | null;
   onAccountsChanged: () => void;
   onUpstreamError: (provider: PoolProvider, error: unknown) => void;
   onOAuthRefresh: (
@@ -254,6 +259,8 @@ export class AccountPoolHub {
     request: Request,
     provider: PoolProvider,
     routePath: string,
+    threadId: string | null = null,
+    accountId: string | null = null,
   ): Promise<Response> {
     const adapter = this.adapter(provider);
     const hostId = await this.authenticate(request);
@@ -265,15 +272,54 @@ export class AccountPoolHub {
         503,
         "Account Pooler is not accepting requests.",
       );
+    let requiredAccountId = accountId;
+    if (threadId !== null) {
+      if (this.options.threadRouting === null)
+        return adapter.errorResponse(
+          403,
+          "Thread account routing is unavailable.",
+        );
+      const route = await this.options.threadRouting
+        .resolveRequest(threadId, provider, hostId)
+        .catch(() => null);
+      if (route === null)
+        return adapter.errorResponse(
+          409,
+          "The thread's account selection could not be read. No other account was used.",
+        );
+      if (!route.allowed)
+        return adapter.errorResponse(route.status, route.message);
+      requiredAccountId = route.binding?.accountId ?? null;
+    }
     const parent = this.options.getParentRoute();
     if (parent !== null) {
-      return this.forwardToParent(request, adapter, routePath, parent);
+      if (accountId !== null)
+        return adapter.errorResponse(
+          409,
+          "The selected account is unavailable through a parent pool. No other account was used.",
+        );
+      const response = await this.forwardToParent(
+        request,
+        adapter,
+        routePath,
+        parent,
+      );
+      if (response.ok && threadId !== null && isModelRequest(request))
+        await this.options.threadRouting?.served(threadId, {
+          provider,
+          hostId,
+          accountId: null,
+          requestedAccountId: null,
+        });
+      return response;
     }
     return this.forward(
       request,
       new Uint8Array(await request.arrayBuffer()),
       adapter,
       hostId,
+      threadId,
+      requiredAccountId,
     );
   }
 
@@ -595,6 +641,8 @@ export class AccountPoolHub {
     body: Uint8Array,
     adapter: ProviderAdapter,
     hostId: string,
+    threadId: string | null,
+    requiredAccountId: string | null,
   ): Promise<Response> {
     const signal = AbortSignal.any([request.signal, this.stopped.signal]);
     const attempted = new Set<string>();
@@ -608,17 +656,31 @@ export class AccountPoolHub {
     let failure: FailureSummary | null = null;
     let usageRefreshed = false;
     const accounts = (await this.options.accounts.list()).filter(
-      (account) => account.provider === adapter.provider,
+      (account) =>
+        account.provider === adapter.provider &&
+        (requiredAccountId === null || account.id === requiredAccountId),
     );
     const candidateIds = new Set(accounts.map((account) => account.id));
     const parsed = adapter.parseRequest(body, request.headers);
     const family = parsed.family;
     const affinityKey =
-      parsed.affinityId === null
-        ? null
-        : JSON.stringify([adapter.provider, hostId, parsed.affinityId]);
+      requiredAccountId !== null
+        ? threadId === null
+          ? null
+          : JSON.stringify([
+              adapter.provider,
+              hostId,
+              "bb-thread",
+              threadId,
+              parsed.affinityId,
+            ])
+        : parsed.affinityId === null
+          ? null
+          : JSON.stringify([adapter.provider, hostId, parsed.affinityId]);
     const parentAffinityKey =
-      affinityKey === null || parsed.parentAffinityId === null
+      requiredAccountId !== null ||
+      affinityKey === null ||
+      parsed.parentAffinityId === null
         ? null
         : JSON.stringify([adapter.provider, hostId, parsed.parentAffinityId]);
     let transportProbe: TransportBackoff | null = null;
@@ -647,6 +709,7 @@ export class AccountPoolHub {
           previousAccountId,
           routing,
           signal,
+          requiredAccountId !== null,
         );
         if (
           !usageRefreshed &&
@@ -688,7 +751,9 @@ export class AccountPoolHub {
             failure = {
               status: 429,
               message:
-                "The current Account Pooler account is temporarily rate limited.",
+                requiredAccountId !== null
+                  ? "The selected Account Pooler account is temporarily rate limited. No other account was used."
+                  : "The current Account Pooler account is temporarily rate limited.",
               headers: { "retry-after": String(Math.ceil(heldMs / 1_000)) },
             };
             if (selected.keepAffinity)
@@ -946,13 +1011,33 @@ export class AccountPoolHub {
           if (response.ok) {
             this.transientFailures.delete(selected.account.id);
             selected.accept();
+            if (isModelRequest(request)) {
+              if (threadId !== null)
+                await this.options.threadRouting?.served(threadId, {
+                  provider: adapter.provider,
+                  hostId,
+                  accountId: selected.account.id,
+                  requestedAccountId: requiredAccountId,
+                });
+              else if (parsed.affinityId !== null)
+                this.options.threadRouting?.sessionServed(
+                  adapter.provider,
+                  parsed.affinityId,
+                  { hostId, accountId: selected.account.id },
+                );
+            }
           }
           return this.clientResponse(upstream);
         }
       }
       signal.throwIfAborted();
       return failure === null
-        ? this.noEligibleResponse(accounts, family, adapter)
+        ? this.noEligibleResponse(
+            accounts,
+            family,
+            adapter,
+            requiredAccountId !== null,
+          )
         : adapter.errorResponse(
             failure.status,
             failure.message,
@@ -1077,6 +1162,7 @@ export class AccountPoolHub {
     previousAccountId: string | null,
     routing: RoutingAttempt,
     signal: AbortSignal,
+    requiredAccount: boolean,
   ): Promise<SelectedAccount | null> {
     const accounts = (await this.options.accounts.list()).sort(
       (left, right) => left.priority - right.priority,
@@ -1180,7 +1266,7 @@ export class AccountPoolHub {
     }
     if (active === undefined) {
       active = { accountId: selected.account.id };
-      this.activeAccounts.set(provider, active);
+      if (!requiredAccount) this.activeAccounts.set(provider, active);
     }
     routing.binding ??= binding ?? null;
     routing.active ??= active;
@@ -1198,6 +1284,7 @@ export class AccountPoolHub {
         bound.account.id === selected.account.id ||
         (binding === routing.binding && attempted.has(bound.account.id)));
     const advance =
+      !requiredAccount &&
       !familyDetour(active.accountId) &&
       (reorders
         ? selected === next
@@ -1206,7 +1293,8 @@ export class AccountPoolHub {
           (active === routing.active && attempted.has(active.accountId)));
     return {
       ...selected,
-      keepAffinity: selected.account.id === routing.pinnedAccountId,
+      keepAffinity:
+        requiredAccount || selected.account.id === routing.pinnedAccountId,
       accept: () => {
         if (rebind && this.affinityBindings.get(affinityKey) === binding) {
           const accepted = {
@@ -1600,9 +1688,12 @@ export class AccountPoolHub {
   async retryAvailability(
     provider: PoolProvider,
     family: ModelFamily,
+    requiredAccountId: string | null = null,
   ): Promise<RetryAvailability> {
     const parent = this.options.getParentRoute();
     if (parent !== null) {
+      if (requiredAccountId !== null)
+        return { kind: "unavailable", reason: "source-unavailable" };
       try {
         const response = await this.options.fetch(
           `${parent.baseUrl}/retry-availability?provider=${provider}&family=${family}`,
@@ -1620,7 +1711,9 @@ export class AccountPoolHub {
       return { kind: "unavailable", reason: "source-unavailable" };
     }
     const accounts = (await this.options.accounts.list()).filter(
-      (account) => account.provider === provider,
+      (account) =>
+        account.provider === provider &&
+        (requiredAccountId === null || account.id === requiredAccountId),
     );
     return this.accountAvailability(accounts, family);
   }
@@ -1687,11 +1780,14 @@ export class AccountPoolHub {
     accounts: readonly Account[],
     family: ModelFamily,
     adapter: ProviderAdapter,
+    requiredAccount = false,
   ): Response {
     if (!accounts.some((account) => account.enabled)) {
       return adapter.errorResponse(
         503,
-        "Account Pooler has no enabled account",
+        requiredAccount
+          ? "The selected Account Pooler account is unavailable. No other account was used."
+          : "Account Pooler has no enabled account",
       );
     }
     const now = this.options.now();
@@ -1705,10 +1801,14 @@ export class AccountPoolHub {
       1,
       Math.ceil(((next ?? now + 1_000) - now) / 1_000),
     );
+    const unavailable = requiredAccount
+      ? "The selected Account Pooler account is unavailable. No other account was used."
+      : "No Account Pooler account is currently eligible.";
+    const availabilitySubject = requiredAccount ? "It" : "Next account";
     const message =
       next === undefined
-        ? "No Account Pooler account is currently eligible."
-        : `No Account Pooler account is currently eligible. Next account is expected to be available at ${new Date(next).toISOString()} (in ${retryAfter} seconds).`;
+        ? unavailable
+        : `${unavailable} ${availabilitySubject} is expected to be available at ${new Date(next).toISOString()} (in ${retryAfter} seconds).`;
     const headers = { "retry-after": String(retryAfter) };
     return quotaExhausted
       ? adapter.quotaExhaustedResponse(message, next ?? null, headers)
@@ -1855,6 +1955,7 @@ export function createHub(options: {
   drainTimeoutMs?: number;
   maxAffinityBindings?: number;
   getParentRoute?: () => ParentPool | null;
+  threadRouting?: HubOptions["threadRouting"];
   onAccountsChanged?: () => void;
   onUpstreamError?: (provider: PoolProvider, error: unknown) => void;
   onOAuthRefresh?: HubOptions["onOAuthRefresh"];
@@ -1888,10 +1989,18 @@ export function createHub(options: {
     now: options.now ?? Date.now,
     drainTimeoutMs: options.drainTimeoutMs ?? 60_000,
     getParentRoute: options.getParentRoute ?? (() => null),
+    threadRouting: options.threadRouting ?? null,
     onAccountsChanged: options.onAccountsChanged ?? (() => {}),
     onUpstreamError: options.onUpstreamError ?? (() => {}),
     onOAuthRefresh: options.onOAuthRefresh ?? (() => {}),
   });
+}
+
+function isModelRequest(request: Request): boolean {
+  return (
+    request.method === "POST" &&
+    !new URL(request.url).pathname.endsWith("/count_tokens")
+  );
 }
 
 function readBearer(value: string | null): string | null {

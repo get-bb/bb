@@ -10,6 +10,7 @@ import {
   accountAddInputSchema,
   accountIdInputSchema,
   accountPriorityInputSchema,
+  accountRenameInputSchema,
   accountReorderInputSchema,
   accountPoolConfigSetInputSchema,
   bypassInputSchema,
@@ -35,6 +36,11 @@ import {
 import type { PoolOperations } from "./operations.js";
 import type { ClaudeOAuthLogin } from "./oauth-login.js";
 import type { CodexDeviceLogin } from "./codex-device-login.js";
+import {
+  startAccountThreadSchema,
+  switchThreadAccountSchema,
+} from "./thread-contract.js";
+import type { ThreadAccountRouting } from "./thread-routing.js";
 
 const DESCRIPTION = [
   "accountSelection decides where new conversations and failovers go. stay (the default) keeps the current account until it nears the switch threshold or fails, then moves down the list in priority order and does not go back when earlier accounts recover. first always starts on the first eligible account in priority order. spread starts on the eligible account with the fewest conversations from the last hour, then the most weekly quota left relative to the time until it resets. expiring-first starts on the eligible account whose longest limit window resets soonest; unknown resets sort last. Ties keep the list order. Except with stay, an account that just failed with a server error or connection failure goes last for one minute. Active marks the account new conversations start on; with spread, every account they are spread across.",
@@ -244,6 +250,7 @@ export function registerPoolCli(
   login: ClaudeOAuthLogin,
   codexLogin: CodexDeviceLogin,
   config: AccountPoolConfigController,
+  threadRouting: ThreadAccountRouting,
 ): void {
   async function startLogin(
     provider: PoolProvider,
@@ -291,6 +298,119 @@ export function registerPoolCli(
         "Manage Claude and Codex accounts and inspect the Account Pooler hub",
       description: DESCRIPTION,
       commands: {
+        "thread start": cliCommand({
+          summary: "Start a thread that requires one pool account",
+          description:
+            "The selected account is saved before the first message. If it is unavailable, the thread fails instead of silently using another account.",
+          options: {
+            account: {
+              type: "string",
+              required: true,
+              description: "Account UUID from `bb pool account list`",
+            },
+            project: {
+              type: "string",
+              required: true,
+              description: "Project ID",
+            },
+            prompt: {
+              type: "string",
+              required: true,
+              stdin: true,
+              description: "First message",
+            },
+            model: {
+              type: "string",
+              description: "Provider model; defaults to the project's choice",
+            },
+            environment: {
+              type: "string",
+              description: "Existing environment ID to reuse",
+            },
+            json: JSON_OPTION,
+          },
+          run: async (input) => {
+            const result = await threadRouting.start(
+              startAccountThreadSchema.parse({
+                accountId: input.options.account,
+                projectId: input.options.project,
+                prompt: input.options.prompt,
+                model: input.options.model,
+                environmentId: input.options.environment,
+              }),
+            );
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? json(result)
+                : `Started ${result.threadId}.\n`,
+            };
+          },
+        }),
+        "thread switch": cliCommand({
+          summary: "Move an idle thread to another account of its provider",
+          description:
+            "Keeps the conversation. The next message uses the new account, and the thread fails instead of silently using another one.",
+          positionals: [
+            { name: "thread-id", required: true, description: "Thread ID" },
+          ],
+          options: {
+            account: {
+              type: "string",
+              required: true,
+              description: "Account UUID from `bb pool account list`",
+            },
+            json: JSON_OPTION,
+          },
+          run: async (input) => {
+            const route = await threadRouting.switchAccount(
+              switchThreadAccountSchema.parse({
+                threadId: input.positionals["thread-id"],
+                accountId: input.options.account,
+              }),
+            );
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? json(route)
+                : `Switched ${route.threadId} to ${route.binding?.accountId}.\n`,
+            };
+          },
+        }),
+        "thread route": cliCommand({
+          summary: "Show a thread's required and last confirmed pool account",
+          positionals: [
+            { name: "thread-id", required: true, description: "Thread ID" },
+          ],
+          options: { json: JSON_OPTION },
+          run: async (input) => {
+            const route = await threadRouting.get(
+              input.positionals["thread-id"],
+            );
+            const confirmed =
+              route.binding !== null
+                ? route.lastServed?.requestedAccountId ===
+                    route.binding.accountId &&
+                  route.lastServed.accountId === route.binding.accountId
+                  ? route.lastServed.accountId
+                  : "unconfirmed"
+                : (route.lastServed?.accountId ?? "unavailable");
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? json(route)
+                : [
+                    `Thread: ${route.threadId}`,
+                    `Provider: ${route.providerId}`,
+                    `Route: ${route.route}`,
+                    `Required account: ${route.binding?.accountId ?? "automatic"}`,
+                    `Last confirmed account: ${confirmed}`,
+                    `Observed at: ${route.lastServed === null ? "unavailable" : new Date(route.lastServed.observedAt).toISOString()}`,
+                    "",
+                  ].join("\n"),
+            };
+          },
+        }),
         "account add": cliCommand({
           summary:
             "Sign in to a Claude or Codex account, or add an Anthropic API key",
@@ -595,6 +715,47 @@ export function registerPoolCli(
               stdout: input.options.json
                 ? json({ ok: true, account })
                 : `Set ${account.label} priority to ${account.priority}.\n`,
+            };
+          },
+        }),
+        "account rename": cliCommand({
+          summary: "Change the name shown for an account",
+          description:
+            "Changes only the displayed name. The account keeps its id, login, priority, and pinned conversations.",
+          positionals: [
+            { name: "id", description: "Account id", required: true },
+            {
+              name: "name",
+              description: "New name, up to 80 characters",
+              required: true,
+            },
+          ],
+          options: { json: JSON_OPTION },
+          run: async (input) => {
+            const parsed = accountRenameInputSchema.safeParse({
+              accountId: input.positionals.id,
+              name: input.positionals.name,
+            });
+            if (!parsed.success) {
+              throw new CliError(
+                parsed.error.issues[0]?.message ?? "Invalid account name.",
+                { code: "invalid_value" },
+              );
+            }
+            const account = await operations.rename(
+              parsed.data.accountId,
+              parsed.data.name,
+            );
+            if (account === null) {
+              throw new CliError("Account not found.", {
+                code: "account_not_found",
+              });
+            }
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? json({ ok: true, account })
+                : `Renamed ${account.id} to ${account.label}.\n`,
             };
           },
         }),

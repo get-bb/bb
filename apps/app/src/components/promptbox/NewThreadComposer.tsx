@@ -284,6 +284,7 @@ export interface NewThreadComposerProps {
   selectionScope: NewThreadComposerSelectionScope;
   seed?: NewThreadComposerSeed;
   resetKey?: string | number | null;
+  modelScope?: string;
   preferReadyProviderWhenUnset?: boolean;
   onSubmit: (request: NewThreadRequest) => void | Promise<void>;
   focusRequest?: number;
@@ -725,6 +726,7 @@ export function NewThreadComposer({
   selectionScope,
   seed,
   resetKey,
+  modelScope,
   preferReadyProviderWhenUnset = false,
   onSubmit,
   focusRequest,
@@ -1141,6 +1143,7 @@ export function NewThreadComposer({
     catalogProjectId: isProjectless ? undefined : projectId,
     resetKey: `${projectId}\0${seedSignature}`,
     resolveProviderRouting,
+    modelScope,
     initialProviderId: seed?.providerId ?? projectDefaults?.providerId,
     preferReadyProviderWhenUnset:
       preferReadyProviderWhenUnset && projectDefaults === null,

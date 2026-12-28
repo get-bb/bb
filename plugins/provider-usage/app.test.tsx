@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import type { UsageProvider } from "./usage-schema.js";
 import type { SidebarThread } from "@get-bb/plugin/ui";
 import {
@@ -19,6 +20,7 @@ type RemoteCall = (
 ) => Promise<unknown>;
 
 const GET_USAGE = "svc.bb--provider-usage.usage.getUsage";
+const RENAME_ACCOUNT = "svc.bb--provider-usage.usage.renameAccount";
 
 function loadApp(call: RemoteCall) {
   return loadPluginApp(() => import("./app"), {
@@ -636,6 +638,127 @@ it.each([
       slot.queryByRole("button", { name: "Retry usage refresh" }),
     ).toBeNull();
   }
+  await mounted.lifecycle.dispose();
+});
+
+it("shows unpooled providers beside pooled accounts with a logo and rename on every one", async () => {
+  const provider = (
+    providerId: string,
+    displayName: string,
+    accountLabel: string | null,
+  ): UsageProvider => ({
+    id: `${accountLabel === null ? "local" : "pool"}:${providerId}`,
+    providerId,
+    accountLabel,
+    displayName,
+    logoUrl: `/${providerId}.svg`,
+    icon: null,
+    strings: { iconTint: null },
+    signInHint: "Sign in.",
+    expiredHint: "Sign in again.",
+    usage: {
+      status: "ok",
+      accountEmail: accountLabel === null ? null : "work@example.com",
+      planLabel: null,
+      windows: [
+        { label: "Weekly limit", usedPercent: 12, resetsAt: null, cost: null },
+      ],
+    },
+  });
+  let pooledName = "work@example.com";
+  const requests: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const app = await loadApp(async (_pluginId, method, input) => {
+    const body = z.record(z.string(), z.unknown()).parse(input);
+    requests.push({ method, body });
+    if (method === RENAME_ACCOUNT) {
+      if (body.name === "Taken") throw new Error("Choose a different name.");
+      pooledName = String(body.name);
+      return { name: pooledName };
+    }
+    return {
+      machines: [
+        {
+          id: "host",
+          displayName: "Mac",
+          status: "connected",
+          error: null,
+          providers: [
+            provider("codex", "Codex", null),
+            provider("acp-antigravity", "Antigravity", null),
+          ],
+        },
+        {
+          id: "source:pool",
+          displayName: "Account Pooler",
+          status: "connected",
+          error: null,
+          providers: [provider("codex", "Codex", pooledName)],
+        },
+      ],
+    };
+  });
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  const pooled = await slot.findByRole("region", {
+    name: "Codex work@example.com",
+  });
+  const antigravity = slot.getByRole("region", { name: "Antigravity" });
+  expect(slot.getAllByRole("region")).toEqual([pooled, antigravity]);
+  expect(
+    pooled.querySelector('[data-provider-logo="/codex.svg"]'),
+  ).not.toBeNull();
+  expect(
+    antigravity.querySelector('[data-provider-logo="/acp-antigravity.svg"]'),
+  ).not.toBeNull();
+  expect(slot.getByRole("button", { name: "Rename Antigravity" })).toBeTruthy();
+
+  const measured = () =>
+    requests
+      .filter(({ body }) => Array.isArray(body.machineIds))
+      .map(({ body }) => JSON.stringify([body.machineIds, body.providerIds]));
+  await waitFor(() =>
+    expect(new Set(measured())).toEqual(
+      new Set([
+        JSON.stringify([["source:pool"], ["codex"]]),
+        JSON.stringify([["host"], ["acp-antigravity"]]),
+      ]),
+    ),
+  );
+
+  fireEvent.click(slot.getByRole("tab", { name: "Codex" }));
+  expect(
+    slot
+      .getByRole("region", { name: "Codex work@example.com" })
+      .querySelector('[data-provider-logo="/codex.svg"]'),
+  ).not.toBeNull();
+  fireEvent.click(
+    slot.getByRole("button", { name: "Rename work@example.com" }),
+  );
+  const input = slot.getByLabelText("Name for work@example.com");
+  fireEvent.change(input, { target: { value: "Taken" } });
+  fireEvent.click(slot.getByRole("button", { name: "Save" }));
+  expect((await slot.findByRole("alert")).textContent).toBe(
+    "Choose a different name.",
+  );
+  await waitFor(() => expect(input).toHaveProperty("disabled", false));
+  fireEvent.change(input, { target: { value: "Codex Work" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await slot.findByRole("region", { name: "Codex Work" });
+  expect(slot.getByText("work@example.com")).toBeTruthy();
+  await waitFor(() =>
+    expect(slot.queryByRole("button", { name: "Save" })).toBeNull(),
+  );
+  expect(
+    requests.filter(({ method }) => method === RENAME_ACCOUNT).at(-1)?.body,
+  ).toEqual({ id: "pool:codex", name: "Codex Work" });
   await mounted.lifecycle.dispose();
 });
 

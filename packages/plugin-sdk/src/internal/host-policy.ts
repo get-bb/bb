@@ -3198,6 +3198,7 @@ export function normalizeHttpRouteRegistration(
   path: string;
   auth: PluginHttpAuthMode;
   oauthScope: string | null;
+  prefix: boolean;
 } {
   const normalizedMethod = String(method).toUpperCase();
   if (!PLUGIN_HTTP_METHODS.has(normalizedMethod)) {
@@ -3243,7 +3244,31 @@ export function normalizeHttpRouteRegistration(
       `http route ${normalizedMethod} ${path} is already registered`,
     );
   }
-  return { method: normalizedMethod, path, auth, oauthScope };
+  const prefix = opts?.experimental_prefix ?? false;
+  if (typeof prefix !== "boolean") {
+    throw new Error(
+      `experimental_prefix for ${normalizedMethod} ${path} must be a boolean`,
+    );
+  }
+  if (prefix && path.endsWith("/")) {
+    throw new Error(
+      `experimental_prefix route ${normalizedMethod} ${path} must not end with "/"`,
+    );
+  }
+  return { method: normalizedMethod, path, auth, oauthScope, prefix };
+}
+
+/** An exact route wins; otherwise the longest prefix route above `path` does. */
+export function findHttpRoute<
+  TRoute extends { method: string; path: string; prefix: boolean },
+>(routes: readonly TRoute[], method: string, path: string): TRoute | undefined {
+  const candidates = routes.filter((route) => route.method === method);
+  return (
+    candidates.find((route) => route.path === path) ??
+    candidates
+      .filter((route) => route.prefix && path.startsWith(`${route.path}/`))
+      .sort((left, right) => right.path.length - left.path.length)[0]
+  );
 }
 
 export function normalizeWebSocketRouteRegistration(

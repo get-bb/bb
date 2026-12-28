@@ -115,3 +115,5 @@ export type UsageResource = z.infer<typeof usageResourceSchema> &
   UsageMeasurement;
 export const usageListMethod = "provider-usage.v1.listResources";
 export const usageFetchMethod = "provider-usage.v1.getResource";
+export const usageRenameMethod = "provider-usage.v1.renameResource";
+export const usageRenameResultSchema = z.object({ label: z.string().min(1) });

@@ -36,6 +36,7 @@ export function PluginNewThreadComposer({
   defaultServiceTier,
   defaultPermissionMode,
   defaultEnvironment,
+  modelScope,
   initialPrompt,
   placeholder,
   layout = "contained",
@@ -89,6 +90,7 @@ export function PluginNewThreadComposer({
       selectionScope="component-local"
       seed={seed}
       resetKey={defaultProjectId ?? null}
+      modelScope={modelScope}
       focusRequest={focusRequest}
       onSubmit={handleSubmit}
     >

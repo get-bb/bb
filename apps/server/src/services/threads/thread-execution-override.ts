@@ -185,6 +185,7 @@ async function loadThreadProviderModels(
     deps,
     {
       providerId: thread.providerId,
+      threadId: thread.id,
       ...(thread.environmentId !== null
         ? { environmentId: thread.environmentId }
         : {}),

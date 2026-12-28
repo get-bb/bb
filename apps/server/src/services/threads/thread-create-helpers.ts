@@ -1,6 +1,7 @@
 import {
   createThread,
   InvalidLifecycleOwnerError,
+  ProviderRouteInheritanceError,
   getThreadSectionById,
   getProjectSourceByHost,
   getProject,
@@ -112,6 +113,7 @@ export function createThreadRecord(
       lifecycleOwnerThreadId: args.request.lifecycleOwnerThreadId,
       originKind: args.request.originKind,
       originPluginId: args.request.originPluginId ?? null,
+      senderThreadId: args.request.senderThreadId,
       pluginMetadata: args.request.pluginMetadata,
       visibility: args.request.visibility,
       parentNotifications: args.request.parentNotifications,
@@ -128,6 +130,9 @@ export function createThreadRecord(
   } catch (error) {
     if (error instanceof InvalidLifecycleOwnerError) {
       throw new ApiError(400, "invalid_request", error.message);
+    }
+    if (error instanceof ProviderRouteInheritanceError) {
+      throw new ApiError(409, "provider_route_required", error.message);
     }
     if (
       sectionId !== null &&

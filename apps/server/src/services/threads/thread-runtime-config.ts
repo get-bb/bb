@@ -3,7 +3,12 @@ import {
   mergeHostAndProviderEnvironment,
 } from "../hosts/host-environment.js";
 import { THREAD_TOKEN_ENV_NAME } from "@bb/config/app-surface";
-import { getEnvironment, getHost, getProject } from "@bb/db";
+import {
+  getEnvironment,
+  getHost,
+  getProject,
+  listRequiredProviderRouteMetadata,
+} from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
   DynamicTool,
@@ -50,6 +55,7 @@ import {
 import { resolveDeprecatedWorkspaceProvisionType } from "../environments/environment-response.js";
 import { markTurnTraceSpan } from "../system/turn-trace.js";
 import { sliceUtf16Head } from "@bb/text-utils";
+import { assertRequiredProviderRoute } from "./thread-provider-route.js";
 
 const UPDATE_ENVIRONMENT_DIRECTORY_INSTRUCTIONS =
   "When the user asks you to move this thread to another checkout, worktree, or directory, or when you create a worktree or center this task's work in a different repository or checkout than this thread's directory, make sure the target directory exists, then call `update_environment_directory` with its absolute path so bb's working directory and Changes view match the active repository. After it succeeds, end the current turn; bb starts the next turn in the updated environment automatically so you can continue there.";
@@ -368,6 +374,16 @@ export async function resolveThreadRuntimeCommandConfig(
       },
     ],
   );
+  for (const route of listRequiredProviderRouteMetadata(
+    deps.db,
+    args.thread.id,
+  )) {
+    assertRequiredProviderRoute({
+      providerId: args.thread.providerId,
+      ...route,
+      contributedEnv,
+    });
+  }
   markTurnTraceSpan("runtimeConfig.env");
   const injectedSkillSources = (
     await resolveSkillCatalog(deps, {

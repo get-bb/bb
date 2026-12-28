@@ -25,6 +25,7 @@ interface ProviderModelsCommandOptions {
   machine?: string;
   project?: string;
   selectedModel?: string;
+  thread?: string;
 }
 
 interface MergeAvailableModelsArgs {
@@ -130,6 +131,10 @@ export function registerProviderCommands(
     )
     .option("--json", "Print machine-readable JSON output")
     .option("--selected-model <model>", "Discover reasoning for this model")
+    .option(
+      "--thread <id>",
+      "List what this thread can use, such as its chosen account's models",
+    )
     .action(
       action(
         async (
@@ -156,6 +161,7 @@ export function registerProviderCommands(
             ...(opts.selectedModel
               ? { selectedModel: opts.selectedModel }
               : {}),
+            ...(opts.thread ? { threadId: opts.thread } : {}),
           });
           const models = mergeAvailableModels({
             models: executionOptions.models,

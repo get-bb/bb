@@ -50,6 +50,7 @@ import {
 } from "@get-bb/plugin-sdk";
 import {
   enforcePluginCliOutputLimit,
+  findHttpRoute,
   pluginCliFailureResult,
   normalizePluginAgentConfiguration,
   normalizePluginMcpServers,
@@ -2427,9 +2428,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     getHttpRoute(id, method, path) {
       const normalizedMethod = method.toUpperCase();
       return wireLookup(id, (plugin) =>
-        plugin.handle.httpRoutes.find(
-          (route) => route.method === normalizedMethod && route.path === path,
-        ),
+        findHttpRoute(plugin.handle.httpRoutes, normalizedMethod, path),
       );
     },
 

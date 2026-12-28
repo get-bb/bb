@@ -164,6 +164,32 @@ export class AccountStore {
     return this.update(id, (account) => ({ ...account, priority }));
   }
 
+  async rename(id: string, label: string): Promise<Account | null> {
+    return this.serialized(async () => {
+      const accounts = await this.list();
+      const current = accounts.find((account) => account.id === id);
+      if (current === undefined) return null;
+      if (
+        accounts.some(
+          (account) =>
+            account.id !== id &&
+            account.provider === current.provider &&
+            account.label.toLowerCase() === label.toLowerCase(),
+        )
+      ) {
+        throw new Error(
+          `Another ${current.provider === "claude" ? "Claude" : "Codex"} account is already named “${label}”. Choose a different name.`,
+        );
+      }
+      const renamed = accountSchema.parse({ ...current, label });
+      await this.kv.set(
+        ACCOUNTS_KEY,
+        accounts.map((account) => (account.id === id ? renamed : account)),
+      );
+      return renamed;
+    });
+  }
+
   async setSubscriptionType(
     id: string,
     subscriptionType: string,
@@ -600,6 +626,11 @@ export class RoutingStore {
   async setBypassed(threadId: string, bypassed: boolean): Promise<void> {
     if (bypassed) await this.kv.set(this.bypassKey(threadId), true);
     else await this.kv.delete(this.bypassKey(threadId));
+  }
+
+  async forgetThread(threadId: string): Promise<void> {
+    await this.kv.delete(this.bypassKey(threadId));
+    await this.kv.delete(this.routedKey(threadId));
   }
 
   async recordRouted(threadId: string, hostId: string): Promise<void> {

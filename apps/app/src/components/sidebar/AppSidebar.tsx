@@ -137,7 +137,7 @@ export function AppSidebar({
 
   const handleNewChat = useCallback(() => {
     closeOnMobile();
-    openNewThread({ focusPrompt: true });
+    openNewThread({ focusPrompt: true, split: true });
   }, [closeOnMobile, openNewThread]);
 
   const showThreadShortcuts = useCallback(() => {

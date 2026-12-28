@@ -371,6 +371,18 @@ export const accountPriorityInputSchema = z
   .object({ accountId: z.string().uuid(), priority: z.number().int() })
   .strict();
 
+export const accountRenameInputSchema = z
+  .object({
+    accountId: z.string().uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Enter a name.")
+      .max(80, "Use 80 characters or fewer.")
+      .regex(/^\P{Cc}+$/u, "Use a single line of text."),
+  })
+  .strict();
+
 export const accountReorderInputSchema = z
   .object({
     provider: providerSchema,

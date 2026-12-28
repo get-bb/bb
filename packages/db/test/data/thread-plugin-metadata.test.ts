@@ -7,18 +7,23 @@ import { threadPluginMetadata } from "../../src/schema.js";
 import { withWriteAfterFirstRead } from "../helpers/interleave.js";
 import { createProject } from "../../src/data/projects.js";
 import {
+  archiveThread,
   createThread,
   deleteThread,
+  markThreadDeleted,
   searchThreadsWithPendingInteractionState,
 } from "../../src/data/threads.js";
 import {
   getThreadPluginMetadata,
+  environmentRequiresProviderRoute,
   insertThreadPluginMetadata,
+  listRequiredProviderRouteMetadata,
   listThreadPluginMetadataRows,
   patchThreadPluginMetadata,
 } from "../../src/data/thread-plugin-metadata.js";
 import { noopNotifier } from "../../src/notifier.js";
-import { upsertHost } from "../../src/data/hosts.js";
+import { listHosts, upsertHost } from "../../src/data/hosts.js";
+import { createEnvironment } from "../../src/data/environments.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
@@ -34,6 +39,154 @@ function setup(name: string) {
   });
   return { db, project };
 }
+
+describe("required provider routes", () => {
+  const metadata = {
+    accountBinding: { accountId: "work" },
+    "bb.requiredProviderRoute": { providerId: "codex" },
+  };
+
+  function seedSource(name: string) {
+    const { db, project } = setup(name);
+    const create = (input: Partial<Parameters<typeof createThread>[2]>) =>
+      createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: project.id,
+        providerId: "codex",
+        ...input,
+      });
+    const source = create({
+      originPluginId: "pool",
+      pluginMetadata: { pluginId: "pool", metadata },
+    });
+    insertThreadPluginMetadata(db, {
+      threadId: source.id,
+      pluginId: "notes",
+      metadata: { note: "source only" },
+    });
+    return { db, project, create, source };
+  }
+
+  it("copies only the required route to a fork, whoever starts it", () => {
+    const { db, create, source } = seedSource("fork-route");
+    const fork = { originKind: "fork", sourceThreadId: source.id } as const;
+    const appFork = create(fork);
+    const sideChat = create({
+      ...fork,
+      originPluginId: "side-chat",
+      pluginMetadata: { pluginId: "side-chat", metadata: { anchor: "a" } },
+    });
+    const forkOfFork = create({ ...fork, sourceThreadId: sideChat.id });
+    for (const thread of [appFork, sideChat, forkOfFork]) {
+      expect(listRequiredProviderRouteMetadata(db, thread.id)).toEqual([
+        { pluginId: "pool", metadata, corrupt: false },
+      ]);
+      expect(getThreadPluginMetadata(db, thread.id, "notes").metadata).toEqual(
+        {},
+      );
+    }
+    expect(
+      getThreadPluginMetadata(db, sideChat.id, "side-chat").metadata,
+    ).toEqual({ anchor: "a" });
+    expect(listRequiredProviderRouteMetadata(db, create({}).id)).toEqual([]);
+  });
+
+  it("keeps the inherited route when its own plugin adds metadata to the fork", () => {
+    const { db, create, source } = seedSource("fork-merge");
+    const fork = create({
+      originKind: "fork",
+      sourceThreadId: source.id,
+      originPluginId: "pool",
+      pluginMetadata: { pluginId: "pool", metadata: { extra: true } },
+    });
+    expect(getThreadPluginMetadata(db, fork.id, "pool").metadata).toEqual({
+      ...metadata,
+      extra: true,
+    });
+  });
+
+  it("gives a child the account of its parent and of the agent starting it", () => {
+    const { db, create, source } = seedSource("child-route");
+    const plain = create({});
+    for (const input of [
+      { parentThreadId: source.id },
+      { senderThreadId: source.id },
+      { parentThreadId: plain.id, senderThreadId: source.id },
+      { parentThreadId: source.id, senderThreadId: source.id },
+    ]) {
+      expect(
+        listRequiredProviderRouteMetadata(db, create(input).id),
+      ).toEqual([{ pluginId: "pool", metadata, corrupt: false }]);
+    }
+    expect(
+      listRequiredProviderRouteMetadata(
+        db,
+        create({ parentThreadId: plain.id }).id,
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses conflicting accounts unless the new thread names its own", () => {
+    const { db, create, source } = seedSource("child-conflict");
+    const personal = {
+      accountBinding: { accountId: "personal" },
+      "bb.requiredProviderRoute": { providerId: "codex", personal: true },
+    };
+    const pluginMetadata = { pluginId: "pool", metadata: personal };
+    const other = create({ originPluginId: "pool", pluginMetadata });
+    const both = { parentThreadId: source.id, senderThreadId: other.id };
+    expect(() => create(both)).toThrow("different provider accounts");
+    for (const input of [both, { parentThreadId: source.id }]) {
+      const child = create({ ...input, originPluginId: "pool", pluginMetadata });
+      expect(getThreadPluginMetadata(db, child.id, "pool").metadata).toEqual(
+        personal,
+      );
+    }
+  });
+
+  it("finds a required route among an environment's threads until they are deleted", () => {
+    const { db, project, create } = seedSource("environment-route");
+    const environment = createEnvironment(db, noopNotifier, {
+      projectId: project.id,
+      hostId: listHosts(db)[0]!.id,
+      providerOwnsPath: false,
+      path: "/tmp/environment-route",
+    });
+    create({ environmentId: environment.id });
+    expect(environmentRequiresProviderRoute(db, environment.id)).toBe(false);
+    const required = create({
+      environmentId: environment.id,
+      pluginMetadata: { pluginId: "pool", metadata },
+    });
+    archiveThread(db, noopNotifier, required.id);
+    expect(environmentRequiresProviderRoute(db, environment.id)).toBe(true);
+    markThreadDeleted(db, noopNotifier, { threadId: required.id });
+    expect(environmentRequiresProviderRoute(db, environment.id)).toBe(false);
+  });
+
+  it("reports corrupt requirements and refuses to fork them", () => {
+    const { db, create } = seedSource("fork-corrupt");
+    const corrupt = (metadataJson: string) => {
+      const thread = create({ originPluginId: "pool" });
+      db.insert(threadPluginMetadata)
+        .values([
+          { threadId: thread.id, pluginId: "pool", metadataJson },
+          { threadId: thread.id, pluginId: "notes", metadataJson: "{" },
+        ])
+        .run();
+      return thread;
+    };
+    for (const json of ["{", '{"bb.requiredProviderRoute":']) {
+      const source = corrupt(json);
+      expect(listRequiredProviderRouteMetadata(db, source.id)).toEqual([
+        { pluginId: "pool", metadata: {}, corrupt: true },
+      ]);
+      expect(() =>
+        create({ originKind: "fork", sourceThreadId: source.id }),
+      ).toThrow("could not be read");
+    }
+  });
+});
 
 describe("thread plugin metadata persistence", () => {
   it("seeds one namespace and returns {} when absent", () => {

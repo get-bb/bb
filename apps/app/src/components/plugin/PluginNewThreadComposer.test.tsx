@@ -117,6 +117,7 @@ function render(element: ReactNode) {
 
 const mocks = vi.hoisted(() => ({
   unknownReasoning: false,
+  modelRequests: [] as Array<{ modelScope?: string }>,
   promptBoxProps: [] as Array<Record<string, any>>,
   copyAttachments: vi.fn(),
   uploadAttachment: vi.fn(),
@@ -362,8 +363,12 @@ vi.mock("@/hooks/queries/system-queries", () => ({
       },
     },
   }),
-  useSystemExecutionOptions: () =>
-    useSyncExternalStore(subscribeToModelsLoading, () => mocks.modelsLoading)
+  useSystemExecutionOptions: (args: { modelScope?: string }) => {
+    mocks.modelRequests.push(args);
+    return useSyncExternalStore(
+      subscribeToModelsLoading,
+      () => mocks.modelsLoading,
+    )
       ? {
           data: undefined,
           isLoading: true,
@@ -446,7 +451,8 @@ vi.mock("@/hooks/queries/system-queries", () => ({
           isLoading: false,
           isError: false,
           isPlaceholderData: false,
-        },
+        };
+  },
 }));
 
 vi.mock("@/hooks/queries/thread-panel-queries", () => ({
@@ -1073,6 +1079,28 @@ describe("PluginNewThreadComposer seeding", () => {
     expect(submitted[0]?.executionInputSources?.reasoningLevel).toBe(
       STORED_REQUEST.executionInputSources?.reasoningLevel,
     );
+  });
+
+  it("asks for the models of the scope a plugin names, and only then", async () => {
+    const renderScoped = (draftKey: string, modelScope?: string) => {
+      mocks.modelRequests.length = 0;
+      render(
+        <MemoryRouter>
+          <PluginNewThreadComposer
+            draftKey={draftKey}
+            defaultProjectId="proj_1"
+            modelScope={modelScope}
+            onSubmit={() => {}}
+          />
+        </MemoryRouter>,
+      );
+      return new Set(mocks.modelRequests.map((args) => args.modelScope));
+    };
+    expect(renderScoped("scoped-models", "acct-team")).toEqual(
+      new Set(["acct-team"]),
+    );
+    cleanup();
+    expect(renderScoped("shared-models")).toEqual(new Set([undefined]));
   });
 
   it("round-trips a stored request submitted untouched", async () => {

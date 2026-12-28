@@ -344,7 +344,7 @@ instead of rerunning the script. Provider-specific preparation runs inside
 `bb.http.route(method, path, handler, { auth? })` mounts an exact-match route
 at `/api/v1/plugins/<id>/http/<path>`. The allowed methods are `GET`, `POST`,
 `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS`. The path must start with `/`.
-The router treats `:` and `*` literally. A Hono handler returns a `Response` or `Promise<Response>`.
+The router treats `:` and `*` literally. `experimental_prefix: true` also serves every path below the route's own (`/threads` serves `/threads/a/b`); an exact route wins, then the longest prefix, and the handler reads the rest from the request URL. A Hono handler returns a `Response` or `Promise<Response>`.
 Auth modes:
 
 - `"local"` (default) — a signed-in caller (anyone while Require sign-in is

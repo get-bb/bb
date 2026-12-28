@@ -474,7 +474,9 @@ type SystemExecutionOptionsQueryKey = readonly [
   string | null,
   string | null,
   string | null,
-  selectedModel?: string,
+  selectedModel?: string | null,
+  threadId?: string | null,
+  modelScope?: string | null,
 ];
 type AllSystemExecutionOptionsQueryKeyPrefix = readonly [
   typeof SYSTEM_EXECUTION_OPTIONS_QUERY_KEY,
@@ -1138,6 +1140,8 @@ interface SystemExecutionOptionsQueryKeyArgs {
   providerId: string | null;
   projectId?: string | null;
   selectedModel?: string;
+  threadId?: string;
+  modelScope?: string;
 }
 
 export function systemExecutionOptionsQueryKey({
@@ -1146,6 +1150,8 @@ export function systemExecutionOptionsQueryKey({
   providerId,
   projectId = null,
   selectedModel,
+  threadId,
+  modelScope,
 }: SystemExecutionOptionsQueryKeyArgs): SystemExecutionOptionsQueryKey {
   return [
     SYSTEM_EXECUTION_OPTIONS_QUERY_KEY,
@@ -1153,9 +1159,11 @@ export function systemExecutionOptionsQueryKey({
     hostId,
     providerId,
     projectId,
-    ...(selectedModel === undefined
-      ? ([] as const)
-      : ([selectedModel] as const)),
+    ...(threadId !== undefined || modelScope !== undefined
+      ? ([selectedModel ?? null, threadId ?? null, modelScope ?? null] as const)
+      : selectedModel === undefined
+        ? ([] as const)
+        : ([selectedModel] as const)),
   ];
 }
 

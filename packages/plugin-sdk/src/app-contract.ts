@@ -6405,6 +6405,12 @@ export interface NewThreadComposerProps {
    */
   defaultEnvironment?: CreateThreadEnvironmentArgs;
   /**
+   * Lists models for one plugin-defined scope, such as an account, instead of
+   * the machine's shared list. bb passes it unread to the provider environment
+   * hook as `modelCatalog.scope`.
+   */
+  modelScope?: string;
+  /**
    * Seeds the draft, only while the draft is still empty. In a string,
    * serialized `@thread:<id>`, `@project:<id>`, and `@section:<id>` tokens
    * become mention pills with host-resolved titles/names. Missing

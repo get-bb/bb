@@ -1916,7 +1916,10 @@ describe("ThreadDetailPromptArea", () => {
     });
 
     expect(mocks.useThreadCreationOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ initialModel: "claude-opus-4-8" }),
+      expect.objectContaining({
+        initialModel: "claude-opus-4-8",
+        catalogThreadId: expect.stringMatching(/^thr/u),
+      }),
     );
     expect(screen.getByTestId("selected-model").textContent).toBe(
       "claude-opus-4-8",

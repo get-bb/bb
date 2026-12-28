@@ -24,6 +24,7 @@ import {
   threadTurnRequests,
   threads,
 } from "../schema.js";
+import { permitLockedThreadTurnRequests } from "./provider-route-lock.js";
 
 export interface ThreadTurnRequestState {
   hostId: string;
@@ -215,6 +216,10 @@ export function writeThreadLifecycleStateInTransaction(
       threadId,
     });
     if (args.next.requests.length > 0) {
+      permitLockedThreadTurnRequests(tx, {
+        threadId,
+        requestIds: args.next.requests.map((request) => request.requestId),
+      });
       tx.insert(threadTurnRequests)
         .values(
           args.next.requests.map((request) => ({

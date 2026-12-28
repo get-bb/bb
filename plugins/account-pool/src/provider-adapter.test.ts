@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   fetchOAuthRefresh,
+  mountedUpstreamUrl,
   parseOAuthRefreshResponse,
   TransientOAuthRefreshError,
 } from "./provider-adapter.js";
@@ -265,5 +266,53 @@ describe("OAuth refresh transport", () => {
     } finally {
       timeout.mockRestore();
     }
+  });
+});
+
+describe("mountedUpstreamUrl", () => {
+  it("strips per-thread route segments before forwarding upstream without leaking thread IDs", () => {
+    const claudeMessage = mountedUpstreamUrl(
+      new Request(
+        "http://127.0.0.1/api/v1/plugins/account-pool/http/threads/thr_abc123/v1/messages?beta=true",
+      ),
+      "https://api.anthropic.com",
+      "claude/",
+    );
+    expect(claudeMessage.href).toBe(
+      "https://api.anthropic.com/v1/messages?beta=true",
+    );
+
+    const claudeModels = mountedUpstreamUrl(
+      new Request(
+        "http://127.0.0.1/api/v1/plugins/account-pool/http/threads/thr_abc123/claude/v1/models?limit=100",
+      ),
+      "https://api.anthropic.com",
+      "claude/",
+    );
+    expect(claudeModels.href).toBe(
+      "https://api.anthropic.com/v1/models?limit=100",
+    );
+
+    const codexResponses = mountedUpstreamUrl(
+      new Request(
+        "http://127.0.0.1/api/v1/plugins/account-pool/http/threads/thr_abc123/v1/responses",
+      ),
+      "https://chatgpt.com/backend-api/codex",
+      "v1/",
+    );
+    expect(codexResponses.href).toBe(
+      "https://chatgpt.com/backend-api/codex/responses",
+    );
+
+    const pooledResponses = mountedUpstreamUrl(
+      new Request(
+        "http://127.0.0.1/api/v1/plugins/account-pool/http/v1/responses",
+      ),
+      "https://chatgpt.com/backend-api/codex",
+      "v1/",
+    );
+    expect(pooledResponses.href).toBe(
+      "https://chatgpt.com/backend-api/codex/responses",
+    );
   });
 });

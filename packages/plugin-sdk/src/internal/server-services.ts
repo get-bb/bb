@@ -13,6 +13,8 @@ export interface Http {
     options?: {
       auth?: PluginHttpAuthMode;
       oauthScope?: string;
+      /** Also serve every path below this one. An exact route wins, then the longest prefix. */
+      prefix?: boolean;
     },
   ): void;
   caller: Routes["experimental_caller"];
@@ -29,10 +31,11 @@ export function httpService(routes: Routes, signal: AbortSignal): Http {
   return {
     route(method, path, handler, options) {
       signal.throwIfAborted();
-      const { auth, oauthScope } = options ?? {};
+      const { auth, oauthScope, prefix } = options ?? {};
       routes.route(method, path, handler, {
         auth,
         experimental_oauthScope: oauthScope,
+        experimental_prefix: prefix,
       });
     },
     caller(context) {

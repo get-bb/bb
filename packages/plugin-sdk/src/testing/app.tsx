@@ -1212,6 +1212,7 @@ function TestNewThreadComposer({
   defaultServiceTier,
   defaultPermissionMode,
   defaultEnvironment,
+  modelScope,
   initialPrompt,
   placeholder,
   layout = "contained",
@@ -1242,6 +1243,7 @@ function TestNewThreadComposer({
           ? ""
           : JSON.stringify(defaultEnvironment)
       }
+      data-model-scope={modelScope ?? ""}
       data-layout={layout}
       data-focus-request={focusRequest ?? 0}
       data-draft-key={draftKey ?? ""}

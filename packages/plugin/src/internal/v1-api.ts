@@ -657,6 +657,10 @@ export const v1AppExports = {
 export const v1ServerExports = {
   defineRpcContract: "defineService from @get-bb/plugin",
   experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
+  experimental_REQUIRED_PROVIDER_ROUTE_METADATA_KEY:
+    "REQUIRED_PROVIDER_ROUTE_METADATA_KEY from @get-bb/plugin/experimental",
+  experimental_requiredProviderRouteSchema:
+    "requiredProviderRouteSchema from @get-bb/plugin/experimental",
 } as const;
 
 /** Entry points whose exports moved here without `experimental_` or `Experimental` in their name. */

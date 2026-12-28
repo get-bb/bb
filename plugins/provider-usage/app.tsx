@@ -17,9 +17,12 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
+import { z } from "zod";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { isNonImeKey } from "@/lib/ime-keyboard";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -41,6 +44,7 @@ import {
 } from "@/components/ui/option-display";
 import {
   providerUsageTone,
+  selectUnpooledMachine,
   selectUsageMachine,
   type UsageMachine,
   type UsageProvider,
@@ -72,6 +76,13 @@ export interface UsageStoreSnapshot {
 type GetUsage = Client<typeof UsageReports, "app">["getUsage"];
 
 const ALL_PROVIDERS_TAB_ID = "all";
+const NO_MACHINES: UsageMachine[] = [];
+const refreshTargetsSchema = z.array(
+  z.object({
+    machineIds: z.array(z.string()),
+    providerIds: z.array(z.string()),
+  }),
+);
 const CARD_MAX_AGE_MS = 2 * 60_000;
 const FOCUS_MAX_AGE_MS = 5 * 60_000;
 const SAFETY_REFRESH_INTERVAL_MS = 30 * 60_000;
@@ -338,17 +349,102 @@ function accountStatusMessage(
   }
 }
 
+type RenameAccount = (id: string, name: string) => Promise<unknown>;
+
+function AccountNameEditor({
+  account,
+  name,
+  onRename,
+  onClose,
+}: {
+  account: UsageProvider;
+  name: string;
+  onRename: RenameAccount;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const next = draft.trim();
+    if (next === "" || saving) return;
+    if (next === name) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onRename(account.id, next);
+      onClose();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Couldn’t save the name.",
+      );
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="col-span-full space-y-1 pb-1">
+      <div className="flex min-w-0 items-center gap-1">
+        <Input
+          autoFocus
+          maxLength={80}
+          aria-label={`Name for ${name}`}
+          className="h-6 min-w-0 flex-1 px-1.5 text-2xs"
+          value={draft}
+          disabled={saving}
+          onChange={(event) => setDraft(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          onKeyDown={(event) => {
+            if (isNonImeKey(event, "Enter")) void save();
+            if (isNonImeKey(event, "Escape")) {
+              event.stopPropagation();
+              onClose();
+            }
+          }}
+        />
+        <Button
+          type="button"
+          size="sm"
+          className="h-6 px-2 text-2xs"
+          disabled={saving || draft.trim() === ""}
+          onClick={() => void save()}
+        >
+          Save
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-6 px-1.5 text-2xs"
+          disabled={saving}
+          onClick={onClose}
+        >
+          Cancel
+        </Button>
+      </div>
+      {error === null ? null : (
+        <p role="alert" className="text-2xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function AccountUsage({
   account,
   loading,
   unavailable,
-  showProvider,
+  onRename,
 }: {
   account: UsageProvider;
   loading: boolean;
   unavailable: boolean;
-  showProvider: boolean;
+  onRename: RenameAccount | null;
 }) {
+  const [renaming, setRenaming] = useState(false);
   const usage = account.usage;
   const email = usage?.status === "ok" ? usage.accountEmail : null;
   const title = account.accountLabel ?? email ?? account.displayName;
@@ -363,30 +459,53 @@ function AccountUsage({
         : accountStatusMessage(account, windows);
   return (
     <section
-      aria-label={showProvider ? `${account.displayName} ${title}` : title}
+      aria-label={
+        title.toLowerCase().startsWith(account.displayName.toLowerCase())
+          ? title
+          : `${account.displayName} ${title}`
+      }
       className="col-span-full grid grid-cols-subgrid"
     >
       <div className="col-span-full flex h-5 min-w-0 items-center gap-1.5">
-        {showProvider ? (
-          <ProviderIcon
-            providerKind="agent"
-            provider={{ ...account, id: account.providerId }}
-            fallback="Bot"
-            className="size-3 shrink-0"
-          />
-        ) : null}
+        <ProviderIcon
+          providerKind="agent"
+          provider={{ ...account, id: account.providerId }}
+          fallback="Bot"
+          className="size-3 shrink-0"
+        />
         <h3
           title={title}
-          className="min-w-0 flex-1 truncate text-2xs font-medium text-sidebar-foreground"
+          className="min-w-0 truncate text-2xs font-medium text-sidebar-foreground"
         >
           {title}
         </h3>
+        {onRename === null ? null : (
+          <button
+            type="button"
+            title="Rename"
+            aria-label={`Rename ${title}`}
+            aria-expanded={renaming}
+            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            onClick={() => setRenaming((open) => !open)}
+          >
+            <Icon name="Edit" aria-hidden="true" className="size-3" />
+          </button>
+        )}
+        <span className="flex-1" />
         {plan === null ? null : (
           <span className="shrink-0 rounded-sm bg-sidebar-border/60 px-1 py-0.5 text-2xs leading-none text-subtle-foreground">
             {plan}
           </span>
         )}
       </div>
+      {renaming && onRename !== null ? (
+        <AccountNameEditor
+          account={account}
+          name={title}
+          onRename={onRename}
+          onClose={() => setRenaming(false)}
+        />
+      ) : null}
       {email !== null && email !== title ? (
         <p
           title={email}
@@ -417,12 +536,12 @@ function ProviderAccounts({
   accounts,
   loading,
   unavailable,
-  showProvider,
+  onRename,
 }: {
   accounts: UsageProvider[];
   loading: boolean;
   unavailable: boolean;
-  showProvider: boolean;
+  onRename: RenameAccount | null;
 }) {
   return accounts.map((account) => (
     <AccountUsage
@@ -430,7 +549,7 @@ function ProviderAccounts({
       account={account}
       loading={loading}
       unavailable={unavailable}
-      showProvider={showProvider}
+      onRename={onRename}
     />
   ));
 }
@@ -515,12 +634,14 @@ export function ProviderUsageStatusContent({
   threadMachineId,
   refreshEnabled = true,
   machineSelectionStorageKey = null,
+  onRename = null,
 }: SidebarFooterDisclosureProps & {
   getUsage: GetUsage;
   snapshot: UsageStoreSnapshot;
   threadMachineId: string | null;
   refreshEnabled?: boolean;
   machineSelectionStorageKey?: string | null;
+  onRename?: RenameAccount | null;
 }) {
   const [, refreshCountdowns] = useState(0);
   useEffect(() => {
@@ -530,7 +651,7 @@ export function ProviderUsageStatusContent({
     );
     return () => window.clearInterval(timer);
   }, []);
-  const machines = snapshot.data?.machines ?? [];
+  const machines = snapshot.data?.machines ?? NO_MACHINES;
   const [requestedMachineId, setRequestedMachineId] = useState<string | null>(
     () => readSelectedMachine(machineSelectionStorageKey),
   );
@@ -542,12 +663,19 @@ export function ProviderUsageStatusContent({
     requestedMachineId,
     threadMachineId,
   );
+  const localMachine = useMemo(
+    () => selectUnpooledMachine(machines, activeMachine, threadMachineId),
+    [machines, activeMachine, threadMachineId],
+  );
   const providers = useMemo(() => {
     const groups = new Map<
       string,
       UsageProvider & { accounts: UsageProvider[] }
     >();
-    for (const account of activeMachine?.providers ?? []) {
+    for (const account of [
+      ...(activeMachine?.providers ?? []),
+      ...(localMachine?.providers ?? []),
+    ]) {
       if (account.usage?.status === "not_installed") continue;
       const group = groups.get(account.providerId);
       if (group) group.accounts.push(account);
@@ -559,7 +687,7 @@ export function ProviderUsageStatusContent({
         });
     }
     return [...groups.values()];
-  }, [activeMachine]);
+  }, [activeMachine, localMachine]);
   const requestedProviderId =
     activeMachine === null
       ? null
@@ -635,27 +763,36 @@ export function ProviderUsageStatusContent({
               }
             : null;
   const panelId = useId();
-  const activeMachineId = activeMachine?.id ?? null;
   const activeProviderId = activeProvider?.id ?? null;
   const refreshProviderIds = isAllTab
     ? providers.map((provider) => provider.id)
     : activeProviderId === null
       ? []
       : [activeProviderId];
-  const refreshProviderKey = refreshProviderIds.join("\n");
+  const refreshTargets = [activeMachine, localMachine].flatMap((machine) => {
+    if (machine === null) return [];
+    const providerIds = refreshProviderIds.filter((id) =>
+      machine.providers.some((provider) => provider.providerId === id),
+    );
+    return providerIds.length === 0
+      ? []
+      : [{ machineIds: [machine.id], providerIds }];
+  });
+  const refreshKey = JSON.stringify(refreshTargets);
 
   useEffect(() => {
     if (!refreshEnabled) return;
-    if (activeMachineId === null || refreshProviderKey === "") return;
+    const targets = refreshTargetsSchema.parse(JSON.parse(refreshKey));
+    if (targets.length === 0) return;
     const refresh = () => {
       if (document.visibilityState === "hidden") return;
-      void refreshUsage({
-        getUsage,
-        force: false,
-        machineIds: [activeMachineId],
-        providerIds: refreshProviderKey.split("\n"),
-        maxAgeMs: CARD_MAX_AGE_MS,
-      });
+      for (const target of targets)
+        void refreshUsage({
+          getUsage,
+          force: false,
+          ...target,
+          maxAgeMs: CARD_MAX_AGE_MS,
+        });
     };
     refresh();
     const timer = window.setInterval(refresh, CARD_MAX_AGE_MS);
@@ -664,7 +801,7 @@ export function ProviderUsageStatusContent({
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [activeMachineId, getUsage, refreshProviderKey, refreshEnabled]);
+  }, [getUsage, refreshKey, refreshEnabled]);
 
   const selectMachine = useCallback(
     (machineId: string) => {
@@ -693,13 +830,17 @@ export function ProviderUsageStatusContent({
   );
 
   const reload = () => {
-    void refreshUsage({
-      getUsage,
-      force: true,
-      machineIds: activeMachineId === null ? null : [activeMachineId],
-      maxAgeMs: 0,
-      providerIds: refreshProviderIds,
-    });
+    const targets =
+      refreshTargets.length > 0
+        ? refreshTargets
+        : [
+            {
+              machineIds: activeMachine === null ? null : [activeMachine.id],
+              providerIds: refreshProviderIds,
+            },
+          ];
+    for (const target of targets)
+      void refreshUsage({ getUsage, force: true, ...target, maxAgeMs: 0 });
   };
 
   const handleTabKeyDown = (
@@ -902,7 +1043,7 @@ export function ProviderUsageStatusContent({
                   accounts={provider.accounts}
                   loading={snapshot.isRefreshing}
                   unavailable={unavailable}
-                  showProvider
+                  onRename={onRename}
                 />
               </div>
             ))}
@@ -913,7 +1054,7 @@ export function ProviderUsageStatusContent({
               accounts={activeProvider.accounts}
               loading={snapshot.isRefreshing}
               unavailable={unavailable}
-              showProvider={false}
+              onRename={onRename}
             />
           </div>
         )}
@@ -924,7 +1065,7 @@ export function ProviderUsageStatusContent({
 
 function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
   const pluginId = usePluginId();
-  const { getUsage } = useService(UsageReports);
+  const { getUsage, renameAccount } = useService(UsageReports);
   const snapshot = useSyncExternalStore(
     subscribeStore,
     getStoreSnapshot,
@@ -938,6 +1079,19 @@ function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
         ?.id ?? null,
     [sidebarThreads.threads, threadId],
   );
+  const rename = useCallback(
+    async (id: string, name: string) => {
+      await renameAccount({ id, name });
+      await refreshUsage({
+        getUsage,
+        force: false,
+        machineIds: null,
+        maxAgeMs: SAFETY_REFRESH_INTERVAL_MS,
+        providerIds: [],
+      });
+    },
+    [getUsage, renameAccount],
+  );
   return (
     <ProviderUsageStatusContent
       {...props}
@@ -945,6 +1099,7 @@ function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
       snapshot={snapshot}
       threadMachineId={threadMachineId}
       machineSelectionStorageKey={`bb.${pluginId}.selected-machine.v1`}
+      onRename={rename}
     />
   );
 }

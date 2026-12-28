@@ -2,6 +2,7 @@ import type { PromptHistoryEntry } from "@bb/domain";
 import {
   getAppSettings,
   getDatabaseDataVersion,
+  getEnvironment,
   getThreadPluginMetadata,
   patchThreadPluginMetadata,
   getLatestThreadSequence,
@@ -225,6 +226,15 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
       deps.logger.warn(
         `Replaced corrupt plugin metadata for thread ${thread.id}, plugin ${payload.pluginId}`,
       );
+    }
+    const environment =
+      thread.environmentId === null
+        ? null
+        : getEnvironment(deps.db, thread.environmentId);
+    if (environment !== null) {
+      deps.hub.notifyHost(environment.hostId, [
+        "provider-model-catalog-changed",
+      ]);
     }
     return context.json(result.metadata);
   });

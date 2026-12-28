@@ -26,6 +26,8 @@ export type ProviderModelsArgs = (
 ) & {
   providerId?: string;
   selectedModel?: string;
+  threadId?: string;
+  modelScope?: string;
   preferCached?: boolean;
   signal?: AbortSignal;
 };

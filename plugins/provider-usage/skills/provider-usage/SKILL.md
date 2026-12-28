@@ -10,6 +10,14 @@ bb settings usage [--machine <id-or-name>] [--refresh] --json
 bb pool account list --json
 ```
 
+To rename an account, use Rename beside its name in the card,
+`bb pool account rename <id> <name>` for a pooled account, or this call with input
+`{"id": "<plugin-id>:<resource-id>", "name": "<name>"}` for any listed account:
+
+```sh
+bb plugin rpc call bb--provider-usage renameAccount --input-file <json-path> --json
+```
+
 `bb settings usage` covers only the accounts signed in on one machine. Pooled
 accounts are listed separately by `bb pool account list`, which needs the
 Account Pooler plugin (see the `account-pool` skill). Check both before saying
@@ -21,7 +29,9 @@ and failed refreshes each say so; report them that way.
 ## In the app
 
 - The Provider usage item (chart icon) in the sidebar footer opens a card. Its
-  menu picks a machine or a pool; a pool is chosen first when there is one.
+  menu picks a machine or a pool; a pool is chosen first when there is one,
+  followed by providers on this machine that the pool does not cover, such as
+  Antigravity.
   Settings → Appearance → Sidebar footer shows or hides the item.
 - Settings → Installed plugins → Provider usage shows the same data full size.
 

@@ -1,4 +1,4 @@
-import { getThread, threads } from "@bb/db";
+import { getThread, insertThreadPluginMetadata, threads } from "@bb/db";
 import { eq } from "drizzle-orm";
 import {
   encodeClientTurnRequestIdNumber,
@@ -407,6 +407,25 @@ describe("thread title regeneration", () => {
       });
     },
   );
+
+  it("refuses a thread with a required provider route", async () => {
+    await withTitleService(async (harness) => {
+      const thread = seedTitledThread(harness, "Work account thread");
+      insertThreadPluginMetadata(harness.db, {
+        threadId: thread.id,
+        pluginId: "account-pool",
+        metadata: { "bb.requiredProviderRoute": { providerId: "codex" } },
+      });
+
+      const response = await regenerate(harness, thread.id);
+
+      expect(response.status).toBe(409);
+      expect(await readJson(response)).toMatchObject({
+        code: "provider_route_required",
+      });
+      expect(completeTitle).not.toHaveBeenCalled();
+    });
+  });
 
   it("refuses a thread without a task message", async () => {
     await withTitleService(async (harness) => {

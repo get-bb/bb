@@ -12,6 +12,14 @@ import { core, declare, type CoreService } from "./core.js";
 
 export type { DataSlot, DataSlotClient } from "./contract.js";
 /**
+ * Put `requiredProviderRouteSchema` data under this key in a thread's metadata,
+ * and bb runs the thread only while your plugin supplies that provider route.
+ */
+export {
+  experimental_REQUIRED_PROVIDER_ROUTE_METADATA_KEY as REQUIRED_PROVIDER_ROUTE_METADATA_KEY,
+  experimental_requiredProviderRouteSchema as requiredProviderRouteSchema,
+} from "@get-bb/plugin-sdk";
+/**
  * A slot whose entries carry data, such as a label and an icon. Read them with
  * `useSlotEntries`, and draw one with `Outlet` and `only`, both from
  * `@get-bb/plugin/experimental-ui`.

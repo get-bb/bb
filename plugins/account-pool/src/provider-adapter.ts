@@ -314,7 +314,9 @@ export function mountedUpstreamUrl(
     mountedPath < 0
       ? requestUrl.pathname
       : requestUrl.pathname.slice(mountedPath + 5);
-  const normalizedPath = rawPath.replace(/^\//u, "");
+  const normalizedPath = rawPath
+    .replace(/^\/?(?:threads|accounts)\/[^/]+\//u, "")
+    .replace(/^\//u, "");
   const upstreamPath = normalizedPath.startsWith(stripPrefix)
     ? normalizedPath.slice(stripPrefix.length)
     : normalizedPath;

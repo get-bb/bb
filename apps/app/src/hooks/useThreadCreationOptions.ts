@@ -257,6 +257,8 @@ export function useThreadCreationOptions(
     preferenceProjectId,
     catalogProjectId,
     resolveProviderRouting,
+    catalogThreadId,
+    modelScope,
     resetKey,
     scope = "new-thread",
     sessionOptionSelections: sessionOptionSelectionsOverride,
@@ -410,8 +412,14 @@ export function useThreadCreationOptions(
   const providerRouting = resolveProviderRouting?.(
     rawEnvironmentSelectionValue,
   );
-  const executionOptionsRouting: ExecutionOptionsRouting =
-    providerRouting?.query ?? defaultCatalogRouting;
+  const baseRouting = providerRouting?.query ?? defaultCatalogRouting;
+  const executionOptionsRouting = useMemo<ExecutionOptionsRouting>(
+    () =>
+      catalogThreadId === undefined && modelScope === undefined
+        ? baseRouting
+        : { ...baseRouting, threadId: catalogThreadId, modelScope },
+    [baseRouting, catalogThreadId, modelScope],
+  );
   const canResolveReadyProvider =
     executionOptionsQueryEnabled &&
     scope === "new-thread" &&

@@ -9,6 +9,7 @@ import {
   getEnvironment,
   getOwnerUserId,
   getThread,
+  insertThreadPluginMetadata,
   listQueuedThreadMessages,
   pinThread,
   projectAttachmentThreads,
@@ -306,6 +307,81 @@ describe("public thread fork route", () => {
           release.resolve();
           spy.mockRestore();
         }
+      });
+    },
+  );
+
+  it("refuses to fork a source whose required provider route cannot be honored", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedForkSource(harness);
+      insertThreadPluginMetadata(harness.db, {
+        threadId: sourceThread.id,
+        pluginId: "account-pool",
+        metadata: {
+          "bb.requiredProviderRoute": {
+            providerId: "claude-code",
+            marker: { name: "REQUIRED_ACCOUNT", value: "work" },
+            requiredEnv: ["ANTHROPIC_BASE_URL"],
+          },
+        },
+      });
+
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+        visibility: "hidden",
+        input: textInput("Side chat about the selected account"),
+      });
+
+      expect(response.status).toBe(409);
+      expect(await readJson(response)).toMatchObject({
+        code: "provider_route_required",
+      });
+      expect(
+        harness.db
+          .select()
+          .from(threads)
+          .where(eq(threads.sourceThreadId, sourceThread.id))
+          .all(),
+      ).toEqual([]);
+    });
+  });
+
+  it.each(["parentThreadId", "senderThreadId"])(
+    "refuses a new thread whose %s requires an account its provider cannot use",
+    async (field) => {
+      await withTestHarness(async (harness) => {
+        const { environment, project, sourceThread } = seedForkSource(harness);
+        insertThreadPluginMetadata(harness.db, {
+          threadId: sourceThread.id,
+          pluginId: "account-pool",
+          metadata: {
+            "bb.requiredProviderRoute": {
+              providerId: "claude-code",
+              marker: { name: "REQUIRED_ACCOUNT", value: "work" },
+              requiredEnv: ["ANTHROPIC_BASE_URL"],
+            },
+          },
+        });
+
+        const response = await harness.app.request("/api/v1/threads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            origin: "cli",
+            projectId: project.id,
+            providerId: "codex",
+            model: "gpt-5",
+            input: textInput("Work for the selected account"),
+            environment: { type: "reuse", environmentId: environment.id },
+            [field]: sourceThread.id,
+          }),
+        });
+
+        expect(response.status).toBe(409);
+        expect(await readJson(response)).toMatchObject({
+          code: "provider_route_required",
+        });
+        expect(harness.db.select().from(threads).all()).toHaveLength(1);
       });
     },
   );

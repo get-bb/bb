@@ -205,6 +205,7 @@ export interface PluginHttpRouteRecord {
   path: string;
   auth: PluginHttpAuthMode;
   oauthScope: string | null;
+  prefix: boolean;
   handler: PluginHttpHandler;
 }
 

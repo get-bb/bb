@@ -2,13 +2,19 @@
 
 Shows usage from enabled usage-source plugins in the sidebar. When a location has
 more than one provider, the card opens on an **All** tab that stacks every provider
-tab's accounts, each marked with its provider icon. Provider tabs use provider icons,
-with pooled accounts stacked under each provider. Each account shows its plan and,
+tab's accounts. Every account is marked with its provider icon, and pooled accounts
+stack under their provider's tab. Each account shows its plan and,
 per usage window, a bar, the percent used, and the time until reset.
 The card lists account metadata cheaply, then fetches the accounts on the selected
 tab. Unopened tabs have no quota badge until measured, and a badge shows only while
 that provider's accounts are off screen. Shared sources such as Account Pooler are selected by default; an explicit
-machine selection shows that machine’s local usage instead.
+machine selection shows that machine’s local usage instead. A shared source also lists
+this machine's providers that it does not pool, such as Antigravity.
+
+Rename on an account changes only its displayed name. A source that implements
+`provider-usage.v1.renameResource` saves the name itself, so Account Pooler shows it in
+its settings and account picker too. This plugin saves the name for any other source and
+emits `accountRenamed`; the account picker shows it for Antigravity and Grok Build.
 
 An unconfigured shared source remains selectable and shows setup guidance.
 Failed refreshes retain the last available measurements with a retry notice.

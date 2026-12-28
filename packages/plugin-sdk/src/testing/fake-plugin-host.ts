@@ -34,6 +34,7 @@ import {
   KV_VALUE_MAX_BYTES,
   normalizeAgentToolRegistration,
   normalizeCliRegistration,
+  findHttpRoute,
   normalizeHttpRouteRegistration,
   normalizeInteractionRequest,
   normalizeMentionProviderRegistration,
@@ -207,6 +208,7 @@ export interface FakeHttpRouteRecord {
   path: string;
   auth: PluginHttpAuthMode;
   oauthScope: string | null;
+  prefix: boolean;
   handler: PluginHttpHandler;
 }
 
@@ -2252,10 +2254,7 @@ function createFakePluginHostInternal(
     async fetchHttp(method, path, init) {
       const normalizedMethod = String(method).toUpperCase();
       const pathname = new URL(path, "http://plugin.test").pathname;
-      const route = httpRoutes.find(
-        (candidate) =>
-          candidate.method === normalizedMethod && candidate.path === pathname,
-      );
+      const route = findHttpRoute(httpRoutes, normalizedMethod, pathname);
       if (!route) {
         throw new Error(
           `no http route ${normalizedMethod} ${pathname} is registered — ` +
@@ -2266,7 +2265,7 @@ function createFakePluginHostInternal(
         );
       }
       const app = new Hono();
-      app.on(route.method, route.path, async (context) => {
+      app.on(route.method, pathname, async (context) => {
         try {
           callers.set(
             context,

@@ -1,7 +1,8 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import {
   exceedsPluginMetadataLimit,
   parsePersistedPluginMetadata,
+  REQUIRED_PROVIDER_ROUTE_METADATA_KEY,
   type JsonObject,
 } from "@bb/domain";
 import type {
@@ -9,7 +10,11 @@ import type {
   DbQueryConnection,
   DbTransaction,
 } from "../connection.js";
-import { threadPluginMetadata } from "../schema.js";
+import {
+  threadEnvironmentLinks,
+  threadPluginMetadata,
+  threads,
+} from "../schema.js";
 
 export interface ThreadPluginMetadataPatch {
   threadId: string;
@@ -49,6 +54,119 @@ export function getThreadPluginMetadata(
   return metadata === undefined
     ? { metadata: {}, corrupt: true }
     : { metadata, corrupt: false };
+}
+
+export interface RequiredProviderRouteMetadata extends ThreadPluginMetadataRead {
+  pluginId: string;
+}
+
+function selectRequiredProviderRouteMetadata(
+  db: DbQueryConnection,
+  where: SQL | undefined,
+): RequiredProviderRouteMetadata[] {
+  return db
+    .select({
+      pluginId: threadPluginMetadata.pluginId,
+      metadataJson: threadPluginMetadata.metadataJson,
+      originPluginId: threads.originPluginId,
+    })
+    .from(threadPluginMetadata)
+    .innerJoin(threads, eq(threads.id, threadPluginMetadata.threadId))
+    .where(where)
+    .all()
+    .flatMap(({ pluginId, metadataJson, originPluginId }): RequiredProviderRouteMetadata[] => {
+      const metadata = parsePersistedPluginMetadata(metadataJson);
+      if (metadata === undefined) {
+        return pluginId === originPluginId ||
+          metadataJson.includes(REQUIRED_PROVIDER_ROUTE_METADATA_KEY)
+          ? [{ pluginId, metadata: {}, corrupt: true }]
+          : [];
+      }
+      return REQUIRED_PROVIDER_ROUTE_METADATA_KEY in metadata
+        ? [{ pluginId, metadata, corrupt: false }]
+        : [];
+    });
+}
+
+export function listRequiredProviderRouteMetadata(
+  db: DbQueryConnection,
+  threadId: string,
+): RequiredProviderRouteMetadata[] {
+  return selectRequiredProviderRouteMetadata(
+    db,
+    eq(threadPluginMetadata.threadId, threadId),
+  );
+}
+
+export function environmentRequiresProviderRoute(
+  db: DbQueryConnection,
+  environmentId: string,
+): boolean {
+  return (
+    selectRequiredProviderRouteMetadata(
+      db,
+      and(
+        isNull(threads.deletedAt),
+        or(
+          eq(threads.environmentId, environmentId),
+          inArray(
+            threads.id,
+            db
+              .select({ threadId: threadEnvironmentLinks.threadId })
+              .from(threadEnvironmentLinks)
+              .where(eq(threadEnvironmentLinks.environmentId, environmentId)),
+          ),
+        ),
+      ),
+    ).length > 0
+  );
+}
+
+export class ProviderRouteInheritanceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderRouteInheritanceError";
+  }
+}
+
+export function inheritRequiredProviderRoutes(
+  db: DbQueryConnection,
+  args: {
+    sourceThreadIds: readonly string[];
+    requested: { pluginId: string; metadata: JsonObject } | null;
+  },
+): Map<string, JsonObject> {
+  const { requested } = args;
+  const result = new Map<string, JsonObject>();
+  for (const threadId of new Set(args.sourceThreadIds)) {
+    for (const route of listRequiredProviderRouteMetadata(db, threadId)) {
+      if (
+        requested?.pluginId === route.pluginId &&
+        REQUIRED_PROVIDER_ROUTE_METADATA_KEY in requested.metadata
+      )
+        continue;
+      if (route.corrupt)
+        throw new ProviderRouteInheritanceError(
+          "The selected provider account of the thread this one comes from could not be read.",
+        );
+      const existing = result.get(route.pluginId);
+      if (
+        existing !== undefined &&
+        JSON.stringify(existing[REQUIRED_PROVIDER_ROUTE_METADATA_KEY]) !==
+          JSON.stringify(route.metadata[REQUIRED_PROVIDER_ROUTE_METADATA_KEY])
+      )
+        throw new ProviderRouteInheritanceError(
+          "The parent thread and the thread starting this one require different provider accounts. Choose an account explicitly.",
+        );
+      result.set(route.pluginId, route.metadata);
+    }
+  }
+  if (requested !== null)
+    result.set(requested.pluginId, {
+      ...result.get(requested.pluginId),
+      ...requested.metadata,
+    });
+  return result;
 }
 
 export function listThreadPluginMetadataRows(

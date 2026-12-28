@@ -6,6 +6,7 @@ import {
   usageMeasurementSchema,
   usageResourceListSchema,
   usageListMethod,
+  usageRenameMethod,
   usageFetchMethod,
 } from "./usage-contract.js";
 import fs from "node:fs/promises";
@@ -83,6 +84,7 @@ function sdkStubs() {
       ],
     },
     threads: {
+      getPluginMetadata: async () => ({}),
       events: {
         list: async () => [
           {
@@ -8812,6 +8814,83 @@ it("publishes pooled subscription usage without a display plugin and does not in
       (entry) => entry.method,
     ),
   ).toEqual(expect.arrayContaining([usageListMethod, usageFetchMethod]));
+});
+
+it("renames an account from settings, the CLI and the usage panel without touching its identity or routing", async () => {
+  const served: string[] = [];
+  const upstream = await startUpstream((request, response) => {
+    served.push(String(request.headers["x-api-key"]));
+    response.end("{}");
+  });
+  cleanups.push(upstream.close);
+  const fixture = await createFixture({ upstreamUrl: upstream.url });
+  const other = await addApiAccount(fixture, "sk-other");
+  const call = (method: string, input: unknown) =>
+    fixture.host.harness.behavior.callRpc(method, input);
+  const read = async () =>
+    z
+      .array(accountSummarySchema)
+      .parse(await call("account.list", null))
+      .find((account) => account.id === fixture.account.id)!;
+  const before = await read();
+  const send = async () => {
+    const response = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/messages",
+      {
+        headers: {
+          ...authHeaders(fixture.key),
+          "x-claude-code-session-id": "rename-session",
+        },
+        body: "{}",
+      },
+    );
+    await response.text();
+  };
+  await send();
+
+  await call("account.rename", {
+    accountId: before.id,
+    name: "  Claude Work ",
+  });
+  const { label, lastUsedAt, lastUsedHostId, ...identity } = await read();
+  expect(label).toBe("Claude Work");
+  expect(identity).toMatchObject({
+    id: before.id,
+    provider: before.provider,
+    kind: before.kind,
+    email: before.email,
+    accountUuid: before.accountUuid,
+    priority: before.priority,
+    enabled: before.enabled,
+    createdAt: before.createdAt,
+  });
+  expect(lastUsedAt).not.toBeNull();
+  expect(lastUsedHostId).not.toBeNull();
+  await send();
+  expect(new Set(served).size).toBe(1);
+
+  await expect(
+    call(usageRenameMethod, { resourceId: other.id, name: "claude work" }),
+  ).rejects.toThrow("already named");
+  await expect(
+    call(usageRenameMethod, { resourceId: before.id, name: "  " }),
+  ).rejects.toThrow("Enter a name.");
+  await expect(
+    call(usageRenameMethod, { resourceId: "removed", name: "Gone" }),
+  ).rejects.toThrow();
+  await expect(
+    call(usageRenameMethod, { resourceId: before.id, name: "Studio" }),
+  ).resolves.toEqual({ label: "Studio" });
+
+  const renamed = await fixture.host.harness.behavior.runCli([
+    "account",
+    "rename",
+    before.id,
+    "Claude Personal",
+  ]);
+  expect(renamed).toMatchObject({ exitCode: 0 });
+  expect((await read()).label).toBe("Claude Personal");
 });
 
 it("publishes an empty shared usage group before any accounts or settings are configured", async () => {

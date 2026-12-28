@@ -42,6 +42,7 @@ import {
 import { ensureHostSessionReadyForWork } from "../services/hosts/host-lifecycle.js";
 import { runLiveCommandAndWait } from "../services/hosts/live-command-wait.js";
 import { generateCommitMessage } from "../services/ai/commit-message.js";
+import { commitRequiresProviderRoute } from "../services/threads/thread-provider-route.js";
 import { archiveEnvironmentThreads } from "../services/threads/thread-archive.js";
 import { parseFileListLimit } from "./file-list-query.js";
 import { parsePathKindInclusion } from "./path-list-inclusion.js";
@@ -275,12 +276,18 @@ export function registerEnvironmentRoutes(
       throw new ApiError(409, "no_changes", "No uncommitted changes to commit");
     }
 
-    const aiMessage = await generateCommitMessage(deps, {
-      diffDescription: "uncommitted changes",
-      shortstat: workspaceDiff.shortstat,
-      files: workspaceDiff.files,
-      patch: workspaceDiff.diff,
-    });
+    const source = getRequestSource(context);
+    const aiMessage = commitRequiresProviderRoute(deps, {
+      environmentId: environment.id,
+      callerThreadId: source.kind === "agent" ? source.threadId : null,
+    })
+      ? null
+      : await generateCommitMessage(deps, {
+          diffDescription: "uncommitted changes",
+          shortstat: workspaceDiff.shortstat,
+          files: workspaceDiff.files,
+          patch: workspaceDiff.diff,
+        });
     const commitMessage = aiMessage ?? COMMIT_FALLBACK_MESSAGE;
 
     const result = await mapNoChangesTo409(

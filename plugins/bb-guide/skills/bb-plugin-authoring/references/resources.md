@@ -111,7 +111,7 @@ SDK 0.6.326+: Inject environmentProviders to register an environment or composit
 
 ## HTTP and server information
 
-SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply.
+SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. SDK 0.6.344+: prefix: true also serves every path below the route; an exact route wins, then the longest prefix. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply.
 
 ## Terminal sessions (SDK 0.6.324)
 

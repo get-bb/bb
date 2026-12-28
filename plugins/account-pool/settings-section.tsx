@@ -50,6 +50,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useRenameDialogAutoFocus } from "@/components/ui/rename-dialog";
 import { ResourceRowDetailChevron } from "@/components/ui/resource-list";
 import {
   SETTINGS_CARD_CLASS,
@@ -88,7 +89,10 @@ import { blockingResetAt } from "./src/quota.js";
 import { isNonImeKey } from "@/lib/ime-keyboard";
 
 type DialogState =
-  | { kind: "account" | "priority" | "remove"; accountId: string }
+  | {
+      kind: "account" | "rename" | "priority" | "remove";
+      accountId: string;
+    }
   | { kind: "claude-login" | "codex-login"; target: LoginTarget }
   | { kind: "api-key" }
   | null;
@@ -97,6 +101,7 @@ const NEW_LOGIN: LoginTarget = { kind: "add", label: null, priority: 100 };
 
 const ACCOUNT_ACTIONS = [
   "toggle",
+  "rename",
   "priority",
   "refresh",
   "relogin",
@@ -526,6 +531,13 @@ function AccountRow({
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={pending}
+              onSelect={() => onAction("rename")}
+            >
+              <Icon name="Edit" />
+              Rename…
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={pending}
               onSelect={() => onAction("priority")}
             >
               <Icon name="ListView" />
@@ -810,15 +822,18 @@ function DialogFrame({
   children,
   footer,
   className,
+  onOpenAutoFocus,
 }: {
   title: string;
   children: ReactNode;
   footer: ReactNode;
   className?: string;
+  onOpenAutoFocus?: (event: Event) => void;
 }) {
   return (
     <DialogContent
       hideCloseButton
+      onOpenAutoFocus={onOpenAutoFocus}
       className={cn(
         "max-h-[85vh] grid-rows-[auto_minmax(0,1fr)_auto]",
         className,
@@ -911,6 +926,8 @@ export function AccountPoolSettings() {
   const [loginDone, setLoginDone] = useState<string | null>(null);
   const [pastedCode, setPastedCode] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const renameFocus = useRenameDialogAutoFocus();
+  const [accountName, setAccountName] = useState("");
   const [priority, setPriority] = useState("100");
   const [countdown, setCountdown] = useState(0);
   const mounted = useRef(true);
@@ -1000,6 +1017,7 @@ export function AccountPoolSettings() {
     accounts.find((account) => account.id === reloginId) ?? null;
   const selectedAccount =
     dialog?.kind === "account" ||
+    dialog?.kind === "rename" ||
     dialog?.kind === "priority" ||
     dialog?.kind === "remove"
       ? (accounts.find((account) => account.id === dialog.accountId) ?? null)
@@ -1113,6 +1131,12 @@ export function AccountPoolSettings() {
     account: AccountSummary,
     action: (typeof ACCOUNT_ACTIONS)[number],
   ): Promise<void> {
+    if (action === "rename") {
+      setError(null);
+      setAccountName(account.label);
+      setDialog({ kind: "rename", accountId: account.id });
+      return;
+    }
     if (action === "priority") {
       setPriority(String(account.priority));
       setDialog({ kind: "priority", accountId: account.id });
@@ -1136,6 +1160,13 @@ export function AccountPoolSettings() {
         });
       if (action === "refresh")
         await pool.refreshUsage({ accountId: account.id });
+    });
+  }
+  async function renameAccount(accountId: string): Promise<void> {
+    if (accountName.trim().length === 0) return;
+    await run(`rename-${accountId}`, async () => {
+      await pool.renameAccount({ accountId, name: accountName.trim() });
+      setDialog(null);
     });
   }
   async function reorderAccounts(
@@ -1359,7 +1390,7 @@ export function AccountPoolSettings() {
         className={proxying ? "space-y-6 opacity-50" : "space-y-6"}
         inert={proxying ? true : undefined}
       >
-        {error === null ? null : (
+        {error === null || dialog?.kind === "rename" ? null : (
           <div
             role="alert"
             className="rounded-md border border-destructive/40 bg-surface-destructive px-3 py-2 text-sm text-destructive-text"
@@ -1501,6 +1532,53 @@ export function AccountPoolSettings() {
             threshold={threshold}
             act={(action) => void accountAction(selectedAccount, action)}
           />
+        ) : null}
+        {dialog?.kind === "rename" && selectedAccount !== null ? (
+          <DialogFrame
+            title="Rename account"
+            onOpenAutoFocus={renameFocus.handleOpenAutoFocus}
+            footer={
+              <>
+                <span className="flex-1" />
+                <Button variant="outline" onClick={closeDialog}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={
+                    accountName.trim().length === 0 ||
+                    pending.has(`rename-${selectedAccount.id}`)
+                  }
+                  onClick={() => void renameAccount(selectedAccount.id)}
+                >
+                  Save
+                </Button>
+              </>
+            }
+          >
+            <p className="text-sm text-muted-foreground">
+              This changes only the name you see. The login
+              {selectedAccount.email === null
+                ? ""
+                : ` (${selectedAccount.email})`}{" "}
+              and its threads stay the same.
+            </p>
+            <Input
+              ref={renameFocus.inputRef}
+              maxLength={80}
+              aria-label="Account name"
+              value={accountName}
+              onChange={(event) => setAccountName(event.target.value)}
+              onKeyDown={(event) => {
+                if (isNonImeKey(event, "Enter"))
+                  void renameAccount(selectedAccount.id);
+              }}
+            />
+            {error === null ? null : (
+              <p role="alert" className="text-sm text-destructive-text">
+                {error}
+              </p>
+            )}
+          </DialogFrame>
         ) : null}
         {dialog?.kind === "priority" && selectedAccount !== null ? (
           <DialogFrame
@@ -1682,7 +1760,7 @@ function AccountDialog({
 }: {
   account: AccountSummary;
   threshold: number;
-  act: (action: "toggle" | "refresh" | "relogin" | "remove") => void;
+  act: (action: "toggle" | "rename" | "refresh" | "relogin" | "remove") => void;
 }) {
   const windows = displayWindows(account);
   const providerId =
@@ -1697,6 +1775,9 @@ function AccountDialog({
         <>
           <Button size="sm" variant="outline" onClick={() => act("toggle")}>
             {account.enabled ? "Disable" : "Enable"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => act("rename")}>
+            Rename
           </Button>
           <Button size="sm" variant="outline" onClick={() => act("refresh")}>
             Refresh usage

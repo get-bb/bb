@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { updateHost } from "@bb/db";
+import { insertThreadPluginMetadata, updateHost } from "@bb/db";
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { generateCommitMessage } from "../../src/services/ai/commit-message.js";
 import { readJson } from "../helpers/json.js";
@@ -7,6 +7,7 @@ import {
   seedEnvironment,
   seedHostSession,
   seedProjectWithSource,
+  seedThread,
 } from "../helpers/seed.js";
 import { makeWorkspaceStatus } from "bb-plugin-bb--git/testing";
 import { installGitPluginWithHost } from "../helpers/git-plugin.js";
@@ -44,7 +45,9 @@ afterEach(() => {
 
 async function commitThroughRoute(
   server: RunningTestServer,
-  options: { suspended: boolean } = { suspended: false },
+  options: { suspended: boolean; requiredAccount?: boolean } = {
+    suspended: false,
+  },
 ): Promise<string> {
   const { host, session } = seedHostSession(server.deps);
   const { project } = seedProjectWithSource(server.deps, {
@@ -54,6 +57,17 @@ async function commitThroughRoute(
     hostId: host.id,
     projectId: project.id,
   });
+  if (options.requiredAccount) {
+    const thread = seedThread(server.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+    });
+    insertThreadPluginMetadata(server.db, {
+      threadId: thread.id,
+      pluginId: "account-pool",
+      metadata: { "bb.requiredProviderRoute": { providerId: "codex" } },
+    });
+  }
   if (options.suspended) {
     installMachineProvider({
       resume: async () => ({ resource: { id: "restored" } }),
@@ -203,6 +217,20 @@ describe("commit message generation", () => {
       await expect(commitThroughRoute(server)).resolves.toBe(
         "fix: export the changed flag",
       );
+    });
+  });
+
+  it("keeps a required account's changes away from AI services", async () => {
+    await withGitServer(async (server) => {
+      let asked = false;
+      registerCodex(server, async () => {
+        asked = true;
+        return "fix: export the changed flag";
+      });
+      await expect(
+        commitThroughRoute(server, { suspended: false, requiredAccount: true }),
+      ).resolves.toBe("bb: automated commit");
+      expect(asked).toBe(false);
     });
   });
 

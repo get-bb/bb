@@ -1003,6 +1003,12 @@ export interface PluginHttpRouteOptions {
    * handler runs.
    */
   experimental_oauthScope?: string;
+  /**
+   * Also serve every path below this one, such as `/threads/a/b` for
+   * `/threads`. An exact route wins, then the longest prefix. The handler
+   * reads the rest of the path from the request URL.
+   */
+  experimental_prefix?: boolean;
 }
 
 export type ExperimentalPluginHttpCaller =
@@ -2181,6 +2187,13 @@ export interface ExperimentalPluginProviderEnvContext {
   threadId: string | null;
   projectId: string | null;
   hostId: string;
+  /**
+   * Set only while bb lists models for one thread, or for a
+   * `NewThreadComposer` that passed a `modelScope`. Return the environment that
+   * lists what that thread can use. bb keeps the list apart from the machine's
+   * shared one when this environment differs from the unscoped one.
+   */
+  modelCatalog?: { threadId: string | null; scope: string | null };
 }
 
 export interface ExperimentalPluginProviderEnvEntry {

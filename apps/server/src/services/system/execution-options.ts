@@ -23,6 +23,7 @@ import {
 } from "../lib/entity-lookup.js";
 import { expectedFallbackErrorLogFields } from "../lib/error-log-fields.js";
 import { isSuspendedHostUnavailableError } from "../lib/lifecycle-api-errors.js";
+import type { ModelCatalogScope } from "../plugins/plugin-agent-contributions.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
 import {
   createProviderListingBudget,
@@ -359,6 +360,7 @@ export async function resolveSystemProviderModels(
     cwd: args.cwd ?? null,
     hostId: args.hostId,
     provider,
+    modelCatalog: null,
     access: { kind: "validation", requiredModel: null },
   });
   const { models, selectedOnlyModels } = appendCustomModels(
@@ -500,6 +502,10 @@ async function resolveExecutionOptions(
       : query.projectId !== undefined && hostId !== null
         ? projectCheckoutPathOnHost(deps, query.projectId, hostId)
         : undefined;
+  const modelCatalog =
+    query.threadId === undefined && query.modelScope === undefined
+      ? null
+      : { threadId: query.threadId ?? null, scope: query.modelScope ?? null };
   const configuredRequestedProvider = query.providerId
     ? includeRequestedRegisteredProvider(
         deps,
@@ -513,6 +519,7 @@ async function resolveExecutionOptions(
           cwd: cwd ?? null,
           hostId,
           provider: configuredRequestedProvider,
+          modelCatalog,
           access,
         })
       : null;
@@ -596,6 +603,7 @@ async function resolveExecutionOptions(
           cwd: cwd ?? null,
           hostId,
           provider: modelsProvider,
+          modelCatalog,
           access,
         });
 
@@ -659,6 +667,7 @@ async function loadSystemProviderModels(
     cwd: string | null;
     hostId: string | null;
     provider: ProviderInfo;
+    modelCatalog: ModelCatalogScope | null;
     access: ProviderModelCatalogAccess;
   },
 ): Promise<ModelListResult> {

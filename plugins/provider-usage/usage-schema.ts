@@ -96,3 +96,33 @@ export function selectUsageMachine(
     null
   );
 }
+
+export function selectUnpooledMachine(
+  machines: UsageMachine[],
+  activeMachine: UsageMachine | null,
+  threadMachineId: string | null,
+): UsageMachine | null {
+  if (
+    activeMachine === null ||
+    !activeMachine.id.startsWith("source:") ||
+    activeMachine.providers.length === 0
+  )
+    return null;
+  const connected = machines.filter(
+    (machine) =>
+      !machine.id.startsWith("source:") && machine.status === "connected",
+  );
+  const machine =
+    connected.find((candidate) => candidate.id === threadMachineId) ??
+    connected[0];
+  if (machine === undefined) return null;
+  const pooled = new Set(
+    activeMachine.providers.map((provider) => provider.providerId),
+  );
+  return {
+    ...machine,
+    providers: machine.providers.filter(
+      (provider) => !pooled.has(provider.providerId),
+    ),
+  };
+}

@@ -8,9 +8,12 @@ import {
   upsertThreadConversationOutlineRecord,
 } from "../../src/data/thread-conversation-outlines.js";
 import {
+  environmentRequiresProviderRoute,
   getThreadPluginMetadata,
+  inheritRequiredProviderRoutes,
   insertThreadPluginMetadata,
   listPluginThreadMetadata,
+  listRequiredProviderRouteMetadata,
   listThreadPluginMetadataRows,
   patchThreadPluginMetadata,
 } from "../../src/data/thread-plugin-metadata.js";
@@ -746,6 +749,24 @@ const PLUGIN_METADATA_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
         seed.pluginMetadataThreadId,
         INSTALLED_PLUGIN_IDS,
       ),
+  },
+  {
+    name: `${PLUGIN_METADATA}#listRequiredProviderRouteMetadata`,
+    run: (db, _fixture, seed) =>
+      listRequiredProviderRouteMetadata(db, seed.pluginMetadataThreadId),
+  },
+  {
+    name: `${PLUGIN_METADATA}#inheritRequiredProviderRoutes`,
+    run: (db, _fixture, seed) =>
+      inheritRequiredProviderRoutes(db, {
+        sourceThreadIds: [seed.pluginMetadataThreadId],
+        requested: null,
+      }),
+  },
+  {
+    name: `${PLUGIN_METADATA}#environmentRequiresProviderRoute`,
+    run: (db, fixture) =>
+      environmentRequiresProviderRoute(db, fixture.environmentId),
   },
   {
     name: `${PLUGIN_METADATA}#listPluginThreadMetadata`,

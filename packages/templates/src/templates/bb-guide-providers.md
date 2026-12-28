@@ -12,7 +12,7 @@ Providers are agent backends (e.g., codex, claude-code). Each supports different
   bb provider list [--machine <id-or-name> | --environment <id>]
                                           List available providers
   bb provider models [providerId] [--machine <id-or-name> | --environment <id>]
-                     [--project <id>]
+                     [--project <id>] [--thread <id>]
     [--selected-model <model-id>]
                                           List models for a provider
 
@@ -22,6 +22,8 @@ mutually exclusive because an environment already selects its machine. When no
 selector is supplied, both commands intentionally inspect the server machine,
 except that `bb provider models --project` inspects the machine new threads in
 that project default to.
+`--thread` lists what that thread can use: when it runs on a chosen Account
+Pooler account, that account's own models instead of the machine's shared list.
 `bb guide threads` describes how `bb thread spawn` picks a default provider and
 model.
 

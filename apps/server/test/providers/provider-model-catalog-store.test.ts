@@ -890,6 +890,110 @@ describe("provider model catalog store", () => {
     });
   });
 
+  it("keeps a model only one account can use out of the shared list and other accounts' threads", async () => {
+    await withTestHarness(async (harness) => {
+      const host = setupCatalogHost(harness, { id: "host-catalog-scoped" });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.hostId,
+        path: "/tmp/catalog-scoped",
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.hostId,
+        projectId: project.id,
+        path: "/tmp/catalog-scoped",
+      });
+      const seedClaudeThread = () =>
+        seedThread(harness.deps, {
+          environmentId: environment.id,
+          projectId: project.id,
+          providerId: "claude-code",
+          status: "idle",
+        });
+      const teamThread = seedClaudeThread();
+      const personalThread = seedClaudeThread();
+      const ordinaryThread = seedClaudeThread();
+      const accountByThread = new Map([
+        [teamThread.id, "team"],
+        [personalThread.id, "personal"],
+      ]);
+      setPluginAgentContributions({
+        listSkillRootContributions: () => [],
+        listAgentTools: () => [],
+        listInstructionContributions: () => [],
+        findAgentTool: () => undefined,
+        resolveMention: async () => ({ ok: false, error: "unused" }),
+        invokeAgentTool: async () => ({ success: false, contentItems: [] }),
+        resolveProviderEnv: async ({ context }) => {
+          const account =
+            context.modelCatalog?.scope ??
+            accountByThread.get(context.modelCatalog?.threadId ?? "");
+          return {
+            entries: [
+              {
+                name: "BB_CLAUDE_MODELS_URL",
+                value: {
+                  serverPath:
+                    account === undefined ? "/pool" : `/accounts/${account}`,
+                },
+                source: { plugin: "account-pool" },
+                reason: "pooled",
+                recordValue: false,
+              },
+            ],
+          };
+        },
+      });
+      host.setAnswer((command) =>
+        catalogAnswer(
+          JSON.stringify(command.contributedEnv).includes("/accounts/team")
+            ? modelList("claude-opus-5-6", "claude-mythos-5-2")
+            : modelList("claude-opus-5-6"),
+        ),
+      );
+      const list = async (scope: { threadId?: string; modelScope?: string }) =>
+        modelIds(
+          await resolveSystemExecutionOptions(harness.deps, {
+            hostId: host.hostId,
+            providerId: "claude-code",
+            preferCached: "true",
+            ...scope,
+          }),
+        );
+      const override = (thread: typeof teamThread) =>
+        applyThreadExecutionOverride(harness.deps, {
+          thread,
+          patch: { model: "claude-mythos-5-2" },
+        });
+      try {
+        const withMythos = ["claude-opus-5-6", "claude-mythos-5-2"];
+        expect(await list({ modelScope: "team" })).toEqual(withMythos);
+        expect(await list({ threadId: teamThread.id })).toEqual(withMythos);
+        expect(await list({})).toEqual(["claude-opus-5-6"]);
+        expect(await list({ modelScope: "personal" })).toEqual([
+          "claude-opus-5-6",
+        ]);
+        expect(await list({ threadId: ordinaryThread.id })).toEqual([
+          "claude-opus-5-6",
+        ]);
+        expect(host.listRequests("claude-code")).toHaveLength(3);
+        expect(
+          getStoredProviderModelCatalog(harness.db, {
+            hostId: host.hostId,
+            providerId: "claude-code",
+            scopeKey: "",
+          })?.modelsJson,
+        ).not.toContain("mythos");
+
+        await override(teamThread);
+        const rejected = { status: 400, body: { code: "invalid_request" } };
+        await expect(override(personalThread)).rejects.toMatchObject(rejected);
+        await expect(override(ordinaryThread)).rejects.toMatchObject(rejected);
+      } finally {
+        setPluginAgentContributions(undefined);
+      }
+    });
+  });
+
   it("waits through recorded failures for validation and refreshes a catalog at least a minute old that lacks the override's model", async () => {
     await withTestHarness(async (harness) => {
       const host = setupCatalogHost(harness, { id: "host-catalog-validation" });

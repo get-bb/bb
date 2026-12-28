@@ -34,6 +34,7 @@ bb pool account list [--json]
 bb pool account remove <id>
 bb pool account enable <id>
 bb pool account disable <id>
+bb pool account rename <id> <name>
 bb pool account priority <id> <n>
 bb pool account reorder <claude|codex> <id>...
 bb pool account refresh <id>
@@ -44,6 +45,9 @@ bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshol
 bb pool parent [proxy|isolate]
 bb pool token rotate --machine <id-or-name>
 bb pool bypass <thread-id> [--off]
+bb pool thread start --account <id> --project <project-id> --prompt <text> [--model <id>] [--environment <id>] [--json]
+bb pool thread switch <thread-id> --account <id> [--json]
+bb pool thread route <thread-id> [--json]
 ```
 
 Every command accepts `--json`. `bb pool <command> --help` prints its options,
@@ -254,6 +258,74 @@ one provider. Include disabled accounts too. Reordering changes the next failove
 sequence without moving the current account. `bb pool account priority <id> <n>`
 sets an individual priority; the same operations are available through the
 `account.reorder` and `account.setPriority` plugin RPCs.
+
+## Account-specific threads
+
+To start a thread pinned to one specific Claude or Codex pool account instead of
+automatic pool selection, click **New thread**, which opens beside the current
+thread, and pick one under **Start with a specific account**
+(each account opens in its own route and draft, so separate windows can compose
+for different accounts side by side) or run:
+
+```sh
+bb pool thread start --account <account-uuid> --project <project-id> --prompt "..."
+bb pool thread switch <thread-id> --account <id> [--json]
+bb pool thread route <thread-id> [--json]
+```
+
+The model picker lists the chosen account's own models, so a model that only one
+account can use shows there and nowhere else. Automatic pool threads keep the
+shared list. `bb provider models claude-code --thread <thread-id>` prints the
+list for a thread.
+
+Other plugins call the same operations through the `PoolThreads` service
+(`account-pool/threads`): `prepare`, `start`, `switchAccount`, and `route`.
+
+Antigravity and Grok Build appear in the same list when bb offers them. They are
+not pool accounts: a thread started there uses that provider's own login on the
+machine, and Account Pooler neither routes it nor names an account for it. A
+button shows the name set for that login in the Usage panel, or the provider's
+own name when there is none or connected machines disagree. If bb reports that
+the provider is signed out, the page shows its sign-in step. From the CLI, use
+`bb thread spawn --provider acp-antigravity` or `--provider acp-grok`.
+
+Account-specific threads persist their binding in thread plugin metadata before
+the first turn dispatches and route through a per-thread hub URL. They never
+silently fail over to another pool account or move the pool's global active
+account. If the chosen account is disabled, removed, rate-limited, quota-exhausted,
+bypassed, or if Account Pooler is disabled or fails to contribute its required
+route marker, the turn fails closed rather than falling back to another account
+or the machine's default login. `bb pool thread route` reports
+requested (`binding`) and last confirmed (`lastServed`, recorded only after an
+accepted model request; counting tokens does not confirm it) identity separately.
+The thread header shows the provider and account name, such as "Codex Work", and
+its tooltip says when that account was last confirmed. An ordinary thread shows
+the account that last served it, marked "Automatic", and names no account until
+its first reply is served.
+
+**Switch account** in the thread header, or `bb pool thread switch`, moves an idle
+Claude or Codex thread to another account of the same provider. The conversation
+stays: the next message resumes the same session on the new account under the
+rules above. A thread cannot change provider, so an account of the other provider
+continues in a new thread that references this one. Existing forks and child
+threads keep the account they started with.
+
+Forks and side chats of such a thread keep its account and the same rules, and so
+do child threads and other threads its agent starts. A new thread that names its
+own account (`bb pool thread start`) keeps that one. bb refuses a new thread when
+its parent and the agent starting it require different accounts, or when its
+provider cannot use the inherited account. Moving an existing thread under
+another parent does not change its account.
+
+bb does not generate titles for these threads, or commit messages in an
+environment one of them works in, because AI services choose their own account:
+the thread is named after its first message until you rename it, and the commit
+gets bb's standard message. Deleting a thread removes its routing records; ones
+deleted while Account Pooler was off are cleaned up when it next starts.
+
+Account selection supports Claude Code and Codex accounts managed by this pool.
+Providers outside Account Pooler (such as Antigravity/ACP or Pi) and nested
+servers in `parent proxy` mode do not expose selectable per-thread accounts.
 
 ## Plugins in the bb server
 

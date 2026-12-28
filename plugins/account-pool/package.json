@@ -6,7 +6,7 @@
   "description": "Routes Claude and Codex API traffic across provider account pools.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.344"
   },
   "bb": {
     "name": "Account Pooler [Experimental]",
@@ -29,6 +29,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "bb-plugin-bb--provider-usage": "workspace:*",
     "undici": "^7.30.2",
     "zod": "^4.6.7"
   },

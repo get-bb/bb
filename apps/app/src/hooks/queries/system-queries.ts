@@ -68,10 +68,14 @@ interface UseSystemExecutionOptionsArgs {
   hostId?: string;
   providerId?: string;
   projectId?: string;
+  threadId?: string;
+  modelScope?: string;
 }
 
 interface SystemExecutionOptionsQueryArgs {
   selectedModel?: string;
+  threadId?: string;
+  modelScope?: string;
   environmentId: string | null;
   hostId: string | null;
   providerId: string | null;
@@ -300,6 +304,8 @@ async function requestOfferedProviderExecutionOptions({
   providerId,
   projectId,
   selectedModel,
+  threadId,
+  modelScope,
   signal,
   authErrorProviderId,
 }: Omit<SystemExecutionOptionsQueryArgs, "writeLastKnown"> & {
@@ -317,6 +323,8 @@ async function requestOfferedProviderExecutionOptions({
       projectId: projectId ?? undefined,
       selectedModel:
         requestedProviderId === providerId ? selectedModel : undefined,
+      threadId,
+      modelScope,
       preferCached:
         authErrorProviderId === undefined ||
         (requestedProviderId !== null &&
@@ -345,6 +353,8 @@ function systemExecutionOptionsQueryOptions({
   projectId,
   writeLastKnown,
   selectedModel,
+  threadId,
+  modelScope,
 }: SystemExecutionOptionsQueryArgs) {
   const queryKey = systemExecutionOptionsQueryKey({
     environmentId,
@@ -352,7 +362,10 @@ function systemExecutionOptionsQueryOptions({
     providerId,
     projectId,
     selectedModel,
+    threadId,
+    modelScope,
   });
+  const sharedCatalog = threadId === undefined && modelScope === undefined;
   return queryOptions<SystemExecutionOptionsResponse>({
     queryKey,
     queryFn: async ({ signal, client }) => {
@@ -368,6 +381,8 @@ function systemExecutionOptionsQueryOptions({
           projectId,
           signal,
           selectedModel,
+          threadId,
+          modelScope,
           authErrorProviderId:
             cachedError?.code === "auth_required"
               ? cachedError.providerId
@@ -380,7 +395,7 @@ function systemExecutionOptionsQueryOptions({
           providerListCacheKey({ environmentId, hostId }),
           response.providers,
         );
-        if (response.modelLoadError === null) {
+        if (sharedCatalog && response.modelLoadError === null) {
           const catalog = {
             models: response.models,
             selectedOnlyModels: response.selectedOnlyModels,
@@ -409,6 +424,7 @@ function systemExecutionOptionsQueryOptions({
       }
       if (
         writeLastKnown &&
+        sharedCatalog &&
         response.modelLoadError?.providerId === modelsProviderId &&
         response.models.length === 0 &&
         response.selectedOnlyModels.length === 0 &&
@@ -448,6 +464,8 @@ export function prefetchSystemExecutionOptions(
       hostId: args.routing.hostId ?? null,
       providerId: args.providerId,
       projectId: args.routing.projectId ?? null,
+      threadId: args.routing.threadId,
+      modelScope: args.routing.modelScope,
       writeLastKnown: false,
     }),
   );
@@ -487,6 +505,8 @@ function executionOptionsWithPlaceholderQueryOptions(
       projectId,
       writeLastKnown,
       selectedModel: args.selectedModel,
+      threadId: args.threadId,
+      modelScope: args.modelScope,
     }),
     enabled: args.enabled ?? true,
     placeholderData: (previousData, previousQuery) =>

@@ -75,6 +75,10 @@ const WIRE_SOURCE = `
       auth: "local",
       experimental_oauthScope: "bb",
     });
+    bb.http.route("GET", "/tree", (c: any) => c.json({ path: c.req.path }), {
+      auth: "none",
+      experimental_prefix: true,
+    });
     bb.http.route("GET", "/boom", () => {
       throw new Error("route boom");
     });
@@ -554,6 +558,22 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
       { method: "POST" },
     );
     expect(unknownPlugin.status).toBe(404);
+  });
+
+  it("serves paths below a prefix route and nothing beside it", async () => {
+    const nested = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/tree/thr_1/v1/messages`,
+    );
+    expect(nested.status).toBe(200);
+    expect(await nested.json()).toEqual({
+      path: "/api/v1/plugins/wire/http/tree/thr_1/v1/messages",
+    });
+    for (const path of ["treetop", "hello/below"]) {
+      const missing = await harness.app.request(
+        `${BASE}/api/v1/plugins/wire/http/${path}`,
+      );
+      expect(missing.status).toBe(404);
+    }
   });
 
   it('auth "none" passes foreign origins through', async () => {

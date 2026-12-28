@@ -294,7 +294,7 @@ function UsageResourceGroup({
       {resources.map((resource) => {
         const email =
           resource.usage?.status === "ok"
-            ? (resource.usage.accountEmail ?? resource.accountLabel)
+            ? (resource.accountLabel ?? resource.usage.accountEmail)
             : resource.accountLabel;
         const usage = resource.usage ?? undefined;
         return (

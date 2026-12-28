@@ -54,7 +54,11 @@ import {
 } from "../schema.js";
 import { createThreadId } from "../ids.js";
 import { createOrderKeyBetween } from "./order-keys.js";
-import { insertThreadPluginMetadata } from "./thread-plugin-metadata.js";
+import { permitLockedThreadCreation } from "./provider-route-lock.js";
+import {
+  inheritRequiredProviderRoutes,
+  insertThreadPluginMetadata,
+} from "./thread-plugin-metadata.js";
 
 type ThreadWriteConnection = DbConnection | DbTransaction;
 
@@ -337,6 +341,7 @@ export interface CreateThreadInput {
   sourceThreadId?: string | null;
   originKind?: ThreadOriginKind | null;
   originPluginId?: string | null;
+  senderThreadId?: string;
   pluginMetadata?: { pluginId: string; metadata: JsonObject } | null;
   startupContext?: string;
   visibility?: ThreadVisibility;
@@ -348,6 +353,19 @@ export class InvalidLifecycleOwnerError extends Error {
     super("lifecycleOwnerThreadId must reference a live thread");
     this.name = "InvalidLifecycleOwnerError";
   }
+}
+
+export function providerRouteSourceThreadIds(input: {
+  originKind?: ThreadOriginKind | null;
+  sourceThreadId?: string | null;
+  parentThreadId?: string | null;
+  senderThreadId?: string;
+}): string[] {
+  const sourceThreadIds =
+    input.originKind === "fork"
+      ? [input.sourceThreadId ?? input.parentThreadId]
+      : [input.parentThreadId, input.senderThreadId];
+  return sourceThreadIds.filter((id) => id !== undefined && id !== null);
 }
 
 export function createThread(
@@ -378,6 +396,12 @@ export function createThread(
           throw new InvalidLifecycleOwnerError();
         }
       }
+      permitLockedThreadCreation(tx, {
+        threadId: id,
+        relatedThreadIds: [input.sourceThreadId, input.parentThreadId].filter(
+          (threadId) => threadId !== undefined && threadId !== null,
+        ),
+      });
       const createdThread = tx
         .insert(threads)
         .values({
@@ -432,15 +456,16 @@ export function createThread(
         titleFallback: createdThread.titleFallback,
         updatedAt: now,
       });
-      if (
-        input.pluginMetadata !== undefined &&
-        input.pluginMetadata !== null &&
-        Object.keys(input.pluginMetadata.metadata).length > 0
-      ) {
+      const pluginMetadata = inheritRequiredProviderRoutes(tx, {
+        sourceThreadIds: providerRouteSourceThreadIds(input),
+        requested: input.pluginMetadata ?? null,
+      });
+      for (const [pluginId, metadata] of pluginMetadata) {
+        if (Object.keys(metadata).length === 0) continue;
         insertThreadPluginMetadata(tx, {
           threadId: createdThread.id,
-          pluginId: input.pluginMetadata.pluginId,
-          metadata: input.pluginMetadata.metadata,
+          pluginId,
+          metadata,
         });
       }
       return createdThread;

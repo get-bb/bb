@@ -4,7 +4,9 @@ import { jsonObjectSchema, PLUGIN_METADATA_MAX_BYTES } from "@bb/domain";
 import { pluginThreadMetadataListResponseSchema } from "@bb/server-contract";
 import { describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
+import { capturePushes } from "../helpers/provider-model-catalogs.js";
 import {
+  seedEnvironment,
   seedHostSession,
   seedProjectWithSource,
   seedThread,
@@ -122,6 +124,32 @@ describe("public thread plugin metadata routes", () => {
       expect(
         namespaceShape(readStoredMetadataJson(harness, thread.id, "linear")),
       ).toEqual(nearLimitShape);
+    });
+  });
+
+  it("refreshes the machine's model pickers, since metadata can choose a thread's account", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/public-thread-plugin-metadata",
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+        path: "/tmp/public-thread-plugin-metadata",
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+      });
+      const pushes = capturePushes(harness);
+      const patched = await patchMetadata(harness, thread.id, {
+        pluginId: "account-pool",
+        set: { account: "work" },
+      });
+      expect(patched.status).toBe(200);
+      expect(pushes).toEqual([host.id]);
     });
   });
 

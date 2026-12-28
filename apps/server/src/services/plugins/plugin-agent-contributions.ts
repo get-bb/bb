@@ -99,13 +99,23 @@ export async function resolvePluginProviderEnv(args: {
   }));
 }
 
+export type ModelCatalogScope = NonNullable<
+  ExperimentalPluginProviderEnvContext["modelCatalog"]
+>;
+
 export function resolveHostProviderEnv(
   hostId: string,
   providerId: string,
+  modelCatalog: ModelCatalogScope | null = null,
 ): Promise<HostDaemonContributedEnvEntry[]> {
   return resolvePluginProviderEnv({
     providerId,
-    context: { threadId: null, projectId: null, hostId },
+    context: {
+      threadId: null,
+      projectId: null,
+      hostId,
+      ...(modelCatalog === null ? {} : { modelCatalog }),
+    },
   });
 }
 

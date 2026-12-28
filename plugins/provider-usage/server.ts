@@ -1,6 +1,17 @@
-import { Hosts, Providers, System, Threads, type Client } from "@get-bb/plugin";
+import {
+  Hosts,
+  Providers,
+  Storage,
+  System,
+  Threads,
+  type Client,
+} from "@get-bb/plugin";
 import { Plugins } from "@get-bb/plugin/experimental";
-import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
+import {
+  definePlugin,
+  Refusal,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import { UsageReports, type UsageRequest } from "./contract.js";
 import {
   normalizeUsageMeasurement,
@@ -19,6 +30,8 @@ import {
   usageFetchMethod,
   usageListMethod,
   usageMeasurementSchema,
+  usageRenameMethod,
+  usageRenameResultSchema,
   usageResourceListSchema,
   type UsageResource as Resource,
 } from "./usage-source-contract.js";
@@ -114,6 +127,7 @@ function resourceProvider(
   measurement: UsageMeasurement | undefined,
   pluginId: string,
   providers: ProviderMetadata[],
+  name: string | null,
 ): UsageProvider {
   const metadata = providers.find(
     (provider) => provider.id === resource.providerId,
@@ -137,9 +151,7 @@ function resourceProvider(
       : {}),
     id: `${pluginId}:${resource.id}`,
     accountLabel:
-      resource.scope.kind === "shared"
-        ? (measurement?.usage.accountEmail ?? resource.label)
-        : null,
+      name ?? (resource.scope.kind === "shared" ? resource.label : null),
   };
 }
 
@@ -191,7 +203,7 @@ async function discoverSources(
   }));
 }
 
-const inject = [Hosts, Plugins, Providers, System, Threads] as const;
+const inject = [Hosts, Plugins, Providers, Storage, System, Threads] as const;
 const provides = [UsageReports] as const;
 export default definePlugin({ inject, provides, apply: providerUsagePlugin });
 
@@ -210,6 +222,8 @@ function providerUsagePlugin(
   >();
   const keyOf = (pluginId: string, resourceId: string) =>
     JSON.stringify([pluginId, resourceId]);
+  const accountNameKey = (pluginId: string, resourceId: string) =>
+    `account-name:${keyOf(pluginId, resourceId)}`;
   const fetchResource = async (
     source: UsageSource,
     resourceId: string,
@@ -411,6 +425,9 @@ function providerUsagePlugin(
           cached?.value,
           source.pluginId,
           providers,
+          (await ctx.storage.kv.get<string>(
+            accountNameKey(source.pluginId, resource.id),
+          )) ?? null,
         );
         const error = failures.get(key) ?? source.error;
         if (error !== null) {
@@ -432,8 +449,39 @@ function providerUsagePlugin(
       );
     return { machines };
   };
-  ctx.provide(UsageReports, {
+  const renameAccount = async ({ id, name }: { id: string; name: string }) => {
+    const target = [...inventories.values()]
+      .flatMap(({ pluginId, resources }) =>
+        resources.map((resource) => ({ pluginId, resourceId: resource.id })),
+      )
+      .find((item) => `${item.pluginId}:${item.resourceId}` === id);
+    if (target === undefined)
+      throw new Refusal({
+        code: "not_found",
+        message:
+          "This account is no longer listed. Reload usage and try again.",
+      });
+    const { pluginId, resourceId } = target;
+    const owners = await ctx.plugins.experimental_discoverRpc({
+      method: usageRenameMethod,
+    });
+    if (!owners.some((owner) => owner.pluginId === pluginId)) {
+      await ctx.storage.kv.set(accountNameKey(pluginId, resourceId), name);
+      void reports.emit("accountRenamed", {});
+      return { name };
+    }
+    const renamed = await ctx.plugins.callRpc({
+      pluginId,
+      method: usageRenameMethod,
+      input: { resourceId, name },
+      outputSchema: usageRenameResultSchema,
+      signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(45_000)]),
+    });
+    return { name: renamed.label };
+  };
+  const reports = ctx.provide(UsageReports, {
     getUsage: (request, call) => readUsage(request, call.signal),
+    renameAccount,
   });
   const markDirty = () => {
     for (const value of measurements.values()) value.loadedAt = 0;

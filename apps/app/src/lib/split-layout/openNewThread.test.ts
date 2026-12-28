@@ -8,6 +8,7 @@ import {
 import { readThreadCreationPlacement } from "@/lib/thread-creation-placement";
 import { splitLayoutAtom } from "./atoms";
 import { openNewThread } from "./openNewThread";
+import { reconcileLayoutForContent } from "@/views/thread-detail/splitThreadNavigation";
 import {
   countPanes,
   findPaneByContent,
@@ -51,6 +52,28 @@ function open(
 }
 
 describe("openNewThread", () => {
+  it("opens beside the current thread, and an account picked there keeps that thread open", () => {
+    const start: SplitLayout = { root: threadPane(1), focusedPaneId: "pane-1" };
+    const { layout } = open(start, { focusPrompt: true });
+    expect(countPanes(layout!.root)).toBe(2);
+
+    const account = {
+      kind: "plugin-panel" as const,
+      pluginId: "account-pool",
+      panelPath: "account-thread",
+      subPath: "work",
+    };
+    const picked = reconcileLayoutForContent(layout, account);
+    expect(countPanes(picked.root)).toBe(2);
+    expect(
+      findPaneByContent(picked.root, threadPane(1).content),
+    ).not.toBeNull();
+    expect(findPaneByContent(picked.root, account)?.paneId).toBe(
+      picked.focusedPaneId,
+    );
+    expect(findPaneByContent(picked.root, { kind: "new-thread" })).toBeNull();
+  });
+
   it("focuses the open New thread pane and replaces history instead of opening a second one", () => {
     const start = rowOf([
       threadPane(1),

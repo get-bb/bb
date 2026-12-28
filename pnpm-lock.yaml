@@ -3847,6 +3847,9 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.1)
+      bb-plugin-bb--provider-usage:
+        specifier: workspace:*
+        version: link:../provider-usage
       undici:
         specifier: ^7.30.2
         version: 7.30.2

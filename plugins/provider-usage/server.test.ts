@@ -5,10 +5,12 @@ import {
   startPlugin,
 } from "@get-bb/plugin/testing";
 import entry from "./server.js";
+import { usageSnapshotSchema } from "./usage-schema.js";
 import {
   usageListMethod,
   usageFetchMethod,
   usageFetchInputSchema,
+  usageRenameMethod,
 } from "./usage-source-contract.js";
 
 it("resumes an interrupted refresh in inventory order even after discovery order changes", async () => {
@@ -683,6 +685,125 @@ it("collapses known account observations per machine, preserves unknown identiti
     expect(JSON.stringify(snapshot)).not.toContain("81");
   } finally {
     await harness.lifecycle.dispose();
+  }
+});
+
+it("renames through the source that owns the account and keeps names for sources that cannot rename", async () => {
+  let pooledLabel = "work@example.com";
+  const rpc = vi.fn(async ({ pluginId, method, input }) => {
+    if (method === usageRenameMethod) {
+      if (input.name === "Taken") throw new Error("Choose a different name.");
+      pooledLabel = input.name;
+      return { label: pooledLabel };
+    }
+    if (method === usageFetchMethod)
+      return {
+        observedAt: 123,
+        usage: {
+          status: "ok",
+          accountEmail: "work@example.com",
+          planLabel: null,
+          windows: [],
+        },
+      };
+    return pluginId === "pool"
+      ? {
+          label: "Account Pooler",
+          resources: [
+            {
+              id: "work",
+              providerId: "codex",
+              label: pooledLabel,
+              scope: { kind: "shared" },
+            },
+          ],
+        }
+      : {
+          resources: [
+            {
+              id: '["host","acp-antigravity"]',
+              providerId: "acp-antigravity",
+              label: "Antigravity",
+              scope: { kind: "host", hostId: "host", hostName: "Mac" },
+            },
+          ],
+        };
+  });
+  const host = createFakePluginHost({
+    pluginId: "bb--provider-usage",
+    sdk: {
+      system: { config: async () => ({ primaryHostId: null }) },
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", name: "Mac", status: "connected" }),
+        ],
+      },
+      providers: { catalog: async () => [] },
+      plugins: {
+        experimental_discoverRpc: async (input) =>
+          (input?.method === usageRenameMethod
+            ? ["pool"]
+            : ["pool", "provider-acp"]
+          ).map((pluginId) => ({
+            pluginId,
+            displayName: pluginId,
+            method: input?.method ?? usageListMethod,
+          })),
+        callRpc: rpc,
+      },
+    },
+  });
+  await startPlugin(entry, { bb: host.bb });
+  const names = async () => {
+    const snapshot = usageSnapshotSchema.parse(
+      await host.harness.behavior.callRpc("getUsage", {
+        force: false,
+        machineIds: null,
+        providerIds: ["codex"],
+        maxAgeMs: 60_000,
+      }),
+    );
+    return snapshot.machines.flatMap((machine) =>
+      machine.providers.map((provider) => [provider.id, provider.accountLabel]),
+    );
+  };
+  const antigravity = 'provider-acp:["host","acp-antigravity"]';
+  const rename = (id: string, name: string) =>
+    host.harness.behavior.callRpc("renameAccount", { id, name });
+  try {
+    expect(await names()).toEqual([
+      [antigravity, null],
+      ["pool:work", "work@example.com"],
+    ]);
+    await rename("pool:work", " Codex Work ");
+    await rename(antigravity, "Gemini Studio");
+    expect(await names()).toEqual([
+      [antigravity, "Gemini Studio"],
+      ["pool:work", "Codex Work"],
+    ]);
+    expect(
+      rpc.mock.calls
+        .filter(([call]) => call.method === usageRenameMethod)
+        .map(([call]) => [call.pluginId, call.input]),
+    ).toEqual([["pool", { resourceId: "work", name: "Codex Work" }]]);
+    expect(
+      host.harness.inspection.realtimeSignals.filter(({ channel }) =>
+        channel.endsWith("accountRenamed"),
+      ),
+    ).toHaveLength(1);
+    await expect(rename("pool:work", "Taken")).rejects.toThrow(
+      "Choose a different name.",
+    );
+    await expect(rename("pool:removed", "Gone")).rejects.toThrow(
+      "no longer listed",
+    );
+    await expect(rename(antigravity, "   ")).rejects.toThrow();
+    expect(await names()).toEqual([
+      [antigravity, "Gemini Studio"],
+      ["pool:work", "Codex Work"],
+    ]);
+  } finally {
+    await host.harness.lifecycle.dispose();
   }
 });
 

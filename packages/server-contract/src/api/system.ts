@@ -125,6 +125,8 @@ export const systemExecutionOptionsQuerySchema = z
     projectId: z.string().min(1),
     selectedModel: z.string().min(1),
     preferCached: z.enum(["true", "false"]),
+    threadId: z.string().min(1),
+    modelScope: z.string().min(1),
   })
   .partial()
   .superRefine(rejectMultipleWorkspaceSelectors)

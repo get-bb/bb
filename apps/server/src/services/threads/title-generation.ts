@@ -1,6 +1,7 @@
 import { renderTemplate } from "@bb/templates";
 import {
   getThread,
+  listRequiredProviderRouteMetadata,
   listStoredTaskTurnRequestEvents,
   updateThread,
 } from "@bb/db";
@@ -55,6 +56,7 @@ type ThreadMetadataGenerationOutcomeReason =
   | "empty-input"
   | "failed"
   | "inference-unavailable"
+  | "required-provider-route"
   | "too-short"
   | "timeout";
 
@@ -305,6 +307,13 @@ function buildThreadTitleRegenerationPrompt(
   });
 }
 
+function requiresProviderRoute(
+  deps: Pick<AppDeps, "db">,
+  threadId: string,
+): boolean {
+  return listRequiredProviderRouteMetadata(deps.db, threadId).length > 0;
+}
+
 export async function generateThreadMetadataWithOutcome(
   deps: LoggedWorkSessionDeps,
   args: ThreadMetadataGenerationArgs,
@@ -325,6 +334,9 @@ export async function generateThreadMetadataWithOutcome(
   }
   if (!shouldGenerateThreadTitle(args.input)) {
     return complete(null, "too-short");
+  }
+  if (requiresProviderRoute(deps, args.threadId)) {
+    return complete(null, "required-provider-route");
   }
 
   const outcome = await deps.aiServices.complete({
@@ -437,6 +449,13 @@ export async function regenerateThreadTitle(
   deps: CommandResultSideEffectsDeps,
   args: RegenerateThreadTitleArgs,
 ): Promise<Thread> {
+  if (requiresProviderRoute(deps, args.thread.id)) {
+    throw new ApiError(
+      409,
+      "provider_route_required",
+      "This thread requires a selected provider account, and title generation could use another one. Rename the thread instead.",
+    );
+  }
   const context = await loadThreadTitleRegenerationContext(deps, args.thread);
   const prompt =
     context === null ? null : buildThreadTitleRegenerationPrompt(context);

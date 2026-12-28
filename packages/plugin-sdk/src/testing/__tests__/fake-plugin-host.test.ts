@@ -673,6 +673,27 @@ describe("http", () => {
     );
   });
 
+  it("serves paths below a prefix route, preferring exact then longest matches", async () => {
+    const { bb, harness } = createFakePluginHost();
+    const add = (path: string, experimental_prefix: boolean) =>
+      bb.http.route("GET", path, (context) => context.text(path), {
+        experimental_prefix,
+      });
+    add("/a", true);
+    add("/a/b", true);
+    add("/a/b/exact", false);
+    add("/:literal", false);
+    const get = async (path: string) =>
+      (await harness.fetchHttp("GET", path)).text();
+    expect(await get("/a")).toBe("/a");
+    expect(await get("/a/x/y")).toBe("/a");
+    expect(await get("/a/b/x")).toBe("/a/b");
+    expect(await get("/a/b/exact")).toBe("/a/b/exact");
+    await expect(get("/ab")).rejects.toThrow("no http route GET /ab");
+    await expect(get("/a/b/exact/x")).resolves.toBe("/a/b");
+    expect(() => add("/c/", true)).toThrow('must not end with "/"');
+  });
+
   it("maps a throwing handler to the host's 500 shape", async () => {
     const { bb, harness } = createFakePluginHost();
     bb.http.route("GET", "/boom", () => {

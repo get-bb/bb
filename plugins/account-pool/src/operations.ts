@@ -271,6 +271,12 @@ export class PoolOperations {
     return account;
   }
 
+  async rename(id: string, label: string): Promise<Account | null> {
+    const account = await this.accounts.rename(id, label);
+    if (account !== null) this.onAccountsChanged();
+    return account;
+  }
+
   async reorder(provider: PoolProvider, accountIds: string[]): Promise<void> {
     await this.accounts.reorder(provider, accountIds);
     this.onAccountsChanged();

@@ -10,6 +10,7 @@ import {
   getThread,
   listThreadIdsCopyingForkHistory,
   markThreadDeleted,
+  providerRouteSourceThreadIds,
 } from "@bb/db";
 import {
   describeSessionOptionConflict,
@@ -69,6 +70,7 @@ import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { isServerPlacedProvider } from "./server-placed-thread.js";
 import { buildWhereHintInput } from "./where-hint.js";
 import { startThreadTitleGeneration } from "./thread-metadata-inference.js";
+import { assertInheritableProviderRoutes } from "./thread-provider-route.js";
 import { getActiveTurnId } from "./thread-events.js";
 import {
   resolveTelemetryInitiator,
@@ -790,6 +792,18 @@ export async function createThreadFromRequest(
     projectId: requestInput.projectId,
     providerId: requestInput.providerId,
   });
+  const assertProviderRoutes = (threadProviderId: string) =>
+    assertInheritableProviderRoutes(deps, {
+      providerId: threadProviderId,
+      sourceThreadIds: providerRouteSourceThreadIds({
+        originKind,
+        sourceThreadId: sourceThread?.id,
+        parentThreadId: hierarchyParentThreadId,
+        senderThreadId: requestInput.senderThreadId,
+      }),
+      requested: pluginMetadata,
+    });
+  assertProviderRoutes(providerId);
   const {
     originKind: _requestedOriginKind,
     parentThreadId: _requestedParentThreadId,
@@ -908,6 +922,7 @@ export async function createThreadFromRequest(
   if (catalogDefault !== null) {
     request.providerId = catalogDefault.providerId;
   }
+  assertProviderRoutes(request.providerId);
   assertProviderAcceptsPromptActions(deps.providerRegistry, {
     input: request.input,
     providerId: request.providerId,

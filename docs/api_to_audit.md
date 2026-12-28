@@ -14,6 +14,49 @@ question.
 [provider-bridge-protocol.md](provider-bridge-protocol.md). An entry without
 a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 
+## Required provider route metadata (SDK 0.6.344)
+
+`REQUIRED_PROVIDER_ROUTE_METADATA_KEY` (`"bb.requiredProviderRoute"`) and
+`requiredProviderRouteSchema` from `@get-bb/plugin/experimental` (`experimental_`
+names in `@get-bb/plugin-sdk`) define a non-secret metadata entry
+that a plugin can seed in `pluginMetadata` when spawning a thread. Before
+dispatching a turn for a thread where any plugin's metadata carries this key
+(or whose corrupt row names it or belongs to the originating plugin), the
+server's `assertRequiredProviderRoute`
+checks that `contributedEnv` includes the declared marker variable and exact
+value attributed to the plugin that owns the metadata, and that every variable named in
+`requiredEnv` (the route's base URL and credentials) also comes from that
+plugin, because another plugin can win a variable on its own. It fails closed with HTTP 409
+(`provider_route_required`) if the plugin is disabled, failed, timed out, or
+withheld the contribution. This prevents an account-pinned thread from silently
+falling back to a host's default local login.
+
+A fork, including a side chat started by another plugin, copies the owning
+plugin's whole metadata entry from its source in the transaction that creates it.
+Any other new thread copies it from its parent and from the agent thread that
+asked for it (`senderThreadId`, or the verified caller). A requirement the owning
+plugin passes for the new thread replaces the inherited one. Creation is refused
+with the same 409 when an inherited requirement is corrupt, names another
+provider, or differs between parent and caller. Reparenting an existing thread
+changes nothing. Title generation is skipped, and explicit regeneration refused,
+for these threads, and commits in an environment they work in use the fallback
+message, because AI services choose their own account.
+
+A bb version without this feature ignores the metadata, so the database refuses
+for it. `installProviderRouteLock` (`packages/db/src/data/provider-route-lock.ts`)
+adds two tables and triggers at startup: a locked thread's turn request, and a
+thread created from a locked one, need a permit that only this version writes.
+An older version answers HTTP 500 and sends nothing. A lock lasts until its
+thread is deleted. It is not a numbered migration, whose timestamp could make a
+later official migration look already applied. The triggers name only their own
+table and the two lock tables, so migrations can rebuild core tables; a rebuild
+drops that table's triggers until this version starts again.
+
+Core callers: `apps/server/src/services/threads/thread-runtime-config.ts` and
+`apps/server/src/services/threads/thread-provider-route.ts`. Plugin callers:
+Account Pool (`plugins/account-pool/src/thread-routing.ts`). Before
+stabilization, evaluate whether other routing plugins need multi-marker rules.
+
 For all Next APIs, the `/next` import path marks the preview. Use unprefixed
 names for exports, members, options and events. Keep audit entries until
 stabilization. Existing contracts accessed through `ctx.legacy` do not change.
@@ -225,7 +268,7 @@ SDK 0.6.326+: Inject environmentProviders to register an environment or composit
 
 ## HTTP and server information
 
-SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply. Check route collisions with V1, caller attribution and cleanup on reload. Server metadata must not include the tunnel marker.
+SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. SDK 0.6.344+: prefix: true also serves every path below the route; an exact route wins, then the longest prefix. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply. Check route collisions with V1, caller attribution and cleanup on reload. Server metadata must not include the tunnel marker.
 
 ## Terminal sessions (SDK 0.6.324)
 
@@ -1318,6 +1361,16 @@ whether a deadline belongs next to it.
 Reports the caller of a plugin HTTP route from the same resolved request access core uses for authorization. It does not authenticate requests by itself or expose the underlying credential. The result is `{ kind: "owner", serverHostId }` (including open access when sign-in is optional; the ID identifies the server's local daemon, **not** the owner's device, and is null when the daemon's identity file is absent or unreadable), `{ kind: "machine", hostId }`, or `{ kind: "other" }` (including anonymous and OAuth). Direct machine requests use the verified host key. A trusted Connect verdict uses the unique non-destroyed host enrolled with the gate machine ID. Missing or ambiguous enrollment gives a machine with a null host ID, never an owner.
 
 Before stabilizing, audit whether scoped OAuth clients need a distinct identity, and whether a nullable host ID should be a separate unmapped-machine variant. Docs: `backend-events.md`.
+
+## `bb.http.route` `experimental_prefix`
+
+`prefix` in `ctx.http.route` from `@get-bb/plugin`. Serves every path below the registered one as well as the path itself. An exact
+route wins, then the longest prefix. The server and the fake plugin host share
+`findHttpRoute`, so tests match what ships. Account Pooler uses it for
+per-thread hub URLs.
+
+Before stabilizing, decide whether plugins need named path parameters instead,
+and whether WebSocket routes need the same option. Docs: `backend-events.md`.
 
 ## `bb.http.experimental_websocket`
 

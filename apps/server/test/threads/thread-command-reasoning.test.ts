@@ -86,6 +86,7 @@ it.each([
             hostId: host.id,
             provider,
             cwd: environment.path,
+            modelCatalog: null,
             access: { kind: "picker" },
           },
         );
