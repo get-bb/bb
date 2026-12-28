@@ -1,9 +1,7 @@
 # The new plugin API (preview): `@get-bb/plugin`
 
 This API is a preview and still changes. Use it only when the plugin already
-does, or when the user asks for it: `bb plugin new <name> --preview-api`
-creates one, and `bb plugin migrate --api` lists how each call of a `bb.*`
-plugin changes. `bb plugin new` without the flag uses `@get-bb/plugin-sdk`. For
+does, or when the user asks for it: `bb plugin new <name> --preview-api`. For
 an agent tool, a command, SQLite, a schedule, a thread tab or a page test, copy
 from [common-jobs.md](common-jobs.md).
 
