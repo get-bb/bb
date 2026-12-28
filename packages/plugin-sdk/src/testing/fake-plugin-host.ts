@@ -1633,6 +1633,7 @@ function createFakePluginHostInternal(
     },
   };
 
+  const fakeOwner = { id: "usr_fake_owner", name: "Owner", isOwner: true };
   const bb: BbPluginApi = {
     experimental_experiment(key) {
       assertLive();
@@ -1648,6 +1649,13 @@ function createFakePluginHostInternal(
     },
     internal_DO_NOT_USE_onThreadWrite(): never {
       throw new Error("Pass fakeService(ThreadWrites) in services");
+    },
+    internal_DO_NOT_USE_people: {
+      me: async () => fakeOwner,
+      list: async () => [fakeOwner],
+      role: async () => "admin",
+      require: async () => {},
+      actAs: (_personId, run) => run(),
     },
     get internal_DO_NOT_USE_terminalShells(): never {
       throw new Error("Pass fakeService(TerminalShells, ...) in services");

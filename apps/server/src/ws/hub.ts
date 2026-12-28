@@ -5,6 +5,7 @@ import {
 import { Buffer } from "node:buffer";
 import {
   realtimeSubscriptionTargetKey as subscriptionKey,
+  type AccessRole,
   type RealtimeSubscriptionTarget,
   type ChangedMessage,
   type EnvironmentChangeKind,
@@ -66,6 +67,13 @@ interface TerminalSocketSendQueue {
 /** Whose window a socket is, and what may be sent to it. */
 export interface ClientViewer {
   userId: string;
+  /** False for the owner, who gets everything. */
+  limited: boolean;
+  has(
+    role: AccessRole,
+    on: "thread" | "project" | "environment" | "host",
+    id: string,
+  ): boolean;
   sees(
     entity: "thread" | "project" | "environment" | "host" | "plugin",
     id: string,
@@ -1308,8 +1316,7 @@ export class NotificationHub implements DbNotifier {
         const viewer = this.viewersBySocket.get(socket);
         return (
           viewer === undefined ||
-          (viewer.sees("plugin", pluginId) &&
-            (audience === undefined || audience(viewer)))
+          (audience === undefined ? !viewer.limited : audience(viewer))
         );
       },
       JSON.stringify(

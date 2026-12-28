@@ -1003,6 +1003,11 @@ export interface PluginHttpRouteOptions {
    * handler runs.
    */
   experimental_oauthScope?: string;
+  /**
+   * `"everyone"` when others than the owner of this bb may use it. The calls it
+   * makes to bb have the rights of whoever uses it.
+   */
+  access?: "everyone";
 }
 
 export type ExperimentalPluginHttpCaller =
@@ -1040,7 +1045,7 @@ export interface PluginHttp {
   experimental_websocket(
     path: string,
     handler: ExperimentalPluginWebSocketHandler,
-    opts?: { auth?: PluginHttpAuthMode },
+    opts?: { auth?: PluginHttpAuthMode; access?: "everyone" },
   ): void;
 }
 
@@ -1253,6 +1258,11 @@ export interface PluginCliRegistration {
    * arguments.
    */
   rendersHelp?: boolean;
+  /**
+   * `"everyone"` when others than the owner of this bb may use it. The calls it
+   * makes to bb have the rights of whoever uses it.
+   */
+  access?: "everyone";
   run(
     argv: string[],
     ctx: PluginCliContext,
@@ -1373,6 +1383,11 @@ export interface PluginAgentToolRegistrationBase {
    * every tool either way.
    */
   experimental_alwaysListed?: boolean;
+  /**
+   * `"everyone"` when others than the owner of this bb may use it. The calls it
+   * makes to bb have the rights of whoever uses it.
+   */
+  access?: "everyone";
 }
 
 /** Stable, plain-data context resolved by the server for one agent session. */
@@ -1530,6 +1545,11 @@ export interface ExperimentalPluginToolSource {
   ): PluginAgentToolResult | Promise<PluginAgentToolResult>;
   /** How the transcript shows a call of any of these tools. */
   presentation?: PluginRowPresentation;
+  /**
+   * `"everyone"` when others than the owner of this bb may use it. The calls it
+   * makes to bb have the rights of whoever uses it.
+   */
+  access?: "everyone";
 }
 
 /**
@@ -2260,6 +2280,11 @@ export interface PluginMentionProviderRegistration {
    */
   triggers?: readonly PluginMentionTrigger[];
   /**
+   * `"everyone"` when others than the owner of this bb may use it. The calls it
+   * makes to bb have the rights of whoever uses it.
+   */
+  access?: "everyone";
+  /**
    * Runs server-side as the user types after one of this provider's triggers
    * in the composer. Each call is time-boxed (2s) and failure-isolated: a slow
    * or throwing provider contributes an empty list — it can never break the
@@ -2577,7 +2602,9 @@ export interface BbPluginApi {
   internal_DO_NOT_USE_recordPluginUse(): void;
   /** Internal: the shells behind bb's terminals, for the plugin that lists them. */
   readonly internal_DO_NOT_USE_terminalShells: import("./terminals.js").TerminalShells;
-  /** Internal: opens this plugin's tables in bb's database. `@get-bb/plugin/bb-only/tables` has its type. */
+  /** Internal: who uses this bb. `People` from `@get-bb/plugin` is the way to it. */
+  readonly internal_DO_NOT_USE_people: import("./people.js").People;
+  /** Internal: opens this plugin's tables in bb's database. `@get-bb/plugin/tables` has its type. */
   readonly internal_DO_NOT_USE_database: object;
   /** Internal: runs a listener inside the transaction that changes a thread. */
   internal_DO_NOT_USE_onThreadWrite(

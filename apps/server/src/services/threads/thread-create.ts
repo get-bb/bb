@@ -40,7 +40,7 @@ import {
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
-import { appendPluginMentionContext, countMessageSent } from "./thread-send.js";
+import { appendPluginMentionContext, messageSender, countMessageSent } from "./thread-send.js";
 import {
   attemptDispatch,
   hostIdForEnvironmentIntent,
@@ -702,7 +702,10 @@ export async function createThreadFromRequest(
   const pluginMetadata = resolveCreateThreadPluginMetadata(rawRequestInput);
   const requestInput = { ...rawRequestInput };
   requestInput.input = (
-    await appendPluginMentionContext({ input: requestInput.input })
+    await appendPluginMentionContext(
+      { input: requestInput.input },
+      messageSender(requestInput.senderThreadId, requestInput.createdByUserId),
+    )
   ).input;
   assertProjectWorkspaceCompatibility(project, requestInput);
   const originKind = requestInput.originKind ?? null;

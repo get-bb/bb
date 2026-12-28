@@ -164,6 +164,7 @@ export interface EnvironmentProviders {
   recheck: BbPluginApi["experimental_environments"]["recheck"];
 }
 export type MachineProviders = BbPluginApi["experimental_machines"];
+export type { People, Person, Place } from "../people.js";
 export type ServerAccess = BbPluginApi["experimental_serverAccess"];
 
 type FolderPicker = PluginBbSdk["hosts"]["pickFolder"];

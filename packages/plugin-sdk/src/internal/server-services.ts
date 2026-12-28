@@ -16,7 +16,12 @@ export interface Http {
     method: string,
     path: string,
     handler: PluginHttpHandler,
-    options?: HttpRouteOptions,
+    options?: {
+      auth?: PluginHttpAuthMode;
+      oauthScope?: string;
+      /** Who else may call it with auth "local". Only the owner without it. */
+      access?: "everyone";
+    },
   ): void;
   caller: Routes["experimental_caller"];
   websocket: Routes["experimental_websocket"];
@@ -32,9 +37,10 @@ export function httpService(routes: Routes, signal: AbortSignal): Http {
   return {
     route(method, path, handler, options) {
       signal.throwIfAborted();
-      const { auth, oauthScope } = options ?? {};
+      const { auth, oauthScope, access } = options ?? {};
       routes.route(method, path, handler, {
         auth,
+        ...(access === undefined ? {} : { access }),
         experimental_oauthScope: oauthScope,
       });
     },

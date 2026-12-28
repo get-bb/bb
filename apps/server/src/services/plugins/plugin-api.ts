@@ -89,6 +89,8 @@ import type {
   StandardSchemaV1,
   PluginRpcContract,
   ExperimentalPluginRpcHandlerContext,
+  PluginAccess,
+  PluginRpcAccess,
 } from "@get-bb/plugin-sdk";
 import {
   KV_VALUE_MAX_BYTES,
@@ -144,6 +146,7 @@ import {
   listenOnLocalNetwork,
   releaseLocalNetwork,
 } from "../server-routes/local-network.js";
+import { createPluginPeople } from "./plugin-people.js";
 import {
   createPluginRpcCallerSdk,
   type PluginRpcCallerCredential,
@@ -205,12 +208,14 @@ export interface PluginHttpRouteRecord {
   path: string;
   auth: PluginHttpAuthMode;
   oauthScope: string | null;
+  open: boolean;
   handler: PluginHttpHandler;
 }
 
 export interface PluginWebSocketRouteRecord {
   path: string;
   auth: PluginHttpAuthMode;
+  open: boolean;
   handler: ExperimentalPluginWebSocketHandler;
   active: boolean;
   sockets: Set<ExperimentalPluginWebSocket>;
@@ -218,6 +223,7 @@ export interface PluginWebSocketRouteRecord {
 
 export interface PluginRpcHandler {
   whileWatched?: boolean;
+  access: PluginRpcAccess | null;
   declarations: ContractTagDeclarations<unknown, unknown>;
   publication: ReturnType<typeof publishRpcMethod>;
   inputSchema: StandardSchemaV1;
@@ -234,6 +240,7 @@ export interface PluginAgentToolRecord {
   presentation: PluginRowPresentation | null;
   instructions: string | null;
   alwaysListed: boolean;
+  open: boolean;
   inputSchema: unknown;
   parse(
     input: unknown,
@@ -248,6 +255,7 @@ export interface PluginMentionProviderRecord {
   id: string;
   label: string;
   triggers: readonly PluginMentionTrigger[];
+  open: boolean;
   search: (
     ctx: PluginMentionSearchContext,
   ) => PluginMentionItem[] | Promise<PluginMentionItem[]>;
@@ -270,6 +278,7 @@ interface PluginCliRegistrationRecord {
   summary: string;
   commands: PluginCliCommandInfo[];
   rendersHelp: boolean;
+  open: boolean;
   run: (
     argv: string[],
     ctx: PluginCliContext,
@@ -315,6 +324,11 @@ export interface PluginApiHandle {
   websocketRoutes: PluginWebSocketRouteRecord[];
   rpcHandlers: Map<string, PluginRpcHandler>;
   registerRpc: PluginRpc["register"];
+  publishEvent(
+    channel: string,
+    payload: unknown,
+    access: PluginAccess | undefined,
+  ): void;
   hostWorkerExitHandlers: PluginHostWorkerExitHandler[];
   hostSignalHandlers: PluginHostSignalHandler[];
   backgroundServices: PluginBackgroundServiceRecord[];
@@ -578,7 +592,11 @@ export function createPluginApi(options: {
     method: string,
     handler: Parameters<PluginRpc["experimental_whileWatched"]>[1],
   ) => () => void;
-  publishSignal: (channel: string, payload: unknown) => void;
+  publishSignal: (
+    channel: string,
+    payload: unknown,
+    access: PluginAccess | undefined,
+  ) => void;
   settingsChanged: () => void;
   reportNeedsConfiguration: (message: string) => void;
   isAgentToolNameTaken: (name: string) => string | undefined;
@@ -1013,11 +1031,16 @@ export function createPluginApi(options: {
     register: registerRpc,
   };
 
+  const publishEvent: PluginApiHandle["publishEvent"] = (
+    channel,
+    payload,
+    access,
+  ) => {
+    assertLive();
+    publishSignal(channel, normalizeRealtimePayload(channel, payload), access);
+  };
   const realtime: PluginRealtime = {
-    publish(channel, payload) {
-      assertLive();
-      publishSignal(channel, normalizeRealtimePayload(channel, payload));
-    },
+    publish: (channel, payload) => publishEvent(channel, payload, undefined),
   };
 
   const background = createBackgroundRegistrar(
@@ -1078,6 +1101,7 @@ export function createPluginApi(options: {
       instructions?: string;
       presentation?: PluginRowPresentation;
       experimental_alwaysListed?: boolean;
+      access?: "everyone";
       parameters: unknown;
       execute(
         params: never,
@@ -1488,6 +1512,7 @@ export function createPluginApi(options: {
       disposeHooks.push(stop);
       return stop;
     },
+    internal_DO_NOT_USE_people: createPluginPeople(db, assertLive),
     get internal_DO_NOT_USE_terminalShells() {
       assertLive();
       const shells = options.terminalShells((dispose) => {
@@ -1567,6 +1592,7 @@ export function createPluginApi(options: {
     websocketRoutes,
     rpcHandlers,
     registerRpc,
+    publishEvent,
     hostWorkerExitHandlers,
     hostSignalHandlers,
     backgroundServices,

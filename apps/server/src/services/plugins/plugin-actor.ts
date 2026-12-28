@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ActingFor } from "../access/principal.js";
+import type { DbConnection } from "@bb/db";
+import { callerOf } from "../access/access-check.js";
+import { principalOf, type ActingFor } from "../access/principal.js";
 
 /**
  * Who a plugin works for right now. All plugin code runs in this process, and
@@ -10,6 +12,20 @@ const actors = new AsyncLocalStorage<ActingFor | null>();
 
 export function currentActor(): ActingFor | null {
   return actors.getStore() ?? null;
+}
+
+/** The same as a plugin's code sees it. */
+export interface CurrentCall {
+  user: string | null;
+  thread: string | null;
+}
+
+export function currentCallFor(db: DbConnection): CurrentCall {
+  const actor = currentActor();
+  if (actor === null) return { user: null, thread: null };
+  if (actor.kind === "person") return { user: actor.userId, thread: null };
+  const { limited, principal } = callerOf(db, principalOf(db, actor));
+  return { user: limited ? null : principal.userId, thread: actor.threadId };
 }
 
 export function runFor<T>(actor: ActingFor | null, run: () => T): T {

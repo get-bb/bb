@@ -81,6 +81,10 @@ export function getCaller(context: CallerReader): Caller {
   return caller;
 }
 
+export function getCallerIfAny(context: CallerReader): Caller | null {
+  return context.get(CALLER_CONTEXT_KEY) ?? null;
+}
+
 /** The dependencies with only what the caller of this request can see. */
 export function viewDeps<Deps extends { db: DbConnection }>(
   context: CallerReader,
@@ -199,6 +203,9 @@ export function viewerFor(
   };
   return {
     userId: caller.principal.userId,
+    limited: caller.limited,
+    has: (role, on, id) =>
+      !caller.limited || roleAllows(roleOn(db, caller.reach, on, id), role),
     sees(entity, id) {
       if (!caller.limited) return true;
       if (entity === "plugin") return opensPlugin(id);

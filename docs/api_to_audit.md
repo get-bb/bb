@@ -2226,6 +2226,15 @@ plugin gets an error and uses the events of `Threads`.
 plugin may hold up every write in bb, and whether a plugin needs a way to catch
 up with what happened while it was off.
 
+## `bb.internal_DO_NOT_USE_people`
+
+Internal: who uses this bb, and what the caller may do. The service `People`
+from `@get-bb/plugin` is the public way to it and its only caller. bb's own
+routes use the same check (`services/access/access-check.ts`).
+
+**Audit before stabilizing.** Nothing to stabilize here. `People` is stable, and
+this member goes away with the V1 API.
+
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental

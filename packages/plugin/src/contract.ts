@@ -19,15 +19,40 @@ export interface Caller {
 
 /** One call. The signal also ends when the caller gives up on this call. */
 export interface Call extends Caller {
-  /** The signed-in person behind an app or CLI call, when bb knows one. */
+  /**
+   * The person this call is for. Null when a plugin works on its own, or when the
+   * agent of a thread where several people write made the call.
+   */
   readonly user: string | null;
+  /** The thread whose agent made this call, if an agent did. */
+  readonly thread: string | null;
 }
+
+/** What someone may do in a place. Each one includes the ones before it. */
+export type AccessRole = "viewer" | "editor" | "admin";
+/**
+ * Who else may use a member, when several people use one bb. Without it, only
+ * the owner of the bb can.
+ *
+ * - `"everyone"`: each person who uses this bb. Use it for something of the
+ *   caller's own, or when your code checks with `ctx.people.require`.
+ * - `{ thread: "editor" }`: whoever has that role on the thread. bb takes its ID
+ *   from the input's `threadId` or `threadIds`, or else from the member's `id` or
+ *   its `keys`. The same goes for `projectId`, `environmentId` and `hostId`.
+ */
+export type Access =
+  | "everyone"
+  | { readonly thread: AccessRole }
+  | { readonly project: AccessRole }
+  | { readonly environment: AccessRole }
+  | { readonly machine: AccessRole };
 
 interface CallOptions {
   readonly id?: Schema;
   readonly input?: Schema;
   readonly output?: Schema;
   readonly description?: string;
+  readonly access?: Access;
   /** Keep answering an RPC method that this plugin published on V1. */
   readonly alias?: string | Alias;
 }
@@ -188,6 +213,8 @@ export function state(options: object): State {
 export function event<S extends Schema>(
   payload: S,
   options?: {
+    /** Whose app hears it. The place comes from the payload. */
+    readonly access?: Access;
     /** The V1 realtime channel that this event is also sent on, for old clients. */
     readonly alias?: string;
   },
@@ -244,6 +271,20 @@ export function slot(
 /** An in-process call. It is never validated, and never crosses the network. */
 export function local<T>(): Local<T> {
   return Object.freeze({ kind: "local" });
+}
+
+const accessRoles: readonly unknown[] = ["viewer", "editor", "admin"];
+const accessPlaces = ["thread", "project", "environment", "machine"];
+function isAccess(value: unknown): value is Access {
+  if (value === "everyone") return true;
+  if (value === null || typeof value !== "object") return false;
+  const [place, ...others] = Object.entries(value);
+  return (
+    place !== undefined &&
+    !others.length &&
+    accessPlaces.includes(place[0]) &&
+    accessRoles.includes(place[1])
+  );
 }
 
 const idPattern = /^[a-z0-9]+(?:-+[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
@@ -331,7 +372,17 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" cannot run on a machine. A host service has methods and events.`,
       );
-    const { alias, id: takesId } = member as CallOptions;
+    const { alias, id: takesId, access } = member as CallOptions;
+    if (access !== undefined) {
+      if (on !== "server")
+        throw new TypeError(
+          `"${id}.${name}" has access, so the service has to run on the server`,
+        );
+      if (!isAccess(access))
+        throw new TypeError(
+          `"${id}.${name}" needs access "everyone" or one place and a role, such as { thread: "editor" }`,
+        );
+    }
     if (alias === undefined || member.kind === "slot") continue;
     if ((takesId !== undefined) !== (typeof alias === "object" && !!alias.id))
       throw new TypeError(

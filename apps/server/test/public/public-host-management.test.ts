@@ -1008,6 +1008,7 @@ describe("public host management", () => {
       });
       const revokeHandler = vi.fn(async () => ({ ok: true }));
       const revokeRecord = {
+        access: null,
         publication: null,
         declarations: {},
         inputSchema: z.object({ machineId: z.string() }),

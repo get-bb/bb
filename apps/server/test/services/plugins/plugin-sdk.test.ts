@@ -927,6 +927,7 @@ describe("plugin bb.sdk bind gate", () => {
         "listener",
         "change",
         "one",
+        expect.any(Function),
       );
       expect(await update("writer", writer("two"))).toMatchObject({ ok: true });
       expect(onWatchedTargets).toHaveBeenCalledTimes(watching * 2);

@@ -85,6 +85,12 @@ type Base<
   readonly once: On<D>;
   /** Start work once this version is live, and clean it up when it stops. */
   effect(start: () => Cleanup | void): void;
+  /**
+   * Run something as this plugin itself. What you do during a call has the rights
+   * of whoever called, and so does what you start then, such as a timer. Use this
+   * for work whose result several people share, and check who gets the result.
+   */
+  ownWork<T>(run: () => T): T;
   /** Follow services from `optional`. The setup runs each time all of them are available. */
   inject<const E extends readonly O[number][]>(
     services: E,

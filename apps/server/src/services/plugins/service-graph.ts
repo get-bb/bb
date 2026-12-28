@@ -40,6 +40,7 @@ import {
   coreProvider,
   coreServiceIds,
 } from "@get-bb/plugin/internal/core-services";
+import { runFor, type CurrentCall } from "./plugin-actor.js";
 import type { PluginRpcHandler } from "./plugin-api.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
@@ -110,6 +111,8 @@ interface Host {
   wake(id: string): void;
   loaded(id: string): LoadedPlugin | undefined;
   swapped(service: string): void;
+  /** Whom the running code works for. */
+  actor(): CurrentCall;
 }
 
 export type Selection = ReadonlyMap<string, string>;
@@ -883,13 +886,25 @@ export class ServiceGraph {
           },
           (child) => run(child, env.resolve),
         ),
+      actor: () => this.host.actor(),
+      own: (run) => runFor(null, run),
+      publish: (channel, payload, access) =>
+        handle.publishEvent(channel, payload, access),
       registerRpc: (contract, handlers, options) =>
         handle.registerRpc(contract, handlers, options),
-      provided: (provider) =>
-        void mount.graph.set(provider.service.id, provider),
+      provided: (provider, publication) => {
+        mount.graph.set(provider.service.id, provider);
+        for (const [key, members] of Object.entries(
+          provider.service.formerly ?? {},
+        ))
+          mount.services.set(
+            key,
+            previewClient(provider, publication, members, this.host.actor),
+          );
+      },
       whenLive(run) {
         if (live() && !mount.draft)
-          void this.invoke("effect", run).catch(() => {});
+          void runFor(null, () => this.invoke("effect", run)).catch(() => {});
         else mount.starts.push(run);
       },
       onStop: (cleanup) => void handle.disposeHooks.push(cleanup),
@@ -902,6 +917,218 @@ export class ServiceGraph {
       registering = false;
     }
   }
+
+  private async applyPreview(mount: Mount, entry: PreviewEntry) {
+    const { plugin } = mount;
+    const id = plugin.pluginId;
+    const signal = plugin.stopping.signal;
+    let registering = true;
+    const lookup = (key: string, view: View) =>
+      view.get(previewOwner(key))?.mount?.services.get(key);
+    const provide = (key: string, methods: unknown, scoped = false) => {
+      if (!registering || signal.aborted)
+        throw new Error("Service registration closed: " + key);
+      if (previewOwner(key) !== id)
+        throw new Error("Cannot provide another plugin's service: " + key);
+      if (mount.services.has(key))
+        throw new Error("Duplicate Context service: " + key);
+      if (!isRecord(methods) || (!scoped && !Object.keys(methods).length))
+        throw new Error("Expected service methods: " + key);
+      const wrapped = Object.entries(methods).map(([name, method]) => {
+        if (typeof method !== "function" || name === "then")
+          throw new Error("Invalid service method: " + name);
+        return [
+          name,
+          async (consumer: AbortSignal, ...args: unknown[]) => {
+            const check = () => {
+              if (
+                signal.aborted ||
+                (!mount.draft && this.nodes.get(id)?.mount !== mount)
+              )
+                throw new Error("Stale Context service: " + key);
+              consumer.throwIfAborted();
+            };
+            check();
+            const value = await this.host.invoke(plugin, key + "." + name, () =>
+              Reflect.apply(
+                method,
+                methods,
+                scoped ? [AbortSignal.any([consumer, signal]), ...args] : args,
+              ),
+            );
+            check();
+            return value;
+          },
+        ] as const;
+      });
+      mount.services.set(key, (consumer) =>
+        Object.freeze(
+          Object.fromEntries(
+            wrapped.map(([name, method]) => [
+              name,
+              method.bind(undefined, consumer),
+            ]),
+          ),
+        ),
+      );
+    };
+    const get = (key: string) => {
+      signal.throwIfAborted();
+      if (previewOwner(key) === id) return undefined;
+      const staged = Object.values(entry.inject).includes(key);
+      return lookup(key, (staged && mount.draft) || this.live)?.(signal, id);
+    };
+
+    try {
+      const current = () => this.isCurrent(mount);
+      const products = plugin.handle.products(signal, current, entry.direct);
+      const subscribe =
+        (keys: readonly string[]): Subscribe =>
+        (service, name, listener, options) => {
+          signal.throwIfAborted();
+          if (!keys.includes(service.key))
+            throw Error("Undeclared service: " + service.key);
+          const owner = previewOwner(service.key);
+          const source = (mount.draft ?? this.live).get(owner)?.mount;
+          const schema = service.options.events?.[name];
+          if (
+            !source?.runtime ||
+            !schema ||
+            !Object.hasOwn(service.options.events!, name)
+          )
+            throw Error("Unknown service event: " + name);
+          const subscription = new AbortController();
+          const lifetime = AbortSignal.any([
+            signal,
+            subscription.signal,
+            ...(options?.signal ? [options.signal] : []),
+          ]);
+          const active = () =>
+            current() &&
+            !lifetime.aborted &&
+            this.nodes.get(owner)?.mount === source;
+          source.runtime.receive(
+            service.key,
+            name,
+            async (value) => {
+              if (!active()) return;
+              await runFor(null, () =>
+                this.host.invoke(plugin, service.key + "/" + name, async () => {
+                  const result = await schema["~standard"].validate(value);
+                  if (!result.issues && active()) await listener(result.value);
+                }),
+              );
+            },
+            lifetime,
+          );
+          return () => subscription.abort();
+        };
+      mount.runtime = createContextRuntime(
+        plugin.handle.api,
+        signal,
+        products,
+        entry.inject,
+        {
+          api: plugin.handle.api.experimental_hooks,
+          contributions: plugin.handle.contributions,
+          records: plugin.handle.hooks,
+          registering: () => registering,
+          current,
+        },
+        subscribe(Object.values(entry.inject)),
+      );
+      await entry.apply(plugin.handle.api, {
+        signal,
+        products,
+        runtime: mount.runtime,
+        observe: (keys, run) => {
+          if (keys.some((key) => previewOwner(key) === id))
+            throw Error("Cannot inject own service");
+          return this.observer(
+            mount,
+            keys,
+            (key) => lookup(key, this.live),
+            (child) =>
+              run(
+                child,
+                (key) =>
+                  keys.includes(key)
+                    ? lookup(key, this.live)?.(child, id)
+                    : undefined,
+                subscribe(keys),
+              ),
+          );
+        },
+        readTags,
+        watch: createWatch(plugin.handle.api.rpc, signal),
+        get,
+        provide,
+        publish(key, methods, { contract, handlers, options }) {
+          provide(key, methods, true);
+          try {
+            if (Object.keys(contract).length)
+              plugin.handle.registerRpc(contract, handlers, options);
+          } catch (error) {
+            mount.services.delete(key);
+            throw error;
+          }
+        },
+      });
+    } finally {
+      registering = false;
+    }
+  }
+}
+
+function previewClient(
+  provider: GraphProvider,
+  { contract, handlers }: GraphPublication,
+  members: Readonly<Record<string, string>>,
+  actor: Host["actor"],
+): Binding {
+  // A V1 name that now belongs to a member with an id still takes one object.
+  const isV1Call = (target: string) =>
+    provider.service.members[target]?.id !== undefined &&
+    Object.hasOwn(contract, target);
+  return (signal, plugin) => {
+    const client = provider.client({
+      plugin,
+      signal,
+      order: "",
+      live: () => !signal.aborted,
+      invoke: async (_label, run) => run(),
+    });
+    const viaAlias =
+      (method: string) =>
+      async (input: unknown, options?: { signal?: AbortSignal }) => {
+        const lifetime = options?.signal
+          ? AbortSignal.any([signal, options.signal])
+          : signal;
+        lifetime.throwIfAborted();
+        const fail = (error: Parameters<typeof describeRpcError>[0]) => {
+          throw new Error(`${method}: ${describeRpcError(error)}`);
+        };
+        const { input: accepts, output } = contract[method]!;
+        const value = await validateRpcValue(accepts, input, "input", fail);
+        const result = await handlers[method]!(value, {
+          plugin,
+          ...actor(),
+          signal: lifetime,
+        });
+        lifetime.throwIfAborted();
+        return validateRpcValue(output, result, "output", fail);
+      };
+    return Object.freeze(
+      Object.fromEntries(
+        Object.entries(members).map(([name, target]) => [
+          name,
+          Object.hasOwn(provider.service.members, target) && !isV1Call(target)
+            ? Reflect.get(client, target)
+            : viaAlias(target),
+        ]),
+      ),
+    );
+  };
 }
 
 function describeMember(
@@ -941,6 +1168,7 @@ export function machineRelay(
 ): PluginRpcHandler | undefined {
   if (plugin.hostArtifact === null) return undefined;
   return {
+    access: null,
     declarations: {},
     publication: null,
     inputSchema: anything,

@@ -116,8 +116,23 @@ import {
   setPluginSafeMode,
   type InstalledPluginRow,
   type PluginMarketplaceRow,
-  listPluginAudiences,
 } from "@bb/db";
+import type { PluginAudience } from "@bb/domain";
+import { ApiError } from "../../errors.js";
+import {
+  callerOf,
+  getCallerIfAny,
+  type Caller,
+} from "../access/access-check.js";
+import { principalOf, type ActingFor } from "../access/principal.js";
+import {
+  actingFor,
+  closedMessage,
+  deniedToCaller,
+  isPluginOpen,
+  mayUsePart,
+  requireMemberAccess,
+} from "./plugin-access.js";
 import { toHostRecord } from "../lib/entity-lookup.js";
 import {
   catalogEntryMetadata,
@@ -319,6 +334,14 @@ export interface PluginService {
   shellSummary(): PluginShellSummaryResponse;
   /** Whether people other than the owner can use a plugin. */
   isOpenToEveryone(id: string): boolean;
+  /** The owner's answer to who may use a plugin. */
+  setAudience(id: string, audience: PluginAudience): boolean;
+  /** Why this caller may not use a route of a plugin, if so. */
+  partProblem(
+    owner: LoadedPlugin,
+    part: { open: boolean },
+    caller: Caller | null,
+  ): string | null;
   getDisplayName(id: string): string;
   providerCatalog(): Array<{
     id: string;
@@ -479,6 +502,7 @@ export interface PluginService {
     owner: LoadedPlugin,
     route: PluginWebSocketRouteRecord,
     context: ExperimentalPluginWebSocketContext,
+    asker: Caller | null,
   ): Promise<
     | { ok: true; handlers: ExperimentalPluginWebSocketHandlers }
     | { ok: false; error: string }
@@ -488,6 +512,7 @@ export interface PluginService {
     route: PluginWebSocketRouteRecord,
     event: "open" | "message" | "close" | "error",
     run: () => void | Promise<void>,
+    asker: Caller | null,
   ): Promise<void>;
   /**
    * Runs `handler` on the plugin instance that registered it. The handler's
@@ -502,6 +527,8 @@ export interface PluginService {
     caller: ExperimentalPluginRpcCaller,
     user: ExperimentalPluginRpcUser,
     signal: AbortSignal | null,
+    /** Who asks, for a call from outside. bb's own calls have none. */
+    asker?: Caller | null,
   ): Promise<
     { ok: true; result: JsonValue } | { ok: false; error: PluginRpcError }
   >;
@@ -509,11 +536,12 @@ export interface PluginService {
     id: string,
     options?: { rotate?: boolean },
   ): Promise<string | undefined>;
-  listCliContributions(): PluginCliContribution[];
+  listCliContributions(asker?: Caller | null): PluginCliContribution[];
   runCliCommand(
     id: string,
     argv: string[],
     ctx: PluginCliContext,
+    asker?: Caller | null,
   ): Promise<PluginCliExecutionResult>;
   listSkillRootContributions(
     scope?: "all" | "agent-configuration",
@@ -547,17 +575,22 @@ export interface PluginService {
     input: unknown;
     ctx: PluginAgentToolContext;
   }): Promise<ToolCallResponse>;
-  listMentionProviderContributions(): PluginMentionProviderContribution[];
+  listMentionProviderContributions(
+    asker?: Caller | null,
+  ): PluginMentionProviderContribution[];
   searchMentions(args: {
     trigger: PluginMentionTrigger;
     query: string;
     projectId: string | null;
     threadId: string | null;
     signal: AbortSignal;
+    asker?: Caller | null;
   }): AsyncIterable<PluginMentionSearchGroup>;
   resolveMention(args: {
     pluginId: string;
     itemId: string;
+    /** Who wrote the message. What they can't see must not get into it. */
+    sender: ActingFor | null;
   }): Promise<PluginMentionResolveResult>;
   readLogTail(id: string, tail: number): Promise<string[] | undefined>;
   setSchedulesPaused(paused: boolean): void;
@@ -747,9 +780,26 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
   const mentionSearchTimeoutMs =
     deps.mentionSearchTimeoutMs ?? DEFAULT_MENTION_SEARCH_TIMEOUT_MS;
   const mentionSearches = createMentionSearchSlots<
-    PluginMentionProviderRecord,
+    object,
     Awaited<ReturnType<PluginMentionProviderRecord["search"]>>
   >(mentionSearchTimeoutMs);
+  const mentionSlots = new WeakMap<
+    PluginMentionProviderRecord,
+    Map<string, object>
+  >();
+  /** One person's typing must not push out what someone else is looking for. */
+  function mentionSlot(
+    record: PluginMentionProviderRecord,
+    asker: Caller | null,
+  ): object {
+    if (asker === null || !asker.limited) return record;
+    const slots = mentionSlots.get(record) ?? new Map<string, object>();
+    mentionSlots.set(record, slots);
+    const { userId } = asker.principal;
+    const slot = slots.get(userId) ?? {};
+    slots.set(userId, slot);
+    return slot;
+  }
   const mentionResolveTimeoutMs =
     deps.mentionResolveTimeoutMs ?? DEFAULT_MENTION_RESOLVE_TIMEOUT_MS;
   const providerEnvResolveTimeoutMs =
@@ -809,6 +859,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     identities,
     invokeOwned,
     invokeWrapped,
+    openness,
+    chooseAudience,
     isBuiltinPluginId,
     isSafeModeExemptRow,
     isSuppressedBySafeMode,
@@ -1061,6 +1113,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       presentation: source.presentation,
       instructions: null,
       alwaysListed: false,
+      open: source.open,
       inputSchema: tool.inputSchema,
       parse: (input) => ({ ok: true, value: input }),
       execute: (params, ctx) => source.execute(tool.name, params, ctx),
@@ -1087,11 +1140,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     return out;
   }
 
-  function cliContributions(): PluginCliContribution[] {
+  function cliContributions(
+    asker: Caller | null = null,
+  ): PluginCliContribution[] {
     const contributions: PluginCliContribution[] = [];
     for (const [id, plugin] of [...loaded.entries()]) {
       const registration = plugin.handle.cli.registration;
-      if (!registration) continue;
+      if (!registration || !mayUsePart(asker, openness(id), registration))
+        continue;
       contributions.push({
         pluginId: id,
         name: registration.name,
@@ -1368,7 +1424,26 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
   }
 
   function isOpenToEveryone(id: string): boolean {
-    return listPluginAudiences(deps.db).get(id) === "everyone";
+    return isPluginOpen(openness(id));
+  }
+
+  function partProblem(
+    owner: LoadedPlugin,
+    part: { open: boolean },
+    caller: Caller | null,
+  ): string | null {
+    return mayUsePart(caller, openness(owner.pluginId), part)
+      ? null
+      : closedMessage(caller, owner.manifest.name);
+  }
+
+  /** The agent of a thread, when others than the owner can write there. */
+  function sharedThreadAgent(threadId: string): Caller | null {
+    const caller = callerOf(
+      deps.db,
+      principalOf(deps.db, { kind: "agent", threadId }),
+    );
+    return caller.limited ? caller : null;
   }
 
   function shellSummary(): PluginShellSummaryResponse {
@@ -1951,6 +2026,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     list,
     shellSummary,
     isOpenToEveryone,
+    partProblem,
+    setAudience(id, audience) {
+      if (!getInstalledPlugin(deps.db, id)) return false;
+      chooseAudience(id, audience);
+      notifyPluginsChanged();
+      return true;
+    },
     getDisplayName(id) {
       return (
         loaded.get(id)?.manifest.name ?? identities.get(id)?.manifest.name ?? id
@@ -2505,6 +2587,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     resolveRpcCaller,
 
     async invokeHttpRoute(owner, route, context) {
+      // A webhook's sender is nobody that bb knows.
+      const caller = route.auth === "local" ? getCallerIfAny(context) : null;
       const outcome = await invokeWrapped(
         owner,
         `http ${route.method} ${route.path}`,
@@ -2512,6 +2596,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           const response = await route.handler(context);
           return adoptHttpRouteResponse(response);
         },
+        undefined,
+        actingFor(caller),
       );
       if (outcome.ok) return outcome.value;
       return context.json(
@@ -2520,7 +2606,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
     },
 
-    async invokeWebSocketRoute(owner, route, context) {
+    async invokeWebSocketRoute(owner, route, context, asker) {
       const outcome = await invokeWrapped(
         owner,
         `websocket ${route.path} connect`,
@@ -2548,15 +2634,21 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           }
           return handlers;
         },
+        undefined,
+        actingFor(asker),
       );
       return outcome.ok
         ? { ok: true, handlers: outcome.value }
         : { ok: false, error: outcome.error };
     },
 
-    async invokeWebSocketEvent(owner, route, event, run) {
-      await invokeWrapped(owner, `websocket ${route.path} ${event}`, () =>
-        run(),
+    async invokeWebSocketEvent(owner, route, event, run, asker) {
+      await invokeWrapped(
+        owner,
+        `websocket ${route.path} ${event}`,
+        () => run(),
+        undefined,
+        actingFor(asker),
       );
     },
 
@@ -2568,6 +2660,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       caller,
       user,
       signal,
+      asker = null,
     ) {
       const outcome = await invokeWrapped(
         owner,
@@ -2579,6 +2672,20 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             "input",
             throwRpcBoundaryError,
           );
+          try {
+            requireMemberAccess(
+              deps.db,
+              asker,
+              openness(owner.pluginId),
+              { access: handler.access, what: `"${method}"` },
+              parsedInput,
+            );
+          } catch (error) {
+            if (!(error instanceof ApiError)) throw error;
+            const code = error.status === 404 ? "not_found" : "forbidden";
+            const { message } = error;
+            return { ok: false as const, error: { code, message } as const };
+          }
           let result: unknown;
           try {
             result = await handler.handler(parsedInput, {
@@ -2587,7 +2694,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
               experimental_signal: invocationSignal,
             });
           } catch (error) {
-            const refusal = readPluginRpcRefusal(error);
+            const refusal =
+              readPluginRpcRefusal(error) ??
+              deniedToCaller(deps.db, actingFor(asker), error);
             if (refusal === null) throw error;
             return { ok: false as const, error: refusal };
           }
@@ -2611,6 +2720,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           return { ok: true as const, result: resultValue };
         },
         signal ?? undefined,
+        actingFor(asker),
       );
       if (outcome.ok) return outcome.value;
       if (outcome.cause instanceof PluginRpcBoundaryError) {
@@ -2636,11 +2746,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       });
     },
 
-    listCliContributions() {
-      return cliContributions();
-    },
+    listCliContributions: cliContributions,
 
-    async runCliCommand(id, argv, ctx) {
+    async runCliCommand(id, argv, ctx, asker = null) {
       const fail = (code: string, message: string) =>
         pluginCliFailureResult({ code, message }, argv.includes("--json"));
       const plugin = loaded.get(id);
@@ -2660,6 +2768,11 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           `plugin "${id}" registers no CLI command`,
         );
       }
+      if (!mayUsePart(asker, openness(id), registration))
+        return fail(
+          "access_denied",
+          closedMessage(asker, `bb ${registration.name}`),
+        );
       const outcome = await invokeWrapped(
         plugin,
         `cli ${registration.name}`,
@@ -2687,6 +2800,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           );
         },
         ctx.signal,
+        actingFor(asker),
       );
       if (outcome.ok) return outcome.value;
       return fail(
@@ -2719,7 +2833,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async resolveAgentConfiguration({ context, skillIdsByPlugin }) {
-      const allTools = collectAgentTools();
+      const shared = sharedThreadAgent(context.thread.id);
+      const allTools = collectAgentTools().filter(({ pluginId, record }) =>
+        mayUsePart(shared, openness(pluginId), record),
+      );
       const tools: PluginAgentToolContribution[] = [];
       const selectedSkillIdsByPlugin = new Map<string, ReadonlySet<string>>();
       const dynamicInstructions: Array<{ pluginId: string; text: string }> = [];
@@ -2736,7 +2853,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const sourcePlugins = plugins
         .flatMap(({ pluginId, plugin }) => {
           const source = plugin.handle.toolSource;
-          return source === null ? [] : [{ pluginId, plugin, source }];
+          return source === null ||
+            !mayUsePart(shared, openness(pluginId), source)
+            ? [] : [{ pluginId, plugin, source }];
         })
         .sort((left, right) =>
           compareCodePoints(left.pluginId, right.pluginId),
@@ -2891,11 +3010,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async resolveAgentMcpServers({ context }) {
+      const shared = sharedThreadAgent(context.thread.id);
       const contributors = [...loaded.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .flatMap(([pluginId, plugin]) => {
           const provider = plugin.handle.mcpServersProvider;
-          return provider === null ? [] : [{ pluginId, plugin, provider }];
+          return provider === null ||
+            (shared !== null && !isOpenToEveryone(pluginId))
+            ? []
+            : [{ pluginId, plugin, provider }];
         });
       if (contributors.length === 0) return [];
       const metadataByPluginId = readThreadPluginMetadata(
@@ -3084,6 +3207,18 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           ],
         };
       }
+      const shared = sharedThreadAgent(ctx.threadId);
+      if (!mayUsePart(shared, openness(pluginId), record)) {
+        return {
+          success: false,
+          contentItems: [
+            {
+              type: "inputText",
+              text: closedMessage(shared, `Tool "${record.name}"`),
+            },
+          ],
+        };
+      }
       const outcome = await invokeWrapped(
         owner,
         `tool ${record.name}`,
@@ -3095,6 +3230,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           if (result.success) capturePluginUse(deps, pluginId);
           return result;
         },
+        undefined,
+        { kind: "agent", threadId: ctx.threadId },
       );
       if (outcome.ok) return outcome.value;
       return {
@@ -3108,12 +3245,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       };
     },
 
-    listMentionProviderContributions() {
+    listMentionProviderContributions(asker = null) {
       const contributions: PluginMentionProviderContribution[] = [];
       for (const [id, plugin] of [...loaded.entries()].sort(([a], [b]) =>
         a.localeCompare(b),
       )) {
         for (const record of plugin.handle.mentionProviders) {
+          if (!mayUsePart(asker, openness(id), record)) continue;
           contributions.push({
             pluginId: id,
             id: record.id,
@@ -3126,13 +3264,18 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async *searchMentions(args) {
+      const asker = args.asker ?? null;
       const entries = [...loaded.entries()].sort(([a], [b]) =>
         a.localeCompare(b),
       );
       const pending = new Map<number, Promise<PendingMentionSearch>>();
       for (const [id, plugin] of entries) {
         for (const record of [...plugin.handle.mentionProviders]) {
-          if (!record.triggers.includes(args.trigger)) continue;
+          if (
+            !record.triggers.includes(args.trigger) ||
+            !mayUsePart(asker, openness(id), record)
+          )
+            continue;
           const index = pending.size;
           pending.set(
             index,
@@ -3142,7 +3285,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
                 `mention search ${record.id}`,
                 async (signal) => {
                   const result = await mentionSearches.search(
-                    record,
+                    mentionSlot(record, asker),
                     (searchSignal) =>
                       record.search({
                         trigger: args.trigger,
@@ -3158,6 +3301,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
                     : normalizeMentionSearchItems(record.id, result);
                 },
                 args.signal,
+                actingFor(asker),
               );
               return {
                 index,
@@ -3179,7 +3323,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       }
     },
 
-    async resolveMention({ pluginId, itemId }) {
+    async resolveMention({ pluginId, itemId, sender }) {
       const separatorIndex = itemId.indexOf(":");
       const providerId =
         separatorIndex > 0 ? itemId.slice(0, separatorIndex) : "";
@@ -3213,6 +3357,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         };
       }
       const provider = lookup.value;
+      const asker =
+        sender === null
+          ? null
+          : callerOf(deps.db, principalOf(deps.db, sender));
+      if (!mayUsePart(asker, openness(pluginId), provider))
+        return {
+          ok: false,
+          error: closedMessage(asker, `plugin "${pluginId}"`),
+        };
       const outcome = await invokeWrapped(
         lookup.owner,
         `mention resolve ${providerId}`,
@@ -3279,6 +3432,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           });
           return { context, images };
         },
+        undefined,
+        sender,
       );
       if (outcome.ok) return { ok: true, ...outcome.value };
       return { ok: false, error: outcome.error };

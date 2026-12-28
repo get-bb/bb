@@ -110,23 +110,8 @@ const services: CoreServices = {
   background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],
-  server: ({ api, products }) => {
-    const server = products["@bb/server"];
-    return {
-      get appUrl() {
-        return server.appUrl;
-      },
-      get loopbackBaseUrl() {
-        return server.loopbackBaseUrl;
-      },
-      get dataDir() {
-        return server.dataDir;
-      },
-      get tunnelMarker() {
-        return api.server.experimental_tunnelMarker;
-      },
-    };
-  },
+  server: ({ products }) => products["@bb/server"],
+  people: ({ api }) => api.internal_DO_NOT_USE_people,
   mentions: ({ products }) => products["@bb/mentions"],
   interactions: ({ products }) => products["@bb/interactions"],
   "environment-providers": ({ products }) =>

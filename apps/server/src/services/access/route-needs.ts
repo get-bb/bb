@@ -431,6 +431,7 @@ const otherRoutes: Readonly<Record<string, RouteNeed>> = {
   "POST /plugins/services/call": "plugin",
   "POST /plugins/:id/rpc/:method": "plugin",
   "POST /plugins/:id/cli": "plugin",
+  "GET /plugins/:id/settings": "plugin",
   "GET /plugin-app-assets/:hash/:file": "anyone",
   "GET /plugin-app-assets/:hash/chunks/:file": "anyone",
   "GET /plugins/:id/assets/icons/:file": "anyone",

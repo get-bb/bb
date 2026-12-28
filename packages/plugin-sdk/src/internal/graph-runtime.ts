@@ -8,6 +8,7 @@ import {
 } from "../client.js";
 import {
   experimental_PluginRpcCallError as RpcError,
+  type PluginAccess,
   type PluginRpcContract,
 } from "../rpc-contract.js";
 import { scoped, wireInput } from "../service.js";
@@ -145,9 +146,13 @@ export interface GraphProvider {
     signal: AbortSignal,
   ): () => void;
 }
-export interface RpcCall extends GraphCaller {
+/** Whom running code works for. Nobody when a plugin works on its own. */
+export interface GraphActor {
   readonly user: string | null;
+  readonly thread: string | null;
 }
+export interface RpcCall extends GraphCaller, GraphActor {}
+const nobody: GraphActor = { user: null, thread: null };
 export interface GraphPublication {
   readonly description?: string;
   readonly contract: PluginRpcContract;
@@ -196,8 +201,12 @@ export interface ProviderEnv {
   whenLive(run: () => void): void;
   /** Tell remote followers of these tags to read again. */
   invalidate(tags: string[]): void;
-  /** Send an event to the app. */
-  publish(channel: string, payload: JsonValue): void;
+  /** Send an event to the app. Only the owner of the bb gets it without `access`. */
+  publish(channel: string, payload: JsonValue, access?: PluginAccess): void;
+  /** Whom the running code works for. */
+  actor?(): GraphActor;
+  /** Run something as the plugin's own work, not for whoever called it. */
+  own?<T>(run: () => T): T;
 }
 
 export function serviceStopped(id: string): Error {
@@ -337,6 +346,7 @@ export function createProvider(
     Set<{ consumer: Consumer; listener: Listener; signal: AbortSignal }>
   >();
   const callers = new Map<string, object>();
+  const own = <T>(run: () => T): T => (env.own ? env.own(run) : run());
   const answersV1 = Object.values(service.members).some(
     ({ alias }) => alias !== undefined,
   );
@@ -374,10 +384,10 @@ export function createProvider(
     value: unknown,
     call: RpcCall,
   ) {
-    const own: unknown = Reflect.get(target, name);
-    const [fn, self] = watched(own)
-      ? [own.read, own]
-      : [own as Listener, target];
+    const answer: unknown = Reflect.get(target, name);
+    const [fn, self] = watched(answer)
+      ? [answer.read, answer]
+      : [answer as Listener, target];
     return env.invoke(`${service.id}.${name}`, () =>
       Reflect.apply(fn, self, [...envelope(member).unpack(value), call]),
     );
@@ -389,12 +399,15 @@ export function createProvider(
     packed: unknown,
     scope: WatchScope,
   ) {
-    const own: unknown = Reflect.get(target, name);
-    if (!watched(own)) return undefined;
+    const state: unknown = Reflect.get(target, name);
+    if (!watched(state)) return undefined;
+    // Its followers can be different people.
     if (!member.keyTags)
-      return own.watch(...envelope(member).unpack(packed), scope);
+      return own(() =>
+        state.watch(...envelope(member).unpack(packed), scope),
+      );
     const stops = streamKeys(packed as JsonValue).map((key) =>
-      own.watch(key, scope),
+      own(() => state.watch(key, scope)),
     );
     return () => {
       for (const stop of stops) stop?.();
@@ -421,7 +434,7 @@ export function createProvider(
       run(target, name, member, value, {
         plugin: consumer.plugin,
         signal,
-        user: null,
+        ...(env.actor?.() ?? nobody),
       }),
       signal,
     );
@@ -587,13 +600,16 @@ export function createProvider(
       }
       const deliver = async () => {
         if (raw !== undefined) {
-          env.publish(wireMethod(service.id, name), raw);
-          if (typeof member.alias === "string") env.publish(member.alias, raw);
+          env.publish(wireMethod(service.id, name), raw, member.access);
+          if (typeof member.alias === "string")
+            env.publish(member.alias, raw, member.access);
         }
         await Promise.allSettled(
           active(name).map(({ consumer, listener }) =>
-            consumer.invoke(`${service.id}/${name}`, () =>
-              Reflect.apply(listener, undefined, [value]),
+            own(() =>
+              consumer.invoke(`${service.id}/${name}`, () =>
+                Reflect.apply(listener, undefined, [value]),
+              ),
             ),
           ),
         );
@@ -605,10 +621,23 @@ export function createProvider(
     listeners(name: string) {
       const member = asked(name, false);
       return Object.freeze(
-        active(name).map((entry) =>
-          Object.assign((input: unknown) => ask(name, member, entry, input), {
-            plugin: entry.consumer.plugin,
-          }),
+        active(name).map(({ consumer, listener }) =>
+          Object.assign(
+            async (input: unknown) => {
+              const value = member.input
+                ? await validate(service, name, member.input, input, "input")
+                : input;
+              const answer = await own(() =>
+                consumer.invoke(`${service.id}/${name}`, () =>
+                  Reflect.apply(listener, undefined, [value]),
+                ),
+              );
+              return member.output
+                ? validate(service, name, member.output, answer, "output")
+                : answer;
+            },
+            { plugin: consumer.plugin },
+          ),
         ),
       );
     },
@@ -919,6 +948,11 @@ export async function applyGraphEntry(
       return made.provided;
     },
     effect: (start: () => Cleanup | void) => effect(start, env.signal),
+    ownWork(run: () => unknown) {
+      if (typeof run !== "function")
+        throw new TypeError("ctx.ownWork needs a function");
+      return env.own ? env.own(run) : run();
+    },
     inject(services: readonly GraphService[], setup: Listener) {
       for (const { id } of services)
         if (!optional.has(id))

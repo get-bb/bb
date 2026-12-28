@@ -1,4 +1,6 @@
 export {
+  type Access,
+  type AccessRole,
   defineService,
   method,
   state,
@@ -41,6 +43,7 @@ export {
   Http,
   Interactions,
   Mentions,
+  People,
   Preferences,
   Projects,
   Providers,
@@ -50,6 +53,8 @@ export {
   Terminals,
   Threads,
   Workspace,
+  type Person,
+  type Place,
   type StorageApi,
 } from "./core.js";
 export * from "./services.js";

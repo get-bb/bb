@@ -103,6 +103,7 @@ import {
   appendPluginMentionContext,
   ensureThreadIsWritable,
   formatAgentThreadInput,
+  messageSender,
   resolveMessageSenderThreadId,
   sendThreadMessage,
   type SendThreadMessageTransactionPreflight,
@@ -804,15 +805,18 @@ async function runDispatchAttempt(
   };
 
   if (serverPlaced) {
-    const { input } = await appendPluginMentionContext({
-      input:
-        senderThreadId === null
-          ? resolvedPayload.input
-          : formatAgentThreadInput({
-              input: resolvedPayload.input,
-              senderThreadId,
-            }),
-    });
+    const { input } = await appendPluginMentionContext(
+      {
+        input:
+          senderThreadId === null
+            ? resolvedPayload.input
+            : formatAgentThreadInput({
+                input: resolvedPayload.input,
+                senderThreadId,
+              }),
+      },
+      messageSender(senderThreadId, args.senderUserId),
+    );
     const steeredTurnId =
       attempt === "join-turn" ? getActiveTurnId(deps, thread.id) : null;
     if (attempt === "join-turn" && steeredTurnId === null) {
