@@ -468,7 +468,7 @@ function PromptLibraryPopup() {
     } else {
       composer.insert(insertParts(prompt));
     }
-    composer.experimental_closePopup();
+    composer.closePopup();
     void library.recordInsertion().catch(() => {});
   };
 
@@ -508,7 +508,7 @@ function PromptLibraryPopup() {
       if (previewKey !== null && !twoPane) {
         setPreviewKey(null);
       } else {
-        composer.experimental_closePopup();
+        composer.closePopup();
       }
     } else if (event.key === "Tab") {
       event.preventDefault();

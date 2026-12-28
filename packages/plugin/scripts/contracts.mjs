@@ -16,6 +16,21 @@ const sdkRoot = join(root, "..", "plugin-sdk");
 const archives = join(root, "contracts");
 const entries = ["index", "server", "app", "host", "experimental"];
 
+// What changed on purpose after a preview. A released 1.0 gets no exceptions.
+const accepted = {
+  "1.0.0-rc.1": {
+    "app.Shell":
+      "a tab's action gets its own input, and bb's services from ctx",
+  },
+};
+export const unexpected = (version, problems) =>
+  problems.filter(
+    (problem) =>
+      !Object.keys(accepted[version] ?? {}).some((path) =>
+        problem.startsWith(`${path} `),
+      ),
+  );
+
 export async function currentDeclarations() {
   const files = {};
   const pending = entries.map((name) => ({
@@ -368,7 +383,10 @@ async function main(args) {
     throw new Error(`No archived contracts for ${version}`);
   let failed = false;
   for (const name of released) {
-    const problems = await compareDeclarations(await readArchive(name), files);
+    const problems = unexpected(
+      name,
+      await compareDeclarations(await readArchive(name), files),
+    );
     if (problems.length === 0) {
       console.log(`@get-bb/plugin ${name}: compatible`);
       continue;

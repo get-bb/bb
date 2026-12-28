@@ -6,12 +6,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin/testing";
+import { makeActionContext } from "@get-bb/plugin/testing";
 import { useAppPanel } from "@get-bb/plugin/experimental-ui";
 import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
 import { renderSlot } from "@get-bb/plugin/testing/app";
 import type { WorkspaceStatus } from "../../contract.js";
 import {
@@ -93,15 +92,13 @@ function Probe({
     threadIds: threads.map((thread) => thread.id),
     threads,
   });
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
   const panel = useAppPanel();
   useLayoutEffect(() => {
     onItem((thread) =>
       commitThreadAction.item({
         thread,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
+        ...makeActionContext({ panel }),
       }),
     );
   });

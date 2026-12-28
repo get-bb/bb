@@ -26,11 +26,17 @@ export interface Navigation {
 }
 
 type Draft = import("@get-bb/plugin-sdk").PluginComposerApi;
+type ComposerApi = import("./slot-contracts.js").ComposerApi;
 export type ComposeOptions = Omit<
   NonNullable<Parameters<BbNavigate["toCompose"]>[0]>,
   "experimental_replacePrompt"
 > & { replacePrompt?: boolean };
 export interface Composer {
+  /**
+   * The composer that the person is using, or null. Call it when an action runs: the
+   * result stays that composer when the person moves on.
+   */
+  active(): ComposerApi | null;
   open(options?: ComposeOptions): void;
   insert(...args: Parameters<Draft["insert"]>): boolean;
   focus(): boolean;

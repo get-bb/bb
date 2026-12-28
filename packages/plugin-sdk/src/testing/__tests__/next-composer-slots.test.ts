@@ -128,7 +128,7 @@ it("edits the handling composer and opens its own popup without passing through 
   ]);
   expect(seen).toHaveBeenCalledTimes(4);
   for (const [input] of seen.mock.calls) {
-    expect(Object.keys(input)).toEqual(["composer"]);
+    expect(Object.keys(input)).toEqual(["composer", "panel"]);
     expect(input.composer).not.toHaveProperty("experimental_openPopup");
   }
 });

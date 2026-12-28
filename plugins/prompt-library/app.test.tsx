@@ -15,6 +15,7 @@ import {
   experimental_makeActionContext,
   fakeService,
 } from "@get-bb/plugin/testing";
+import type { PluginComposerApi } from "@get-bb/plugin-sdk";
 import type { ComposerApi, ComposerScope } from "@get-bb/plugin/ui";
 import {
   PromptLibrary,
@@ -68,7 +69,7 @@ it("opens the library popup from both its menu and keyboard command", async () =
   const open = vi.fn(() => true);
   const composer = {
     experimental_openPopup: open,
-  } as Partial<ComposerApi> as ComposerApi;
+  } as Partial<PluginComposerApi> as PluginComposerApi;
   const input = { ...experimental_makeActionContext(), composer };
   const command = app.composerCommands[0]!;
   expect(command.defaultShortcut).toMatchObject({ key: "r", control: true });

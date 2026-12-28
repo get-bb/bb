@@ -646,6 +646,8 @@ export const v1AppExports = {
   useSdk:
     "useService(Threads), useService(Projects) and bb's other services, with the ID first",
   useRealtime: "useObserve on state, or ctx.on for an event",
+  ExperimentalPluginActionContext:
+    "the input type of your own action. For the rest, inject the service: Navigate, Composer, Threads",
   experimental_useRpcQuery: "useObserve(service.member(id))",
   experimental_useRpcKeyedQuery: "useObserve(service.member(id))",
   experimental_useRpcMutation: "useMutation(service.member)",
@@ -734,6 +736,7 @@ export const v1UiExports = {
     "PluginRpcErrorCode as RpcErrorCode",
     "PluginSettingsSectionProps as SettingsSectionProps",
     "PluginSidebarFooterActionContext as SidebarFooterActionContext",
+    "ExperimentalSidebarFooterActionContext as SidebarFooterActionContext",
     "PluginSidebarFooterActionProps as SidebarFooterActionProps",
     "PluginSidebarProject as SidebarProject",
     "PluginSidebarSection as SidebarSection",
@@ -900,7 +903,6 @@ export const v1UiExports = {
     "ExperimentalPanelTabIconProps as PanelTabIconProps",
     "ExperimentalPanelTabs as PanelTabs",
     "ExperimentalPermissionModePickerProps as PermissionModePickerProps",
-    "ExperimentalPluginActionContext as ActionContext",
     "ExperimentalPluginBrowserPage as BrowserPage",
     "ExperimentalPluginBrowserPageEvaluateOptions as BrowserPageEvaluateOptions",
     "ExperimentalPluginBrowserPageWorld as BrowserPageWorld",
@@ -929,7 +931,6 @@ export const v1UiExports = {
     "ExperimentalShortcutKeyEvent as ShortcutKeyEvent",
     "ExperimentalShortcutPresentation as ShortcutPresentation",
     "ExperimentalSidebarFooter as SidebarFooter",
-    "ExperimentalSidebarFooterActionContext as SidebarFooterActionContext",
     "ExperimentalSidebarFooterDisclosureController as SidebarFooterDisclosureController",
     "ExperimentalSidebarFooterDisclosureProps as SidebarFooterDisclosureProps",
     "ExperimentalSidebarFooterItemBase as SidebarFooterItemBase",

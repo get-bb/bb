@@ -14,6 +14,7 @@ import {
   useService,
 } from "../app.js";
 import {
+  Composer,
   defineService,
   event,
   Files,
@@ -25,10 +26,17 @@ import {
   type Client,
   type StreamSnapshot,
   Threads,
+  ThreadsView,
 } from "../index.js";
+import type { PluginComposerApi } from "@get-bb/plugin-sdk";
 import { slot as dataSlot, ThreadSections } from "../experimental.js";
 import { useSlotEntries, type SlotEntry } from "../experimental-ui.js";
-import { fakeService } from "../testing/index.js";
+import {
+  experimental_makeActionContext,
+  fakeService,
+} from "../testing/index.js";
+import type { ThreadTabActionContext } from "../experimental-ui.js";
+import type { ComposerApi, ThreadActionItemInput } from "../ui.js";
 import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
 
 const Notes = defineService("notes", {
@@ -321,6 +329,114 @@ it("knows the plugin by the services it provides", async () => {
   expect(plugin.homepageSections[0]!.title).toBe("notes");
   renderSlot(plugin.homepageSections[0]!, { projectId: null });
   screen.getByText("No footer");
+});
+
+describe("an action", () => {
+  const native = {
+    key: "thread:t1",
+    text: "Hello",
+    selection: null,
+    submit: vi.fn(async () => {}),
+    setInputLock: vi.fn(),
+    experimental_openPopup: vi.fn(() => true),
+  } as unknown as PluginComposerApi;
+  const context = experimental_makeActionContext({ composer: native });
+  const seen: Record<string, object> = {};
+  const active: Record<string, ComposerApi | null> = {};
+  const actions = loadPluginApp(
+    definePlugin({
+      inject: [Composer, Shell, ThreadsView],
+      apply(ctx) {
+        const see = (name: string) => (input: object) => {
+          seen[name] = input;
+          active[name] = ctx.composer.active();
+        };
+        ctx.shell.tab.add({
+          context: { kind: "thread" },
+          availability: "action",
+          id: "notes",
+          title: "Notes",
+          icon: "File",
+          component: () => null,
+          run: (input: ThreadTabActionContext) => see("tab")(input),
+        });
+        ctx.shell.command.add({
+          id: "note",
+          title: "Note",
+          run: see("command"),
+        });
+        ctx.shell.sidebarFooter.add({
+          kind: "action",
+          id: "note",
+          label: "Note",
+          icon: "File",
+          onActivate: see("footer"),
+        });
+        ctx.composer.command.add({
+          id: "note-here",
+          title: "Note here",
+          run: see("composer"),
+        });
+        ctx.threadsView.action.add({
+          id: "note",
+          title: "Note",
+          icon: "File",
+          group: "notes",
+          item(input) {
+            see("thread")(input);
+            return null;
+          },
+        });
+      },
+    }),
+    { pluginId: "notes", composer: native },
+  );
+  async function run() {
+    const app = await actions;
+    const call = (registration: object | undefined, name: string, more = {}) =>
+      (Reflect.get(registration!, name) as (context: object) => unknown)({
+        ...context,
+        ...more,
+      });
+    call(app.tabs[0], "run", { threadId: "t1", environment: null });
+    call(app.commands[0], "run", { threadId: "t1", projectId: null });
+    call(app.experimentalSidebarFooterItems[0], "onActivate");
+    call(app.composerCommands[0], "run");
+    call(app.threadActions[0], "item", { thread: { id: "t1" } });
+    return seen;
+  }
+
+  it("finds the whole composer on ctx, in every kind of action", async () => {
+    await run();
+    expect(Object.keys(active).sort()).toEqual([
+      "command",
+      "composer",
+      "footer",
+      "tab",
+      "thread",
+    ]);
+    const composers = new Set(Object.values(active));
+    expect(seen.composer).toHaveProperty("composer", active.composer);
+    expect(composers.size).toBe(1);
+    const [composer] = composers;
+    expect(composer).toMatchObject({ key: "thread:t1", text: "Hello" });
+    expect(composer!.openPopup("picker")).toBe(true);
+    composer!.setInputLock(true);
+    expect(native.setInputLock).toHaveBeenCalledWith(true);
+  });
+
+  it("gets its own input and the panel, not bb's whole SDK", async () => {
+    for (const input of Object.values(await run())) {
+      expect(input).toHaveProperty("panel", context.panel);
+      for (const name of ["sdk", "navigate", "threadRequests"])
+        expect(input).not.toHaveProperty(name);
+    }
+    for (const name of ["tab", "command", "footer", "thread"])
+      expect(seen[name]).not.toHaveProperty("composer");
+    expect(seen.tab).toMatchObject({ threadId: "t1", environment: null });
+    expectTypeOf<ThreadTabActionContext>().not.toHaveProperty("sdk");
+    expectTypeOf<ThreadActionItemInput<null>>().not.toHaveProperty("sdk");
+  });
 });
 
 it("says which list a service is missing from", async () => {

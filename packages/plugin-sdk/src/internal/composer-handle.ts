@@ -26,6 +26,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import { createComposerDraftActions } from "./composer-draft-actions.js";
 
+export { composerApi } from "./composer-api.js";
 export { createComposerDraftActions } from "./composer-draft-actions.js";
 
 export interface ComposerEditorState {
