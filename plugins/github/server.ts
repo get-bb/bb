@@ -207,25 +207,28 @@ const listNodeSchema = z.object({
   body: z.string(),
   updatedAt: z.string(),
 });
+const openPageSchema = z.object({
+  nodes: z.array(listNodeSchema.extend({ state: z.literal("OPEN") })).max(100),
+  pageInfo: z.object({
+    hasNextPage: z.boolean(),
+    endCursor: z.string().min(1).nullable(),
+  }),
+});
+const continuationSchema = z.object({
+  data: z.object({ repository: z.object({ page: openPageSchema }) }),
+  errors: z.array(z.unknown()).max(0).optional(),
+});
 const repositoryListsSchema = z.object({
   data: z.object({
     repository: z.object({
       hasIssuesEnabled: z.boolean(),
-      openIssues: z.object({
-        nodes: z
-          .array(listNodeSchema.extend({ state: z.literal("OPEN") }))
-          .max(ISSUE_PAGE),
-      }),
+      openIssues: openPageSchema,
       closedIssues: z.object({
         nodes: z
           .array(listNodeSchema.extend({ state: z.literal("CLOSED") }))
           .max(CLOSED_ISSUE_PAGE),
       }),
-      openPrs: z.object({
-        nodes: z
-          .array(listNodeSchema.extend({ state: z.literal("OPEN") }))
-          .max(PR_PAGE),
-      }),
+      openPrs: openPageSchema,
       closedPrs: z.object({
         nodes: z
           .array(listNodeSchema.extend({ state: z.enum(["CLOSED", "MERGED"]) }))
@@ -245,12 +248,14 @@ const repositoryListsQuery = `query RepositoryLists($owner: String!, $name: Stri
   repository(owner: $owner, name: $name) {
     hasIssuesEnabled
     openIssues: issues(first: ${ISSUE_PAGE}, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
       nodes { ${listFields} }
     }
     closedIssues: issues(first: ${CLOSED_ISSUE_PAGE}, states: [CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) {
       nodes { ${listFields} }
     }
     openPrs: pullRequests(first: ${PR_PAGE}, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
       nodes { ${listFields} }
     }
     closedPrs: pullRequests(first: ${CLOSED_PR_PAGE}, states: [CLOSED, MERGED], orderBy: {field: CREATED_AT, direction: DESC}) {
@@ -264,21 +269,57 @@ async function fetchRepoItems(
   repo: string,
 ): Promise<CachedItem[]> {
   const [owner, name] = repoNameSchema.parse(repo).split("/");
-  const raw = await gh([
-    "api",
-    "graphql",
-    "--hostname",
-    GH_HOST,
-    "-f",
-    `query=${repositoryListsQuery}`,
-    "-f",
-    `owner=${owner}`,
-    "-f",
-    `name=${name}`,
-  ]);
+  async function request(query: string, after?: string) {
+    const raw = await gh([
+      "api",
+      "graphql",
+      "--hostname",
+      GH_HOST,
+      "-f",
+      `query=${query}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      ...(after ? ["-f", `after=${after}`] : []),
+    ]);
+    return JSON.parse(raw) as unknown;
+  }
   const {
     data: { repository },
-  } = repositoryListsSchema.parse(JSON.parse(raw));
+  } = repositoryListsSchema.parse(await request(repositoryListsQuery));
+
+  async function collectOpen(
+    field: "issues" | "pullRequests",
+    first: z.infer<typeof openPageSchema>,
+  ) {
+    const nodes = new Map(first.nodes.map((node) => [node.number, node]));
+    const seen = new Set<string>();
+    let info = first.pageInfo;
+    while (info.hasNextPage) {
+      const after = info.endCursor;
+      if (!after || seen.has(after))
+        throw new Error(`Invalid ${field} cursor for ${repo}`);
+      seen.add(after);
+      const query = `query OpenPage($owner: String!, $name: String!, $after: String!) {
+        repository(owner: $owner, name: $name) {
+          page: ${field}(first: 100, after: $after, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
+            pageInfo { hasNextPage endCursor }
+            nodes { ${listFields} }
+          }
+        }
+      }`;
+      const {
+        data: {
+          repository: { page },
+        },
+      } = continuationSchema.parse(await request(query, after));
+      for (const node of page.nodes) nodes.set(node.number, node);
+      info = page.pageInfo;
+    }
+    return [...nodes.values()];
+  }
+
   const toItems = (
     nodes: z.infer<typeof listNodeSchema>[],
     kind: "issue" | "pr",
@@ -301,11 +342,14 @@ async function fetchRepoItems(
   return [
     ...(repository.hasIssuesEnabled
       ? [
-          ...toItems(repository.openIssues.nodes, "issue"),
+          ...toItems(
+            await collectOpen("issues", repository.openIssues),
+            "issue",
+          ),
           ...toItems(repository.closedIssues.nodes, "issue"),
         ]
       : []),
-    ...toItems(repository.openPrs.nodes, "pr"),
+    ...toItems(await collectOpen("pullRequests", repository.openPrs), "pr"),
     ...toItems(repository.closedPrs.nodes, "pr"),
   ];
 }

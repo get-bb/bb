@@ -51,16 +51,14 @@ bb plugin reload github
 ```
 
 A background service refreshes immediately on startup, then waits 15 minutes
-after each completed sync. Each tracked repository uses one bounded `gh api graphql`
-request per sweep, using the existing GitHub CLI authentication. It fetches
-100 open and 50 closed issues, plus 50 open and 30 closed or merged PRs,
-ordered by creation time descending. Labels and assignees are each limited to
-100 per item, matching the previous list commands. Repositories with Issues
-disabled still sync PRs. Failed or incomplete repository responses retain that
-repository’s cached rows.
+after each completed sync. Each tracked repository starts with one batched
+`gh api graphql` request using the existing GitHub CLI authentication.
+The first page contains up to 100 open issues, 50 closed issues, 50 open PRs
+and 30 closed or merged PRs, newest first by creation time. The plugin follows
+each remaining open list in pages of 100. Labels and assignees are limited to
+100 per item. Repositories with Issues disabled still sync PRs. If a page
+fails, the plugin keeps that repository’s previous cache.
 
-Batching reduces list-fetch process invocations from four to one per repository
-(75%). This does not measure GraphQL rate-limit point savings.
 Background data may take 15 minutes plus sync time to refresh. The panel's
 Refresh button, the `refresh` RPC, or `bb github sync` starts a sync immediately.
 

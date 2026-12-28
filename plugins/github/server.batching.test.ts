@@ -20,7 +20,8 @@ vi.mock("@get-bb/plugin/process", () => ({
       return callback(null, "ok", "");
     expect(options).toEqual({ timeout: 30_000, maxBuffer: 16 * 1024 * 1024 });
     const name = args.find((arg) => arg.startsWith("name="))?.slice(5);
-    const response = fake.responses.get(name ?? "");
+    const cursor = args.find((arg) => arg.startsWith("after="));
+    const response = fake.responses.get(cursor ?? name ?? "");
     if (response === undefined)
       return callback(new Error("unexpected command"), "", "");
     if (response instanceof Error)
@@ -45,9 +46,15 @@ function node(number: number, state = "OPEN") {
 function repository() {
   return {
     hasIssuesEnabled: true,
-    openIssues: { nodes: [node(1)] },
+    openIssues: {
+      pageInfo: { hasNextPage: false, endCursor: null },
+      nodes: [node(1)],
+    },
     closedIssues: { nodes: [node(2, "CLOSED")] },
-    openPrs: { nodes: [node(3)] },
+    openPrs: {
+      pageInfo: { hasNextPage: false, endCursor: null },
+      nodes: [node(3)],
+    },
     closedPrs: { nodes: [node(4, "CLOSED"), node(5, "MERGED")] },
   };
 }
@@ -124,6 +131,7 @@ it("accepts deleted authors and empty connections, discards disabled issues, and
     ...repository(),
     hasIssuesEnabled: false,
     openPrs: {
+      pageInfo: { hasNextPage: false, endCursor: null },
       nodes: [
         {
           ...node(3),
@@ -147,9 +155,12 @@ it("accepts deleted authors and empty connections, discards disabled issues, and
     "one",
     response({
       hasIssuesEnabled: true,
-      openIssues: { nodes: [] },
+      openIssues: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: [],
+      },
       closedIssues: { nodes: [] },
-      openPrs: { nodes: [] },
+      openPrs: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
       closedPrs: { nodes: [] },
     }),
   );
@@ -191,7 +202,10 @@ it.each([
     "malformed node",
     response({
       ...repository(),
-      openIssues: { nodes: [{ ...node(1), number: -1 }] },
+      openIssues: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: [{ ...node(1), number: -1 }],
+      },
     }),
   ],
 ])(
@@ -230,9 +244,15 @@ it("answers a mention search with the newest 8 open matches through the index", 
     "one",
     response({
       ...repository(),
-      openIssues: { nodes: openIssues },
+      openIssues: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: openIssues,
+      },
       closedIssues: { nodes: [node(20, "CLOSED")] },
-      openPrs: { nodes: [node(30)] },
+      openPrs: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: [node(30)],
+      },
     }),
   );
   const { harness, bb } = await start();
@@ -270,3 +290,83 @@ it("answers a mention search with the newest 8 open matches through the index", 
     expect.stringMatching(/^SEARCH items USING INDEX /),
   ]);
 });
+
+function page(numbers: number[], endCursor: string | null = null) {
+  return JSON.stringify({
+    data: {
+      repository: {
+        page: {
+          nodes: numbers.map((n) => node(n)),
+          pageInfo: { hasNextPage: endCursor !== null, endCursor },
+        },
+      },
+    },
+  });
+}
+
+it("keeps older open PRs and issues across independent cursors and page overlaps", async () => {
+  const repo = repository();
+  fake.responses.set(
+    "one",
+    JSON.stringify({
+      data: {
+        repository: {
+          ...repo,
+          openIssues: {
+            ...repo.openIssues,
+            pageInfo: { hasNextPage: true, endCursor: "issues" },
+          },
+          openPrs: {
+            ...repo.openPrs,
+            pageInfo: { hasNextPage: true, endCursor: "prs" },
+          },
+        },
+      },
+    }),
+  );
+  fake.responses.set("after=issues", page([6]));
+  fake.responses.set("after=prs", page([3, 7], "more"));
+  fake.responses.set("after=more", page([8]));
+  const { harness } = await start();
+  expect(await harness.behavior.callRpc("refresh")).toEqual({
+    repos: 1,
+    items: 8,
+  });
+  const { items } = GitHub.members.listItems.output.parse(
+    await harness.behavior.callRpc("listItems", { kind: "pr", state: "open" }),
+  );
+  expect(items.map((item) => item.number).sort()).toEqual([3, 7, 8]);
+  expect(
+    fake.calls.find((args) => args.includes("after=prs"))?.join(" "),
+  ).toContain("page: pullRequests(");
+  expect(
+    fake.calls.find((args) => args.includes("after=issues"))?.join(" "),
+  ).toContain("page: issues(");
+});
+
+it.each([new Error("offline"), page([7], "prs")])(
+  "retains the old cache on a failed page or repeated cursor",
+  async (failure) => {
+    fake.responses.set("one", response());
+    const { harness } = await start();
+    await harness.behavior.callRpc("refresh");
+    const before = await harness.behavior.callRpc("listItems", {});
+    fake.responses.set(
+      "one",
+      JSON.stringify({
+        data: {
+          repository: {
+            ...repository(),
+            openPrs: {
+              nodes: [node(9)],
+              pageInfo: { hasNextPage: true, endCursor: "prs" },
+            },
+          },
+        },
+      }),
+    );
+    fake.responses.set("after=prs", failure);
+    await expect(harness.behavior.callRpc("refresh")).rejects.toThrow();
+    expect(await harness.behavior.callRpc("listItems", {})).toEqual(before);
+  },
+);

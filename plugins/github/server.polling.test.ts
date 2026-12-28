@@ -30,9 +30,15 @@ vi.mock("@get-bb/plugin/process", () => ({
           data: {
             repository: {
               hasIssuesEnabled: true,
-              openIssues: { nodes: [] },
+              openIssues: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [],
+              },
               closedIssues: { nodes: [] },
-              openPrs: { nodes: [] },
+              openPrs: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [],
+              },
               closedPrs: { nodes: [] },
             },
           },

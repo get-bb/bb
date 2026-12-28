@@ -59,9 +59,15 @@ beforeEach(() => {
     data: {
       repository: {
         hasIssuesEnabled: true,
-        openIssues: { nodes: openIssue },
+        openIssues: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: openIssue,
+        },
         closedIssues: { nodes: [] },
-        openPrs: { nodes: openPull },
+        openPrs: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: openPull,
+        },
         closedPrs: { nodes: [] },
       },
     },
