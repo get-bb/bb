@@ -39,15 +39,12 @@ function sweepChunks(png: Buffer): { type: string; data: Buffer }[] {
 }
 
 describe("activity-motion.css", () => {
-  it("animates only compositor properties, stepping all but the spin", () => {
-    for (const motion of ["pulse", "sweep"]) {
+  it("animates only compositor properties, all of them stepped", () => {
+    for (const motion of ["spin", "pulse", "sweep"]) {
       expect(ruleBody(`  .bb-motion-${motion}`)).toMatch(
         new RegExp(`animation: bb-motion-${motion} [\\d.]+s steps\\(`),
       );
     }
-    expect(ruleBody("  .bb-motion-spin")).toMatch(
-      /animation: bb-motion-spin [\d.]+s linear infinite;/,
-    );
     for (const motion of ["spin", "pulse", "sweep"]) {
       const frames = keyframes(`bb-motion-${motion}`);
       const properties = [...frames.matchAll(/^\s*([a-z-]+):/gm)].map(
@@ -60,14 +57,21 @@ describe("activity-motion.css", () => {
     }
   });
 
-  it("pauses every keyframe motion off screen, in hidden documents and under inert hosts", () => {
+  it("fades the spokes of the spinner glyphs so each step looks different", () => {
+    expect(ruleBody("  .bb-motion-spin")).toMatch(/ steps\(8\) /);
+    expect(flatCss).toMatch(
+      /\.bb-motion-spin:has\(> :is\(\[data-icon="Spinner"\], \[data-icon="Loading"\]\)\) \{ -webkit-mask-image: conic-gradient\([^;]+; mask-image: conic-gradient\(/,
+    );
+  });
+
+  it("stops every keyframe motion off screen, in hidden documents and under inert hosts", () => {
     const motion = ":is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep)";
-    const paused = flatCss.match(
-      /([^{}]+) \{ animation-play-state: paused; \}/,
+    const stopped = flatCss.match(
+      /([^{}]+\[data-motion-offscreen\][^{}]+) \{ animation: none; \}/,
     )?.[1];
-    expect(paused).toContain(`${motion}[data-motion-offscreen]`);
-    expect(paused).toContain(`:root[data-bb-document-hidden] ${motion}`);
-    expect(paused).toContain(`[inert] ${motion}`);
+    expect(stopped).toContain(`${motion}[data-motion-offscreen]`);
+    expect(stopped).toContain(`:root[data-bb-document-hidden] ${motion}`);
+    expect(stopped).toContain(`[inert] ${motion}`);
   });
 
   it("sweeps shine with the animated mask image instead of a CSS animation", () => {
@@ -102,7 +106,7 @@ describe("activity-motion.css", () => {
     expect(shine).toMatch(/(?<!-)mask-image:\s*none;/);
   });
 
-  it("ships a looping one-second sweep small enough for Vite to inline", () => {
+  it("ships a looping one-second sweep with few frames, small enough for Vite to inline", () => {
     const chunks = sweepChunks(sweepPng);
     const control = chunks.find((chunk) => chunk.type === "acTL")?.data;
     const frames = chunks.filter((chunk) => chunk.type === "fcTL");
@@ -115,7 +119,7 @@ describe("activity-motion.css", () => {
     expect(sweepPng.length).toBeLessThan(4096);
     expect(control?.readUInt32BE(0)).toBe(frames.length);
     expect(control?.readUInt32BE(4)).toBe(0);
-    expect(frames.length).toBeGreaterThanOrEqual(20);
+    expect(frames.length).toBeLessThanOrEqual(10);
     expect(seconds).toBeCloseTo(1, 5);
   });
 });
