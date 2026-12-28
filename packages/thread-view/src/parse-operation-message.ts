@@ -387,6 +387,9 @@ function buildUserQuestionLifecycleMessage(
     status: userQuestionLifecycleStatus(lifecycle),
     questions: interaction.payload.questions,
     answers: interaction.resolution?.answers ?? null,
+    ...(interaction.resolvedByUserId === undefined
+      ? {}
+      : { answeredByUserId: interaction.resolvedByUserId }),
     statusReason: interaction.statusReason,
   };
 }

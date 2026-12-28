@@ -436,9 +436,11 @@ Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
 `Projects`, `Providers`, `Server`, `Storage`, `System`, `Terminals`, `Threads`
 and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 
-`@get-bb/plugin/bb-only` is for the plugins that ship with bb. It can change in any
-release, so bb refuses a plugin that uses it and was installed from npm, Git or a
-marketplace.
+May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
+`DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
+`Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
+`PromptHistory`, `ServerAccess`, `ServerMove`, `Sharing`, `Sidebar`,
+`SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.

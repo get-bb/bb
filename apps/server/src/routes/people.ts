@@ -1,0 +1,169 @@
+import {
+  accessLogQuerySchema,
+  publicApiRoutes,
+  typedRoutes,
+  type PublicApiSchema,
+} from "@bb/server-contract";
+import type { Hono } from "hono";
+import { ApiError } from "../errors.js";
+import {
+  accessCookieName,
+  isHttpsRequest,
+  requestOrigin,
+  requestUrlForDpop,
+} from "../request-access.js";
+import { getTrustedRemoteAddress } from "../request-context.js";
+import {
+  getCaller,
+  getCallerIfAny,
+  requireOwner,
+} from "../services/access/access-check.js";
+import type { PeopleService } from "../services/access/people-service.js";
+import type { PluginService } from "../services/plugins/plugin-service.js";
+import type { ServerAppDeps } from "../types.js";
+import {
+  browserLabel,
+  credentialResponse,
+  setAccessCookie,
+} from "./access.js";
+
+const done = { ok: true, progress: "complete" } as const;
+
+export function registerPeopleRoutes(
+  app: Hono,
+  deps: Pick<ServerAppDeps, "access" | "config">,
+  people: PeopleService,
+  plugins: Pick<PluginService, "getDisplayName" | "setAudience">,
+): void {
+  const { del, get, patch, post, put } = typedRoutes<PublicApiSchema>(app, {
+    onValidationError: (message) =>
+      new ApiError(400, "invalid_request", message),
+  });
+  const routes = publicApiRoutes.people;
+
+  get(routes.list, (context) => context.json({ people: people.list() }));
+  get(routes.me, (context) => context.json(people.me(getCaller(context))));
+  get(routes.access, (context, query) =>
+    context.json(people.access(getCaller(context), query)),
+  );
+  put(routes.setRole, (context, payload) =>
+    context.json(people.setRole(getCaller(context), payload)),
+  );
+  put(routes.setPrivate, (context, payload) =>
+    context.json(people.setPrivate(getCaller(context), payload)),
+  );
+  get(routes.listInvites, (context) =>
+    context.json({ invites: people.invites(getCaller(context)) }),
+  );
+  post(routes.createInvite, (context, payload) => {
+    context.header("cache-control", "no-store");
+    return context.json(people.invite(getCaller(context), payload));
+  });
+  del(routes.revokeInvite, (context) => {
+    people.revokeInvite(getCaller(context), context.req.param("id"));
+    return context.json(done);
+  });
+  get(routes.log, (context, query) =>
+    context.json(
+      people.log(getCaller(context), accessLogQuerySchema.parse(query)),
+    ),
+  );
+  get(routes.presence, (context) =>
+    context.json(people.presence(getCaller(context))),
+  );
+
+  post(routes.previewInvite, (context, { token }) => {
+    context.header("cache-control", "no-store");
+    return context.json(people.preview(token, getCallerIfAny(context)));
+  });
+
+  post(routes.join, (context, payload) => {
+    context.header("cache-control", "no-store");
+    const caller = getCallerIfAny(context);
+    if (caller !== null)
+      return context.json({
+        ...people.joinAs(payload.token, caller),
+        signIn: null,
+      });
+    const remoteAddress = getTrustedRemoteAddress(context);
+    const secureOnly = isHttpsRequest(context, remoteAddress);
+    const origin = requestOrigin(context, remoteAddress);
+    if (payload.kind === "browser")
+      return context.json(
+        people.joinNew(payload.token, payload.name, (join) => {
+          const { credential, token } = deps.access.createBrowserSession({
+            ...join(),
+            label: browserLabel(context.req.header("user-agent")),
+            origin,
+            secureOnly,
+          });
+          setAccessCookie(
+            context,
+            accessCookieName(deps.config.serverPort),
+            token,
+            secureOnly,
+          );
+          return {
+            kind: "browser" as const,
+            credential: credentialResponse(credential, credential.id),
+          };
+        }),
+      );
+    return context.json(
+      people.joinNew(payload.token, payload.name, (join) => {
+        const result = deps.access.createDevice(
+          {
+            label: payload.label,
+            origin,
+            secureOnly,
+            proof: {
+              method: context.req.method,
+              url: requestUrlForDpop(context, remoteAddress),
+              proof: context.req.header("dpop"),
+            },
+          },
+          join,
+        );
+        if (result.outcome === "invalid-proof")
+          throw new ApiError(
+            401,
+            "invalid_dpop_proof",
+            `A device sign-in needs a valid DPoP proof (${result.failure}).`,
+          );
+        return {
+          kind: "device" as const,
+          credential: credentialResponse(
+            result.credential,
+            result.credential.id,
+          ),
+          accessToken: result.token.accessToken,
+          accessTokenExpiresAt: result.token.accessTokenExpiresAt,
+        };
+      }),
+    );
+  });
+
+  put(routes.shareMachine, (context, { shared }) => {
+    people.shareMachine(getCaller(context), context.req.param("id"), shared);
+    return context.json(done);
+  });
+  put(routes.setPluginAudience, (context, { audience }) => {
+    const caller = getCaller(context);
+    requireOwner(caller);
+    const id = context.req.param("id");
+    if (!plugins.setAudience(id, audience))
+      throw new ApiError(404, "plugin_not_found", "No plugin has that ID");
+    people.recordAudience(caller, plugins.getDisplayName(id), audience);
+    return context.json(done);
+  });
+
+  patch(routes.rename, (context, { name }) =>
+    context.json(
+      people.rename(getCaller(context), context.req.param("id"), name),
+    ),
+  );
+  del(routes.remove, (context) => {
+    people.remove(getCaller(context), context.req.param("id"));
+    return context.json(done);
+  });
+}

@@ -46,9 +46,21 @@ interface OptionalServerFieldGroup {
   reason: string;
 }
 
-const OPTIONAL_SERVER_FIELD_GROUP_LIMIT = 47;
+const OPTIONAL_SERVER_FIELD_GROUP_LIMIT = 48;
 
 const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
+  {
+    reason:
+      "Who wrote a message or answered a question. Older ones don't say, and an agent's answer is nobody's in particular.",
+    fields: [
+      "threadPendingInteractionsResponseSchema.resolvedByUserId",
+      "threadTimelineResponseSchema.pendingSteers.senderUserId",
+      "threadTimelineResponseSchema.rows.answeredByUserId",
+      "threadTimelineResponseSchema.rows.senderUserId",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.answeredByUserId",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.senderUserId",
+    ],
+  },
   {
     reason:
       "Older parent notices have no per-child outcomes. New notices omit interruption details for completed, failed, or unclassified turns; a recorded host-connection-loss cause is optional even when the interruption reason is known.",

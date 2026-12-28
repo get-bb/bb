@@ -1,4 +1,10 @@
-import { createPerson, setGrant, type DbConnection } from "@bb/db";
+import {
+  createPerson,
+  setExperiments,
+  setGrant,
+  setRequireSignIn,
+  type DbConnection,
+} from "@bb/db";
 import type { AccessLevel, AccessRole } from "@bb/domain";
 import { accessCookieName } from "../../src/request-access.js";
 import type { RunningTestServer } from "./test-app.js";
@@ -57,8 +63,14 @@ export function give(
   });
 }
 
+export function turnSharingOn(db: DbConnection): void {
+  setExperiments(db, { serverRoutes: true, sharing: true });
+  setRequireSignIn(db, true);
+}
+
 /** Someone with a browser signed in to this bb, and no rights yet. */
 export function addPerson(server: RunningTestServer, name: string): TestPerson {
+  turnSharingOn(server.db);
   const person = createPerson(server.db, { displayName: name });
   const session = server.deps.access.createBrowserSession({
     userId: person.id,

@@ -16,6 +16,7 @@ import type {
   AppProviderRoute,
   Providers,
 } from "../providers.js";
+import type { PeopleInApp } from "../people.js";
 import type { AppPreferences, Preferences } from "../preferences.js";
 import type {
   AppEnvironments,
@@ -55,7 +56,7 @@ import { terminalService } from "./terminals.js";
 import { threadService } from "./threads.js";
 import { workspaceService } from "./workspace.js";
 
-type Calls<T> = Omit<T, "onChange" | "onConfigChange">;
+type Calls<T> = Omit<T, "onChange" | "onConfigChange" | "onPeopleChange">;
 type ThreadCalls = Omit<Calls<Threads>, "events" | "queue"> & {
   readonly events: Omit<Threads["events"], "follow">;
   readonly queue: Omit<Threads["queue"], "recheck">;
@@ -170,8 +171,13 @@ function withoutListeners<T extends object>(service: T): Calls<T> {
   const {
     onChange: _,
     onConfigChange: _config,
+    onPeopleChange: _people,
     ...calls
-  } = service as T & { onChange?: unknown; onConfigChange?: unknown };
+  } = service as T & {
+    onChange?: unknown;
+    onConfigChange?: unknown;
+    onPeopleChange?: unknown;
+  };
   return calls;
 }
 
@@ -278,8 +284,22 @@ const calls: Readonly<Record<string, Make>> = {
     ofThread: async (threadId, options) =>
       sdk().threads.promptHistory({ ...options, threadId }),
   }),
-  theme: themeCalls,
-  access: accessCalls,
+  theme: area("theme"),
+  status: area("status"),
+  access: area("experimental_access"),
+  sharing: area("experimental_people"),
+  people: (sdk): PeopleInApp => ({
+    async me() {
+      const { person } = await sdk().experimental_people.me();
+      return person;
+    },
+    async list(options) {
+      const { people } = await sdk().experimental_people.list();
+      return options?.removed === true
+        ? people
+        : people.filter(({ removedAt }) => removedAt === null);
+    },
+  }),
   "desktop-browsers": area("experimental_desktopBrowsers"),
   preferences: preferenceService,
   plugins: pluginCalls,

@@ -29,6 +29,8 @@ export interface Need {
  *   looks up who that is.
  * - `view`: the handler reads through the caller's view of the database.
  * - `plugin`: the plugin's own rules decide.
+ * - `handler`: the handler checks the role, because it depends on more than the
+ *   route says.
  * - `owner`: only the owner of this bb.
  */
 export type RouteNeed =
@@ -36,6 +38,7 @@ export type RouteNeed =
   | "own"
   | "view"
   | "plugin"
+  | "handler"
   | "owner"
   | readonly Need[];
 
@@ -117,6 +120,26 @@ export const routeNeeds: RouteNeeds<typeof publicApiRoutes> = {
     createDeviceBrowserSession: "own",
     createWebsocketTicket: "own",
     setRequireSignIn: "owner",
+  },
+  people: {
+    // Whoever uses a bb sees the names of everyone who does.
+    list: "anyone",
+    me: "own",
+    rename: "handler",
+    remove: "handler",
+    access: "handler",
+    setRole: "handler",
+    setPrivate: "handler",
+    listInvites: "handler",
+    createInvite: "handler",
+    revokeInvite: "handler",
+    // The token of an invite is a secret of whoever was invited.
+    previewInvite: "anyone",
+    join: "anyone",
+    log: "handler",
+    presence: "handler",
+    shareMachine: host("admin"),
+    setPluginAudience: "owner",
   },
   promptHistory: { list: "own" },
   projects: {

@@ -78,6 +78,7 @@ import {
   type GroupedPrompt,
   type PromptWithGroups,
 } from "./deferred-first-turn-context.js";
+import { addSenderName } from "./sender-name.js";
 import type {
   TelemetryInitiator,
   TelemetryMessageSource,
@@ -575,6 +576,13 @@ async function sendThreadMessageWithoutContextClear(
             senderThreadId,
           })
         : payload.input;
+  if (!senderThreadId && args.retryOf === undefined && !args.systemNotice) {
+    ({ input, inputGroups } = addSenderName(deps.db, {
+      prompt: { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
+      senderUserId: args.senderUserId,
+      threadId: thread.id,
+    }));
+  }
   ({ input, inputGroups } = await appendPluginMentionContext(
     { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
     messageSender(senderThreadId, args.senderUserId),

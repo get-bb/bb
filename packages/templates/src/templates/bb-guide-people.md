@@ -1,0 +1,77 @@
+---
+kind: instruction
+title: bb Guide People
+summary: Sharing one bb with other people, their roles, invites and private threads.
+intent: Teach agents and users how several people use one bb, and what an agent may do in a shared thread.
+editingNotes: Keep roles, places and commands in step with apps/cli/src/commands/people.ts and the rules in apps/server/src/services/access.
+---
+People
+
+Several people can use one bb. The one it belongs to is its owner. Everyone else
+sees and does only what they were given. What someone can't see looks as if it
+weren't there.
+
+Sharing is off until the owner turns it on:
+
+  bb settings experiment sharing true
+  bb access require-sign-in on
+
+Without Require sign-in, everyone who can reach a bb is its owner. While other
+people use the bb, it can't be turned off.
+
+## Roles
+
+  viewer   reads threads, their diffs and files in thread storage
+  editor   also writes to agents, answers their questions, starts threads, and
+           uses terminals and files
+  admin    also shares, deletes and changes settings of the place
+
+An Editor's agents run commands on the machine of the thread. Give that role only
+to people you would let use that machine.
+
+A role counts for a thread and its child threads, for a project and its threads, or
+for the whole bb. The nearest one decides: a role on a thread comes before one on its
+project. Whoever starts a thread in a project is its Admin while they can see the
+project. A thread outside projects belongs to whoever started it.
+
+A private thread or project is seen only by people who were given it, whoever
+started it, and Admins of the whole bb.
+
+## Commands
+
+A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neither.
+
+- `bb people list [--all]` lists who uses this bb. `bb people me` says who you are.
+- `bb people invite --role <role> [--thread <id> | --project <id>] [--for <name>]
+  [--uses <count>] [--days <count>] [--url <origin>]` makes a link that lets someone in.
+  It works once and for 7 days unless you say otherwise. bb shows it only now. Only
+  the owner and Admins of the whole bb can invite.
+- `bb people invites` lists the open ones, and `bb people revoke-invite <id>` takes one back.
+- `bb people join <link> --name <name>` joins from a terminal and signs that CLI in.
+  In a browser, open the link.
+- `bb people access [--thread <id> | --project <id>]` shows who can reach a place and why.
+- `bb people give <person> <viewer|editor|admin|none> [--thread <id> | --project <id>]`
+  gives a role to someone who is here already, by name or ID.
+- `bb people private <on|off> --thread <id>` hides a thread, or a project with `--project`.
+- `bb people rename <name> [--person <person>]` and `bb people remove <person>`.
+  Removing signs out all their devices. Their threads and messages stay.
+- `bb people here` shows who has bb open now. `bb people log` shows who gave whom access.
+- `bb people share-machine <host-id> <on|off>` lets others start threads on a machine.
+- `bb people share-plugin <plugin-id> <everyone|owner>` chooses who can use a plugin.
+  With `everyone`, its author's own rules still decide what each person may do.
+
+All of them take `--json`.
+
+## Agents in shared threads
+
+An agent works for everyone who can write to its thread. So it reaches only what all
+of them can reach, and commands about anything else answer "not found" or "access
+denied". Things that belong to one person, such as their saved prompts and memories,
+are out of its reach in a thread where several people write.
+
+Before you share something for the user, tell them who gets access and to what, and
+wait for their answer. Never put an invite link in a file, a commit or a message to
+somebody else than the person who asked for it.
+
+Secrets, plugins, updates, server settings and provider sign-ins are for the owner
+alone.

@@ -21,6 +21,7 @@ import {
 import { createProjectsArea, type ProjectsArea } from "./areas/projects.js";
 import { createProvidersArea, type ProvidersArea } from "./areas/providers.js";
 import { createPluginsArea, type PluginsArea } from "./areas/plugins.js";
+import { createPeopleArea, type ExperimentalPeopleArea } from "./areas/people.js";
 import {
   createPromptHistoryArea,
   type ExperimentalPromptHistoryArea,
@@ -53,6 +54,7 @@ export interface CreateBbSdkWithGuideArgs extends CreateBbSdkArgs {
 export interface BbSdkAreas extends BbRealtime {
   experimental_access: ExperimentalAccessArea;
   experimental_desktopBrowsers: ExperimentalDesktopBrowsersArea;
+  experimental_people: ExperimentalPeopleArea;
   experimental_promptHistory: ExperimentalPromptHistoryArea;
   experimental_server: ExperimentalServerArea;
   environments: EnvironmentsArea;
@@ -86,6 +88,7 @@ export function createBbSdk(
   const areas: BbSdkAreas = {
     experimental_access: createAccessArea(sdkContext),
     experimental_desktopBrowsers: createDesktopBrowsersArea(sdkContext),
+    experimental_people: createPeopleArea(sdkContext),
     experimental_promptHistory: createPromptHistoryArea(sdkContext),
     experimental_server: createServerArea(sdkContext),
     environments: createEnvironmentsArea(sdkContext),

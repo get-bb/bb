@@ -132,7 +132,8 @@ const services: CoreServices = {
   "thread-sections": ({ api }) => threadSectionCalls(() => api.sdk),
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
-  access: ({ api }) => accessCalls(() => api.sdk),
+  access: ({ api }) => later(() => api.sdk.experimental_access),
+  sharing: ({ api }) => later(() => api.sdk.experimental_people),
   "server-move": ({ api }) => serverMoveService(() => api.sdk),
   sdk: ({ api }) => later(() => api.sdk),
 };
@@ -244,5 +245,5 @@ export const coreEvents: CoreEvents = {
   "terminals/typed": "experimental_terminal.input",
   "system/changed": "system.changed",
   "system/configChanged": "system.configChanged",
-  "system/connectionChanged": "connection.changed",
+  "people/changed": "people.changed",
 };

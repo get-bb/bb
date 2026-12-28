@@ -945,6 +945,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
           role="user"
           onTitleAction={onTitleAction}
           senderThreadId={row.senderThreadId}
+          senderUserId={row.senderUserId}
           senderThreadProjectId={senderThreadMetadata?.projectId}
           senderThreadTitle={senderThreadMetadata?.title ?? null}
           senderIsPluginSideChat={isPluginSideChatSenderThread(

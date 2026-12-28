@@ -7245,3 +7245,19 @@ plugins.
 
 Before stabilization, decide whether V1 plugins need this at all: a plugin can move
 to the new API instead, where these words are stable.
+
+## Sharing a bb (`bb.sdk.experimental_people`, service `Sharing`, `people/changed`)
+
+What an owner or an Admin does to share a bb: invites, roles, private places, who is
+here, the log of who gave whom access, and who may use a machine or a plugin. The new
+plugin API has it as the experimental service `Sharing`. Plugins that only want to
+know who the caller is use `People`, which is stable and small on purpose.
+
+Docs: `bb guide people` (`packages/templates/src/templates/bb-guide-people.md`).
+
+Core callers: `bb people`, and bb's own Share plugin, which is the page People, the
+share dialog and the faces in the sidebar.
+
+Before stabilization, decide whether outside plugins should give access at all, or
+only open bb's own share dialog. What a plugin calls here runs with the rights of
+whoever made the call, so it can't give more than that person could.

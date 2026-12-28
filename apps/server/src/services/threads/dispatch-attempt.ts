@@ -96,6 +96,7 @@ import {
   buildThreadStatusChangeMetadata,
   toThreadResponseFromThread,
 } from "./thread-runtime-display.js";
+import { addSenderName } from "./sender-name.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import { isPreStartThreadStatus } from "./thread-status.js";
 import { queueInputForStartingTurn } from "./thread-turn-starting.js";
@@ -809,7 +810,13 @@ async function runDispatchAttempt(
       {
         input:
           senderThreadId === null
-            ? resolvedPayload.input
+            ? args.retryOf !== undefined || systemNotice !== null
+              ? resolvedPayload.input
+              : addSenderName(deps.db, {
+                  prompt: { input: resolvedPayload.input },
+                  senderUserId: args.senderUserId,
+                  threadId: thread.id,
+                }).input
             : formatAgentThreadInput({
                 input: resolvedPayload.input,
                 senderThreadId,

@@ -1,5 +1,5 @@
 import type { PluginAudience } from "@bb/domain";
-import type { DbConnection } from "@bb/db";
+import { getOwnerUserId, type DbConnection } from "@bb/db";
 import type { PluginAccess, PluginRpcAccess } from "@get-bb/plugin-sdk";
 import { BbHttpError } from "@bb/sdk";
 import { namedPlaces } from "@get-bb/plugin-sdk/internal/graph-contract";
@@ -152,9 +152,10 @@ export function eventAudience(
     return (viewer) => !viewer.limited;
   if (access === undefined || access === "everyone") return () => true;
   if (access === "own") {
-    const caller = actor === null ? null : callerOf(db, principalOf(db, actor));
-    if (caller === null || !caller.limited) return (viewer) => !viewer.limited;
-    const personId = personFor(db, caller);
+    const personId =
+      actor === null
+        ? getOwnerUserId(db)
+        : personFor(db, callerOf(db, principalOf(db, actor)));
     return ({ userId }) => userId === personId;
   }
   const { on, role } = placeOf(access);

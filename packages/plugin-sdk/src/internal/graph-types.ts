@@ -143,7 +143,7 @@ export interface ChangeEvents {
   host: HostChange;
   system: ChangeEvent<"system:changed">;
   config: ChangeEvent<"system:config-changed">;
-  connection: ChangeEvent<"realtime:connection">;
+  people: ChangeEvent<"people:changed">;
 }
 
 export interface AppInteractions {
@@ -164,7 +164,7 @@ export interface EnvironmentProviders {
   recheck: BbPluginApi["experimental_environments"]["recheck"];
 }
 export type MachineProviders = BbPluginApi["experimental_machines"];
-export type { People, Person, Place } from "../people.js";
+export type { People, PeopleInApp, Person, Place } from "../people.js";
 export type ServerAccess = BbPluginApi["experimental_serverAccess"];
 
 type FolderPicker = PluginBbSdk["hosts"]["pickFolder"];
@@ -430,11 +430,8 @@ export interface PromptHistory {
   ): Promise<Recalled>;
 }
 export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
-type AccessApi = PluginBbSdk["experimental_access"];
-/** Who may reach this bb: sign-in, paired devices and their credentials. */
-export interface Access extends Omit<AccessApi, "revokeCredential"> {
-  revokeCredential: BoundCall<AccessApi["revokeCredential"], "id">;
-}
+export type Access = PluginBbSdk["experimental_access"];
+export type Sharing = PluginBbSdk["experimental_people"];
 export type ServerMove = PluginBbSdk["experimental_server"] & {
   /** Delete the old server's data on a machine that the server moved away from. */
   deleteOldCopy(

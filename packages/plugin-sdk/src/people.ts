@@ -27,6 +27,13 @@ export type Place =
   | { readonly environment: string }
   | { readonly machine: string };
 
+export interface PeopleInApp {
+  /** Who uses this window. */
+  me(): Promise<Person | null>;
+  /** Everyone who uses this bb, with those who left if you ask for them. */
+  list(options?: { readonly removed?: boolean }): Promise<readonly Person[]>;
+}
+
 /**
  * The people who use this bb. What you ask is always about whoever made the call
  * you are in, also when that is an agent. Outside a call your plugin works on

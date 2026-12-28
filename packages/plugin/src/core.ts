@@ -282,8 +282,13 @@ export const Server: CoreService<
 /** Who uses this bb, and what the caller may do. */
 export const People: CoreService<
   "people",
-  import("@get-bb/plugin-sdk/internal/graph-types").People
-> = core("people", {});
+  import("@get-bb/plugin-sdk/internal/graph-types").People,
+  {
+    /** Someone joined, left, got another role or name, or opened a thread. */
+    changed: Changed<"people", never>;
+  },
+  import("@get-bb/plugin-sdk/internal/graph-types").PeopleInApp
+> = core("people", { changed: "event" });
 
 /** Things a user can @-mention in a message. */
 export const Mentions: CoreService<

@@ -47,6 +47,8 @@ import { cors } from "hono/cors";
 import { routePath } from "hono/route";
 import {
   checkRouteAccess,
+  getCallerIfAny,
+  type CallerReader,
   getCaller,
   requireTerminalRole,
   viewerFor,
@@ -122,7 +124,10 @@ import {
   TUNNEL_MARKER_HEADER_NAME,
   UNAUTHENTICATED_MESSAGE,
 } from "./request-access.js";
-import { registerAccessRoutes } from "./routes/access.js";
+import { knownAccess, registerAccessRoutes } from "./routes/access.js";
+import { registerPeopleRoutes } from "./routes/people.js";
+import { closeViewers } from "./services/access/principal.js";
+import { createPeopleService } from "./services/access/people-service.js";
 import { trackCredentialSocket } from "./ws/credential-sockets.js";
 import { runEventLoopWork } from "./services/system/event-loop-work.js";
 import { runWithTelemetryRequest } from "./services/system/telemetry.js";
@@ -1026,7 +1031,15 @@ export function createApp(
   registerEnvironmentRoutes(publicApi, deps, pluginService);
   registerThreadRoutes(publicApi, deps);
   registerQueueRoutes(publicApi, deps);
+  const people = createPeopleService(deps);
   registerSystemRoutes(publicApi, deps, pluginService);
+  const stopSharingWatch = deps.hub.onChangedMessage((message) => {
+    if (
+      message.entity === "system" &&
+      message.changes.includes("config-changed")
+    )
+      people.sharingChanged();
+  });
   registerUiPreferenceRoutes(publicApi, deps);
   const pluginInstallJobs = createPluginInstallJobs({
     notifyChanged: () => deps.hub.notifySystem(["plugin-install-jobs-changed"]),
@@ -1053,6 +1066,7 @@ export function createApp(
   registerServerMoveRoutes(publicApi, deps, serverMove);
   registerServerSweepRoutes(publicApi, deps);
   registerAccessRoutes(publicApi, deps);
+  registerPeopleRoutes(publicApi, deps, people, pluginService);
   app.route("/api/v1", publicApi);
   app.use("/api/v1/*", () => {
     throw new ApiError(404, "not_found", "Not found");
@@ -1081,6 +1095,16 @@ export function createApp(
 
   const opensPlugin = (pluginId: string): boolean =>
     pluginService.isOpenToEveryone(pluginId);
+
+  const shellSummaryFor = (context: CallerReader) => {
+    const summary = pluginService.shellSummary();
+    return getCallerIfAny(context)?.limited
+      ? {
+          ...summary,
+          plugins: summary.plugins.filter(({ id }) => opensPlugin(id)),
+        }
+      : summary;
+  };
 
   const assertBrowserWebSocketAllowed = (
     context: Parameters<typeof browserRequestProblem>[0],
@@ -1198,14 +1222,14 @@ export function createApp(
 
   if (options?.staticDir) {
     registerStaticAppRoutes(app, options.staticDir, (context) => {
-      const authenticated = isAuthenticatedAccess(getRequestAccess(context));
+      const authenticated = isAuthenticatedAccess(knownAccess(context));
       const accessState = renderJsonScriptElement(APP_SHELL_ACCESS_ELEMENT_ID, {
         authenticated,
       } satisfies AppShellAccessState);
       return authenticated
         ? `${accessState}${renderJsonScriptElement(
             APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-            pluginService.shellSummary(),
+            shellSummaryFor(context),
           )}`
         : accessState;
     });
@@ -1216,6 +1240,9 @@ export function createApp(
   return {
     app,
     closeWebSockets: () => {
+      people.stop();
+      stopSharingWatch();
+      closeViewers(deps.db);
       endDaemonSessionChannels(
         deps.hub,
         WEB_SOCKET_SHUTDOWN_CODE,

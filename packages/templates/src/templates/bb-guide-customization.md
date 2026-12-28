@@ -253,6 +253,9 @@ bb server and reaches machines only through its tools, so a thread needs no
 project and no machine. It defaults on for early adopters. While it is off, the
 bb harness plugin registers nothing and its threads can be read but not
 continued.
+`sharing` lets you invite other people to this bb and choose what each may see and
+do; it needs Require sign-in. See `bb guide people`. While it is off, only the owner
+can use the bb, and the people and their roles are kept.
 `mcpGateway` turns on the MCP connections plugin: connect an MCP server to bb
 once with `bb mcp-gateway add <url>` and call its tools from any thread. While
 it is off the plugin registers nothing and stored connections are kept. The

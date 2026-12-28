@@ -13,6 +13,7 @@ import {
   accessGrants,
   accessInvites,
   accessLog,
+  events,
   hosts,
   pluginAudiences,
   projects,
@@ -21,6 +22,7 @@ import {
   users,
 } from "../schema.js";
 import { forgetCachedAccess, type AccessTarget } from "./access-roles.js";
+import { getOwnerUserId } from "./users.js";
 
 export type PersonRow = typeof users.$inferSelect;
 export type AccessGrantRow = typeof accessGrants.$inferSelect;
@@ -448,6 +450,29 @@ export function countThreadsAt(
         ),
       )
       .get()?.count ?? 0
+  );
+}
+
+/** Whether somebody else than this person wrote in a thread. */
+export function hasOtherAuthor(
+  db: DbQueryConnection,
+  args: { threadId: string; userId: string },
+): boolean {
+  const author = sql`coalesce(json_extract(${events.data}, '$.senderUserId'), ${getOwnerUserId(db)})`;
+  return (
+    db
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        and(
+          eq(events.threadId, args.threadId),
+          eq(events.type, "client/turn/requested"),
+          sql`json_extract(${events.data}, '$.initiator') = 'user'`,
+          sql`${author} <> ${args.userId}`,
+        ),
+      )
+      .limit(1)
+      .get() !== undefined
   );
 }
 

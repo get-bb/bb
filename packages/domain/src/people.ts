@@ -26,7 +26,6 @@ export const accessLogActionSchema = z.enum([
   "machine-shared",
   "machine-unshared",
   "plugin-audience",
-  "question-answered",
 ]);
 export type AccessLogAction = z.infer<typeof accessLogActionSchema>;
 

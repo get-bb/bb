@@ -10,6 +10,12 @@ export type System = Pick<Api, "config" | "version" | "attention"> & {
     ) => void,
     options?: { signal?: AbortSignal },
   ): () => void;
+  onPeopleChange(
+    listener: (
+      event: import("./resources.js").ChangeEvent<"people:changed">,
+    ) => void,
+    options?: { signal?: AbortSignal },
+  ): () => void;
   onConfigChange(
     listener: (
       event: import("./resources.js").ChangeEvent<"system:config-changed">,

@@ -27,11 +27,17 @@ import {
 } from "@bb/db";
 import type { Context } from "hono";
 import { matchedRoutes } from "hono/route";
+import {
+  PERSON_REMOVED_ERROR_CODE,
+  SHARING_OFF_ERROR_CODE,
+} from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
+import { requiresAuthenticatedAccess } from "../../request-access.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
 import type { ClientViewer } from "../../ws/hub.js";
 import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
 import { reachOf, viewOf, type Principal } from "./principal.js";
+import { sharingState } from "./require-sign-in.js";
 import { namedFields, needOfRoute, type Need } from "./route-needs.js";
 
 const CALLER_CONTEXT_KEY = "bbCaller";
@@ -63,22 +69,41 @@ export function callerOf(db: DbConnection, principal: Principal): Caller {
   };
 }
 
+function refusalOf(db: DbConnection, principal: Principal): ApiError | null {
+  if (principal.kind === "agent") return null;
+  if (!isPresent(db, principal.userId))
+    return new ApiError(
+      401,
+      PERSON_REMOVED_ERROR_CODE,
+      "You no longer have access to this bb",
+    );
+  if (
+    principal.kind === "person" &&
+    principal.userId !== getOwnerUserId(db) &&
+    sharingState(db) !== "on"
+  )
+    return new ApiError(
+      401,
+      SHARING_OFF_ERROR_CODE,
+      "The owner of this bb has turned sharing off",
+    );
+  return null;
+}
+
 export function captureCaller(
   context: Context,
   db: DbConnection,
   principal: Principal | null,
 ): Caller | null {
+  const refusal = principal === null ? null : refusalOf(db, principal);
+  // Pages and the sign-in calls still answer, so the app can say what is wrong.
   if (
-    principal !== null &&
-    principal.kind !== "agent" &&
-    !isPresent(db, principal.userId)
+    refusal !== null &&
+    requiresAuthenticatedAccess(context.req.method, context.req.path)
   )
-    throw new ApiError(
-      401,
-      "person_removed",
-      "You no longer have access to this bb",
-    );
-  const caller = principal === null ? null : callerOf(db, principal);
+    throw refusal;
+  const caller =
+    principal === null || refusal !== null ? null : callerOf(db, principal);
   context.set(CALLER_CONTEXT_KEY, caller);
   return caller;
 }

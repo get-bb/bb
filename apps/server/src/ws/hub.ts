@@ -329,6 +329,7 @@ export class NotificationHub implements DbNotifier {
   private readonly clientSocketsByKey = new Map<string, Set<HubSocket>>();
   private readonly hiddenClients = new Set<HubSocket>();
   private readonly viewersBySocket = new Map<HubSocket, ClientViewer>();
+  private presenceListener: (() => void) | null = null;
   private readonly timelineTagsBySocket = new Map<
     HubSocket,
     Map<string, string | null>
@@ -418,6 +419,7 @@ export class NotificationHub implements DbNotifier {
   /** Says whose socket this is. A terminal's socket has no subscriptions. */
   identify(socket: HubSocket, viewer: ClientViewer): void {
     this.viewersBySocket.set(socket, viewer);
+    this.presenceListener?.();
   }
 
   forget(socket: HubSocket): void {
@@ -461,6 +463,11 @@ export class NotificationHub implements DbNotifier {
     }
   }
 
+  /** Called each time somebody opens, shows, hides or leaves a thread. */
+  onPresence(listener: (() => void) | null): void {
+    this.presenceListener = listener;
+  }
+
   listViewers(): { viewer: ClientViewer; threadIds: Set<string> }[] {
     return [...this.viewersBySocket].flatMap(([socket, viewer]) => {
       const targets = this.clientKeysBySocket.get(socket);
@@ -477,6 +484,7 @@ export class NotificationHub implements DbNotifier {
     if (visible !== this.hiddenClients.has(socket)) {
       return;
     }
+    this.presenceListener?.();
     const targets = this.clientKeysBySocket.get(socket) ?? new Map();
     if (visible) {
       this.hiddenClients.delete(socket);
@@ -503,7 +511,7 @@ export class NotificationHub implements DbNotifier {
   }
 
   unregisterClient(socket: HubSocket): void {
-    this.viewersBySocket.delete(socket);
+    if (this.viewersBySocket.delete(socket)) this.presenceListener?.();
     this.unregisterTerminalClientSocket(socket);
     const keys = this.clientKeysBySocket.get(socket);
     if (!keys) {
@@ -764,6 +772,7 @@ export class NotificationHub implements DbNotifier {
     if (!this.maySee(socket, subjectOfTarget(target))) return;
     const key = subscriptionKey(target);
     this.clientKeysBySocket.get(socket)?.set(key, target);
+    if (target.kind === "thread-timeline") this.presenceListener?.();
     if (target.kind === "thread-timeline" && timelineTag !== undefined) {
       const tags = this.timelineTagsBySocket.get(socket) ?? new Map();
       tags.set(key, timelineTag);
@@ -787,6 +796,7 @@ export class NotificationHub implements DbNotifier {
   unsubscribe(socket: HubSocket, target: RealtimeSubscriptionTarget): void {
     const key = subscriptionKey(target);
     this.clientKeysBySocket.get(socket)?.delete(key);
+    if (target.kind === "thread-timeline") this.presenceListener?.();
     this.timelineTagsBySocket.get(socket)?.delete(key);
 
     const sockets = this.clientSocketsByKey.get(key);

@@ -16,6 +16,7 @@ import { ApiError } from "../errors.js";
 import {
   accessCookieName,
   getRequestAccess,
+  isAuthenticatedAccess,
   isHttpsRequest,
   requestOrigin,
   requestUrlForDpop,
@@ -26,10 +27,14 @@ import { getRequestUser, getTrustedRemoteAddress } from "../request-context.js";
 import {
   forbiddenError,
   getCaller,
+  getCallerIfAny,
   type CallerReader,
 } from "../services/access/access-check.js";
 import type { AccessCredential } from "../services/access/access-service.js";
-import { isSignInRequired } from "../services/access/require-sign-in.js";
+import {
+  assertSignInMayEnd,
+  isSignInRequired,
+} from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
 
 const ACCESS_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
@@ -54,7 +59,7 @@ function requestCredential(context: RequestAccessReader): AccessCredential {
   );
 }
 
-function credentialResponse(
+export function credentialResponse(
   credential: AccessCredential,
   currentId: string | null,
 ): AccessCredentialResponse {
@@ -112,6 +117,16 @@ function sessionResponse(
   }
 }
 
+/** Someone who was removed, or who the owner no longer shares with, is nobody. */
+export function knownAccess(
+  context: RequestAccessReader & CallerReader,
+): RequestAccess {
+  const access = getRequestAccess(context);
+  return isAuthenticatedAccess(access) && getCallerIfAny(context) === null
+    ? { kind: "anonymous", via: "direct", problem: null }
+    : access;
+}
+
 function clearAccessCookie(
   context: Pick<Context, "header">,
   cookieName: string,
@@ -144,7 +159,7 @@ function assertPersonRequest(
   throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
 }
 
-function setAccessCookie(
+export function setAccessCookie(
   context: Pick<Context, "header">,
   cookieName: string,
   token: string,
@@ -196,6 +211,7 @@ export function changeRequireSignIn(
       "This device isn't signed in, so requiring sign-in would lock it out. Turn it on from Settings → Devices, which signs this browser in first, or run `bb access require-sign-in on`, which signs this CLI in first.",
     );
   }
+  if (!enabled) assertSignInMayEnd(deps.db);
   setRequireSignIn(deps.db, enabled);
   deps.hub.notifySystem(["config-changed"]);
   return { requireSignIn: isSignInRequired(deps.db) };
@@ -218,7 +234,7 @@ export function turnSignInOffIfServerRoutesFlips(
   });
 }
 
-function browserLabel(userAgent: string | undefined): string {
+export function browserLabel(userAgent: string | undefined): string {
   if (userAgent === undefined) return "Browser";
   const app = /\bbb-desktop\b|Electron\//u.test(userAgent)
     ? "bb desktop"
@@ -259,7 +275,7 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   get(routes.session, (context) => {
     context.header("cache-control", "no-store");
     return context.json(
-      sessionResponse(getRequestAccess(context), isSignInRequired(deps.db)),
+      sessionResponse(knownAccess(context), isSignInRequired(deps.db)),
     );
   });
 

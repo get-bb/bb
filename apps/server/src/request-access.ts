@@ -353,6 +353,8 @@ const PUBLIC_API_REQUESTS = new Set([
   "GET /api/v1/access/session",
   "POST /api/v1/access/pairings/redeem",
   "POST /api/v1/access/token",
+  "POST /api/v1/people/join",
+  "POST /api/v1/people/join/preview",
 ]);
 
 export function requiresAuthenticatedAccess(

@@ -78,6 +78,7 @@ import {
   useMessageLinkRouting,
   useThreadTimelineNavigation,
 } from "./ThreadTimelineNavigationContext";
+import { useNameOfOther } from "@/hooks/queries/people-queries";
 import { markStreamTrace } from "@/lib/stream-trace";
 
 interface ConversationMessageContentBaseProps {
@@ -98,6 +99,7 @@ interface ConversationMessageContentUserProps extends ConversationMessageContent
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
+  senderUserId?: TimelineUserConversationRow["senderUserId"];
   senderThreadProjectId?: string;
   senderThreadTitle: string | null;
   senderIsPluginSideChat: boolean;
@@ -143,6 +145,7 @@ interface UserConversationMessageProps {
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
+  senderUserId?: TimelineUserConversationRow["senderUserId"];
   senderThreadProjectId: string | null;
   senderThreadTitle: string | null;
   senderIsPluginSideChat: boolean;
@@ -316,6 +319,7 @@ function UserConversationMessage({
   resolveMentionLink,
   onTitleAction,
   senderThreadId,
+  senderUserId,
   senderThreadProjectId,
   senderThreadTitle,
   senderIsPluginSideChat,
@@ -327,6 +331,7 @@ function UserConversationMessage({
   turnRequest,
 }: UserConversationMessageProps) {
   const linkRouting = useMessageLinkRouting(threadId);
+  const senderName = useNameOfOther(senderUserId);
   const automationDue =
     initiator === "user" ? parseAutomationDueMessage(text) : null;
   const generatedSource =
@@ -400,6 +405,9 @@ function UserConversationMessage({
   return (
     <div className="w-full" data-message-column="">
       <div className="group/message ml-auto flex w-fit max-w-[70%] flex-col items-end">
+        {senderName ? (
+          <div className="mb-1 text-xs text-muted-foreground">{senderName}</div>
+        ) : null}
         {requestLabel ? (
           <div className="mb-1 flex items-center justify-end gap-2">
             <TurnRequestLabel
@@ -577,6 +585,7 @@ export function ConversationMessageContent(
         resolveMentionLink={props.resolveMentionLink}
         onTitleAction={props.onTitleAction}
         senderThreadId={props.senderThreadId}
+        senderUserId={props.senderUserId}
         senderThreadProjectId={props.senderThreadProjectId ?? null}
         senderThreadTitle={props.senderThreadTitle}
         senderIsPluginSideChat={props.senderIsPluginSideChat}

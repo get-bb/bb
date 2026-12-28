@@ -621,6 +621,9 @@ function buildMessageRows(
           attachments: toConversationAttachments(message.attachments),
           initiator: message.initiator,
           senderThreadId: message.senderThreadId,
+          ...(message.senderUserId === undefined
+            ? {}
+            : { senderUserId: message.senderUserId }),
           systemMessageKind: message.systemMessageKind,
           systemMessageSubject: message.systemMessageSubject,
           turnRequest: message.turnRequest,
@@ -909,6 +912,9 @@ function buildMessageRows(
           lifecycle: message.lifecycle,
           questions: message.questions,
           answers: message.answers,
+          ...(message.answeredByUserId === undefined
+            ? {}
+            : { answeredByUserId: message.answeredByUserId }),
           statusReason: message.statusReason,
         },
       ];
@@ -1004,6 +1010,9 @@ export function convertSteerMessage(
     attachments: toConversationAttachments(message.attachments),
     initiator: message.initiator,
     senderThreadId: message.senderThreadId,
+    ...(message.senderUserId === undefined
+      ? {}
+      : { senderUserId: message.senderUserId }),
     systemMessageKind: message.systemMessageKind,
     systemMessageSubject: message.systemMessageSubject,
     turnRequest: message.turnRequest,
