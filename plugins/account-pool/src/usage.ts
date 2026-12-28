@@ -10,7 +10,9 @@ import {
 } from "./contracts.js";
 import { CLAUDE_WINDOWS, modelFamily, parseReset } from "./quota.js";
 
-const numberValueSchema = z.union([z.number(), z.string().trim()]);
+const numberValueSchema = z
+  .union([z.number(), z.string().trim().min(1).transform(Number)])
+  .pipe(z.number().nonnegative());
 
 const usageBucketSchema = z
   .object({
@@ -65,19 +67,10 @@ const usagePayloadSchema = z
 
 type UsageBucket = z.infer<typeof usageBucketSchema>;
 
-function percentage(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed / 100 : null;
-}
-
 function normalizeBucket(bucket: UsageBucket, now: number): FamilyQuota | null {
-  const utilization = percentage(
-    bucket.used_percentage ??
-      bucket.utilization ??
-      bucket.usedPercentage ??
-      null,
-  );
+  const percent =
+    bucket.used_percentage ?? bucket.utilization ?? bucket.usedPercentage;
+  const utilization = percent == null ? null : percent / 100;
   const resetAt = parseReset(
     bucket.resets_at ?? bucket.reset_at ?? bucket.resetAt ?? null,
   );
@@ -105,7 +98,7 @@ function stronger(
 }
 
 function limitBucket(
-  percent: string | number | null | undefined,
+  percent: number | null | undefined,
   reset: string | number | null | undefined,
   status: string | null | undefined,
   now: number,

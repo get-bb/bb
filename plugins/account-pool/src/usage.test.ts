@@ -51,9 +51,13 @@ const sevenDay = {
 describe("quotaFromUsage", () => {
   it.each([
     { five_hour: {} },
+    { five_hour: { utilization: -10 } },
     { limits: [{}] },
     { seven_day: { utilization: "not-a-number" } },
     { seven_day_opus: {} },
+    { seven_day: { utilization: "invalid", resets_at: SEVEN_DAY_RESET } },
+    { five_hour: { used_percentage: " ", status: "allowed" } },
+    { seven_day_opus: { usedPercentage: "Infinity", status: "allowed" } },
     { seven_day: { utilization: "   " } },
     { five_hour: { status: " " }, seven_day: sevenDay },
     {
@@ -80,6 +84,16 @@ describe("quotaFromUsage", () => {
       observedAt: NOW,
       limitWindows: previous.limitWindows,
     });
+  });
+
+  it("keeps a zero percentage encoded as text", () => {
+    const next = quotaFromUsage(
+      ACCOUNT_ID,
+      { five_hour: { utilization: " 0 " } },
+      quota([]),
+      NOW,
+    );
+    expect(next?.limitWindows[0]?.utilization).toBe(0);
   });
 
   it("accepts status-only and reset-only windows", () => {
