@@ -2015,8 +2015,12 @@ export function registerPluginCommands(
     .description(
       "Scaffold a plugin in ./bb-plugin-<name>; accepts @scope/bb-plugin-<name>",
     )
+    .option(
+      "--preview-api",
+      "Start with @get-bb/plugin, the new plugin API. It is a preview and still changes",
+    )
     .action(
-      action(async (name: string) => {
+      action(async (name: string, opts: { previewApi?: boolean }) => {
         const target = resolveNewPluginTarget(name);
         if (target === null) {
           throw new CliExitError(
@@ -2031,9 +2035,12 @@ export function registerPluginCommands(
           targetDir,
           packageName,
           bbVersion: resolveBbCliVersion(),
+          previewApi: opts.previewApi,
         });
         console.log(`Created ${directoryName}/ (${packageName}).`);
-        await warnIfUnpublished("@get-bb/plugin", PLUGIN_API_VERSION);
+        await (opts.previewApi
+          ? warnIfUnpublished("@get-bb/plugin", PLUGIN_API_VERSION)
+          : warnIfUnpublished("@get-bb/plugin-sdk", PLUGIN_SDK_VERSION));
         const installed = await installScaffoldDependencies(targetDir);
         console.log("Next steps:");
         console.log(`  cd ${directoryName}`);
@@ -2166,7 +2173,10 @@ export function registerPluginCommands(
       "Switch a plugin that vendors types/ to the @get-bb/plugin-sdk npm package (default: cwd): pin the SDK where `bb plugin types` would, drop the tsconfig path map, delete the vendored declarations, and rewrite pre-rename @bb/plugin-sdk imports in the plugin's sources; prints the plan and asks first. With --api, move to the @get-bb/plugin API instead: add the package, rewrite component imports that only changed name, and list every other call with its replacement",
     )
     .option("--yes", "Skip the confirmation prompt")
-    .option("--api", "Move a V1 plugin to the @get-bb/plugin API")
+    .option(
+      "--api",
+      "Move a V1 plugin to @get-bb/plugin, the preview of the new API",
+    )
     .option("--json", "With --api: print the plan as JSON")
     .action(
       action(async (path: string | undefined, opts: MigrateOptions) => {

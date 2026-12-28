@@ -45,7 +45,7 @@ export function renderRenamedIndex() {
   return {
     filename: "renamed-api-index.md",
     content: [
-      "# Current names of the V1 API",
+      "# V1 names in the new API preview",
       "",
       "Each call of the V1 plugin API (`bb.*`, `app.*`) and its name in `@get-bb/plugin`.",
       "A call that is not here has the same name: `bb.log.info` is `ctx.log.info`,",
@@ -54,7 +54,7 @@ export function renderRenamedIndex() {
       ...groups.map(([title]) =>
         table(
           title,
-          ["V1", "Now"],
+          ["V1", "`@get-bb/plugin`"],
           calls
             .filter(
               ([name, call]) => owner(name) === title && !same(name, call),
@@ -66,7 +66,7 @@ export function renderRenamedIndex() {
       "",
       table(
         "Hooks",
-        ["V1", "Now"],
+        ["V1", "`@get-bb/plugin`"],
         Object.entries(v1Hooks).map(
           ([name, to]) => `| ${code(name)} | ${code(`ctx.on("${to}", …)`)} |`,
         ),
@@ -76,7 +76,7 @@ export function renderRenamedIndex() {
       "",
       table(
         "Exports",
-        ["V1", "Now"],
+        ["V1", "`@get-bb/plugin`"],
         exports.map(([name, to]) => `| ${code(name)} | ${code(to)} |`),
       ),
       "Other exports of `@get-bb/plugin-sdk/app` are in `@get-bb/plugin/ui`, or in",

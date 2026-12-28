@@ -2,6 +2,9 @@
 
 ## Moving a V1 plugin to `@get-bb/plugin`
 
+The new API is a preview and still changes, so move a plugin only when the user
+asks for it. Plugins on `@get-bb/plugin-sdk` keep working as they are.
+
 You can move one entry at a time. An entry on `bb.*` or on the
 `@get-bb/plugin-sdk/next` preview works next to one on the new API.
 

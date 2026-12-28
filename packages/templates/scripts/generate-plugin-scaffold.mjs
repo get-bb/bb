@@ -64,10 +64,7 @@ const shimmedTypeDeps = new Set(SHIMMED_TYPE_PACKAGES);
       await readFile(path.join(registryDir, `${itemName}.json`), "utf8"),
     );
     for (const file of item.files ?? []) {
-      starterFiles.push({
-        target: file.target,
-        content: usePluginPackage(file.target, file.content),
-      });
+      starterFiles.push({ target: file.target, content: file.content });
     }
     for (const dep of item.dependencies ?? []) {
       if (SHIMMED_SPECIFIERS.has(dep)) {
@@ -103,6 +100,11 @@ function usePluginPackage(target, content) {
     throw new Error(`${target} still uses the V1 plugin SDK`);
   return next;
 }
+const previewComponents = Object.fromEntries(
+  starterFiles
+    .map(({ target, content }) => [target, usePluginPackage(target, content)])
+    .filter(([, content], index) => content !== starterFiles[index].content),
+);
 function versionedDeps(names) {
   return Object.fromEntries(
     [...names].sort().map((name) => {
@@ -134,6 +136,9 @@ export interface PluginStarterFile {
 }
 
 export const PLUGIN_STARTER_FILES: readonly PluginStarterFile[] = ${JSON.stringify(starterFiles, null, 2)};
+
+/** The starter components that differ on \`@get-bb/plugin\`. */
+export const PLUGIN_PREVIEW_COMPONENTS: Readonly<Record<string, string>> = ${JSON.stringify(previewComponents, null, 2)};
 
 /** npm deps \`bb plugin build\` bundles — must be installed to build. */
 export const PLUGIN_STARTER_DEPENDENCIES: Readonly<Record<string, string>> = ${JSON.stringify(versionedDeps(starterBundledDeps), null, 2)};

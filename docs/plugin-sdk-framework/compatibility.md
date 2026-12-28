@@ -1,14 +1,15 @@
 # Plugin compatibility
 
-`@get-bb/plugin` 1.0 is the plugin API. V1 (`@get-bb/plugin-sdk`) and the
-`/next` preview keep running from the same loader. The support windows below
-are a proposal for review; no removal date follows from this document.
+V1 (`@get-bb/plugin-sdk`) is the API for new plugins until `@get-bb/plugin` 1.0
+is stable. Both, and the `/next` preview, run from the same loader. The support
+windows below are a proposal for review; no removal date follows from this
+document.
 
-| Plugin written with  | New work                    | What has to keep working                                                      |
-| -------------------- | --------------------------- | ----------------------------------------------------------------------------- |
-| `@get-bb/plugin` 1.x | Default for `bb plugin new` | Source and bundles written for any release of the same major version          |
-| `@get-bb/plugin-sdk` | Supported, not the default  | Source and bundles, unrebuilt; `bb plugin migrate --api` lists what to change |
-| `/next` preview      | None                        | Bundles that already exist, unrebuilt                                         |
+| Plugin written with  | New work                               | What has to keep working                                                       |
+| -------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
+| `@get-bb/plugin` 1.x | Preview, `bb plugin new --preview-api` | From 1.0: source and bundles written for any release of the same major version |
+| `@get-bb/plugin-sdk` | Default for `bb plugin new`            | Source and bundles, unrebuilt; `bb plugin migrate --api` lists what to change  |
+| `/next` preview      | None                                   | Bundles that already exist, unrebuilt                                          |
 
 A plugin that uses `@get-bb/plugin` needs `engines.bbPluginSdk` of `>=0.6.330`,
 the first bb that can load it. The rest of this page covers plugins built with
