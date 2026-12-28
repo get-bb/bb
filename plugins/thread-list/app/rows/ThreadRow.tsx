@@ -43,13 +43,14 @@ import {
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   useSidebarThreadShortcut,
-  useSdk,
   type ThreadActionsContextMenuProps,
   type ThreadActionsInlineItem,
   type ThreadActionsTriggerProps,
   type ProvidersState,
   type ThreadStatus,
 } from "@get-bb/plugin/ui";
+import { Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { useThreadsHaveDraft } from "../list/sidebarDraftPresence.js";
 import { NO_HIDDEN_THREADS } from "../list/groupRollups.js";
@@ -324,7 +325,7 @@ function ThreadRowComponent({
 }: ThreadRowProps) {
   const [isDropdownActionsOpen, setIsDropdownActionsOpen] = useState(false);
   const [isContextActionsOpen, setIsContextActionsOpen] = useState(false);
-  const sdk = useSdk();
+  const threads = useService(Threads);
   const openThreadInSplit = useOpenThreadInSplit();
   const selectionStore = useThreadSelectionStore();
   const isSelected = useIsThreadSelected(thread.id);
@@ -353,9 +354,9 @@ function ThreadRowComponent({
         : "In another project";
   const handleRename = useCallback(
     async (nextTitle: string) => {
-      await sdk.threads.update({ threadId: thread.id, title: nextTitle });
+      await threads.update(thread.id, { title: nextTitle });
     },
-    [sdk, thread.id],
+    [thread.id, threads],
   );
   const rename = useSidebarRename({
     kind: "thread",

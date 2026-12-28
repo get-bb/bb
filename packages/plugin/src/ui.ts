@@ -9,7 +9,6 @@ export {
   useComposers,
   useEnvironmentProviders,
   useRealtimeConnectionState,
-  useSdk,
   useSettings,
   useSidebarSplitLayout,
   useSidebarThreadDraft,

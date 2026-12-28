@@ -1,5 +1,6 @@
 import {
   Environments,
+  Hosts,
   Navigate,
   Shell,
   Threads,
@@ -56,7 +57,7 @@ const DiffTab = lazy(() =>
 );
 
 export default definePlugin({
-  inject: [Environments, Git, Navigate, Shell, Threads, ThreadsView],
+  inject: [Environments, Git, Hosts, Navigate, Shell, Threads, ThreadsView],
   provides: [GitDiff],
   apply(ctx) {
     registerGit(ctx.shell, ctx.threadsView);

@@ -341,9 +341,9 @@ a plugin's service from the schemas in its contract, and core services have none
 When a core service moves into a plugin, it gets a full contract, and its part of
 `app-calls.ts` goes.
 
-This makes the whole SDK object unnecessary in a plugin. `Sdk` and `useSdk` show
-nothing about what a plugin uses, which goes against decision 2. They stay only
-until bb's own plugins have moved off them.
+This makes the whole SDK object unnecessary in a plugin. It shows nothing about
+what a plugin uses, which goes against decision 2. So there is no `useSdk` here, and
+`Sdk` is deprecated: only bb's own agent, which calls a method by its name, has it.
 
 **Checks:** [app service tests][app-services].
 

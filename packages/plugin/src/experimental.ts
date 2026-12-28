@@ -111,8 +111,9 @@ export const DesktopBrowsers: CoreService<
 > = core("desktop-browsers", {});
 export const Access: CoreService<"access", Core.Access> = core("access", {});
 /**
- * bb's whole SDK as one object, for a tool that takes the name of a method to
- * call. Otherwise inject the services you use, so that bb can show them.
+ * bb's whole SDK as one object, for bb's own agent, which calls a method by its name.
+ *
+ * @deprecated Inject the services you use, so that bb can show them. This goes away.
  */
 export const Sdk: CoreService<"sdk", Core.Sdk, {}, Core.AppSdk> = core(
   "sdk",

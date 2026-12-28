@@ -16,7 +16,7 @@ import {
 import { CREATE_SKILL_PROMPT } from "@bb/client-core";
 import { Composer } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { useSdk } from "@get-bb/plugin/ui";
+import { Skills } from "@get-bb/plugin/experimental";
 import { SkillsView } from "bb-plugin-bb--skills/contract";
 import { CreateSkillButton } from "bb-plugin-bb--skills/create-skill";
 import { buildSkillEditThreadPrompt } from "bb-plugin-bb--skills/edit-prompt";
@@ -64,8 +64,8 @@ interface MarketplaceProps {
 }
 
 export function MarketplacePage({ registrySkillId }: MarketplaceProps) {
-  const sdk = useSdk();
-  const registry = sdk.skills.registry;
+  const skillCalls = useService(Skills);
+  const registry = skillCalls.registry;
   const queryClient = useQueryClient();
   const composer = useService(Composer);
   const skillsView = useService(SkillsView);
@@ -73,7 +73,7 @@ export function MarketplacePage({ registrySkillId }: MarketplaceProps) {
   const [registryPage, setRegistryPage] = useState(0);
   const skills =
     useQuery({
-      ...projectSkillsOptions(sdk, PERSONAL_PROJECT_ID),
+      ...projectSkillsOptions(skillCalls, PERSONAL_PROJECT_ID),
       staleTime: 0,
       refetchOnMount: "always",
     }).data?.skills ?? EMPTY_SKILLS;
@@ -292,7 +292,7 @@ export function MarketplacePage({ registrySkillId }: MarketplaceProps) {
     );
   }, [registrySkills, registrySkillId]);
   const registryEntryQuery = useQuery({
-    ...registryEntryOptions(sdk, registrySkillId),
+    ...registryEntryOptions(skillCalls, registrySkillId),
     enabled: !browsing && registrySkillOnPage === null,
   });
   const selectedRegistrySkill =
@@ -330,12 +330,12 @@ export function MarketplacePage({ registrySkillId }: MarketplaceProps) {
         return;
       }
       queryClient.setQueryData(
-        registryEntryOptions(sdk, skill.id).queryKey,
+        registryEntryOptions(skillCalls, skill.id).queryKey,
         skill,
       );
       skillsView.openRegistrySkill(skill.id);
     },
-    [findLocalRegistrySkill, queryClient, sdk, skillsView],
+    [findLocalRegistrySkill, queryClient, skillCalls, skillsView],
   );
   const changeSearch = useCallback((nextQuery: string) => {
     setRegistrySearch(nextQuery);
@@ -435,7 +435,7 @@ export function MarketplacePage({ registrySkillId }: MarketplaceProps) {
 
 export default function Marketplace(props: MarketplaceProps) {
   return (
-    <QueryClientProvider client={marketplaceQueryClient(useSdk())}>
+    <QueryClientProvider client={marketplaceQueryClient(useService(Skills))}>
       <MarketplacePage {...props} />
     </QueryClientProvider>
   );

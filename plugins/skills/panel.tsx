@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { useSdk, type NavPanelProps } from "@get-bb/plugin/ui";
+import type { NavPanelProps } from "@get-bb/plugin/ui";
 import {
   ResourceListState,
   TOOLS_PAGE_BAND_CLASSES,
@@ -9,7 +9,8 @@ import {
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { Outlet } from "@get-bb/plugin/app";
+import { Outlet, useService } from "@get-bb/plugin/app";
+import { Skills } from "@get-bb/plugin/experimental";
 import { SkillsView } from "./contract";
 import { useSkillsPage } from "./use-skills-page";
 import { SkillsLibrary } from "./SkillsLibrary";
@@ -65,10 +66,10 @@ function ResourceScrollPage({
 }
 
 export default function SkillsPanel({ subPath }: NavPanelProps) {
-  const sdk = useSdk();
+  const skills = useService(Skills);
   const { page } = useSkillsPage(subPath);
   return (
-    <QueryClientProvider client={skillsQueryClient(sdk)}>
+    <QueryClientProvider client={skillsQueryClient(skills)}>
       <div className="h-full min-h-0 w-full overflow-hidden">
         <ResourceScrollPage
           fillViewport={page.kind === "library" || page.kind === "browse"}

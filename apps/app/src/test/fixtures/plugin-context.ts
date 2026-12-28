@@ -7,6 +7,9 @@ import {
   createClientRegistry,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { createAppWorkspace } from "@/lib/app-resources";
+import { createAppThreads } from "@/lib/app-threads";
+import { getPluginBoundSdk } from "@/lib/plugin-bound-sdk";
+import { sdk } from "@/lib/sdk";
 import { focusedPluginActions } from "@/lib/plugin-action-context-provider";
 import {
   watchRpcStream,
@@ -35,8 +38,9 @@ export function collectFixturePlugin(
         scope,
         publish,
       ),
-    undefined,
+    createAppThreads(queryClient, signal),
     {
+      "@bb/sdk": getPluginBoundSdk(sdk, pluginId, queryClient),
       "@bb/realtime": realtime(pluginId),
       ...appActions(
         signal,

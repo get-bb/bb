@@ -1,17 +1,19 @@
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { getSkillsLibraryRoutePath, getSkillsRoutePath } from "@bb/client-core";
 import { useQuery } from "@tanstack/react-query";
-import { useSdk, type NavPanelProps } from "@get-bb/plugin/ui";
+import { useService } from "@get-bb/plugin/app";
+import { Skills } from "@get-bb/plugin/experimental";
+import type { NavPanelProps } from "@get-bb/plugin/ui";
 import { projectSkillsOptions, skillsQueryClient } from "./detail-queries";
 import { useSkillsPage } from "./use-skills-page";
 
 export function useSkillsPageTitle({ subPath }: NavPanelProps) {
   const { page } = useSkillsPage(subPath);
-  const sdk = useSdk();
-  const client = skillsQueryClient(sdk);
+  const skills = useService(Skills);
+  const client = skillsQueryClient(skills);
   const local = useQuery(
     {
-      ...projectSkillsOptions(sdk, PERSONAL_PROJECT_ID),
+      ...projectSkillsOptions(skills, PERSONAL_PROJECT_ID),
       enabled: page.kind === "skill",
       refetchOnMount: false,
       select: (data) =>

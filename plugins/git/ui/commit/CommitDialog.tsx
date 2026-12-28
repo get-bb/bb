@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import { DetailRow } from "@get-bb/plugin/experimental-ui";
-import { useSdk } from "@get-bb/plugin/ui";
+import { Environments } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -50,7 +51,7 @@ export function CommitDialogOverlay() {
 }
 
 function CommitDialogTargetContent({ target }: { target: CommitDialogTarget }) {
-  const sdk = useSdk();
+  const environments = useService(Environments);
   const { workspace, failure, errorMessage } = useGitStatus(
     target.environmentId,
   );
@@ -73,7 +74,7 @@ function CommitDialogTargetContent({ target }: { target: CommitDialogTarget }) {
       }
       onCommit={() => {
         closeCommitDialog();
-        void commit(sdk, target);
+        void commit(environments, target);
       }}
     />
   );

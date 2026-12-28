@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from "react";
-import { useSdk } from "@get-bb/plugin/ui";
 import { MY_SKILLS, PANEL_PATH } from "./routes";
 import { SkillFile } from "./skill-file";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,6 +28,7 @@ import { buildSkillEditThreadPrompt } from "./edit-prompt";
 
 import { Composer, Navigate, Providers } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
+import { Skills } from "@get-bb/plugin/experimental";
 const EMPTY_PROVIDERS: readonly never[] = [];
 const EMPTY_SKILLS: readonly SkillSummary[] = [];
 
@@ -119,7 +119,7 @@ function SkillDetailPage({
 }
 
 export function SkillsLibrary({ skillId }: { skillId?: string }) {
-  const sdk = useSdk();
+  const skillCalls = useService(Skills);
   const providerRoster = useProviderRoster();
   const queryClient = useQueryClient();
   const navigation = useService(Navigate);
@@ -200,7 +200,12 @@ export function SkillsLibrary({ skillId }: { skillId?: string }) {
           onCreateSkill={handleCreateSkill}
           onSelectSkill={openSkill}
           onPrefetchSkill={(skill) =>
-            prefetchSkillDetail(sdk, queryClient, PERSONAL_PROJECT_ID, skill)
+            prefetchSkillDetail(
+              skillCalls,
+              queryClient,
+              PERSONAL_PROJECT_ID,
+              skill,
+            )
           }
           onQueryChange={setLibraryQuery}
           onRetry={() => void skillsQuery.refetch()}

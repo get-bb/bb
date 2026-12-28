@@ -79,6 +79,7 @@ function mountReply(send: (args: { threadId: string }) => Promise<unknown>) {
     { component: Overlay },
     {},
     {
+      appContext: app,
       sidebarThreads: { threads: [sidebarThread("a"), sidebarThread("b")] },
       sdk: {
         threads: {

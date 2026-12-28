@@ -1,8 +1,8 @@
-import { Navigate, Shell } from "@get-bb/plugin";
+import { Navigate, Shell, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { PluginBrandIcon } from "@/components/ui/plugin-icon";
 import { useCallback, useEffect, useState } from "react";
-import { useSdk } from "@get-bb/plugin/ui";
+import { Plugins } from "@get-bb/plugin/experimental";
 import { copyPluginSurfaceAgentReference } from "./src/agent-reference";
 import { firstPartyPluginId } from "./src/plugin-icons";
 import { ProductMap } from "./src/product-map";
@@ -15,11 +15,11 @@ export interface PluginReference {
 }
 
 export async function loadPluginReferences(
-  sdk: Pick<ReturnType<typeof useSdk>, "plugins">,
+  plugins: Client<typeof Plugins, "app">,
   signal: AbortSignal,
 ): Promise<ReadonlyMap<string, PluginReference>> {
   const [installed, catalog] = await Promise.all([
-    sdk.plugins
+    plugins
       .list({ signal })
       .then((response) =>
         response.plugins.map((plugin): PluginReference => ({
@@ -30,7 +30,7 @@ export async function loadPluginReferences(
         })),
       )
       .catch((): PluginReference[] => []),
-    sdk.plugins.catalog
+    plugins.catalog
       .search({ query: "", signal })
       .then((response) =>
         response.results.map((result): PluginReference => ({
@@ -48,17 +48,17 @@ export async function loadPluginReferences(
 }
 
 function usePluginReferences(): ReadonlyMap<string, PluginReference> {
-  const sdk = useSdk();
+  const service = useService(Plugins);
   const [plugins, setPlugins] = useState<ReadonlyMap<string, PluginReference>>(
     () => new Map(),
   );
   useEffect(() => {
     const controller = new AbortController();
-    void loadPluginReferences(sdk, controller.signal).then((references) => {
+    void loadPluginReferences(service, controller.signal).then((references) => {
       if (!controller.signal.aborted) setPlugins(references);
     });
     return () => controller.abort();
-  }, [sdk]);
+  }, [service]);
   return plugins;
 }
 
@@ -117,7 +117,7 @@ function PluginApiMapPage({ subPath }: { subPath: string }) {
 }
 
 export default definePlugin({
-  inject: [Navigate, Shell],
+  inject: [Navigate, Plugins, Shell],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "plugin-api",
