@@ -1,8 +1,7 @@
-import { Navigate, Shell, type Client } from "@get-bb/plugin";
+import { Navigate, Shell, type Client, Plugins } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { PluginBrandIcon } from "@/components/ui/plugin-icon";
 import { useCallback, useEffect, useState } from "react";
-import { Plugins } from "@get-bb/plugin/experimental";
 import { copyPluginSurfaceAgentReference } from "./src/agent-reference";
 import { firstPartyPluginId } from "./src/plugin-icons";
 import { ProductMap } from "./src/product-map";
@@ -31,7 +30,7 @@ export async function loadPluginReferences(
       )
       .catch((): PluginReference[] => []),
     plugins.catalog
-      .search({ query: "", signal })
+      .search("", { signal })
       .then((response) =>
         response.results.map((result): PluginReference => ({
           id: result.pluginId,

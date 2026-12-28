@@ -20,6 +20,8 @@ import {
   entryTags,
   envelope,
   eventChannelName,
+  isBbOnly,
+  refuseBbOnly,
   remoteKey,
   localKey,
   serviceOwner,
@@ -72,6 +74,8 @@ export interface GraphAppEnv {
   realtime(pluginId: string): AppRealtime;
   /** Whether an `optional` service of a plugin can be used now. */
   available(service: GraphService): boolean;
+  /** Whether the plugin was installed from elsewhere, so not with bb or from a local folder. */
+  readonly published?: boolean;
   /** Whether bb uses this entry for a service that it provides. */
   serves(service: GraphService): boolean;
 }
@@ -159,6 +163,7 @@ function remoteOf(
 export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   const { pluginId, client, transport } = env;
   const { signal } = transport;
+  if (env.published) refuseBbOnly([...entry.inject, ...entry.provides]);
   let collecting = true;
   const register = (target: unknown, registration: object) => {
     if (!collecting)
@@ -354,7 +359,8 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   };
   const optional = entry.optional ?? [];
   const usable = (service: GraphService) =>
-    service.core === true || env.available(service);
+    !(env.published && isBbOnly(service)) &&
+    (service.core === true || env.available(service));
   for (const service of [...entry.inject, ...optional.filter(usable)]) {
     bind(service);
     if (!service.core)

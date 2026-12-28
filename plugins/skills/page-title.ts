@@ -2,7 +2,7 @@ import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { getSkillsLibraryRoutePath, getSkillsRoutePath } from "@bb/client-core";
 import { useQuery } from "@tanstack/react-query";
 import { useService } from "@get-bb/plugin/app";
-import { Skills } from "@get-bb/plugin/experimental";
+import { Skills } from "@get-bb/plugin";
 import type { NavPanelProps } from "@get-bb/plugin/ui";
 import { projectSkillsOptions, skillsQueryClient } from "./detail-queries";
 import { useSkillsPage } from "./use-skills-page";

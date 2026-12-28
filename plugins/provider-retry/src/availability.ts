@@ -1,5 +1,4 @@
-import type { Client, Provided } from "@get-bb/plugin";
-import type { Plugins } from "@get-bb/plugin/experimental";
+import type { Client, Provided, Plugins } from "@get-bb/plugin";
 import {
   retryAvailabilitySchema,
   type ProviderRetry,
@@ -19,7 +18,7 @@ export async function availabilitySources(
 ): Promise<AvailabilitySource[]> {
   const listeners = hooks.listeners("availability");
   const answered = new Set(listeners.map(({ plugin }) => plugin));
-  const published = await plugins.experimental_discoverRpc({
+  const published = await plugins.discoverRpc({
     method: V1_METHOD,
   });
   return [
@@ -29,8 +28,7 @@ export async function availabilitySources(
       .map(
         ({ pluginId }): AvailabilitySource =>
           (request) =>
-            plugins.callRpc({
-              pluginId,
+            plugins.callRpc(pluginId, {
               method: V1_METHOD,
               input: request,
               outputSchema: retryAvailabilitySchema,

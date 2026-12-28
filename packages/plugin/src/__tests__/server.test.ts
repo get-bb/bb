@@ -15,7 +15,14 @@ import {
   System,
   Threads,
 } from "../index.js";
-import { ServerMove } from "../experimental.js";
+import {
+  Access,
+  Plugins,
+  ServerMove,
+  Skills,
+  Theme,
+  ThreadSections,
+} from "../services.js";
 import { definePlugin as defineHost } from "../host.js";
 import { definePlugin } from "../server.js";
 import {
@@ -571,6 +578,88 @@ describe("the fake bb", () => {
       ["page", { cursor: "c", signal }],
     ]);
     expect(marker).toEqual(bb.server.experimental_tunnelMarker);
+  });
+
+  it("takes the ID first, and leaves the old names behind", async () => {
+    const calls: unknown[] = [];
+    const record = (name: string) => async (input: unknown) => {
+      calls.push([name, input]);
+      return name as never;
+    };
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        experimental_access: { revokeCredential: record("revoke") },
+        plugins: {
+          callRpc: record("call") as never,
+          catalog: { search: record("search") },
+          chooseService: record("choose"),
+          experimental_startUpdate: record("update"),
+          experimental_updateJobs: { get: record("job") },
+          marketplaces: { setEnabled: record("market") },
+          updateSettings: record("settings"),
+        },
+        skills: {
+          getContent: record("content"),
+          registry: { entries: record("entries") },
+        },
+        theme: { resolve: record("theme") },
+        threadSections: { update: record("section") },
+      },
+    });
+    await startPlugin(
+      definePlugin({
+        inject: [Access, Plugins, Skills, Theme, ThreadSections],
+        async apply({ access, plugins, skills, theme, threadSections }) {
+          await access.revokeCredential("c1");
+          await plugins.callRpc("p1", {
+            method: "read",
+            outputSchema: { parse: String },
+          });
+          await plugins.catalog.search("tasks");
+          await plugins.chooseService("terminals", { pluginId: null });
+          await plugins.startUpdate("p1");
+          await plugins.updateJobs.get("j1");
+          await plugins.marketplaces.setEnabled("m1", { enabled: false });
+          await plugins.updateSettings("p1", { values: { a: 1 } });
+          await skills.getContent("s1", {
+            projectId: "pr1",
+            environmentId: null,
+            path: "SKILL.md",
+          });
+          await skills.registry.entries(["a", "b"]);
+          await theme.resolve("dark");
+          await threadSections.update("t1", { name: "Later" });
+          await expect(plugins.enable("")).rejects.toThrow("resource id");
+        },
+      }),
+      { bb },
+    );
+    expect(calls).toEqual([
+      ["revoke", { id: "c1" }],
+      [
+        "call",
+        { pluginId: "p1", method: "read", outputSchema: { parse: String } },
+      ],
+      ["search", { query: "tasks" }],
+      ["choose", { service: "terminals", pluginId: null }],
+      ["update", { pluginId: "p1" }],
+      ["job", { jobId: "j1" }],
+      ["market", { name: "m1", enabled: false }],
+      ["settings", { pluginId: "p1", values: { a: 1 } }],
+      [
+        "content",
+        {
+          skillId: "s1",
+          projectId: "pr1",
+          environmentId: null,
+          path: "SKILL.md",
+        },
+      ],
+      ["entries", { registrySkillIds: ["a", "b"] }],
+      ["theme", { themeId: "dark" }],
+      ["section", { id: "t1", name: "Later" }],
+    ]);
   });
 
   it("reads the guide, and deletes what a moved server left behind", async () => {

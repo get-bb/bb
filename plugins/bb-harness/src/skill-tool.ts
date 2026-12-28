@@ -34,14 +34,15 @@ export interface SkillSource {
     args: SkillWorkspace & { signal?: AbortSignal },
   ): Promise<{ skills: ListedSkill[] }>;
   getContent(
-    args: SkillWorkspace & {
-      skillId: string;
+    skillId: string,
+    options: SkillWorkspace & {
       path: string;
       signal?: AbortSignal;
     },
   ): Promise<{ content: string }>;
   listFiles(
-    args: SkillWorkspace & { skillId: string; signal?: AbortSignal },
+    skillId: string,
+    options: SkillWorkspace & { signal?: AbortSignal },
   ): Promise<{ files: string[]; truncated: boolean }>;
 }
 
@@ -148,9 +149,8 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           if (online.length === 0) {
             return null;
           }
-          const { content } = await source.getContent({
+          const { content } = await source.getContent(skill.id, {
             ...workspace,
-            skillId: skill.id,
             path: SKILL_FILE,
             signal,
           });
@@ -178,18 +178,16 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
               : { machine: holder.name, path: directoryOf(skill.filePath) },
           read: async (file, inner) =>
             (
-              await source.getContent({
+              await source.getContent(skill.id, {
                 ...workspace,
-                skillId: skill.id,
                 path: file,
                 signal: inner,
               })
             ).content,
           files: async (inner) =>
             (
-              await source.listFiles({
+              await source.listFiles(skill.id, {
                 ...workspace,
-                skillId: skill.id,
                 signal: inner,
               })
             ).files,

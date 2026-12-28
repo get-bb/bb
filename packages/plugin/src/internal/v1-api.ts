@@ -315,22 +315,22 @@ export const v1Api = {
     note: "Add the other plugin's contract to inject, or read ctx.plugins.listServices().",
   },
   "bb.sdk.plugins.experimental_getSafeMode": {
-    to: "plugins.experimental_getSafeMode",
+    to: "plugins.getSafeMode",
   },
   "bb.sdk.plugins.experimental_pruneCache": {
-    to: "plugins.experimental_pruneCache",
+    to: "plugins.pruneCache",
   },
   "bb.sdk.plugins.experimental_setSafeMode": {
-    to: "plugins.experimental_setSafeMode",
+    to: "plugins.setSafeMode",
   },
   "bb.sdk.plugins.experimental_startUpdate": {
-    to: "plugins.experimental_startUpdate",
+    to: "plugins.startUpdate",
   },
   "bb.sdk.plugins.experimental_updateJobs.get": {
-    to: "plugins.experimental_updateJobs.get",
+    to: "plugins.updateJobs.get",
   },
   "bb.sdk.plugins.experimental_updateJobs.list": {
-    to: "plugins.experimental_updateJobs.list",
+    to: "plugins.updateJobs.list",
   },
   "bb.sdk.plugins.getSettings": { to: "plugins.getSettings" },
   "bb.sdk.plugins.getSource": { to: "plugins.getSource" },
@@ -668,6 +668,7 @@ export const v1AppExports = {
 
 /** Exports of any V1 module that are in `@get-bb/plugin` now. */
 export const v1RootExports = {
+  ExperimentalPluginWebSocket: "ServerWebSocket",
   ExperimentalThreadDisplayTitleInput: "ThreadDisplayTitleInput",
   experimental_matchFileName: "matchFileName",
   experimental_sliceUtf16Head: "sliceUtf16Head",
@@ -692,8 +693,8 @@ export const v1Entries = {
     "@get-bb/plugin/provider-bridge/testing",
   "@get-bb/plugin-sdk/testing/vitest-global-setup":
     "@get-bb/plugin/testing/vitest-global-setup",
-  "@get-bb/plugin-sdk/environment-provider": "@get-bb/plugin/experimental",
-  "@get-bb/plugin-sdk/machine-provider": "@get-bb/plugin/experimental",
+  "@get-bb/plugin-sdk/environment-provider": "@get-bb/plugin",
+  "@get-bb/plugin-sdk/machine-provider": "@get-bb/plugin",
 } as const;
 export const plainName = (name: string) =>
   name

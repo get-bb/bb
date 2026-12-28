@@ -1,5 +1,5 @@
-import { Cli, Projects, Storage } from "@get-bb/plugin";
-import { Lifecycle, PromptHistory } from "@get-bb/plugin/experimental";
+import { Cli, Projects, Storage, PromptHistory } from "@get-bb/plugin";
+import { PluginUse } from "@get-bb/plugin/bb-only";
 import {
   cliCommand,
   CliError,
@@ -40,10 +40,17 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-const inject = [Cli, Lifecycle, Projects, PromptHistory, Storage] as const;
+const inject = [Cli, Projects, PromptHistory, Storage] as const;
+const optional = [PluginUse] as const;
 const provides = [PromptLibrary] as const;
-export default definePlugin({ inject, provides, apply });
-function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
+export default definePlugin({ inject, optional, provides, apply });
+function apply(
+  ctx: ServerContext<typeof inject, typeof provides, typeof optional>,
+): void {
+  let countUse = () => {};
+  ctx.inject([PluginUse], ({ pluginUse }) => {
+    countUse = () => pluginUse.record();
+  });
   const db = ctx.storage.sqlite();
   ctx.storage.migrate(db, STARRED_PROMPT_MIGRATIONS);
   const store = createStarredPromptStore(db);
@@ -300,7 +307,7 @@ function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
       store.markUsed(id, Date.now());
     },
     recordInsertion() {
-      ctx.lifecycle.recordUse();
+      countUse();
     },
   });
 

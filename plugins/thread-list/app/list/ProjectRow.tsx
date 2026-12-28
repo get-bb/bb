@@ -47,9 +47,13 @@ import {
   useArchiveEnvironmentThreads,
   useEnvironmentProviders,
 } from "@get-bb/plugin/ui";
-import { Composer, Environments, Projects } from "@get-bb/plugin";
+import {
+  Composer,
+  Environments,
+  Projects,
+  ThreadSections,
+} from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { ThreadSections } from "@get-bb/plugin/experimental";
 import { NO_HIDDEN_THREADS, useHiddenThreadsStatus } from "./groupRollups.js";
 import {
   findEnvironmentDisplayProvider,
@@ -1335,7 +1339,7 @@ const SectionTreeItemRow = memo(function SectionTreeItemRow({
     ownerKey: `section:${section.id}:section:${depthOffset}`,
     name: sectionName,
     label: "Section name",
-    onSave: (name) => threadSections.update({ id: section.id, name }),
+    onSave: (name) => threadSections.update(section.id, { name }),
   });
   const [isTopLevelActionsOpen, setIsTopLevelActionsOpen] = useState(false);
   const collapsedSections = useAtomValue(sidebarCollapsedThreadSectionsAtom);

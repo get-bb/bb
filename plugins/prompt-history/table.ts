@@ -1,5 +1,5 @@
 import type { PromptHistoryScope } from "@bb/domain";
-import { projects, threads } from "@get-bb/plugin/tables";
+import { projects, threads } from "@get-bb/plugin/bb-only/tables";
 import {
   index,
   integer,

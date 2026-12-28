@@ -14,7 +14,7 @@ import ts from "typescript";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sdkRoot = join(root, "..", "plugin-sdk");
 const pluginsRoot = join(root, "..", "plugins");
-const entries = ["index", "server", "app", "host", "experimental"];
+const entries = ["index", "server", "app", "host"];
 const slashes = (path) => path.replaceAll("\\", "/");
 
 const api = {

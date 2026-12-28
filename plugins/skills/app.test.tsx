@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
-import { SkillRegistry } from "@get-bb/plugin/experimental";
+import { SkillRegistry } from "@get-bb/plugin/bb-only";
 import { fakeService, startPlugin } from "@get-bb/plugin/testing";
 import type { SkillSummary } from "@bb/server-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -1,5 +1,5 @@
 import type { Client } from "@get-bb/plugin";
-import type { PromptHistory as Contract } from "@get-bb/plugin/experimental";
+import type { PromptHistory as Contract } from "@get-bb/plugin";
 import { createServiceLink, type ServiceLink } from "./plugins/service-link.js";
 
 export type PromptHistory = ServiceLink<Client<typeof Contract>>;

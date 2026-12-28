@@ -1,6 +1,6 @@
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import { createProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
-import { AgentSkills as Contract } from "@get-bb/plugin/experimental";
+import { AgentSkills as Contract } from "@get-bb/plugin/bb-only";
 import { agentSkills } from "bb-plugin-bb--skills/agent-skills";
 import {
   createAgentSkills,

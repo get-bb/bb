@@ -336,7 +336,11 @@ const pluginShellSummaryFields = {
 
 export const pluginShellSummarySchema = installedPluginSchema
   .pick(pluginShellSummaryFields)
-  .extend({ update: pluginShellUpdateSchema });
+  .extend({
+    update: pluginShellUpdateSchema,
+    /** Whether the plugin was installed from elsewhere: not with bb, nor from a local folder. */
+    published: z.boolean().optional(),
+  });
 export type PluginShellSummary = z.infer<typeof pluginShellSummarySchema>;
 
 export const PLUGIN_SHELL_SUMMARY_VERSION = 1;
@@ -409,6 +413,7 @@ export function toPluginShellSummary(
     app: plugin.app,
     ...(plugin.provides === undefined ? {} : { provides: plugin.provides }),
     update: pluginShellUpdate(plugin),
+    ...(pluginHasUpdateSurfaces(plugin) ? { published: true } : {}),
   };
 }
 

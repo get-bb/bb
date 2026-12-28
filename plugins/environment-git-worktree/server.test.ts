@@ -4,8 +4,8 @@ import type {
   EnvironmentProviderInputsSchema,
   EnvironmentProviderProgress,
   EnvironmentProviderRestoreContext,
-} from "@get-bb/plugin/experimental";
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
+  EnvironmentProviderRequirements,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
   makeHostResponse,

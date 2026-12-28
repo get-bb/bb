@@ -1,7 +1,6 @@
-import { Threads } from "@get-bb/plugin";
-import { PromptHistory } from "@get-bb/plugin/experimental";
+import { Threads, PromptHistory } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { Database, ThreadWrites } from "@get-bb/plugin/tables";
+import { Database, ThreadWrites } from "@get-bb/plugin/bb-only/tables";
 import { createHistory } from "./history.js";
 import { HistoryStore } from "./store.js";
 import { entries } from "./table.js";

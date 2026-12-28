@@ -2,7 +2,7 @@ import type {
   EnvironmentProviderCreateContext,
   EnvironmentProviderRestoreContext,
   EnvironmentProviderValidateContext,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
   makeHostResponse,

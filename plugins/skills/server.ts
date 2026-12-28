@@ -1,4 +1,4 @@
-import { AgentSkills, SkillRegistry } from "@get-bb/plugin/experimental";
+import { AgentSkills, SkillRegistry } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/server";
 import { agentSkills } from "./agent-skills.js";
 import { SkillsScreen } from "./contract.js";

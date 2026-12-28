@@ -10,6 +10,8 @@ import {
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   envelope,
+  isBbOnly,
+  refuseBbOnly,
   serviceOwner,
   wireMethod,
   wireSubject,
@@ -127,6 +129,8 @@ export interface Source {
   readonly order: string;
 
   readonly bundled: boolean;
+
+  readonly published: boolean;
 
   readonly descriptors: PluginSettingDescriptors;
 
@@ -683,6 +687,11 @@ export class ServiceGraph {
     request: Source,
     choose?: { readonly service: string; readonly plugin: string | null },
   ) {
+    if (request.entry.syntax === "plugin" && request.published)
+      refuseBbOnly([
+        ...request.entry.value.inject,
+        ...request.entry.value.provides,
+      ]);
     if (request.entry.syntax === "plugin" && !request.bundled)
       for (const { id } of request.entry.value.provides)
         if (coreServiceIds.has(id))
@@ -870,6 +879,10 @@ export class ServiceGraph {
     );
   }
 
+  private isPublished(id: string) {
+    return this.nodes.get(id)?.source.published === true;
+  }
+
   private observer(
     mount: Mount,
     keys: readonly string[],
@@ -957,6 +970,8 @@ export class ServiceGraph {
           (key) => {
             const service = services.find(({ id }) => id === key)!;
             if (service.on === "host") return service.id;
+            if (isBbOnly(service) && this.isPublished(plugin.pluginId))
+              return undefined;
             const id = this.provider(key, this.live);
             if (id === undefined || id === core) return id;
             if (

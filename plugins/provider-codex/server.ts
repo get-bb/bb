@@ -5,8 +5,8 @@ import {
   Storage,
   System,
   Threads,
+  AiServices,
 } from "@get-bb/plugin";
-import { AiServices } from "@get-bb/plugin/experimental";
 import { definePlugin } from "@get-bb/plugin/server";
 import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { CodexAi } from "./src/ai/host-contract.js";

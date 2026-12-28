@@ -7,9 +7,9 @@ import {
   type SQLiteTable,
 } from "drizzle-orm/sqlite-core";
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
-import type { NativeEvent } from "./contract.js";
-import { core, type CoreService } from "./core.js";
-import { tablePrefix } from "./internal/table-names.js";
+import type { NativeEvent } from "../contract.js";
+import { core, type CoreService } from "../core.js";
+import { tablePrefix } from "../internal/table-names.js";
 
 // Experimental: a plugin's own tables in bb's database, next to threads and
 // projects. Define them with Drizzle, which your package has to install. For now

@@ -4,8 +4,8 @@ import {
   Server,
   Storage,
   type StorageApi,
+  ServerAccess,
 } from "@get-bb/plugin";
-import { ServerAccess } from "@get-bb/plugin/experimental";
 import {
   definePlugin,
   type ServerContext,

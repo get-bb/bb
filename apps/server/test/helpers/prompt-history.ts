@@ -10,7 +10,7 @@ import type {
   MessageSent,
   ThreadRewound,
 } from "@get-bb/plugin-sdk/internal/graph-types";
-import { PromptHistory as Contract } from "@get-bb/plugin/experimental";
+import { PromptHistory as Contract } from "@get-bb/plugin";
 import { openTables } from "@get-bb/plugin/internal/tables";
 import { createHistory } from "bb-plugin-bb--prompt-history/history";
 import { HistoryStore } from "bb-plugin-bb--prompt-history/store";

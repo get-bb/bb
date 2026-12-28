@@ -40,6 +40,13 @@ async function inspectPluginPackage(
     /\bfrom\s*["']@get-bb\/plugin(?:\/[^"']*)?["']/u.test(content),
   );
   const problems: string[] = [];
+  const bbOnly = sources.find(({ content }) =>
+    /\bfrom\s*["']@get-bb\/plugin\/bb-only(?:\/[^"']*)?["']/u.test(content),
+  );
+  if (target === "distribution" && bbOnly !== undefined)
+    problems.push(
+      `${bbOnly.path} imports ${api}/bb-only. Those parts can change in any release, so bb refuses them in an installed plugin.`,
+    );
   const linked =
     target === "local" && /^(?:workspace|file|link):/u.test(devRange ?? "");
   if (user !== undefined && range === undefined && !linked)

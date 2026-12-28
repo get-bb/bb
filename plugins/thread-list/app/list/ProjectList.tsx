@@ -21,9 +21,14 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import type { ProvidersState } from "@get-bb/plugin/ui";
-import { Composer, Hosts, Providers, Threads } from "@get-bb/plugin";
+import {
+  Composer,
+  Hosts,
+  Providers,
+  Threads,
+  ThreadSections,
+} from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
-import { ThreadSections } from "@get-bb/plugin/experimental";
 import {
   SidebarRenameProvider,
   useSidebarRename,
@@ -1486,7 +1491,7 @@ function ProjectListComponent({
     setIsDeleteThreadSectionPending(true);
     sectionDeleteDialog.onClose();
     void threadSections
-      .delete({ id: section.id })
+      .delete(section.id)
       .then(() => sectionDeleteDialog.onClose())
       .catch((error: unknown) => {
         toast.error(

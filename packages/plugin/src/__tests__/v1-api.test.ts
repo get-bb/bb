@@ -9,7 +9,6 @@ import type {
 import ts from "typescript";
 import type { AppContext } from "../app.js";
 import type * as Core from "../core.js";
-import type * as Experimental from "../experimental.js";
 import * as root from "../index.js";
 import type { HostCall, HostContext } from "../host.js";
 import { coreEvents } from "../internal/core-services.js";
@@ -27,11 +26,12 @@ import {
 import * as app from "../app.js";
 import * as server from "../server.js";
 import type { ServerContext } from "../server.js";
+import type * as More from "../services.js";
 import type * as Views from "../shell.js";
 import type { Service } from "../contract.js";
 import * as ui from "../ui.js";
 
-type Exported = typeof Core & typeof Experimental & typeof Views;
+type Exported = typeof Core & typeof More & typeof Views;
 type Services = {
   [K in keyof Exported]: Exported[K] extends Service ? Exported[K] : never;
 }[keyof Exported];
@@ -222,7 +222,9 @@ describe("V1 coverage", () => {
           }
         ).exports,
       )
-        .filter(([name]) => !/^\.\/(?:internal|next)|acp-next/u.test(name))
+        .filter(
+          ([name]) => !/^\.\/(?:internal|next|bb-only)|acp-next/u.test(name),
+        )
         .map(([name, { types }]) => ({ name, path: `${dir}/${types}` }));
     const [old, now] = [await typesOf(sdk), await typesOf(root)];
     const program = ts.createProgram(

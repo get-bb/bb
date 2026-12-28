@@ -1,5 +1,4 @@
-import { Storage } from "@get-bb/plugin";
-import { AiServices } from "@get-bb/plugin/experimental";
+import { Storage, AiServices } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { createAiServices } from "./services.js";
 

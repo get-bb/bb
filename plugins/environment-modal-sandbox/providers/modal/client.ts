@@ -1,4 +1,4 @@
-import type { MachineExecutor } from "@get-bb/plugin/experimental";
+import type { MachineExecutor } from "@get-bb/plugin";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Status } from "nice-grpc-common";

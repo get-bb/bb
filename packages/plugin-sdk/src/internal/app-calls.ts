@@ -43,6 +43,13 @@ import {
   type MoreOfSystem,
 } from "./system.js";
 import { wrapAppAction } from "./app-actions.js";
+import {
+  accessCalls,
+  pluginCalls,
+  skillCalls,
+  themeCalls,
+  threadSectionCalls,
+} from "./more-services.js";
 import { aiServiceClient } from "./next-system.js";
 import { serverMoveService } from "./server-move.js";
 import { terminalService } from "./terminals.js";
@@ -233,13 +240,13 @@ const calls: Readonly<Record<string, Make>> = {
     ofThread: async (threadId, options) =>
       sdk().threads.promptHistory({ ...options, threadId }),
   }),
-  theme: area("theme"),
-  access: area("experimental_access"),
+  theme: themeCalls,
+  access: accessCalls,
   "desktop-browsers": area("experimental_desktopBrowsers"),
   preferences: preferenceService,
-  plugins: area("plugins"),
-  skills: area("skills"),
-  "thread-sections": area("threadSections"),
+  plugins: pluginCalls,
+  skills: skillCalls,
+  "thread-sections": threadSectionCalls,
 };
 
 /** The app's own way to open a thread, with the panes and tabs of the server next to it. */

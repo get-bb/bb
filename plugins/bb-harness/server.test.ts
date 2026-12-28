@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AiServices } from "@get-bb/plugin/experimental";
+import { AiServices } from "@get-bb/plugin";
 import {
   createFakePluginHost,
   fakeService,

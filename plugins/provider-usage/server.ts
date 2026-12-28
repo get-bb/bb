@@ -5,8 +5,8 @@ import {
   Threads,
   type Client,
   type Provided,
+  Plugins,
 } from "@get-bb/plugin";
-import { Plugins } from "@get-bb/plugin/experimental";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { UsageReports, UsageSources, type UsageRequest } from "./contract.js";
 import {
@@ -177,7 +177,7 @@ async function findSources(
   signal: AbortSignal,
 ): Promise<UsageSource[]> {
   signal.throwIfAborted();
-  const published = await plugins.experimental_discoverRpc({
+  const published = await plugins.discoverRpc({
     method: usageListMethod,
     signal,
   });
@@ -215,8 +215,7 @@ function olderSource(
     pluginId,
     displayName,
     async list(signal) {
-      const resources = await plugins.callRpc({
-        pluginId,
+      const resources = await plugins.callRpc(pluginId, {
         method: usageListMethod,
         input: {},
         outputSchema: usageResourceListSchema,
@@ -226,8 +225,7 @@ function olderSource(
       return resources;
     },
     async read(request, signal) {
-      const measurement = await plugins.callRpc({
-        pluginId,
+      const measurement = await plugins.callRpc(pluginId, {
         method: usageFetchMethod,
         input: request,
         outputSchema: usageMeasurementSchema,

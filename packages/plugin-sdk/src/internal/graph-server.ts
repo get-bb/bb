@@ -26,6 +26,13 @@ export { testGraph } from "../injection.js";
 export { bindBackground } from "../background.js";
 export { serverMoveService } from "./server-move.js";
 export { moreOfSystem } from "./system.js";
+export {
+  accessCalls,
+  pluginCalls,
+  skillCalls,
+  themeCalls,
+  threadSectionCalls,
+} from "./more-services.js";
 /** What the test host shares with `startPlugin`. */
 export interface TestGraph {
   products(signal: AbortSignal, live: () => boolean): Products;

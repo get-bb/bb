@@ -42,7 +42,7 @@ import {
   ServerMove,
   Theme,
   ThreadSections,
-} from "../experimental.js";
+} from "../services.js";
 import { slot as dataSlot } from "../bb-only/index.js";
 import { useSlotEntries, type SlotEntry } from "../bb-only/app.js";
 import {
@@ -218,7 +218,7 @@ it("calls bb's services the way a server entry does", async () => {
                   await ctx.threads.queue.cancel("t1", "q1");
                   const file = ctx.files.onHost("h1");
                   await file.read({ path: "/a" });
-                  await ctx.threadSections.delete({ id: "s1" });
+                  await ctx.threadSections.delete("s1");
                   results.push(await ctx.providers.setEnabled("codex", false));
                   results.push("done");
                 })()

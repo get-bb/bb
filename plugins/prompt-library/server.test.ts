@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PromptHistory } from "@get-bb/plugin/experimental";
+import { PromptHistory } from "@get-bb/plugin";
 import {
   createFakePluginHost,
   fakeService,

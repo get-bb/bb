@@ -1,5 +1,5 @@
 import type { Client } from "@get-bb/plugin";
-import type { SkillRegistry as Contract } from "@get-bb/plugin/experimental";
+import type { SkillRegistry as Contract } from "@get-bb/plugin/bb-only";
 import {
   createServiceLink,
   type ServiceLink,

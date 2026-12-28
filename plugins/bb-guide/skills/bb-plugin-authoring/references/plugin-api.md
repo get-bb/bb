@@ -21,7 +21,6 @@ those the same way they use bb's.
 | `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
 | `@get-bb/plugin/process`         | each machine  | start programs that bb finds on the user's PATH        |
 | `@get-bb/plugin/provider-bridge` | each machine  | connect a model provider, also `/acp` and `/testing`   |
-| `@get-bb/plugin/experimental`    | the server    | services that may still change                         |
 | `@get-bb/plugin/testing`         | your tests    | `startPlugin`, `fakeService`                           |
 
 Declare `@get-bb/plugin` in `dependencies`. Git installs leave out
@@ -430,24 +429,24 @@ machine.
 
 ## Services from bb
 
-Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
-`Files`, `Hosts`, `Http`, `Interactions`, `Mentions`, `Preferences`,
-`Projects`, `Providers`, `Server`, `Storage`, `System`, `Terminals`, `Threads`
-and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
+From `@get-bb/plugin`: `Access`, `Agents`, `AiServices`, `Background`, `Cli`,
+`DesktopBrowsers`, `EnvironmentProviders`, `Environments`, `Files`, `Hosts`, `Http`,
+`Interactions`, `Lifecycle`, `MachineProviders`, `Mentions`, `Plugins`, `Preferences`,
+`Projects`, `PromptHistory`, `Providers`, `Server`, `ServerAccess`, `ServerMove`,
+`Skills`, `Storage`, `System`, `Terminals`, `Theme`, `ThreadSections`, `Threads` and
+`Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 
-May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
-`DesktopBrowsers`, `EnvironmentProviders`, `Lifecycle`, `MachineProviders`, `Plugins`,
-`PromptHistory`, `ServerAccess`, `ServerMove`, `SkillRegistry`, `Skills`, `Theme` and
-`ThreadSections`.
+`@get-bb/plugin/bb-only` is for the plugins that ship with bb. It can change in any
+release, so bb refuses a plugin that uses it and was installed from npm, Git or a
+marketplace.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.
 
 An app entry makes the same calls as a server entry. The exceptions are the
-services that only make sense on the server: `Agents`, `AgentSkills`, `Background`,
-`Cli`, `EnvironmentProviders`, `Http`, `Lifecycle`,
-`MachineProviders`, `Mentions`, `Server`, `ServerAccess`, `SkillRegistry` and
-`Storage`. Inject the service, then call
+services that only make sense on the server: `Agents`, `Background`, `Cli`,
+`EnvironmentProviders`, `Http`, `Lifecycle`, `MachineProviders`, `Mentions`, `Server`,
+`ServerAccess` and `Storage`. Inject the service, then call
 `useService(Threads).send(id, "Continue")`. To show a value that stays current, use
 `observe`: `useObserve(useService(Threads).observe(id))`. `Hosts` and `Projects` give
 the whole list when you leave out the ID. Only a server entry

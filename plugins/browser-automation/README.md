@@ -2,7 +2,7 @@
 
 Thread-owned browser scripts, desktop attachment, and local headless Chrome
 on enrolled hosts. Reaches the desktop app through `experimental_desktopBrowsers`
-on the `Sdk` service from `@get-bb/plugin/experimental`.
+on the `Sdk` service from `@get-bb/plugin/bb-only`.
 
 Browser Automation is optional and disabled by default. Enable it in plugin
 settings when you want to use it.

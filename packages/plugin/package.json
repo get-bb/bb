@@ -73,18 +73,6 @@
       "import": "./dist/process.js",
       "default": "./dist/process.js"
     },
-    "./experimental": {
-      "source": "./src/experimental.ts",
-      "types": "./dist/experimental.d.ts",
-      "import": "./dist/experimental.js",
-      "default": "./dist/experimental.js"
-    },
-    "./tables": {
-      "source": "./src/tables.ts",
-      "types": "./dist/tables.d.ts",
-      "import": "./dist/tables.js",
-      "default": "./dist/tables.js"
-    },
     "./bb-only": {
       "source": "./src/bb-only/index.ts",
       "types": "./dist/bb-only/index.d.ts",
@@ -96,6 +84,12 @@
       "types": "./dist/bb-only/app.d.ts",
       "import": "./dist/bb-only/app.js",
       "default": "./dist/bb-only/app.js"
+    },
+    "./bb-only/tables": {
+      "source": "./src/bb-only/tables.ts",
+      "types": "./dist/bb-only/tables.d.ts",
+      "import": "./dist/bb-only/tables.js",
+      "default": "./dist/bb-only/tables.js"
     },
     "./testing": {
       "source": "./src/testing/index.ts",

@@ -1,5 +1,10 @@
-import { Cli, Storage, type Client } from "@get-bb/plugin";
-import { AiServices, type AiServiceStatus } from "@get-bb/plugin/experimental";
+import {
+  Cli,
+  Storage,
+  type Client,
+  AiServices,
+  type AiServiceStatus,
+} from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,

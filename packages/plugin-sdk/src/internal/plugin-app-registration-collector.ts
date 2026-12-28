@@ -796,6 +796,7 @@ export function collectPluginAppRegistrations(
     realtime?(pluginId: string): AppRealtime;
     available?(service: GraphService): boolean;
     serves?(service: GraphService): boolean;
+    published?: boolean;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -1988,6 +1989,7 @@ export function collectPluginAppRegistrations(
         client: directClient(client),
         realtime: (id) => scope.realtime!(id),
         available: (service) => scope.available?.(service) ?? true,
+        published: scope.published ?? false,
         serves: (service) => scope.serves?.(service) ?? true,
       }),
     );

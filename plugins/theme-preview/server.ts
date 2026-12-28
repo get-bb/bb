@@ -1,8 +1,7 @@
 import { watch, type FSWatcher } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { Background } from "@get-bb/plugin";
-import { Plugins, Theme } from "@get-bb/plugin/experimental";
+import { Background, Plugins, Theme } from "@get-bb/plugin";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import type { z } from "zod";
 import {
@@ -11,10 +10,11 @@ import {
   type ThemeSwatch,
 } from "./contract.js";
 
-type CatalogContext = Pick<
-  ServerContext<readonly [typeof Plugins, typeof Theme]>,
-  "log" | "plugins" | "theme"
->;
+type PluginContext = ServerContext<readonly [typeof Plugins, typeof Theme]>;
+interface CatalogContext extends Pick<PluginContext, "log"> {
+  readonly plugins: Pick<PluginContext["plugins"], "list">;
+  readonly theme: Pick<PluginContext["theme"], "catalog" | "set">;
+}
 
 const SWATCH_TOKENS: ReadonlyArray<[keyof ThemeSwatch, readonly string[]]> = [
   ["canvas", ["canvas", "background"]],

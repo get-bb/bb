@@ -15,10 +15,7 @@ import type {
   SubmissionId,
   TaskId,
 } from "@earendil-works/pi-durable";
-import type {
-  ServerBridge,
-  ServerBridgeHost,
-} from "@get-bb/plugin/experimental";
+import type { ServerBridge, ServerBridgeHost } from "@get-bb/plugin";
 import {
   isStandaloneBuiltinCompactCommand,
   type ThreadDelta,

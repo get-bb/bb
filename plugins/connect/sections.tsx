@@ -11,7 +11,7 @@ import { Navigate } from "@get-bb/plugin";
 import type {
   SetupFailureDetail,
   SetupGuideSectionProps,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only";
 import { CallError, useEvent, useService } from "@get-bb/plugin/app";
 import {
   UrlLink,

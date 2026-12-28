@@ -2,7 +2,7 @@ import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { Observable } from "./client.js";
 
 type WithoutId<T, K extends string> = T extends unknown ? Omit<T, K> : never;
-type BoundCall<F, K extends string> = F extends (
+export type BoundCall<F, K extends string> = F extends (
   args: infer Input,
 ) => infer Result
   ? keyof Input extends K

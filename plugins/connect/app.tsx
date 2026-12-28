@@ -1,5 +1,5 @@
 import { Navigate, Shell } from "@get-bb/plugin";
-import { SetupGuide } from "@get-bb/plugin/experimental";
+import { SetupGuide } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/app";
 import { lazy } from "@get-bb/plugin/ui";
 import { AccountSetup } from "bb-plugin-bb-account/src/contract.js";

@@ -2762,6 +2762,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         entry,
         order: `${String(row.installedAt).padStart(16, "0")}:${row.id}`,
         bundled: row.sourceKind === "builtin",
+        published: row.sourceKind === "npm" || row.sourceKind === "git",
         descriptors,
         liveSettings: live,
         keptSettings: kept,

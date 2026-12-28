@@ -1,5 +1,4 @@
-import { System } from "@get-bb/plugin";
-import type { AiServiceDeclaration } from "@get-bb/plugin/experimental";
+import { System, type AiServiceDeclaration } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,

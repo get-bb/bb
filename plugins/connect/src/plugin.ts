@@ -7,8 +7,8 @@ import {
   Storage,
   System,
   Threads,
+  ServerAccess,
 } from "@get-bb/plugin";
-import { ServerAccess } from "@get-bb/plugin/experimental";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createAccountClient,
