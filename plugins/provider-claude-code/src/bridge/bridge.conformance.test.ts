@@ -7,11 +7,11 @@ import type {
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
-  experimental_captureBridgeJsonRpcOutput as captureBridgeJsonRpcOutput,
-  experimental_formatConformanceReport as formatConformanceReport,
-  experimental_runBridgeConformance as runBridgeConformance,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
-import type { CapturedBridgeJsonRpcOutput } from "@get-bb/plugin-sdk/provider-bridge/testing";
+  captureBridgeJsonRpcOutput,
+  formatConformanceReport,
+  runBridgeConformance,
+} from "@get-bb/plugin/provider-bridge/testing";
+import type { CapturedBridgeJsonRpcOutput } from "@get-bb/plugin/provider-bridge/testing";
 
 const { forkClaudeSessionMock, queryMock } = vi.hoisted(() => ({
   forkClaudeSessionMock: vi.fn(),

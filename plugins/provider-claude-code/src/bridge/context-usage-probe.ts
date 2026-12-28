@@ -1,6 +1,6 @@
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { setTimeout as delay } from "node:timers/promises";
-import type { DynamicTool } from "@get-bb/plugin-sdk/provider-bridge";
+import type { DynamicTool } from "@get-bb/plugin/provider-bridge";
 import type { SdkSessionOptions } from "./sdk-session.js";
 import { strictMcpConfigUnlessManaged } from "./managed-mcp-config.js";
 import { buildBridgeMcpServer } from "./tool-proxy-mcp.js";

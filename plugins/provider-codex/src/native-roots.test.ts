@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { experimental_nativeRootsResolveOutputSchema } from "@get-bb/plugin-sdk/host";
+import { nativeRootsResolveOutputSchema } from "@get-bb/plugin/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   readCodexEnabledPluginSettingsFromToml,
@@ -63,9 +63,7 @@ async function resolveSkills(
 ): Promise<CodexResolvedSkillRoot[]> {
   const answer = await resolveCodexNativeRoots({ homeDir, env });
   expect(answer.commands).toBeUndefined();
-  expect(
-    experimental_nativeRootsResolveOutputSchema.safeParse(answer).success,
-  ).toBe(true);
+  expect(nativeRootsResolveOutputSchema.safeParse(answer).success).toBe(true);
   return answer.skills ?? [];
 }
 

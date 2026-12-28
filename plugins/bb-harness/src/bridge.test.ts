@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import { createEchoModels } from "./echo-model.js";

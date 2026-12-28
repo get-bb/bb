@@ -32,7 +32,7 @@ import {
   type JsonValue,
   type RuntimePermissionPolicy,
   type RuntimePermissionScope,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 
 const { queryMock, contextQueryMock } = vi.hoisted(() => ({
   queryMock: vi.fn(),
@@ -58,13 +58,13 @@ import {
 } from "../../interactive-contract.js";
 import { listClaudeCodeBridgeModels } from "../model-list.js";
 import {
-  experimental_assembleCapturedThreadEvents as assembleCapturedThreadEvents,
-  experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+  assembleCapturedThreadEvents,
+  createBridgeJsonRpcTestHarness,
+} from "@get-bb/plugin/provider-bridge/testing";
 import type {
   BridgeJsonRpcOutputMessage,
   ThreadEvent,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 
 type BridgeSessionOptions = ReturnType<typeof buildSessionOptions>;
 type BridgeSessionHooks = NonNullable<BridgeSessionOptions["hooks"]>;

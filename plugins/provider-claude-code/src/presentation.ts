@@ -1,11 +1,11 @@
 import {
   type DeltaPresentation,
-  experimental_presentationDetail as presentationDetail,
-  experimental_presentationFileName as presentationFileName,
-  experimental_presentationTitle as presentationTitle,
-  experimental_toolPresentation as toolPresentation,
-  experimental_withTitle as withTitle,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  presentationDetail,
+  presentationFileName,
+  presentationTitle,
+  toolPresentation,
+  withTitle,
+} from "@get-bb/plugin/provider-bridge";
 
 const SANDBOX_ESCAPED_BADGE = {
   glyph: "SquareUnlock02",

@@ -1,12 +1,12 @@
 import { z } from "zod";
 import {
-  experimental_buildMcpElicitationResult as buildMcpElicitationResult,
-  experimental_mcpElicitationResponseSchema as mcpElicitationResponseSchema,
-  experimental_mcpElicitationSchema as mcpElicitationSchema,
-  experimental_normalizeMcpElicitation as normalizeMcpElicitation,
+  buildMcpElicitationResult,
+  mcpElicitationResponseSchema,
+  mcpElicitationSchema,
+  normalizeMcpElicitation,
   type McpElicitation,
   type McpFormContent,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
   CODEX_COMPUTER_USE_SERVER_NAME,
   TOOL_APPROVAL_MAX_PARAMS,

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const spawnMock = vi.hoisted(() => vi.fn());
-vi.mock("@get-bb/plugin-sdk/process", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@get-bb/plugin-sdk/process")>()),
-  experimental_spawnHostProcess: spawnMock,
+vi.mock("@get-bb/plugin/process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@get-bb/plugin/process")>()),
+  spawnHostProcess: spawnMock,
 }));
 
 import { createRegistry } from "./registry.js";

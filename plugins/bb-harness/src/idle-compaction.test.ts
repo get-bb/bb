@@ -5,7 +5,7 @@ import type {
   CompactionSettings,
   ConversationId,
 } from "@earendil-works/pi-durable";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAttachments } from "./attachments.js";
 import { CACHE_RETENTION } from "./cache-lifetimes.js";

@@ -7,17 +7,17 @@ import {
 } from "@get-bb/plugin/testing";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderInputsSchema,
-} from "@get-bb/plugin-sdk/environment-provider";
+  EnvironmentProviderCreateContext,
+  EnvironmentProviderInputsSchema,
+} from "@get-bb/plugin/experimental";
 import { describe, expect, it, vi } from "vitest";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";
 import { Worktrees } from "./contract.js";
 
-type CreateContext = PluginEnvironmentProviderCreateContext<
+type CreateContext = EnvironmentProviderCreateContext<
   EnvironmentProviderRequirements,
-  PluginEnvironmentProviderInputsSchema
+  EnvironmentProviderInputsSchema
 >;
 
 const PLUGIN_ID = "environment-git-worktree";

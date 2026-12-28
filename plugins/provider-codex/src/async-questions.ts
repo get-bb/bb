@@ -1,6 +1,6 @@
 import type { Interactions, Storage, Threads } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
-import { PLUGIN_INTERACTION_MAX_TITLE_LENGTH } from "@get-bb/plugin-sdk/provider-bridge";
+import { PLUGIN_INTERACTION_MAX_TITLE_LENGTH } from "@get-bb/plugin/provider-bridge";
 import {
   CODEX_ASYNC_QUESTION_EXTENSION_KIND,
   codexAsyncQuestionStateSchema,

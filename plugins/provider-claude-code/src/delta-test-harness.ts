@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ClientTurnRequestId } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ClientTurnRequestId } from "@get-bb/plugin/provider-bridge";
 import {
-  experimental_createDeltaAssembler as createDeltaAssembler,
+  createDeltaAssembler,
   type ThreadEvent,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 import {
   createClaudeDeltaTranslator,
   type ClaudeDeltaTranslationContext,

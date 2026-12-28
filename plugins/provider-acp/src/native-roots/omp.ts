@@ -1,5 +1,5 @@
 import path from "node:path";
-import { experimental_resolveClaudePluginRoots } from "@get-bb/plugin-sdk/host";
+import { resolveClaudePluginRoots } from "@get-bb/plugin/host";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { resolveOpenCodeConfigDir } from "./opencode.js";
@@ -159,7 +159,7 @@ export const resolveOmpNativeRoots: AcpNativeRootsResolver = async (args) => {
         path.join(resolveOpenCodeConfigDir(args.homeDir, args.env), "skills"),
       ),
       ...(await resolveOmpConfiguredSkillRoots(args)),
-      ...(await experimental_resolveClaudePluginRoots(args)).skills,
+      ...(await resolveClaudePluginRoots(args)).skills,
     ],
   };
 };
