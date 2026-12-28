@@ -2061,6 +2061,7 @@
     "bb-plugin-provider-acp#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -2073,6 +2074,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -2084,6 +2086,7 @@
     "bb-plugin-provider-claude-code#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ]
@@ -2092,6 +2095,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
@@ -2099,6 +2103,7 @@
     "bb-plugin-provider-codex#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ]
@@ -2107,6 +2112,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]

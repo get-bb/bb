@@ -53,6 +53,11 @@
       "source": "./src/account-pool.ts",
       "types": "./dist/account-pool.d.ts",
       "default": "./dist/account-pool.js"
+    },
+    "./provider-usage": {
+      "source": "./src/provider-usage.ts",
+      "types": "./dist/provider-usage.d.ts",
+      "default": "./dist/provider-usage.js"
     }
   },
   "scripts": {
@@ -70,6 +75,7 @@
     "bb-plugin-account-pool": "workspace:*",
     "bb-plugin-bb--git": "workspace:*",
     "bb-plugin-bb--github-pr-status": "workspace:*",
+    "bb-plugin-bb--provider-usage": "workspace:*",
     "bb-plugin-bb--skills": "workspace:*",
     "bb-plugin-bb-account": "workspace:*",
     "bb-plugin-provider-retry": "workspace:*",

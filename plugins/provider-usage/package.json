@@ -17,6 +17,9 @@
     "server": "./server.ts",
     "app": "./app.tsx"
   },
+  "exports": {
+    "./contract": "./contract.ts"
+  },
   "keywords": [
     "bb-plugin"
   ],

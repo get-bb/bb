@@ -29,6 +29,7 @@ export default definePlugin({
 | `@get-bb/plugins/git`              | `Git`, `GitDiff`     |
 | `@get-bb/plugins/github-pr-status` | `PullRequestStatus`  |
 | `@get-bb/plugins/provider-retry`   | `ProviderRetry`      |
+| `@get-bb/plugins/provider-usage`   | `UsageSources`       |
 | `@get-bb/plugins/skills`           | `SkillsView`         |
 | `@get-bb/plugins/account`          | `Account`            |
 | `@get-bb/plugins/account-pool`     | `PoolRoute`          |

@@ -1,7 +1,14 @@
-import { Hosts, Providers, System, Threads, type Client } from "@get-bb/plugin";
+import {
+  Hosts,
+  Providers,
+  System,
+  Threads,
+  type Client,
+  type Provided,
+} from "@get-bb/plugin";
 import { Plugins } from "@get-bb/plugin/experimental";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
-import { UsageReports, type UsageRequest } from "./contract.js";
+import { UsageReports, UsageSources, type UsageRequest } from "./contract.js";
 import {
   normalizeUsageMeasurement,
   selectUsageResources,
@@ -21,7 +28,7 @@ import {
   usageMeasurementSchema,
   usageResourceListSchema,
   type UsageResource as Resource,
-} from "./usage-source-contract.js";
+} from "./usage-source-schema.js";
 
 interface SourceResult {
   pluginId: string;
@@ -153,7 +160,19 @@ interface UsageSource {
   ): Promise<UsageMeasurement>;
 }
 
-async function discoverSources(
+function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+async function findSources(
+  hooks: Pick<Provided<typeof UsageSources>, "listeners">,
   plugins: Client<typeof Plugins>,
   signal: AbortSignal,
 ): Promise<UsageSource[]> {
@@ -163,7 +182,36 @@ async function discoverSources(
     signal,
   });
   signal.throwIfAborted();
-  return published.map(({ pluginId, displayName }) => ({
+  const names = new Map(
+    published.map(({ pluginId, displayName }) => [pluginId, displayName]),
+  );
+  const readers = new Map(
+    hooks.listeners("read").map((read) => [read.plugin, read]),
+  );
+  const answering = hooks.listeners("list").flatMap((list): UsageSource[] => {
+    const read = readers.get(list.plugin);
+    if (read === undefined) return [];
+    return [
+      {
+        pluginId: list.plugin,
+        displayName: names.get(list.plugin) ?? list.plugin,
+        list: (signal) => until(signal, list({})),
+        read: (request, signal) => until(signal, read(request)),
+      },
+    ];
+  });
+  const answered = new Set(answering.map(({ pluginId }) => pluginId));
+  const older = published
+    .filter(({ pluginId }) => !answered.has(pluginId))
+    .map((source) => olderSource(plugins, source));
+  return [...answering, ...older];
+}
+
+function olderSource(
+  plugins: Client<typeof Plugins>,
+  { pluginId, displayName }: { pluginId: string; displayName: string },
+): UsageSource {
+  return {
     pluginId,
     displayName,
     async list(signal) {
@@ -188,16 +236,17 @@ async function discoverSources(
       signal.throwIfAborted();
       return measurement;
     },
-  }));
+  };
 }
 
 const inject = [Hosts, Plugins, Providers, System, Threads] as const;
-const provides = [UsageReports] as const;
+const provides = [UsageReports, UsageSources] as const;
 export default definePlugin({ inject, provides, apply: providerUsagePlugin });
 
 function providerUsagePlugin(
   ctx: ServerContext<typeof inject, typeof provides>,
 ): void {
+  const hooks = ctx.provide(UsageSources, {});
   const inventories = new Map<string, SourceResult>();
   const measurements = new Map<
     string,
@@ -253,7 +302,7 @@ function providerUsagePlugin(
       ctx.hosts
         .list({ signal })
         .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
-      discoverSources(ctx.plugins, signal),
+      findSources(hooks, ctx.plugins, signal),
       ctx.providers.catalog().catch(() => []),
       ctx.system.config({ signal }).catch(() => null),
     ]);
