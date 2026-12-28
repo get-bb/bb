@@ -13,8 +13,16 @@ export interface Observable<T> {
 
 /** Live streams deliver current state, not a lossless history of changes. */
 export type StreamSnapshot<T> =
-  | { readonly status: "loading"; readonly data?: undefined }
-  | { readonly status: "ready"; readonly data: T }
+  | {
+      readonly status: "loading";
+      readonly data?: undefined;
+      readonly error?: undefined;
+    }
+  | {
+      readonly status: "ready";
+      readonly data: T;
+      readonly error?: undefined;
+    }
   | {
       readonly status: "error";
       readonly error: Error;

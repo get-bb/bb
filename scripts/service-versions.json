@@ -127,13 +127,15 @@
     }
   },
   "tasks": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
       "byKey": "state e36d7b6b9347",
       "changed": "event 2f4cff4fcc95",
       "create": "method 9e329fd72d5b",
       "get": "state e36d7b6b9347",
+      "labels": "state 2dbd303d349f",
       "list": "state 3d109a59dd13",
+      "projects": "state 756dd092f6fd",
       "update": "method 2fdb81a8be72"
     }
   },

@@ -89,7 +89,7 @@ function Dependencies({ taskId }: { taskId: string }) {
     setKey("");
   }
   return (
-    <section aria-label="Dependencies" className="mt-6 flex flex-col gap-2">
+    <section aria-label="Dependencies" className="flex flex-col gap-2">
       <TaskLinks
         label="Blocked by"
         tasks={blockedBy}
