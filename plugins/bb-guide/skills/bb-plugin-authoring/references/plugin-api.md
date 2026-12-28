@@ -319,6 +319,10 @@ export default definePlugin({
   component is shown. `ctx.on` does so for as long as the app is open.
 - UI goes into `Shell`, `ThreadsView` and `Composer`: for example
   `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
+- The input of an action, such as a command's `run`, has what the person clicked and
+  the side `panel`. For everything else, use the services on `ctx`.
+- `ctx.composer.active()` is the composer the person is using, or null: the same object
+  as `useComposer()`. Actions of a message or composer get their `composer` as input.
 
 ### Let other plugins add to your page
 

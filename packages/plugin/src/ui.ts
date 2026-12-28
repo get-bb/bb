@@ -1,12 +1,11 @@
 // bb's own components and view hooks, so a plugin looks like the rest of the app.
+export { useComposer, useComposers } from "./composer.js";
 export {
   Markdown,
   ThreadChat,
   ThreadTitle,
   UrlLink,
   useBbContext,
-  useComposer,
-  useComposers,
   useEnvironmentProviders,
   useRealtimeConnectionState,
   useSettings,
@@ -73,7 +72,6 @@ export type {
   PluginCodeThemeState as CodeThemeState,
   PluginCodeThemeTokenRule as CodeThemeTokenRule,
   PluginCommandShortcut as CommandShortcut,
-  PluginComposerApi as ComposerApi,
   PluginComposerScope as ComposerScope,
   PluginComposerTextEffect as ComposerTextEffect,
   PluginComposerThreadRowStatus as ComposerThreadRowStatus,
@@ -130,7 +128,7 @@ export type {
   CommandContext,
   ComposerCustomization,
   ComposerMenuItem,
-  ComposerTarget,
+  ComposerApi,
   DiffRendererProps,
   FileOpenerProps,
   FileOpenerSource,

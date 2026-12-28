@@ -1,5 +1,6 @@
 import type {
   PluginAppBuilder,
+  ExperimentalPluginActionContext,
   ExperimentalSidebarFooterDisclosureRegistration,
 } from "../app-contract.js";
 import { registerMessageAction, registerPanelAction } from "./action-slots.js";
@@ -274,10 +275,10 @@ export function collectAppSlots(
               run: ({
                 sdk: _sdk,
                 navigate: _navigate,
-                composer: _composer,
                 threadRequests: _threadRequests,
+                composer: _composer,
                 ...input
-              }: Record<string, unknown>) => run(input),
+              }: ExperimentalPluginActionContext) => run(input),
             },
       ]);
       return;

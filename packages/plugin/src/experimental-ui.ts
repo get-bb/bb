@@ -6,6 +6,7 @@ export {
   type SlotData,
   type SlotEntry,
 } from "./slot-entries.js";
+export { useActiveComposer } from "./composer.js";
 export {
   experimental_BranchPicker as BranchPicker,
   experimental_CollapsibleStackCard as CollapsibleStackCard,
@@ -67,7 +68,6 @@ export {
   experimental_showErrorToast as showErrorToast,
   experimental_sliceUtf16Head as sliceUtf16Head,
   experimental_threadDisplayTitle as threadDisplayTitle,
-  experimental_useActiveComposer as useActiveComposer,
   experimental_useAppPanel as useAppPanel,
   experimental_useArchiveEnvironmentThreads as useArchiveEnvironmentThreads,
   experimental_useBranches as useBranches,

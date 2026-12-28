@@ -4,10 +4,7 @@ import type {
   NewThreadPanelActionRegistration,
 } from "../slot-contracts.js";
 import { requireFunction } from "./composer-customization-validation.js";
-import { composerTarget } from "./composer-slots.js";
-
-const targetOf = (composer: Parameters<typeof composerTarget>[0] | null) =>
-  composer === null ? null : composerTarget(composer);
+import { activeComposer } from "./composer-api.js";
 
 export function registerPanelAction(
   slots: PluginAppBuilder["slots"],
@@ -22,7 +19,9 @@ export function registerPanelAction(
     component,
     ...(run === undefined
       ? {}
-      : { run: ({ projectId, panel }) => run({ projectId, panel }) }),
+      : {
+          run: ({ projectId, panel }) => run({ projectId, panel }),
+        }),
   });
 }
 export function registerMessageAction(
@@ -79,7 +78,7 @@ export function registerMessageAction(
               requestEdit,
               data,
               panel,
-              composer: targetOf(composer),
+              composer: activeComposer(composer),
             }),
         }),
     ...(selectionItem === undefined
@@ -98,7 +97,7 @@ export function registerMessageAction(
               requestEdit,
               data,
               panel,
-              composer: targetOf(composer),
+              composer: activeComposer(composer),
               selection,
             }),
         }),
@@ -110,7 +109,7 @@ export function registerMessageAction(
               threadId,
               message,
               selectedText,
-              composer: targetOf(composer),
+              composer: activeComposer(composer),
               panel,
             }),
         }),

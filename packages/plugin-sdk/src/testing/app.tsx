@@ -2749,10 +2749,13 @@ export async function loadPluginApp(
       }),
       ...appActions(
         lifetime,
-        () => {
-          if (!options.navigate) throw new Error("Missing test navigation");
-          return { navigate: options.navigate, composer: options.composer };
-        },
+        () => ({
+          get navigate() {
+            if (!options.navigate) throw new Error("Missing test navigation");
+            return options.navigate;
+          },
+          composer: options.composer,
+        }),
         options.workspace,
       ),
       "@bb/sdk": new Proxy({} as PluginBrowserBbSdk, {

@@ -117,10 +117,12 @@ describe("V1 coverage", () => {
         /export type \{([^}]*)\} from "@get-bb\/plugin-sdk\/internal\/graph-types"/u.exec(
           source,
         )?.[1];
-      for (const name of names.filter((name) => !exported.includes(name)))
-        expect(slotTypes).toMatch(
-          new RegExp(`\\b${name.split(" ").at(-1)}\\b`),
-        );
+      const values = file === "ui" ? ui : experimentalUi;
+      for (const name of names.filter((name) => !exported.includes(name))) {
+        const now = name.split(" ").at(-1)!;
+        if (!(now in values))
+          expect(slotTypes).toMatch(new RegExp(`\\b${now}\\b`));
+      }
     }
   });
 });

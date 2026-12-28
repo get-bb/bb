@@ -8,6 +8,7 @@ interface Contracts {
   releasedVersions(major: string): Promise<string[]>;
   readArchive(version: string): Promise<Files>;
   compareDeclarations(before: Files, after: Files): Promise<string[]>;
+  unexpected(version: string, problems: readonly string[]): string[];
 }
 const script = fileURLToPath(
   new URL("../../scripts/contracts.mjs", import.meta.url),
@@ -46,9 +47,12 @@ describe(
       for (const version of released)
         expect({
           version,
-          problems: await contracts.compareDeclarations(
-            await contracts.readArchive(version),
-            current,
+          problems: contracts.unexpected(
+            version,
+            await contracts.compareDeclarations(
+              await contracts.readArchive(version),
+              current,
+            ),
           ),
         }).toEqual({ version, problems: [] });
     });

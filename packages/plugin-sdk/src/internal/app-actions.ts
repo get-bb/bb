@@ -1,5 +1,6 @@
 import type { AppWorkspace, AppWorkspaceThread } from "../workspace.js";
 import type { BbNavigate } from "@get-bb/plugin-sdk";
+import { activeComposer } from "./composer-api.js";
 import type { Composer, Navigation } from "../surface.js";
 export type Surface = {
   navigate: BbNavigate;
@@ -71,6 +72,7 @@ export function appActions(
         return current().composer;
       };
       return {
+        active: () => activeComposer(active() ?? null),
         open(options) {
           signal.throwIfAborted();
           const { replacePrompt, ...rest } = options ?? {};

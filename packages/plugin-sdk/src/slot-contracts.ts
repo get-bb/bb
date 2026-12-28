@@ -14,6 +14,7 @@ import type {
   ExperimentalSidebarFooterActionContext,
   ComposerCustomization as NativeCustomization,
   ComposerPlusMenuItem,
+  ExperimentalComposerActionContext,
   ExperimentalComposerCommandRegistration,
   PluginMessageDirectiveProps,
   ExperimentalCodeFenceRendererProps,
@@ -107,6 +108,20 @@ export type FileOpenerRegistration = Omit<
   Plain<Parameters<Native["fileOpener"]>[0]>,
   "component"
 > & { component: ComponentType<FileOpenerProps> };
+/**
+ * One composer: what is in it, and what a plugin can do with it. The same composer
+ * gives the same object, and it always acts on the current draft.
+ */
+export type ComposerApi = Omit<
+  Plain<PluginComposerApi>,
+  // Older ways to do what `replace` and `insert` do.
+  | "setText"
+  | "updateText"
+  | "clear"
+  | "addQuote"
+  | "insertMention"
+  | "removeMention"
+>;
 export type CommandContext = Pick<
   PluginCommandContext,
   "threadId" | "projectId" | "panel"
@@ -135,25 +150,15 @@ export type ThreadActionRegistration<Data = undefined> = Omit<
   item(input: ThreadActionItemInput<Data>): PluginThreadAction | null;
   bulkItem?(input: ThreadActionBulkItemInput<Data>): PluginThreadAction | null;
 };
-export type ComposerTarget = Pick<
-  PluginComposerApi,
-  | "key"
-  | "scope"
-  | "draft"
-  | "isEmpty"
-  | "isSubmittingBlocked"
-  | "replace"
-  | "insert"
-  | "focus"
-  | "submit"
-> &
-  Pick<Plain<PluginComposerApi>, "openPopup" | "closePopup">;
-export type ComposerActionContext = { composer: ComposerTarget };
+export type ComposerActionContext = Pick<
+  ExperimentalComposerActionContext,
+  "panel"
+> & { composer: ComposerApi };
 export type ComposerMenuItem = Omit<
   ComposerPlusMenuItem,
   "disabled" | "run"
 > & {
-  disabled?: boolean | ((composer: ComposerTarget) => boolean);
+  disabled?: boolean | ((composer: ComposerApi) => boolean);
   run(input: ComposerActionContext): void | Promise<void>;
 };
 export type ComposerCustomization = Omit<
@@ -216,23 +221,22 @@ export type NewThreadPanelActionRegistration = Omit<
 export type MessageActionItemInput<Data> = Pick<
   ExperimentalMessageActionItemInput<Data>,
   "panel" | "message" | "data" | "requestEdit"
-> & { composer: ComposerTarget | null };
+> & { composer: ComposerApi | null };
 export type MessageActionSelectionInput<Data> = Pick<
   ExperimentalMessageActionSelectionInput<Data>,
   "panel" | "message" | "data" | "requestEdit" | "selection"
-> & { composer: ComposerTarget | null };
+> & { composer: ComposerApi | null };
 /** What a callback of V1 gets on top of its own input. Here, inject the service instead. */
-type InjectedInstead = "sdk" | "navigate" | "composer" | "threadRequests";
-export type ThreadTabActionContext = Omit<
-  ExperimentalThreadTabActionContext,
-  InjectedInstead
->;
+type InjectedInstead = "sdk" | "navigate" | "threadRequests" | "composer";
+type TabInput<Context> = Omit<Context, InjectedInstead>;
+export type ThreadTabActionContext =
+  TabInput<ExperimentalThreadTabActionContext>;
 type WithTabRun<T> = T extends {
   run?(context: infer Context): void | Promise<void>;
   availability: "action";
 }
   ? Omit<T, "run"> & {
-      run?(input: Omit<Context, InjectedInstead>): void | Promise<void>;
+      run?(input: TabInput<Context>): void | Promise<void>;
     }
   : T;
 type TabRegistration = WithTabRun<Plain<Registration<"experimental_tab">>>;
@@ -248,7 +252,7 @@ export type MessageActionRegistration<Data = undefined> = Omit<
     input: Pick<
       PluginMessageActionContext,
       "panel" | "threadId" | "message" | "selectedText"
-    > & { composer: ComposerTarget | null },
+    > & { composer: ComposerApi | null },
   ): void | Promise<void>;
 };
 
