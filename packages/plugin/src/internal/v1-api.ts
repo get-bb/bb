@@ -659,6 +659,38 @@ export const v1ServerExports = {
   experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
 } as const;
 
+/** Entry points whose exports moved here without `experimental_` or `Experimental` in their name. */
+export const v1Entries = {
+  "@get-bb/plugin-sdk/host": "@get-bb/plugin/host",
+  "@get-bb/plugin-sdk/process": "@get-bb/plugin/process",
+  "@get-bb/plugin-sdk/provider-bridge": "@get-bb/plugin/provider-bridge",
+  "@get-bb/plugin-sdk/provider-bridge/acp":
+    "@get-bb/plugin/provider-bridge/acp",
+  "@get-bb/plugin-sdk/provider-bridge/testing":
+    "@get-bb/plugin/provider-bridge/testing",
+  "@get-bb/plugin-sdk/testing/vitest-global-setup":
+    "@get-bb/plugin/testing/vitest-global-setup",
+  "@get-bb/plugin-sdk/environment-provider": "@get-bb/plugin/experimental",
+  "@get-bb/plugin-sdk/machine-provider": "@get-bb/plugin/experimental",
+} as const;
+export const plainName = (name: string) =>
+  name
+    .replace(/^experimental_|^Experimental/u, "")
+    .replace(/^Plugin(?=EnvironmentProvider|MachineProvider)/u, "");
+
+/** Exports of V1's host entry that have a new form. */
+export const v1HostExports = {
+  experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
+  experimental_nativeRootsHostContract:
+    'a service of your own with resolveNativeRoots: method({ input: nativeRootsResolveInputSchema, output: nativeRootsResolveOutputSchema, alias: "resolveNativeRoots" })',
+  ExperimentalNativeRootsHostContract: "the type of your own service",
+  ExperimentalHostEntry: "what definePlugin returns",
+  ExperimentalHostRpcContext: "HostContext and HostCall",
+  ExperimentalHostRpcHandlers: "ctx.provide",
+  ExperimentalHostSignalContract: "event in your service",
+  ExperimentalHostSignals: "event in your service",
+} as const;
+
 /** Hook names that V1 used with `experimental_hooks.on`. */
 export const v1Hooks = {
   "message.dispatch": "threads/beforeDispatch",
@@ -805,6 +837,8 @@ export const v1UiExports = {
     "useSidebarThreadShortcut",
   ],
   "@get-bb/plugin/experimental-ui": [
+    "PluginThreadActionEntry as ThreadActionEntry",
+    "PluginThreadActionRegistrationInfo as ThreadActionRegistrationInfo",
     "ExperimentalAppIcons as AppIcons",
     "ExperimentalAppOverlayProps as AppOverlayProps",
     "ExperimentalBadge as Badge",

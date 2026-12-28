@@ -103,6 +103,8 @@ export {
   experimental_validateMcpFormContent as validateMcpFormContent,
 } from "@get-bb/plugin-sdk/app";
 export type {
+  PluginThreadActionEntry as ThreadActionEntry,
+  PluginThreadActionRegistrationInfo as ThreadActionRegistrationInfo,
   ExperimentalBadge as Badge,
   ExperimentalShortcutKeyEvent as ShortcutKeyEvent,
   ExperimentalProviderModelPickerValue as ProviderModelPickerValue,

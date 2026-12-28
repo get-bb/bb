@@ -12,6 +12,18 @@
     "directory": "packages/plugin-sdk"
   },
   "type": "module",
+  "sideEffects": [
+    "./src/**",
+    "./dist/app.js",
+    "./dist/environment-provider.js",
+    "./dist/index.js",
+    "./dist/machine-provider.js",
+    "./dist/next*",
+    "./dist/provider-bridge*",
+    "./dist/replay-provider-child.mjs",
+    "./dist/internal/**",
+    "./dist/testing/**"
+  ],
   "publishConfig": {
     "access": "public"
   },
