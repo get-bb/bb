@@ -1794,6 +1794,7 @@ describe("bridge", () => {
 
       bridge.sendRequest(3, "thread/resume", {
         threadId: "side-chat-after-restart",
+        providerThreadPrompted: false,
         cwd: "/tmp/worktree",
         instructionMode: "append",
         providerThreadId,
@@ -6641,6 +6642,55 @@ describe("bridge", () => {
       bridge.restore();
     }
   });
+
+  it.each([
+    { prompted: false, transcript: false, mode: "sessionId" },
+    { prompted: true, transcript: false, mode: "resume" },
+    { prompted: false, transcript: true, mode: "resume" },
+  ] as const)(
+    "cold attachment uses $mode for prompted=$prompted, transcript=$transcript",
+    async ({ prompted, transcript, mode }) => {
+      const configDir = mkdtempSync(join(tmpdir(), "bb-claude-cold-"));
+      tempDirs.push(configDir);
+      const providerThreadId = randomUUID();
+      if (transcript) {
+        const dir = join(configDir, "projects", "-tmp-worktree");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          join(dir, `${providerThreadId}.jsonl`),
+          JSON.stringify({ type: "user", uuid: randomUUID() }) + "\n",
+        );
+      }
+
+      const bridge = createBridgeJsonRpcTestHarness(handleLine);
+      const query = createControlledClaudeQuery();
+      queryMock.mockReturnValueOnce(query);
+      try {
+        bridge.sendRequest(1, "thread/resume", {
+          threadId: randomUUID(),
+          providerThreadId,
+          providerThreadPrompted: prompted,
+          cwd: "/tmp/worktree",
+          instructionMode: "append",
+          options: {
+            ...canonicalOptions(),
+            envVars: { CLAUDE_CONFIG_DIR: configDir },
+          },
+        });
+        expect(
+          getProviderThreadIdFromResult(await bridge.waitForResponse(1)),
+        ).toBe(providerThreadId);
+        const options = getLatestQueryOptions();
+        expect(options[mode]).toBe(providerThreadId);
+        expect(
+          options[mode === "resume" ? "sessionId" : "resume"],
+        ).toBeUndefined();
+      } finally {
+        query.finish();
+        bridge.restore();
+      }
+    },
+  );
 
   it("forwards stale Claude resume errors without starting a fresh session", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
