@@ -11,6 +11,7 @@ import {
   useEvent,
   useObserveKeys,
   useRefresh,
+  useOptionalService,
   useService,
 } from "../app.js";
 import {
@@ -619,6 +620,51 @@ it("asks to archive and delete from an action and from a component", async () =>
   expect(inspection.experimental_threadRequestCalls).toEqual([
     { method: "requestDelete", threadIds: ["t2"] },
   ]);
+});
+
+it("adds to an optional service when it is there", async () => {
+  function Row() {
+    const notes = useOptionalService(NotesView);
+    return <p>{notes ? "with notes" : "alone"}</p>;
+  }
+  const entry = definePlugin({
+    inject: [Shell],
+    optional: [NotesView],
+    apply(ctx) {
+      ctx.shell.homepageSection.add({
+        id: "row",
+        title: "Row",
+        component: Row,
+      });
+      ctx.inject([NotesView], (child) => {
+        expect(child.notesView).toBeDefined();
+        ctx.shell.homepageSection.add({
+          id: "more",
+          title: "More",
+          component: () => null,
+        });
+      });
+    },
+  });
+  const found = await loadPluginApp(entry, { pluginId: "rows" });
+  expect(found.homepageSections).toHaveLength(2);
+  const alone = await loadPluginApp(entry, {
+    pluginId: "rows",
+    without: [NotesView.id],
+  });
+  expect(alone.homepageSections).toHaveLength(1);
+  renderSlot(alone.homepageSections[0]!, { projectId: null });
+  expect(screen.getByText("alone")).toBeDefined();
+
+  const unlisted = loadPluginApp(
+    definePlugin({
+      apply: (ctx) => ctx.inject([NotesView] as never, () => {}),
+    }),
+    { pluginId: "rows" },
+  );
+  await expect(unlisted).rejects.toThrow(
+    'Cannot follow "notes/view". Add it to this entry\'s optional.',
+  );
 });
 
 it("says which list a service is missing from", async () => {

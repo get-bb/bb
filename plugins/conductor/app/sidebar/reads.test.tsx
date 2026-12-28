@@ -65,7 +65,8 @@ it("reads changes and pull requests for each workspace and skips the ones that h
   const app = await loadPluginApp(
     async () => ({
       default: definePlugin({
-        inject: [Git, PullRequestStatus, Shell],
+        inject: [Shell],
+        optional: [Git, PullRequestStatus],
         apply(ctx) {
           ctx.shell.navPanel.add({
             id: "rows",

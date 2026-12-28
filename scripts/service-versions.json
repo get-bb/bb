@@ -27,6 +27,24 @@
       "startLogin": "method 98d04d464c22"
     }
   },
+  "bb--git/host": {
+    "version": "1.0",
+    "members": {
+      "branches": "method 69f29625ff6f",
+      "diff": "method ece0b0376471",
+      "fetchRemoteBranches": "method f2e3d125dfc2",
+      "files": "method 381a902c4d3f",
+      "patches": "method 3a90d0d43b87",
+      "snapshot": "method 67f3776abf71",
+      "status": "method 5ef3b318a690"
+    }
+  },
+  "bb--git/diff": {
+    "version": "1.0",
+    "members": {
+      "actions": "slot 38576924f34f"
+    }
+  },
   "bb--git": {
     "version": "2.0",
     "members": {
@@ -57,6 +75,14 @@
       "refresh": "method 0d79029bd18d"
     }
   },
+  "bb--github-pr-status/host": {
+    "version": "1.0",
+    "members": {
+      "act": "method 96900da2b006",
+      "upstream": "method 8461fa03a6c1",
+      "views": "method 263071f7229d"
+    }
+  },
   "provider-retry": {
     "version": "1.1",
     "members": {
@@ -83,6 +109,14 @@
       "marketplace": "state c948c0743847"
     }
   },
+  "bb--skills/view": {
+    "version": "1.0",
+    "members": {
+      "browse": "slot 38576924f34f",
+      "openRegistrySkill": "local 38576924f34f",
+      "openSkill": "local 38576924f34f"
+    }
+  },
   "bb--task-dependencies": {
     "version": "1.0",
     "members": {
@@ -101,6 +135,14 @@
       "get": "state e36d7b6b9347",
       "list": "state 3d109a59dd13",
       "update": "method 2fdb81a8be72"
+    }
+  },
+  "tasks/view": {
+    "version": "1.0",
+    "members": {
+      "detailSection": "slot 38576924f34f",
+      "openTask": "local 38576924f34f",
+      "rowBadge": "slot 38576924f34f"
     }
   },
   "workflows": {

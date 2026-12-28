@@ -232,8 +232,6 @@ const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 interface Described {
   /** What the service is for. `bb plugin services` and RPC discovery show it. */
   readonly description?: string;
-}
-interface ServerOptions extends Described {
   /**
    * The version of this contract, as "MAJOR.MINOR". It is separate from the
    * version of your package. Raise the second number when you add to the contract,
@@ -242,6 +240,8 @@ interface ServerOptions extends Described {
    * Defaults to "1.0".
    */
   readonly version?: string;
+}
+interface ServerOptions extends Described {
   /**
    * Service names from the preview SDK that this service still answers. Each old
    * member names a method here, or a V1 method that one of them has as an alias.
@@ -332,10 +332,6 @@ export function defineService(
     methods.add(typeof alias === "string" ? alias : alias.method);
   }
   const { description, formerly } = options ?? {};
-  if (on !== "server" && options?.version !== undefined)
-    throw new TypeError(
-      `"${id}" cannot have a version. Only a service that runs on the server has one.`,
-    );
   const version = options?.version ?? "1.0";
   if (typeof version !== "string" || !versionPattern.test(version))
     throw new TypeError(
@@ -355,7 +351,7 @@ export function defineService(
   return Object.freeze({
     id,
     on,
-    ...(on === "server" ? { version } : {}),
+    version,
     members: Object.freeze({ ...members }),
     ...(description === undefined ? {} : { description }),
     ...(formerly === undefined ? {} : { formerly }),

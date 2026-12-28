@@ -39,6 +39,8 @@ export interface GraphAppEntry {
   readonly apiVersion: "plugin.1";
   readonly runtime: "app";
   readonly inject: readonly GraphService[];
+  /** Missing on an entry built before app entries had it. */
+  readonly optional?: readonly GraphService[];
   readonly provides: readonly GraphService[];
   apply(ctx: object): void;
 }
@@ -52,6 +54,7 @@ export function parseGraphAppEntry(value: object): GraphAppEntry {
     );
   if (
     !Array.isArray(entry.inject) ||
+    (entry.optional !== undefined && !Array.isArray(entry.optional)) ||
     !Array.isArray(entry.provides) ||
     typeof entry.apply !== "function"
   )
@@ -67,6 +70,8 @@ export interface GraphAppEnv {
   readonly client: ClientBinding;
   /** Events of one plugin. */
   realtime(pluginId: string): AppRealtime;
+  /** Whether an `optional` service of a plugin can be used now. */
+  available(service: GraphService): boolean;
 }
 
 /** Core slots, by service and member. */
@@ -341,7 +346,10 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       ? coreClient(service)
       : pluginClient(service);
   };
-  for (const service of entry.inject) {
+  const optional = entry.optional ?? [];
+  const usable = (service: GraphService) =>
+    service.core === true || env.available(service);
+  for (const service of [...entry.inject, ...optional.filter(usable)]) {
     bind(service);
     if (!service.core)
       for (const [name, { kind }] of Object.entries(service.members))
@@ -418,6 +426,39 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       if (locals.has(known.id))
         client.provide({ key: localKey(known) }, implementation);
       provided.add(service.id);
+    },
+    inject(
+      services: readonly GraphService[],
+      setup: (child: object) => unknown,
+    ) {
+      if (!collecting) throw new Error("ctx.inject must run during apply");
+      const unlisted = services.find(
+        ({ id }) => !optional.some((service) => service.id === id),
+      );
+      if (unlisted)
+        throw new Error(
+          `Cannot follow "${unlisted.id}". Add it to this entry's optional.`,
+        );
+      if (!services.every(usable)) return;
+      const cleanup = setup(
+        Object.freeze({
+          ...Object.fromEntries(
+            services.map(({ id }) => {
+              const key = contextKey(id);
+              return [key, clients[key]];
+            }),
+          ),
+          signal,
+          on: ctx.on,
+          effect: ctx.effect,
+        }),
+      );
+      if (cleanup instanceof Promise) {
+        void cleanup.catch(() => {});
+        throw new TypeError("The setup of ctx.inject must be synchronous");
+      }
+      if (typeof cleanup === "function")
+        signal.addEventListener("abort", () => void cleanup(), { once: true });
     },
     effect(start: () => (() => void | Promise<void>) | void) {
       if (!collecting) throw new Error("ctx.effect must run during apply");
@@ -500,9 +541,19 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       const key = contextKey(service.id);
       if (!Object.hasOwn(clients, key))
         throw new Error(
-          `"${service.id}" is not available here. Add it to this app entry's inject.`,
+          optional.some(({ id }) => id === service.id)
+            ? `"${service.id}" is not available. Use it only in what ctx.inject adds.`
+            : `"${service.id}" is not available here. Add it to this app entry's inject.`,
         );
       return this[key];
+    },
+    optionalService(this: Record<string, unknown>, service: GraphService) {
+      if (!optional.some(({ id }) => id === service.id))
+        throw new Error(
+          `"${service.id}" is not optional here. Add it to this app entry's optional.`,
+        );
+      const key = contextKey(service.id);
+      return Object.hasOwn(clients, key) ? this[key] : undefined;
     },
   };
 }

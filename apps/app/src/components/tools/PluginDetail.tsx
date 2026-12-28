@@ -449,6 +449,15 @@ export function PluginDetailBanners({
           runtimeStatus={pluginRuntimeStatusPresentation(banner.plugin)}
         />
       )}
+      {frontendDiagnostic?.status !== "waiting" ||
+      (plugin.status === "degraded" &&
+        plugin.context?.state === "waiting") ? null : (
+        <PluginBannerBar
+          tone="muted"
+          icon="Info"
+          title={`Its UI is off. ${frontendDiagnostic.detail}`}
+        />
+      )}
       {otherListings.length === 0 ? null : (
         <PluginBannerBar
           tone="muted"

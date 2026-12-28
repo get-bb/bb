@@ -24,13 +24,13 @@ import {
 } from "./ui/PullRequestRowMetadata";
 
 export default definePlugin({
-  inject: [GitDiff, Navigate, PullRequestStatus, Threads, ThreadsView],
+  inject: [Navigate, PullRequestStatus, Threads, ThreadsView],
+  optional: [GitDiff],
   apply(ctx) {
     registerPullRequests(ctx.threadsView);
-    ctx.bbGitDiff.actions.add({
-      id: "pull-request",
-      component: DiffPullRequest,
-    });
+    ctx.inject([GitDiff], ({ bbGitDiff }) =>
+      bbGitDiff.actions.add({ id: "pull-request", component: DiffPullRequest }),
+    );
   },
 });
 

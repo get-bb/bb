@@ -180,8 +180,7 @@ export default definePlugin({
 
 ### Version a service
 
-A service starts at `"1.0"`. Its version is separate from the version in your
-`package.json`, and only a server service has one.
+A service starts at `"1.0"`, separate from the version in your `package.json`.
 
 - You add a member, an optional input or an output field: raise the second
   number, `"1.1"`.
@@ -223,8 +222,8 @@ export const Notes = defineService("notes", {
 
 Import its contract and inject it. Bundled plugins have theirs in `@get-bb/plugins`
 (`npm install @get-bb/plugins@next`): `/tasks`, `/git`, `/github-pr-status`,
-`/provider-retry`, `/skills`, `/account` and `/account-pool`. bb checks the
-[version](#version-a-service) of the contract, so you declare no range.
+`/provider-retry`, `/provider-usage`, `/skills`, `/account` and `/account-pool`. bb
+checks the [version](#version-a-service) of the contract, so you declare no range.
 
 ```ts
 import { definePlugin } from "@get-bb/plugin/server";
@@ -245,6 +244,8 @@ export default definePlugin({
 
 `optional` services never make the plugin wait. The setup in `ctx.inject` runs
 each time all of them are available, and is cleaned up when one goes away.
+An app entry has `optional` too, and bb applies the whole entry again when one comes
+or goes. In a component, `useOptionalService(Tasks)` is undefined without it.
 
 Several plugins can provide one service. The plugin the service is named after
 is active, and the others stand by. Without that plugin, bb keeps the provider
@@ -354,7 +355,7 @@ If the page had this slot before, `slot({ alias: "toolbar" })` also accepts what
 older plugins add under that name.
 
 Another plugin injects `NotesView` in its app entry and calls
-`ctx.notesView.toolbar.add({ id, component })`.
+`ctx.notesView.toolbar.add({ id, component })`. Its UI waits until yours is there.
 
 To list what other plugins added and draw one at a time, such as for tabs or a
 settings page, let the entries carry data. This may still change, so it comes from
