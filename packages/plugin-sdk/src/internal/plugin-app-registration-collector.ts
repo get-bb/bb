@@ -775,6 +775,7 @@ function directClient(client: ClientBinding): ClientBinding {
     events: client.events,
     service: client.service,
     provide: client.provide,
+    provideFor: client.provideFor,
     observe: client.observe,
   };
 }
@@ -794,6 +795,7 @@ export function collectPluginAppRegistrations(
     capture(context: object): void;
     realtime?(pluginId: string): AppRealtime;
     available?(service: GraphService): boolean;
+    serves?(service: GraphService): boolean;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -1986,6 +1988,7 @@ export function collectPluginAppRegistrations(
         client: directClient(client),
         realtime: (id) => scope.realtime!(id),
         available: (service) => scope.available?.(service) ?? true,
+        serves: (service) => scope.serves?.(service) ?? true,
       }),
     );
   } else {

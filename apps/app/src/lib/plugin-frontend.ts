@@ -70,10 +70,19 @@ import {
   hasPluginDependencies,
   optionalUiProviders,
   uiEntryState,
+  uiProvider,
   uiServiceState,
+  usedUiProviders,
+  type ServerService,
   type UiEntry,
+  type UiEntryState,
   type UiServiceFacts,
 } from "./plugin-ui-services";
+import {
+  publishUiServiceChoices,
+  readUiServicePicks,
+  subscribeUiServicePicks,
+} from "./plugin-ui-service-choices";
 import { prefetchPluginModule } from "./plugin-module-preload";
 import {
   collectPluginAppRegistrations,
@@ -142,7 +151,7 @@ export interface PluginFrontendCandidate {
 export interface PluginFrontendCandidates {
   candidates: PluginFrontendCandidate[];
   startingPluginIds: string[];
-  serverServices?: ReadonlyMap<string, string | null> | null;
+  serverServices?: ReadonlyMap<string, ServerService> | null;
 }
 
 interface LoadedPluginFrontend {
@@ -380,8 +389,8 @@ export async function fetchFrontendCandidates(
   setServerPluginsStarting(startingPluginIds.length > 0);
   const serverServices = plugins.every(({ provides }) => provides !== undefined)
     ? new Map(
-        plugins.flatMap(({ provides = [] }) =>
-          provides.map(({ id, version }) => [id, version] as const),
+        plugins.flatMap(({ id: plugin, provides = [] }) =>
+          provides.map(({ id, version }) => [id, { version, plugin }] as const),
         ),
       )
     : null;
@@ -484,9 +493,11 @@ interface PluginFrontendReconcileState {
   entries: Map<string, UiEntry>;
   modules: Map<string, LoadedCandidate>;
   waiting: Map<string, LoadedCandidate>;
-  usedOptional: Map<string, string>;
+  appliedServices: Map<string, string>;
+  uses: Map<string, readonly string[]>;
+  picks: ReadonlyMap<string, string>;
   expected: Set<string>;
-  serverServices: ReadonlyMap<string, string | null> | null;
+  serverServices: ReadonlyMap<string, ServerService> | null;
   settling: Promise<void>;
   discarded: boolean;
 }
@@ -510,7 +521,9 @@ export function createPluginFrontendReconcileState(): PluginFrontendReconcileSta
     entries: new Map(),
     modules: new Map(),
     waiting: new Map(),
-    usedOptional: new Map(),
+    appliedServices: new Map(),
+    uses: new Map(),
+    picks: new Map(),
     expected: new Set(),
     serverServices: null,
     settling: Promise.resolve(),
@@ -543,6 +556,8 @@ export interface PluginFrontendReconcileDeps {
   mountTimeoutMs?: number;
   cssReadyTimeoutMs?: number;
   diagnosticsChanged?: () => void;
+  uiServicePicks?: () => ReadonlyMap<string, string>;
+  uiServicesChanged?: (entries: ReadonlyMap<string, UiEntry>) => void;
 }
 
 interface MountedContentScript {
@@ -649,9 +664,11 @@ async function deactivateCommittedGeneration(
     clearPluginThreadRowStatuses(pluginId);
     return [];
   }
+  await stopUsersOf(pluginId, state, deps);
   const failures = await disposeGeneration(pluginId, active, deps);
   clearPluginThreadRowStatuses(pluginId);
   state.activeGenerations.delete(pluginId);
+  state.uses.delete(pluginId);
   state.appliedHashes.delete(pluginId);
   if (removePublishedUi) {
     deps.removeRegistrations(pluginId);
@@ -843,6 +860,7 @@ export async function reconcilePluginFrontends(
   } = await deps.fetchCandidates();
   if (state.discarded) return;
   state.serverServices = serverServices;
+  state.picks = deps.uiServicePicks?.() ?? new Map();
   const candidateIds = new Set(candidates.map((c) => c.pluginId));
   if (
     [...state.records.keys()].some((pluginId) => !candidateIds.has(pluginId)) ||
@@ -856,8 +874,10 @@ export async function reconcilePluginFrontends(
       .filter((candidate) => !isCandidateApplied(candidate, state))
       .map((candidate) => candidate.pluginId),
   ]);
-  for (const pluginId of [...state.records.keys()]) {
-    if (candidateIds.has(pluginId)) continue;
+  const removed = [...state.records.keys()].filter(
+    (pluginId) => !candidateIds.has(pluginId),
+  );
+  for (const pluginId of removed) {
     state.pendingControllers.get(pluginId)?.abort();
     state.pendingControllers.delete(pluginId);
     await deactivateCommittedGeneration(pluginId, state, deps);
@@ -881,6 +901,7 @@ export async function reconcilePluginFrontends(
     });
     state.expected.clear();
     await settleEntries(state, deps);
+    deps.uiServicesChanged?.(state.entries);
   } finally {
     for (const { pluginId } of candidates) deps.settlePluginLoad(pluginId);
     closeSlotBatch();
@@ -969,7 +990,7 @@ function forgetEntry(
   state.entries.delete(pluginId);
   state.modules.delete(pluginId);
   state.waiting.delete(pluginId);
-  state.usedOptional.delete(pluginId);
+  state.appliedServices.delete(pluginId);
 }
 
 function uiServiceFacts(state: PluginFrontendReconcileState): UiServiceFacts {
@@ -977,6 +998,7 @@ function uiServiceFacts(state: PluginFrontendReconcileState): UiServiceFacts {
     entries: state.entries,
     expected: state.expected,
     serverServices: state.serverServices,
+    picks: state.picks,
     isActive: (pluginId) => state.activeGenerations.has(pluginId),
   };
 }
@@ -986,6 +1008,38 @@ function uiEntryOf(definition: unknown): UiEntry | null {
     Reflect.get(definition, "apiVersion") === "plugin.1"
     ? parseGraphAppEntry(definition)
     : null;
+}
+
+async function stopEntry(
+  pluginId: string,
+  state: PluginFrontendReconcileState,
+  deps: PluginFrontendReconcileDeps,
+): Promise<void> {
+  await stopUsersOf(pluginId, state, deps);
+  deps.removeRegistrations(pluginId);
+  deps.flushSlotBatch();
+  await deactivateCommittedGeneration(pluginId, state, deps);
+  const loaded = state.modules.get(pluginId);
+  if (loaded === undefined) return;
+  state.waiting.set(pluginId, loaded);
+  state.records.set(pluginId, { pluginId, status: "waiting", detail: "" });
+}
+
+async function stopUsersOf(
+  pluginId: string,
+  state: PluginFrontendReconcileState,
+  deps: PluginFrontendReconcileDeps,
+): Promise<void> {
+  const uses = state.uses.get(pluginId) ?? [];
+  for (const [user, providers] of [...state.uses]) {
+    if (!providers.includes(pluginId) || uses.includes(user)) continue;
+    state.uses.delete(user);
+    if (state.activeGenerations.has(user)) await stopEntry(user, state, deps);
+  }
+}
+
+function servicesOf({ used, serves }: UiEntryState): string {
+  return [...used, "", ...serves].join();
 }
 
 function settleEntries(
@@ -1008,17 +1062,16 @@ async function settleEntriesNow(
     const stopped = [...state.modules].find(
       ([pluginId]) =>
         state.activeGenerations.has(pluginId) &&
-        stateOf(pluginId).missing.length > 0,
+        (stateOf(pluginId).missing.length > 0 ||
+          stateOf(pluginId).standby !== null),
     );
     if (stopped !== undefined) {
-      const [pluginId, loaded] = stopped;
-      await deactivateCommittedGeneration(pluginId, state, deps);
-      state.waiting.set(pluginId, loaded);
+      await stopEntry(stopped[0], state, deps);
       continue;
     }
     const ready = [...state.waiting].filter(([pluginId]) => {
-      const { loading, missing } = stateOf(pluginId);
-      return !loading && missing.length === 0;
+      const { loading, missing, standby } = stateOf(pluginId);
+      return !loading && missing.length === 0 && standby === null;
     });
     const coming = new Set(ready.map(([pluginId]) => pluginId));
     const next =
@@ -1041,19 +1094,19 @@ async function settleEntriesNow(
         state.activeGenerations.has(pluginId) &&
         !state.waiting.has(pluginId) &&
         !stateOf(pluginId).optionalLoading &&
-        stateOf(pluginId).used.join() !== state.usedOptional.get(pluginId),
+        servicesOf(stateOf(pluginId)) !== state.appliedServices.get(pluginId),
     );
     if (changed === undefined) break;
     await applyLoadedCandidate(changed[1], state, deps);
   }
   for (const pluginId of state.waiting.keys()) {
-    const { missing } = uiEntryState(
+    const { missing, standby } = uiEntryState(
       uiServiceFacts(state),
       pluginId,
       state.entries.get(pluginId)!,
     );
-    if (missing.length === 0) continue;
-    const detail = `Waiting for ${missing.join(", ")}`;
+    if (missing.length === 0 && standby === null) continue;
+    const detail = standby ?? `Waiting for ${missing.join(", ")}`;
     const known = state.records.get(pluginId);
     if (known?.status === "waiting" && known.detail === detail) continue;
     state.records.set(pluginId, { pluginId, status: "waiting", detail });
@@ -1198,11 +1251,13 @@ async function applyLoadedCandidate(
   const restoredParts = deps.restoredLazyParts();
   const facts = uiServiceFacts(state);
   const entry = state.entries.get(pluginId);
-  if (entry !== undefined)
-    state.usedOptional.set(
+  deps.resetCrashedSlots(pluginId);
+  if (entry !== undefined) {
+    state.appliedServices.set(
       pluginId,
-      uiEntryState(facts, pluginId, entry).used.join(),
+      servicesOf(uiEntryState(facts, pluginId, entry)),
     );
+  }
 
   const controller = new AbortController();
   const clients = state.clients.stage(
@@ -1268,6 +1323,10 @@ async function applyLoadedCandidate(
           ),
         available: (service) =>
           uiServiceState(facts, pluginId, service).kind === "available",
+        serves: ({ id }) => {
+          const provider = uiProvider(facts, id);
+          return provider.kind !== "plugin" || provider.pluginId === pluginId;
+        },
       },
     );
   } catch (error) {
@@ -1354,6 +1413,8 @@ async function applyLoadedCandidate(
   }
 
   state.activeGenerations.set(pluginId, activationResult.activation);
+  if (entry !== undefined)
+    state.uses.set(pluginId, usedUiProviders(facts, entry));
   clients.commit();
   deps.setRegistrations(
     pluginId,
@@ -1467,6 +1528,8 @@ const browserReconcileDeps: PluginFrontendReconcileDeps = {
   flushSlotBatch: flushPluginSlotChanges,
   warn: (message) => console.warn(message),
   diagnosticsChanged: publishBrowserDiagnostics,
+  uiServicePicks: readUiServicePicks,
+  uiServicesChanged: publishUiServiceChoices,
 };
 
 export function getPluginFrontendDiagnostics(): ReadonlyMap<
@@ -1522,6 +1585,7 @@ function installPluginFrontendPageLifecycle(): void {
       schedulePluginFrontendReconcile();
     }
   };
+  subscribeUiServicePicks(schedulePluginFrontendReconcile);
   window.addEventListener("online", retryFailedImports);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") retryFailedImports();

@@ -170,6 +170,17 @@ being asked. An installed plugin needs the person to choose it. A service that
 bb core still implements accepts no outside provider at all, until its domain
 moves into a plugin.
 
+A UI service comes from the person's choice, then from the plugin that provides
+the owner's server service, then from the owner, then from the only plugin that
+offers it. So `bb plugin use tasks team-tasks` moves the UI too, and a plugin
+that stands by on the server has no UI. A plugin that replaces only UI is chosen
+in Settings → Appearance, stored with the other choices about the UI
+(`pluginPart.byName`), because the server does not know what an app entry
+provides. An entry that provides only services in use from others stands by. One
+that provides more runs, and its copy of the replaced service stays unused.
+
+bb takes the UI that uses a service off the screen before it stops the provider.
+
 **Checks:** [plugin graph tests][plugins], [AI services provider tests][ai].
 
 ## 10. Core services are rows in one table

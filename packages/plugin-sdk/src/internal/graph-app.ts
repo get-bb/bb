@@ -72,6 +72,8 @@ export interface GraphAppEnv {
   realtime(pluginId: string): AppRealtime;
   /** Whether an `optional` service of a plugin can be used now. */
   available(service: GraphService): boolean;
+  /** Whether bb uses this entry for a service that it provides. */
+  serves(service: GraphService): boolean;
 }
 
 /** Core slots, by service and member. */
@@ -133,6 +135,12 @@ const coreClients: Readonly<Record<string, keyof AppProducts>> = {
   "threads/view": "@bb/threadsView",
   sdk: "@bb/sdk",
 };
+
+/** The slot of a service that another plugin provides now. */
+const unusedOutlet: AppOutlet<object> & AppOutletEntries = Object.assign(
+  ({ children }: { children?: ReactNode }) => children ?? null,
+  { useEntries: () => [] },
+);
 
 function remoteOf(
   pluginId: string,
@@ -360,20 +368,20 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   const outlets = new Map<string, AppOutlet<object> & AppOutletEntries>();
   const locals = new Map<string, GraphService>();
   for (const service of entry.provides) {
-    if (serviceOwner(service.id) !== pluginId)
-      throw new Error(
-        `Only the "${serviceOwner(service.id)}" plugin can provide "${service.id}" in the app`,
-      );
+    const serves = env.serves(service);
     for (const [name, { kind, replaceable }] of Object.entries(
       service.members,
     )) {
       if (kind === "slot")
         outlets.set(
           `${service.id}.${name}`,
-          env.slots.declare(slotName(service, name), {
-            mode: "list",
-            replaceable,
-          }),
+          serves
+            ? env.slots.declare(slotName(service, name), {
+                mode: "list",
+                owner: serviceOwner(service.id),
+                replaceable,
+              })
+            : unusedOutlet,
         );
       else locals.set(service.id, service);
     }
@@ -423,8 +431,12 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       for (const [name, { kind }] of Object.entries(known.members))
         if (kind === "local" && Reflect.get(implementation, name) === undefined)
           throw new TypeError(`"${service.id}.${name}" is not implemented`);
-      if (locals.has(known.id))
-        client.provide({ key: localKey(known) }, implementation);
+      if (locals.has(known.id) && env.serves(known))
+        client.provideFor(
+          serviceOwner(known.id),
+          { key: localKey(known) },
+          implementation,
+        );
       provided.add(service.id);
     },
     inject(

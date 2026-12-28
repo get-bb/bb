@@ -169,6 +169,19 @@ export function createClientRegistry() {
       }
 
       const staged = new Map<string, object>();
+      function provide(owner: string, key: string, model: object) {
+        signal.throwIfAborted();
+        if (
+          !/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key) ||
+          !key.startsWith(owner + ":")
+        )
+          throw new Error("Expected an owned client service: " + key);
+        if (staged.has(key))
+          throw new Error("Duplicate client service: " + key);
+        if (!model || typeof model !== "object")
+          throw new TypeError("Expected a client model: " + key);
+        staged.set(key, model);
+      }
       const binding: ClientBinding = {
         products,
         bindPlugin(declared, transport, ready) {
@@ -196,19 +209,8 @@ export function createClientRegistry() {
           if (!threads) throw new Error("Missing app threads service");
           return threads;
         },
-        provide({ key }, model) {
-          signal.throwIfAborted();
-          if (
-            !/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key) ||
-            !key.startsWith(pluginId + ":")
-          )
-            throw new Error("Expected an owned client service: " + key);
-          if (staged.has(key))
-            throw new Error("Duplicate client service: " + key);
-          if (!model || typeof model !== "object")
-            throw new TypeError("Expected a client model: " + key);
-          staged.set(key, model);
-        },
+        provide: ({ key }, model) => provide(pluginId, key, model),
+        provideFor: (owner, { key }, model) => provide(owner, key, model),
         service<T extends object>({ key }: ClientService<T>) {
           return {
             getSnapshot: () =>
