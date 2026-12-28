@@ -28,7 +28,12 @@ import {
 } from "../index.js";
 import { slot as dataSlot, ThreadSections } from "../experimental.js";
 import { useSlotEntries, type SlotEntry } from "../experimental-ui.js";
-import { fakeService } from "../testing/index.js";
+import {
+  experimental_makeActionContext,
+  fakeService,
+} from "../testing/index.js";
+import type { ThreadTabActionContext } from "../experimental-ui.js";
+import type { ThreadActionItemInput } from "../ui.js";
 import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
 
 const Notes = defineService("notes", {
@@ -321,6 +326,44 @@ it("knows the plugin by the services it provides", async () => {
   expect(plugin.homepageSections[0]!.title).toBe("notes");
   renderSlot(plugin.homepageSections[0]!, { projectId: null });
   screen.getByText("No footer");
+});
+
+it("gives a tab's action the thread and the panel, not bb's whole SDK", async () => {
+  const seen: object[] = [];
+  const tabs = await loadPluginApp(
+    definePlugin({
+      inject: [Shell],
+      apply(ctx) {
+        ctx.shell.tab.add({
+          context: { kind: "thread" },
+          availability: "action",
+          id: "notes",
+          title: "Notes",
+          icon: "File",
+          component: () => null,
+          run(input: ThreadTabActionContext) {
+            seen.push(input);
+          },
+        });
+      },
+    }),
+    { pluginId: "notes" },
+  );
+  const context = experimental_makeActionContext();
+  const [tab] = tabs.tabs;
+  const run = tab?.run as ((context: object) => void) | undefined;
+  run?.({ ...context, threadId: "t1", environment: null });
+  expect(seen).toEqual([
+    expect.objectContaining({
+      threadId: "t1",
+      environment: null,
+      panel: context.panel,
+    }),
+  ]);
+  for (const name of ["sdk", "navigate", "composer", "threadRequests"])
+    expect(seen[0]).not.toHaveProperty(name);
+  expectTypeOf<ThreadTabActionContext>().not.toHaveProperty("sdk");
+  expectTypeOf<ThreadActionItemInput<null>>().not.toHaveProperty("sdk");
 });
 
 it("says which list a service is missing from", async () => {

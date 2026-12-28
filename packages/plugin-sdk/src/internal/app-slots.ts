@@ -262,6 +262,26 @@ export function collectAppSlots(
       );
       return;
     }
+    if (target === targets.tab) {
+      const { run, ...fields } = registration as { run?: unknown };
+      const tab = coreRegistration(targets.tab, fields);
+      if (run !== undefined) requireFunction(kind, "run", run);
+      Reflect.apply(core.experimental_tab, core, [
+        typeof run !== "function"
+          ? tab
+          : {
+              ...tab,
+              run: ({
+                sdk: _sdk,
+                navigate: _navigate,
+                composer: _composer,
+                threadRequests: _threadRequests,
+                ...input
+              }: Record<string, unknown>) => run(input),
+            },
+      ]);
+      return;
+    }
     if (target === targets.command) {
       const { id, title, defaultShortcut, run, isAvailable, keyScope } =
         registration as targets.CommandRegistration;

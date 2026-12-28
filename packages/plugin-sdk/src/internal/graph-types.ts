@@ -53,6 +53,7 @@ export type { Composer, Navigation } from "../surface.js";
 export type {
   BrowserToolbarActionProps,
   CommandContext,
+  ComposerActionContext,
   ComposerCommandRegistration,
   ComposerCustomization,
   ComposerMenuItem,
@@ -61,14 +62,21 @@ export type {
   FileOpenerProps,
   FileOpenerSource,
   InteractionProps,
+  MessageActionItemInput,
   MessageActionRegistration,
+  MessageActionSelectionInput,
+  NewThreadPanelActionContext,
   SidebarFooterAction,
+  SidebarFooterActionContext,
   SidebarFooterController,
   SidebarNavigationProps,
   SlotRegistrations,
+  ThreadActionBulkItemInput,
   ThreadActionDataInput,
+  ThreadActionItemInput,
   ThreadActionRegistration,
   ThreadListProps,
+  ThreadTabActionContext,
 } from "../slot-contracts.js";
 
 export interface ChangeEvents {
