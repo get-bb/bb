@@ -17,6 +17,17 @@ export type {
   InternalDoNotUseSetupGuideSectionProps as SetupGuideSectionProps,
 } from "../app-contract.js";
 export type { DecisionEvents } from "../decision-events.js";
+export type {
+  EnvironmentsInApp,
+  FilesInApp,
+  HostsInApp,
+  PreferencesInApp,
+  ProjectsInApp,
+  ProvidersInApp,
+  SystemInApp,
+  TerminalsInApp,
+  ThreadsInApp,
+} from "./app-calls.js";
 export type { Http, Server } from "./server-services.js";
 export type { Mentions } from "../mentions.js";
 export type {

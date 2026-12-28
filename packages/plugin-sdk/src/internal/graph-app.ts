@@ -14,6 +14,7 @@ import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
 import { wrapAppAction } from "./app-actions.js";
+import { appCalls } from "./app-calls.js";
 import {
   contextKey,
   entryTags,
@@ -168,11 +169,23 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           : [];
       }),
     );
-    if (service.id === "threads") return client.threads;
+    const calls = appCalls(service.id, client.products, signal);
+    if (service.id === "threads")
+      return Object.freeze({ ...client.threads, ...calls });
     if (service.id === "interactions")
       return Object.freeze({ render: register });
     const key = coreClients[service.id];
     const product = key && client.products?.[key];
+    if (calls && !key) return calls;
+    if (calls)
+      return Object.freeze({
+        ...(product ?? {
+          observe() {
+            throw new Error(`"${service.id}" is not available in this app`);
+          },
+        }),
+        ...calls,
+      });
     if (key && !product)
       throw new Error(`"${service.id}" is not available in this app`);
     if (!product) {
