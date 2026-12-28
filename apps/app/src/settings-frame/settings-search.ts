@@ -1,11 +1,25 @@
 import type { IconName } from "@bb/shared-ui/icon";
-import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
-import {
-  type SettingsNavSection,
-  getSettingsSectionPath,
-  getSettingsTargetPath,
-  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
-} from "@/lib/settings-sections";
+
+export interface SettingsFrameSection {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: IconName;
+  readonly to: string;
+  readonly search: {
+    readonly keywords: readonly string[];
+    readonly settings: readonly {
+      readonly keywords: readonly string[];
+      readonly title: string;
+    }[];
+  };
+}
+
+export interface SettingsFramePlugin {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string | null;
+  readonly to: string;
+}
 
 export type HiddenSettings = Readonly<Record<string, readonly string[]>>;
 
@@ -32,9 +46,9 @@ export interface PluginSettingSearchEntry {
 
 interface BuildSettingsSearchItemsArgs {
   hiddenSettings: HiddenSettings;
-  pluginEntries: readonly PluginSettingsEntry[];
+  pluginEntries: readonly SettingsFramePlugin[];
   pluginSettings: readonly PluginSettingSearchEntry[];
-  sections: readonly SettingsNavSection[];
+  sections: readonly SettingsFrameSection[];
 }
 
 export function buildSettingsSearchItems(
@@ -42,10 +56,9 @@ export function buildSettingsSearchItems(
 ): SettingsSearchItem[] {
   return [
     ...args.sections.flatMap((section) => {
-      const { search } = section;
+      const { search, to } = section;
       const hidden = args.hiddenSettings[section.id];
       const icon = { kind: "section" as const, name: section.icon };
-      const to = getSettingsSectionPath(section.id);
       return [
         {
           anchor: null,
@@ -75,7 +88,7 @@ export function buildSettingsSearchItems(
         icon: plugin.icon,
         pluginId: plugin.id,
       };
-      const to = getSettingsTargetPath({ pluginId: plugin.id });
+      const { to } = plugin;
       return [
         {
           anchor: null,
@@ -153,16 +166,4 @@ export function searchSettings(
         left.index - right.index,
     )
     .map((match) => match.item);
-}
-
-export function readSettingsSearchAnchor(state: unknown): string | null {
-  if (
-    typeof state !== "object" ||
-    state === null ||
-    !(SETTINGS_SEARCH_ANCHOR_STATE_KEY in state)
-  ) {
-    return null;
-  }
-  const anchor = state[SETTINGS_SEARCH_ANCHOR_STATE_KEY];
-  return typeof anchor === "string" ? anchor : null;
 }

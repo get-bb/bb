@@ -18,7 +18,7 @@ import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 import { loadSettingsVisibilities } from "@/settings-sections/parts";
 import { HiddenSettingsCollector } from "./HiddenSettingsCollector";
-import type { HiddenSettings } from "./settings-search";
+import type { HiddenSettings } from "@/settings-frame/settings-search";
 
 const LOCAL_URL = "http://localhost:3000/";
 

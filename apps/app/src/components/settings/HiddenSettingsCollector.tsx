@@ -14,7 +14,7 @@ import {
   SETTINGS_SLOTS,
   type SettingsVisibilityProps,
 } from "@/lib/settings-slots";
-import type { HiddenSettings } from "./settings-search";
+import type { HiddenSettings } from "@/settings-frame/settings-search";
 import { SettingsSlotEntryMount } from "./SettingsSlotEntryMount";
 
 type SetHiddenSettings = Dispatch<SetStateAction<HiddenSettings>>;

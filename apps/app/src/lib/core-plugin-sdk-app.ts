@@ -20,6 +20,7 @@ export { experimental_resolveThreadStatus } from "@get-bb/plugin-sdk/internal/th
 export { experimental_machineIconName } from "@get-bb/plugin-sdk";
 export { InfoList as experimental_InfoList } from "@/components/secondary-panel/info/info-list";
 export { SurfaceInfoSection as experimental_InfoSection } from "@/components/plugin/ThreadContextCardSection";
+export { PluginIcon as experimental_PluginIcon } from "@/components/plugin/PluginIcon";
 export { PluginUrlLink as UrlLink } from "@/components/plugin/PluginUrlLink";
 export { ThreadStatusGlyph as experimental_ThreadStatusGlyph } from "@/components/thread/ThreadStatusGlyph";
 export { ThreadContextCardRow as experimental_ThreadContextCardRow } from "@/components/plugin/ThreadContextCardRow";
