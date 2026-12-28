@@ -34,14 +34,18 @@ export type AccessRole = "viewer" | "editor" | "admin";
  * Who else may use a member, when several people use one bb. Without it, only
  * the owner of the bb can.
  *
- * - `"everyone"`: each person who uses this bb. Use it for something of the
- *   caller's own, or when your code checks with `ctx.people.require`.
+ * - `"everyone"`: each person who uses this bb. Use it for something that is no
+ *   secret, or when your code checks with `ctx.people.require`.
+ * - `"own"`: something that each person has for themselves. Your code keeps it by
+ *   the ID of `ctx.people.me()`. An event goes to the person you work for when
+ *   you emit it.
  * - `{ thread: "editor" }`: whoever has that role on the thread. bb takes its ID
  *   from the input's `threadId` or `threadIds`, or else from the member's `id` or
  *   its `keys`. The same goes for `projectId`, `environmentId` and `hostId`.
  */
 export type Access =
   | "everyone"
+  | "own"
   | { readonly thread: AccessRole }
   | { readonly project: AccessRole }
   | { readonly environment: AccessRole }
@@ -276,7 +280,7 @@ export function local<T>(): Local<T> {
 const accessRoles: readonly unknown[] = ["viewer", "editor", "admin"];
 const accessPlaces = ["thread", "project", "environment", "machine"];
 function isAccess(value: unknown): value is Access {
-  if (value === "everyone") return true;
+  if (value === "everyone" || value === "own") return true;
   if (value === null || typeof value !== "object") return false;
   const [place, ...others] = Object.entries(value);
   return (
@@ -380,7 +384,7 @@ export function defineService(
         );
       if (!isAccess(access))
         throw new TypeError(
-          `"${id}.${name}" needs access "everyone" or one place and a role, such as { thread: "editor" }`,
+          `"${id}.${name}" needs access "everyone", "own" or one place and a role, such as { thread: "editor" }`,
         );
     }
     if (alias === undefined || member.kind === "slot") continue;

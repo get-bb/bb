@@ -350,8 +350,11 @@ const updatePresetInputSchema = z
 
 const threadIdSchema = z.string().startsWith("thr_");
 
+// Each call sees what its caller can see: access.ts has the rules.
+const open = { access: "everyone" } as const;
 export const TasksUi = defineService("tasks/ui", {
   createFolder: method({
+    ...open,
     alias: "createFolder",
     input: z
       .object({
@@ -362,6 +365,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ folder: folderSchema }).strict(),
   }),
   renameFolder: method({
+    ...open,
     alias: "renameFolder",
     input: z
       .object({ folderId: idSchema, name: nonBlankStringSchema })
@@ -369,6 +373,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ folder: folderSchema }).strict(),
   }),
   moveFolder: method({
+    ...open,
     alias: "moveFolder",
     input: z
       .object({ folderId: idSchema, parentFolderId: idSchema.nullable() })
@@ -376,6 +381,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ folder: folderSchema }).strict(),
   }),
   deleteFolder: method({
+    ...open,
     alias: "deleteFolder",
     input: z.object({ folderId: idSchema }).strict(),
     output: z
@@ -387,11 +393,13 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   listFolders: state({
+    ...open,
     alias: "listFolders",
     tags: () => [FOLDERS_TAG],
     output: z.object({ folders: z.array(folderSchema) }).strict(),
   }),
   createProject: method({
+    ...open,
     alias: "createProject",
     input: z
       .object({
@@ -409,11 +417,13 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ project: projectSchema }).strict(),
   }),
   updateProject: method({
+    ...open,
     alias: "updateProject",
     input: updateProjectInputSchema,
     output: z.object({ project: projectSchema }).strict(),
   }),
   renameProjectPrefix: method({
+    ...open,
     alias: "renameProjectPrefix",
     input: z
       .object({ projectId: idSchema, prefix: projectPrefixSchema })
@@ -421,6 +431,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: projectMutationResultSchema,
   }),
   deleteProject: method({
+    ...open,
     alias: "deleteProject",
     input: z
       .object({ projectId: idSchema, force: z.boolean().default(false) })
@@ -428,39 +439,46 @@ export const TasksUi = defineService("tasks/ui", {
     output: projectDeleteResultSchema,
   }),
   listProjects: state({
+    ...open,
     alias: "listProjects",
     tags: () => [PROJECTS_TAG],
     input: z.object({ folderId: idSchema.nullable().optional() }).strict(),
     output: z.object({ projects: z.array(projectSchema) }).strict(),
   }),
   createTask: method({
+    ...open,
     alias: "createTask",
     input: createTaskInputSchema,
     output: taskMutationResultSchema,
   }),
   getTask: state({
+    ...open,
     alias: "getTask",
     tags: ({ output }) => taskReadTags(output.task),
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ task: taskSchema.nullable() }).strict(),
   }),
   getTaskByKey: state({
+    ...open,
     alias: "getTaskByKey",
     tags: ({ output }) => taskReadTags(output.task),
     input: z.object({ taskKey: nonBlankStringSchema }).strict(),
     output: z.object({ task: taskSchema.nullable() }).strict(),
   }),
   updateTask: method({
+    ...open,
     alias: "updateTask",
     input: updateTaskInputSchema,
     output: taskMutationResultSchema,
   }),
   deleteTask: method({
+    ...open,
     alias: "deleteTask",
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }).strict(),
   }),
   listTasks: state({
+    ...open,
     alias: "listTasks",
     tags: ({ input }) => taskListTags(input),
     input: taskFilterSchema
@@ -482,6 +500,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   listAllTasks: state({
+    ...open,
     alias: "listAllTasks",
     description:
       "Every task matching the filters, unpaged, for views that show a whole project or filter.",
@@ -490,6 +509,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ tasks: z.array(taskSchema) }).strict(),
   }),
   boardMove: method({
+    ...open,
     alias: "boardMove",
     input: z
       .object({
@@ -503,6 +523,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: taskMutationResultSchema,
   }),
   moveTaskToProject: method({
+    ...open,
     alias: "moveTaskToProject",
     input: z
       .object({
@@ -514,6 +535,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: taskMutationResultSchema,
   }),
   createLabel: method({
+    ...open,
     alias: "createLabel",
     input: z
       .object({
@@ -525,22 +547,26 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ label: labelSchema }).strict(),
   }),
   updateLabel: method({
+    ...open,
     alias: "updateLabel",
     input: updateLabelInputSchema,
     output: z.object({ label: labelSchema }).strict(),
   }),
   deleteLabel: method({
+    ...open,
     alias: "deleteLabel",
     input: z.object({ labelId: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }).strict(),
   }),
   listLabels: state({
+    ...open,
     alias: "listLabels",
     tags: ({ input }) => [labelsTag(input.projectId)],
     input: z.object({ projectId: idSchema }).strict(),
     output: z.object({ labels: z.array(labelSchema) }).strict(),
   }),
   labelsByProject: state({
+    ...open,
     alias: "labelsByProject",
     description:
       "Each project's labels, keyed by project id. Unknown projects have no labels.",
@@ -549,6 +575,7 @@ export const TasksUi = defineService("tasks/ui", {
     tags: ({ input }) => input.keys.map(labelsTag),
   }),
   createComment: method({
+    ...open,
     alias: "createComment",
     input: z
       .object({
@@ -565,12 +592,14 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ comment: commentSchema }).strict(),
   }),
   listComments: state({
+    ...open,
     alias: "listComments",
     tags: ({ input }) => [commentsTag(input.taskId)],
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ comments: z.array(displayCommentSchema) }).strict(),
   }),
   listAttachments: state({
+    ...open,
     alias: "listAttachments",
     tags: ({ input }) =>
       "taskId" in input
@@ -586,6 +615,7 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ attachments: z.array(attachmentSchema) }).strict(),
   }),
   deleteAttachment: method({
+    ...open,
     alias: "deleteAttachment",
     input: z
       .object({
@@ -596,12 +626,14 @@ export const TasksUi = defineService("tasks/ui", {
     output: attachmentDeleteResultSchema,
   }),
   listTaskThreads: state({
+    ...open,
     alias: "listTaskThreads",
     tags: ({ input }) => [threadsTag(input.taskId)],
     input: z.object({ taskId: idSchema }).strict(),
     output: z.object({ taskThreads: z.array(taskThreadSchema) }).strict(),
   }),
   listTaskCardMeta: state({
+    ...open,
     alias: "listTaskCardMeta",
     description:
       "Attachment counts and starting or working agent threads of top-level tasks, in one project or all projects. Tasks with neither are omitted.",
@@ -622,6 +654,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   listTaskPullRequests: state({
+    ...open,
     alias: "listTaskPullRequests",
     tags: ({ input }) => [
       threadsTag(input.taskId),
@@ -636,6 +669,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   createPreset: method({
+    ...open,
     alias: "createPreset",
     input: z
       .object({
@@ -676,21 +710,25 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ preset: presetSchema }).strict(),
   }),
   updatePreset: method({
+    ...open,
     alias: "updatePreset",
     input: updatePresetInputSchema,
     output: z.object({ preset: presetSchema }).strict(),
   }),
   deletePreset: method({
+    ...open,
     alias: "deletePreset",
     input: z.object({ presetId: idSchema }).strict(),
     output: z.object({ deleted: z.boolean() }).strict(),
   }),
   listPresets: state({
+    ...open,
     alias: "listPresets",
     tags: () => [PRESETS_TAG],
     output: z.object({ presets: z.array(presetSchema) }).strict(),
   }),
   listMachines: state({
+    ...open,
     alias: "listMachines",
     input: z.object({}).strict(),
     output: z
@@ -702,6 +740,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   searchThreads: method({
+    ...open,
     alias: "searchThreads",
     input: z
       .object({
@@ -724,6 +763,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   listBbProjects: state({
+    ...open,
     alias: "listBbProjects",
     output: z
       .object({
@@ -736,6 +776,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   sidebarOpenTaskCount: state({
+    ...open,
     alias: "sidebarOpenTaskCount",
     tags: () => [ALL_TASKS_TAG],
     output: z
@@ -743,6 +784,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   sidebarSummary: state({
+    ...open,
     alias: "sidebarSummary",
     tags: () => [ALL_TASKS_TAG, ACTIVE_TASKS_TAG, PROJECTS_TAG],
     output: z
@@ -760,6 +802,7 @@ export const TasksUi = defineService("tasks/ui", {
       .strict(),
   }),
   delegate: method({
+    ...open,
     alias: "delegate",
     input: z
       .object({
@@ -771,16 +814,19 @@ export const TasksUi = defineService("tasks/ui", {
     output: z.object({ threadId: threadIdSchema }).strict(),
   }),
   taskThreadsAttach: method({
+    ...open,
     alias: "taskThreadsAttach",
     input: z.object({ taskId: idSchema, threadId: threadIdSchema }).strict(),
     output: z.object({ threadId: threadIdSchema }).strict(),
   }),
   taskThreadsDetach: method({
+    ...open,
     alias: "taskThreadsDetach",
     input: z.object({ taskId: idSchema, threadId: threadIdSchema }).strict(),
     output: z.object({ threadId: threadIdSchema }).strict(),
   }),
   ping: method({
+    ...open,
     alias: "ping",
     output: z.object({ ok: z.literal(true), version: z.string() }),
   }),

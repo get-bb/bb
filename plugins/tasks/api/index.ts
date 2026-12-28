@@ -6,6 +6,7 @@ import {
   type Attachment as StoredAttachment,
   type Comment as StoredComment,
   type Task as StoredTask,
+  type TaskThread,
   type TasksStore,
 } from "../db";
 import {
@@ -76,6 +77,8 @@ export interface TasksApiStore {
   projectPrefixExists(prefix: string, excludingProjectId: string): boolean;
   openTaskCount(): number;
   sidebarSummary(): SidebarProjectSummary[];
+  /** Those the caller can see: a task can be shared while a thread on it is not. */
+  seenThreads(threads: readonly TaskThread[]): Promise<TaskThread[]>;
 }
 
 export function createStore(database: PluginDatabase): TasksApiStore {
@@ -83,6 +86,7 @@ export function createStore(database: PluginDatabase): TasksApiStore {
 
   return {
     tasks,
+    seenThreads: async (threads) => [...threads],
     transaction<T>(operation: () => T): T {
       return database.transaction(operation)();
     },
@@ -541,7 +545,9 @@ async function listTaskPullRequests(
   store: TasksApiStore,
   taskId: string,
 ): Promise<TaskPullRequestsResult> {
-  const taskThreads = store.tasks.listTaskThreads(taskId);
+  const taskThreads = await store.seenThreads(
+    store.tasks.listTaskThreads(taskId),
+  );
 
   const unavailable = new Set<string>();
   const threadIdsByEnvironment = new Map<string, string[]>();
@@ -1025,11 +1031,26 @@ export function registerHandlers(
         throw error;
       }
     },
-    listTaskThreads(input) {
-      return { taskThreads: store.tasks.listTaskThreads(input.taskId) };
+    async listTaskThreads(input) {
+      return {
+        taskThreads: await store.seenThreads(
+          store.tasks.listTaskThreads(input.taskId),
+        ),
+      };
     },
-    listTaskCardMeta(input) {
-      return { cards: store.tasks.listTaskCardMeta(input.projectId ?? null) };
+    async listTaskCardMeta(input) {
+      const cards = store.tasks.listTaskCardMeta(input.projectId ?? null);
+      const seen = new Set(
+        (
+          await store.seenThreads(cards.flatMap((card) => card.activeThreads))
+        ).map(({ id }) => id),
+      );
+      return {
+        cards: cards.map((card) => ({
+          ...card,
+          activeThreads: card.activeThreads.filter(({ id }) => seen.has(id)),
+        })),
+      };
     },
     listTaskPullRequests: {
       async read(input) {

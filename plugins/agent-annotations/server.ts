@@ -38,6 +38,7 @@ export default definePlugin({
     ctx.mentions.register({
       id: ANNOTATION_MENTION_PROVIDER_ID,
       label: "Browser annotations",
+      access: "everyone",
       search: () => [],
       async resolve(id) {
         const parsed = annotationRecordSchema.safeParse(

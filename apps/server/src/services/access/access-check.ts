@@ -1,12 +1,22 @@
-import { roleAllows, type AccessRole } from "@bb/domain";
+import {
+  areHostPathsEqual,
+  getHostPathBasename,
+  normalizeHostPath,
+  roleAllows,
+  type AccessRole,
+} from "@bb/domain";
 import {
   getEnvironment,
   getHost,
+  getLatestSessionForHost,
   getOwnerUserId,
   getProject,
   getThreadPlace,
   isPersonalProject,
   isPresent,
+  listThreadSenders,
+  personReach,
+  placesAtFolder,
   projectsOfSharedThreads,
   roleOnEnvironment,
   roleOnHost,
@@ -18,6 +28,7 @@ import {
 import type { Context } from "hono";
 import { matchedRoutes } from "hono/route";
 import { ApiError } from "../../errors.js";
+import { joinHostPathSegments } from "../lib/host-path.js";
 import type { ClientViewer } from "../../ws/hub.js";
 import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
 import { reachOf, viewOf, type Principal } from "./principal.js";
@@ -83,6 +94,22 @@ export function getCaller(context: CallerReader): Caller {
 
 export function getCallerIfAny(context: CallerReader): Caller | null {
   return context.get(CALLER_CONTEXT_KEY) ?? null;
+}
+
+/**
+ * Whose own things this caller is about, such as their pins and saved prompts.
+ * An agent stands for the person who made its thread, unless it also works for
+ * others who can't see everything of that person anyway.
+ */
+export function personFor(db: DbConnection, caller: Caller): string | null {
+  const { principal, limited } = caller;
+  if (principal.kind !== "agent" || !limited) return caller.reach.userId;
+  const thread = getThreadPlace(db, principal.threadId);
+  if (thread === null) return null;
+  const others = listThreadSenders(db, thread).filter(
+    (id) => id !== principal.userId && !personReach(db, id).everything,
+  );
+  return others.length === 0 ? principal.userId : null;
 }
 
 /** The dependencies with only what the caller of this request can see. */
@@ -282,6 +309,55 @@ export function requireTerminalRole(
     throw forbiddenError(caller, ROLE_NEEDED.editor);
 }
 
+const READS_FILES = new Set([
+  "/files/read",
+  "/files/list",
+  "/files/paths",
+  "/files/previews",
+]);
+
+/**
+ * Whether a request for files stays inside a folder that the caller works in:
+ * an environment, a project's checkout or a thread's storage. The machine checks
+ * that no path or link leads out of that folder.
+ */
+function staysInOwnFolder(
+  deps: AccessCheckDeps,
+  caller: Caller,
+  pattern: string,
+  body: unknown,
+): boolean {
+  if (!isRecord(body)) return false;
+  const isList = pattern === "/files/list" || pattern === "/files/paths";
+  const folder = isList ? body.path : body.rootPath;
+  const hostId =
+    body.hostId ??
+    readPrimaryHostIdFromDataDir({ dataDir: deps.config.dataDir });
+  if (typeof folder !== "string" || typeof hostId !== "string") return false;
+  const path = normalizeHostPath(folder);
+  if (path === null) return false;
+  const works = (on: "environment" | "project" | "thread", id: string) =>
+    roleAllows(
+      roleOn(deps.db, caller.reach, on, id),
+      on === "thread" && READS_FILES.has(pattern) ? "viewer" : "editor",
+    );
+  const places = placesAtFolder(deps.db, hostId, path);
+  if (
+    places.environments.some((id) => works("environment", id)) ||
+    places.projects.some((id) => works("project", id))
+  )
+    return true;
+  const threadId = getHostPathBasename(path);
+  const session = getLatestSessionForHost(deps.db, { hostId });
+  if (threadId === null || session === null) return false;
+  return (
+    areHostPathsEqual(
+      path,
+      joinHostPathSegments(session.dataDir, "thread-storage", threadId),
+    ) && works("thread", threadId)
+  );
+}
+
 /** Every request to the public API passes here before its route runs. */
 export async function checkRouteAccess(
   context: Context,
@@ -307,6 +383,11 @@ export async function checkRouteAccess(
     method === "GET" || TAKES_A_FILE.has(`${method} ${pattern}`)
       ? undefined
       : await readBody(context);
+  if (
+    pattern.startsWith("/files/") &&
+    staysInOwnFolder(deps, caller, pattern, body)
+  )
+    return;
   for (const [field, on] of Object.entries(namedFields)) {
     for (const id of [query[field], isRecord(body) ? body[field] : null])
       if (typeof id === "string" && id !== "")

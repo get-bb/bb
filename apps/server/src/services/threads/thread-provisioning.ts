@@ -334,6 +334,7 @@ export function requestThreadProvision(
       sequence: request.sequence,
       opening: true,
       initiator,
+      userId: args.senderUserId,
       input: args.input,
       hostId: hostIdForEnvironmentIntent(deps, args.environmentIntent),
     }));
@@ -491,6 +492,7 @@ function appendReprovisionTurnRequest(
         sequence: request.sequence,
         opening: false,
         initiator: args.initiator,
+        userId: args.senderUserId,
         input: args.input,
         hostId: args.environment.hostId,
       }));

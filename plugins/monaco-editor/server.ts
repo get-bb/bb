@@ -103,10 +103,13 @@ function apply(
       const bundleDir = await ensureMonacoBundleDir((message) =>
         ctx.log.info(message),
       );
-      assetLease = await ctx.files.defaultHost().createPreview({
-        rootPath: bundleDir,
-        ttlMs: ASSET_LEASE_TTL_MS,
-      });
+      // These are the editor's own files, and one lease serves everyone.
+      assetLease = await ctx.ownWork(() =>
+        ctx.files.defaultHost().createPreview({
+          rootPath: bundleDir,
+          ttlMs: ASSET_LEASE_TTL_MS,
+        }),
+      );
     }
     return assetLease;
   }

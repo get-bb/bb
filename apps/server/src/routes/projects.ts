@@ -15,6 +15,7 @@ import {
 } from "../services/machines/environment-storage.js";
 import { isMachineRequest } from "../request-access.js";
 import { viewDeps } from "../services/access/access-check.js";
+import { runForCaller } from "../services/plugins/plugin-actor.js";
 import {
   countProjectSources,
   findOrCreateProjectByLocalPathSource,
@@ -572,9 +573,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     });
 
     return context.json(
-      await deps.promptHistory.use<PromptHistoryEntry[]>(
-        (history) => history.ofProject(projectId, { limit }),
-        () => [],
+      await runForCaller(context, () =>
+        deps.promptHistory.use<PromptHistoryEntry[]>(
+          (history) => history.ofProject(projectId, { limit }),
+          () => [],
+        ),
       ),
     );
   });

@@ -470,6 +470,7 @@ export function appendAndQueueSendThreadMessageInTransaction({
         sequence: appended.sequence,
         opening: target.kind === "thread-start",
         initiator,
+        userId: senderUserId,
         input,
         hostId: threadTargetHostId({ db }, thread),
       }));

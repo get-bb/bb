@@ -58,15 +58,18 @@ const memoryUpdateInputSchema = z
 
 export const Memory = defineService("memory", {
   listMemories: method({
+    access: "own",
     output: z.object({ memories: z.array(memoryRecordSchema) }).strict(),
     alias: "listMemories",
   }),
   updateMemory: method({
+    access: "own",
     input: memoryUpdateInputSchema,
     output: z.object({ memory: memoryRecordSchema }).strict(),
     alias: "updateMemory",
   }),
   deleteMemory: method({
+    access: "own",
     input: z
       .object({
         id: z.string(),

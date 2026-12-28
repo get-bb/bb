@@ -78,6 +78,7 @@ import {
   THREAD_STORAGE_PATH_LIST_INCLUDE_HIDDEN,
 } from "../path-list-policy.js";
 import { parseFileListLimit } from "../file-list-query.js";
+import { runForCaller } from "../../services/plugins/plugin-actor.js";
 import { createThreadDerivedCache } from "../../services/threads/thread-derived-cache.js";
 import { toThreadResponseFromThread } from "../../services/threads/thread-runtime-display.js";
 
@@ -408,9 +409,11 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     });
 
     return context.json(
-      await deps.promptHistory.use<PromptHistoryEntry[]>(
-        (history) => history.ofThread(threadId, { limit }),
-        () => [],
+      await runForCaller(context, () =>
+        deps.promptHistory.use<PromptHistoryEntry[]>(
+          (history) => history.ofThread(threadId, { limit }),
+          () => [],
+        ),
       ),
     );
   });

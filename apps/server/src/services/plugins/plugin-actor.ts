@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DbConnection } from "@bb/db";
-import { callerOf } from "../access/access-check.js";
+import {
+  callerOf,
+  getCallerIfAny,
+  type Caller,
+  type CallerReader,
+} from "../access/access-check.js";
 import { principalOf, type ActingFor } from "../access/principal.js";
 
 /**
@@ -30,4 +35,18 @@ export function currentCallFor(db: DbConnection): CurrentCall {
 
 export function runFor<T>(actor: ActingFor | null, run: () => T): T {
   return actors.run(actor, run);
+}
+
+/** Whose rights a plugin has while it works for this caller. */
+export function actingFor(caller: Caller | null): ActingFor | null {
+  const principal = caller?.principal;
+  if (principal === undefined || principal.kind === "plugin") return null;
+  return principal.kind === "agent"
+    ? { kind: "agent", threadId: principal.threadId }
+    : { kind: "person", userId: principal.userId };
+}
+
+/** For a route that a plugin answers: the plugin works for its caller. */
+export function runForCaller<T>(context: CallerReader, run: () => T): T {
+  return runFor(actingFor(getCallerIfAny(context)), run);
 }

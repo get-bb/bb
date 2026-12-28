@@ -1,5 +1,5 @@
-import { Cli, Projects, Storage, PromptHistory } from "@get-bb/plugin";
-import { PluginUse } from "@get-bb/plugin/bb-only";
+import { Cli, People, Projects, Storage } from "@get-bb/plugin";
+import { Lifecycle, PromptHistory } from "@get-bb/plugin/experimental";
 import {
   cliCommand,
   CliError,
@@ -25,6 +25,7 @@ import {
   createStarredPromptStore,
   STARRED_PROMPT_MIGRATIONS,
   type StarredPrompt,
+  type StarredPromptStore,
 } from "./store.js";
 
 const STARRED_RESULT_LIMIT = 20;
@@ -40,22 +41,21 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-const inject = [Cli, Projects, PromptHistory, Storage] as const;
-const optional = [PluginUse] as const;
+const inject = [
+  Cli,
+  Lifecycle,
+  People,
+  Projects,
+  PromptHistory,
+  Storage,
+] as const;
 const provides = [PromptLibrary] as const;
-export default definePlugin({ inject, optional, provides, apply });
-function apply(
-  ctx: ServerContext<typeof inject, typeof provides, typeof optional>,
-): void {
-  let countUse = () => {};
-  ctx.inject([PluginUse], ({ pluginUse }) => {
-    countUse = () => pluginUse.record();
-  });
-  const db = ctx.storage.sqlite();
-  ctx.storage.migrate(db, STARRED_PROMPT_MIGRATIONS);
-  const store = createStarredPromptStore(db);
-
-  const controller = new AbortController();
+/** What one person starred and sent. */
+function createLibrary(
+  ctx: ServerContext<typeof inject, typeof provides>,
+  store: StarredPromptStore,
+  signal: AbortSignal,
+) {
   const index = createSearchIndex<SearchItem>();
   const historyCache = createHistoryCache(
     (args) => ctx.promptHistory.list(args),
@@ -65,7 +65,7 @@ function apply(
         offset < entries.length;
         offset += INDEX_CHUNK_SIZE
       ) {
-        controller.signal.throwIfAborted();
+        signal.throwIfAborted();
         for (const candidate of entries.slice(
           offset,
           offset + INDEX_CHUNK_SIZE,
@@ -79,7 +79,7 @@ function apply(
         await new Promise((resolve) => setImmediate(resolve));
       }
     },
-    controller.signal,
+    signal,
   );
   let refresh: Promise<void> | null = null;
   let refreshedAt = -Infinity;
@@ -92,7 +92,7 @@ function apply(
     if (namesPending !== null) return namesPending;
     if (Date.now() - namesRefreshedAt < 60_000) return Promise.resolve();
     namesPending = ctx.projects
-      .list({ includePersonal: true, signal: controller.signal })
+      .list({ includePersonal: true, signal: signal })
       .then((projects) => {
         names = new Map(projects.map((project) => [project.id, project.name]));
         namesRefreshedAt = Date.now();
@@ -120,19 +120,6 @@ function apply(
       });
     return refresh;
   }
-
-  ctx.effect(() => {
-    const warmup = setImmediate(() => {
-      if (refreshedAt === -Infinity && historyError === null)
-        void loadHistory().catch(() => {});
-      void refreshNames().catch(() => {});
-    });
-    return async () => {
-      clearImmediate(warmup);
-      controller.abort();
-      await Promise.allSettled([refresh, namesPending]);
-    };
-  });
 
   function inScope(candidate: HistoryCandidate, input: SearchPromptsInput) {
     if (input.scope === "thread") return candidate.threadId === input.threadId;
@@ -296,15 +283,67 @@ function apply(
     return { id, title };
   }
 
-  ctx.provide(PromptLibrary, {
+  return {
+    list: () => store.list(),
+    markUsed: (id: string) => store.markUsed(id, Date.now()),
     search,
-    star: ({ prompt, title }) => ({
-      id: star({ text: prompt.text, mentions: prompt.mentions }, title).id,
+    setTitle,
+    star,
+    unstar: (id: string) => store.unstar(id),
+    warmUp() {
+      if (refreshedAt === -Infinity && historyError === null)
+        void loadHistory().catch(() => {});
+      void refreshNames().catch(() => {});
+    },
+    settled: () => Promise.allSettled([refresh, namesPending]),
+  };
+}
+
+export default definePlugin({ inject, provides, apply });
+function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
+  const db = ctx.storage.sqlite();
+  ctx.storage.migrate(db, STARRED_PROMPT_MIGRATIONS);
+
+  const controller = new AbortController();
+  const libraries = new Map<string, ReturnType<typeof createLibrary>>();
+  function libraryOf(personId: string) {
+    let library = libraries.get(personId);
+    if (library === undefined) {
+      library = createLibrary(
+        ctx,
+        createStarredPromptStore(db, personId),
+        controller.signal,
+      );
+      libraries.set(personId, library);
+    }
+    return library;
+  }
+  /** "" is the owner of the bb, and the plugin when it works on its own. */
+  async function mine() {
+    const person = await ctx.people.me();
+    return libraryOf(person === null || person.isOwner ? "" : person.id);
+  }
+
+  ctx.effect(() => {
+    const warmup = setImmediate(() => libraryOf("").warmUp());
+    return async () => {
+      clearImmediate(warmup);
+      controller.abort();
+      await Promise.all(
+        [...libraries.values()].map((library) => library.settled()),
+      );
+    };
+  });
+
+  ctx.provide(PromptLibrary, {
+    search: async (input) => (await mine()).search(input),
+    star: async ({ prompt: { text, mentions }, title }) => ({
+      id: (await mine()).star({ text, mentions }, title).id,
     }),
-    setTitle: ({ id, title }) => setTitle(id, title),
-    unstar: ({ id }) => ({ unstarred: store.unstar(id) }),
-    markUsed({ id }) {
-      store.markUsed(id, Date.now());
+    setTitle: async ({ id, title }) => (await mine()).setTitle(id, title),
+    unstar: async ({ id }) => ({ unstarred: (await mine()).unstar(id) }),
+    async markUsed({ id }) {
+      (await mine()).markUsed(id);
     },
     recordInsertion() {
       countUse();
@@ -314,6 +353,7 @@ function apply(
   ctx.cli.register(
     defineCli({
       name: "prompts",
+      access: "everyone",
       summary: "Search previous prompts and manage starred prompts",
       description:
         "Without a query, starred prompts appear before recent ones in the composer's Prompts… picker (Ctrl+R). Search matches titles and prompt text, with exact title matches first. A query otherwise ranks both in one list: prompts that start with the query first, then by match type (exact, word start, typo, inside a word, abbreviation), then starred prompts and prompts of the searching composer's kind (thread starts in the new-thread composer, follow-ups in a thread), then by relevance decayed by age. Previous prompts come from bb's prompt history.",
@@ -355,7 +395,7 @@ function apply(
             { kind: "at-most-one", options: ["project", "thread"] },
           ],
           async run({ options, positionals }) {
-            const result = await search({
+            const result = await (await mine()).search({
               query: positionals.query.join(" "),
               scope:
                 options.thread !== undefined
@@ -396,8 +436,8 @@ function apply(
         list: cliCommand({
           summary: "List starred prompts, most recently used first",
           options: { json: JSON_OPTION },
-          run({ options }) {
-            const prompts = store.list();
+          async run({ options }) {
+            const prompts = (await mine()).list();
             if (options.json) {
               return {
                 exitCode: 0,
@@ -444,8 +484,8 @@ function apply(
             },
             json: JSON_OPTION,
           },
-          run({ options, positionals }) {
-            const starred = star(
+          async run({ options, positionals }) {
+            const starred = (await mine()).star(
               {
                 text: positionals.text.join(" "),
                 mentions: [],
@@ -478,7 +518,7 @@ function apply(
             clear: { type: "boolean", description: "Remove the title" },
             json: JSON_OPTION,
           },
-          run({ options, positionals }) {
+          async run({ options, positionals }) {
             if (
               options.clear
                 ? positionals.title.length > 0
@@ -491,7 +531,7 @@ function apply(
             const title = promptTitleSchema.parse(
               options.clear ? null : positionals.title.join(" "),
             );
-            const result = setTitle(positionals.id, title);
+            const result = (await mine()).setTitle(positionals.id, title);
             return {
               exitCode: 0,
               stdout: options.json
@@ -512,8 +552,8 @@ function apply(
             },
           ],
           options: { json: JSON_OPTION },
-          run({ options, positionals }) {
-            if (!store.unstar(positionals.id)) {
+          async run({ options, positionals }) {
+            if (!(await mine()).unstar(positionals.id)) {
               throw new CliError(`Unknown starred prompt: ${positionals.id}`, {
                 code: "unknown_prompt",
                 hint: "Run `bb prompts list` for starred prompt ids.",

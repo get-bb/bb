@@ -10,6 +10,7 @@ import {
   eq,
   getTableColumns,
   isNull,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -20,6 +21,15 @@ export const MAX_ENTRY_BYTES = 256 * 1024;
 export type Row = typeof entries.$inferSelect;
 export type Position = Pick<Row, "createdAt" | "sequence" | "id">;
 
+export interface Asking {
+  readonly id: string;
+  readonly isOwner: boolean;
+}
+const whose = ({ id, isOwner }: Asking) => ({
+  userId: id,
+  isOwner: isOwner ? 1 : 0,
+});
+
 function prepare(db: PluginDatabase) {
   const short = sql`octet_length(${entries.input}) <= ${MAX_ENTRY_BYTES}`;
   const limit = sql.placeholder("limit");
@@ -28,11 +38,15 @@ function prepare(db: PluginDatabase) {
     desc(entries.sequence),
     desc(entries.id),
   ];
+  const own = or(
+    eq(entries.userId, sql.placeholder("userId")),
+    and(isNull(entries.userId), sql`${sql.placeholder("isOwner")}`),
+  );
   const newest = (where?: SQL) =>
     db
       .select()
       .from(entries)
-      .where(and(where, short))
+      .where(and(where, own, short))
       .orderBy(...newestFirst)
       .limit(limit)
       .prepare();
@@ -55,6 +69,7 @@ function prepare(db: PluginDatabase) {
         and(
           eq(entries.projectId, sql.placeholder("projectId")),
           eq(entries.scope, "project"),
+          own,
           isNull(threads.deletedAt),
           short,
         ),
@@ -96,18 +111,18 @@ export class HistoryStore {
       .run();
   }
 
-  page(before: Position | null, limit: number): Row[] {
+  page(person: Asking, before: Position | null, limit: number): Row[] {
     return before === null
-      ? this.#queries.newest.all({ limit })
-      : this.#queries.older.all({ ...before, limit });
+      ? this.#queries.newest.all({ ...whose(person), limit })
+      : this.#queries.older.all({ ...whose(person), ...before, limit });
   }
 
-  ofProject(projectId: string, limit: number): Row[] {
-    return this.#queries.ofProject.all({ projectId, limit });
+  ofProject(person: Asking, projectId: string, limit: number): Row[] {
+    return this.#queries.ofProject.all({ ...whose(person), projectId, limit });
   }
 
-  ofThread(threadId: string, limit: number): Row[] {
-    return this.#queries.ofThread.all({ threadId, limit });
+  ofThread(person: Asking, threadId: string, limit: number): Row[] {
+    return this.#queries.ofThread.all({ ...whose(person), threadId, limit });
   }
 
   thread(threadId: string) {

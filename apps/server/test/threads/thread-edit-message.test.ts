@@ -662,6 +662,7 @@ describe("editThreadMessage", () => {
                 expect.objectContaining({ text: "Replacement first message" }),
               ],
               hostId: environment.hostId,
+              userId: null,
             },
           ],
         ]);

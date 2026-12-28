@@ -1,10 +1,36 @@
-import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
+import type { Client, People } from "@get-bb/plugin";
+import {
+  defineTool,
+  type ConversationId,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { num, obj } from "@earendil-works/pi-schema";
 import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 
 export interface AgentTool {
   tool: ToolRegistration;
   presenter: ToolPresenter;
+}
+
+/**
+ * A tool runs in bb's own process, so without this it could reach everything in
+ * the bb. It has the rights of its thread's agent, as any other agent.
+ */
+export function asAgentOf(
+  threadOf: (conversationId: ConversationId) => Promise<string | undefined>,
+  actAs: Client<typeof People>["actAs"],
+  tool: ToolRegistration,
+): ToolRegistration {
+  const { execute } = tool;
+  return {
+    ...tool,
+    execute: async (args, api, context) => {
+      const thread = await threadOf(api.conversationId);
+      if (thread === undefined)
+        throw new Error("This conversation belongs to no thread of this bb");
+      return actAs({ thread }, async () => execute(args, api, context));
+    },
+  };
 }
 
 const MAX_WAIT_SECONDS = 600;

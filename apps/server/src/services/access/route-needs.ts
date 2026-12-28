@@ -136,7 +136,7 @@ export const routeNeeds: RouteNeeds<typeof publicApiRoutes> = {
     reorder: "owner",
     defaultExecutionOptions: projectOfThread("viewer"),
     newThreadExecution: projectOfThread("viewer"),
-    promptHistory: "own",
+    promptHistory: projectOfThread("viewer"),
     createSource: [...project("admin"), inBody("host", "editor", "hostId")],
     updateSource: project("admin"),
     deleteSource: project("admin"),

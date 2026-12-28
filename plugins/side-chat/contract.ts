@@ -3,6 +3,8 @@ import { z } from "zod";
 
 export const SideChat = defineService("side-chat", {
   createSideChat: method({
+    // bb checks the fork itself: whoever makes it needs to see the thread.
+    access: "everyone",
     input: z
       .object({
         sourceThreadId: z.string().trim().min(1),

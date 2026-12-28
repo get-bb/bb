@@ -189,10 +189,12 @@ export type StandardSchemaV1InferOutput<Schema extends StandardSchemaV1> =
 export type PluginAccessRole = "viewer" | "editor" | "admin";
 /**
  * Who may use something of a plugin besides the owner of the bb: everyone who
- * uses it, or whoever has a role on a place that the call names.
+ * uses it, each person for what is their own, or whoever has a role on a place
+ * that the call names.
  */
 export type PluginAccess =
   | "everyone"
+  | "own"
   | { readonly thread: PluginAccessRole }
   | { readonly project: PluginAccessRole }
   | { readonly environment: PluginAccessRole }

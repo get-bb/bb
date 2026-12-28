@@ -22,6 +22,8 @@ export const entries = sqliteTable(
     sequence: integer("request_sequence").notNull(),
     input: text("input").notNull(),
     createdAt: integer("created_at").notNull(),
+    /** Who sent it. Null for the owner, before others could use the bb. */
+    userId: text("user_id"),
   },
   (row) => [
     uniqueIndex("prompt_history_entries_thread_request_idx").on(

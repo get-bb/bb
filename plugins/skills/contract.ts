@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const SkillsScreen = defineService("bb--skills", {
   marketplace: state({
+    access: "everyone",
     description: "Whether a plugin that finds new skills is on.",
     output: z.boolean(),
   }),

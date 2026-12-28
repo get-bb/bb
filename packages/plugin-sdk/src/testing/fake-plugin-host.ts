@@ -1,4 +1,9 @@
-import { testGraph } from "../internal/test-graph.js";
+import { createContextRuntime } from "../internal/context-runtime.js";
+import { readTags } from "../internal/read-tags.js";
+import { createWatch } from "../internal/stream-owner.js";
+import type { definePlugin } from "../next.js";
+import { testApply, testGraph, testProducts } from "../injection.js";
+import { createFakePeople, type FakePeople } from "./people.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import {
@@ -412,6 +417,8 @@ export interface FakePluginBehaviorDrivers {
     signal: string,
     payload: unknown,
   ): Promise<void>;
+  /** The other people who use this bb, for a plugin that serves them too. */
+  readonly experimental_people: FakePeople;
   submitInteraction(id: string, value: JsonValue): void;
   cancelInteraction(id: string): void;
   /**
@@ -1633,7 +1640,7 @@ function createFakePluginHostInternal(
     },
   };
 
-  const fakeOwner = { id: "usr_fake_owner", name: "Owner", isOwner: true };
+  const fakePeople = createFakePeople();
   const bb: BbPluginApi = {
     experimental_experiment(key) {
       assertLive();
@@ -1650,13 +1657,7 @@ function createFakePluginHostInternal(
     internal_DO_NOT_USE_onThreadWrite(): never {
       throw new Error("Pass fakeService(ThreadWrites) in services");
     },
-    internal_DO_NOT_USE_people: {
-      me: async () => fakeOwner,
-      list: async () => [fakeOwner],
-      role: async () => "admin",
-      require: async () => {},
-      actAs: (_personId, run) => run(),
-    },
+    internal_DO_NOT_USE_people: fakePeople.service,
     get internal_DO_NOT_USE_terminalShells(): never {
       throw new Error("Pass fakeService(TerminalShells, ...) in services");
     },
@@ -2030,6 +2031,8 @@ function createFakePluginHostInternal(
     async setSettings(values) {
       await setSettingsValues(values);
     },
+
+    experimental_people: fakePeople.harness,
 
     experimental_watchRpc(method, read) {
       const producer = watchProducers.get(method);

@@ -238,8 +238,12 @@ const ownCalls = {
 };
 export const gitRpcContract = defineRpcContract({ ...calls, ...ownCalls });
 
-const forEnvironment = <Method extends string>(method: Method) => ({
+const forEnvironment = <Method extends string>(
+  method: Method,
+  role: "viewer" | "editor" = "viewer",
+) => ({
   id: z.string().min(1),
+  access: { environment: role },
   alias: { method, id: "environmentId", discoverable: true },
 });
 const without = { environmentId: true } as const;
@@ -250,6 +254,7 @@ const members = {
     input: calls.status.input,
     output: calls.status.output,
     keyTags: calls.status.keyTags,
+    access: { environment: "viewer" },
     alias: { method: "status", discoverable: true },
   }),
   workspaceStatus: state({
@@ -278,6 +283,8 @@ const members = {
     input: calls.patches.input,
     output: calls.patches.output,
     keyTags: calls.patches.keyTags,
+    // The environment is inside each key.
+    access: "everyone",
     alias: { method: "patches", discoverable: true },
   }),
   repos: state({
@@ -307,13 +314,13 @@ const members = {
     tags: ({ id }) => [gitViewedTag(id)],
   }),
   markViewed: method({
-    ...forEnvironment("markViewed"),
+    ...forEnvironment("markViewed", "editor"),
     description: calls.markViewed.experimental_description,
     input: calls.markViewed.input.omit(without),
     output: calls.markViewed.output,
   }),
   clearViewed: method({
-    ...forEnvironment("clearViewed"),
+    ...forEnvironment("clearViewed", "editor"),
     description: calls.clearViewed.experimental_description,
     input: calls.clearViewed.input.omit(without),
     output: calls.clearViewed.output,
@@ -340,6 +347,7 @@ export const GitService = defineService(
       input: ownCalls.otherRepoChanges.input,
       output: ownCalls.otherRepoChanges.output,
       keyTags: ownCalls.otherRepoChanges.keyTags,
+      access: { environment: "viewer" },
       alias: { method: "otherRepoChanges", discoverable: true },
     }),
     fetchRemoteBranches: method({
@@ -348,7 +356,7 @@ export const GitService = defineService(
       output: ownCalls.fetchRemoteBranches.output,
     }),
     setMergeBase: method({
-      ...forEnvironment("setMergeBase"),
+      ...forEnvironment("setMergeBase", "editor"),
       description: ownCalls.setMergeBase.experimental_description,
       input: ownCalls.setMergeBase.input.omit(without),
       output: ownCalls.setMergeBase.output,

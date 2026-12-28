@@ -307,6 +307,7 @@ const PEOPLE_COLUMNS = [
   ["pending_interactions", "resolved_by_user_id"],
   ["projects", "is_private"],
   ["threads", "is_private"],
+  ["prompt_history_entries", "user_id"],
   ["users", "is_owner"],
   ["users", "created_at"],
   ["users", "removed_at"],
@@ -316,6 +317,7 @@ function dropPeopleSchema(db: DbConnection): void {
   const sqlite = db.$client;
   sqlite.exec(`
     DROP INDEX IF EXISTS users_owner_idx;
+    DROP INDEX IF EXISTS prompt_history_entries_user_idx;
     DROP TABLE IF EXISTS access_grants;
     DROP TABLE IF EXISTS access_invites;
     DROP TABLE IF EXISTS access_log;

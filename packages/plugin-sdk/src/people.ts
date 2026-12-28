@@ -8,6 +8,17 @@ export interface Person {
   readonly isOwner: boolean;
 }
 
+/**
+ * Who can read an agent's instructions besides the owner: whoever writes in a
+ * thread can ask its agent for them.
+ */
+export interface InstructionReaders {
+  /** The one person who writes there. Null when it is several. */
+  readonly person: Person | null;
+  /** Whether all of them can see the thread's project. */
+  readonly project: boolean;
+}
+
 /** Where a role counts: one of bb's own places, or the whole bb. */
 export type Place =
   | "bb"
@@ -36,9 +47,16 @@ export interface People {
    * "not found" or "not allowed", as bb's own calls do.
    */
   require(role: PluginAccessRole, place: Place): Promise<void>;
+  /** The same for something that only the owner of this bb may do. */
+  requireOwner(): Promise<void>;
   /**
    * Do something with the rights of one person, for work that starts later, such
-   * as a schedule that they made. It fails once that person has left.
+   * as a schedule that they made. It fails once that person has left. A provider
+   * whose agent works inside your plugin acts for the agent of a thread:
+   * `{ thread: "thr_123" }`.
    */
-  actAs<T>(personId: string, run: () => Promise<T>): Promise<T>;
+  actAs<T>(
+    who: string | { readonly thread: string },
+    run: () => Promise<T>,
+  ): Promise<T>;
 }

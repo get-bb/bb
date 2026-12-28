@@ -400,6 +400,8 @@ export interface MessageSent {
   /** Whether this message starts the thread. */
   readonly opening: boolean;
   readonly initiator: "user" | "agent" | "system";
+  /** The person who wrote it. Null when an agent or bb sent it. */
+  readonly userId?: string | null;
   readonly input: PluginDispatchInput["blocks"];
   /** The machine that the thread runs on, or will run on when bb already knows it. */
   readonly hostId: string | null;

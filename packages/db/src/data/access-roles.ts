@@ -16,10 +16,12 @@ import {
   accessGrants,
   environments,
   hosts,
+  projectSources,
   threadEnvironmentLinks,
   threads,
   users,
 } from "../schema.js";
+import { hostPathEquals } from "./host-path-sql.js";
 import { getOwnerUserId } from "./users.js";
 
 /** What the rules need to know about a thread. */
@@ -144,8 +146,9 @@ export function getThreadPlace(
 
 function rootOf(db: DbQueryConnection): DbConnection {
   const root = rootConnectionOf(db);
-  if (root === undefined) throw new Error("Expected a bb database connection");
-  return root;
+  if (root !== undefined) return root;
+  if ("$client" in db) return db as DbConnection;
+  throw new Error("Expected a bb database connection");
 }
 
 const prepareProjectPlace = (db: DbQueryConnection) =>
@@ -385,6 +388,39 @@ export function roleOnEnvironment(
     .where(eq(environments.id, environmentId))
     .get();
   return environment === undefined ? null : reach.environment(environment);
+}
+
+/** What bb keeps in a folder of a machine: environments, and project sources. */
+export function placesAtFolder(
+  db: DbQueryConnection,
+  hostId: string,
+  path: string,
+): { environments: string[]; projects: string[] } {
+  const root = rootOf(db);
+  return {
+    environments: root
+      .select({ id: environments.id })
+      .from(environments)
+      .where(
+        and(
+          eq(environments.hostId, hostId),
+          hostPathEquals(environments.path, path),
+        ),
+      )
+      .all()
+      .map(({ id }) => id),
+    projects: root
+      .select({ id: projectSources.projectId })
+      .from(projectSources)
+      .where(
+        and(
+          eq(projectSources.hostId, hostId),
+          hostPathEquals(projectSources.path, path),
+        ),
+      )
+      .all()
+      .map(({ id }) => id),
+  };
 }
 
 export function roleOnHost(

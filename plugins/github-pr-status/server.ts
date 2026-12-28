@@ -2,6 +2,7 @@ import {
   Cli,
   Environments,
   Hosts,
+  People,
   Storage,
   Threads,
   type Client,
@@ -137,6 +138,7 @@ const inject = [
   Cli,
   Environments,
   Hosts,
+  People,
   Storage,
   Threads,
   PullRequestHost,
@@ -408,8 +410,9 @@ function githubPrStatusPlugin(
       if (queuedLoads.length === 0) loadsStartedAt = Date.now();
       queuedLoads.push({ environmentId, url, refresh, resolve });
       clearTimeout(loadTimer);
+      // One load can answer several people.
       loadTimer = setTimeout(
-        runQueuedLoads,
+        () => ctx.ownWork(runQueuedLoads),
         Math.min(
           LOAD_BATCH_QUIET_MS,
           Math.max(0, loadsStartedAt + LOAD_BATCH_MAX_MS - Date.now()),
@@ -674,9 +677,16 @@ function githubPrStatusPlugin(
   ctx.on("threads/idle", checkThread);
   ctx.on("threads/failed", checkThread);
 
+  /** `gh` on the machine is signed in as the owner of this bb. */
+  async function asOwner<T>(run: () => Promise<T>): Promise<T> {
+    await ctx.people.requireOwner();
+    return run();
+  }
+
   ctx.cli.register(
     defineCli({
       name: "pull-request",
+      access: "everyone",
       summary: "Inspect and manage an environment's GitHub pull request",
       description:
         "Runs gh on the environment's machine against its current branch. The machine must be online; bb does not wake it.",
@@ -686,6 +696,9 @@ function githubPrStatusPlugin(
           positionals: ENVIRONMENT_POSITIONAL,
           options: { json: JSON_OPTION },
           async run(input) {
+            await ctx.people.require("viewer", {
+              environment: input.positionals["environment-id"],
+            });
             const result = await store.read(
               input.positionals["environment-id"],
               { viewer: false },
@@ -704,7 +717,7 @@ function githubPrStatusPlugin(
           options: { json: JSON_OPTION },
           run: (input) =>
             runCliAction(
-              () => markReady(input.positionals["environment-id"]),
+              () => asOwner(() => markReady(input.positionals["environment-id"])),
               input.options.json,
             ),
         }),
@@ -714,7 +727,7 @@ function githubPrStatusPlugin(
           options: { json: JSON_OPTION },
           run: (input) =>
             runCliAction(
-              () => markDraft(input.positionals["environment-id"]),
+              () => asOwner(() => markDraft(input.positionals["environment-id"])),
               input.options.json,
             ),
         }),
@@ -733,9 +746,11 @@ function githubPrStatusPlugin(
           run: (input) =>
             runCliAction(
               () =>
-                merge(
-                  input.positionals["environment-id"],
-                  input.options.method,
+                asOwner(() =>
+                  merge(
+                    input.positionals["environment-id"],
+                    input.options.method,
+                  ),
                 ),
               input.options.json,
             ),

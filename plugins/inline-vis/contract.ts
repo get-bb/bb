@@ -24,6 +24,8 @@ export type PreviewTarget = z.infer<typeof previewTargetSchema>;
 
 export const InlineVis = defineService("inline-vis", {
   inlineAssets: method({
+    // The place is inside the target.
+    access: "everyone",
     input: z
       .object({
         target: previewTargetSchema,
@@ -34,6 +36,7 @@ export const InlineVis = defineService("inline-vis", {
     alias: "inlineAssets",
   }),
   preparePreview: method({
+    access: { thread: "viewer" },
     input: z
       .object({
         threadId: z.string().trim().min(1),

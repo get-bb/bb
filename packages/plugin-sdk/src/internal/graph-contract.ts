@@ -303,7 +303,7 @@ function idsIn(value: unknown, names: readonly string[]): string[] | undefined {
 
 /** The places that a value names, for an `access` that asks for a role there. */
 export function namedPlaces(access: PluginAccess, value: unknown): string[] {
-  if (access === "everyone") return [];
+  if (typeof access === "string") return [];
   const place = Object.keys(access)[0] as keyof typeof placeFields;
   return idsIn(value, placeFields[place]) ?? idsIn(value, ["keys"]) ?? [];
 }

@@ -334,25 +334,28 @@ what a plugin uses, which goes against decision 2. So there is no `useSdk` here,
 
 **Checks:** [app service tests][app-services].
 
-## 24. An app entry waits like a server entry
+## 24. A plugin says who else may use it, and works with their rights
 
-An app entry starts when every service in `inject` is there with a version that
-fits, and stops when one goes away. Before, it always started: a call to a missing
-service failed, and what it added to a missing plugin's slot was never drawn.
-`optional` and `ctx.inject` work as on the server.
+Several people can use one bb. A plugin whose author never thought of them must not
+show them anything. So a member without `access` is only for the owner of the bb, and
+the same goes for commands, tools, mentions, routes and events.
 
-- The app knows the UI services from the entries it has loaded. The plugin list
-  says which server services run. A plugin's own server service never holds back
-  its UI, because that UI may be where the missing setting is filled in.
-- When an optional service comes or goes, bb applies the whole entry again. A
-  child scope would keep the rest of the UI mounted, but every kind of slot would
-  need to add and remove single entries. This happens when a plugin is turned on
-  or off, not in normal use. While bb starts, an entry waits for optional UI
-  that is still loading, so it is applied once.
-- bb's own services count as present. The plugins page says what a UI waits for.
+A contract names a role on a place that the call is about, "everyone", or "own". bb
+checks it before the plugin runs, and sends an event only to people who may see it.
+The word is part of the contract, so a caller can read it too.
 
-**Checks:** [app loader tests][app-loader].
+Inside a call, everything the plugin asks of bb has the rights of whoever called.
+A plugin that only passes calls on needs no checks of its own, and can't give
+somebody more than they have by mistake. `ctx.ownWork` is the way out, and it is easy
+to find in a review. `People` gives the rest: who is asking, and may they do this.
 
+bb adds no sandbox. A plugin is code that the owner trusts, and it can still give
+away what it knows. Roles are bb's own: a plugin can ask for one, and can't add one.
+
+**Checks:** [plugin access tests][access], [bb's own plugins][bundled-access].
+
+[access]: ../../apps/server/test/access/plugin-access.test.ts
+[bundled-access]: ../../apps/server/test/access/bundled-plugins.test.ts
 [app-services]: ../../packages/plugin/src/__tests__/app.test.tsx
 [thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
 [tables]: ../../packages/plugin/src/__tests__/tables.test.ts

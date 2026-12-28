@@ -94,6 +94,7 @@ export const Worktrees = defineService("environment-git-worktree", {
       })
       .strict(),
     output: z.object({ branch: z.string().min(1).nullable() }).strict(),
+    access: { project: "editor" },
     alias: "defaultBaseBranch",
   }),
   listBranchableFolders: method({
@@ -104,6 +105,7 @@ export const Worktrees = defineService("environment-git-worktree", {
       })
       .strict(),
     output: z.object({ folders: z.array(z.string().min(1)) }).strict(),
+    access: { project: "editor" },
     alias: "listBranchableFolders",
   }),
   listExistingWorktrees: method({
@@ -114,6 +116,7 @@ export const Worktrees = defineService("environment-git-worktree", {
       })
       .strict(),
     output: z.object({ worktrees: z.array(discoveredWorktreeSchema) }).strict(),
+    access: { project: "editor" },
     alias: "listExistingWorktrees",
   }),
   warmPoolStatus: state({

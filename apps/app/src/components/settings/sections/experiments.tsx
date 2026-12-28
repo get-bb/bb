@@ -84,6 +84,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Move the bb server to another machine from Settings → Machines, and export or import server data with bb server.",
   },
+  sharing: {
+    label: "Sharing with other people",
+    description:
+      "Invite people to this bb and choose what each of them can see and do: a thread, a project or everything. Needs Require sign-in. While this is off, only you can use this bb; the people and what you gave them are kept for when you turn it on again.",
+  },
 };
 
 export function visibleExperimentKeys(

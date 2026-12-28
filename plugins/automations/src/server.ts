@@ -3,6 +3,7 @@ import {
   Cli,
   Files,
   Hosts,
+  People,
   Projects,
   Providers,
   Server,
@@ -11,7 +12,8 @@ import {
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { ProviderRetry } from "@get-bb/plugins/provider-retry";
+import { ProviderRetry } from "bb-plugin-provider-retry/contract";
+import { accessibleService } from "./access.js";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -33,6 +35,7 @@ export default definePlugin({
     Cli,
     Files,
     Hosts,
+    People,
     Projects,
     Providers,
     Server,
@@ -50,6 +53,7 @@ export default definePlugin({
       threads: ctx.threads,
       projects: ctx.projects,
       server: ctx.server,
+      actAs: ctx.people.actAs,
       changed(event: AutomationChange) {
         if (ctx.signal.aborted) return;
         void provided.emit("changed", event).catch((error: unknown) => {
@@ -72,7 +76,7 @@ export default definePlugin({
     const scriptRuns = createScriptRunScope();
     ctx.effect(() => () => scriptRuns.stop());
 
-    const service = createAutomationService({
+    const everything = createAutomationService({
       system: ctx.system,
       projects: ctx.projects,
       providers: ctx.providers,
@@ -83,8 +87,11 @@ export default definePlugin({
       scriptRuns,
     });
 
+    const service = accessibleService(ctx.people, db, everything);
+
     const provided = ctx.provide(Automations, {
       ...service,
+      create: (input) => service.create(input),
       list: async (input) => service.list(input),
       pause: async (input) => service.pause(input),
       resume: async (input) => service.resume(input),

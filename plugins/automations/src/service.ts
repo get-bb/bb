@@ -88,26 +88,35 @@ type ServiceApi = import("./run.js").ScriptRunApi & {
 
 export interface AutomationService {
   overview(): Promise<AutomationsOverviewResponse>;
-  list(input: ListAutomationsInput): AutomationReadResult[];
+  list(
+    input: ListAutomationsInput,
+  ): AutomationReadResult[] | Promise<AutomationReadResult[]>;
   get(input: {
     projectId: string;
     automationId: string;
   }): Promise<AutomationDetailReadResult>;
   create(
     input: ResolvedCreateAutomationInput,
+    /** Whom it belongs to. Null for the owner of this bb. */
+    userId?: string | null,
   ): Promise<AutomationDetailResponse>;
   update(input: UpdateAutomationInput): Promise<AutomationDetailResponse>;
   delete(input: {
     projectId: string;
     automationId: string;
   }): Promise<{ ok: true }>;
-  pause(input: { projectId: string; automationId: string }): AutomationResponse;
+  pause(input: {
+    projectId: string;
+    automationId: string;
+  }): AutomationResponse | Promise<AutomationResponse>;
   resume(input: {
     projectId: string;
     automationId: string;
-  }): AutomationResponse;
+  }): AutomationResponse | Promise<AutomationResponse>;
   run(input: RunAutomationInput): Promise<AutomationRunRpcResponse>;
-  runs(input: ResolvedAutomationRunsInput): AutomationRunListResponse;
+  runs(
+    input: ResolvedAutomationRunsInput,
+  ): AutomationRunListResponse | Promise<AutomationRunListResponse>;
 }
 
 function requireProjectAutomation(
@@ -629,7 +638,7 @@ export function createAutomationService(args: {
   db: Db;
   pluginDataDir: string;
   scriptRuns: ScriptRunScope;
-}): AutomationService {
+}) {
   const { bb, db, pluginDataDir, scriptRuns } = args;
 
   return {
@@ -669,7 +678,10 @@ export function createAutomationService(args: {
       });
     },
 
-    async create(payload) {
+    async create(
+      payload: ResolvedCreateAutomationInput,
+      userId: string | null = null,
+    ) {
       const project = await requireProjectAvailable(
         args.projects,
         payload.projectId,
@@ -711,6 +723,7 @@ export function createAutomationService(args: {
           execution: stored.execution,
           origin: payload.origin,
           createdByThreadId: payload.createdByThreadId ?? null,
+          userId,
           nextRunAt: computeInitialNextRunAt({
             trigger: payload.trigger,
             enabled: payload.enabled,
@@ -1016,5 +1029,5 @@ export function createAutomationService(args: {
           hasMore && last ? encodeRunCursor(last.startedAt, last.id) : null,
       });
     },
-  };
+  } satisfies AutomationService;
 }

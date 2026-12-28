@@ -17,6 +17,7 @@ async function start() {
   const tasks = fakeService(Tasks, {
     get: (id) => all.get(id) ?? null,
     byKey: (key) => [...all.values()].find((task) => task.key === key) ?? null,
+    canEdit: () => true,
   });
   const { bb, harness } = createFakePluginHost({
     pluginId: "bb--task-dependencies",

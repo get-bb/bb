@@ -62,6 +62,7 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "threadTimelineResponseSchema.pendingSteers.systemMessageSubject.outcomes",
       "threadTimelineResponseSchema.pendingSteers.systemMessageSubject.outcomes.interruption",
       "threadTimelineResponseSchema.pendingSteers.systemMessageSubject.outcomes.interruption.cause",
+      "sendQueuedMessageResponseSchema.queuedMessage.senderUserId",
       "sendQueuedMessageResponseSchema.queuedMessage.systemNotice.subject.outcomes",
       "sendQueuedMessageResponseSchema.queuedMessage.systemNotice.subject.outcomes.interruption",
       "sendQueuedMessageResponseSchema.queuedMessage.systemNotice.subject.outcomes.interruption.cause",

@@ -97,6 +97,7 @@ import {
   getPluginSafeMode,
   getThread,
   getLatestThreadSequence,
+  hasOtherPeople,
   listDuePluginSchedules,
   pluginScheduleKey,
   listInstalledPlugins,
@@ -126,13 +127,13 @@ import {
 } from "../access/access-check.js";
 import { principalOf, type ActingFor } from "../access/principal.js";
 import {
-  actingFor,
   closedMessage,
   deniedToCaller,
   isPluginOpen,
   mayUsePart,
   requireMemberAccess,
 } from "./plugin-access.js";
+import { instructionReaders } from "./plugin-people.js";
 import { toHostRecord } from "../lib/entity-lookup.js";
 import {
   catalogEntryMetadata,
@@ -201,6 +202,7 @@ import {
   type PluginSettingsView,
 } from "./plugin-settings.js";
 import { createPluginActivation } from "./plugin-activation.js";
+import { actingFor } from "./plugin-actor.js";
 import { pluginDirectory } from "./plugin-directory.js";
 import {
   createManagedPluginArtifacts,
@@ -1439,6 +1441,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
   /** The agent of a thread, when others than the owner can write there. */
   function sharedThreadAgent(threadId: string): Caller | null {
+    if (!hasOtherPeople(deps.db)) return null;
     const caller = callerOf(
       deps.db,
       principalOf(deps.db, { kind: "agent", threadId }),
@@ -3151,7 +3154,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           pluginId: id,
           provider: (ctx) => {
             try {
-              return provider(ctx);
+              const readers = instructionReaders(deps.db, ctx);
+              return provider(
+                readers === undefined
+                  ? ctx
+                  : { ...ctx, experimental_readers: readers },
+              );
             } catch (error) {
               const message =
                 error instanceof Error ? error.message : String(error);

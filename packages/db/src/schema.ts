@@ -1446,6 +1446,10 @@ export const promptHistoryEntries = sqliteTable(
     requestSequence: integer("request_sequence").notNull(),
     input: text("input").notNull(),
     createdAt: integer("created_at").notNull(),
+    /** Who sent it. Null for entries of the owner from before others could join. */
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
   },
   (table) => [
     uniqueIndex("prompt_history_entries_thread_request_idx").on(
@@ -1459,6 +1463,9 @@ export const promptHistoryEntries = sqliteTable(
       table.requestSequence,
       table.id,
     ),
+    index("prompt_history_entries_user_idx")
+      .on(table.userId)
+      .where(sql`${table.userId} is not null`),
     index("prompt_history_entries_created_idx").on(
       table.createdAt,
       table.requestSequence,

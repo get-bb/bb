@@ -130,6 +130,7 @@
     "version": "1.1",
     "members": {
       "byKey": "state e36d7b6b9347",
+      "canEdit": "state 4bc1d6e5912e",
       "changed": "event 2f4cff4fcc95",
       "create": "method 9e329fd72d5b",
       "get": "state e36d7b6b9347",

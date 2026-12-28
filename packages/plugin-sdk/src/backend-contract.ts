@@ -2096,7 +2096,15 @@ export interface PluginAgents {
    * A repeated registration within one factory execution is rejected.
    */
   contributeInstructions(
-    provider: (ctx: { threadId: string; projectId: string }) => string | null,
+    provider: (ctx: {
+      threadId: string;
+      projectId: string;
+      /**
+       * Who else can read them. Left out when that is only the owner of the bb.
+       * Experimental: see docs/api_to_audit.md.
+       */
+      experimental_readers?: import("./people.js").InstructionReaders;
+    }) => string | null,
   ): void;
   /**
    * Add HTTP MCP servers to agent sessions. The callback gets the context

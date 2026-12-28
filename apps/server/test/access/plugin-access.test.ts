@@ -46,6 +46,11 @@ const contracts = `
     announce: method({ input: thread }),
     said: event(thread, { access: { thread: "viewer" } }),
     whispered: event(thread),
+    mineToo: method({ output: z.string(), access: "own" }),
+    remember: method({ access: "own" }),
+    remembered: event(z.object({}), { access: "own" }),
+    asAgent: method({ input: thread, output: z.array(z.string()) }),
+    asPerson: method({ input: z.object({ person: z.string() }), output: z.array(z.string()) }),
   });
   export const Relay = defineService("relay", {
     whose: method({ output: z.unknown(), access: "everyone" }),
@@ -61,6 +66,8 @@ const notes = `
     inject: [Agents, Cli, Http, Mentions, People, Threads],
     provides: [Notes],
     apply(ctx) {
+      ctx.on("agents/instructions", ({ readers }) =>
+        "readers: " + JSON.stringify(readers ?? "only the owner"));
       const ids = async () => (await ctx.threads.list({})).map(({ id }) => id).sort();
       const who = async (call) => {
         const me = await ctx.people.me();
@@ -85,6 +92,10 @@ const notes = `
           await provided.emit("said", { threadId });
           await provided.emit("whispered", { threadId });
         },
+        mineToo: async () => (await ctx.people.me())?.name ?? "nobody",
+        async remember() { await provided.emit("remembered", {}); },
+        asAgent: ({ threadId }) => ctx.people.actAs({ thread: threadId }, ids),
+        asPerson: ({ person }) => ctx.people.actAs(person, ids),
       });
       ctx.http.route("GET", "/open", async (context) => context.json(await ctx.people.me()), { access: "everyone" });
       ctx.http.route("GET", "/closed", (context) => context.json("closed"));
@@ -173,6 +184,20 @@ const ask = async (
     ...rest,
   });
   return status === 200 ? body.result : [status, body.error.code];
+};
+
+const listen = async (caller: TestCaller) => {
+  const heard: string[] = [];
+  const socket = new WebSocket(
+    `${server.baseUrl.replace("http", "ws")}/ws`,
+    { headers: caller.headers },
+  );
+  socket.on("message", (data) => {
+    const message = JSON.parse(String(data));
+    if (message.type === "plugin-signal") heard.push(message.channel);
+  });
+  await new Promise((resolve) => socket.once("open", resolve));
+  return { heard, close: () => socket.close() };
 };
 
 beforeAll(async () => {
@@ -272,20 +297,46 @@ describe("a plugin that several people use", () => {
     );
   });
 
+  it("sends something of one person only to them", async () => {
+    const [mine, theirs] = await Promise.all([listen(owner), listen(sam)]);
+    expect(await ask(sam, "mineToo")).toBe("Sam");
+    await ask(sam, "remember");
+    await ask(owner, "announce", { input: { threadId: shared } });
+    await expect
+      .poll(() => theirs.heard)
+      .toEqual(["svc.notes.remembered", "svc.notes.said"]);
+    await expect.poll(() => mine.heard).toContain("svc.notes.said");
+    expect(mine.heard).not.toContain("svc.notes.remembered");
+    mine.close();
+    theirs.close();
+  });
+
+  it("knows who can read an agent's instructions", async () => {
+    const told = (threadId: string, projectId: string) =>
+      server.pluginService
+        .listInstructionContributions()
+        .find(({ pluginId }) => pluginId === "notes")
+        ?.provider({ threadId, projectId });
+    expect(told(hidden, otherProject)).toBe('readers: "only the owner"');
+    expect(told(shared, project)).toBe(
+      'readers: {"person":null,"project":true}',
+    );
+  });
+
+  it("works later with the rights of one person or one agent", async () => {
+    const as = (member: string, input: object) => ask(owner, member, { input });
+    expect(await as("asPerson", { person: sam.id })).toEqual([shared]);
+    expect(await as("asPerson", { person: "usr_gone" })).toEqual([
+      403,
+      "forbidden",
+    ]);
+    expect(await as("asAgent", { threadId: shared })).toEqual([shared]);
+    expect(await as("asAgent", { threadId: hidden })).toEqual(
+      [hidden, shared].sort(),
+    );
+  });
+
   it("sends an event only to those who can see what it is about", async () => {
-    const listen = async (caller: TestCaller) => {
-      const heard: string[] = [];
-      const socket = new WebSocket(
-        `${server.baseUrl.replace("http", "ws")}/ws`,
-        { headers: caller.headers },
-      );
-      socket.on("message", (data) => {
-        const message = JSON.parse(String(data));
-        if (message.type === "plugin-signal") heard.push(message.channel);
-      });
-      await new Promise((resolve) => socket.once("open", resolve));
-      return { heard, close: () => socket.close() };
-    };
     const [mine, theirs] = await Promise.all([listen(owner), listen(sam)]);
     await ask(owner, "announce", { input: { threadId: shared } });
     await ask(owner, "announce", { input: { threadId: hidden } });

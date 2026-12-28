@@ -3,10 +3,12 @@ import type { DbConnection } from "@bb/db";
 import type { PluginAccess, PluginRpcAccess } from "@get-bb/plugin-sdk";
 import { BbHttpError } from "@bb/sdk";
 import { namedPlaces } from "@get-bb/plugin-sdk/internal/graph-contract";
+import { readPluginRpcRefusal } from "@get-bb/plugin-sdk/internal/host-policy";
 import { ApiError } from "../../errors.js";
 import {
   callerOf,
   forbiddenError,
+  personFor,
   requireRole,
   type Caller,
 } from "../access/access-check.js";
@@ -27,7 +29,7 @@ const places = {
   machine: "host",
 } as const;
 
-function placeOf(rule: Exclude<PluginAccess, "everyone">) {
+function placeOf(rule: Exclude<PluginAccess, string>) {
   const [name, role] = Object.entries(rule)[0]!;
   return { on: places[name as keyof typeof places], role };
 }
@@ -94,6 +96,14 @@ export function requireMemberAccess(
   if (!mayUsePart(caller, plugin, { open: access !== null }))
     throw new ApiError(403, "access_denied", closedMessage(caller, what));
   if (access === null || access.rule === "everyone") return;
+  if (access.rule === "own") {
+    if (personFor(db, caller) !== null) return;
+    throw new ApiError(
+      403,
+      "access_denied",
+      `${what} is something of one person, and several people can write in this thread`,
+    );
+  }
   const { on, role } = placeOf(access.rule);
   const ids = access.places(input);
   if (ids.length === 0)
@@ -110,13 +120,19 @@ export function deniedToCaller(
   actor: ActingFor | null,
   error: unknown,
 ): { code: "not_found" | "forbidden"; message: string } | null {
-  if (
-    actor === null ||
-    !(error instanceof BbHttpError) ||
-    (error.status !== 403 && error.status !== 404) ||
-    !callerOf(db, principalOf(db, actor)).limited
-  )
-    return null;
+  if (actor === null) return null;
+  const refusal = readPluginRpcRefusal(error);
+  const isDenied =
+    refusal === null
+      ? error instanceof BbHttpError &&
+        (error.status === 403 || error.status === 404)
+      : refusal.code === "not_found" || refusal.code === "forbidden";
+  if (!isDenied || !callerOf(db, principalOf(db, actor)).limited) return null;
+  if (refusal !== null) {
+    const { code, message } = refusal;
+    return { code: code === "not_found" ? code : "forbidden", message };
+  }
+  if (!(error instanceof BbHttpError)) return null;
   return {
     code: error.status === 404 ? "not_found" : "forbidden",
     message: error.message.replace(/^HTTP \d+: /u, ""),
@@ -125,6 +141,8 @@ export function deniedToCaller(
 
 /** Whose windows get an event. */
 export function eventAudience(
+  db: DbConnection,
+  actor: ActingFor | null,
   plugin: PluginOpenness,
   access: PluginAccess | undefined,
   payload: unknown,
@@ -133,18 +151,15 @@ export function eventAudience(
   if (!open || (access === undefined && !opensTheRest(plugin)))
     return (viewer) => !viewer.limited;
   if (access === undefined || access === "everyone") return () => true;
+  if (access === "own") {
+    const caller = actor === null ? null : callerOf(db, principalOf(db, actor));
+    if (caller === null || !caller.limited) return (viewer) => !viewer.limited;
+    const personId = personFor(db, caller);
+    return ({ userId }) => userId === personId;
+  }
   const { on, role } = placeOf(access);
   const ids = namedPlaces(access, payload);
   return (viewer) =>
     !viewer.limited ||
     (ids.length > 0 && ids.every((id) => viewer.has(role, on, id)));
-}
-
-/** Whose rights a plugin has while it works for this caller. */
-export function actingFor(caller: Caller | null): ActingFor | null {
-  const principal = caller?.principal;
-  if (principal === undefined || principal.kind === "plugin") return null;
-  return principal.kind === "agent"
-    ? { kind: "agent", threadId: principal.threadId }
-    : { kind: "person", userId: principal.userId };
 }

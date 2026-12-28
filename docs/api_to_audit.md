@@ -7227,3 +7227,21 @@ Before stabilization, decide whether the classification rules (chassis, battery,
 graphical session) belong to the server or should be a provider hook, whether
 `os` should name the marketing version (macOS "Tahoe"), and whether other
 attention kinds (cleanup failure) should be muted per machine too.
+
+## Who may use something of a plugin (`experimental_access`, `experimental_readers`)
+
+The V1 forms of what the plugin API calls `access`. `experimental_access` on an RPC
+method, a command, an agent tool, a mention provider and an HTTP route says who
+besides the owner may use it. Without it, only the owner can. `experimental_readers`
+of `agents.contributeInstructions` says who else can ask the agent for its
+instructions: it is left out while that is only the owner. The test harness has
+`experimental_people` to call a plugin as somebody else.
+
+Docs: `several-people.md` in the plugin authoring skill, decision 24 in
+`docs/plugin-sdk-framework/decisions.md`.
+
+Core callers: every contract of the new plugin API goes through it, and bb's own
+plugins.
+
+Before stabilization, decide whether V1 plugins need this at all: a plugin can move
+to the new API instead, where these words are stable.

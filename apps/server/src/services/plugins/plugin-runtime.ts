@@ -2275,7 +2275,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             wireOwner(channel) ?? row.id,
             channel,
             payload,
-            eventAudience(openness(row.id), access, payload),
+            eventAudience(
+              deps.db,
+              currentActor(),
+              openness(row.id),
+              access,
+              payload,
+            ),
           );
       },
       settingsChanged: () => {
