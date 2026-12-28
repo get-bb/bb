@@ -116,6 +116,7 @@ import {
   setPluginSafeMode,
   type InstalledPluginRow,
   type PluginMarketplaceRow,
+  listPluginAudiences,
 } from "@bb/db";
 import { toHostRecord } from "../lib/entity-lookup.js";
 import {
@@ -316,6 +317,8 @@ export interface PluginService {
   listCodeOwners(): { location: string; owner: string }[];
   list(): InstalledPlugin[];
   shellSummary(): PluginShellSummaryResponse;
+  /** Whether people other than the owner can use a plugin. */
+  isOpenToEveryone(id: string): boolean;
   getDisplayName(id: string): string;
   providerCatalog(): Array<{
     id: string;
@@ -1364,6 +1367,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     });
   }
 
+  function isOpenToEveryone(id: string): boolean {
+    return listPluginAudiences(deps.db).get(id) === "everyone";
+  }
+
   function shellSummary(): PluginShellSummaryResponse {
     return {
       version: PLUGIN_SHELL_SUMMARY_VERSION,
@@ -1943,6 +1950,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     list,
     shellSummary,
+    isOpenToEveryone,
     getDisplayName(id) {
       return (
         loaded.get(id)?.manifest.name ?? identities.get(id)?.manifest.name ?? id

@@ -63,6 +63,7 @@ import {
   listMachineProviders,
 } from "../services/plugins/plugin-machine-provider-registry.js";
 import type { ServerAppDeps, ServerRuntimeConfig } from "../types.js";
+import { viewDeps } from "../services/access/access-check.js";
 import type { PluginService } from "../services/plugins/plugin-service.js";
 import { ApiError } from "../errors.js";
 import { readMultipartFormData } from "./multipart-form-data.js";
@@ -166,7 +167,7 @@ export function registerSystemRoutes(
   });
 
   get(routes.attention, (context) =>
-    context.json({ hasAttention: hasActiveThreadAttention(deps.db) }),
+    context.json({ hasAttention: hasActiveThreadAttention(viewDeps(context, deps).db) }),
   );
 
   function readAppKeybindingOverrides(): AppKeybindingOverrides {
@@ -308,7 +309,7 @@ export function registerSystemRoutes(
     context.header("cache-control", "no-store");
     return context.json({
       confirmDesktopQuit: getAppSettings(deps.db).confirmDesktopQuit,
-      runningAgentCount: listRunningThreads(deps.db).length,
+      runningAgentCount: listRunningThreads(viewDeps(context, deps).db).length,
     });
   });
 

@@ -40,6 +40,11 @@ export interface Reach {
   readonly userId: string;
   /** True when nothing on this bb is out of reach. */
   readonly everything: boolean;
+  /**
+   * True for an Editor of the server or of some project. Shared machines and
+   * threads outside projects are for them, not for someone with one link.
+   */
+  works(): boolean;
   server(): AccessRole | null;
   project(projectId: string): AccessRole | null;
   thread(thread: ThreadPlace): AccessRole | null;
@@ -65,6 +70,7 @@ interface UserGrants {
 
 interface GrantCache {
   byUser: Map<string, UserGrants>;
+  present: Map<string, boolean>;
   others: boolean | undefined;
 }
 
@@ -74,7 +80,7 @@ function cacheOf(db: DbQueryConnection): GrantCache {
   const root = rootConnectionOf(db) ?? db;
   let cache = caches.get(root);
   if (cache === undefined) {
-    cache = { byUser: new Map(), others: undefined };
+    cache = { byUser: new Map(), present: new Map(), others: undefined };
     caches.set(root, cache);
   }
   return cache;
@@ -205,19 +211,21 @@ function threadRole(
   return answer(projectRole(db, grants, (thread ?? start).projectId));
 }
 
+/**
+ * Folders and branches follow the threads that use them, so the worktree of a
+ * private thread stays private. One that no thread uses belongs to its project.
+ */
 function environmentRole(
   db: DbQueryConnection,
   reach: Pick<Reach, "project" | "thread">,
   environment: { id: string; projectId: string },
 ): AccessRole | null {
-  let role = reach.project(environment.projectId);
-  if (role === "admin") return role;
   const root = rootOf(db);
   const linked = root
     .select({ id: threadEnvironmentLinks.threadId })
     .from(threadEnvironmentLinks)
     .where(eq(threadEnvironmentLinks.environmentId, environment.id));
-  for (const thread of root
+  const users = root
     .select({
       id: threads.id,
       projectId: threads.projectId,
@@ -235,21 +243,23 @@ function environmentRole(
         ),
       ),
     )
-    .all()) {
-    role = strongerRole(role, reach.thread(thread));
-    if (role === "admin") break;
-  }
-  return role;
+    .all();
+  if (users.length === 0) return reach.project(environment.projectId);
+  return users.reduce<AccessRole | null>(
+    (role, thread) =>
+      role === "admin" ? role : strongerRole(role, reach.thread(thread)),
+    null,
+  );
 }
 
 function hostRole(
   db: DbQueryConnection,
-  reach: Pick<Reach, "environment" | "server">,
+  reach: Pick<Reach, "environment" | "server" | "works">,
   userId: string,
   host: HostPlace,
 ): AccessRole | null {
   if (reach.server() === "admin" || host.ownerUserId === userId) return "admin";
-  if (host.isShared) return "editor";
+  if (host.isShared && reach.works()) return "editor";
   // The machine of a thread they can see: they see its name, no more.
   const visible = rootOf(db)
     .select({ id: environments.id, projectId: environments.projectId })
@@ -266,13 +276,19 @@ const NOTHING: UserGrants = {
   threads: new Map(),
 };
 
-function isPresent(db: DbQueryConnection, userId: string): boolean {
+/** False for someone who was removed from this bb. */
+export function isPresent(db: DbQueryConnection, userId: string): boolean {
+  const { present } = cacheOf(db);
+  const known = present.get(userId);
+  if (known !== undefined) return known;
   const user = rootOf(db)
     .select({ removedAt: users.removedAt })
     .from(users)
     .where(eq(users.id, userId))
     .get();
-  return user !== undefined && user.removedAt === null;
+  const is = user !== undefined && user.removedAt === null;
+  present.set(userId, is);
+  return is;
 }
 
 /** What a person can reach. Read live: a role taken away counts at once. */
@@ -288,6 +304,12 @@ export function personReach(db: DbQueryConnection, userId: string): Reach {
     userId,
     get everything() {
       return isOwner || grants().server === "admin";
+    },
+    works: () => {
+      const { projects, server } = grants();
+      return [server, ...projects.values()].some((role) =>
+        roleAllows(role, "editor"),
+      );
     },
     server: () => grants().server,
     project: (projectId) => projectRole(db, grants(), projectId),
@@ -333,6 +355,7 @@ export function agentReach(db: DbQueryConnection, threadId: string): Reach {
     get everything() {
       return people.every((reach) => reach.everything);
     },
+    works: () => people.every((reach) => reach.works()),
     server: () => common((reach) => reach.server()),
     project: (projectId) => common((reach) => reach.project(projectId)),
     thread: (thread) => common((reach) => reach.thread(thread)),

@@ -255,6 +255,8 @@ describe("a person's view of the database", () => {
         .open(sam, personReach(db, sam))
         .$client.prepare("SELECT id FROM hosts")
         .all();
+    expect(hostsSeen()).toEqual([]);
+    give(sam, on.project(project), "editor");
     expect(hostsSeen()).toHaveLength(1);
     db.$client.prepare("UPDATE hosts SET is_shared = 0").run();
     expect(hostsSeen()).toEqual([]);

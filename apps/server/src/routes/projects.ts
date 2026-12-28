@@ -14,6 +14,7 @@ import {
   deleteMachineEnvironmentVariable,
 } from "../services/machines/environment-storage.js";
 import { isMachineRequest } from "../request-access.js";
+import { viewDeps } from "../services/access/access-check.js";
 import {
   countProjectSources,
   findOrCreateProjectByLocalPathSource,
@@ -478,19 +479,22 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     const options: ProjectListOptions = {
       includePersonal: query.includePersonal === "true",
     };
+    const view = viewDeps(context, deps);
     if (includes.has("threads")) {
-      return context.json(buildProjectsWithThreadsResponse(deps, options));
+      return context.json(buildProjectsWithThreadsResponse(view, options));
     }
     return context.json(
       buildProjectResponsesFromRows(
-        deps,
-        listDiscoverableProjects(deps, options),
+        view,
+        listDiscoverableProjects(view, options),
       ),
     );
   });
 
   get(routes.sidebarBootstrap, (context, query) =>
-    context.json(buildSidebarBootstrapResponse(deps, query)),
+    context.json(
+      buildSidebarBootstrapResponse(viewDeps(context, deps), query),
+    ),
   );
 
   post(routes.create, async (context, payload) => {
@@ -529,7 +533,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
 
   get(routes.get, (context) =>
     context.json(
-      buildProjectResponsesFromRows(deps, [
+      buildProjectResponsesFromRows(viewDeps(context, deps), [
         requirePublicProject(deps.db, context.req.param("id")),
       ])[0],
     ),

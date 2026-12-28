@@ -19,6 +19,7 @@ import {
 } from "@bb/host-daemon-contract";
 import type { HostProviderCliInstallJob } from "@bb/server-contract";
 import type { AppDeps } from "../types.js";
+import { viewDeps } from "../services/access/access-check.js";
 import {
   getProviderInstallations,
   invalidateProviderInstallationStatus,
@@ -184,7 +185,7 @@ export function registerHostRoutes(
 
   get(routes.list, (context, query) =>
     context.json(
-      listPublicHostsWithStatus(deps, {
+      listPublicHostsWithStatus(viewDeps(context, deps), {
         includeCreating: query.includeCreating === "true",
         ownerThreadId: query.ownerThreadId,
         type: query.type,

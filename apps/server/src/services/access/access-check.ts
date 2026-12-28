@@ -1,0 +1,371 @@
+import { roleAllows, type AccessRole } from "@bb/domain";
+import {
+  getEnvironment,
+  getHost,
+  getOwnerUserId,
+  getProject,
+  getThreadPlace,
+  isPersonalProject,
+  isPresent,
+  projectsOfSharedThreads,
+  roleOnEnvironment,
+  roleOnHost,
+  roleOnTarget,
+  roleOnThread,
+  type DbConnection,
+  type Reach,
+} from "@bb/db";
+import type { Context } from "hono";
+import { matchedRoutes } from "hono/route";
+import { ApiError } from "../../errors.js";
+import type { ClientViewer } from "../../ws/hub.js";
+import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
+import { reachOf, viewOf, type Principal } from "./principal.js";
+import { namedFields, needOfRoute, type Need } from "./route-needs.js";
+
+const CALLER_CONTEXT_KEY = "bbCaller";
+
+export interface Caller {
+  principal: Principal;
+  reach: Reach;
+  /** False on a bb with one person, where nothing has to be checked. */
+  limited: boolean;
+}
+
+declare module "hono" {
+  interface ContextVariableMap {
+    [CALLER_CONTEXT_KEY]: Caller | null;
+  }
+}
+
+export type CallerReader = {
+  get(key: typeof CALLER_CONTEXT_KEY): Caller | null | undefined;
+};
+
+export function callerOf(db: DbConnection, principal: Principal): Caller {
+  const reach = reachOf(db, principal);
+  const isOwner = principal.userId === getOwnerUserId(db);
+  return {
+    principal,
+    reach,
+    limited: !isOwner || (principal.kind === "agent" && !reach.everything),
+  };
+}
+
+export function captureCaller(
+  context: Context,
+  db: DbConnection,
+  principal: Principal | null,
+): Caller | null {
+  if (
+    principal !== null &&
+    principal.kind !== "agent" &&
+    !isPresent(db, principal.userId)
+  )
+    throw new ApiError(
+      401,
+      "person_removed",
+      "You no longer have access to this bb",
+    );
+  const caller = principal === null ? null : callerOf(db, principal);
+  context.set(CALLER_CONTEXT_KEY, caller);
+  return caller;
+}
+
+export function getCaller(context: CallerReader): Caller {
+  const caller = context.get(CALLER_CONTEXT_KEY);
+  if (caller === undefined)
+    throw new Error("the caller was read before it was resolved");
+  if (caller === null)
+    throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
+  return caller;
+}
+
+/** The dependencies with only what the caller of this request can see. */
+export function viewDeps<Deps extends { db: DbConnection }>(
+  context: CallerReader,
+  deps: Deps,
+): Deps {
+  return viewOf(deps, getCaller(context));
+}
+
+/** The person whose pins, tabs and preferences this request is about. */
+export function memberOf(
+  context: CallerReader,
+  db: DbConnection,
+): string | null {
+  const { userId } = getCaller(context).reach;
+  return userId === getOwnerUserId(db) ? null : userId;
+}
+
+const NOUNS: Record<Need["on"], string> = {
+  thread: "Thread",
+  project: "Project",
+  "project-of-thread": "Project",
+  environment: "Environment",
+  host: "Host",
+  terminal: "Terminal",
+  server: "This",
+};
+
+const AGENT_HINT =
+  "An agent reaches only what everyone who can write to its thread can reach.";
+
+export function hiddenError(caller: Caller, on: Need["on"]): ApiError {
+  const noun = NOUNS[on];
+  return new ApiError(
+    404,
+    `${noun.toLowerCase()}_not_found`,
+    caller.principal.kind === "agent"
+      ? `${noun} not found. ${AGENT_HINT}`
+      : `${noun} not found`,
+  );
+}
+
+export function forbiddenError(caller: Caller, needs: string): ApiError {
+  return new ApiError(
+    403,
+    "access_denied",
+    caller.principal.kind === "agent"
+      ? `This needs ${needs}. ${AGENT_HINT}`
+      : `This needs ${needs}`,
+  );
+}
+
+const ROLE_NEEDED: Record<AccessRole, string> = {
+  viewer: "the Viewer role",
+  editor: "the Editor role",
+  admin: "the Admin role",
+};
+
+export function roleOn(
+  db: DbConnection,
+  reach: Reach,
+  on: Exclude<Need["on"], "terminal">,
+  id: string,
+): AccessRole | null {
+  switch (on) {
+    case "server":
+      return reach.server();
+    case "project":
+      return roleOnTarget(db, reach, { level: "project", id });
+    case "project-of-thread":
+      // Whoever works here starts threads outside projects, and a shared
+      // thread shows which project it is in.
+      if (isPersonalProject(db, id)) return reach.works() ? "editor" : "viewer";
+      return (
+        roleOnTarget(db, reach, { level: "project", id }) ??
+        (projectsOfSharedThreads(db, reach.userId).has(id) ? "viewer" : null)
+      );
+    case "thread":
+      return roleOnThread(db, reach, id);
+    case "environment":
+      return roleOnEnvironment(db, reach, id);
+    case "host":
+      return roleOnHost(db, reach, id);
+  }
+}
+
+export function requireRole(
+  db: DbConnection,
+  caller: Caller,
+  role: AccessRole,
+  on: Exclude<Need["on"], "terminal">,
+  id: string,
+): void {
+  if (!caller.limited) return;
+  const has = roleOn(db, caller.reach, on, id);
+  if (has === null && on !== "server") throw hiddenError(caller, on);
+  if (!roleAllows(has, role))
+    throw forbiddenError(
+      caller,
+      on === "server" ? `${ROLE_NEEDED[role]} on this bb` : ROLE_NEEDED[role],
+    );
+}
+
+/** What the live updates of this caller's window may be about. */
+export function viewerFor(
+  db: DbConnection,
+  caller: Caller,
+  opensPlugin: (pluginId: string) => boolean,
+): ClientViewer {
+  // Something that is gone has no place to check, and its ID says nothing. The
+  // window has to hear that it is gone.
+  const isGone = {
+    thread: (id: string) => getThreadPlace(db, id) === null,
+    project: (id: string) => getProject(db, id) === null,
+    environment: (id: string) => getEnvironment(db, id) === null,
+    host: (id: string) => getHost(db, id) === null,
+  };
+  return {
+    userId: caller.principal.userId,
+    sees(entity, id) {
+      if (!caller.limited) return true;
+      if (entity === "plugin") return opensPlugin(id);
+      const on = entity === "project" ? "project-of-thread" : entity;
+      return roleOn(db, caller.reach, on, id) !== null || isGone[entity](id);
+    },
+  };
+}
+
+/** People, plugins, secrets and updates are for the owner alone. */
+export function requireOwner(caller: Caller): void {
+  if (caller.limited) throw forbiddenError(caller, "the owner of this bb");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function fieldAt(value: unknown, path: string): unknown {
+  let current = value;
+  for (const part of path.split(".")) {
+    if (!isRecord(current)) return undefined;
+    current = current[part];
+  }
+  return current;
+}
+
+/** Routes that take a file. Every other route reads its body as JSON. */
+const TAKES_A_FILE = new Set([
+  "POST /projects/:id/attachments",
+  "POST /system/voice-transcription",
+]);
+
+async function readBody(context: Context): Promise<unknown> {
+  try {
+    return await context.req.json();
+  } catch {
+    // The route answers a body it can't read.
+    return undefined;
+  }
+}
+
+export interface AccessCheckDeps {
+  db: DbConnection;
+  config: { dataDir: string };
+  terminalSessions: {
+    getTerminal(args: { terminalId: string }): Promise<TerminalPlace>;
+  };
+}
+
+export interface TerminalPlace {
+  threadId: string | null;
+  environmentId: string | null;
+  hostId: string;
+}
+
+/** The terminal's own place decides: its thread, else environment, else machine. */
+export function requireTerminalRole(
+  db: DbConnection,
+  caller: Caller,
+  terminal: TerminalPlace,
+): void {
+  if (!caller.limited) return;
+  const has =
+    terminal.threadId !== null
+      ? roleOn(db, caller.reach, "thread", terminal.threadId)
+      : terminal.environmentId !== null
+        ? roleOn(db, caller.reach, "environment", terminal.environmentId)
+        : roleOn(db, caller.reach, "host", terminal.hostId) === "admin"
+          ? "admin"
+          : null;
+  if (has === null) throw hiddenError(caller, "terminal");
+  if (!roleAllows(has, "editor"))
+    throw forbiddenError(caller, ROLE_NEEDED.editor);
+}
+
+/** Every request to the public API passes here before its route runs. */
+export async function checkRouteAccess(
+  context: Context,
+  deps: AccessCheckDeps,
+): Promise<void> {
+  const caller = context.get(CALLER_CONTEXT_KEY);
+  // Without a caller the sign-in check has already decided.
+  if (caller == null || !caller.limited) return;
+  const path = context.req.path.replace(/^\/api\/v1/u, "");
+  const method = context.req.method === "HEAD" ? "GET" : context.req.method;
+  if (/^\/plugins\/[^/]+\/http(?:\/|$)/u.test(path)) return;
+  const route = matchedRoutes(context).find(
+    (candidate) => candidate.method === method,
+  );
+  const pattern = route?.path.replace(/^\/api\/v1/u, "");
+  // No such route: the answer is a plain 404.
+  if (pattern === undefined) return;
+  const need = needOfRoute(method, pattern);
+  if (need === "owner") return requireOwner(caller);
+
+  const query = context.req.query();
+  const body =
+    method === "GET" || TAKES_A_FILE.has(`${method} ${pattern}`)
+      ? undefined
+      : await readBody(context);
+  for (const [field, on] of Object.entries(namedFields)) {
+    for (const id of [query[field], isRecord(body) ? body[field] : null])
+      if (typeof id === "string" && id !== "")
+        requireRole(deps.db, caller, "viewer", on, id);
+  }
+  if (typeof need === "string") return;
+  const params = paramsOf(pattern, path);
+  for (const one of need) {
+    if (
+      one.unlessOnly !== undefined &&
+      (!isRecord(body) ||
+        Object.keys(body).every((key) => key === one.unlessOnly))
+    )
+      continue;
+    if (one.from === undefined) {
+      requireRole(deps.db, caller, one.role, "server", "");
+      continue;
+    }
+    const id =
+      "param" in one.from
+        ? params[one.from.param]
+        : "query" in one.from
+          ? query[one.from.query]
+          : fieldAt(body, one.from.body);
+    if (typeof id !== "string" || id === "") {
+      if (one.whenMissing === undefined) continue;
+      requireRole(
+        deps.db,
+        caller,
+        one.role,
+        one.on as "host",
+        readPrimaryHostIdFromDataDir({ dataDir: deps.config.dataDir }) ?? "",
+      );
+      continue;
+    }
+    if (one.on === "terminal")
+      requireTerminalRole(
+        deps.db,
+        caller,
+        await deps.terminalSessions
+          .getTerminal({ terminalId: id })
+          .catch(() => {
+            throw hiddenError(caller, "terminal");
+          }),
+      );
+    else requireRole(deps.db, caller, one.role, one.on, id);
+  }
+}
+
+/**
+ * A middleware doesn't get the parameters of the route that comes after it, so
+ * they are read from its pattern.
+ */
+function paramsOf(pattern: string, path: string): Record<string, string> {
+  const values = path.split("/");
+  const params: Record<string, string> = {};
+  pattern.split("/").forEach((part, index) => {
+    if (!part.startsWith(":")) return;
+    const name = /^:([^{?]+)/u.exec(part)![1]!;
+    const value = values[index];
+    if (value === undefined) return;
+    try {
+      params[name] = decodeURIComponent(value);
+    } catch {
+      params[name] = value;
+    }
+  });
+  return params;
+}

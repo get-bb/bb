@@ -65,6 +65,10 @@ function createViews(sqlite: Database.Database, main: DbConnection): void {
       WHERE bb_sees_thread(t.id, t.project_id, t.parent_thread_id, t.is_private, t.created_by_user_id);
     CREATE TEMP VIEW projects AS SELECT ${select("projects", "p")}
       FROM main.projects p WHERE bb_sees_project(p.id);
+    CREATE TEMP VIEW project_sources AS SELECT ${select("project_sources", "s")}
+      FROM main.project_sources s WHERE bb_opens_project(s.project_id);
+    CREATE TEMP VIEW project_execution_defaults AS SELECT ${select("project_execution_defaults", "d")}
+      FROM main.project_execution_defaults d WHERE bb_opens_project(d.project_id);
     CREATE TEMP VIEW environments AS SELECT ${select("environments", "e")}
       FROM main.environments e WHERE bb_sees_environment(e.id, e.project_id);
     CREATE TEMP VIEW hosts AS SELECT ${select("hosts", "h")}
@@ -126,6 +130,14 @@ function openViewer(main: DbConnection, reach: Reach): Viewer {
         isPrivate: isPrivate !== 0,
         createdByUserId,
       }) !== null,
+  );
+  // A shared thread shows the name of its project, not where its files are.
+  sees(
+    "bb_opens_project",
+    (id: string) =>
+      viewer.reach.everything ||
+      viewer.reach.project(id) !== null ||
+      isPersonalProject(main, id),
   );
   // The personal project is only a folder for threads outside projects. Its
   // threads are still checked one by one.

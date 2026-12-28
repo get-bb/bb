@@ -12,7 +12,13 @@ import type {
   RenameThreadSectionResult,
   ThreadSectionMutationResult,
 } from "./thread-sections.js";
+import { createOrderKeyBetween } from "./order-keys.js";
 import type { ReplaceThreadTabsResult } from "./thread-tabs.js";
+import {
+  listActiveVisiblePinnedThreadRoots,
+  planPinnedThreadMove,
+  type ReorderPinnedThreadResult,
+} from "./threads.js";
 import type { ReplaceUiPreferenceResult } from "./ui-preferences.js";
 
 // What a person other than the owner changes for themselves. Reads go through
@@ -37,6 +43,50 @@ export function setMemberThreadState(
       set: args.set,
     })
     .run();
+}
+
+/** Pins on top. `view` is that person's viewer connection. */
+export function pinMemberThread(
+  db: DbConnection,
+  view: DbConnection,
+  args: { userId: string; threadId: string },
+): void {
+  const [first] = listActiveVisiblePinnedThreadRoots(view);
+  if (first?.id === args.threadId) return;
+  setMemberThreadState(db, {
+    ...args,
+    set: {
+      pinnedAt: Date.now(),
+      pinSortKey: createOrderKeyBetween({
+        previousKey: null,
+        nextKey: first?.pinSortKey ?? null,
+      }),
+    },
+  });
+}
+
+export function reorderMemberPinnedThread(
+  db: DbConnection,
+  view: DbConnection,
+  args: {
+    userId: string;
+    threadId: string;
+    previousThreadId: string | null;
+    nextThreadId: string | null;
+  },
+): ReorderPinnedThreadResult {
+  const threads = listActiveVisiblePinnedThreadRoots(view);
+  if (!threads.some((thread) => thread.id === args.threadId))
+    return { kind: "not_pinned" };
+  const move = planPinnedThreadMove(threads, args);
+  if (move.kind === "unchanged") return { kind: "unchanged", threads };
+  if (move.kind !== "move") return move;
+  setMemberThreadState(db, {
+    userId: args.userId,
+    threadId: args.threadId,
+    set: { pinSortKey: move.pinSortKey },
+  });
+  return { kind: "reordered", threads };
 }
 
 function memberSectionNamed(

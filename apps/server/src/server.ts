@@ -45,6 +45,12 @@ import {
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { routePath } from "hono/route";
+import {
+  checkRouteAccess,
+  getCaller,
+  requireTerminalRole,
+  viewerFor,
+} from "./services/access/access-check.js";
 import type { ServerAppDeps } from "./types.js";
 import { ApiError, createServerErrorHandler } from "./errors.js";
 import { registerEnvironmentRoutes } from "./routes/environments.js";
@@ -998,6 +1004,7 @@ export function createApp(
     if (problem !== null) {
       throw new ApiError(problem.status, problem.code, problem.error);
     }
+    await checkRouteAccess(context, deps);
     return next();
   });
   const pluginCatalogService = createPluginCatalogService({
@@ -1072,6 +1079,9 @@ export function createApp(
   registerInternalInteractiveRequestRoutes(internalApi, deps);
   app.route("/internal", internalApi);
 
+  const opensPlugin = (pluginId: string): boolean =>
+    pluginService.isOpenToEveryone(pluginId);
+
   const assertBrowserWebSocketAllowed = (
     context: Parameters<typeof browserRequestProblem>[0],
   ): void => {
@@ -1086,9 +1096,11 @@ export function createApp(
     upgradeWebSocket((context) => {
       assertBrowserWebSocketAllowed(context);
       const credentialSocket = trackCredentialSocket(deps.access, context);
+      const viewer = viewerFor(deps.db, getCaller(context), opensPlugin);
       return {
         onOpen: (_event, socket) => {
           credentialSocket.opened(socket);
+          deps.hub.identify(socket, viewer);
           onClientSocketOpen(deps.hub, socket);
         },
         onMessage: (event, socket) =>
@@ -1103,7 +1115,7 @@ export function createApp(
 
   app.get(
     "/ws/terminals/:terminalId",
-    upgradeWebSocket((context) => {
+    upgradeWebSocket(async (context) => {
       assertBrowserWebSocketAllowed(context);
       declineSameMachineWebSocketCompression(context);
       const terminalId = context.req.param("terminalId");
@@ -1122,9 +1134,18 @@ export function createApp(
         );
       }
       const credentialSocket = trackCredentialSocket(deps.access, context);
+      const caller = getCaller(context);
+      if (caller.limited)
+        requireTerminalRole(
+          deps.db,
+          caller,
+          await deps.terminalSessions.getTerminal({ terminalId }),
+        );
+      const viewer = viewerFor(deps.db, caller, opensPlugin);
       return {
         onOpen: (_event, socket) => {
           credentialSocket.opened(socket);
+          deps.hub.identify(socket, viewer);
           onTerminalSocketOpen(deps, {
             outputAcks: query.data.outputAcks,
             socket,
@@ -1140,6 +1161,7 @@ export function createApp(
           }),
         onClose: (_event, socket) => {
           credentialSocket.closed();
+          deps.hub.forget(socket);
           onTerminalSocketClose(deps, {
             socket,
             terminalId,

@@ -23,6 +23,7 @@ import {
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { assertProviderAcceptsPromptActions } from "../providers/provider-plan-command.js";
 import { ApiError } from "../../errors.js";
+import { callerOf, requireRole } from "../access/access-check.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import { buildExecutionOptions } from "./thread-commands.js";
 import {
@@ -884,6 +885,15 @@ export async function createThreadFromRequest(
     sourceThread,
   });
   if (childHostId !== null) {
+    // The project's own choice of machine may be one that isn't shared.
+    if (resolvedEnvironment?.type !== "reuse")
+      requireRole(
+        deps.db,
+        callerOf(deps.db, { kind: "person", userId: request.createdByUserId }),
+        "editor",
+        "host",
+        childHostId,
+      );
     await ensureHostSessionReadyForWork(deps, { hostId: childHostId });
   }
   const modelCatalogCwd =

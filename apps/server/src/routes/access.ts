@@ -23,6 +23,11 @@ import {
   type RequestAccessReader,
 } from "../request-access.js";
 import { getRequestUser, getTrustedRemoteAddress } from "../request-context.js";
+import {
+  forbiddenError,
+  getCaller,
+  type CallerReader,
+} from "../services/access/access-check.js";
 import type { AccessCredential } from "../services/access/access-service.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
@@ -118,9 +123,17 @@ function clearAccessCookie(
   );
 }
 
-function assertOwnerRequest(context: RequestAccessReader): void {
+/** Devices are signed in and out by a person, or by an agent that is trusted. */
+function assertPersonRequest(
+  context: RequestAccessReader & CallerReader,
+): void {
   const access = getRequestAccess(context);
-  if (access.kind === "owner") return;
+  if (access.kind === "owner") {
+    const caller = getCaller(context);
+    if (caller.principal.kind === "agent" && caller.limited)
+      throw forbiddenError(caller, "a person, not an agent");
+    return;
+  }
   if (access.kind === "machine") {
     throw new ApiError(
       403,
@@ -251,7 +264,7 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   });
 
   post(routes.createPairing, (context) => {
-    assertOwnerRequest(context);
+    assertPersonRequest(context);
     context.header("cache-control", "no-store");
     return context.json(
       deps.access.createPairing({ userId: getRequestUser(context) }),
@@ -447,19 +460,25 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   });
 
   get(routes.listCredentials, (context) => {
-    assertOwnerRequest(context);
+    assertPersonRequest(context);
     const currentId = currentCredentialId(getRequestAccess(context));
+    const userId = getRequestUser(context);
     return context.json({
       credentials: deps.access
         .listCredentials()
+        .filter((credential) => credential.userId === userId)
         .map((credential) => credentialResponse(credential, currentId)),
     });
   });
 
   del(routes.revokeCredential, (context) => {
-    assertOwnerRequest(context);
+    assertPersonRequest(context);
     const id = context.req.param("id");
-    if (!deps.access.revokeCredential(id)) {
+    const userId = getRequestUser(context);
+    const isOwn = deps.access
+      .listCredentials()
+      .some((credential) => credential.id === id && credential.userId === userId);
+    if (!isOwn || !deps.access.revokeCredential(id)) {
       throw new ApiError(
         404,
         "access_credential_not_found",

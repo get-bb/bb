@@ -7,8 +7,12 @@ import {
   type BbSdk,
 } from "@bb/sdk";
 import type { ExperimentalPluginRpcCaller } from "@get-bb/plugin-sdk";
+import { writeActingFor } from "../access/principal.js";
+import { currentActor } from "./plugin-actor.js";
 
 export const PLUGIN_RPC_CALLER_HEADER = "x-bb-plugin-caller";
+/** Who a plugin's request is for. Only read beside a valid plugin token. */
+export const PLUGIN_ACTING_FOR_HEADER = "x-bb-plugin-acting-for";
 
 export interface PluginRpcCallerCredential {
   readonly token: string;
@@ -64,6 +68,9 @@ export function createPluginRpcCallerSdk(args: {
     fetch: (input, init) => {
       const headers = new Headers(init?.headers);
       headers.set(PLUGIN_RPC_CALLER_HEADER, args.token);
+      const actor = currentActor();
+      if (actor !== null)
+        headers.set(PLUGIN_ACTING_FOR_HEADER, writeActingFor(actor));
       return timeoutFetch(input, { ...init, headers });
     },
     websocket: createNodeWebsocketFactory({
