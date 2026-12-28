@@ -10,19 +10,19 @@ fallback only.
 
 A full release has **two** outputs that ship from the same release commit: the
 `bb-app` npm package and the desktop app. One `publish-bb-app.yml` run publishes
-both. Once npm accepts the package, its `stable-desktop` job calls
-`build-desktop.yml` to build and publish the desktop app at the same version
-(see "Publish The Desktop App"), so a desktop release never ships without its
-npm publish.
+both. It builds the desktop app at the same version while the npm job runs, and
+its `stable-desktop` job publishes that build once npm accepts the package (see
+"Publish The Desktop App"), so a desktop release never ships without its npm
+publish.
 
 The automated nightly channel is the exception to the manual stable flow. The
 scheduled path in `publish-bb-app.yml` derives a unique next-patch prerelease,
 publishes it under npm's `nightly` dist-tag, then builds the separately
 installable `bb Nightly` app for macOS, Linux, and Windows and publishes all
-three at `desktop-nightly` through the same `build-desktop.yml`. It does not
-commit the generated version or move either stable `latest` pointer. Every
-platform builds the version the npm job reported, so the platforms agree even
-when only one is re-run. If the
+three at `desktop-nightly` through the same `build-desktop.yml` and
+`publish-desktop.yml`. It does not commit the generated version or move either
+stable `latest` pointer. The `plan` job settles the version once and every other
+job uses it, so npm and the platforms agree even when only one job is re-run. If the
 `npm-release` GitHub environment requires approval, scheduled runs will wait
 for that approval; remove the reviewer gate only if fully unattended nightly
 publishing is intended.
@@ -44,15 +44,22 @@ next patch above the version on `main`, so a new `latest` release moves ahead of
 the newest nightly. To prevent a nightly channel that is older than `latest`, a
 non-dry `npm_tag=latest` run adds a `publish-nightly` job. That job derives
 `<next patch>-nightly.<run id>.<attempt>` from the release commit, publishes it
-under the `nightly` dist-tag, and the nightly desktop build then rebuilds and
-moves the `desktop-nightly` release. The nightly jobs run after npm serves the
-stable version, so a nightly failure cannot affect the release that already
-shipped.
+under the `nightly` dist-tag, and the `nightly-desktop` job then moves the
+`desktop-nightly` release. The nightly npm publish runs after npm accepts the
+stable version, so a nightly failure cannot affect the stable release. It does
+not wait for npm to serve the stable version, so both versions can be in npm's
+scan at once.
 
 npm scans every new version for malware before serving it, which has taken 9 to
-20 minutes for `bb-app`. The `verify-publish` and `verify-publish-nightly` jobs
-wait up to about 40 minutes for that. The desktop and mobile builds do not wait
-for them, because they build from source and never read npm.
+25 minutes for `bb-app`. The `verify-publish` and `verify-publish-nightly` jobs
+wait up to about 40 minutes for that. No other job waits for them, because the
+desktop and mobile apps build from source and never read npm.
+
+The publish job does not run the test suites. CI runs them on every push to
+`main`, so the job builds and smokes the package, then waits for the CI run of
+the same commit to pass. If CI fails, nothing is published. A commit that a
+workflow pushed, such as an "Add @user to allow list" commit, has no CI run; the
+job then runs the typechecks and tests itself, which takes about 20 minutes.
 
 ## Release Policy
 
@@ -178,8 +185,9 @@ gh workflow run publish-bb-app.yml \
 
 This run publishes the npm release and the stable desktop app, then republishes
 the nightly channel from the same commit, so it also builds the `bb Nightly`
-desktop app. Expect the run to take about an hour; the stable desktop finishes
-in roughly the first 20 minutes.
+desktop app. You can trigger it right after the push: it waits for CI by itself.
+Expect the stable desktop in roughly the first 20 minutes and the whole run to
+take about 35 minutes, or longer when npm's scan is slow.
 
 Use prerelease dist-tags such as `alpha` only when the user explicitly asks for
 a separate prerelease channel. npm Trusted Publishing authenticates
@@ -213,16 +221,17 @@ Report:
 
 ## Publish The Desktop App
 
-The publish run's `stable-desktop` job publishes the desktop app; there is no
-separate trigger. It starts once npm accepts the `bb-app` upload and calls
-`build-desktop.yml` with `release_channel: stable`. That workflow builds the
-signed and notarized macOS app, the Linux x64 AppImage, and the Windows x64
-installer in parallel jobs, then one publish job creates the immutable
-`desktop-v<version>` GitHub release and moves the `desktop-latest` release with
-every auto-update feed: `desktop-version.json` for macOS,
-`desktop-version-linux.json` for Linux, and `desktop-version-windows.json` for
-Windows. The nightly channel calls the same workflow with
-`release_channel: nightly` and moves `desktop-nightly` instead.
+The publish run also ships the desktop app; there is no separate trigger. Its
+`stable-desktop-build` job starts with the run and calls `build-desktop.yml`,
+which builds the signed and notarized macOS app, the Linux x64 AppImage, and the
+Windows x64 installer in parallel jobs. Once those are done and npm has accepted
+the `bb-app` upload, the `stable-desktop` job calls `publish-desktop.yml`. It
+creates the immutable `desktop-v<version>` GitHub release and moves the
+`desktop-latest` release with every auto-update feed: `desktop-version.json` for
+macOS, `desktop-version-linux.json` for Linux, and
+`desktop-version-windows.json` for Windows. The nightly channel calls the same
+two workflows with `release_channel: nightly` and moves `desktop-nightly`
+instead.
 
 A failure in any platform job stops the publish job, so no release can ship
 one platform's binaries against another platform's stale feed. If a platform
@@ -354,6 +363,9 @@ trusted publisher points at this repository,
 
 ## Failure Handling
 
+- If "Wait for CI on this commit" fails, nothing was published. Re-run the failed
+  jobs of the CI run it links until CI passes, then re-run the failed jobs of the
+  publish run. If the commit is broken, land a fix and start a new publish run.
 - If the version already exists on npm, stop. Bump to the next version in a new
   commit and rerun validation.
 - If validation fails, stop. Fix the issue before triggering the workflow.
