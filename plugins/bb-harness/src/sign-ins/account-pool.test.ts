@@ -477,7 +477,7 @@ it("follows the Account Pooler as it is turned on and off", async () => {
   expect(await pool.present()).toBe(false);
   expect(await pool.ask("anthropic-messages")).toEqual({ kind: "absent" });
   const asked: string[] = [];
-  await started.offer(
+  started.offer(
     fakeService(PoolRoute, {
       route({ api }) {
         asked.push(api);
@@ -488,7 +488,7 @@ it("follows the Account Pooler as it is turned on and off", async () => {
   expect(await pool.present()).toBe(true);
   expect(await pool.ask("anthropic-messages")).toEqual({ kind: "unavailable" });
   expect(asked).toEqual(["anthropic-messages"]);
-  await started.withdraw(PoolRoute);
+  started.withdraw(PoolRoute);
   expect(await pool.present()).toBe(false);
   await started.stop();
 });
