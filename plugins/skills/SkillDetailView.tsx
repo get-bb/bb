@@ -18,8 +18,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import { Markdown, type MarkdownProps } from "@get-bb/plugin/ui";
-import { SourceCode, copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import {
+  Markdown,
+  type MarkdownProps,
+  SourceCode,
+  copyToClipboard,
+} from "@get-bb/plugin/ui";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { toast } from "sonner";
 import { ProvenancePill } from "./ProvenancePill";

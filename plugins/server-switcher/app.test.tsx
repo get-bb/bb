@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Servers } from "@get-bb/plugin/experimental-ui";
+import type { Servers } from "@get-bb/plugin/ui";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 
 afterEach(cleanup);

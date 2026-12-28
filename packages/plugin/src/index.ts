@@ -53,3 +53,10 @@ export {
   type StorageApi,
 } from "./core.js";
 export { Composer, Navigate, Shell, ThreadsView } from "./shell.js";
+export {
+  matchFileName,
+  sliceUtf16Head,
+  sliceUtf16Tail,
+  threadDisplayTitle,
+  type ThreadDisplayTitleInput,
+} from "@get-bb/plugin-sdk/internal/text";

@@ -3,7 +3,7 @@ import {
   ThreadContextCardRow,
   useAppPanel,
   type ThreadContextCardProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import {
   formatChangeSummary,

@@ -4,8 +4,8 @@ import {
   ThreadContextCardRow,
   type ThreadContextCardProps,
   type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useSettings } from "@get-bb/plugin/ui";
+  useSettings,
+} from "@get-bb/plugin/ui";
 import { useMemo } from "react";
 import { SHOW_PULL_REQUEST_SETTING } from "../contract";
 import { listPullRequestLines } from "./pull-request-list";

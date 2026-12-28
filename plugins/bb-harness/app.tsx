@@ -1,6 +1,6 @@
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { lazy } from "@get-bb/plugin/experimental-ui";
+import { lazy } from "@get-bb/plugin/ui";
 import { SignInsService } from "./src/sign-ins/contract.js";
 
 const ModelSignIns = lazy(() =>

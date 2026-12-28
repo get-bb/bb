@@ -15,7 +15,7 @@ import {
   type ComposerCommandSuggestionGroup,
   type ComposerCommandTrigger,
   type ComposerThreadRelation,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";

@@ -6,7 +6,7 @@ import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
   THREAD_INFO_ROW_GROUPS,
   THREAD_INFO_SECTION_GROUPS,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   PullRequestSegmentAction,
   PullRequestSegmentSummary,

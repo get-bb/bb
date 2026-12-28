@@ -16,8 +16,8 @@ import {
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
 import * as graphApp from "@get-bb/plugin/app";
-import * as graphExperimental from "@get-bb/plugin/experimental";
-import * as graphUi from "@get-bb/plugin/experimental-ui";
+import * as graphBbOnly from "@get-bb/plugin/bb-only";
+import * as graphEntries from "@get-bb/plugin/bb-only/app";
 import { z } from "zod";
 import { defineSlot, homepageSection } from "@get-bb/plugin-sdk/next/app";
 import {
@@ -787,7 +787,7 @@ describe("@get-bb/plugin app entries", () => {
     const Book = graph.defineService(
       "book",
       {
-        chapter: graphExperimental.slot<
+        chapter: graphBbOnly.slot<
           { page: number },
           { label: string; words: readonly string[] }
         >(),
@@ -804,7 +804,7 @@ describe("@get-bb/plugin app entries", () => {
           id: "book",
           title: "Book",
           component: function Contents() {
-            const chapters = graphUi.useSlotEntries(Book, "chapter");
+            const chapters = graphEntries.useSlotEntries(Book, "chapter");
             return createElement(
               "div",
               null,
@@ -814,7 +814,7 @@ describe("@get-bb/plugin app entries", () => {
               " | ",
               open === undefined
                 ? null
-                : createElement(graphUi.Outlet<typeof Book, "chapter">, {
+                : createElement(graphEntries.Outlet<typeof Book, "chapter">, {
                     of: Book,
                     slot: "chapter",
                     props: { page: 3 },
@@ -877,7 +877,7 @@ describe("@get-bb/plugin app entries", () => {
   ])("refuses %s as the data of an entry", async (_name, data, error) => {
     const Book = graph.defineService(
       "book",
-      { chapter: graphExperimental.slot<object, object>() },
+      { chapter: graphBbOnly.slot<object, object>() },
       { on: "app" },
     );
     const { state, deps, reconcile } = reconcileHarness([]);

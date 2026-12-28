@@ -3,7 +3,7 @@ import {
   SidebarNavigationIcon,
   useSidebarNavigation,
   type SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   ContextMenu,
   ContextMenuContent,

@@ -14,7 +14,7 @@ import { CompactLongPressMenu } from "@/components/ui/compact-long-press-menu";
 import {
   useComposerContributions,
   type ComposerAction,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 
 const MODIFIER_LABELS: Record<ComposerAction["kind"], string> = {
   send: "Send",

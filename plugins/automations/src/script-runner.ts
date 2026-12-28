@@ -1,4 +1,4 @@
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 import {
   hostToolchain,
   execHostFile,

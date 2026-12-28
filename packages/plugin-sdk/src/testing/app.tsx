@@ -946,6 +946,21 @@ function TestThreadActionsContextMenu({
   );
 }
 
+function always<T>(value: T) {
+  return { getSnapshot: () => value, subscribe: () => () => {} };
+}
+const LOADING = Object.freeze({ status: "loading", data: null });
+const NO_PROVIDERS = Object.freeze({
+  status: "ready",
+  data: Object.freeze([]),
+});
+const noProviders: import("../providers.js").AppProviders = {
+  observe: () => always(NO_PROVIDERS),
+  models: () => always(LOADING),
+  state: () => always(LOADING),
+  usage: () => always(LOADING),
+};
+
 /** A thread's outline items per role, for `conversationOutlines`. */
 export interface TestConversationOutlines {
   user?: readonly ExperimentalConversationOutlineItem[];
@@ -2628,6 +2643,7 @@ export interface LoadPluginAppOptions {
   preferences?: import("../preferences.js").AppPreferences;
   system?: import("../system.js").AppSystem;
   hosts?: import("../resources.js").AppHosts;
+  /** Omitted: a directory without providers. */
   providers?: import("../providers.js").AppProviders;
   projects?: import("../resources.js").AppProjects;
   environments?: import("../resources.js").AppEnvironments;
@@ -2780,7 +2796,7 @@ export async function loadPluginApp(
       ...(options.environments
         ? { "@bb/environments": options.environments }
         : {}),
-      ...(options.providers ? { "@bb/providers": options.providers } : {}),
+      "@bb/providers": options.providers ?? noProviders,
       ...(options.projects ? { "@bb/projects": options.projects } : {}),
       ...(options.terminals ? { "@bb/terminals": options.terminals } : {}),
       ...(options.preferences

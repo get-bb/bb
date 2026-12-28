@@ -4,7 +4,7 @@ import {
   useSidebarNavigation,
   useSidebarNavigationSplit,
   type SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ShortcutPill } from "@/components/ui/shortcut-pill";

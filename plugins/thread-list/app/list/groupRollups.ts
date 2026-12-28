@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { resolveThreadStatus } from "@get-bb/plugin/experimental-ui";
 import {
+  resolveThreadStatus,
   useSidebarSplitLayout,
   useSidebarThreadRowStatuses,
   type SidebarSplitPane,

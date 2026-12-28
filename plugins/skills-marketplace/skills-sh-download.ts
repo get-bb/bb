@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 import { hostToolchain, spawnHostProcess } from "@get-bb/plugin/process";
 import { httpError } from "./skills-sh-parse.js";
 

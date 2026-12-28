@@ -3,8 +3,6 @@ import {
   NewThreadComposer,
   useSidebarThreads,
   useActiveComposer,
-} from "@get-bb/plugin/experimental-ui";
-import {
   ThreadTitle,
   type NewThreadRequest,
   type NavPanelProps,

@@ -45,8 +45,8 @@ import { toast } from "sonner";
 import {
   ThreadStatusGlyph,
   useArchiveEnvironmentThreads,
-} from "@get-bb/plugin/experimental-ui";
-import { useEnvironmentProviders } from "@get-bb/plugin/ui";
+  useEnvironmentProviders,
+} from "@get-bb/plugin/ui";
 import { Composer, Environments, Projects } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { ThreadSections } from "@get-bb/plugin/experimental";

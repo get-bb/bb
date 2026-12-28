@@ -1,9 +1,10 @@
+import { sliceUtf16Head } from "@get-bb/plugin";
 import type {
   RegistrySkill,
   RegistrySkillDetail,
   RegistrySkillFile,
 } from "@bb/server-contract";
-import { HttpError, sliceUtf16Head } from "@get-bb/plugin/server";
+import { HttpError } from "@get-bb/plugin/server";
 
 export const SKILLS_BASE_URL = "https://www.skills.sh";
 const REGISTRY_DETAIL_FILE_LIMIT = 200;

@@ -3,8 +3,8 @@ import { useMemo } from "react";
 import type {
   ThreadRowMetadataDataInput,
   ThreadRowMetadataProps,
-} from "@get-bb/plugin/experimental-ui";
-import type { SidebarThread } from "@get-bb/plugin/ui";
+  SidebarThread,
+} from "@get-bb/plugin/ui";
 import { useObserveKeys, useRefresh, useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import {

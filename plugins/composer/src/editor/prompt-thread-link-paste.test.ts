@@ -3,7 +3,7 @@
 import type {
   ComposerThreadLink,
   ComposerThreadLinkTarget,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { promptEditorExtensions } from "./prompt-editor-extensions";

@@ -5,7 +5,7 @@ import {
   useServers,
   type Server,
   type SidebarFooterDisclosureProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";

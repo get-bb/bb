@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { probeClaudeInitialization } from "./initialization-probe.js";
 import { isClaudeSkillPluginName } from "./skill-plugins.js";
-import { sliceUtf16Head } from "@get-bb/plugin/host";
+import { sliceUtf16Head } from "@get-bb/plugin";
 
 export const PROVIDER_COMMANDS_STATE_KIND = "bb/provider-commands";
 

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import {
   useCanOpenFileExternally,
   type LiveFileTarget,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 
 type HostFile = Extract<LiveFileTarget, { kind: "host" }>;
 interface SkillFileAccess {

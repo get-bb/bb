@@ -6,8 +6,6 @@ import {
   useArchiveEnvironmentThreads,
   usePluginId,
   useSidebarThreads,
-} from "@get-bb/plugin/experimental-ui";
-import {
   ThreadTitle,
   useBbContext,
   useSidebarThreadDraftIds,

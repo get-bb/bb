@@ -1,4 +1,4 @@
-import { Icon, ProviderIcon } from "@get-bb/plugin/experimental-ui";
+import { Icon, ProviderIcon } from "@get-bb/plugin/ui";
 import type { CommentProvider } from "../../shared/contract.js";
 
 const AVATAR_LAYOUT_CLASS =

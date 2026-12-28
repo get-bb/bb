@@ -3,7 +3,7 @@ import {
   InfoList,
   InfoSection,
   type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { InfoListRow, InfoRowTime } from "@bb/shared-ui/info-list-row";
 import { InfoListRail, InfoSubheading } from "./info-parts.js";
 import { toast } from "sonner";

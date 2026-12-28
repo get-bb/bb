@@ -7,8 +7,8 @@ import {
   InfoListRow,
   InfoSection,
   type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
-import type { NavPanelProps } from "@get-bb/plugin/ui";
+  type NavPanelProps,
+} from "@get-bb/plugin/ui";
 import { Composer, Navigate } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";

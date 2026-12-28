@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
+import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
 import { loadPluginApp } from "@get-bb/plugin/testing/app";
 import { renderSlot } from "@get-bb/plugin/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";

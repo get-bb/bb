@@ -1,8 +1,5 @@
 import { useMemo } from "react";
-import {
-  DetailRow,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+import { DetailRow, type ThreadInfoProps } from "@get-bb/plugin/ui";
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { CopyableInlineLabelView } from "@bb/shared-ui/copy-button";
 import { useSdkClipboardCopy } from "@bb/shared-ui/sdk-clipboard-copy";

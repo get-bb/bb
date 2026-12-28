@@ -1,10 +1,10 @@
 import * as z from "zod/mini";
-import type { ComposerMention } from "@get-bb/plugin/ui";
 import type {
+  ComposerMention,
   ComposerCommandSuggestion,
   ComposerCommandTrigger,
   ComposerMentionTarget,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 
 export type MentionTarget = ComposerMentionTarget;
 

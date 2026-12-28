@@ -1,4 +1,4 @@
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import { copyToClipboard } from "@get-bb/plugin/ui";
 import { escapeHtmlText } from "./html-escape";
 import { SURFACES_BY_ID, type PluginSurface } from "./surfaces";
 

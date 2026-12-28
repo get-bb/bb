@@ -4,6 +4,7 @@ import {
   Hosts,
   Navigate,
   Projects,
+  Providers,
   Threads,
   ThreadsView,
 } from "@get-bb/plugin";
@@ -57,6 +58,7 @@ export default definePlugin({
     Layout,
     Navigate,
     Projects,
+    Providers,
     Threads,
     ThreadSections,
     ThreadsView,

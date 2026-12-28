@@ -1,5 +1,5 @@
 import type { MentionTrigger } from "@get-bb/plugin/server";
-import type { ComposerCommandTrigger } from "@get-bb/plugin/experimental-ui";
+import type { ComposerCommandTrigger } from "@get-bb/plugin/ui";
 
 export type TypeaheadTrigger =
   | { char: MentionTrigger; kind: "mention" }

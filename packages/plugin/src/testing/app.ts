@@ -10,7 +10,7 @@ import {
 } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type { ComponentType } from "react";
 import type { SlotNames, SlotProps } from "../app.js";
-import type { SlotData } from "../slot-entries.js";
+import type { SlotData } from "../bb-only/app.js";
 import type { FakeService, Served, ServedInApp } from "./index.js";
 import type {
   ReplaceablePart,

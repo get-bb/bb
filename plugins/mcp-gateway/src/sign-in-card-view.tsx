@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import type { PendingInteractionProps } from "@get-bb/plugin/ui";
+import { Icon, type PendingInteractionProps } from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";

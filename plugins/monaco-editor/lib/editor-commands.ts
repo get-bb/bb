@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import { copyToClipboard } from "@get-bb/plugin/ui";
 import type * as MonacoNs from "monaco-editor";
 
 type Editor = MonacoNs.editor.IStandaloneCodeEditor;

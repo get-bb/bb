@@ -2,10 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  EnvironmentState,
-  ThreadState,
-} from "@get-bb/plugin/experimental-ui";
+import type { EnvironmentState, ThreadState } from "@get-bb/plugin/ui";
 import { renderSlot } from "@get-bb/plugin/testing/app";
 import {
   makeEnvironment,

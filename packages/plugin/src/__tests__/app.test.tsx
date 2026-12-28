@@ -42,19 +42,22 @@ import {
   PromptHistory,
   ServerMove,
   Sidebar,
-  slot as dataSlot,
   Status,
   SystemSettings,
   Theme,
   ThreadSections,
 } from "../experimental.js";
-import { useSlotEntries, type SlotEntry } from "../experimental-ui.js";
+import { slot as dataSlot } from "../bb-only/index.js";
+import { useSlotEntries, type SlotEntry } from "../bb-only/app.js";
 import {
   experimental_makeActionContext,
   fakeService,
 } from "../testing/index.js";
-import type { ThreadTabActionContext } from "../experimental-ui.js";
-import type { ComposerApi, ThreadActionItemInput } from "../ui.js";
+import type {
+  ComposerApi,
+  ThreadActionItemInput,
+  ThreadTabActionContext,
+} from "../ui.js";
 import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
 
 const Notes = defineService("notes", {

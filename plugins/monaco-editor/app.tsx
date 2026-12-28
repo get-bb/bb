@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Shell } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import { useCodeTheme } from "@get-bb/plugin/experimental-ui";
-import type { FileOpenerProps } from "@get-bb/plugin/ui";
+import { useCodeTheme, type FileOpenerProps } from "@get-bb/plugin/ui";
 import type * as MonacoNs from "monaco-editor";
 import { Icon } from "@/components/ui/icon";
 import { MonacoEditor } from "./contract.js";

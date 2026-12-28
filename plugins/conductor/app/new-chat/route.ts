@@ -1,4 +1,4 @@
-import type { PanelPage } from "@get-bb/plugin/experimental-ui";
+import type { PanelPage } from "@get-bb/plugin/ui";
 
 export const NEW_CHAT_PANEL_PATH = "new";
 

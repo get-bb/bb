@@ -3,7 +3,7 @@ import {
   PermissionModePicker,
   ProviderModelPicker,
   type ProviderModelPickerValue,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import type { Preset, PresetPermissionMode } from "../../shared/contract.js";
 import { PRESET_ENVIRONMENT_KINDS } from "../../shared/contract.js";
 import { errorMessage } from "../../shared/errors.js";

@@ -17,8 +17,7 @@ those the same way they use bb's.
 | `@get-bb/plugin`                 | everywhere    | `defineService`, its members, and bb's stable services |
 | `@get-bb/plugin/server`          | the bb server | state, rules, commands, agent tools                    |
 | `@get-bb/plugin/app`             | the bb app    | `definePlugin` for the page, and the hooks             |
-| `@get-bb/plugin/ui`              | the bb app    | bb's own components                                    |
-| `@get-bb/plugin/experimental-ui` | the bb app    | components that may still change                       |
+| `@get-bb/plugin/ui`              | the bb app    | bb's own components and view hooks                     |
 | `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
 | `@get-bb/plugin/process`         | each machine  | start programs that bb finds on the user's PATH        |
 | `@get-bb/plugin/provider-bridge` | each machine  | connect a model provider, also `/acp` and `/testing`   |
@@ -358,13 +357,13 @@ Another plugin injects `NotesView` in its app entry and calls
 `ctx.notesView.toolbar.add({ id, component })`. Its UI waits until yours is there.
 
 To list what other plugins added and draw one at a time, such as for tabs or a
-settings page, let the entries carry data. This may still change, so it comes from
-the experimental imports:
+settings page, let the entries carry data. Only the plugins that ship with bb can
+rely on this, because it may still change:
 
 ```tsx
 import { defineService } from "@get-bb/plugin";
-import { slot } from "@get-bb/plugin/experimental";
-import { Outlet, useSlotEntries } from "@get-bb/plugin/experimental-ui";
+import { slot } from "@get-bb/plugin/bb-only";
+import { Outlet, useSlotEntries } from "@get-bb/plugin/bb-only/app";
 
 export const NotesTabs = defineService(
   "notes/tabs",

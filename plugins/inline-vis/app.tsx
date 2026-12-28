@@ -5,13 +5,11 @@ import {
   type FileOpenerProps,
   type FileOpenerSource,
   Markdown,
-} from "@get-bb/plugin/ui";
-import {
   type CodeFenceRendererProps,
   FilePreview,
   WideBlock,
   useExperiment,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   useEffect,
   useLayoutEffect,

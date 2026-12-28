@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UrlLink } from "@get-bb/plugin/ui";
-import { useExperiment } from "@get-bb/plugin/experimental-ui";
+import { UrlLink, useExperiment } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useObserve, useRefresh, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";

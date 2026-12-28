@@ -1,5 +1,4 @@
-import { machineIconName } from "@get-bb/plugin/experimental-ui";
-import type { EnvironmentProvider } from "@get-bb/plugin/ui";
+import { machineIconName, type EnvironmentProvider } from "@get-bb/plugin/ui";
 import type { IconName } from "@/components/ui/icon";
 
 export type EnvironmentWorkspaceDisplayProviderLookup =

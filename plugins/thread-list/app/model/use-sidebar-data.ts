@@ -9,12 +9,12 @@ import {
   sidebarSortDirectionAtom,
 } from "../preferences/atoms.js";
 import { usePreferencesReady } from "../preferences/PreferencesSync.js";
-import { useSidebarThreads } from "@get-bb/plugin/experimental-ui";
-import type {
-  SidebarProject as PluginSidebarProject,
-  SidebarSection,
-  SidebarThread as PluginSidebarThread,
-  SidebarThreadsState,
+import {
+  useSidebarThreads,
+  type SidebarProject as PluginSidebarProject,
+  type SidebarSection,
+  type SidebarThread as PluginSidebarThread,
+  type SidebarThreadsState,
 } from "@get-bb/plugin/ui";
 import type { SidebarThread } from "./sidebar-thread.js";
 

@@ -6,7 +6,7 @@ import {
   collectPluginAppRegistrations,
   createClientRegistry,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
-import { createAppWorkspace } from "@/lib/app-resources";
+import { createAppWorkspace, providerResources } from "@/lib/app-resources";
 import { createAppThreads } from "@/lib/app-threads";
 import { getPluginBoundSdk } from "@/lib/plugin-bound-sdk";
 import { sdk } from "@/lib/sdk";
@@ -41,6 +41,7 @@ export function collectFixturePlugin(
     createAppThreads(queryClient, signal),
     {
       "@bb/sdk": getPluginBoundSdk(sdk, pluginId, queryClient),
+      "@bb/providers": providerResources(queryClient, signal),
       "@bb/realtime": realtime(pluginId),
       ...appActions(
         signal,

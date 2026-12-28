@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import {
   Icon as RegisteredIcon,
   useThreadActionRegistrations,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { THREAD_ROW_ACTION_LIMIT } from "../../shared/preferences.js";
 import { arrayMove } from "../model/array-move.js";
 import { threadRowActionsAtom } from "../preferences/atoms.js";

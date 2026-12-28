@@ -18,8 +18,6 @@ import {
   type ComposerInput,
   type DroppedThreadMention,
   type ComposerPromptAction as PromptBoxAction,
-} from "@get-bb/plugin/experimental-ui";
-import {
   useComposer,
   type ComposerAttachment,
   type ComposerDraft,

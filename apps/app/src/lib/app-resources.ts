@@ -161,7 +161,7 @@ function observations<D extends object, T extends object>(
     return source;
   };
 }
-function providerResources(
+export function providerResources(
   client: QueryClient,
   signal: AbortSignal,
 ): AppProviders {

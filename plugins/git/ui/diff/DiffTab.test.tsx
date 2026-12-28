@@ -8,7 +8,7 @@ import type {
   LiveFileTarget,
   ThreadState,
   ThreadTabProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { renderSlot } from "@get-bb/plugin/testing/app";
 import {
   makeEnvironment,

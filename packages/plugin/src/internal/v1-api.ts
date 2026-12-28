@@ -37,7 +37,8 @@ export const v1Api = {
     to: "threadsView.messageMetadata.add",
   },
   "app.slots.experimental_newThreadPanelAction": {
-    to: "shell.newThreadPanelAction.add",
+    to: "shell.tab.add",
+    note: 'Use context: { kind: "panel" } and availability: "action". To show it only on the New thread screen: useVisible: ({ surface }) => surface.kind === "new-thread".',
   },
   "app.slots.experimental_providerIcon": { to: "shell.providerIcon.add" },
   "app.slots.experimental_sidebarNavigation": {
@@ -52,16 +53,19 @@ export const v1Api = {
   },
   "app.slots.experimental_threadAction": { to: "threadsView.action.add" },
   "app.slots.experimental_threadContextCardRow": {
-    to: "threadsView.contextCardRow.add",
+    to: "threadsView.contextItem.add",
+    note: "Pass the component as card: { row }.",
   },
   "app.slots.experimental_threadContextCardSection": {
-    to: "threadsView.contextCardSection.add",
+    to: "threadsView.contextItem.add",
+    note: "Pass the component as card: { section }.",
   },
   "app.slots.experimental_threadContextItem": {
     to: "threadsView.contextItem.add",
   },
   "app.slots.experimental_threadContextSegment": {
-    to: "threadsView.contextSegment.add",
+    to: "threadsView.contextItem.add",
+    note: "Pass summary, action, details and useVisible as banner.",
   },
   "app.slots.experimental_threadHeaderRow": { to: "threadsView.headerRow.add" },
   "app.slots.experimental_threadHeaderTitle": {
@@ -636,7 +640,7 @@ export const v1Api = {
   "host.signal": { to: "call.signal" },
 } as const satisfies Readonly<Record<string, V1Replacement>>;
 
-/** App exports that have a new form. The others keep their name in `@get-bb/plugin/ui` or `@get-bb/plugin/experimental-ui`. */
+/** App exports that have a new form. The others keep their name in `@get-bb/plugin/ui`, without `experimental_`. */
 export const v1AppExports = {
   definePluginApp: "definePlugin from @get-bb/plugin/app",
   useBbNavigate: "useService(Navigate)",
@@ -651,6 +655,20 @@ export const v1AppExports = {
   experimental_useRpcMutation: "useMutation(service.member)",
   experimental_useRpcRefresh: "useRefresh()",
   experimental_useThreadRequests: "useService(ThreadsView)",
+  ExperimentalThreadRequests: "the type of useService(ThreadsView)",
+  experimental_useThread: "useObserve(useService(Threads).observe(threadId))",
+  experimental_useProviders: "useObserve(useService(Providers).observe())",
+  experimental_THREAD_CONTEXT_SEGMENT_GROUPS:
+    "THREAD_INFO_ROW_GROUPS, for threadsView.contextItem",
+} as const;
+
+/** Exports of any V1 module that are in `@get-bb/plugin` now. */
+export const v1RootExports = {
+  ExperimentalThreadDisplayTitleInput: "ThreadDisplayTitleInput",
+  experimental_matchFileName: "matchFileName",
+  experimental_sliceUtf16Head: "sliceUtf16Head",
+  experimental_sliceUtf16Tail: "sliceUtf16Tail",
+  experimental_threadDisplayTitle: "threadDisplayTitle",
 } as const;
 
 /** Exports of the V1 root that have a new form. The others are in `@get-bb/plugin/server`. */
@@ -835,8 +853,6 @@ export const v1UiExports = {
     "useSidebarThreadRowStatus",
     "useSidebarThreadRowStatuses",
     "useSidebarThreadShortcut",
-  ],
-  "@get-bb/plugin/experimental-ui": [
     "PluginThreadActionEntry as ThreadActionEntry",
     "PluginThreadActionRegistrationInfo as ThreadActionRegistrationInfo",
     "ExperimentalAppIcons as AppIcons",
@@ -1003,7 +1019,6 @@ export const v1UiExports = {
     "ExperimentalThreadContextSegmentInput as ThreadContextSegmentInput",
     "ExperimentalThreadContextSegmentProps as ThreadContextSegmentProps",
     "ExperimentalThreadContextSegmentReference as ThreadContextSegmentReference",
-    "ExperimentalThreadDisplayTitleInput as ThreadDisplayTitleInput",
     "ExperimentalThreadEnvironment as ThreadEnvironment",
     "ExperimentalThreadHeaderRowProps as ThreadHeaderRowProps",
     "ExperimentalThreadHeaderTitleProps as ThreadHeaderTitleProps",
@@ -1012,7 +1027,6 @@ export const v1UiExports = {
     "ExperimentalThreadInfoProps as ThreadInfoProps",
     "ExperimentalThreadRailOutlineProps as ThreadRailOutlineProps",
     "ExperimentalThreadRailProps as ThreadRailProps",
-    "ExperimentalThreadRequests as ThreadRequests",
     "ExperimentalThreadRowMetadataDataInput as ThreadRowMetadataDataInput",
     "ExperimentalThreadRowMetadataLineProps as ThreadRowMetadataLineProps",
     "ExperimentalThreadRowMetadataProps as ThreadRowMetadataProps",
@@ -1056,7 +1070,6 @@ export const v1UiExports = {
     "experimental_SidebarNavigationIcon as SidebarNavigationIcon",
     "experimental_SourceCode as SourceCode",
     "experimental_THREAD_ACTION_GROUPS as THREAD_ACTION_GROUPS",
-    "experimental_THREAD_CONTEXT_SEGMENT_GROUPS as THREAD_CONTEXT_SEGMENT_GROUPS",
     "experimental_THREAD_INFO_ROW_GROUPS as THREAD_INFO_ROW_GROUPS",
     "experimental_THREAD_INFO_SECTION_GROUPS as THREAD_INFO_SECTION_GROUPS",
     "experimental_ThreadActionsContextMenu as ThreadActionsContextMenu",
@@ -1078,7 +1091,6 @@ export const v1UiExports = {
     "experimental_hasServers as hasServers",
     "experimental_lazy as lazy",
     "experimental_machineIconName as machineIconName",
-    "experimental_matchFileName as matchFileName",
     "experimental_matchesShortcutKey as matchesShortcutKey",
     "experimental_parseMcpElicitation as parseMcpElicitation",
     "experimental_promptMentionClipboardAttributes as promptMentionClipboardAttributes",
@@ -1088,8 +1100,6 @@ export const v1UiExports = {
     "experimental_saveFile as saveFile",
     "experimental_searchPickerOptions as searchPickerOptions",
     "experimental_showErrorToast as showErrorToast",
-    "experimental_sliceUtf16Head as sliceUtf16Head",
-    "experimental_threadDisplayTitle as threadDisplayTitle",
     "experimental_useActiveComposer as useActiveComposer",
     "experimental_useAppPanel as useAppPanel",
     "experimental_useArchiveEnvironmentThreads as useArchiveEnvironmentThreads",
@@ -1108,7 +1118,6 @@ export const v1UiExports = {
     "experimental_useFixedTabTarget as useFixedTabTarget",
     "experimental_usePanelTabs as usePanelTabs",
     "experimental_usePluginId as usePluginId",
-    "experimental_useProviders as useProviders",
     "experimental_useQuestionFormHost as useQuestionFormHost",
     "experimental_useServers as useServers",
     "experimental_useSidebarNavigation as useSidebarNavigation",
@@ -1116,7 +1125,6 @@ export const v1UiExports = {
     "experimental_useSidebarThreadSplit as useSidebarThreadSplit",
     "experimental_useSidebarThreads as useSidebarThreads",
     "experimental_useTabVisible as useTabVisible",
-    "experimental_useThread as useThread",
     "experimental_useThreadActionRegistrations as useThreadActionRegistrations",
     "experimental_useThreadActions as useThreadActions",
     "experimental_useThreadExtensionState as useThreadExtensionState",

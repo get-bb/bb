@@ -1,7 +1,4 @@
-import {
-  InfoSection,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+import { InfoSection, type ThreadInfoProps } from "@get-bb/plugin/ui";
 import {
   ChangedFilesList,
   ChangedFilesTally,

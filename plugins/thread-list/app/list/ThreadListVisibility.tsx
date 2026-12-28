@@ -19,7 +19,7 @@ import { ActionMenuSeparator } from "@/components/ui/action-menu-items";
 import { SidebarOverflowScrollArea } from "../ui/sidebar.js";
 import { reorderStoredOrder } from "../model/stored-order.js";
 import { sidebarHiddenGroupsAtom } from "../preferences/atoms.js";
-import { ThreadStatusGlyph } from "@get-bb/plugin/experimental-ui";
+import { ThreadStatusGlyph } from "@get-bb/plugin/ui";
 import {
   useHiddenThreadsStatus,
   usePluginThreadRowStatusForThreads,

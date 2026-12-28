@@ -1,6 +1,6 @@
 import { Navigate, Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { lazy } from "@get-bb/plugin/experimental-ui";
+import { lazy } from "@get-bb/plugin/ui";
 import { AccountPool } from "./src/contract.js";
 
 const AccountPoolSettings = lazy(() =>

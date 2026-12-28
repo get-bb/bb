@@ -1,4 +1,4 @@
-import { useEnvironment } from "@get-bb/plugin/experimental-ui";
+import { useEnvironment } from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { cn } from "@bb/shared-ui/lib/utils";

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   BrowserPage,
   BrowserPageEvaluateOptions,
-} from "@get-bb/plugin/experimental-ui";
-import type { JsonValue } from "@get-bb/plugin/ui";
+  JsonValue,
+} from "@get-bb/plugin/ui";
 import { fakeService } from "@get-bb/plugin/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { AgentAnnotations } from "./contract";

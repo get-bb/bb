@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { DetailRow } from "@get-bb/plugin/experimental-ui";
+import { DetailRow } from "@get-bb/plugin/ui";
 import { Environments } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";

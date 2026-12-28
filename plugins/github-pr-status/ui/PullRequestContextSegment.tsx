@@ -4,12 +4,12 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { useSettings } from "@get-bb/plugin/ui";
-import type {
-  ThreadContextSegmentInput,
-  ThreadContextSegmentProps,
-  ThreadContextSegmentReference,
-} from "@get-bb/plugin/experimental-ui";
+import {
+  useSettings,
+  type ThreadContextSegmentInput,
+  type ThreadContextSegmentProps,
+  type ThreadContextSegmentReference,
+} from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { CONTEXT_CARD_SEGMENT_CLASS } from "@bb/shared-ui/chrome-style-tokens";
