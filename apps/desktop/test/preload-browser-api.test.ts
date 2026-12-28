@@ -138,6 +138,9 @@ const electronMock = vi.hoisted(() => {
       send(channel: string, payload: unknown): void {
         sendCalls.push({ channel, payload });
       },
+      sendSync(): string {
+        return "http://127.0.0.1:38886";
+      },
     },
     webFrame: {
       getZoomFactor(): number {
@@ -158,11 +161,16 @@ interface EmitIpcPayloadArgs {
   payload: unknown;
 }
 
-async function loadPreload(): Promise<BbDesktopApi> {
+async function importPreload(pageUrl: string): Promise<void> {
   electronMock.reset();
   vi.resetModules();
+  vi.stubGlobal("location", { href: pageUrl });
   process.env.BB_DESKTOP_VERSION = "0.0.0-test";
   await import("../src/preload.js");
+}
+
+async function loadPreload(): Promise<BbDesktopApi> {
+  await importPreload("http://127.0.0.1:38886/");
   const api = electronMock.exposedApi;
   expect(electronMock.exposedName).toBe("bbDesktop");
   expect(api).not.toBeNull();
@@ -180,6 +188,13 @@ function emitIpcPayload(args: EmitIpcPayloadArgs): void {
   }
   listener({}, args.payload);
 }
+
+describe("desktop preload on another site", () => {
+  it("does not expose the bridge", async () => {
+    await importPreload("https://attacker.test/");
+    expect(electronMock.exposedName).toBeNull();
+  }, 30_000);
+});
 
 describe("desktop preload browser API", () => {
   let api: BbDesktopApi;

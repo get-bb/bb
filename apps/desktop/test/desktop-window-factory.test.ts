@@ -11,6 +11,7 @@ import {
   createDesktopWindowFactory,
   type DesktopBrowserWindow,
   type DesktopBrowserWindowCreator,
+  type DesktopWindowNavigationEvent,
   type DesktopWindowOpenHandler,
   type DesktopWindowOpenDevToolsOptions,
   type DesktopWindowWebContents,
@@ -75,6 +76,10 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
   public readonly zoomFactors: number[] = [];
   public readonly domReadyListeners: Array<() => void> = [];
   public readonly navigateListeners = new Set<() => void>();
+  public readonly mainFrame = { url: "" };
+  public readonly willNavigateListeners: Array<
+    (event: DesktopWindowNavigationEvent) => void
+  > = [];
   public stopCount = 0;
   public readonly themeColorListeners: Array<
     (event: Event, color: string | null) => void
@@ -99,6 +104,10 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
   }
 
   on(eventName: "dom-ready" | "did-navigate", listener: () => void): void;
+  on(
+    eventName: "will-navigate",
+    listener: (event: DesktopWindowNavigationEvent) => void,
+  ): void;
   on(...args: Parameters<DesktopContextMenuWebContents["on"]>): void;
   on(
     eventName: "did-change-theme-color",
@@ -107,6 +116,7 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
   on(
     ...args:
       | ["dom-ready" | "did-navigate", () => void]
+      | ["will-navigate", (event: DesktopWindowNavigationEvent) => void]
       | Parameters<DesktopContextMenuWebContents["on"]>
       | ["did-change-theme-color", (event: Event, color: string | null) => void]
   ): void {
@@ -115,6 +125,8 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
       this.contextMenuListeners.push(listener);
     } else if (eventName === "dom-ready") {
       this.domReadyListeners.push(listener);
+    } else if (eventName === "will-navigate") {
+      this.willNavigateListeners.push(listener);
     } else if (eventName === "did-navigate") {
       this.navigateListeners.add(listener);
     } else {
@@ -350,6 +362,7 @@ async function createFactoryHarness(
       return false;
     },
     openExternalUrl() {},
+    leavesBbServer: () => false,
     onWindowCreated() {},
     shouldCloseWindow: () => true,
     preloadPath: "/tmp/preload.cjs",
@@ -890,5 +903,43 @@ describe("desktop window factory", () => {
     expect(new Set(results.map((result) => result.action))).toEqual(
       new Set(["deny"]),
     );
+  });
+
+  it("opens links that leave the bb server externally instead of in the window", async () => {
+    const openedExternalUrls: string[] = [];
+    const { createdWindows, factory } = await createFactoryHarness({
+      leavesBbServer: ({ currentUrl, targetUrl }) =>
+        !targetUrl.startsWith(currentUrl),
+      openExternalUrl({ url }) {
+        openedExternalUrls.push(url);
+      },
+    });
+    await factory.createWindow({
+      initialUrl: "http://127.0.0.1:38886/",
+      stateKey: null,
+    });
+    const webContents = createdWindows[0]?.webContents;
+    if (!webContents) throw new Error("Expected desktop window");
+    webContents.mainFrame.url = "http://127.0.0.1:38886/";
+
+    const blocked = [
+      "http://127.0.0.1:38886/threads/thr_1",
+      "https://attacker.test/",
+      "file:///System/Applications/Chess.app",
+    ].map((url) => {
+      let prevented = false;
+      for (const listener of webContents.willNavigateListeners) {
+        listener({
+          url,
+          preventDefault() {
+            prevented = true;
+          },
+        });
+      }
+      return prevented;
+    });
+
+    expect(blocked).toEqual([false, true, true]);
+    expect(openedExternalUrls).toEqual(["https://attacker.test/"]);
   });
 });
