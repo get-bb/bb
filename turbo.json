@@ -19,6 +19,7 @@
       "dependsOn": [
         "@bb/templates#generate:templates",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "@bb/cli#build"
       ],
@@ -506,6 +507,7 @@
         "@bb/plugin-build#generate",
         "bb-plugin-bb-guide#generate:api-index",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:runtime"
       ],
       "cache": false,
@@ -737,6 +739,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -752,6 +755,7 @@
     "@bb/integration-tests#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -902,6 +906,7 @@
         "bb-plugin-bb--harness#prepare:bundled",
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -927,6 +932,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -982,6 +988,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
@@ -1051,6 +1058,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1089,6 +1097,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1116,6 +1125,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
@@ -1140,6 +1150,7 @@
     "@bb/render-invariants#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -1159,6 +1170,7 @@
         "//#ensure-native-modules",
         "@bb/app#build:profiling",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1186,6 +1198,7 @@
         "//#ensure-native-modules",
         "@bb/app#build:profiling",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
@@ -1197,6 +1210,7 @@
         "//#ensure-native-modules",
         "@bb/app#build:profiling",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
@@ -1218,6 +1232,7 @@
         "//#ensure-native-modules",
         "@bb/agent-runtime#test:integration",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
