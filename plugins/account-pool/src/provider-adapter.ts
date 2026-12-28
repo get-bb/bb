@@ -66,11 +66,41 @@ export interface AdapterSecretContext {
 
 export interface AdapterUsageContext {
   account: Account;
-  freshSecret: () => Promise<AccountSecret>;
+  freshSecret: (rejectedAccessToken?: string) => Promise<AccountSecret>;
   accounts: AccountStore;
   quotas: QuotaStore;
   fetch: typeof fetch;
   now: () => number;
+}
+
+export async function fetchOAuthUsage(
+  context: AdapterUsageContext,
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ response: Response; accessToken: string } | null> {
+  const request = (accessToken: string) =>
+    context.fetch(url, {
+      headers: {
+        ...headers,
+        authorization: `Bearer ${accessToken}`,
+        accept: "application/json",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  const secret = await context.freshSecret();
+  if (secret.kind !== "oauth") return null;
+  const response = await request(secret.accessToken);
+  if (response.status !== 401)
+    return { response, accessToken: secret.accessToken };
+
+  await response.body?.cancel();
+  const replacement = await context.freshSecret(secret.accessToken);
+  if (replacement.kind !== "oauth") return null;
+  return {
+    response: await request(replacement.accessToken),
+    accessToken: replacement.accessToken,
+  };
 }
 
 export type UsageRefreshResult =

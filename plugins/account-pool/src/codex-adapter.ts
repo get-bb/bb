@@ -12,6 +12,7 @@ import type { ProviderAdapter } from "./provider-adapter.js";
 import {
   failedUsageRefresh,
   fetchOAuthRefresh,
+  fetchOAuthUsage,
   filterRequestHeaders,
   mountedUpstreamUrl,
   oauthSecretDueForRefresh,
@@ -453,21 +454,18 @@ export function createCodexAdapter(options: {
       return { secret: refreshed, refreshed: true };
     },
     async refreshUsage(context) {
-      const secret = await context.freshSecret();
-      if (
-        secret.kind !== "oauth" ||
-        context.account.codexAccountId === undefined
-      )
-        return { kind: "done" };
-      const response = await context.fetch(options.usageUrl, {
-        headers: {
-          authorization: `Bearer ${secret.accessToken}`,
+      if (context.account.codexAccountId === undefined) return { kind: "done" };
+      const usage = await fetchOAuthUsage(
+        context,
+        options.usageUrl,
+        {
           "chatgpt-account-id": context.account.codexAccountId,
           originator: "bb",
-          accept: "application/json",
         },
-        signal: AbortSignal.timeout(USAGE_REQUEST_TIMEOUT_MS),
-      });
+        USAGE_REQUEST_TIMEOUT_MS,
+      );
+      if (usage === null) return { kind: "done" };
+      const { response } = usage;
       if (!response.ok) return failedUsageRefresh(response, context.now());
       const parsed = usageResponseSchema.safeParse(
         await response.json().catch(() => null),

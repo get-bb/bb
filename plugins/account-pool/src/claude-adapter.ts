@@ -7,6 +7,7 @@ import type {
 import {
   failedUsageRefresh,
   fetchOAuthRefresh,
+  fetchOAuthUsage,
   filterRequestHeaders,
   mountedUpstreamUrl,
   oauthSecretDueForRefresh,
@@ -111,16 +112,14 @@ export function createClaudeAdapter(options: {
     },
     async refreshUsage(context) {
       if (context.account.kind !== "oauth") return { kind: "done" };
-      const secret = await context.freshSecret();
-      if (secret.kind !== "oauth") return { kind: "done" };
-      const response = await context.fetch(options.usageUrl, {
-        headers: {
-          authorization: `Bearer ${secret.accessToken}`,
-          "anthropic-beta": OAUTH_BETA,
-          accept: "application/json",
-        },
-        signal: AbortSignal.timeout(USAGE_REQUEST_TIMEOUT_MS),
-      });
+      const usage = await fetchOAuthUsage(
+        context,
+        options.usageUrl,
+        { "anthropic-beta": OAUTH_BETA },
+        USAGE_REQUEST_TIMEOUT_MS,
+      );
+      if (usage === null) return { kind: "done" };
+      const { response, accessToken } = usage;
       let result: UsageRefreshResult = { kind: "done" };
       if (response.ok) {
         const payload = await response.json().catch(() => null);
@@ -141,7 +140,7 @@ export function createClaudeAdapter(options: {
       if (context.account.accountUuid !== null) return result;
       const profile = await context.fetch(options.profileUrl, {
         headers: {
-          authorization: `Bearer ${secret.accessToken}`,
+          authorization: `Bearer ${accessToken}`,
           "anthropic-beta": OAUTH_BETA,
           accept: "application/json",
         },

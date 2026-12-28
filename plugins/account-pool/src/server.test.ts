@@ -9458,3 +9458,139 @@ it("refreshes usage and drops a stale 5h window while a streaming request is in 
   }
   while (!(await reader.read()).done) {}
 });
+
+it.each(["codex", "claude"] as const)(
+  "renews a rejected usage credential for %s before local expiry",
+  async (provider) => {
+    let now = 1_800_000_000_000;
+    const login = claudeCredentials({ expiresAt: now + 86_400_000 });
+    const calls: string[] = [];
+    const usageUrl = "https://meter.invalid/usage";
+    const refreshUrl = "https://meter.invalid/token";
+    let revoked = false;
+    const fixture = await createFixture({
+      upstreamUrl: "https://upstream.invalid",
+      provider,
+      source: "oauth",
+      options: {
+        now: () => now,
+        usageUrl,
+        codexUsageUrl: usageUrl,
+        refreshUrl,
+        codexRefreshUrl: refreshUrl,
+        claudeLogin: async () => login,
+        codexLogin: async () => ({
+          ...login,
+          accountId: "test",
+          idToken: null,
+        }),
+        fetch: async (input, init) => {
+          if (String(input) === refreshUrl) {
+            calls.push("refresh");
+            return Response.json({ access_token: "replacement" });
+          }
+          if (String(input) !== usageUrl) throw new Error("Unexpected request");
+          const renewed =
+            new Headers(init?.headers).get("authorization") ===
+            "Bearer replacement";
+          calls.push(renewed ? "new usage" : "old usage");
+          if (revoked && !renewed) return new Response(null, { status: 401 });
+          const percent = renewed ? 0 : 100;
+          return Response.json(
+            provider === "codex"
+              ? {
+                  plan_type: renewed ? "after" : "before",
+                  rate_limit: {
+                    primary_window: {
+                      used_percent: percent,
+                      reset_at: 1_800_086_400,
+                    },
+                  },
+                }
+              : {
+                  seven_day: { utilization: percent, resets_at: "1800086400" },
+                },
+          );
+        },
+      },
+    });
+    const read = async (refresh: boolean) =>
+      usageMeasurementSchema.parse(
+        await fixture.host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: fixture.account.id,
+          refresh,
+        }),
+      );
+    expect(await read(false)).toMatchObject({
+      usage: { status: "ok", windows: [{ usedPercent: 100 }] },
+    });
+    calls.length = 0;
+    revoked = true;
+    now += 5 * 60_000;
+    const result = await read(provider === "codex");
+    const cached = await read(false);
+    expect({ calls, result, cached }).toMatchObject({
+      calls: ["old usage", "refresh", "new usage"],
+      result: {
+        observedAt: now,
+        usage: {
+          status: "ok",
+          ...(provider === "codex" ? { plan: { id: "after" } } : {}),
+          windows: [{ usedPercent: 0 }],
+        },
+      },
+      cached: {
+        observedAt: now,
+        usage: { status: "ok", windows: [{ usedPercent: 0 }] },
+      },
+    });
+  },
+);
+
+it.each([200, 400])(
+  "bounds usage 401 recovery when the token endpoint returns %i",
+  async (refreshStatus) => {
+    const calls: string[] = [];
+    const usageUrl = "https://meter.invalid/usage";
+    const refreshUrl = "https://meter.invalid/token";
+    let revoked = false;
+    const fixture = await createFixture({
+      upstreamUrl: "https://upstream.invalid",
+      source: "oauth",
+      options: {
+        usageUrl,
+        refreshUrl,
+        fetch: async (input) => {
+          if (String(input) === refreshUrl) {
+            calls.push("refresh");
+            return refreshStatus === 200
+              ? Response.json({ access_token: "replacement" })
+              : Response.json({ error: "invalid_grant" }, { status: 400 });
+          }
+          if (!revoked) return Response.json({});
+          calls.push("usage");
+          return new Response(null, { status: 401 });
+        },
+      },
+    });
+    const refresh = () =>
+      fixture.host.harness.behavior.callRpc("account.refreshUsage", {
+        accountId: fixture.account.id,
+      });
+    await refresh();
+    revoked = true;
+    const result = await refresh();
+    if (refreshStatus === 400) {
+      expect(calls).toEqual(["usage", "refresh"]);
+      expect(result).toMatchObject({
+        account: {
+          status: "error",
+          error: expect.stringContaining("invalid_grant"),
+        },
+      });
+    } else {
+      expect(calls).toEqual(["usage", "refresh", "usage"]);
+      expect(result).toMatchObject({ account: { error: null } });
+    }
+  },
+);

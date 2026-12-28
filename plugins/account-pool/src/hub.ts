@@ -464,17 +464,22 @@ export class AccountPoolHub {
     const refresh = adapter
       .refreshUsage({
         account,
-        freshSecret: () =>
-          this.freshSecret(account, adapter, { kind: "normal" }, recover).catch(
-            (error: unknown) => {
-              if (
-                !(error instanceof TransientOAuthRefreshError) &&
-                (recover || error instanceof OAuthRefreshError)
-              )
-                this.setError(account.id, errorMessage(error));
-              throw error;
-            },
-          ),
+        freshSecret: (rejectedAccessToken) =>
+          this.freshSecret(
+            account,
+            adapter,
+            rejectedAccessToken === undefined
+              ? { kind: "normal" }
+              : { kind: "rejected", accessToken: rejectedAccessToken },
+            rejectedAccessToken === undefined && recover,
+          ).catch((error: unknown) => {
+            if (
+              !(error instanceof TransientOAuthRefreshError) &&
+              (recover || error instanceof OAuthRefreshError)
+            )
+              this.setError(account.id, errorMessage(error));
+            throw error;
+          }),
         accounts: this.options.accounts,
         quotas: this.options.quotas,
         fetch: this.options.fetch,
