@@ -329,7 +329,9 @@ not compared.
 
 It also publishes `@get-bb/plugins`, the services of bb's own plugins. Each file
 in `packages/plugins/src` lists what one plugin offers to others. When one of
-them changes, raise the version in `packages/plugins/package.json`.
+them changes, raise the version in `packages/plugins/package.json`, and keep a
+copy of the types with `contracts.mjs --plugins --archive`. The same test runs
+for them.
 
 Because a published version is never republished, an already-released version's
 published content must never change underneath it. `check-npm-version-guard.mjs`

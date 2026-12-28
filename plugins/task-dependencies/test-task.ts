@@ -1,4 +1,4 @@
-import type { Task } from "bb-plugin-tasks/contract";
+import type { Task } from "@get-bb/plugins/tasks";
 
 export const makeTask = (number: number): Task => ({
   id: `01HZZZZZZZZZZZZZZZZZZZZZT${number}`,

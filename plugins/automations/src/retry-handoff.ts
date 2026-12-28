@@ -1,6 +1,6 @@
 import { HttpError, type ServerContext } from "@get-bb/plugin/server";
 import type { Client, Threads } from "@get-bb/plugin";
-import { ProviderRetry } from "bb-plugin-provider-retry/contract";
+import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { z } from "zod";
 
 export const RETRY_DECISION_WAIT_MS = 60_000;

@@ -313,7 +313,11 @@
     },
     "@get-bb/plugins#test": {
       "dependsOn": ["@get-bb/plugins#build", "topo"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin/scripts/contracts.mjs",
+        "$TURBO_ROOT$/vitest*.ts"
+      ]
     },
     "bb-plugin-memory#build": {
       "dependsOn": ["topo", "@get-bb/plugin#build", "@get-bb/plugin-sdk#build"],
@@ -1528,6 +1532,7 @@
     "bb-plugin-automations#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -1540,6 +1545,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1574,6 +1580,7 @@
     "bb-plugin-bb--task-dependencies#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -1586,6 +1593,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -2516,6 +2524,7 @@
     "bb-plugin-workflows#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -2528,6 +2537,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],

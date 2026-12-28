@@ -13,20 +13,46 @@ import ts from "typescript";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sdkRoot = join(root, "..", "plugin-sdk");
-const archives = join(root, "contracts");
+const pluginsRoot = join(root, "..", "plugins");
 const entries = ["index", "server", "app", "host", "experimental"];
+const slashes = (path) => path.replaceAll("\\", "/");
 
-// What changed on purpose after a preview. A released 1.0 gets no exceptions.
-const accepted = {
-  "1.0.0-rc.1": {
-    "app.Shell":
-      "a tab's action gets its own input, and bb's services from ctx",
+const api = {
+  name: "@get-bb/plugin",
+  archives: join(root, "contracts"),
+  workspace: sdkRoot,
+  current: currentDeclarations,
+  entries: () => entries,
+  services: ["index"],
+  compared: entries.filter((name) => name !== "experimental"),
+  types: (scope) => `${scope}/plugin/dist/contract`,
+  // What changed on purpose after a preview. A released 1.0 gets no exceptions.
+  accepted: {
+    "1.0.0-rc.1": {
+      "app.Shell":
+        "a tab's action gets its own input, and bb's services from ctx",
+    },
   },
 };
-export const unexpected = (version, problems) =>
+/** The services of bb's own plugins. */
+export const plugins = {
+  name: "@get-bb/plugins",
+  archives: join(pluginsRoot, "contracts"),
+  workspace: pluginsRoot,
+  current: currentPluginDeclarations,
+  entries: (files) =>
+    Object.keys(JSON.parse(files["plugins/package.json"]).exports).map((key) =>
+      key.slice("./".length),
+    ),
+  types: () =>
+    slashes(join(pluginsRoot, "node_modules/@get-bb/plugin/dist/contract")),
+  accepted: {},
+};
+
+export const unexpected = (version, problems, kit = api) =>
   problems.filter(
     (problem) =>
-      !Object.keys(accepted[version] ?? {}).some((path) =>
+      !Object.keys(kit.accepted[version] ?? {}).some((path) =>
         problem.startsWith(`${path} `),
       ),
   );
@@ -84,6 +110,31 @@ export async function currentDeclarations() {
   return files;
 }
 
+export async function currentPluginDeclarations() {
+  const files = {};
+  const dist = join(pluginsRoot, "dist");
+  for (const name of (await readdir(dist)).sort())
+    if (name.endsWith(".d.ts"))
+      files[`plugins/dist/${name}`] = withoutComments(
+        await readFile(join(dist, name), "utf8"),
+      );
+  const manifest = JSON.parse(
+    await readFile(join(pluginsRoot, "package.json"), "utf8"),
+  );
+  files["plugins/package.json"] = JSON.stringify({
+    name: manifest.name,
+    version: manifest.version,
+    type: "module",
+    exports: Object.fromEntries(
+      Object.entries(manifest.exports).map(([key, { types }]) => [
+        key,
+        { types },
+      ]),
+    ),
+  });
+  return files;
+}
+
 function withoutComments(text) {
   return ts
     .createPrinter({ removeComments: true })
@@ -92,17 +143,17 @@ function withoutComments(text) {
     );
 }
 
-export async function releasedVersions(major) {
-  return (await readdir(archives))
+export async function releasedVersions(major, kit = api) {
+  return (await readdir(kit.archives))
     .filter((name) => name.endsWith(".json.br"))
     .map((name) => name.slice(0, -".json.br".length))
     .filter((name) => name.split(".")[0] === major);
 }
 
-export async function readArchive(version) {
+export async function readArchive(version, kit = api) {
   return JSON.parse(
     brotliDecompressSync(
-      await readFile(join(archives, `${version}.json.br`)),
+      await readFile(join(kit.archives, `${version}.json.br`)),
     ).toString(),
   );
 }
@@ -112,10 +163,11 @@ function distinct(text, side) {
   return JSON.stringify({ ...manifest, name: `${manifest.name}-${side}` });
 }
 
-export async function compareDeclarations(before, after) {
+export async function compareDeclarations(before, after, kit = api) {
   const dir = await mkdtemp(
-    join(sdkRoot, "node_modules", ".bb-plugin-contracts-"),
+    join(kit.workspace, "node_modules", ".bb-plugin-contracts-"),
   );
+  const names = { before: kit.entries(before), after: kit.entries(after) };
   try {
     for (const [side, files] of Object.entries({ before, after })) {
       const scope = join(dir, side, "node_modules", "@get-bb");
@@ -127,20 +179,23 @@ export async function compareDeclarations(before, after) {
         );
       }
     }
-    const base = dir.replaceAll("\\", "/");
+    const base = slashes(dir);
+    const scope = (side) => `${base}/${side}/node_modules/@get-bb`;
     const file = (side, entry) =>
-      `${base}/${side}/node_modules/@get-bb/plugin/dist/${entry}.d.ts`;
+      `${scope(side)}/${kit.name.slice("@get-bb/".length)}/dist/${entry}.d.ts`;
     const probe = (side) => `${base}/${side}/probe.ts`;
     for (const side of ["before", "after"])
       await writeFile(
         probe(side),
-        `import type * as contracts from "${file(side, "index")}";
-import type { Client, EventTable, NativeEvent, NativeHook, Service } from "${file(side, "contract")}";
-type Contracts = typeof contracts;
+        `${(kit.services ?? names[side]).map((entry, index) => `import type * as contracts${index} from "${file(side, entry)}";`).join("\n")}
+import type { Client, Event, EventTable, Hook, NativeEvent, NativeHook, Service } from "${kit.types(scope(side))}.d.ts";
+type Contracts = ${(kit.services ?? names[side]).map((_, index) => `typeof contracts${index}`).join(" & ")};
 type Named = { [K in keyof Contracts as Contracts[K] extends Service ? K : never]: Contracts[K] };
 export type Server = { [K in keyof Named]: Named[K] extends Service<string, infer _M, "server"> ? Client<Named[K]> : {} };
 export type App = { [K in keyof Named]: Client<Named[K], "app"> };
-type Handler<E> = E extends { member: infer M } ? M extends NativeEvent<infer F> | NativeHook<infer F> ? F : never : never;
+type In<S> = S extends { readonly "~standard": { readonly types?: infer T } } ? NonNullable<T> extends { readonly input: infer I } ? I : never : never;
+type Out<S> = S extends { readonly "~standard": { readonly types?: infer T } } ? NonNullable<T> extends { readonly output: infer O } ? O : never : never;
+type Handler<E> = E extends { member: infer M } ? M extends NativeEvent<infer F> | NativeHook<infer F> ? F : M extends Event<infer P> ? (payload: Out<P>) => void : M extends Hook<infer I, infer O> ? (input: Out<I>) => In<O> : never : never;
 export type Events = { [K in keyof Named]: Named[K] extends Service
   ? { [E in keyof EventTable<readonly [Named[K]]>]: Handler<EventTable<readonly [Named[K]]>[E]> } : {} };
 `,
@@ -160,7 +215,7 @@ export type Events = { [K in keyof Named]: Named[K] extends Service
     const program = ts.createProgram(
       ["before", "after"].flatMap((side) => [
         probe(side),
-        ...entries.map((entry) => file(side, entry)),
+        ...names[side].map((entry) => file(side, entry)),
       ]),
       options,
     );
@@ -193,7 +248,11 @@ export type Events = { [K in keyof Named]: Named[K] extends Service
           )
           .join("\n"),
       );
-    return new Comparison(program, file, probe).run();
+    const comparison = new Comparison(program, file, probe);
+    for (const entry of kit.compared ?? names.before)
+      if (names.after.includes(entry)) comparison.exports(kit.name, entry);
+      else comparison.problems.push(`${kit.name}/${entry} was removed`);
+    return comparison.run();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -210,15 +269,16 @@ class Comparison {
     this.probe = probe;
   }
 
+  exports(name, entry) {
+    const after = new Set(
+      this.exportsOf(this.file("after", entry)).map((symbol) => symbol.name),
+    );
+    for (const symbol of this.exportsOf(this.file("before", entry)))
+      if (!after.has(symbol.name))
+        this.problems.push(`${name}/${entry}: ${symbol.name} was removed`);
+  }
+
   run() {
-    for (const entry of entries.filter((name) => name !== "experimental")) {
-      const after = new Set(
-        this.exportsOf(this.file("after", entry)).map(({ name }) => name),
-      );
-      for (const { name } of this.exportsOf(this.file("before", entry)))
-        if (!after.has(name))
-          this.problems.push(`@get-bb/plugin/${entry}: ${name} was removed`);
-    }
     for (const view of ["Server", "App"])
       this.members(view.toLowerCase(), ...this.views(view));
     this.events(...this.views("Events"));
@@ -363,37 +423,41 @@ class Comparison {
 }
 
 async function main(args) {
-  const files = await currentDeclarations();
-  const { version } = JSON.parse(files["plugin/package.json"]);
+  const kit = args.includes("--plugins") ? plugins : api;
+  const files = await kit.current();
+  const { version } = JSON.parse(
+    files[`${kit.name.slice("@get-bb/".length)}/package.json`],
+  );
   if (args.includes("--archive")) {
-    await mkdir(archives, { recursive: true });
+    await mkdir(kit.archives, { recursive: true });
     await writeFile(
-      join(archives, `${version}.json.br`),
+      join(kit.archives, `${version}.json.br`),
       brotliCompressSync(JSON.stringify(files), {
         params: {
           [constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
         },
       }),
     );
-    console.log(`Archived the contracts of @get-bb/plugin ${version}.`);
+    console.log(`Archived the contracts of ${kit.name} ${version}.`);
     return;
   }
-  const released = await releasedVersions(version.split(".")[0]);
+  const released = await releasedVersions(version.split(".")[0], kit);
   if (released.length === 0)
     throw new Error(`No archived contracts for ${version}`);
   let failed = false;
   for (const name of released) {
     const problems = unexpected(
       name,
-      await compareDeclarations(await readArchive(name), files),
+      await compareDeclarations(await readArchive(name, kit), files, kit),
+      kit,
     );
     if (problems.length === 0) {
-      console.log(`@get-bb/plugin ${name}: compatible`);
+      console.log(`${kit.name} ${name}: compatible`);
       continue;
     }
     failed = true;
     console.error(
-      `A plugin written for @get-bb/plugin ${name} would break:\n${problems.map((problem) => `  ${problem}`).join("\n")}`,
+      `A plugin written for ${kit.name} ${name} would break:\n${problems.map((problem) => `  ${problem}`).join("\n")}`,
     );
   }
   if (failed) {

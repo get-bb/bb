@@ -4,7 +4,7 @@ import {
   fakeService,
   startPlugin,
 } from "@get-bb/plugin/testing";
-import { ProviderRetry } from "bb-plugin-provider-retry/contract";
+import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { expect, it, vi } from "vitest";
 import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";
 
