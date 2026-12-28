@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AccountSecret } from "./contracts.js";
 import type {
+  AdapterUsageContext,
   ProviderAdapter,
   UsageRefreshResult,
 } from "./provider-adapter.js";
@@ -48,6 +49,32 @@ const profileResponseSchema = z
       .nullish(),
   })
   .passthrough();
+
+async function updateAccountUuid(
+  context: AdapterUsageContext,
+  profileUrl: string,
+  accessToken: string,
+): Promise<void> {
+  const profile = await context.fetch(profileUrl, {
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "anthropic-beta": OAUTH_BETA,
+      accept: "application/json",
+    },
+    signal: AbortSignal.timeout(USAGE_REQUEST_TIMEOUT_MS),
+  });
+  if (!profile.ok) {
+    await profile.body?.cancel();
+    return;
+  }
+  const parsed = profileResponseSchema.safeParse(await profile.json());
+  const accountUuid = parsed.success
+    ? (parsed.data.account?.uuid ?? null)
+    : null;
+  if (accountUuid !== null) {
+    await context.accounts.setAccountUuid(context.account.id, accountUuid);
+  }
+}
 
 export function createClaudeAdapter(options: {
   refreshUrl: string;
@@ -121,7 +148,7 @@ export function createClaudeAdapter(options: {
         },
         signal: AbortSignal.timeout(USAGE_REQUEST_TIMEOUT_MS),
       });
-      let result: UsageRefreshResult = { kind: "done" };
+      let result: UsageRefreshResult = { kind: "failed" };
       if (response.ok) {
         const payload = await response.json().catch(() => null);
         if (typeof payload === "object" && payload !== null) {
@@ -131,34 +158,20 @@ export function createClaudeAdapter(options: {
             context.quotas.get(context.account.id),
             context.now(),
           );
-          if (quota !== null) context.quotas.put(quota);
-        } else {
-          result = { kind: "failed" };
+          if (quota !== null) {
+            context.quotas.put(quota);
+            result = { kind: "done" };
+          }
         }
       } else {
         result = await failedUsageRefresh(response, context.now());
       }
-      if (context.account.accountUuid !== null) return result;
-      const profile = await context.fetch(options.profileUrl, {
-        headers: {
-          authorization: `Bearer ${secret.accessToken}`,
-          "anthropic-beta": OAUTH_BETA,
-          accept: "application/json",
-        },
-        signal: AbortSignal.timeout(USAGE_REQUEST_TIMEOUT_MS),
-      });
-      if (!profile.ok) {
-        await profile.body?.cancel();
-        return result;
-      }
-      const parsed = profileResponseSchema.safeParse(
-        await profile.json().catch(() => null),
-      );
-      const accountUuid = parsed.success
-        ? (parsed.data.account?.uuid ?? null)
-        : null;
-      if (accountUuid !== null) {
-        await context.accounts.setAccountUuid(context.account.id, accountUuid);
+      if (context.account.accountUuid === null) {
+        await updateAccountUuid(
+          context,
+          options.profileUrl,
+          secret.accessToken,
+        ).catch(() => undefined);
       }
       return result;
     },

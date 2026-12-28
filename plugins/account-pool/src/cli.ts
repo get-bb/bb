@@ -643,11 +643,20 @@ export function registerPoolCli(
             const { id } = accountIdInputSchema.parse({
               id: input.positionals.id,
             });
-            const account = await operations.refreshUsage(id);
-            if (account === null) {
+            const result = await operations.refreshUsage(id);
+            if (result === null) {
               throw new CliError("Account not found.", {
                 code: "account_not_found",
               });
+            }
+            const { account, outcome } = result;
+            if (outcome === "rate-limited" || outcome === "failed") {
+              throw new CliError(
+                outcome === "rate-limited"
+                  ? `Usage checks for ${id} are rate-limited. Try again later.`
+                  : `Could not check usage for ${id}: no new reading was received.`,
+                { code: "usage_refresh_failed" },
+              );
             }
             return {
               exitCode: 0,

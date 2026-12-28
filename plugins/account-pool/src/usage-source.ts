@@ -60,7 +60,7 @@ export function createUsageSource(
         )
       )
         throw new Error("Usage resource no longer exists.");
-      await hub.refreshUsage(resourceId, refresh);
+      const outcome = await hub.refreshUsageForAccount(resourceId, refresh);
       const accounts = (await subscriptionAccounts(hub)).filter(
         (account) => account.id === resourceId,
       );
@@ -134,7 +134,6 @@ export function createUsageSource(
               window.utilization !== null &&
               (window.resetAt === null || window.resetAt > currentTime),
           );
-        const checkFailure = hub.usageCheckFailure(account.id);
         const surfaceCheckFailure =
           refresh || account.observedAt === null || !hasCurrentWindow;
         const error =
@@ -142,9 +141,9 @@ export function createUsageSource(
             ? null
             : "Usage could not be collected for this account. Try refreshing usage.") ??
           (surfaceCheckFailure
-            ? checkFailure === "rate-limited"
+            ? outcome === "rate-limited"
               ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
-              : checkFailure === "failed"
+              : outcome === "failed"
                 ? "Couldn’t check usage for this account."
                 : null
             : null) ??

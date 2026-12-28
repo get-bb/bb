@@ -27,7 +27,7 @@ export function createRpcHandlers(
       account: await operations.setPriority(accountId, priority),
     }),
     refreshUsage: async ({ accountId }) => ({
-      account: await operations.refreshUsage(accountId),
+      account: (await operations.refreshUsage(accountId))?.account ?? null,
     }),
     reorderAccounts: async ({ provider, accountIds }) => {
       await operations.reorder(provider, accountIds);

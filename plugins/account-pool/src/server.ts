@@ -244,7 +244,9 @@ export function createAccountPoolPlugin(
       async (hostId) => (await ctx.providers.states({ hostId })).providers,
       now,
       () => void pool.emit("accountsChanged", {}),
-      (accountId) => hub.refreshUsage(accountId, true),
+      async (accountId) => {
+        await hub.refreshUsageForAccount(accountId, true);
+      },
       parentStatus,
     );
     const login = new ClaudeOAuthLogin({
