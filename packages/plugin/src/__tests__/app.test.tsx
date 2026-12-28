@@ -439,6 +439,51 @@ describe("an action", () => {
   });
 });
 
+it("asks to archive and delete from an action and from a component", async () => {
+  function Row() {
+    const view = useService(ThreadsView);
+    return (
+      <button onClick={() => void view.requestDelete(["t2"])}>Delete</button>
+    );
+  }
+  const threadRequests = {
+    requestArchive: vi.fn(async () => {}),
+    requestDelete: vi.fn(async () => {}),
+  };
+  const app = await loadPluginApp(
+    definePlugin({
+      inject: [Shell, ThreadsView],
+      apply(ctx) {
+        ctx.shell.homepageSection.add({
+          id: "row",
+          title: "Row",
+          component: Row,
+        });
+        ctx.shell.command.add({
+          id: "tidy",
+          title: "Tidy",
+          run: () => ctx.threadsView.requestArchive(["t1"]),
+        });
+      },
+    }),
+    { pluginId: "tidy", threadRequests },
+  );
+  await app.commands[0]!.run({
+    ...experimental_makeActionContext(),
+    threadId: null,
+    projectId: null,
+  });
+  expect(threadRequests.requestArchive).toHaveBeenCalledWith(["t1"]);
+
+  const { inspection } = renderSlot(app.homepageSections[0]!, {
+    projectId: null,
+  });
+  fireEvent.click(screen.getByText("Delete"));
+  expect(inspection.experimental_threadRequestCalls).toEqual([
+    { method: "requestDelete", threadIds: ["t2"] },
+  ]);
+});
+
 it("says which list a service is missing from", async () => {
   const load = loadPluginApp(
     definePlugin({

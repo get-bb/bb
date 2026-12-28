@@ -524,6 +524,19 @@ export interface ExperimentalThreadRequestCall {
   threadIds: string[];
 }
 
+function recordThreadRequests(
+  calls: ExperimentalThreadRequestCall[],
+): ExperimentalThreadRequests {
+  return {
+    async requestArchive(threadIds) {
+      calls.push({ method: "requestArchive", threadIds: [...threadIds] });
+    },
+    async requestDelete(threadIds) {
+      calls.push({ method: "requestDelete", threadIds: [...threadIds] });
+    },
+  };
+}
+
 /** @internal One recorded `experimental_useSidebarThreadActions()` call; kept for plugins built against older SDKs. */
 export interface SidebarActionCall {
   method: keyof PluginSidebarThreadActions;
@@ -2342,17 +2355,7 @@ const testPluginSdkApp = {
     const calls = useSlotEnv(
       "experimental_useThreadRequests",
     ).threadRequestCalls;
-    return useMemo(
-      () => ({
-        async requestArchive(threadIds) {
-          calls.push({ method: "requestArchive", threadIds: [...threadIds] });
-        },
-        async requestDelete(threadIds) {
-          calls.push({ method: "requestDelete", threadIds: [...threadIds] });
-        },
-      }),
-      [calls],
-    );
+    return useMemo(() => recordThreadRequests(calls), [calls]);
   },
   experimental_useArchiveEnvironmentThreads(): (
     environmentId: string,
@@ -2619,6 +2622,7 @@ export interface LoadPluginAppOptions {
   dialogs?: import("../sidebar.js").AppDialogs;
   navigate?: BbNavigate;
   composer?: PluginComposerApi;
+  threadRequests?: ExperimentalThreadRequests;
   /** Injected host snapshots for app tests. */
   terminals?: import("../terminals.js").AppTerminals;
   preferences?: import("../preferences.js").AppPreferences;
@@ -2749,13 +2753,17 @@ export async function loadPluginApp(
       }),
       ...appActions(
         lifetime,
-        () => ({
-          get navigate() {
-            if (!options.navigate) throw new Error("Missing test navigation");
-            return options.navigate;
-          },
-          composer: options.composer,
-        }),
+        () => {
+          const { navigate, composer, threadRequests } = options;
+          return {
+            get navigate() {
+              if (!navigate) throw new Error("Missing test navigation");
+              return navigate;
+            },
+            composer,
+            threadRequests,
+          };
+        },
         options.workspace,
       ),
       "@bb/sdk": new Proxy({} as PluginBrowserBbSdk, {
@@ -3324,7 +3332,7 @@ export interface RenderedSlotInspectionState {
    * call, in order.
    */
   readonly experimental_environmentArchiveCalls: string[];
-  /** Every `experimental_useThreadRequests()` call, in order. */
+  /** Every request to archive or delete threads with bb's confirmation, in order. */
   readonly experimental_threadRequestCalls: ExperimentalThreadRequestCall[];
   /** Every `useSdk()` call, in order, as `"<area>.<method>"`. */
   readonly sdkCalls: SdkCall[];
@@ -4195,7 +4203,11 @@ export function renderSlot<
   const env: SlotEnv = {
     appContext: scopeAppActions(
       appContexts.get(app) ?? options.appContext,
-      () => ({ navigate, composer: composerHandle }),
+      () => ({
+        navigate,
+        composer: composerHandle,
+        threadRequests: recordThreadRequests(threadRequestCalls),
+      }),
     ),
     rpcQueryHost,
     rpcClient,

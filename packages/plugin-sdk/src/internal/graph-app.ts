@@ -124,6 +124,7 @@ const coreClients: Readonly<Record<string, keyof AppProducts>> = {
   dialogs: "@bb/dialogs",
   composer: "@bb/composer",
   navigate: "@bb/navigate",
+  "threads/view": "@bb/threadsView",
   sdk: "@bb/sdk",
 };
 
