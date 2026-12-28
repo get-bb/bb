@@ -1577,6 +1577,7 @@
     "bb-plugin-conductor#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -1586,7 +1587,12 @@
       ]
     },
     "bb-plugin-conductor#test": {
-      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "@get-bb/plugins#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1767,6 +1773,7 @@
     },
     "bb-plugin-bb-guide#typecheck": {
       "dependsOn": [
+        "@get-bb/plugins#build",
         "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
@@ -1775,6 +1782,7 @@
     "bb-plugin-bb-guide#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugins#build",
         "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "@get-bb/plugin-sdk#build:types",

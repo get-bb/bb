@@ -9,7 +9,7 @@ import type {
   GitFileSideQuery,
   WorkspaceDiffTarget,
 } from "../../contract.js";
-import { Git } from "../../rpc-contract.js";
+import { GitService } from "../../rpc-contract.js";
 
 const FILE_SIDE_FRESH_MS = 5_000;
 
@@ -70,7 +70,7 @@ export function useDiffFileContentsRequester({
   target,
   mergeBaseRef,
 }: UseDiffFileContentsRequesterArgs): RequestDiffFileContents | undefined {
-  const git = useService(Git);
+  const git = useService(GitService);
   const fileTarget = useMemo(
     () => buildDiffFileTarget(target, mergeBaseRef),
     [target, mergeBaseRef],
@@ -83,7 +83,7 @@ export function useDiffFileContentsRequester({
       const result = await loadFileSide(
         JSON.stringify([environmentId, query]),
         async () => {
-          const side = await git.fileSide({ environmentId, query });
+          const side = await git.fileSide(environmentId, { query });
           if (side.outcome === "unavailable") throw new Error(side.message);
           return side.file;
         },

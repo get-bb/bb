@@ -35,7 +35,7 @@ const USAGE =
   "Copies each forkable built-in plugin (scripts/forkable-plugins.json) out of\n" +
   "the monorepo the way a fork would: the component registry items its @/\n" +
   "imports name are written into the copy, and it installs published packages\n" +
-  "plus a packed @get-bb/plugin and @get-bb/plugin-sdk. Then it runs the copy's typecheck, tests,\n" +
+  "plus packed copies of the @get-bb packages. Then it runs the copy's typecheck, tests,\n" +
   "and `bb plugin build`. Plugins run --concurrency at a time (default: up to\n" +
   "4), and every failure is reported at the end. --changed-from selects changed\n" +
   "plugins only when every changed file belongs to a forkable plugin; shared or\n" +
@@ -390,13 +390,14 @@ try {
       "build:types",
       "--filter=@get-bb/plugin",
       "--filter=@get-bb/plugin-sdk",
+      "--filter=@get-bb/plugins",
       "--filter=@bb/cli",
       "--output-logs=errors-only",
     ],
     { cwd: repoRoot },
   );
   const sdkTarballs = [];
-  for (const dir of ["plugin-sdk", "plugin"]) {
+  for (const dir of ["plugin-sdk", "plugin", "plugins"]) {
     const name = `@get-bb/${dir}`;
     const tarball = await pack(
       workDir,
