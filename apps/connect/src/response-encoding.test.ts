@@ -38,6 +38,26 @@ function serveOriginOverTunnel(ws: ClientWebSocket): void {
     if (typeof event.data === "string") return;
     const frame = decodeFrame(event.data as ArrayBuffer);
     if (frame.type !== "open-http") return;
+    if (frame.path === "/seek.mp4") {
+      const { streamId } = frame;
+      const bytes = new TextEncoder().encode("abcdefghijkl");
+      send({
+        type: "resp-head",
+        streamId,
+        status: 200,
+        headers: [
+          ["content-type", "video/mp4"],
+          ["accept-ranges", "bytes"],
+          ["content-length", String(bytes.byteLength)],
+          ["cache-control", "private, no-cache"],
+          ["etag", 'W/"sample"'],
+        ],
+      });
+      send({ type: "body-chunk", streamId, data: bytes.slice(0, 4) });
+      send({ type: "body-chunk", streamId, data: bytes.slice(4) });
+      send({ type: "body-end", streamId });
+      return;
+    }
     const cacheable =
       new URL(frame.path, "http://origin.local").searchParams.get(
         "cacheable",
@@ -130,6 +150,23 @@ afterAll(async () => {
   tunnel?.close();
   await mf?.dispose();
 });
+
+it.each(TRANSPORTS)(
+  "preserves the full file length when a conditional range falls back to 200 (%s)",
+  async (transport) => {
+    const res = await mf.dispatchFetch("https://relay.test/seek.mp4", {
+      headers: {
+        "x-fixture-transport": transport,
+        "accept-encoding": "identity",
+        range: "bytes=8-",
+        "if-range": 'W/"sample"',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("abcdefghijkl");
+    expect(res.headers.get("content-length")).toBe("12");
+  },
+);
 
 describe("relaying a gzip-encoded origin response", () => {
   it.each(TRANSPORTS)(

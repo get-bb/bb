@@ -135,6 +135,24 @@ describe("bump-plugin-sdk", () => {
     expect(readModuleVersion(repoRoot)).toBe("0.4.3");
   });
 
+  it.each([
+    ["--patch", "1.0.0-rc.3"],
+    ["--minor", "1.0.0-rc.3"],
+    ["1.0.0", "1.0.0"],
+  ])(
+    "leaves a prerelease only for a version that is written out: %s",
+    (argument, expected) => {
+      const version = "1.0.0-rc.2";
+      const repoRoot = createTestRepo({
+        manifestVersion: version,
+        moduleVersion: version,
+      });
+      expect(runScript(repoRoot, [argument]).status).toBe(0);
+      expect(readManifestVersion(repoRoot)).toBe(expected);
+      expect(readModuleVersion(repoRoot)).toBe(expected);
+    },
+  );
+
   it("rewrites only the export, leaving version numbers in comments alone", () => {
     const repoRoot = createTestRepo({
       manifestVersion: "0.4.3",

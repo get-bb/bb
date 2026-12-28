@@ -19,15 +19,18 @@ import {
   PLUGIN_API_VERSION,
 } from "@bb/domain";
 import {
+  PLUGIN_PREVIEW_COMPONENTS,
   PLUGIN_SHIMMED_TYPE_DEPENDENCIES,
   PLUGIN_STARTER_DEPENDENCIES,
   PLUGIN_STARTER_FILES,
 } from "./generated/plugin-starter-files.generated.js";
+import { type PluginStarter, v1Starter } from "./plugin-starter-v1.js";
 
 interface ScaffoldPluginArgs {
   targetDir: string;
   packageName: string;
   bbVersion: string;
+  previewApi?: boolean;
 }
 
 interface PluginSdkLayout {
@@ -861,6 +864,68 @@ function componentsJsonSource(bbVersion: string): string {
   )}\n`;
 }
 
+function previewStarter(packageName: string): PluginStarter {
+  const id = derivePluginId(packageName);
+  return {
+    sdkFloor: PLUGIN_API_MINIMUM_SDK,
+    manifest: {
+      exports: { "./contract": "./contract.ts" },
+      scripts: { test: "vitest run" },
+    },
+    dependencies: { [PLUGIN_PACKAGE]: `^${PLUGIN_API_VERSION}` },
+    devDependencies: {
+      "@testing-library/react": "^16.3.2",
+      jsdom: "^29.1.1",
+      react: "^19.2.0",
+      "react-dom": "^19.2.0",
+      vitest: "^5.1.2",
+    },
+    files: {
+      "contract.ts": contractSource(id),
+      "server.ts": serverEntrySource(packageName),
+      "server.test.ts": serverTestSource(),
+      "app.tsx": appEntrySource(packageName),
+      "app.test.tsx": appTestSource(),
+      "vitest.config.ts": vitestConfigSource(),
+      ...PLUGIN_PREVIEW_COMPONENTS,
+    },
+    readme: {
+      files: `- \`contract.ts\` — what the plugin offers: a \`Todos\` service. The page uses it,
+  and so can any other plugin.
+- \`server.ts\` — the server entry: the list in \`ctx.storage.kv\`, the \`Todos\`
+  service, a \`bb ${id}\` command and a setting.
+- \`app.tsx\` — the app entry: an **Example todos** page in the left sidebar
+  (\`shell.navPanel.add\`) built from the vendored components.
+- \`server.test.ts\` — a test that runs the server entry against a fake bb.
+- \`app.test.tsx\` — a test that uses the page with that same server entry.
+  \`vitest.config.ts\` lets tests import from \`@/\`, as the page does.
+`,
+      usage: `## Let other plugins use it
+
+Everything in \`contract.ts\` is an API. Another plugin adds \`Todos\` to
+\`inject\` and calls \`ctx.${serviceKey(id)}\`; its page uses \`useService(Todos)\`.
+People can call it too: \`bb plugin services\` lists it and
+\`bb plugin call ${id} list\` runs it. Add an \`event\` for things that happen, a
+\`hook\` to let others decide something, or a \`slot\` to let them add to your page.
+\`package.json\` exports the contract, so plugins can import it from this package.
+
+`,
+      runtime: "@get-bb/plugin-sdk/app",
+      types: `The plugin API is the npm package \`@get-bb/plugin\` (\`^${PLUGIN_API_VERSION}\` in
+\`dependencies\`, because \`bb plugin build\` bundles part of it). After
+\`npm install\`, its declarations are in \`node_modules/@get-bb/plugin/dist/\`:
+\`core.d.ts\` lists bb's services, and \`shell.d.ts\` the places in the UI.
+
+\`\`\`
+bb plugin types          # move this plugin to the running BB's API version
+bb plugin types --check  # CI: fail when it is behind
+\`\`\`
+
+`,
+    },
+  };
+}
+
 function contractSource(id: string): string {
   return `// What this plugin offers: to its own page, to the CLI, and to other plugins.
 // Another plugin adds Todos to \`inject\` and calls ctx.${serviceKey(id)}.
@@ -1304,7 +1369,7 @@ function serviceKey(id: string): string {
   );
 }
 
-function tsconfigSource(): string {
+function tsconfigSource(starter: PluginStarter): string {
   return `${JSON.stringify(
     {
       compilerOptions: {
@@ -1320,12 +1385,7 @@ function tsconfigSource(): string {
         skipLibCheck: false,
       },
       include: [
-        "contract.ts",
-        "server.ts",
-        "server.test.ts",
-        "app.tsx",
-        "app.test.tsx",
-        "vitest.config.ts",
+        ...Object.keys(starter.files).filter((file) => !file.includes("/")),
         "components",
         "lib",
         "hooks",
@@ -1409,22 +1469,13 @@ one todo at a time with \`bb ${id} add\`, and close finished work with
 `;
 }
 
-function readmeSource(packageName: string): string {
+function readmeSource(packageName: string, starter: PluginStarter): string {
   const id = derivePluginId(packageName);
   return `# ${packageName}
 
 A BB plugin that keeps a todo list. It shows every surface a plugin can own:
 
-- \`contract.ts\` — what the plugin offers: a \`Todos\` service. The page uses it,
-  and so can any other plugin.
-- \`server.ts\` — the server entry: the list in \`ctx.storage.kv\`, the \`Todos\`
-  service, a \`bb ${id}\` command and a setting.
-- \`app.tsx\` — the app entry: an **Example todos** page in the left sidebar
-  (\`shell.navPanel.add\`) built from the vendored components.
-- \`server.test.ts\` — a test that runs the server entry against a fake bb.
-- \`app.test.tsx\` — a test that uses the page with that same server entry.
-  \`vitest.config.ts\` lets tests import from \`@/\`, as the page does.
-- \`skills/example-todos/SKILL.md\` — a skill that tells agents how to keep the list
+${starter.readme.files}- \`skills/example-todos/SKILL.md\` — a skill that tells agents how to keep the list
   with \`bb ${id}\`. BB imports it into agent threads automatically.
 - \`PLUGIN_OVERVIEW.md\` — the store listing text: a longer version of
   \`bb.description\` that the plugin detail page shows under it. See
@@ -1433,16 +1484,7 @@ A BB plugin that keeps a todo list. It shows every surface a plugin can own:
 Try it: install the plugin, open **Example todos** in the sidebar, then run
 \`bb ${id} add "Ship it"\` in a terminal. The page updates at once.
 
-## Let other plugins use it
-
-Everything in \`contract.ts\` is an API. Another plugin adds \`Todos\` to
-\`inject\` and calls \`ctx.${serviceKey(id)}\`; its page uses \`useService(Todos)\`.
-People can call it too: \`bb plugin services\` lists it and
-\`bb plugin call ${id} list\` runs it. Add an \`event\` for things that happen, a
-\`hook\` to let others decide something, or a \`slot\` to let them add to your page.
-\`package.json\` exports the contract, so plugins can import it from this package.
-
-## UI components
+${starter.readme.usage}## UI components
 
 \`components/ui/\` is vendored source you own (the shadcn model): edit the
 files freely — they never update out from under you. Add more from the BB
@@ -1481,14 +1523,14 @@ git installs) so people installing your plugin never need npm.
   \`.webp\` files.
 - \`engines.bb\` — supported bb app version range.
 - \`engines.bbPluginSdk\` — the lowest plugin SDK you need (scaffold:
-  \`>=${PLUGIN_API_MINIMUM_SDK}\`). BB reads this as a floor, not a ceiling: a later
+  \`>=${starter.sdkFloor}\`). BB reads this as a floor, not a ceiling: a later
   SDK in the same major still loads your plugin.
 - \`dependencies\` — every package your source imports that BB does not provide.
   \`bb plugin build\` inlines them into \`dist/\`, and git installs resolve this
   list alone, so a build-required package here rather than in
   \`devDependencies\` is what keeps your plugin installable. \`devDependencies\`
   is for types and tooling only (BB shims React, the portal primitives, and
-  \`@get-bb/plugin-sdk/app\` at runtime — never bundle them).
+  \`${starter.readme.runtime}\` at runtime — never bundle them).
 
 Run \`bb plugin build\` before publishing git/npm installs. It writes
 \`dist/server.js\` + \`server.meta.json\` and \`app.js\` / \`app.css\` /
@@ -1562,17 +1604,7 @@ bb plugin reload ${id}
 
 ## Types & API reference
 
-The plugin API is the npm package \`@get-bb/plugin\` (\`^${PLUGIN_API_VERSION}\` in
-\`dependencies\`, because \`bb plugin build\` bundles part of it). After
-\`npm install\`, its declarations are in \`node_modules/@get-bb/plugin/dist/\`:
-\`core.d.ts\` lists bb's services, and \`shell.d.ts\` the places in the UI.
-
-\`\`\`
-bb plugin types          # move this plugin to the running BB's API version
-bb plugin types --check  # CI: fail when it is behind
-\`\`\`
-
-Ask BB to write plugins for you: the \`bb-plugin-authoring\` skill documents
+${starter.readme.types}Ask BB to write plugins for you: the \`bb-plugin-authoring\` skill documents
 the whole surface with examples.
 
 Confused by the API, or need something the types don't explain? Clone the BB
@@ -1582,6 +1614,10 @@ repo and read the source: <https://github.com/get-bb/bb>.
 
 export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
   const { targetDir, packageName, bbVersion } = args;
+  const name = pluginNameOf(packageName);
+  const starter = args.previewApi
+    ? previewStarter(packageName)
+    : v1Starter(packageName, name);
   try {
     await mkdir(targetDir, { recursive: false });
   } catch (error) {
@@ -1600,25 +1636,24 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
         keywords: ["bb-plugin"],
         engines: {
           bb: enginesRange(bbVersion),
-          bbPluginSdk: `>=${PLUGIN_API_MINIMUM_SDK}`,
+          bbPluginSdk: `>=${starter.sdkFloor}`,
         },
         bb: {
-          name: pluginNameOf(packageName),
+          name,
           description: "A BB plugin with an example todo list.",
           branding: { icon: "ListTodo" },
           server: "./server.ts",
           app: "./app.tsx",
         },
         bbMarketplace: {},
-        exports: { "./contract": "./contract.ts" },
-        scripts: { test: "vitest run" },
+        ...starter.manifest,
         dependencies: {
-          [PLUGIN_PACKAGE]: `^${PLUGIN_API_VERSION}`,
+          ...starter.dependencies,
           ...PLUGIN_STARTER_DEPENDENCIES,
           zod: "^4.6.5",
         },
         devDependencies: {
-          "@testing-library/react": "^16.3.2",
+          ...starter.devDependencies,
           "@types/better-sqlite3": "^9.6.0",
           "@types/node": "^22.0.0",
           "@types/react": "^19.0.0",
@@ -1626,11 +1661,7 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
           "better-sqlite3": "^13.0.3",
           "cron-parser": "^5.5.0",
           hono: "^4.11.9",
-          jsdom: "^29.1.1",
-          react: "^19.2.0",
-          "react-dom": "^19.2.0",
           typescript: "^5.7.0",
-          vitest: "^5.1.2",
           ...PLUGIN_SHIMMED_TYPE_DEPENDENCIES,
         },
       },
@@ -1638,18 +1669,17 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
       2,
     ) + "\n",
   );
-  await writeFile(join(targetDir, "server.ts"), serverEntrySource(packageName));
-  await writeFile(join(targetDir, "app.tsx"), appEntrySource(packageName));
-  const id = derivePluginId(packageName);
-  await writeFile(join(targetDir, "contract.ts"), contractSource(id));
-  await writeFile(join(targetDir, "server.test.ts"), serverTestSource());
-  await writeFile(join(targetDir, "app.test.tsx"), appTestSource());
-  await writeFile(join(targetDir, "vitest.config.ts"), vitestConfigSource());
-  await writeFile(join(targetDir, "tsconfig.json"), tsconfigSource());
-  for (const file of PLUGIN_STARTER_FILES) {
-    const filePath = join(targetDir, file.target);
+  await writeFile(join(targetDir, "tsconfig.json"), tsconfigSource(starter));
+  const files = {
+    ...Object.fromEntries(
+      PLUGIN_STARTER_FILES.map(({ target, content }) => [target, content]),
+    ),
+    ...starter.files,
+  };
+  for (const [target, content] of Object.entries(files)) {
+    const filePath = join(targetDir, target);
     await mkdir(dirname(filePath), { recursive: true });
-    await writeFile(filePath, file.content);
+    await writeFile(filePath, content);
   }
   await writeFile(
     join(targetDir, "components.json"),
@@ -1659,7 +1689,10 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
   await mkdir(skillDir, { recursive: true });
   await writeFile(join(skillDir, "SKILL.md"), skillSource(packageName));
   await writeFile(join(targetDir, ".gitignore"), "dist/\nnode_modules/\n");
-  await writeFile(join(targetDir, "README.md"), readmeSource(packageName));
+  await writeFile(
+    join(targetDir, "README.md"),
+    readmeSource(packageName, starter),
+  );
   await writeFile(
     join(targetDir, "PLUGIN_OVERVIEW.md"),
     pluginOverviewSource(packageName),

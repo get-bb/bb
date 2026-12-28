@@ -2,7 +2,6 @@
 import { readFileSync } from "node:fs";
 import {
   access,
-  copyFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -74,6 +73,15 @@ const EXTERNAL_DEPENDENCIES = [
   "vitest",
   "zod",
 ] as const;
+
+const VITEST_CONFIG = `
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: { alias: { "@": resolve(process.cwd()) } },
+});
+`;
 
 const V1_BACKEND_TEST = `
 import { describe, expect, it } from "vitest";
@@ -336,20 +344,6 @@ export default definePluginApp((app) => {
 });
 `;
 
-async function writeV1Starter(
-  targetDir: string,
-  files: readonly ("server.ts" | "app.tsx")[],
-): Promise<void> {
-  for (const file of files)
-    await copyFile(
-      join(import.meta.dirname, "fixtures", "v1-starter", `${file}.txt`),
-      join(targetDir, file),
-    );
-  await rm(join(targetDir, "contract.ts"));
-  await rm(join(targetDir, "server.test.ts"));
-  await rm(join(targetDir, "app.test.tsx"));
-}
-
 function packageRoot(name: string): string {
   try {
     return dirname(dependencyRequire.resolve(`${name}/package.json`));
@@ -523,7 +517,6 @@ describe("external plugin scaffold types", () => {
       packageName: "bb-plugin-external",
       bbVersion: "0.9.0",
     });
-    await writeV1Starter(targetDir, []);
     await writeFile(join(targetDir, "server.ts"), REPRESENTATIVE_SERVER);
     await writeFile(join(targetDir, "app.tsx"), REPRESENTATIVE_APP);
     await useInstalledNodeModules(targetDir);
@@ -557,12 +550,13 @@ describe("external plugin scaffold types", () => {
     await runTypecheck(targetDir);
   }, 300_000);
 
-  it("typechecks and runs the starter from the packed packages", async () => {
+  it("typechecks and runs the preview starter from the packed packages", async () => {
     const dir = join(workDir, "bb-plugin-external");
     await scaffoldPlugin({
       targetDir: dir,
       packageName: "bb-plugin-external",
       bbVersion: "0.9.0",
+      previewApi: true,
     });
     await useInstalledNodeModules(dir);
     await writeFile(join(dir, "starter.test.tsx"), STARTER_APP_TEST);
@@ -572,7 +566,7 @@ describe("external plugin scaffold types", () => {
     await runVitest(dir);
   }, 180_000);
 
-  it("keeps plugins from the V1 starter working against the packed testing runtimes", async () => {
+  it("typechecks the starter and runs it against the packed testing runtimes", async () => {
     const packedListing = (
       await execFileAsync("tar", ["-tzf", tarball])
     ).stdout.split(/\r?\n/);
@@ -597,7 +591,6 @@ describe("external plugin scaffold types", () => {
       packageName: "bb-plugin-external-backend",
       bbVersion: "0.9.0",
     });
-    await writeV1Starter(backendDir, ["server.ts", "app.tsx"]);
     await useInstalledNodeModules(backendDir);
     await writeFile(join(backendDir, "server.test.ts"), V1_BACKEND_TEST);
     await includeTestsInTypecheck(backendDir);
@@ -674,9 +667,9 @@ describe("external plugin scaffold types", () => {
       packageName: "bb-plugin-external-frontend",
       bbVersion: "0.9.0",
     });
-    await writeV1Starter(frontendDir, ["server.ts", "app.tsx"]);
     await useInstalledNodeModules(frontendDir);
     await writeFile(join(frontendDir, "app.test.tsx"), V1_FRONTEND_TEST);
+    await writeFile(join(frontendDir, "vitest.config.ts"), VITEST_CONFIG);
     await includeTestsInTypecheck(frontendDir);
 
     await Promise.all(

@@ -1,8 +1,9 @@
 # Common jobs with `@get-bb/plugin`
 
-One short example for each. Read [plugin-api.md](plugin-api.md) first for how a
-plugin is put together. The types in `node_modules/@get-bb/plugin/dist/` have
-every option.
+These are for the preview of the new API, not for a plugin on
+`@get-bb/plugin-sdk`. One short example for each. Read
+[plugin-api.md](plugin-api.md) first for how a plugin is put together. The
+types in `node_modules/@get-bb/plugin/dist/` have every option.
 
 ## On the server
 
@@ -268,5 +269,5 @@ it("counts", async () => {
 ```
 
 Pass `services: [fakeService(Counter, { value: () => 3 })]` to test the page
-alone. `bb plugin new` writes a page test and the `vitest.config.ts` that it
-needs.
+alone. `bb plugin new --preview-api` writes a page test and the
+`vitest.config.ts` that it needs.

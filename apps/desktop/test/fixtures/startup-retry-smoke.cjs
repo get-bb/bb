@@ -219,7 +219,8 @@ async function run() {
   }
   assert.equal(
     await contents.executeJavaScript("typeof window.bbDesktop"),
-    "object",
+    "undefined",
+    "Only the bb server's own pages may use the desktop bridge",
   );
   assert.deepEqual(
     await contents.executeJavaScript(

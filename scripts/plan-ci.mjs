@@ -242,7 +242,10 @@ function select() {
       ),
     ),
     sdkBuild: tasks.some(
-      (task) => task.package === "@get-bb/plugin-sdk" && task.name === "build",
+      (task) =>
+        ["@get-bb/plugin-sdk", "@get-bb/plugin", "@get-bb/plugins"].includes(
+          task.package,
+        ) && task.name === "build",
     ),
     renderInvariants: paths.some(touchesRenderedClient),
     buildFilters: filtersFor(buildPackages),

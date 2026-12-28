@@ -1,32 +1,32 @@
 {
   "bb--git": {
-    "version": "1.0",
+    "version": "2.0",
     "members": {
-      "branches": "state 3e0ef57cd7c3",
-      "clearViewed": "method 82f1f8a0305b",
-      "diff": "state 697a28f5a1b4",
-      "fetchRemoteBranches": "method fc6fec62a871",
-      "fileSide": "method 91f9c79f13f2",
-      "files": "state 95f50f544ddf",
-      "markViewed": "method 8800b6aeffa8",
+      "branches": "state 9cd452602ec0",
+      "clearViewed": "method c2d0ec2be843",
+      "diff": "state 4db307f91e60",
+      "fetchRemoteBranches": "method 0d79029bd18d",
+      "fileSide": "method afdaedc09938",
+      "files": "state c4f382d0870d",
+      "markViewed": "method 6f33ef332248",
       "otherRepoChanges": "state 0877cd883d22",
       "patches": "state b3bfa5825883",
-      "refresh": "method fc6fec62a871",
-      "repos": "state ac0821265f28",
-      "setMergeBase": "method 720e01d562fb",
+      "refresh": "method 0d79029bd18d",
+      "repos": "state b26ce2f2e606",
+      "setMergeBase": "method f28b5fa193fd",
       "status": "state 7389881380e1",
-      "viewed": "state 3afa76292a37",
-      "workspaceStatus": "state f31068232d1f"
+      "viewed": "state 52433bd747df",
+      "workspaceStatus": "state daf44cb7d328"
     }
   },
   "bb--github-pr-status": {
-    "version": "1.0",
+    "version": "2.0",
     "members": {
-      "markDraft": "method eb3a9a7f2222",
-      "markReady": "method eb3a9a7f2222",
-      "merge": "method 18e414de4e5c",
+      "markDraft": "method 715aa72a818a",
+      "markReady": "method 715aa72a818a",
+      "merge": "method d53f4e945abc",
       "pullRequests": "state 17b84e6c6cbc",
-      "refresh": "method fc6fec62a871"
+      "refresh": "method 0d79029bd18d"
     }
   },
   "provider-retry": {

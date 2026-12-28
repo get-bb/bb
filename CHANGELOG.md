@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.52.1
+
+This release fixes a security problem in the bb desktop app. If you use it, please update. It also adds a reasoning slider, keeps threads and diffs still while you read, and fixes many bugs across the composer, sidebar, Git and mobile.
+
+### Security
+
+- **Links can't take over the desktop window:** a crafted link in a thread, such as one inside a Mermaid diagram, could open a website in bb's own window, and that website could then run commands on your computer. This affects the desktop app in 0.52.0 and earlier. Links to other sites now open in your browser, and only pages from your bb server can use the desktop app's features. Thank you to [Adam Palmer](https://github.com/adam-palmer1) of [CWA Security](https://cwasec.com) for reporting it.
+- **Safer MCP connections (experiment):** bb checks the address of every request to an MCP server, not only the ones used to sign in, and connects to the exact address it checked.
+
+### Highlights
+
+- **Reasoning slider:** set how hard a model thinks by dragging a slider in the model picker. Click the level's name for the full list. Codex's **Persistent** level is there too, and the timeline shows when Codex is sleeping.
+- **Less movement while you read:** replies stay in place when you reopen a thread with screenshots, links and buttons no longer move away as you click them, and highlighted code stays still while a reply streams.
+- **Parts of bb are now plugins:** Terminals, Local network, Prompt history and the Skills marketplace are bundled plugins you can turn off in Settings → Plugins. They are on by default and work as before.
+
+### Improvements
+
+- **Threads and search:** results keep the words you searched for in view, a search with a mistyped word ends sooner, and picking a thread with Cmd+K starts loading it right away. The Info tab and context card also list child threads from other projects.
+- **Composer:** Ctrl+Enter or Cmd+Enter sends when no other action is set for it, attachments keep the order you added them in, and "Turn failed" shows above every other banner.
+- **Sidebar and menus:** select a whole environment group with Shift-click, and start a new thread in an environment from its row on desktop. Long menus scroll instead of running past the edge of the window.
+- **Agents:** Pi is now 1.12.0, which fixes threads that got stuck when compaction failed at high thinking levels. Provider usage shows Codex member spending limits.
+- **Desktop:** the loading window shows right away, even when your login shell is slow.
+- **Names in any language:** branch names bb creates keep letters from every script instead of dropping them.
+
+### Fixes
+
+- **Server:** fix a crash loop caused by a bug in Node's HTTP client, and pauses while bb cleans up many environments or a plugin reads a lot of stored data.
+- **Git:** fix changes not refreshing when a thread runs in a subfolder of a repository, wrong totals for files with brackets in their names, errors reading files that aren't committed yet, and Git Changes jumping to another file as the list changes.
+- **Composer and queue:** fix attachments being left out when you switch projects during an upload, a second click on the queue deleting your message, and New thread forgetting your Worktree choice.
+- **Messages:** fix single-line code blocks running together and videos in Markdown showing as broken images.
+- **Mobile:** fix swipes that stop working after you fold or unfold an Android phone, and panels closing when you swipe across a wide diff.
+- **Machines:** fix Tailscale status on macOS, connections that timed out behind a proxy, and plugins that couldn't be built on added machines.
+- **Keyboard:** fix Option shortcuts on macOS with a Russian layout.
+- **Plugins:** plugins that failed to load while you were offline load when you're back online.
+
+### Experiments
+
+These are on for early adopters. Everyone else can turn them on in Settings → Experiments.
+
+- **Faster timelines (new):** bb keeps a thread's timeline ready instead of rebuilding it each time you open the thread.
+- **MCP connections:** connect servers that run as a local command, after you approve the exact command. Threads can show a server's own interactive views (MCP Apps), agents can use a server's skills, and you can sign in through your company or with machine credentials.
+- **bb harness:** new models show up without a bb update, the picker says which provider each model comes from, and you can clear a thread's context. The timeline shows the pictures the agent looks at, and edits made at the same time no longer overwrite each other.
+
+### Plugins
+
+- **Your plugins keep working:** plugins built with `@get-bb/plugin-sdk` need no changes and no rebuild.
+- **New plugin API preview.**
+- **Better development on Linux:** `bb plugin dev` now notices every save.
+- `@get-bb/plugin-sdk` goes from 0.6.255 to 0.6.343.
+
+### Thanks
+
+Thank you to [@Danielalnajjar](https://github.com/Danielalnajjar), [@OXI-717](https://github.com/OXI-717), [@cleanunicorn](https://github.com/cleanunicorn), [@frenme](https://github.com/frenme), [@humanbeeng](https://github.com/humanbeeng), [@idrevnii](https://github.com/idrevnii), [@lanjak](https://github.com/lanjak), [@nazzysar](https://github.com/nazzysar), and [@salemsayed](https://github.com/salemsayed) for contributions to this release.
+
 ## 0.52.0
 
 A faster, steadier bb with six new early-adopter experiments. On performance and stability: spinners and shimmer animations no longer burn a fifth of a CPU core while agents work, the app boots with a smaller payload and starts thread reads before React mounts, long-lived windows stay fast across days of uptime, failed turns offer one-click Resend or Continue, and ACP notices no longer kill running commands. For early adopters, this release adds **bb harness**, **MCP connections**, **Multiple server routes and device sign-in**, **Reply to several threads (Bulk reply)**, **Sidebar pagination**, and **remote inline-vis assets**.

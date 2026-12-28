@@ -1,6 +1,7 @@
 import { Navigate, Threads, ThreadsView, type Client } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { GitDiff, PullRequestStatus } from "./contract";
+import { GitDiff } from "bb-plugin-bb--git/contract";
+import { PullRequestStatus } from "./contract";
 import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
   THREAD_INFO_ROW_GROUPS,
