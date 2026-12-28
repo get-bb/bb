@@ -82,6 +82,7 @@ export interface AppProducts {
   readonly "@bb/workspace": import("./workspace.js").AppWorkspace;
   readonly "@bb/composer": import("./surface.js").Composer;
   readonly "@bb/navigate": import("./surface.js").Navigation;
+  readonly "@bb/threadsView": import("./surface.js").ThreadRequests;
   readonly "@bb/sdk": import("./app-contract.js").PluginBrowserBbSdk;
   readonly [providers]: AppProviders;
   readonly [projects]: AppProjects;

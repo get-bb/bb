@@ -323,6 +323,8 @@ export default definePlugin({
   the side `panel`. For everything else, use the services on `ctx`.
 - `ctx.composer.active()` is the composer the person is using, or null: the same object
   as `useComposer()`. Actions of a message or composer get their `composer` as input.
+- `ctx.threadsView.requestArchive(ids)` and `requestDelete(ids)` do what bb's own
+  menus do, with the confirmation and Undo. `ctx.threads.archive(id)` just archives.
 
 ### Let other plugins add to your page
 

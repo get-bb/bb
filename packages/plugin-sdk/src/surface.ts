@@ -8,6 +8,17 @@ export type LiveFileTarget = PlainTarget<Preview["target"]>;
 export type FilePreviewOptions = Omit<Preview, "target"> & {
   target: LiveFileTarget;
 };
+/** bb's own Archive and Delete, for any threads. */
+export interface ThreadRequests {
+  /**
+   * Archive threads the way bb's menus do: ask when children would go too, close
+   * their panes and offer Undo. Resolves when it is done or the user cancelled.
+   */
+  requestArchive(threadIds: readonly string[]): Promise<void>;
+  /** Delete threads the way bb's menus do. It always asks first. */
+  requestDelete(threadIds: readonly string[]): Promise<void>;
+}
+
 export interface Navigation {
   openFilePreview(options: FilePreviewOptions): boolean;
   openFileExternally(options: Omit<FilePreviewOptions, "opener">): boolean;

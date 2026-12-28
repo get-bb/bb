@@ -652,6 +652,7 @@ export const v1AppExports = {
   experimental_useRpcKeyedQuery: "useObserve(service.member(id))",
   experimental_useRpcMutation: "useMutation(service.member)",
   experimental_useRpcRefresh: "useRefresh()",
+  experimental_useThreadRequests: "useService(ThreadsView)",
 } as const;
 
 /** Exports of the V1 root that have a new form. The others are in `@get-bb/plugin/server`. */
@@ -1087,7 +1088,6 @@ export const v1UiExports = {
     "experimental_useThreadActionRegistrations as useThreadActionRegistrations",
     "experimental_useThreadActions as useThreadActions",
     "experimental_useThreadExtensionState as useThreadExtensionState",
-    "experimental_useThreadRequests as useThreadRequests",
     "experimental_useThreadStorageFiles as useThreadStorageFiles",
     "experimental_useThreadTitleDisplayText as useThreadTitleDisplayText",
     "experimental_useTimelineViewport as useTimelineViewport",

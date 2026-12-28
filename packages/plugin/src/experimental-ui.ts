@@ -97,7 +97,6 @@ export {
   experimental_useThreadActionRegistrations as useThreadActionRegistrations,
   experimental_useThreadActions as useThreadActions,
   experimental_useThreadExtensionState as useThreadExtensionState,
-  experimental_useThreadRequests as useThreadRequests,
   experimental_useThreadStorageFiles as useThreadStorageFiles,
   experimental_useThreadTitleDisplayText as useThreadTitleDisplayText,
   experimental_useTimelineViewport as useTimelineViewport,

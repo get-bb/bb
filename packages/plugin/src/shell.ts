@@ -62,7 +62,8 @@ export const Shell = declare(
   "app",
 ) as unknown as Service<"shell", ShellMembers, "app">;
 
-type ThreadsViewMembers = {
+type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
+type ThreadsViewMembers = Calls<Core.ThreadRequests> & {
   readonly action: NativeSlot<
     <Data = undefined>(entry: Core.ThreadActionRegistration<Data>) => void
   >;
@@ -90,7 +91,7 @@ type ThreadsViewMembers = {
   /** Replace the thread list. The user picks which one is shown. */
   readonly list: Entry<"@bb/threadList">;
 };
-/** The thread page: its header, timeline, messages, actions and side panels. */
+/** The thread page: its header, timeline, messages, actions and side panels. Also bb's own Archive and Delete. */
 export const ThreadsView = declare(
   "threads/view",
   {
@@ -115,7 +116,6 @@ export const ThreadsView = declare(
   "app",
 ) as unknown as Service<"threads/view", ThreadsViewMembers, "app">;
 
-type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
 type ComposerMembers = Calls<Core.Composer> & {
   readonly customization: Entry<"@bb/composerCustomization">;
   readonly command: Entry<"@bb/composerCommand">;

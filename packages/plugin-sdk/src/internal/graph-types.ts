@@ -49,7 +49,7 @@ export type {
   Platform,
   SystemSettings,
 } from "../next-system.js";
-export type { Composer, Navigation } from "../surface.js";
+export type { Composer, Navigation, ThreadRequests } from "../surface.js";
 export type {
   BrowserToolbarActionProps,
   CommandContext,
