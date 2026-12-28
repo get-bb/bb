@@ -37,6 +37,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizeBundledDts } from "./normalize-bundled-dts.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const api = process.argv.includes("--api");
@@ -68,11 +69,13 @@ export const COMPARED_MANIFEST_FIELDS = [
 /**
  * Normalize a packed text file for content comparison: line endings differ
  * across the checkout and the packed tarball, and trailing whitespace at EOF is
- * not part of what ships. Nothing else is touched — we want real drift to be
- * visible.
+ * not part of what ships. In declarations, the order of enum members, Zod object
+ * keys, and literal unions carries no meaning and changes from build to build, so
+ * it is sorted. Nothing else is touched — we want real drift to be visible.
  */
-export function normalizePackedFile(text) {
-  return text.replace(/\r\n/gu, "\n").replace(/\s+$/u, "") + "\n";
+export function normalizePackedFile(text, name = "") {
+  const normalized = text.replace(/\r\n/gu, "\n").replace(/\s+$/u, "") + "\n";
+  return name.endsWith(".d.ts") ? normalizeBundledDts(normalized) : normalized;
 }
 
 /** Stable stringify so key order in package.json is not reported as drift. */
@@ -155,8 +158,8 @@ export function decideNpmVersionGuard({ version, local, registry }) {
   ].sort();
   const changedFiles = allPaths.filter(
     (name) =>
-      normalizePackedFile(local.files[name] ?? "") !==
-      normalizePackedFile(registry.files[name] ?? ""),
+      normalizePackedFile(local.files[name] ?? "", name) !==
+      normalizePackedFile(registry.files[name] ?? "", name),
   );
 
   const changedManifestFields = COMPARED_MANIFEST_FIELDS.filter((field) =>

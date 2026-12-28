@@ -71,6 +71,27 @@ describe("decideNpmVersionGuard", () => {
     });
   });
 
+  it("compares enum members in declarations without their order", () => {
+    const name = "dist/git.d.ts";
+    const declare = (members) =>
+      `export declare const state: z.ZodEnum<{ ${members} }>;\n`;
+    const decide = (members) =>
+      decideNpmVersionGuard({
+        version,
+        local: {
+          ...local,
+          files: { ...files, [name]: declare('A: "A"; M: "M";') },
+        },
+        registry: publishedRegistry({ files: { [name]: declare(members) } }),
+      });
+
+    expect(decide('M: "M"; A: "A";').status).toBe("pass");
+    expect(decide('M: "M"; D: "D";')).toMatchObject({
+      status: "fail",
+      changedFiles: [name],
+    });
+  });
+
   it("fails on a runtime-only change with unchanged declarations", () => {
     const decision = decideNpmVersionGuard({
       version,
