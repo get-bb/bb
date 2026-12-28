@@ -651,7 +651,7 @@ jobs:
           # with -e, which would abort the step before the exit-2 check.
           set +e
           failed=0
-          for args in "" "--api"; do
+          for args in "" "--api" "--contracts"; do
             node packages/plugin-sdk/scripts/check-npm-version-guard.mjs $args
             guard_exit=$?
             if [[ "$guard_exit" -eq 2 ]]; then

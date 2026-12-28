@@ -40,7 +40,8 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const api = process.argv.includes("--api");
-const directory = api ? "plugin" : "plugin-sdk";
+const contracts = process.argv.includes("--contracts");
+const directory = contracts ? "plugins" : api ? "plugin" : "plugin-sdk";
 const repoRoot = path.resolve(here, "..", "..", "..");
 const pkgRoot = path.join(repoRoot, "packages", directory);
 const PACKAGE_NAME = `@get-bb/${directory}`;
@@ -186,12 +187,16 @@ export function decideNpmVersionGuard({ version, local, registry }) {
       ...changed.map((name) => `  - ${name}`),
       "",
       "A published version is never republished, so this change would never reach",
-      "npm consumers. Bump the version, then re-run:",
-      "",
-      `  node scripts/bump-plugin-sdk.mjs ${api ? "--api " : ""}--patch`,
-      "",
-      "That moves packages/domain/src/plugin-sdk-version.ts and",
-      `packages/${directory}/package.json together; they must stay in sync.`,
+      ...(contracts
+        ? ["npm consumers. Raise the version in packages/plugins/package.json."]
+        : [
+            "npm consumers. Bump the version, then re-run:",
+            "",
+            `  node scripts/bump-plugin-sdk.mjs ${api ? "--api " : ""}--patch`,
+            "",
+            "That moves packages/domain/src/plugin-sdk-version.ts and",
+            `packages/${directory}/package.json together; they must stay in sync.`,
+          ]),
     ].join("\n"),
   };
 }
@@ -250,7 +255,7 @@ function loadLocalPackage() {
         "turbo",
         "run",
         "build",
-        ...(api ? [] : ["build:types"]),
+        ...(directory === "plugin-sdk" ? ["build:types"] : []),
         `--filter=${PACKAGE_NAME}`,
         "--output-logs=errors-only",
       ],
