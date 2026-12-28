@@ -18,7 +18,9 @@ export interface SettingsSlotEntry<Props extends object = object> {
 }
 
 export interface SettingsNavSection
-  extends SettingsSlotEntry, SettingsSectionData {}
+  extends SettingsSlotEntry, SettingsSectionData {
+  readonly to: string;
+}
 
 function entriesOf(slots: PluginSlotSnapshot["appSlots"], target: string) {
   return slots
@@ -34,6 +36,7 @@ export function readSettingsSections(
   return entriesOf(slots, SETTINGS_SLOTS.section).map(
     ({ id, pluginId, generation, component, data }) => ({
       ...(data as SettingsSectionData),
+      to: getSettingsSectionPath(id),
       id,
       pluginId,
       generation,
@@ -84,3 +87,15 @@ export function getSettingsTargetPath(target: SettingsTarget): string {
 }
 
 export const SETTINGS_SEARCH_ANCHOR_STATE_KEY = "settingsSearchAnchor";
+
+export function readSettingsSearchAnchor(state: unknown): string | null {
+  if (
+    typeof state !== "object" ||
+    state === null ||
+    !(SETTINGS_SEARCH_ANCHOR_STATE_KEY in state)
+  ) {
+    return null;
+  }
+  const anchor = state[SETTINGS_SEARCH_ANCHOR_STATE_KEY];
+  return typeof anchor === "string" ? anchor : null;
+}

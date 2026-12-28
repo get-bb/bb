@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import {
   experimental_trackChildProcesses,
   type ExperimentalChildProcessTracker,

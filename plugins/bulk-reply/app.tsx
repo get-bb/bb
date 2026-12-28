@@ -24,13 +24,9 @@ import {
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
 } from "@get-bb/plugin/experimental-ui";
-import {
-  useSdk,
-  type FollowUpRequest,
-  type SidebarThread,
-} from "@get-bb/plugin/ui";
-import { definePlugin } from "@get-bb/plugin/app";
-import { Shell, ThreadsView } from "@get-bb/plugin";
+import type { FollowUpRequest, SidebarThread } from "@get-bb/plugin/ui";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { Shell, Threads, ThreadsView } from "@get-bb/plugin";
 
 export const REPLY_EXPERIMENT = "replyToThreads";
 const DRAFT_KEY = "reply";
@@ -99,7 +95,7 @@ function errorMessage(reason: unknown): string {
 function useThreadDefaults(
   threads: readonly SidebarThread[],
 ): ReadonlyMap<string, Selection | null> | null {
-  const sdk = useSdk();
+  const service = useService(Threads);
   const key = threads
     .map((thread) => `${thread.id}:${thread.providerId}`)
     .join(",");
@@ -113,8 +109,7 @@ function useThreadDefaults(
     void Promise.all(
       targets.map(async (target) => {
         const [threadId = "", providerId = ""] = target.split(":");
-        const defaults = await sdk.threads.defaultExecutionOptions({
-          threadId,
+        const defaults = await service.defaultExecutionOptions(threadId, {
           signal: abort.signal,
         });
         const selection: Selection | null =
@@ -139,7 +134,7 @@ function useThreadDefaults(
         if (!abort.signal.aborted) setLoaded({ key, defaults: new Map() });
       });
     return () => abort.abort();
-  }, [key, sdk]);
+  }, [key, service]);
   return loaded?.key === key ? loaded.defaults : null;
 }
 
@@ -164,7 +159,7 @@ function ReplyOverlay() {
 }
 
 function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
-  const sdk = useSdk();
+  const service = useService(Threads);
   const sidebar = useSidebarThreads();
   const byId = new Map(sidebar.threads.map((thread) => [thread.id, thread]));
   const threads = threadIds.flatMap((id) => {
@@ -210,9 +205,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
     const targets = [...threadIds];
     const results = await Promise.allSettled(
       targets.map((threadId) =>
-        sdk.threads.send({
-          threadId,
-          input: request.input,
+        service.send(threadId, request.input, {
           mode: request.mode,
           ...(override === null
             ? {}
@@ -398,7 +391,7 @@ function Recipients({
 }
 
 export default definePlugin({
-  inject: [Shell, ThreadsView],
+  inject: [Shell, Threads, ThreadsView],
   apply(ctx) {
     ctx.shell.appOverlay.add({ id: "reply", component: ReplyOverlay });
     ctx.threadsView.action.add({

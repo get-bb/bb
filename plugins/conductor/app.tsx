@@ -1,13 +1,23 @@
 import { toast } from "sonner";
-import { Composer, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import {
+  Composer,
+  Environments,
+  Files,
+  Navigate,
+  Shell,
+  Terminals,
+  Threads,
+  ThreadsView,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { Sdk } from "@get-bb/plugin/experimental";
 import {
   useSidebarThreads,
   type PageTitle,
   type ThreadHeaderRowProps,
 } from "@get-bb/plugin/experimental-ui";
 import type { NavPanelProps, ThreadListProps } from "@get-bb/plugin/ui";
+import { Git } from "@get-bb/plugins/git";
+import { PullRequestStatus } from "@get-bb/plugins/github-pr-status";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { forkToNewWorkspace, useForkable } from "./app/fork.js";
 import { WorkspaceBreadcrumb } from "./app/header/WorkspaceBreadcrumb.js";
@@ -17,7 +27,6 @@ import {
   NEW_CHAT_PANEL_PATH,
 } from "./app/new-chat/route.js";
 import { runWorkspaceScript } from "./app/scripts/run.js";
-import { Git, PullRequestStatus } from "./app/sidebar/reads.js";
 import { WorkspaceSidebar } from "./app/sidebar/WorkspaceSidebar.js";
 import { WorkspaceTabs } from "./app/tabs/WorkspaceTabs.js";
 import { findWorkspace } from "./app/workspace.js";
@@ -98,7 +107,18 @@ function reportFailure(action: string, error: unknown): void {
 }
 
 export default definePlugin({
-  inject: [Composer, Git, Navigate, PullRequestStatus, Sdk, Shell, ThreadsView],
+  inject: [
+    Composer,
+    Environments,
+    Files,
+    Git,
+    Navigate,
+    PullRequestStatus,
+    Shell,
+    Terminals,
+    Threads,
+    ThreadsView,
+  ],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "workspaces",
@@ -135,12 +155,9 @@ export default definePlugin({
           ? {
               label: "Fork to new workspace",
               async run() {
-                await forkToNewWorkspace({
-                  message,
-                  sdk: ctx.sdk,
-                  navigate: ctx.navigate,
-                }).catch((error: unknown) =>
-                  reportFailure("Could not fork to a new workspace", error),
+                await forkToNewWorkspace({ ...ctx, message }).catch(
+                  (error: unknown) =>
+                    reportFailure("Could not fork to a new workspace", error),
                 );
               },
             }

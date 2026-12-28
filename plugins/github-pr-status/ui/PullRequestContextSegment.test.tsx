@@ -354,10 +354,7 @@ describe("pull request context segment of a thread that runs in no environment",
     fireEvent.click(
       alone.find((item) => item.textContent === "Squash merge") as HTMLElement,
     );
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_c",
-      method: "squash",
-    });
+    expect(sdk.mutate).toHaveBeenCalledWith("env_c", { method: "squash" });
   });
 
   it("is the usual link, with its actions, when its worktrees have one pull request between them", () => {
@@ -372,10 +369,7 @@ describe("pull request context segment of a thread that runs in no environment",
     expect(container.textContent).not.toContain("PRs");
     renderPart("action", [SELF], null);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_a",
-      method: "merge",
-    });
+    expect(sdk.mutate).toHaveBeenCalledWith("env_a", { method: "merge" });
   });
 });
 

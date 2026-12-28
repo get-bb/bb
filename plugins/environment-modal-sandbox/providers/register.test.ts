@@ -1,5 +1,5 @@
 import type { JsonValue } from "@get-bb/plugin-sdk";
-import type { PluginMachineProviderProgress } from "@get-bb/plugin-sdk/machine-provider";
+import type { MachineProviderProgress } from "@get-bb/plugin/experimental";
 import {
   EnvironmentProviders,
   MachineProviders,
@@ -18,7 +18,7 @@ const resourceSchema = z
 type Inputs = z.infer<typeof inputsSchema>;
 type Resource = z.infer<typeof resourceSchema>;
 
-const report: PluginMachineProviderProgress = {
+const report: MachineProviderProgress = {
   step() {},
   log() {},
 };

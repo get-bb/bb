@@ -1,6 +1,6 @@
 import { definePlugin } from "@get-bb/plugin/host";
 import { mkdir, stat } from "node:fs/promises";
-import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
+import { killProcessesWithCwdUnder } from "@get-bb/plugin/host";
 import { PersonalFolders } from "./contract.js";
 import {
   assertRemovableWorkspacePath,
@@ -44,7 +44,7 @@ export function createPersonalWorkspaceHostEntry() {
                 });
           const existed = await pathExists(target);
           if (existed) {
-            await experimental_killProcessesWithCwdUnder({
+            await killProcessesWithCwdUnder({
               directories: [target],
             });
           }

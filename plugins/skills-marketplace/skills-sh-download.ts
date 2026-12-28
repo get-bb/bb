@@ -1,9 +1,6 @@
 import { join } from "node:path";
 import { sliceUtf16Head } from "@get-bb/plugin/server";
-import {
-  experimental_hostToolchain,
-  experimental_spawnHostProcess,
-} from "@get-bb/plugin-sdk/process";
+import { hostToolchain, spawnHostProcess } from "@get-bb/plugin/process";
 import { httpError } from "./skills-sh-parse.js";
 
 const SKILLS_INSTALL_TIMEOUT_MS = 120_000;
@@ -59,7 +56,7 @@ function registrySkillsCliInvocation(args: Omit<DownloadArgs, "signal">): {
   return {
     command: process.execPath,
     args: [
-      experimental_hostToolchain.bundledNpmCli("npx"),
+      hostToolchain.bundledNpmCli("npx"),
       "-y",
       `skills@${REGISTRY_SKILLS_CLI_VERSION}`,
       "add",
@@ -80,7 +77,7 @@ async function runRegistrySkillsCli(
 ): Promise<InstallCommandResult> {
   const invocation = registrySkillsCliInvocation(args);
   return new Promise((resolve) => {
-    const child = experimental_spawnHostProcess(
+    const child = spawnHostProcess(
       invocation.command,
       invocation.args,
       invocation.options,

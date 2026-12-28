@@ -124,14 +124,17 @@ before changing loader, artifact or release policy.
 
 ## 7. Ship the API as its own package
 
-New plugins import `@get-bb/plugin`, which starts at 1.0. The `/next` syntax
+`@get-bb/plugin` is the new API, and it starts at 1.0. Until it is stable, new
+plugins use V1: `bb plugin new` creates a V1 plugin, and
+`bb plugin new --preview-api` creates one on `@get-bb/plugin`. The `/next` syntax
 gets no new features, and bundled plugins are not converted to it. V1 and
 preview entries run unchanged in `@get-bb/plugin-sdk` 0.x.
 
 This replaces "make `/next` stable". A new package gives the new API a clean
 version number without breaking the major check that every V1 plugin depends
-on. The [authoring reference][reference] documents it, `bb plugin new` creates
-it, and `bb plugin migrate --api` lists what to change in a V1 plugin.
+on. The API still changes often, so a new plugin on it could break with the
+next update. The [authoring reference][reference] documents it, and
+`bb plugin migrate --api` lists what to change in a V1 plugin.
 
 **Checks:** [every V1 capability has a service][v1]; the [released
 contracts][contracts] of a major version must stay compatible with the current
@@ -185,6 +188,9 @@ the service through `ServiceGraph.follow` and a small port, as
 A plugin's `apply` runs before its version replaces the old one. `ctx.effect`
 starts only after that. An event emitted earlier is validated, held and sent
 once the version is live. An event from a version that has stopped is dropped.
+A stop cuts off the calls that are running. The cleanup of that version can still
+call bb's own services until it is done, because it may have to close or save
+something there. Another plugin may be gone by then, so calls to it fail.
 A setting change applies the plugin again unless the setting is `live: true`.
 A plugin saves only its own `live` settings (`ctx.saveSettings`), and `ctx.onSettingsChange` reports only those: saving any
 other one would stop the version that is saving it.
@@ -326,6 +332,25 @@ no function of one plugin runs as another, and a list never loads a component.
 
 **Checks:** [app loader tests][app-loader].
 
+## 23. A core service has the same calls in the app and on the server
+
+`ctx.threads.send(id, input)` is one call with one shape, wherever a plugin runs.
+Both sides use the same functions over their own SDK, so they cannot drift apart.
+The app adds `observe` for a value that stays current. It leaves out what only the
+server can do: events, hooks, registering a provider and following a thread's events.
+
+The code that connects these calls to the app is temporary. bb builds the app side of
+a plugin's service from the schemas in its contract, and core services have none yet.
+When a core service moves into a plugin, it gets a full contract, and its part of
+`app-calls.ts` goes.
+
+This makes the whole SDK object unnecessary in a plugin. It shows nothing about
+what a plugin uses, which goes against decision 2. So there is no `useSdk` here, and
+`Sdk` is deprecated: only bb's own agent, which calls a method by its name, has it.
+
+**Checks:** [app service tests][app-services].
+
+[app-services]: ../../packages/plugin/src/__tests__/app.test.tsx
 [thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
 [tables]: ../../packages/plugin/src/__tests__/tables.test.ts
 [plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts

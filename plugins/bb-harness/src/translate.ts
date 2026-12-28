@@ -1,7 +1,7 @@
 import {
-  experimental_COMPACTION_PRESENTATION as COMPACTION_PRESENTATION,
+  COMPACTION_PRESENTATION,
   type ThreadDelta,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import type { NestedCallsOfConversation } from "./nested-calls.js";
 import { shownPicturesOf } from "./shown-pictures.js";
 

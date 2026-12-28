@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ProviderReasoningLevel } from "@get-bb/plugin/server";
-import { experimental_acpLaunchSpecSchema } from "@get-bb/plugin-sdk/provider-bridge/acp";
-import type { AcpLaunchSpec } from "@get-bb/plugin-sdk/provider-bridge/acp";
+import { acpLaunchSpecSchema } from "@get-bb/plugin/provider-bridge/acp";
+import type { AcpLaunchSpec } from "@get-bb/plugin/provider-bridge/acp";
 import type { AcpNativeRootsResolver } from "./native-roots/resolver.js";
 import { registryAgentIcon } from "./registry-icons.js";
 
@@ -35,7 +35,7 @@ export interface AcpAgentDefinition {
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/u;
 const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
-const launchSpecFields = experimental_acpLaunchSpecSchema.shape;
+const launchSpecFields = acpLaunchSpecSchema.shape;
 
 export const customAcpAgentSchema = z
   .object({
@@ -133,7 +133,7 @@ export function parseCustomAcpAgents(args: {
       problems.push(`agent "${parsed.data.id}" is configured more than once`);
       continue;
     }
-    const launch = experimental_acpLaunchSpecSchema.safeParse(
+    const launch = acpLaunchSpecSchema.safeParse(
       customAcpAgentDefinition(parsed.data).launch,
     );
     if (!launch.success) {

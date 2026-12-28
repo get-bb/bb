@@ -409,10 +409,12 @@ version tags such as `v1` and `v1.2.3` are always the literal tag.
 
 Authoring a plugin
 
-  bb plugin new <name>           Scaffold ./bb-plugin-<name> (service, sidebar
-                                 page, `bb <name>` command, skill, test) and
-                                 install its npm dependencies; no server
-                                 required
+  bb plugin new <name> [--preview-api]
+                                 Scaffold ./bb-plugin-<name> (backend, sidebar
+                                 page, `bb <name>` command, skill) and install
+                                 its npm dependencies; no server required.
+                                 --preview-api starts on @get-bb/plugin, the
+                                 new API, instead of @get-bb/plugin-sdk
   bb plugin doctor [path] [--json]  Check local entries, dependency placement
                                  and version floors
   bb plugin graph [--json]       Show active and waiting plugins, and the
@@ -431,7 +433,7 @@ Authoring a plugin
   bb plugin migrate [path] [--yes]  Move a plugin that vendors types/ to the
                                  @get-bb/plugin-sdk npm package
   bb plugin migrate --api [path] [--yes] [--json]
-                                 Move a V1 plugin to the @get-bb/plugin API:
+                                 Move a V1 plugin to the new API preview:
                                  add the package, rewrite component imports
                                  that only changed name, and list every other
                                  call as file:line with its replacement
@@ -443,10 +445,12 @@ Authoring a plugin
                                  --offline skips the live catalog, GitHub,
                                  and npm lookups
 
-The plugin API
+The new plugin API (preview)
 
-Write plugins with @get-bb/plugin. A plugin names the services it needs, bb
-puts each one on ctx, and bb removes everything the plugin did when it stops:
+`bb plugin new` writes plugins on @get-bb/plugin-sdk (the bb.* API), and that is
+what to use. The next API, @get-bb/plugin, is a preview that still changes; try
+it with --preview-api. A plugin names the services it needs, bb puts each one on
+ctx, and bb removes everything the plugin did when it stops:
 
   import { Threads } from "@get-bb/plugin";
   import { definePlugin } from "@get-bb/plugin/server";

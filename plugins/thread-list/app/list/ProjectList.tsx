@@ -21,9 +21,9 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { useProviders } from "@get-bb/plugin/experimental-ui";
-import { useSdk } from "@get-bb/plugin/ui";
-import { Composer } from "@get-bb/plugin";
+import { Composer, Hosts, Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
+import { ThreadSections } from "@get-bb/plugin/experimental";
 import {
   SidebarRenameProvider,
   useSidebarRename,
@@ -962,7 +962,7 @@ function MachineSidebarSection({
   canRename: boolean;
   renderActions: MachineModeSectionsProps["renderSectionDisplayOptions"];
 }) {
-  const sdk = useSdk();
+  const hosts = useService(Hosts);
   const rename = useSidebarRename({
     kind: "machine",
     id: hostId,
@@ -970,7 +970,7 @@ function MachineSidebarSection({
     name: props.label,
     label: "Machine name",
     maxLength: 100,
-    onSave: (name) => sdk.hosts.update({ hostId, name }),
+    onSave: (name) => hosts.update(hostId, { name }),
   });
   if (!canRename) return <SortableSidebarSection {...props} />;
   return (
@@ -1303,7 +1303,8 @@ function ProjectListComponent({
   activeThreadId,
   onProjectSelect,
 }: ProjectListProps) {
-  const sdk = useSdk();
+  const threadCalls = useService(Threads);
+  const threadSections = useService(ThreadSections);
   const composer = useService(Composer);
   const { providers } = useProviders();
   const {
@@ -1333,9 +1334,8 @@ function ProjectListComponent({
   >(
     (request, callbacks) => {
       setIsPinnedReorderPending(true);
-      void sdk.threads
-        .reorderPinned({
-          threadId: request.itemId,
+      void threadCalls
+        .reorderPinned(request.itemId, {
           previousThreadId: request.previousItemId,
           nextThreadId: request.nextItemId,
         })
@@ -1352,7 +1352,7 @@ function ProjectListComponent({
           callbacks.onSettled();
         });
     },
-    [sdk],
+    [threadCalls],
   );
   const latestComposeTarget = useRef({ composer, onProjectSelect });
   useLayoutEffect(() => {
@@ -1454,7 +1454,7 @@ function ProjectListComponent({
     (name: string) => {
       setSectionCreateErrorMessage(null);
       setIsCreateThreadSectionPending(true);
-      void sdk.threadSections
+      void threadSections
         .create({ name })
         .then((section) => {
           placeCreatedSectionNextToAnchor(section.id);
@@ -1467,7 +1467,7 @@ function ProjectListComponent({
         )
         .finally(() => setIsCreateThreadSectionPending(false));
     },
-    [placeCreatedSectionNextToAnchor, sdk],
+    [placeCreatedSectionNextToAnchor, threadSections],
   );
   const handleRemoveThreadSection = useCallback(
     (section: SidebarSectionDefinition) => {
@@ -1482,7 +1482,7 @@ function ProjectListComponent({
     }
     setIsDeleteThreadSectionPending(true);
     sectionDeleteDialog.onClose();
-    void sdk.threadSections
+    void threadSections
       .delete({ id: section.id })
       .then(() => sectionDeleteDialog.onClose())
       .catch((error: unknown) => {
@@ -1491,7 +1491,7 @@ function ProjectListComponent({
         );
       })
       .finally(() => setIsDeleteThreadSectionPending(false));
-  }, [sdk, sectionDeleteDialog]);
+  }, [sectionDeleteDialog, threadSections]);
   const handleSectionDeleteDialogOpenChange = useCallback(
     (open: boolean) => {
       if (open) {

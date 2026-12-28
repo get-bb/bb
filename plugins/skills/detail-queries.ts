@@ -1,14 +1,15 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
-import type { useSdk } from "@get-bb/plugin/ui";
+import type { Client } from "@get-bb/plugin";
+import type { Skills } from "@get-bb/plugin/experimental";
 
-type BrowserSdk = ReturnType<typeof useSdk>;
+export type SkillCalls = Client<typeof Skills, "app">;
 
-const clients = new WeakMap<BrowserSdk, QueryClient>();
-export function skillsQueryClient(sdk: BrowserSdk): QueryClient {
-  let client = clients.get(sdk);
+const clients = new WeakMap<SkillCalls, QueryClient>();
+export function skillsQueryClient(skills: SkillCalls): QueryClient {
+  let client = clients.get(skills);
   if (!client) {
     client = new QueryClient();
-    clients.set(sdk, client);
+    clients.set(skills, client);
   }
   return client;
 }
@@ -16,10 +17,10 @@ export function skillsQueryClient(sdk: BrowserSdk): QueryClient {
 export const projectSkillsQueryKey = (projectId: string) =>
   ["projectSkills", projectId] as const;
 
-export function projectSkillsOptions(sdk: BrowserSdk, projectId: string) {
+export function projectSkillsOptions(skills: SkillCalls, projectId: string) {
   return queryOptions({
     queryKey: projectSkillsQueryKey(projectId),
     queryFn: ({ signal }) =>
-      sdk.skills.list({ projectId, environmentId: null, signal }),
+      skills.list({ projectId, environmentId: null, signal }),
   });
 }

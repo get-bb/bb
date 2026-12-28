@@ -5,19 +5,19 @@ import {
   type ProviderUsage,
   type ProviderUsageResult,
   type ProviderUsageWindow,
-  experimental_clampPercent as clampPercent,
-  experimental_commandOutput as commandOutput,
-  experimental_compareVersions as compareVersions,
-  experimental_formatCommand as formatCommand,
-  experimental_installationVerification as installationVerification,
-  experimental_npmGlobalInstallCommand as npmGlobalInstallCommand,
-  experimental_npmGlobalInstallSource as npmGlobalInstallSource,
-  experimental_npmLatestVersion as npmLatestVersion,
-  experimental_probeNpmGlobalPackage as probeNpmGlobalPackage,
-  experimental_readCliVersion as readCliVersion,
-  experimental_resolveExecutablePath as resolveExecutablePath,
-  experimental_versionFrom as versionFrom,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  clampPercent,
+  commandOutput,
+  compareVersions,
+  formatCommand,
+  installationVerification,
+  npmGlobalInstallCommand,
+  npmGlobalInstallSource,
+  npmLatestVersion,
+  probeNpmGlobalPackage,
+  readCliVersion,
+  resolveExecutablePath,
+  versionFrom,
+} from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
 import { fetchChatGpt } from "../ai/chatgpt-fetch.js";
 import {

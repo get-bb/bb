@@ -1,7 +1,6 @@
 import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import {
-  TASK_SORTS,
   TASKS_PAGE_DEFAULT_LIMIT,
   TASKS_PAGE_MAX_LIMIT,
 } from "./pagination.js";
@@ -21,23 +20,32 @@ import {
   taskReadTags,
   threadsTag,
 } from "./tags.js";
+import {
+  nonBlankStringSchema,
+  idSchema,
+  taskSchema,
+  taskChangeFields,
+  changesSomething,
+  NOTHING_CHANGED,
+  createTaskInputSchema,
+  taskFilterSchema,
+  taskStatusSchema,
+  TASK_STATUSES,
+  TASK_PRIORITIES,
+} from "./task-schemas.js";
 
-export const TASK_STATUSES = [
-  "backlog",
-  "todo",
-  "in_progress",
-  "in_review",
-  "done",
-  "canceled",
-] as const;
-
-export const TASK_PRIORITIES = [
-  "urgent",
-  "high",
-  "medium",
-  "low",
-  "none",
-] as const;
+export {
+  idSchema,
+  ULID_PATTERN,
+  taskSchema,
+  TASK_STATUSES,
+  TASK_PRIORITIES,
+  ISO_DATE_PATTERN,
+  taskFilterSchema,
+  createTaskInputSchema,
+  taskChangesSchema,
+  type Task,
+} from "./task-schemas.js";
 
 export const TASK_THREAD_LIVE_STATUSES = [
   "starting",
@@ -51,13 +59,7 @@ export const PRESET_ENVIRONMENT_KINDS = [
   "project-default",
   "new-worktree",
 ] as const;
-
-export const ULID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 export const PROJECT_PREFIX_PATTERN = /^[A-Z][A-Z0-9]{0,9}$/;
-export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-export const idSchema = z.string().regex(ULID_PATTERN, "must be a ULID");
-const nonBlankStringSchema = z.string().trim().min(1, "must not be blank");
 export const presetReasoningLevelSchema = nonBlankStringSchema;
 export type PresetReasoningLevel = z.infer<typeof presetReasoningLevelSchema>;
 export const presetServiceTierSchema = nonBlankStringSchema;
@@ -77,19 +79,6 @@ const projectPrefixSchema = z
     PROJECT_PREFIX_PATTERN,
     "must be uppercase alphanumeric, start with a letter, and contain at most 10 characters",
   );
-const dueDateSchema = z
-  .string()
-  .regex(ISO_DATE_PATTERN)
-  .refine((value) => {
-    const parsed = new Date(`${value}T00:00:00.000Z`);
-    return (
-      !Number.isNaN(parsed.valueOf()) &&
-      parsed.toISOString().slice(0, 10) === value
-    );
-  }, "must be a valid calendar date in YYYY-MM-DD format");
-const taskStatusSchema = z.enum(TASK_STATUSES);
-const taskPrioritySchema = z.enum(TASK_PRIORITIES);
-const taskSortSchema = z.enum(TASK_SORTS);
 const threadSearchStatusSchema = z.enum([
   "pending",
   "idle",
@@ -118,25 +107,6 @@ const projectSchema = z
     folderId: idSchema.nullable(),
     linkedBbProjectId: z.string().startsWith("proj_").nullable(),
     createdAt: z.string(),
-  })
-  .strict();
-
-export const taskSchema = z
-  .object({
-    id: idSchema,
-    projectId: idSchema,
-    number: z.number().int().positive(),
-    key: z.string(),
-    title: z.string(),
-    description: z.string(),
-    status: taskStatusSchema,
-    priority: taskPrioritySchema,
-    dueDate: dueDateSchema.nullable(),
-    parentTaskId: idSchema.nullable(),
-    position: z.number(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
-    labelIds: z.array(idSchema),
   })
   .strict();
 
@@ -290,38 +260,6 @@ const attachmentDeleteResultSchema = z.union([
   z.object({ ok: z.literal(false), error: tasksDomainErrorSchema }).strict(),
 ]);
 
-const taskLabelsSchema = z
-  .array(idSchema)
-  .max(100)
-  .refine(
-    (ids) => new Set(ids).size === ids.length,
-    "must not contain duplicates",
-  );
-
-const taskChangeFields = z
-  .object({
-    title: nonBlankStringSchema.optional(),
-    description: z.string().optional(),
-    status: taskStatusSchema.optional(),
-    priority: taskPrioritySchema.optional(),
-    dueDate: dueDateSchema.nullable().optional(),
-    parentTaskId: idSchema.nullable().optional(),
-    labelIds: taskLabelsSchema.optional(),
-  })
-  .strict();
-type TaskChanges = z.infer<typeof taskChangeFields>;
-const TASK_CHANGE_KEYS = Object.keys(taskChangeFields.shape) as Array<
-  keyof TaskChanges
->;
-const changesSomething = (input: TaskChanges) =>
-  TASK_CHANGE_KEYS.some((key) => input[key] !== undefined);
-const NOTHING_CHANGED = { message: "at least one task field must be updated" };
-
-export const taskChangesSchema = taskChangeFields.refine(
-  changesSomething,
-  NOTHING_CHANGED,
-);
-
 const updateTaskInputSchema = taskChangeFields
   .extend({ taskId: idSchema, authorName: nonBlankStringSchema.default("You") })
   .strict()
@@ -409,32 +347,6 @@ const updatePresetInputSchema = z
       });
     }
   });
-
-export const taskFilterSchema = z
-  .object({
-    projectId: idSchema.optional(),
-    statuses: z.array(taskStatusSchema).optional(),
-    priorities: z.array(taskPrioritySchema).optional(),
-    labelIds: z.array(idSchema).optional(),
-    activeOnly: z.boolean().default(false),
-    parentTaskId: idSchema.nullable().optional(),
-    search: z.string().optional(),
-    sort: taskSortSchema.default("manual"),
-  })
-  .strict();
-
-export const createTaskInputSchema = z
-  .object({
-    projectId: idSchema,
-    title: nonBlankStringSchema,
-    description: z.string().default(""),
-    status: taskStatusSchema.default("backlog"),
-    priority: taskPrioritySchema.default("none"),
-    dueDate: dueDateSchema.nullable().default(null),
-    parentTaskId: idSchema.nullable().default(null),
-    labelIds: taskLabelsSchema.default([]),
-  })
-  .strict();
 
 const threadIdSchema = z.string().startsWith("thr_");
 
@@ -877,7 +789,6 @@ export const TasksUi = defineService("tasks/ui", {
 export const rpc = TasksUi.members;
 export type Folder = z.infer<typeof folderSchema>;
 export type Project = z.infer<typeof projectSchema>;
-export type Task = z.infer<typeof taskSchema>;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 export type TaskFilter = z.input<typeof taskFilterSchema>;

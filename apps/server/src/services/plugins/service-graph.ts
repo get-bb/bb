@@ -834,15 +834,19 @@ export class ServiceGraph {
     const view = mount.draft ?? this.live;
     const id = this.provider(service.id, view);
     if (id === core)
-      return coreProvider(service, (signal) => ({
-        api: plugin.handle.api,
-        products: this.products(mount, signal),
-        background: bindBackground(
-          plugin.handle.api.background,
-          signal,
-          registering,
-        ),
-      }));
+      return coreProvider(
+        service,
+        (signal) => ({
+          api: plugin.handle.api,
+          products: this.products(mount, signal),
+          background: bindBackground(
+            plugin.handle.api.background,
+            signal,
+            registering,
+          ),
+        }),
+        plugin.released.signal,
+      );
     const provider =
       id === undefined ? undefined : view.get(id)?.mount?.graph.get(service.id);
     if (!provider) throw new Error(`"${service.id}" is not available`);
@@ -1151,6 +1155,10 @@ function previewClient(
   { contract, handlers }: GraphPublication,
   members: Readonly<Record<string, string>>,
 ): Binding {
+  // A V1 name that now belongs to a member with an id still takes one object.
+  const isV1Call = (target: string) =>
+    provider.service.members[target]?.id !== undefined &&
+    Object.hasOwn(contract, target);
   return (signal, plugin) => {
     const client = provider.client({
       plugin,
@@ -1183,7 +1191,7 @@ function previewClient(
       Object.fromEntries(
         Object.entries(members).map(([name, target]) => [
           name,
-          Object.hasOwn(provider.service.members, target)
+          Object.hasOwn(provider.service.members, target) && !isV1Call(target)
             ? Reflect.get(client, target)
             : viaAlias(target),
         ]),

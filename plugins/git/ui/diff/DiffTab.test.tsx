@@ -443,7 +443,7 @@ describe("DiffTab", () => {
     await waitFor(() =>
       expect(
         rendered.rpcCalls.find((call) => call.method === wire("files"))?.input,
-      ).toMatchObject({ target: { type: "all" } }),
+      ).toMatchObject({ id: "env-1", input: { target: { type: "all" } } }),
     );
   });
 

@@ -6,6 +6,7 @@ export {
   type SlotData,
   type SlotEntry,
 } from "./slot-entries.js";
+export { useActiveComposer } from "./composer.js";
 export {
   experimental_BranchPicker as BranchPicker,
   experimental_CollapsibleStackCard as CollapsibleStackCard,
@@ -67,7 +68,6 @@ export {
   experimental_showErrorToast as showErrorToast,
   experimental_sliceUtf16Head as sliceUtf16Head,
   experimental_threadDisplayTitle as threadDisplayTitle,
-  experimental_useActiveComposer as useActiveComposer,
   experimental_useAppPanel as useAppPanel,
   experimental_useArchiveEnvironmentThreads as useArchiveEnvironmentThreads,
   experimental_useBranches as useBranches,
@@ -97,13 +97,14 @@ export {
   experimental_useThreadActionRegistrations as useThreadActionRegistrations,
   experimental_useThreadActions as useThreadActions,
   experimental_useThreadExtensionState as useThreadExtensionState,
-  experimental_useThreadRequests as useThreadRequests,
   experimental_useThreadStorageFiles as useThreadStorageFiles,
   experimental_useThreadTitleDisplayText as useThreadTitleDisplayText,
   experimental_useTimelineViewport as useTimelineViewport,
   experimental_validateMcpFormContent as validateMcpFormContent,
 } from "@get-bb/plugin-sdk/app";
 export type {
+  PluginThreadActionEntry as ThreadActionEntry,
+  PluginThreadActionRegistrationInfo as ThreadActionRegistrationInfo,
   ExperimentalBadge as Badge,
   ExperimentalShortcutKeyEvent as ShortcutKeyEvent,
   ExperimentalProviderModelPickerValue as ProviderModelPickerValue,
@@ -160,7 +161,6 @@ export type {
   ExperimentalCodeFenceStatus as CodeFenceStatus,
   ExperimentalCollapsibleStackCardDismiss as CollapsibleStackCardDismiss,
   ExperimentalComposerAction as ComposerAction,
-  ExperimentalComposerActionContext as ComposerActionContext,
   ExperimentalComposerAttachments as ComposerAttachments,
   ExperimentalComposerClipboard as ComposerClipboard,
   ExperimentalComposerCommandSearch as ComposerCommandSearch,
@@ -213,10 +213,8 @@ export type {
   ExperimentalMessageAction as MessageAction,
   ExperimentalMessageActionDataInput as MessageActionDataInput,
   ExperimentalMessageActionInvocation as MessageActionInvocation,
-  ExperimentalMessageActionItemInput as MessageActionItemInput,
   ExperimentalMessageActionPlacement as MessageActionPlacement,
   ExperimentalMessageActionRunInput as MessageActionRunInput,
-  ExperimentalMessageActionSelectionInput as MessageActionSelectionInput,
   ExperimentalMessageActionSurface as MessageActionSurface,
   ExperimentalMessageClipboardPayload as MessageClipboardPayload,
   ExperimentalMessageMetadataContext as MessageMetadataContext,
@@ -231,7 +229,6 @@ export type {
   ExperimentalPanelTabProps as PanelTabProps,
   ExperimentalPanelTabDetail as PanelTabDetail,
   ExperimentalPanelTabs as PanelTabs,
-  ExperimentalPluginActionContext as ActionContext,
   ExperimentalPluginBrowserPage as BrowserPage,
   ExperimentalPluginBrowserPageEvaluateOptions as BrowserPageEvaluateOptions,
   ExperimentalPluginBrowserPageWorld as BrowserPageWorld,
@@ -252,7 +249,6 @@ export type {
   ExperimentalSettingsTarget as SettingsTarget,
   ExperimentalShortcutPresentation as ShortcutPresentation,
   ExperimentalSidebarFooter as SidebarFooter,
-  ExperimentalSidebarFooterActionContext as SidebarFooterActionContext,
   ExperimentalSidebarFooterDisclosureController as SidebarFooterDisclosureController,
   ExperimentalSidebarFooterItemBase as SidebarFooterItemBase,
   ExperimentalSidebarNavigationAction as SidebarNavigationAction,
@@ -293,12 +289,15 @@ export type {
   ExperimentalThreadStorageFile as ThreadStorageFile,
   ExperimentalThreadStorageFilesOptions as ThreadStorageFilesOptions,
   ExperimentalThreadStorageFilesState as ThreadStorageFilesState,
-  ExperimentalThreadTabActionContext as ThreadTabActionContext,
   ExperimentalTimelineViewport as TimelineViewport,
   ExperimentalVoiceDelivery as VoiceDelivery,
   ExperimentalVoiceLevels as VoiceLevels,
 } from "@get-bb/plugin-sdk/app";
 export type {
   BrowserToolbarActionProps,
+  ComposerActionContext,
+  MessageActionItemInput,
+  MessageActionSelectionInput,
   SidebarNavigationProps,
+  ThreadTabActionContext,
 } from "@get-bb/plugin-sdk/internal/graph-types";

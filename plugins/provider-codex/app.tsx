@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Composer, Interactions } from "@get-bb/plugin";
+import { Composer, Interactions, Threads } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import type {
   JsonValue,
@@ -283,7 +283,7 @@ function CodexMcpElicitation(props: PendingInteractionProps) {
 }
 
 export default definePlugin({
-  inject: [Composer, Interactions],
+  inject: [Composer, Interactions, Threads],
   apply(ctx) {
     ctx.interactions.render(asyncQuestion, {
       component: AsyncQuestionInteraction,

@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { experimental_scanSkillFiles as scanSkillFiles } from "@get-bb/plugin-sdk/provider-bridge";
+import { scanSkillFiles } from "@get-bb/plugin/provider-bridge";
 import { access } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, dirname, resolve } from "node:path";

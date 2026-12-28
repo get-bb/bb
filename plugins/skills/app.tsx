@@ -7,6 +7,7 @@ import {
   System,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
+import { Skills } from "@get-bb/plugin/experimental";
 import { Button } from "@bb/shared-ui/button";
 import { PROJECT_LIST_ACTION_BUTTON_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -69,7 +70,16 @@ function SkillsSidebar({ subPath }: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [System, Hosts, Providers, Shell, Composer, Navigate, SkillsScreen],
+  inject: [
+    System,
+    Hosts,
+    Providers,
+    Shell,
+    Composer,
+    Navigate,
+    Skills,
+    SkillsScreen,
+  ],
   provides: [SkillsView],
   apply(ctx) {
     const open = (subPath: string) =>

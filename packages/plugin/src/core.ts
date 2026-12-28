@@ -4,6 +4,7 @@ import type {
   PluginThreadEventPayloads,
 } from "@get-bb/plugin-sdk";
 import type * as Next from "@get-bb/plugin-sdk/next";
+import type * as Graph from "@get-bb/plugin-sdk/internal/graph-types";
 import type {
   ChangeEvents,
   DecisionEvents,
@@ -107,7 +108,7 @@ export const Threads: CoreService<
     recheckQueue(): Promise<void>;
   },
   ThreadMembers,
-  Next.AppThreads
+  Graph.ThreadsInApp
 > = core("threads", {
   changed: "event",
   created: "event",
@@ -134,7 +135,7 @@ export const Projects: CoreService<
   "projects",
   Next.Projects,
   { changed: Changed<"project", "projectId"> },
-  Next.AppProjects
+  Graph.ProjectsInApp
 > = core("projects", { changed: "event" });
 
 export const Environments: CoreService<
@@ -144,7 +145,7 @@ export const Environments: CoreService<
     changed: Changed<"environment", "environmentId">;
     removed: Happened<"experimental_environment.removed">;
   },
-  Next.AppEnvironments
+  Graph.EnvironmentsInApp
 > = core("environments", { changed: "event", removed: "event" });
 
 /** Connected machines. */
@@ -156,7 +157,7 @@ export const Hosts: CoreService<
     changed: Changed<"host", "hostId">;
     deleted: Happened<"experimental_host.deleted">;
   },
-  Next.AppHosts
+  Graph.HostsInApp
 > = core("hosts", { changed: "event", deleted: "event" });
 
 /** Tools, instructions and MCP servers for agents. */
@@ -189,7 +190,7 @@ export const Providers: CoreService<
       ForProvider
     >;
   },
-  Next.AppProviders
+  Graph.ProvidersInApp
 > = core("providers", { environment: "hook", environmentHealth: "hook" });
 
 /** Panes and tabs in the user's window. */
@@ -197,10 +198,11 @@ export const Workspace: CoreService<
   "workspace",
   Next.Workspace,
   {},
-  Next.AppWorkspace
+  Graph.WorkspaceInApp
 > = core("workspace", {});
 
-export const Files: CoreService<"files", Next.Files> = core("files", {});
+export const Files: CoreService<"files", Next.Files, {}, Graph.FilesInApp> =
+  core("files", {});
 
 /** Shells in bb. The bundled Terminals plugin provides this, so put it in `optional` when your plugin also works without terminals. */
 export const Terminals: CoreService<
@@ -210,7 +212,7 @@ export const Terminals: CoreService<
     /** Someone typed in a terminal. */
     typed: Happened<"experimental_terminal.input">;
   },
-  Next.AppTerminals
+  Graph.TerminalsInApp
 > = core("terminals", { typed: "event" });
 
 export const System: CoreService<
@@ -220,7 +222,7 @@ export const System: CoreService<
     changed: Changed<"system", never>;
     configChanged: Changed<"config", never>;
   },
-  Next.AppSystem
+  Graph.SystemInApp
 > = core("system", { changed: "event", configChanged: "event" });
 
 /** UI preferences that sync between the user's devices. */
@@ -228,7 +230,7 @@ export const Preferences: CoreService<
   "preferences",
   Next.Preferences,
   {},
-  Next.AppPreferences
+  Graph.PreferencesInApp
 > = core("preferences", {});
 
 type PluginStorage = BbPluginApi["storage"];

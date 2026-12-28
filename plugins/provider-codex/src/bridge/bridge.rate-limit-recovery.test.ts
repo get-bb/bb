@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  experimental_assembleCapturedThreadEvents as assembleCapturedThreadEvents,
-  experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
-import type { BridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+  assembleCapturedThreadEvents,
+  createBridgeJsonRpcTestHarness,
+} from "@get-bb/plugin/provider-bridge/testing";
+import type { BridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import { handleLine } from "./bridge.js";
 import {
   FULL_ACCESS_SESSION_OPTIONS,

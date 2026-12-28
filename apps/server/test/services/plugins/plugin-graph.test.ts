@@ -444,6 +444,43 @@ describe("plugin service graph", () => {
     expect(service.getRpcHandler("notes", "addNote").outcome).toBe("found");
   });
 
+  it("lets a preview plugin pass one object to a member that takes an id now", async () => {
+    await install(
+      "shelf",
+      `${head}
+        import { z } from "zod";
+        const Shelf = core.defineService("shelf", {
+          find: core.state({
+            id: z.string(),
+            input: z.object({ row: z.number() }),
+            output: z.string(),
+            alias: { method: "find", id: "bookId" },
+          }),
+        }, { formerly: { "shelf:reader": { find: "find" } } });
+        export default definePlugin({
+          provides: [Shelf],
+          apply(ctx) {
+            ctx.provide(Shelf, { find: (id, { row }) => id + " in row " + row });
+          },
+        });
+      `,
+    );
+    await install(
+      "preview",
+      `
+        import { definePlugin, defineService, local } from "@get-bb/plugin-sdk/next";
+        export default definePlugin({
+          inject: { shelf: defineService("shelf:reader", { find: local() }) },
+          async apply(ctx) {
+            globalThis.__bbTrace.push(await ctx.shelf.find({ bookId: "b1", row: 2 }));
+          },
+        });
+      `,
+    );
+    expect(status("preview")).toEqual(["running", null]);
+    expect(trace).toEqual(["b1 in row 2"]);
+  });
+
   it("waits for a required setting, and applies again when one changes", async () => {
     await install(
       "keyed",
@@ -470,6 +507,25 @@ describe("plugin service graph", () => {
       expect.stringContaining("too big"),
     ]);
     expect(trace).toEqual(["k:1", "k:2", "stop 1", "k:9"]);
+  });
+
+  it("answers the cleanup of a version that ended, and nothing after it", async () => {
+    await install(
+      "ends",
+      `${head} export default definePlugin({
+        inject: [core.Server],
+        apply(ctx) {
+          const dataDir = () => typeof ctx.server.dataDir;
+          globalThis.__bbDataDir = dataDir;
+          ctx.effect(() => () => { trace.push("cleanup " + dataDir()); });
+        },
+      });`,
+    );
+    const dataDir = stub<string>("__bbDataDir");
+    expect(dataDir()).toBe("string");
+    await service.setEnabled("ends", false);
+    expect(trace).toEqual(["cleanup string"]);
+    expect(() => dataDir()).toThrow(/abort/iu);
   });
 
   it("changes a live setting in place", async () => {

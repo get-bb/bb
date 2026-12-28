@@ -1,6 +1,9 @@
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 type Api = PluginBbSdk["system"];
 export type System = Pick<Api, "config" | "version" | "attention"> & {
+  /** A chapter of `bb guide`, bb's own manual, or its overview. Only in a server entry. */
+  guide(chapter?: string): Promise<ReturnType<PluginBbSdk["guide"]["render"]>>;
+  recordTelemetryEvent: Api["experimental_recordTelemetryEvent"];
   onChange(
     listener: (
       event: import("./resources.js").ChangeEvent<"system:changed">,

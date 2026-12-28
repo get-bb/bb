@@ -16,7 +16,7 @@ import {
   type GitViewedFile,
   type WorkspaceDiffTarget,
 } from "../../contract.js";
-import { Git } from "../../rpc-contract.js";
+import { GitService } from "../../rpc-contract.js";
 import { useGitRead, useGitViewed } from "../queries.js";
 
 const PATCH_REQUEST_DEBOUNCE_MS = 80;
@@ -33,11 +33,10 @@ export function useDiffFiles(args: {
   ignoreWhitespace: boolean;
   enabled: boolean;
 }) {
-  const git = useService(Git);
+  const git = useService(GitService);
   const query = useGitRead(
     args.enabled && args.target !== undefined
-      ? git.files({
-          environmentId: args.environmentId,
+      ? git.files(args.environmentId, {
           target: args.target,
           ignoreWhitespace: args.ignoreWhitespace,
         })
@@ -72,14 +71,6 @@ export function useDiffFiles(args: {
     isFetching: query.isFetching,
     isPlaceholder: query.data === undefined && current !== null,
   };
-}
-
-function viewedQueryInput(
-  environmentId: string,
-  target: WorkspaceDiffTarget,
-  paths: readonly string[],
-) {
-  return { environmentId, target, paths: [...paths].sort() };
 }
 
 export function useDiffViewedRevisions(args: {
@@ -124,19 +115,20 @@ export function useSetDiffFileViewed(args: {
   paths: readonly string[];
 }): (entry: DiffFileEntry, viewed: boolean) => void {
   const { environmentId, target, paths } = args;
-  const git = useService(Git);
-  const viewedFiles = git.viewed(
-    viewedQueryInput(environmentId, target, paths),
-  );
+  const git = useService(GitService);
+  const viewedFiles = git.viewed(environmentId, {
+    target,
+    paths: [...paths].sort(),
+  });
   const { run: markViewed } = useMutation(git.markViewed, {
-    optimistic: (predict, input) => {
+    optimistic: (predict, _, input) => {
       predict(viewedFiles, (current) => ({
         files: withViewed(current.files, input.path, input.revision),
       }));
     },
   });
   const { run: clearViewed } = useMutation(git.clearViewed, {
-    optimistic: (predict, input) => {
+    optimistic: (predict, _, input) => {
       const { path } = input;
       if (path === undefined) return;
       predict(viewedFiles, (current) => ({
@@ -147,13 +139,12 @@ export function useSetDiffFileViewed(args: {
   return useCallback(
     (entry: DiffFileEntry, viewed: boolean) => {
       const request = viewed
-        ? markViewed({
-            environmentId,
+        ? markViewed(environmentId, {
             target,
             path: entry.path,
             revision: entry.revision,
           })
-        : clearViewed({ environmentId, target, path: entry.path });
+        : clearViewed(environmentId, { target, path: entry.path });
       void request.catch(() => {
         toast.error("Failed to update Viewed.");
       });
@@ -274,7 +265,7 @@ export function useDiffPatchStates(args: {
     () => (requestedSignature === "" ? [] : requestedSignature.split("\n")),
     [requestedSignature],
   );
-  const { patches } = useService(Git);
+  const { patches } = useService(GitService);
   const {
     data: rows,
     error,

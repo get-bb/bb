@@ -1,9 +1,9 @@
-# The plugin API: `@get-bb/plugin`
+# The new plugin API (preview): `@get-bb/plugin`
 
-Use this for every new plugin. `bb plugin new <name>` creates one. Plugins on
-the older `bb.*` API keep working; `bb plugin migrate --api` lists how each
-call changes. For an agent tool, a command, SQLite, a schedule, a thread tab or a
-page test, copy from [common-jobs.md](common-jobs.md).
+This API is a preview and still changes. Use it only when the plugin already
+does, or when the user asks for it: `bb plugin new <name> --preview-api`. For
+an agent tool, a command, SQLite, a schedule, a thread tab or a page test, copy
+from [common-jobs.md](common-jobs.md).
 
 ## The idea
 
@@ -20,6 +20,8 @@ those the same way they use bb's.
 | `@get-bb/plugin/ui`              | the bb app    | bb's own components                                    |
 | `@get-bb/plugin/experimental-ui` | the bb app    | components that may still change                       |
 | `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
+| `@get-bb/plugin/process`         | each machine  | start programs that bb finds on the user's PATH        |
+| `@get-bb/plugin/provider-bridge` | each machine  | connect a model provider, also `/acp` and `/testing`   |
 | `@get-bb/plugin/experimental`    | the server    | services that may still change                         |
 | `@get-bb/plugin/testing`         | your tests    | `startPlugin`, `fakeService`                           |
 
@@ -64,7 +66,8 @@ export default definePlugin({
   the experiment applies the plugin again.
 - `ctx.on` listens to an event or answers a hook of an injected service.
 - `ctx.effect` starts work once this version is live. Return the cleanup. By then
-  this version has ended, so calls it makes to other services fail.
+  this version has ended. The cleanup can still call bb's own services, such as
+  `Threads` and `Hosts`, until it is done. Calls to other plugins fail.
 - `ctx.signal` ends when this version stops. Pass it to `fetch`.
 - `ctx.log`, `ctx.pluginId`.
 
@@ -218,25 +221,22 @@ export const Notes = defineService("notes", {
 
 ## Use another plugin's service
 
-Import its contract and inject it. bb checks the [version](#version-a-service)
-of the contract, so you declare no range. If you write the contract out yourself,
-as this example does, give it the version that you wrote it for.
+Import its contract and inject it. Bundled plugins have theirs in `@get-bb/plugins`
+(`npm install @get-bb/plugins@next`): `/tasks`, `/git` and `/github-pr-status`. bb
+checks the [version](#version-a-service) of the contract, so you declare no range.
 
 ```ts
-import { defineService, event, method } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { z } from "zod";
-
-const Notes = defineService("notes", {
-  write: method({ id: z.string(), input: z.object({ text: z.string() }) }),
-  written: event(z.object({ id: z.string() })),
-});
+import { Tasks } from "@get-bb/plugins/tasks";
 
 export default definePlugin({
-  optional: [Notes],
+  optional: [Tasks],
   apply(ctx) {
-    ctx.inject([Notes], (child) => {
-      child.on("notes/written", ({ id }) => ctx.log.info(`wrote ${id}`));
+    ctx.inject([Tasks], (child) => {
+      child.on("tasks/changed", async ({ id }) => {
+        const task = await child.tasks.get(id);
+        ctx.log.info(`${task?.key} is ${task?.status}`);
+      });
     });
   },
 });
@@ -318,6 +318,12 @@ export default definePlugin({
   component is shown. `ctx.on` does so for as long as the app is open.
 - UI goes into `Shell`, `ThreadsView` and `Composer`: for example
   `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
+- The input of an action, such as a command's `run`, has what the person clicked and
+  the side `panel`. For everything else, use the services on `ctx`.
+- `ctx.composer.active()` is the composer the person is using, or null: the same object
+  as `useComposer()`. Actions of a message or composer get their `composer` as input.
+- `ctx.threadsView.requestArchive(ids)` and `requestDelete(ids)` do what bb's own
+  menus do, with the confirmation and Undo. `ctx.threads.archive(id)` just archives.
 
 ### Let other plugins add to your page
 
@@ -431,11 +437,20 @@ and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
 `DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
 `Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`,
+`PromptHistory`, `ServerAccess`, `ServerMove`, `Sidebar`,
 `SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.
+
+An app entry makes the same calls as a server entry. The exceptions are the
+services that only make sense on the server: `Agents`, `AgentSkills`, `Background`,
+`Cli`, `EnvironmentProviders`, `HostConnections`, `Http`, `Lifecycle`,
+`MachineProviders`, `Mentions`, `Server`, `ServerAccess`, `SkillRegistry` and
+`Storage`. Inject the service, then call
+`useService(Threads).send(id, "Continue")`. To show a value that stays current, use
+`observe`: `useObserve(useService(Threads).observe(id))`. Only a server entry
+listens to events and hooks, registers a provider, and follows a thread's events.
 
 A hook of bb's answers in the order plugins were installed.
 `ctx.on("threads/beforeDispatch", …)` returns proceed, a wait with a reason, or

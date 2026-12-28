@@ -885,7 +885,7 @@ describe("Git plugin workspace change refreshes", () => {
     await vi.waitFor(() =>
       expect(harness.experimental_rpcInvalidations.flat()).toHaveLength(3),
     );
-    const [diff, first, other] = harness.experimental_rpcInvalidations.flat();
+    const [first, other, diff] = harness.experimental_rpcInvalidations.flat();
     harness.experimental_rpcInvalidations.length = 0;
     await readBoth();
     state.revision = "100644:aaa:100644:ccc";

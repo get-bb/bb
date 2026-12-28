@@ -308,12 +308,19 @@ node scripts/bump-plugin-sdk.mjs --api --minor
 node packages/plugin/scripts/contracts.mjs --archive   # needs a build first
 ```
 
+While the version is a prerelease, `--patch`, `--minor` and `--major` all go to the
+next prerelease. To release `1.0.0`, write that version out.
+
 The second command keeps a copy of the released types. A test compares every
 copy of the same major version with the current types, and fails when a plugin
 written for an older release would no longer compile: a removed service member,
 event or export, a new required argument, or a narrower result. Keep the old
 call next to the new one instead. Services in `@get-bb/plugin/experimental` are
 not compared.
+
+It also publishes `@get-bb/plugins`, the services of bb's own plugins. Each file
+in `packages/plugins/src` lists what one plugin offers to others. When one of
+them changes, raise the version in `packages/plugins/package.json`.
 
 Because a published version is never republished, an already-released version's
 published content must never change underneath it. `check-npm-version-guard.mjs`
@@ -334,6 +341,7 @@ does:
 ```bash
 node packages/plugin-sdk/scripts/check-npm-version-guard.mjs
 node packages/plugin-sdk/scripts/check-npm-version-guard.mjs --api
+node packages/plugin-sdk/scripts/check-npm-version-guard.mjs --contracts
 ```
 
 ### Trusted publishing configuration

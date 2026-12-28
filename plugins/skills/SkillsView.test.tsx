@@ -26,7 +26,6 @@ const sdk = createBrowserBbSdk({
 });
 const navigate = { toCompose: vi.fn(), toPluginPanel: vi.fn() };
 vi.mock("@get-bb/plugin/ui", () => ({
-  useSdk: () => sdk,
   Markdown: ({ content }: { content: string }) => <div>{content}</div>,
 }));
 vi.mock("@get-bb/plugin/experimental-ui", () => ({
@@ -62,6 +61,7 @@ function renderLibrary(skillId?: string) {
   stubServices({
     composer: {},
     navigate,
+    skills: sdk.skills,
     system: { observe: () => store },
     hosts: { observe: () => store },
     providers: { observe: () => store },

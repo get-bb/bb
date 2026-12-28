@@ -1,4 +1,4 @@
-import { experimental_execHostFileCallback as execHostFile } from "@get-bb/plugin-sdk/process";
+import { execHostFileCallback as execHostFile } from "@get-bb/plugin/process";
 import { access, constants } from "node:fs/promises";
 import path from "node:path";
 

@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import type { Navigate } from "@get-bb/plugin";
+import type { Environments, Navigate, Threads } from "@get-bb/plugin";
 import type { AppContext } from "@get-bb/plugin/app";
 import {
   useProviders,
@@ -7,7 +7,6 @@ import {
   type MessageActionDataInput,
   type MessageActionItemInput,
 } from "@get-bb/plugin/experimental-ui";
-import type { Sdk } from "@get-bb/plugin/experimental";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
@@ -28,22 +27,19 @@ export function useForkable({ threadId }: MessageActionDataInput): boolean {
 export async function forkToNewWorkspace(
   context: Pick<MessageActionItemInput<unknown>, "message"> &
     Pick<
-      AppContext<readonly [typeof Navigate, typeof Sdk]>,
-      "navigate" | "sdk"
+      AppContext<
+        readonly [typeof Environments, typeof Navigate, typeof Threads]
+      >,
+      "environments" | "navigate" | "threads"
     >,
 ): Promise<void> {
-  const { sdk, navigate } = context;
-  const source = await sdk.threads.get({
-    threadId: context.message.threadId,
-  });
+  const { environments, navigate, threads } = context;
+  const source = await threads.get(context.message.threadId);
   const environmentId = source.environmentId;
   const environment =
-    environmentId === null
-      ? null
-      : await sdk.environments.get({ environmentId });
+    environmentId === null ? null : await environments.get(environmentId);
   try {
-    const fork = await sdk.threads.fork({
-      sourceThreadId: source.id,
+    const fork = await threads.fork(source.id, {
       sourceSeqEnd: context.message.sourceSeqEnd,
       ...(source.title === null ? {} : { title: source.title }),
       environment: {

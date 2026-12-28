@@ -14,7 +14,7 @@ import { definePlugin } from "@get-bb/plugin/app";
 import {
   useComposer,
   type ComposerMenuItem,
-  type ComposerTarget,
+  type ComposerApi,
 } from "@get-bb/plugin/ui";
 import {
   DEFAULT_SCHEDULE_PRESET_ID,
@@ -40,7 +40,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function openSendLater(composer: ComposerTarget): boolean {
+export function openSendLater(composer: ComposerApi): boolean {
   if (composer.isEmpty) return false;
   openScopeKey = composer.key;
   notify();

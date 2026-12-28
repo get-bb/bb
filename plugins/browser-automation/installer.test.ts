@@ -24,7 +24,7 @@ import {
   vi,
 } from "vitest";
 import { unlink, utimes } from "node:fs/promises";
-import { experimental_hostToolchain as hostToolchain } from "@get-bb/plugin-sdk/process";
+import { hostToolchain } from "@get-bb/plugin/process";
 import {
   acquireLock,
   checkProvenance,

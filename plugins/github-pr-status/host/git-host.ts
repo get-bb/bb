@@ -3,11 +3,11 @@ import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import {
-  experimental_runVcsProcess as runVcsProcess,
-  experimental_sanitizeInheritedChildProcessEnv as sanitizeInheritedChildProcessEnv,
-  experimental_spawnPortableOutputProcess as spawnPortableOutputProcess,
-  type ExperimentalVcsProcessPriority,
-} from "@get-bb/plugin-sdk/host";
+  runVcsProcess,
+  sanitizeInheritedChildProcessEnv,
+  spawnPortableOutputProcess,
+  type VcsProcessPriority,
+} from "@get-bb/plugin/host";
 import {
   runGit,
   type GitCommandResult,
@@ -450,7 +450,7 @@ function runGh(
   args: string[],
   options: {
     cwd: string;
-    priority: ExperimentalVcsProcessPriority;
+    priority: VcsProcessPriority;
     timeoutMs: number;
     maxBuffer: number;
     env?: NodeJS.ProcessEnv;

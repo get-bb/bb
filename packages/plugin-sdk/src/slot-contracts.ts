@@ -14,6 +14,7 @@ import type {
   ExperimentalSidebarFooterActionContext,
   ComposerCustomization as NativeCustomization,
   ComposerPlusMenuItem,
+  ExperimentalComposerActionContext,
   ExperimentalComposerCommandRegistration,
   PluginMessageDirectiveProps,
   ExperimentalCodeFenceRendererProps,
@@ -27,6 +28,7 @@ import type {
   PluginThreadActionBulkItemInput,
   PluginThreadAction,
   ExperimentalThreadRowMetadataRegistration,
+  ExperimentalThreadTabActionContext,
 } from "@get-bb/plugin-sdk";
 
 export const browserToolbarAction = "@bb/browserToolbarAction";
@@ -106,6 +108,20 @@ export type FileOpenerRegistration = Omit<
   Plain<Parameters<Native["fileOpener"]>[0]>,
   "component"
 > & { component: ComponentType<FileOpenerProps> };
+/**
+ * One composer: what is in it, and what a plugin can do with it. The same composer
+ * gives the same object, and it always acts on the current draft.
+ */
+export type ComposerApi = Omit<
+  Plain<PluginComposerApi>,
+  // Older ways to do what `replace` and `insert` do.
+  | "setText"
+  | "updateText"
+  | "clear"
+  | "addQuote"
+  | "insertMention"
+  | "removeMention"
+>;
 export type CommandContext = Pick<
   PluginCommandContext,
   "threadId" | "projectId" | "panel"
@@ -118,41 +134,32 @@ export type CommandRegistration = Omit<
   isAvailable?(context: CommandContext): boolean;
 };
 export type ThreadActionDataInput = Plain<PluginThreadActionDataInput>;
+export type ThreadActionItemInput<Data> = Pick<
+  PluginThreadActionItemInput<Data>,
+  "data" | "thread" | "panel"
+>;
+export type ThreadActionBulkItemInput<Data> = Pick<
+  PluginThreadActionBulkItemInput<Data>,
+  "data" | "threads" | "panel"
+>;
 export type ThreadActionRegistration<Data = undefined> = Omit<
   PluginThreadActionRegistration<Data>,
   "useData" | "item" | "experimental_bulkItem"
 > & {
   useData?(input: ThreadActionDataInput): Data;
-  item(
-    input: Pick<PluginThreadActionItemInput<Data>, "data" | "thread" | "panel">,
-  ): PluginThreadAction | null;
-  bulkItem?(
-    input: Pick<
-      PluginThreadActionBulkItemInput<Data>,
-      "data" | "threads" | "panel"
-    >,
-  ): PluginThreadAction | null;
+  item(input: ThreadActionItemInput<Data>): PluginThreadAction | null;
+  bulkItem?(input: ThreadActionBulkItemInput<Data>): PluginThreadAction | null;
 };
-export type ComposerTarget = Pick<
-  PluginComposerApi,
-  | "key"
-  | "scope"
-  | "draft"
-  | "isEmpty"
-  | "isSubmittingBlocked"
-  | "replace"
-  | "insert"
-  | "focus"
-  | "submit"
-> &
-  Pick<Plain<PluginComposerApi>, "openPopup" | "closePopup">;
-type ComposerInput = { composer: ComposerTarget };
+export type ComposerActionContext = Pick<
+  ExperimentalComposerActionContext,
+  "panel"
+> & { composer: ComposerApi };
 export type ComposerMenuItem = Omit<
   ComposerPlusMenuItem,
   "disabled" | "run"
 > & {
-  disabled?: boolean | ((composer: ComposerTarget) => boolean);
-  run(input: ComposerInput): void | Promise<void>;
+  disabled?: boolean | ((composer: ComposerApi) => boolean);
+  run(input: ComposerActionContext): void | Promise<void>;
 };
 export type ComposerCustomization = Omit<
   Plain<NativeCustomization>,
@@ -165,23 +172,22 @@ export type ComposerCommandRegistration = Omit<
   ExperimentalComposerCommandRegistration,
   "run" | "isAvailable"
 > & {
-  isAvailable?(input: ComposerInput): boolean;
-  run(input: ComposerInput): void | Promise<void>;
+  isAvailable?(input: ComposerActionContext): boolean;
+  run(input: ComposerActionContext): void | Promise<void>;
 };
 export type SidebarFooterDisclosureProps =
   ExperimentalSidebarFooterDisclosureProps;
 export type SidebarFooterController =
   ExperimentalSidebarFooterDisclosureController;
+export type SidebarFooterActionContext = Pick<
+  ExperimentalSidebarFooterActionContext,
+  "panel" | "openPluginDetails"
+>;
 export type SidebarFooterAction = Omit<
   ExperimentalSidebarFooterActionRegistration,
   "onActivate"
 > & {
-  onActivate(
-    input: Pick<
-      ExperimentalSidebarFooterActionContext,
-      "panel" | "openPluginDetails"
-    >,
-  ): void | Promise<void>;
+  onActivate(input: SidebarFooterActionContext): void | Promise<void>;
 };
 type Registration<K extends keyof Native> = Parameters<Native[K]>[0];
 type ComponentPropsOf<T> = T extends { component: ComponentType<infer Props> }
@@ -202,35 +208,51 @@ export type DiffRendererProps = ComponentPropsOf<
 export type ThreadListProps = ComponentPropsOf<
   Registration<"experimental_threadList">
 >;
+export type NewThreadPanelActionContext = Pick<
+  PluginNewThreadPanelActionContext,
+  "projectId" | "panel"
+>;
 export type NewThreadPanelActionRegistration = Omit<
   Registration<"experimental_newThreadPanelAction">,
   "run"
 > & {
-  run?(
-    input: Pick<PluginNewThreadPanelActionContext, "projectId" | "panel">,
-  ): void | Promise<void>;
+  run?(input: NewThreadPanelActionContext): void | Promise<void>;
 };
+export type MessageActionItemInput<Data> = Pick<
+  ExperimentalMessageActionItemInput<Data>,
+  "panel" | "message" | "data" | "requestEdit"
+> & { composer: ComposerApi | null };
+export type MessageActionSelectionInput<Data> = Pick<
+  ExperimentalMessageActionSelectionInput<Data>,
+  "panel" | "message" | "data" | "requestEdit" | "selection"
+> & { composer: ComposerApi | null };
+/** What a callback of V1 gets on top of its own input. Here, inject the service instead. */
+type InjectedInstead = "sdk" | "navigate" | "threadRequests" | "composer";
+type TabInput<Context> = Omit<Context, InjectedInstead>;
+export type ThreadTabActionContext =
+  TabInput<ExperimentalThreadTabActionContext>;
+type WithTabRun<T> = T extends {
+  run?(context: infer Context): void | Promise<void>;
+  availability: "action";
+}
+  ? Omit<T, "run"> & {
+      run?(input: TabInput<Context>): void | Promise<void>;
+    }
+  : T;
+type TabRegistration = WithTabRun<Plain<Registration<"experimental_tab">>>;
 export type MessageActionRegistration<Data = undefined> = Omit<
   Plain<PluginMessageActionRegistration<Data>>,
   "item" | "selectionItem" | "run"
 > & {
-  item?(
-    input: Pick<
-      ExperimentalMessageActionItemInput<Data>,
-      "panel" | "message" | "data" | "requestEdit"
-    > & { composer: ComposerTarget | null },
-  ): ExperimentalMessageAction | null;
+  item?(input: MessageActionItemInput<Data>): ExperimentalMessageAction | null;
   selectionItem?(
-    input: Pick<
-      ExperimentalMessageActionSelectionInput<Data>,
-      "panel" | "message" | "data" | "requestEdit" | "selection"
-    > & { composer: ComposerTarget | null },
+    input: MessageActionSelectionInput<Data>,
   ): ExperimentalMessageAction | null;
   run?(
     input: Pick<
       PluginMessageActionContext,
       "panel" | "threadId" | "message" | "selectedText"
-    > & { composer: ComposerTarget | null },
+    > & { composer: ComposerApi | null },
   ): void | Promise<void>;
 };
 
@@ -268,7 +290,7 @@ export interface SlotRegistrations {
   [navigation]: Plain<Parameters<Native["navPanel"]>[0]>;
   [settingsSection]: Plain<Parameters<Native["settingsSection"]>[0]>;
   [homepageSection]: Plain<Parameters<Native["homepageSection"]>[0]>;
-  [tab]: Plain<Parameters<Native["experimental_tab"]>[0]>;
+  [tab]: TabRegistration;
   [appOverlay]: Plain<Parameters<Native["experimental_appOverlay"]>[0]>;
   "@bb/setupGuideSection": Plain<
     Parameters<Native["internal_DO_NOT_USE_setupGuideSection"]>[0]

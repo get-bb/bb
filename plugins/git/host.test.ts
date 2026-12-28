@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { experimental_runVcsProcess as runVcsProcess } from "@get-bb/plugin-sdk/host";
+import { runVcsProcess } from "@get-bb/plugin/host";
 import { startHost } from "@get-bb/plugin/testing/host";
 import { initRepo, makeTempDir } from "@bb/test-helpers";
 import { runGit } from "bb-environment-provider-host/workspace-git";

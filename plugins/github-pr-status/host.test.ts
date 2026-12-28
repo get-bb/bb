@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { experimental_hostToolchain as hostToolchain } from "@get-bb/plugin-sdk/process";
+import { hostToolchain } from "@get-bb/plugin/process";
 import { startHost } from "@get-bb/plugin/testing/host";
 import { runGit } from "bb-environment-provider-host/git";
 import {

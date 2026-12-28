@@ -57,7 +57,7 @@ const rules = [
     /ExperimentalHostClient\.experimental_onSignal|ctx\.remote\.host\(\)\.onSignal/u,
   ],
   ["scoped", "app-realtime", /PluginBrowserBbSdk\.subscribe/u],
-  ["scoped", "composer-submit", /PluginComposerApi\.onSubmitted/u],
+  ["scoped", "composer-submit", /(?:Plugin)?ComposerApi\.onSubmitted/u],
   ["scoped", "page-message", /ExperimentalPluginBrowserPage\.onMessage/u],
   [
     "scoped",

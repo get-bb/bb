@@ -2,8 +2,8 @@
 // this, and a test keeps it complete and checks each target against the types.
 
 export interface V1Replacement {
-  /** A path on `ctx`. Null for the few calls that only bb itself needs. */
-  readonly to: string | null;
+  /** A path on `ctx`. */
+  readonly to: string;
   readonly note?: string;
 }
 
@@ -250,18 +250,17 @@ export const v1Api = {
   "bb.sdk.files.read": { to: "files.onHost().read" },
   "bb.sdk.files.remove": { to: "files.onHost().remove" },
   "bb.sdk.files.write": { to: "files.onHost().write" },
-  "bb.sdk.guide.render": { to: null, note: "Run `bb guide` instead." },
+  "bb.sdk.guide.render": { to: "system.guide" },
   "bb.sdk.hosts.cloneDefaultPath": { to: "hosts.cloneDefaultPath" },
   "bb.sdk.hosts.createJoinCode": {
-    to: null,
+    to: "hosts.createJoinCode",
     note: "Join codes are deprecated. Use `ctx.hosts.create`.",
   },
   "bb.sdk.hosts.delete": { to: "hosts.delete" },
   "bb.sdk.hosts.directory": { to: "hosts.directory" },
   "bb.sdk.hosts.experimental_create": { to: "hosts.create" },
   "bb.sdk.hosts.experimental_deleteOldServerCopy": {
-    to: null,
-    note: "Only bb's own server move uses this.",
+    to: "serverMove.deleteOldCopy",
   },
   "bb.sdk.hosts.experimental_discoverRepos": { to: "hosts.discoverRepos" },
   "bb.sdk.hosts.experimental_getEnrollmentCommand": {
@@ -295,8 +294,8 @@ export const v1Api = {
   "bb.sdk.hosts.update": { to: "hosts.update" },
   "bb.sdk.plugins.applyUpdate": { to: "plugins.applyUpdate" },
   "bb.sdk.plugins.callRpc": {
-    to: "inject",
-    note: "Add the other plugin's contract to inject and call it.",
+    to: "plugins.callRpc",
+    note: "Better: add the other plugin's contract to inject and call it.",
   },
   "bb.sdk.plugins.callService": { to: "plugins.callService" },
   "bb.sdk.plugins.catalog.install": { to: "plugins.catalog.install" },
@@ -439,8 +438,7 @@ export const v1Api = {
     to: "platform.cli.install",
   },
   "bb.sdk.system.experimental_recordTelemetryEvent": {
-    to: null,
-    note: "Only bb records its own analytics.",
+    to: "system.recordTelemetryEvent",
   },
   "bb.sdk.system.experimental_removeCliCommand": { to: "platform.cli.remove" },
   "bb.sdk.system.experimental_scheduleAppUpdate": {
@@ -643,17 +641,54 @@ export const v1AppExports = {
   definePluginApp: "definePlugin from @get-bb/plugin/app",
   useBbNavigate: "useService(Navigate)",
   useRpc: "useService(YourContract)",
+  useSdk:
+    "useService(Threads), useService(Projects) and bb's other services, with the ID first",
   useRealtime: "useObserve on state, or ctx.on for an event",
+  ExperimentalPluginActionContext:
+    "the input type of your own action. For the rest, inject the service: Navigate, Composer, Threads",
   experimental_useRpcQuery: "useObserve(service.member(id))",
   experimental_useRpcKeyedQuery: "useObserve(service.member(id))",
   experimental_useRpcMutation: "useMutation(service.member)",
   experimental_useRpcRefresh: "useRefresh()",
+  experimental_useThreadRequests: "useService(ThreadsView)",
 } as const;
 
 /** Exports of the V1 root that have a new form. The others are in `@get-bb/plugin/server`. */
 export const v1ServerExports = {
   defineRpcContract: "defineService from @get-bb/plugin",
   experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
+} as const;
+
+/** Entry points whose exports moved here without `experimental_` or `Experimental` in their name. */
+export const v1Entries = {
+  "@get-bb/plugin-sdk/host": "@get-bb/plugin/host",
+  "@get-bb/plugin-sdk/process": "@get-bb/plugin/process",
+  "@get-bb/plugin-sdk/provider-bridge": "@get-bb/plugin/provider-bridge",
+  "@get-bb/plugin-sdk/provider-bridge/acp":
+    "@get-bb/plugin/provider-bridge/acp",
+  "@get-bb/plugin-sdk/provider-bridge/testing":
+    "@get-bb/plugin/provider-bridge/testing",
+  "@get-bb/plugin-sdk/testing/vitest-global-setup":
+    "@get-bb/plugin/testing/vitest-global-setup",
+  "@get-bb/plugin-sdk/environment-provider": "@get-bb/plugin/experimental",
+  "@get-bb/plugin-sdk/machine-provider": "@get-bb/plugin/experimental",
+} as const;
+export const plainName = (name: string) =>
+  name
+    .replace(/^experimental_|^Experimental/u, "")
+    .replace(/^Plugin(?=EnvironmentProvider|MachineProvider)/u, "");
+
+/** Exports of V1's host entry that have a new form. */
+export const v1HostExports = {
+  experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
+  experimental_nativeRootsHostContract:
+    'a service of your own with resolveNativeRoots: method({ input: nativeRootsResolveInputSchema, output: nativeRootsResolveOutputSchema, alias: "resolveNativeRoots" })',
+  ExperimentalNativeRootsHostContract: "the type of your own service",
+  ExperimentalHostEntry: "what definePlugin returns",
+  ExperimentalHostRpcContext: "HostContext and HostCall",
+  ExperimentalHostRpcHandlers: "ctx.provide",
+  ExperimentalHostSignalContract: "event in your service",
+  ExperimentalHostSignals: "event in your service",
 } as const;
 
 /** Hook names that V1 used with `experimental_hooks.on`. */
@@ -732,6 +767,7 @@ export const v1UiExports = {
     "PluginRpcErrorCode as RpcErrorCode",
     "PluginSettingsSectionProps as SettingsSectionProps",
     "PluginSidebarFooterActionContext as SidebarFooterActionContext",
+    "ExperimentalSidebarFooterActionContext as SidebarFooterActionContext",
     "PluginSidebarFooterActionProps as SidebarFooterActionProps",
     "PluginSidebarProject as SidebarProject",
     "PluginSidebarSection as SidebarSection",
@@ -792,7 +828,6 @@ export const v1UiExports = {
     "useComposers",
     "useEnvironmentProviders",
     "useRealtimeConnectionState",
-    "useSdk",
     "useSettings",
     "useSidebarSplitLayout",
     "useSidebarThreadDraft",
@@ -802,6 +837,8 @@ export const v1UiExports = {
     "useSidebarThreadShortcut",
   ],
   "@get-bb/plugin/experimental-ui": [
+    "PluginThreadActionEntry as ThreadActionEntry",
+    "PluginThreadActionRegistrationInfo as ThreadActionRegistrationInfo",
     "ExperimentalAppIcons as AppIcons",
     "ExperimentalAppOverlayProps as AppOverlayProps",
     "ExperimentalBadge as Badge",
@@ -899,7 +936,6 @@ export const v1UiExports = {
     "ExperimentalPanelTabIconProps as PanelTabIconProps",
     "ExperimentalPanelTabs as PanelTabs",
     "ExperimentalPermissionModePickerProps as PermissionModePickerProps",
-    "ExperimentalPluginActionContext as ActionContext",
     "ExperimentalPluginBrowserPage as BrowserPage",
     "ExperimentalPluginBrowserPageEvaluateOptions as BrowserPageEvaluateOptions",
     "ExperimentalPluginBrowserPageWorld as BrowserPageWorld",
@@ -928,7 +964,6 @@ export const v1UiExports = {
     "ExperimentalShortcutKeyEvent as ShortcutKeyEvent",
     "ExperimentalShortcutPresentation as ShortcutPresentation",
     "ExperimentalSidebarFooter as SidebarFooter",
-    "ExperimentalSidebarFooterActionContext as SidebarFooterActionContext",
     "ExperimentalSidebarFooterDisclosureController as SidebarFooterDisclosureController",
     "ExperimentalSidebarFooterDisclosureProps as SidebarFooterDisclosureProps",
     "ExperimentalSidebarFooterItemBase as SidebarFooterItemBase",
@@ -1085,7 +1120,6 @@ export const v1UiExports = {
     "experimental_useThreadActionRegistrations as useThreadActionRegistrations",
     "experimental_useThreadActions as useThreadActions",
     "experimental_useThreadExtensionState as useThreadExtensionState",
-    "experimental_useThreadRequests as useThreadRequests",
     "experimental_useThreadStorageFiles as useThreadStorageFiles",
     "experimental_useThreadTitleDisplayText as useThreadTitleDisplayText",
     "experimental_useTimelineViewport as useTimelineViewport",

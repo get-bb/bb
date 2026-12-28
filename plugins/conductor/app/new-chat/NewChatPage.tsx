@@ -6,12 +6,11 @@ import {
 } from "@get-bb/plugin/experimental-ui";
 import {
   ThreadTitle,
-  useSdk,
   type NewThreadRequest,
   type NavPanelProps,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
-import { Navigate } from "@get-bb/plugin";
+import { Navigate, Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import { useLastActiveThreads } from "../sidebar/prefs.js";
@@ -68,7 +67,7 @@ function TranscriptChips({ chats }: { chats: readonly SidebarThread[] }) {
 
 export function NewChatPage({ subPath }: NavPanelProps) {
   const environmentId = environmentIdFromSubPath(subPath);
-  const sdk = useSdk();
+  const service = useService(Threads);
   const navigate = useService(Navigate);
   const lastActive = useLastActiveThreads();
   const { threads, projects } = useSidebarThreads();
@@ -82,10 +81,10 @@ export function NewChatPage({ subPath }: NavPanelProps) {
   );
   const submit = useCallback(
     async (request: NewThreadRequest) => {
-      const thread = await sdk.threads.spawn(request);
+      const thread = await service.spawn(request);
       navigate.toThread(thread.id);
     },
-    [navigate, sdk],
+    [navigate, service],
   );
   const workspace = useMemo(
     () =>

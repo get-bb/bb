@@ -54,7 +54,12 @@ it("returns the native disclosure controls and isolates the focused action input
   const input = { ...makeActionContext(), openPluginDetails: vi.fn() };
   await details.onActivate(input);
   expect(seen.mock.calls).toStrictEqual([
-    [{ panel: input.panel, openPluginDetails: input.openPluginDetails }],
+    [
+      {
+        panel: input.panel,
+        openPluginDetails: input.openPluginDetails,
+      },
+    ],
   ]);
   expect(input.openPluginDetails).toHaveBeenCalledOnce();
 });

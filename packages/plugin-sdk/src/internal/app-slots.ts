@@ -1,5 +1,6 @@
 import type {
   PluginAppBuilder,
+  ExperimentalPluginActionContext,
   ExperimentalSidebarFooterDisclosureRegistration,
 } from "../app-contract.js";
 import { registerMessageAction, registerPanelAction } from "./action-slots.js";
@@ -260,6 +261,26 @@ export function collectAppSlots(
       composer.experimental_registerCommand(
         composerCommand(registration as targets.ComposerCommandRegistration),
       );
+      return;
+    }
+    if (target === targets.tab) {
+      const { run, ...fields } = registration as { run?: unknown };
+      const tab = coreRegistration(targets.tab, fields);
+      if (run !== undefined) requireFunction(kind, "run", run);
+      Reflect.apply(core.experimental_tab, core, [
+        typeof run !== "function"
+          ? tab
+          : {
+              ...tab,
+              run: ({
+                sdk: _sdk,
+                navigate: _navigate,
+                threadRequests: _threadRequests,
+                composer: _composer,
+                ...input
+              }: ExperimentalPluginActionContext) => run(input),
+            },
+      ]);
       return;
     }
     if (target === targets.command) {

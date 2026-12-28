@@ -1,5 +1,5 @@
 import type { McpHttpServerConfig } from "@anthropic-ai/claude-agent-sdk";
-import type { BridgeMcpServer } from "@get-bb/plugin-sdk/provider-bridge";
+import type { BridgeMcpServer } from "@get-bb/plugin/provider-bridge";
 import { BB_BRIDGE_MCP_SERVER_NAME } from "../tool-classification.js";
 
 export function buildContributedMcpServers(

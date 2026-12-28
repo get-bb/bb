@@ -9,7 +9,7 @@ import {
   type ServiceTier,
   type RuntimePermissionPolicy,
   buildShellEnvOverrides,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
 import {
   toClaudePermissionMode,

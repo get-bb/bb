@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "description": "Write bb plugins: contracts, server, app and host entries, and test helpers",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
@@ -55,6 +55,30 @@
       "import": "./dist/host.js",
       "default": "./dist/host.js"
     },
+    "./provider-bridge": {
+      "source": "./src/provider-bridge/index.ts",
+      "types": "./dist/provider-bridge/index.d.ts",
+      "import": "./dist/provider-bridge/index.js",
+      "default": "./dist/provider-bridge/index.js"
+    },
+    "./provider-bridge/acp": {
+      "source": "./src/provider-bridge/acp.ts",
+      "types": "./dist/provider-bridge/acp.d.ts",
+      "import": "./dist/provider-bridge/acp.js",
+      "default": "./dist/provider-bridge/acp.js"
+    },
+    "./provider-bridge/testing": {
+      "source": "./src/provider-bridge/testing.ts",
+      "types": "./dist/provider-bridge/testing.d.ts",
+      "import": "./dist/provider-bridge/testing.js",
+      "default": "./dist/provider-bridge/testing.js"
+    },
+    "./process": {
+      "source": "./src/process.ts",
+      "types": "./dist/process.d.ts",
+      "import": "./dist/process.js",
+      "default": "./dist/process.js"
+    },
     "./experimental": {
       "source": "./src/experimental.ts",
       "types": "./dist/experimental.d.ts",
@@ -84,6 +108,12 @@
       "types": "./dist/testing/host.d.ts",
       "import": "./dist/testing/host.js",
       "default": "./dist/testing/host.js"
+    },
+    "./testing/vitest-global-setup": {
+      "source": "./src/testing/vitest-global-setup.ts",
+      "types": "./dist/testing/vitest-global-setup.d.ts",
+      "import": "./dist/testing/vitest-global-setup.js",
+      "default": "./dist/testing/vitest-global-setup.js"
     },
     "./testing/tables": {
       "source": "./src/testing/tables.ts",

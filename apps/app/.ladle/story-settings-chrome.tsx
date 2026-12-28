@@ -5,7 +5,7 @@ import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
-import type { HiddenSettings } from "@/components/settings/settings-search";
+import type { HiddenSettings } from "@/settings-frame/settings-search";
 import {
   type SettingsSectionId,
   getSettingsSectionPath,

@@ -1,6 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import type {
+  BbPluginApi,
+  PluginAppBuilder,
+  PluginBrowserBbSdk,
+} from "@get-bb/plugin-sdk";
+import ts from "typescript";
 import type { AppContext } from "../app.js";
 import type * as Core from "../core.js";
 import type * as Experimental from "../experimental.js";
@@ -8,9 +14,12 @@ import * as experimentalUi from "../experimental-ui.js";
 import type { HostCall, HostContext } from "../host.js";
 import { coreEvents } from "../internal/core-services.js";
 import {
+  plainName,
   v1Api,
   v1AppExports,
+  v1Entries,
   v1Hooks,
+  v1HostExports,
   v1ServerExports,
   v1UiExports,
 } from "../internal/v1-api.js";
@@ -56,6 +65,103 @@ type Missing = {
     : never;
 }[keyof typeof v1Api];
 
+/** What V1's `useSdk()` had, by the name of the same call in `bb.sdk`. */
+type MissingInApp = {
+  [Name in keyof typeof v1Api]: Name extends `bb.sdk.${infer Path}`
+    ? [At<PluginBrowserBbSdk, Path>] extends [never]
+      ? never
+      : (typeof v1Api)[Name]["to"] extends infer Now extends string
+        ? [At<Contexts["app"], Now>] extends [never]
+          ? Name
+          : never
+        : Name
+    : never;
+}[keyof typeof v1Api];
+
+type PlainName<K> = K extends `experimental_${infer Name}` ? Name : K;
+type Names<T> = T extends unknown
+  ? T extends string | null | undefined
+    ? never
+    : PlainName<keyof T>
+  : never;
+type Value<T, K> = T extends unknown
+  ? { [P in keyof T as PlainName<P>]: T[P] } extends infer Q
+    ? K extends keyof Q
+      ? Q[K]
+      : never
+    : never
+  : never;
+type First<F> = F extends (first: infer A, ...rest: never[]) => unknown
+  ? A
+  : never;
+/** What a callback received, or a component's props. Services took the place of `Moved`. */
+type Lost<Old, New, Moved> = {
+  [K in Names<Old> & string]: K extends Names<New>
+    ? Exclude<Names<First<Value<Old, K>>>, Names<First<Value<New, K>>> | Moved>
+    : K;
+}[Names<Old> & string];
+type V1 = { app: PluginAppBuilder; bb: BbPluginApi };
+/** ctx.composer.active() is the composer of an action that doesn't come with its own. */
+type Injected<Name> =
+  | "sdk"
+  | "navigate"
+  | "threadRequests"
+  | (Name extends `app.composer.${string}` | "app.slots.messageAction"
+      ? never
+      : "composer");
+/** Registrations that have another shape now. */
+type Reshaped =
+  // An effect returns its cleanup.
+  | "app.contentScripts.register"
+  // Two overloads: an action, and one with a component.
+  | "app.experimental_sidebarFooter.register"
+  // Its old form, with title and run.
+  | "app.slots.sidebarFooterAction"
+  // The questions are a contract, and the component goes with it.
+  | "app.slots.pendingInteraction"
+  | "bb.ui.requestInput"
+  // `parameters` is `input`.
+  | "bb.agents.registerTool"
+  // Services took their place.
+  | "bb.hosts.experimental_client"
+  | "bb.rpc.experimental_invalidate"
+  | "bb.rpc.register"
+  // Part of definePlugin.
+  | "bb.settings.define";
+type LostInput = {
+  [Name in keyof typeof v1Api]: Name extends Reshaped | `bb.sdk.${string}`
+    ? never
+    : Name extends `${infer S extends keyof V1}.${infer Path}`
+      ? [
+          Lost<
+            First<At<V1[S], Path>>,
+            First<At<Contexts[S], (typeof v1Api)[Name]["to"]>>,
+            Injected<Name>
+          >,
+        ] extends [never]
+        ? never
+        : Name
+      : never;
+}[keyof typeof v1Api];
+
+/** V1 types that no import has under the same name. */
+const plumbing: readonly RegExp[] = [
+  // What the `add` of a slot takes.
+  /Registration(?:Base)?$/u,
+  // The types of your own contract.
+  /Rpc/u,
+  // ctx, its services and the handlers of ctx.on.
+  /^(?:Bb)?Plugin(?:Api|App\w*|SdkApp|BbSdk|BrowserBbSdk|BoundThreadsArea|ServerApi|StatusApi|Ui|Events|Machines|Realtime|KvStorage|Settings\w*|ContentScript\w*|MessageActionContext)$/u,
+  /Hook|^PluginThreadEvent|DesktopBrowsersArea$/u,
+  // Options of `bb.cli`, which ctx.cli takes in the same form.
+  /^PluginCli/u,
+  // bb's own setup guide.
+  /^InternalDoNotUse/u,
+  /^ExperimentalHostSignalEvent$|^ExperimentalFixedTabTargetContract$/u,
+  // One type for both menus: ComposerMenuItem.
+  /^Composer(?:Plus|Send)MenuItem$/u,
+];
+
 interface Row {
   readonly name: string;
   readonly kind: string;
@@ -66,6 +172,9 @@ const sdk = fileURLToPath(new URL("../../../plugin-sdk", import.meta.url));
 describe("V1 coverage", () => {
   it("points every V1 call at something that exists", () => {
     expectTypeOf<Missing>().toBeNever();
+    expectTypeOf<MissingInApp>().toBeNever();
+    expectTypeOf<LostInput>().toBeNever();
+    expectTypeOf<At<Contexts["app"], "composer.active">>().not.toBeNever();
   });
 
   it("covers every V1 call, event, hook and app export", async () => {
@@ -95,6 +204,64 @@ describe("V1 coverage", () => {
       expect(coreEvents).toHaveProperty([hook]);
   }, 120_000);
 
+  it("has every V1 import", async () => {
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    const typesOf = async (dir: string) =>
+      Object.entries(
+        (
+          JSON.parse(await readFile(`${dir}/package.json`, "utf8")) as {
+            exports: Record<string, { types: string }>;
+          }
+        ).exports,
+      )
+        .filter(([name]) => !/^\.\/(?:internal|next)|acp-next/u.test(name))
+        .map(([name, { types }]) => ({ name, path: `${dir}/${types}` }));
+    const [old, now] = [await typesOf(sdk), await typesOf(root)];
+    const program = ts.createProgram(
+      [...old, ...now].map(({ path }) => path),
+      {
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        target: ts.ScriptTarget.ES2023,
+        jsx: ts.JsxEmit.ReactJSX,
+        skipLibCheck: true,
+        types: ["node"],
+      },
+    );
+    const checker = program.getTypeChecker();
+    const names = (path: string) =>
+      checker
+        .getExportsOfModule(
+          checker.getSymbolAtLocation(program.getSourceFile(path)!)!,
+        )
+        .map(({ name }) => name);
+    const has = new Map(
+      now.map(({ name, path }) => [
+        `@get-bb/plugin${name.slice(1)}`,
+        new Set(names(path)),
+      ]),
+    );
+    const everywhere = new Set([...has.values()].flatMap((all) => [...all]));
+    const reshaped = { ...v1AppExports, ...v1ServerExports, ...v1HostExports };
+    for (const { name: entry, path } of old) {
+      const module = `@get-bb/plugin-sdk${entry.slice(1)}`;
+      const moved = Object.entries(v1Entries).find(([from]) => from === module);
+      const there = moved ? has.get(moved[1])! : everywhere;
+      const forms = (name: string) => [
+        name,
+        plainName(name),
+        plainName(name).replace(/^(?:Plugin|PLUGIN_|Bb)/u, ""),
+      ];
+      const lost = names(path).filter(
+        (name) =>
+          !(name in reshaped) &&
+          !forms(name).some((form) => there.has(form)) &&
+          (moved || !plumbing.some((pattern) => pattern.test(name))),
+      );
+      expect({ module, lost }).toEqual({ module, lost: [] });
+    }
+  }, 60_000);
+
   it("lists every export that only changed module and name", async () => {
     for (const [module, names] of Object.entries(v1UiExports)) {
       const file = module.slice(module.lastIndexOf("/") + 1);
@@ -117,10 +284,12 @@ describe("V1 coverage", () => {
         /export type \{([^}]*)\} from "@get-bb\/plugin-sdk\/internal\/graph-types"/u.exec(
           source,
         )?.[1];
-      for (const name of names.filter((name) => !exported.includes(name)))
-        expect(slotTypes).toMatch(
-          new RegExp(`\\b${name.split(" ").at(-1)}\\b`),
-        );
+      const values = file === "ui" ? ui : experimentalUi;
+      for (const name of names.filter((name) => !exported.includes(name))) {
+        const now = name.split(" ").at(-1)!;
+        if (!(now in values))
+          expect(slotTypes).toMatch(new RegExp(`\\b${now}\\b`));
+      }
     }
   });
 });

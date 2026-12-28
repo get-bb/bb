@@ -7,7 +7,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useService } from "@get-bb/plugin/app";
-import { Git } from "../rpc-contract.js";
+import { GitService } from "../rpc-contract.js";
 import { useGitBranches } from "./queries.js";
 import type { GitBranchRefClassification } from "@bb/domain";
 import type { WorkspaceStatus } from "../contract.js";
@@ -143,14 +143,14 @@ export function useMergeBase(
       ),
     [branches.data?.remoteBranches, selectedBranchRef],
   );
-  const { setMergeBase, fetchRemoteBranches } = useService(Git);
+  const { setMergeBase, fetchRemoteBranches } = useService(GitService);
   const onChange = useCallback(
     (branch: string) => {
       if (environmentId === null) return;
       const normalized = branch.trim();
       if (normalized.length === 0) return;
       setOverride(environmentId, normalized);
-      void setMergeBase({ environmentId, mergeBaseBranch: normalized }).then(
+      void setMergeBase(environmentId, { mergeBaseBranch: normalized }).then(
         (result) => {
           if (result.ok) return;
           setOverride(environmentId, null);
@@ -171,7 +171,7 @@ export function useMergeBase(
       if (!open) return;
       setPickerRequested(true);
       if (environmentId !== null) {
-        void fetchRemoteBranches({ environmentId }).catch(() => undefined);
+        void fetchRemoteBranches(environmentId).catch(() => undefined);
       }
     },
     [environmentId, fetchRemoteBranches],

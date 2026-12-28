@@ -1,9 +1,9 @@
 import {
   PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
-  experimental_unansweredInteractionWarning,
+  unansweredInteractionWarning,
   type ThreadDelta,
   type UnansweredInteractionCause,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import type { z } from "zod";
 import {
   PI_EXTENSION_UI_KIND,
@@ -106,7 +106,7 @@ export function createExtensionUiCoordinator(
     cause: UnansweredInteractionCause;
   }): void {
     options.sendThreadDeltas(args.threadId, [
-      experimental_unansweredInteractionWarning({
+      unansweredInteractionWarning({
         cause: args.cause,
         answer: { kind: "value", value: "cancelled" },
       }),

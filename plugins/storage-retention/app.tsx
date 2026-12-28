@@ -1,4 +1,4 @@
-import { Navigate, Shell } from "@get-bb/plugin";
+import { Hosts, Navigate, Shell, System, type Client } from "@get-bb/plugin";
 import {
   definePlugin,
   useEvent,
@@ -22,7 +22,6 @@ import {
 } from "@get-bb/plugin/experimental-ui";
 import {
   useRealtimeConnectionState,
-  useSdk,
   type NavPanelProps,
 } from "@get-bb/plugin/ui";
 import { DatabaseRestoreIcon } from "./icons/database-restore.js";
@@ -80,9 +79,7 @@ import {
 type HostReport = import("./src/storage-types.js").HostStorageResponse;
 type Hosts = import("./src/storage-types.js").HostStorageListResponse["hosts"];
 type LargeFileTotals = NonNullable<HostReport["report"]>["archivedLargeFiles"];
-type Machine = Awaited<
-  ReturnType<ReturnType<typeof useSdk>["hosts"]["list"]>
->[number];
+type Machine = Awaited<ReturnType<Client<typeof Hosts, "app">["list"]>>[number];
 const PANEL = "storage";
 const ARCHIVE_PRESETS = [7, 14, 30, 60, 90, 180, 365];
 const COLD_STORE_PRESETS = [7, 14, 30, 60, 90];
@@ -282,7 +279,8 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
         description: message(snapshot.error),
       });
   }, [snapshot, state]);
-  const sdk = useSdk();
+  const hosts = useService(Hosts);
+  const system = useService(System);
   const notifySuccess = useStorageSuccessToast();
   const [data, setData] = useState<StorageData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -292,8 +290,8 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
     try {
       const [reports, machines, config, coldStorage] = await Promise.all([
         retention.hosts(),
-        sdk.hosts.list({ type: "persistent" }),
-        sdk.system.config(),
+        hosts.list({ type: "persistent" }),
+        system.config(),
         retention.coldThreads(COLD_STORAGE_SUMMARY),
       ]);
       if (request !== refreshRevision.current) return;
@@ -309,7 +307,7 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
     } catch (error) {
       if (request === refreshRevision.current) setLoadError(message(error));
     }
-  }, [retention, sdk]);
+  }, [hosts, retention, system]);
   const previousScans = useRef(
     new Map<string, { scannedAt: number | undefined; status: string }>(),
   );
@@ -3482,7 +3480,7 @@ function StorageBreakdown({
 }
 
 export default definePlugin({
-  inject: [Navigate, Retention, Shell],
+  inject: [Hosts, Navigate, Retention, Shell, System],
   apply(ctx) {
     ctx.shell.icon.add({
       name: "DatabaseRestore",

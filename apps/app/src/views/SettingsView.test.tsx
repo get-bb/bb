@@ -5,7 +5,7 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
   buildSettingsSearchItems,
   searchSettings,
-} from "@/components/settings/settings-search";
+} from "@/settings-frame/settings-search";
 import { pluginShellSummaryQueryKey } from "@/hooks/queries/query-keys";
 import {
   getPluginSlotSnapshot,

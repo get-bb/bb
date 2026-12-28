@@ -139,10 +139,14 @@ async function snapshot(dir, ref) {
       ),
       ...(pluginApi
         ? Object.fromEntries(
-            ["server", "host", "experimental", "index"].map((entry) => [
-              entry === "index" ? "@get-bb/plugin" : "@get-bb/plugin/" + entry,
-              join(tree, "packages/plugin/src", entry + ".ts"),
-            ]),
+            ["server", "host", "process", "experimental", "index"].map(
+              (entry) => [
+                entry === "index"
+                  ? "@get-bb/plugin"
+                  : "@get-bb/plugin/" + entry,
+                join(tree, "packages/plugin/src", entry + ".ts"),
+              ],
+            ),
           )
         : {}),
       "@get-bb/plugin-sdk/internal": join(src, "internal"),

@@ -1,4 +1,4 @@
-import type { ThreadEvent } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import type { ThreadEvent } from "@get-bb/plugin/provider-bridge/testing";
 
 export function threadScope(): ThreadEvent["scope"] {
   return { kind: "thread" };

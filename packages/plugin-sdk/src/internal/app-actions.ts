@@ -1,9 +1,11 @@
 import type { AppWorkspace, AppWorkspaceThread } from "../workspace.js";
 import type { BbNavigate } from "@get-bb/plugin-sdk";
-import type { Composer, Navigation } from "../surface.js";
+import { activeComposer } from "./composer-api.js";
+import type { Composer, Navigation, ThreadRequests } from "../surface.js";
 export type Surface = {
   navigate: BbNavigate;
   composer?: import("@get-bb/plugin-sdk").PluginComposerApi | null;
+  threadRequests?: ThreadRequests;
 };
 function nativeFile<T extends import("../surface.js").FilePreviewOptions>(
   options: T,
@@ -71,6 +73,7 @@ export function appActions(
         return current().composer;
       };
       return {
+        active: () => activeComposer(active() ?? null),
         open(options) {
           signal.throwIfAborted();
           const { replacePrompt, ...rest } = options ?? {};
@@ -94,6 +97,19 @@ export function appActions(
           composer.focus();
           return true;
         },
+      };
+    }),
+    "@bb/threadsView": command(read, (current): ThreadRequests => {
+      const requests = () => {
+        signal.throwIfAborted();
+        const { threadRequests } = current();
+        if (!threadRequests)
+          throw new Error("Missing test thread requests: pass threadRequests");
+        return threadRequests;
+      };
+      return {
+        requestArchive: async (ids) => requests().requestArchive(ids),
+        requestDelete: async (ids) => requests().requestDelete(ids),
       };
     }),
     "@bb/navigate": command(read, (current): Navigation => {

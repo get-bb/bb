@@ -322,7 +322,7 @@ describe("the changed-files line of a thread that runs in an environment", () =>
         .map((call) => [call.method, JSON.stringify(call.input)].join(" "))
         .sort(),
     ).toEqual([
-      `${wire("repos")} {"environmentId":"env-b"}`,
+      `${wire("repos")} "env-b"`,
       `${wire("status")} {"keys":["env-b"]}`,
     ]);
   });

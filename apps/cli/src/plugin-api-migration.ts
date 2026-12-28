@@ -2,8 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { coreEvents } from "@get-bb/plugin/internal/core-services";
 import {
+  plainName,
   v1Api,
   v1AppExports,
+  v1Entries,
+  v1HostExports,
   v1Hooks,
   v1ServerExports,
   v1UiExports,
@@ -36,6 +39,7 @@ export interface ApiMigration {
 const sdk = "@get-bb/plugin-sdk";
 const statements =
   /\b(import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*(["'])(@(?:get-)?bb\/plugin-sdk[^"']*)\4/gu;
+const mocks = /\b(?:vi|jest)\.(?:do)?[mM]ock\(\s*["']([^"']+)["']/gu;
 const chains = /[A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)+/gu;
 
 const moved = new Map<string, ImportEdit>(
@@ -46,6 +50,14 @@ const moved = new Map<string, ImportEdit>(
     }),
   ),
 );
+/** Where an export of a V1 module is now, when only its module and name changed. */
+function movedTo(module: string, name: string): ImportEdit | undefined {
+  if (module === `${sdk}/app`) return moved.get(name);
+  const entry = Object.entries(v1Entries).find(([from]) => from === module);
+  return entry === undefined || name in v1HostExports
+    ? undefined
+    : { from: name, to: plainName(name), module: entry[1] };
+}
 const calls = new Map<string, V1Replacement>(
   Object.entries(v1Api).map(([name, replacement]) => [
     name.slice(name.indexOf(".") + 1),
@@ -62,6 +74,7 @@ const rewritten = new Map<string, string>(
   Object.entries({
     ...v1AppExports,
     ...v1ServerExports,
+    ...v1HostExports,
     BbPluginApi: "the ctx argument of apply",
     PluginAppBuilder: "the ctx argument of apply",
   }),
@@ -96,16 +109,23 @@ function moveImports(source: string): { text: string; imports: ImportEdit[] } {
   const renames: ImportEdit[] = [];
   let text = source.replace(
     statements,
-    (whole, keyword: string, type: string | undefined, list: string) => {
-      if (!/\/plugin-sdk\/app["']$/u.test(whole) || list.includes("//"))
-        return whole;
+    (
+      whole,
+      keyword: string,
+      type: string | undefined,
+      list: string,
+      _quote,
+      specifier: string,
+    ) => {
+      if (list.includes("//")) return whole;
+      const from = specifier.replace(/^@bb\//u, "@get-bb/");
       const kept: string[] = [];
       const byModule = new Map<string, string[]>();
       for (const item of list.split(",").map((part) => part.trim())) {
         if (item === "") continue;
         const [, inlineType = "", name = "", alias] =
           /^(type\s+)?(\S+)(?:\s+as\s+(\S+))?$/u.exec(item) ?? [];
-        const edit = moved.get(name);
+        const edit = movedTo(from, name);
         if (edit === undefined) {
           kept.push(item);
           continue;
@@ -126,7 +146,7 @@ function moveImports(source: string): { text: string; imports: ImportEdit[] } {
         byModule.set(edit.module, names);
       }
       if (byModule.size === 0) return whole;
-      if (kept.length > 0) byModule.set(`${sdk}/app`, kept);
+      if (kept.length > 0) byModule.set(from, kept);
       return [...byModule]
         .map(
           ([module, names]) =>
@@ -175,6 +195,19 @@ function findSteps(file: string, source: string): ManualStep[] {
     }
   }
 
+  for (const match of text.matchAll(mocks)) {
+    const module = Object.entries(v1Entries).find(
+      ([from]) => from === match[1],
+    )?.[1];
+    if (module !== undefined)
+      add(
+        match.index,
+        `mock of ${match[1]}`,
+        `mock of ${module}`,
+        "Drop `experimental_` from the names in it too.",
+      );
+  }
+
   const roots = apiNames(text);
   const appSdk = /\buseSdk\b/u.test(text);
   const code = text.replace(
@@ -200,12 +233,7 @@ function findSteps(file: string, source: string): ManualStep[] {
       );
       continue;
     }
-    add(
-      match.index,
-      name,
-      replacement.to === null ? "no replacement" : `ctx.${replacement.to}`,
-      replacement.note,
-    );
+    add(match.index, name, `ctx.${replacement.to}`, replacement.note);
   }
   return found
     .sort((a, b) => a.index - b.index)

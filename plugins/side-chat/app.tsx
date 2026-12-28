@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
-import { Shell, ThreadsView, type Client } from "@get-bb/plugin";
-import { definePlugin } from "@get-bb/plugin/app";
+import { Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
+import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
-import { Markdown, ThreadChat, useSdk } from "@get-bb/plugin/ui";
+import { Markdown, ThreadChat } from "@get-bb/plugin/ui";
 import type {
   MessageAction,
   MessageActionItemInput,
@@ -199,7 +199,7 @@ function ReplyingTo({ anchorText }: { anchorText: string }) {
 }
 
 function SideChatPanel({ params }: ThreadActionTabProps) {
-  const sdk = useSdk();
+  const threads = useService(Threads);
   const parsed = parsePanelParams(params);
   const sideChatThreadId = parsed?.threadId ?? null;
   const sourceThreadId = parsed?.sourceThreadId ?? null;
@@ -210,10 +210,8 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
       const text = message.text.trim();
       if (text.length === 0) return;
       try {
-        await sdk.threads.send({
-          threadId: sourceThreadId,
+        await threads.send(sourceThreadId, text, {
           mode: "queue-if-active",
-          input: [{ type: "text", text, mentions: [] }],
           senderThreadId: sideChatThreadId,
         });
         toast.success("Sent to main thread");
@@ -225,7 +223,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
         );
       }
     },
-    [sdk, sideChatThreadId, sourceThreadId],
+    [threads, sideChatThreadId, sourceThreadId],
   );
 
   if (parsed === null) {
@@ -264,7 +262,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
 }
 
 export default definePlugin({
-  inject: [Shell, SideChat, ThreadsView],
+  inject: [Shell, SideChat, Threads, ThreadsView],
   apply(ctx) {
     ctx.threadsView.messageAction.add({
       id: "reply-in-side-chat",

@@ -2,10 +2,19 @@
 
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { whenCriticalLoadsSettled } from "./lib/split-prefetch";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { AppRoutes } from "./App";
+import { loadSettingsViews } from "./settings-sections/parts";
 
 vi.mock("./components/layout/AppLayout", () => ({
   AppLayout: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -38,6 +47,7 @@ function LocationPath() {
   );
 }
 
+beforeAll(loadSettingsViews, 60_000);
 afterAll(() => whenCriticalLoadsSettled());
 afterEach(cleanup);
 

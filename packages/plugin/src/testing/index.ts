@@ -1,3 +1,6 @@
+import { experimental_makePanelController } from "@get-bb/plugin-sdk/testing";
+import type { ExperimentalPanelController } from "@get-bb/plugin-sdk";
+import type { ComposerApi } from "@get-bb/plugin-sdk/internal/graph-types";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { acceptedSettings } from "@get-bb/plugin-sdk/internal/host-policy";
@@ -38,6 +41,22 @@ import {
 import type { ServerPlugin } from "../server.js";
 
 export * from "@get-bb/plugin-sdk/testing";
+
+/** What bb adds to the input of an action, for a test that runs one itself. */
+export interface ActionContext {
+  panel: ExperimentalPanelController;
+  /** Only the actions of a composer and of a message get one. */
+  composer: ComposerApi | null;
+}
+/** The panel records what it is asked to do, and there is no composer, unless you pass them. */
+export function makeActionContext(
+  context: Partial<ActionContext> = {},
+): ActionContext {
+  return {
+    panel: context.panel ?? experimental_makePanelController(),
+    composer: context.composer ?? null,
+  };
+}
 
 /** Shared with `renderSlot`, which is built apart from this file. */
 const fake = Symbol.for("bb.plugin.fake-service");
@@ -213,6 +232,7 @@ export async function startPlugin(
   if (!host) throw new Error("startPlugin needs a createFakePluginHost host");
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const released = new AbortController();
   const fakes = new Map(
     services.map((service) => [service[fake].service.id, service[fake]]),
   );
@@ -263,15 +283,19 @@ export async function startPlugin(
     invoke: run,
     provider(service) {
       if (coreServiceIds.has(service.id))
-        return coreProvider(service, (scope) => ({
-          api: bb,
-          products: host.products(scope, live),
-          background: bindBackground(
-            bb.background,
-            scope,
-            () => waiting !== undefined,
-          ),
-        }));
+        return coreProvider(
+          service,
+          (scope) => ({
+            api: bb,
+            products: host.products(scope, live),
+            background: bindBackground(
+              bb.background,
+              scope,
+              () => waiting !== undefined,
+            ),
+          }),
+          released.signal,
+        );
       throw new Error(
         `"${service.id}" is not available. Pass fakeService(...) in services.`,
       );
@@ -334,6 +358,7 @@ export async function startPlugin(
     (stopping ??= (async () => {
       lifetime.abort();
       for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+      released.abort();
     })());
   try {
     await applyGraphEntry(entry, env);
