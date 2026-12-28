@@ -63,6 +63,34 @@ describe("bb plugin migrate --api", () => {
     );
   });
 
+  it("moves the imports of a provider and a host entry", async () => {
+    const migration = await plan({
+      "host.ts": [
+        'import { experimental_defineProviderBridge, isRecord } from "@get-bb/plugin-sdk/provider-bridge";',
+        'import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";',
+        'import { experimental_defineHostEntry, type ExperimentalHostPaths } from "@get-bb/plugin-sdk/host";',
+        'import type { PluginMachineProviderDefinition } from "@get-bb/plugin-sdk/machine-provider";',
+        "export const bridge = experimental_defineProviderBridge(isRecord, spawn);",
+      ].join("\n"),
+      "host.test.ts": 'vi.mock("@get-bb/plugin-sdk/process", () => ({}));',
+    });
+    await migration.apply();
+    expect(await readFile(join(dir!, "host.ts"), "utf8")).toBe(
+      [
+        'import { defineProviderBridge, isRecord } from "@get-bb/plugin/provider-bridge";',
+        'import { spawnHostProcess as spawn } from "@get-bb/plugin/process";',
+        'import { type HostPaths } from "@get-bb/plugin/host";',
+        'import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";',
+        'import type { MachineProviderDefinition } from "@get-bb/plugin/experimental";',
+        "export const bridge = defineProviderBridge(isRecord, spawn);",
+      ].join("\n"),
+    );
+    expect(summary(migration.steps)).toEqual([
+      "1 mock of @get-bb/plugin-sdk/process → mock of @get-bb/plugin/process",
+      "4 experimental_defineHostEntry → definePlugin from @get-bb/plugin/host",
+    ]);
+  });
+
   it("lists V1 calls by their new names, and leaves other code alone", async () => {
     const { files, steps } = await plan({
       "server.ts": [

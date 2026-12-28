@@ -20,6 +20,8 @@ those the same way they use bb's.
 | `@get-bb/plugin/ui`              | the bb app    | bb's own components                                    |
 | `@get-bb/plugin/experimental-ui` | the bb app    | components that may still change                       |
 | `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
+| `@get-bb/plugin/process`         | each machine  | start programs that bb finds on the user's PATH        |
+| `@get-bb/plugin/provider-bridge` | each machine  | connect a model provider, also `/acp` and `/testing`   |
 | `@get-bb/plugin/experimental`    | the server    | services that may still change                         |
 | `@get-bb/plugin/testing`         | your tests    | `startPlugin`, `fakeService`                           |
 
