@@ -333,6 +333,11 @@ Both sides use the same functions over their own SDK, so they cannot drift apart
 The app adds `observe` for a value that stays current. It leaves out what only the
 server can do: events, hooks, registering a provider and following a thread's events.
 
+The code that connects these calls to the app is temporary. bb builds the app side of
+a plugin's service from the schemas in its contract, and core services have none yet.
+When a core service moves into a plugin, it gets a full contract, and its part of
+`app-calls.ts` goes.
+
 This makes the whole SDK object unnecessary in a plugin. `Sdk` and `useSdk` show
 nothing about what a plugin uses, which goes against decision 2. They stay only
 until bb's own plugins have moved off them.
