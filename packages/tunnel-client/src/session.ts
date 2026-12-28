@@ -1,7 +1,7 @@
 import {
   request as httpRequest,
+  type ClientRequest,
   type IncomingMessage,
-  type RequestOptions,
 } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { COMPRESSIBLE_CONTENT_TYPE_REGEX } from "hono/utils/compress";
@@ -34,34 +34,34 @@ const INITIAL_THREAD_LOAD_PATH =
   /^\/api\/v1\/threads\/[^/]+\/(?:timeline|conversation-outline)(?:\?|$)/u;
 
 interface OriginHttpRequestArgs {
-  body: Buffer | undefined;
+  body: Buffer | undefined | ((request: ClientRequest) => void);
   headers: Record<string, string>;
   method: string;
   signal: AbortSignal;
   url: URL;
 }
 
-function frameBodyHeaders(
-  headers: Record<string, string>,
-  body: Buffer | undefined,
-): Record<string, string> {
-  if (body === undefined) return headers;
-  return { ...headers, "Content-Length": String(body.byteLength) };
-}
-
 export function requestOriginHttp(
   args: OriginHttpRequestArgs,
 ): Promise<IncomingMessage> {
   const request = args.url.protocol === "https:" ? httpsRequest : httpRequest;
-  const options: RequestOptions = {
-    headers: frameBodyHeaders(args.headers, args.body),
-    method: args.method,
-    signal: args.signal,
-  };
+  const { body, headers, method, signal } = args;
   return new Promise<IncomingMessage>((resolve, reject) => {
-    const originRequest = request(args.url, options, resolve);
+    const originRequest = request(
+      args.url,
+      { headers, method, signal },
+      resolve,
+    );
     originRequest.once("error", reject);
-    originRequest.end(args.body);
+    if (typeof body === "function") {
+      originRequest.setHeader("Transfer-Encoding", "chunked");
+      body(originRequest);
+      originRequest.flushHeaders();
+    } else {
+      if (body !== undefined)
+        originRequest.setHeader("Content-Length", body.byteLength);
+      originRequest.end(body);
+    }
   });
 }
 
@@ -110,7 +110,7 @@ export function isBareBbRealtimeWs(
 
 interface HttpStream {
   meta: OpenHttpFrame;
-  chunks: Buffer[];
+  upload?: ClientRequest;
   abort: AbortController;
 }
 interface WsStream {
@@ -315,21 +315,18 @@ export class TunnelSession {
         if (this.rejectRefusedOrigin(frame.streamId, frame.target)) return;
         const stream: HttpStream = {
           meta: frame,
-          chunks: [],
           abort: new AbortController(),
         };
         this.httpStreams.set(frame.streamId, stream);
-        if (!frame.hasBody) void this.executeHttp(frame.streamId, stream);
+        void this.executeHttp(frame.streamId, stream);
         return;
       }
       case "body-chunk":
-        this.httpStreams
-          .get(frame.streamId)
-          ?.chunks.push(Buffer.from(frame.data));
-        return;
       case "body-end": {
-        const s = this.httpStreams.get(frame.streamId);
-        if (s) void this.executeHttp(frame.streamId, s);
+        const request = this.httpStreams.get(frame.streamId)?.upload;
+        if (!request || request.destroyed || request.writableEnded) return;
+        if (frame.type === "body-end") request.end();
+        else request.write(frame.data);
         return;
       }
       case "open-ws":
@@ -460,12 +457,15 @@ export class TunnelSession {
     });
     try {
       const startedAt = performance.now();
-      const body = meta.hasBody ? Buffer.concat(stream.chunks) : undefined;
       const res = await requestOriginHttp({
         url: new URL(`${resolved.origin.replace(/\/$/u, "")}${meta.path}`),
         method: meta.method,
         headers,
-        body,
+        body: meta.hasBody
+          ? (request) => {
+              stream.upload = request;
+            }
+          : undefined,
         signal: stream.abort.signal,
       });
       this.refusedOrigins.delete(resolved.origin);
@@ -525,7 +525,10 @@ export class TunnelSession {
         });
       }
     } finally {
-      this.httpStreams.delete(streamId);
+      if (stream.upload && !stream.upload.writableFinished)
+        stream.upload.destroy();
+      if (this.httpStreams.get(streamId) === stream)
+        this.httpStreams.delete(streamId);
     }
   }
 
