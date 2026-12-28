@@ -834,15 +834,19 @@ export class ServiceGraph {
     const view = mount.draft ?? this.live;
     const id = this.provider(service.id, view);
     if (id === core)
-      return coreProvider(service, (signal) => ({
-        api: plugin.handle.api,
-        products: this.products(mount, signal),
-        background: bindBackground(
-          plugin.handle.api.background,
-          signal,
-          registering,
-        ),
-      }));
+      return coreProvider(
+        service,
+        (signal) => ({
+          api: plugin.handle.api,
+          products: this.products(mount, signal),
+          background: bindBackground(
+            plugin.handle.api.background,
+            signal,
+            registering,
+          ),
+        }),
+        plugin.released.signal,
+      );
     const provider =
       id === undefined ? undefined : view.get(id)?.mount?.graph.get(service.id);
     if (!provider) throw new Error(`"${service.id}" is not available`);

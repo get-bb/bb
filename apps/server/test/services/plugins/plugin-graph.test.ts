@@ -472,6 +472,25 @@ describe("plugin service graph", () => {
     expect(trace).toEqual(["k:1", "k:2", "stop 1", "k:9"]);
   });
 
+  it("answers the cleanup of a version that ended, and nothing after it", async () => {
+    await install(
+      "ends",
+      `${head} export default definePlugin({
+        inject: [core.Server],
+        apply(ctx) {
+          const dataDir = () => typeof ctx.server.dataDir;
+          globalThis.__bbDataDir = dataDir;
+          ctx.effect(() => () => { trace.push("cleanup " + dataDir()); });
+        },
+      });`,
+    );
+    const dataDir = stub<string>("__bbDataDir");
+    expect(dataDir()).toBe("string");
+    await service.setEnabled("ends", false);
+    expect(trace).toEqual(["cleanup string"]);
+    expect(() => dataDir()).toThrow(/abort/iu);
+  });
+
   it("changes a live setting in place", async () => {
     await install(
       "steady",
