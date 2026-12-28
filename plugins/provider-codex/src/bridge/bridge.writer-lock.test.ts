@@ -8,7 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import {
   experimental_trackChildProcesses,
   type ExperimentalChildProcessTracker,

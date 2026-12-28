@@ -1,4 +1,4 @@
-import { experimental_killPortableProcess } from "@get-bb/plugin-sdk/provider-bridge";
+import { killPortableProcess } from "@get-bb/plugin/provider-bridge";
 import {
   experimental_trackChildProcesses,
   type ExperimentalChildProcessTracker,
@@ -23,7 +23,7 @@ afterEach(async () => {
   if (shimChildren !== undefined) {
     shimChildren.dispose();
     for (const child of shimChildren.running()) {
-      experimental_killPortableProcess(child, "SIGKILL");
+      killPortableProcess(child, "SIGKILL");
     }
     await shimChildren.waitForClose();
     shimChildren = undefined;

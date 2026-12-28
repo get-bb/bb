@@ -11,7 +11,7 @@ import {
   type ProviderDeclaration,
   type ServerContext,
 } from "@get-bb/plugin/server";
-import type { AcpAgentProbe } from "@get-bb/plugin-sdk/provider-bridge/acp";
+import type { AcpAgentProbe } from "@get-bb/plugin/provider-bridge/acp";
 import { z } from "zod";
 import { type AcpAgentDefinition } from "./src/agents.js";
 import { resolveConfiguredAcpAgents } from "./src/configured-agents.js";

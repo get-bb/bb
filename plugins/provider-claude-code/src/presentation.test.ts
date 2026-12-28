@@ -1,4 +1,4 @@
-import type { ThreadEvent } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import type { ThreadEvent } from "@get-bb/plugin/provider-bridge/testing";
 import { describe, expect, it } from "vitest";
 import { createClaudeDeltaHarness } from "./delta-test-harness.js";
 import { createClaudeDeltaTranslator } from "./delta-translation.js";

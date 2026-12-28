@@ -1,6 +1,6 @@
 import type { Implementation } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/host";
-import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
+import { killProcessesWithCwdUnder } from "@get-bb/plugin/host";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -165,7 +165,7 @@ function storageHandlers(): Implementation<typeof Machine> {
         if (isFsErrorWithCode(error, "ENOENT")) return { removed: [] };
         throw error;
       }
-      await experimental_killProcessesWithCwdUnder({
+      await killProcessesWithCwdUnder({
         directories: names
           .filter((name) => !name.startsWith(".bb-trash-"))
           .map((name) => path.join(root, name)),

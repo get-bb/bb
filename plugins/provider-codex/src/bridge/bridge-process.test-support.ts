@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import type { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import type { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import type { ExperimentalChildProcessTracker } from "@get-bb/plugin/testing";
 
 type BridgeJsonRpcTestHarness = ReturnType<

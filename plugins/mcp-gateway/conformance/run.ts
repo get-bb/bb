@@ -1,4 +1,4 @@
-import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
+import { spawnHostProcess as spawn } from "@get-bb/plugin/process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";

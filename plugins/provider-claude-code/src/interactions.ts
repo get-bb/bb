@@ -12,7 +12,7 @@ import {
   isApprovalInteractionOutcome,
   userQuestionInteractionOutcomeSchema,
   ProviderResponseEncodeError,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
 
 export const claudeInteractionOutcomeSchema = z.union([
@@ -41,7 +41,7 @@ import {
   getClaudeFileEditPath,
   parseClaudeBashCommand,
 } from "./tool-classification.js";
-import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk/host";
+import { sliceUtf16Head } from "@get-bb/plugin/host";
 
 interface ClaudeSessionRulesArgs {
   permissions: PendingInteractionGrantedPermissionProfile;

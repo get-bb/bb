@@ -1,4 +1,4 @@
-import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
+import { killProcessesWithCwdUnder } from "@get-bb/plugin/host";
 import {
   findWorktreeEntry,
   parseWorktreeListPorcelain,
@@ -865,7 +865,7 @@ export async function removeWorktree(args: RemoveWorktreeArgs): Promise<void> {
     return;
   }
 
-  await experimental_killProcessesWithCwdUnder({
+  await killProcessesWithCwdUnder({
     directories: [workspacePath],
   });
   throwIfProvisionAborted(args.signal);

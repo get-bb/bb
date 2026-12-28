@@ -1,7 +1,7 @@
 import type { Credential, Usage } from "@earendil-works/pi-ai";
 import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import { experimental_webSearchPresentation as webSearchPresentation } from "@get-bb/plugin-sdk/provider-bridge";
+import { webSearchPresentation } from "@get-bb/plugin/provider-bridge";
 import type { AgentTool } from "./tools.js";
 import {
   ACCOUNT_POOL_PROVIDER,

@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
-import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
+import type { ThreadListProps } from "@get-bb/plugin/ui";
 import { afterEach, expect, it, vi } from "vitest";
 import { makePluginProject, makeSidebarThread } from "./app/model/fixtures.js";
 import { resetPreferencesSyncForTest } from "./app/preferences/preferences-sync.js";
@@ -103,7 +103,7 @@ const THREADS = [
 
 const scrollElement = document.createElement("div");
 
-function props(): PluginThreadListProps {
+function props(): ThreadListProps {
   return {
     activeThreadId: null,
     activeProjectId: null,

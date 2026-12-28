@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { experimental_createDeltaAssembler as createDeltaAssembler } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createDeltaAssembler } from "@get-bb/plugin/provider-bridge/testing";
 import { createPiDeltaTranslator } from "./delta-translation.js";
 
 it.each([
@@ -30,34 +30,27 @@ it.each([
     "context-window-exceeded",
     null,
   ],
-  [
-    "429 You exceeded your current quota: insufficient_quota",
-    "billing",
-    429,
-  ],
+  ["429 You exceeded your current quota: insufficient_quota", "billing", 429],
   ["Monthly usage limit reached", "unknown", null],
   ["unrecognized failure", "unknown", null],
-])(
-  "classifies Pi failure %s",
-  (detail, category, httpStatusCode) => {
-    const translator = createPiDeltaTranslator({
-      resolveModelContextWindow: () => null,
-    });
-    expect(
-      translator.translate({
-        jsonrpc: "2.0",
-        method: "error",
-        params: { message: detail },
-      }),
-    ).toContainEqual(
-      expect.objectContaining({
-        kind: "provider.error",
-        detail,
-        errorInfo: { category, httpStatusCode, providerCode: null },
-      }),
-    );
-  },
-);
+])("classifies Pi failure %s", (detail, category, httpStatusCode) => {
+  const translator = createPiDeltaTranslator({
+    resolveModelContextWindow: () => null,
+  });
+  expect(
+    translator.translate({
+      jsonrpc: "2.0",
+      method: "error",
+      params: { message: detail },
+    }),
+  ).toContainEqual(
+    expect.objectContaining({
+      kind: "provider.error",
+      detail,
+      errorInfo: { category, httpStatusCode, providerCode: null },
+    }),
+  );
+});
 
 const message = "502 Bad Gateway";
 const assistant = {

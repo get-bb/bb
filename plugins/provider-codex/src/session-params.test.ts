@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
   PromptInput,
   RuntimePermissionPolicy,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
   CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
   buildCodexConfig,

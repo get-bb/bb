@@ -3,9 +3,9 @@ import { homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { definePlugin } from "@get-bb/plugin/host";
 import {
-  experimental_hostToolchain as toolchain,
-  experimental_spawnHostProcess as spawn,
-} from "@get-bb/plugin-sdk/process";
+  hostToolchain as toolchain,
+  spawnHostProcess as spawn,
+} from "@get-bb/plugin/process";
 import {
   createChangeJournal,
   type ChangeJournal,

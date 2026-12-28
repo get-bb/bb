@@ -22,7 +22,7 @@ import type {
 import {
   isStandaloneBuiltinCompactCommand,
   type ThreadDelta,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
   ECHO_CONTEXT_WINDOW,
   ECHO_MODEL_ID,

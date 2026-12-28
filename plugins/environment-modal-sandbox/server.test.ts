@@ -4,9 +4,9 @@ import { modalAllocations } from "./allocations.js";
 import { sweepModalAllocations } from "./allocation-sweep.js";
 import type { BbPluginApi, JsonValue } from "@get-bb/plugin-sdk";
 import type {
-  PluginMachineProviderCreateContext,
-  PluginMachineProviderProgress,
-} from "@get-bb/plugin-sdk/machine-provider";
+  MachineProviderCreateContext,
+  MachineProviderProgress,
+} from "@get-bb/plugin/experimental";
 import {
   createFakePluginHost,
   fakeService,
@@ -31,7 +31,7 @@ const SETTINGS = {
   tokenId: "tok-id",
   tokenSecret: "tok-secret",
 };
-const report: PluginMachineProviderProgress = {
+const report: MachineProviderProgress = {
   step() {},
   log() {},
 };
@@ -219,7 +219,7 @@ async function setup(
           stdin?: string;
         }): Promise<{ exitCode: number; stdout: string; stderr: string }>;
       };
-      report: PluginMachineProviderProgress;
+      report: MachineProviderProgress;
       signal: AbortSignal;
     }) => {
       await request.executor.exec({
@@ -279,7 +279,7 @@ async function setup(
 function createContext(
   key = "modal-machine-key",
   inputs: JsonValue = {},
-): PluginMachineProviderCreateContext {
+): MachineProviderCreateContext {
   return {
     inputs,
     key,

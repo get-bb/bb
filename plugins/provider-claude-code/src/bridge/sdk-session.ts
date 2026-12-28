@@ -1,4 +1,4 @@
-import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
+import { spawnHostProcess as spawn } from "@get-bb/plugin/process";
 import {
   query,
   type CanUseTool,
@@ -16,9 +16,9 @@ import {
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
-  experimental_isProviderBridgeRecording,
-  experimental_recordProviderChildIo,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  isProviderBridgeRecording,
+  recordProviderChildIo,
+} from "@get-bb/plugin/provider-bridge";
 import type { ClaudePermissionMode } from "../interactive-contract.js";
 import {
   isMissingClaudeCliMessage,
@@ -142,7 +142,7 @@ function spawnRecordedClaudeProcess(args: {
   child.stderr?.setEncoding("utf8").on("data", (data: string) => {
     args.onStderr(data);
   });
-  experimental_recordProviderChildIo(child, { threadId: args.threadId });
+  recordProviderChildIo(child, { threadId: args.threadId });
   return child as SpawnedProcess;
 }
 
@@ -282,7 +282,7 @@ export class SdkSession {
       cwd: this.options.cwd,
       systemPrompt: this.options.systemPrompt,
       ...permissionOptions,
-      ...(experimental_isProviderBridgeRecording()
+      ...(isProviderBridgeRecording()
         ? {
             spawnClaudeCodeProcess: (spawnOptions: SpawnOptions) =>
               spawnRecordedClaudeProcess({

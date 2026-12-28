@@ -34,7 +34,7 @@ import {
   type TestThreadBulkActionsResolver,
   renderSlot,
 } from "@get-bb/plugin/testing/app";
-import type { PluginThreadActionEntry } from "@get-bb/plugin-sdk/app";
+import type { ThreadActionEntry } from "@get-bb/plugin/experimental-ui";
 import {
   makeSidebarEnvironment,
   makeSidebarThread,
@@ -316,7 +316,7 @@ function hostThreadActions({
       run: () => Promise<void> = async () => {
         ran.push({ key, threadId: thread.id });
       },
-    ): PluginThreadActionEntry => ({
+    ): ThreadActionEntry => ({
       key,
       pluginId: key.split("/")[0] ?? "bb--core",
       group: "2_organize",

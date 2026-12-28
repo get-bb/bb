@@ -1,8 +1,8 @@
 import {
-  experimental_buildMcpElicitationResult,
-  experimental_mcpElicitationResponseSchema,
-  experimental_normalizeMcpElicitation,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  buildMcpElicitationResult,
+  mcpElicitationResponseSchema,
+  normalizeMcpElicitation,
+} from "@get-bb/plugin/provider-bridge";
 import type { Client, Interactions } from "@get-bb/plugin";
 import type { AskUser } from "./engine/interact.js";
 import { elicitationCard } from "./renderer-ids.js";
@@ -20,7 +20,7 @@ export function createAskUser(
   options: { timeoutMs: number },
 ): AskUser {
   return async ({ threadId, connection, params, signal }) => {
-    const elicitation = experimental_normalizeMcpElicitation(
+    const elicitation = normalizeMcpElicitation(
       params.mode === "url"
         ? {
             serverName: connection.name,
@@ -49,15 +49,10 @@ export function createAskUser(
       signal,
     });
     if (result.outcome === "cancelled") return { action: "cancel" };
-    const response = experimental_mcpElicitationResponseSchema.safeParse(
-      result.value,
-    );
+    const response = mcpElicitationResponseSchema.safeParse(result.value);
     if (!response.success) return { action: "cancel" };
     try {
-      const built = experimental_buildMcpElicitationResult(
-        elicitation,
-        response.data,
-      );
+      const built = buildMcpElicitationResult(elicitation, response.data);
       if (built.action !== "accept") return { action: built.action };
       return built.content === null
         ? { action: "accept" }

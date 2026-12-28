@@ -1,8 +1,5 @@
-import { experimental_execHostFileCallback as execFile } from "@get-bb/plugin-sdk/process";
-import {
-  experimental_runVcsProcess as runVcsProcess,
-  type ExperimentalVcsProcessPriority as VcsProcessPriority,
-} from "@get-bb/plugin-sdk/host";
+import { execHostFileCallback as execFile } from "@get-bb/plugin/process";
+import { runVcsProcess, type VcsProcessPriority } from "@get-bb/plugin/host";
 import {
   CliError,
   cliCommand,

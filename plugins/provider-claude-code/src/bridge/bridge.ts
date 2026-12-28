@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
+import { selectedSkillMentions } from "@get-bb/plugin/provider-bridge";
 import { ClaudeContextUsageCollector } from "./context-usage.js";
 import { readIsolatedClaudeContextUsage } from "./context-usage-probe.js";
 
@@ -27,19 +27,19 @@ import {
   decodeBridgeJsonRpcResponse,
   runBridgeRequest,
   shouldAutoDenyInteractiveRequest,
-  experimental_buildProviderCliEnv as buildProviderCliEnv,
+  buildProviderCliEnv,
   type BridgeJsonRpcResponse,
   type BridgeToolCallRequest,
   type McpElicitation,
   type UnansweredInteractionCause,
-  experimental_buildMcpElicitationResult as buildMcpElicitationResult,
-  experimental_defineProviderBridge,
-  experimental_mcpElicitationResponseSchema as mcpElicitationResponseSchema,
-  experimental_normalizeMcpElicitation as normalizeMcpElicitation,
-  experimental_unansweredInteractionErrorMessage,
-  experimental_unansweredInteractionWarning,
+  buildMcpElicitationResult,
+  defineProviderBridge,
+  mcpElicitationResponseSchema,
+  normalizeMcpElicitation,
+  unansweredInteractionErrorMessage,
+  unansweredInteractionWarning,
   PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { randomUUID } from "node:crypto";
 import { join as joinPath, resolve as resolvePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -2157,14 +2157,14 @@ function denyWithoutUser(
   cause: UnansweredInteractionCause,
 ): PermissionResult {
   sendThreadDeltas(threadId, [
-    experimental_unansweredInteractionWarning({
+    unansweredInteractionWarning({
       cause,
       answer: { kind: "error" },
     }),
   ]);
   return {
     behavior: "deny",
-    message: experimental_unansweredInteractionErrorMessage(cause),
+    message: unansweredInteractionErrorMessage(cause),
     toolUseID: toolUseId,
   };
 }
@@ -2423,7 +2423,7 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
             return;
           }
           sendThreadDeltas(threadId, [
-            experimental_unansweredInteractionWarning({
+            unansweredInteractionWarning({
               cause: outcome.cause,
               answer: outcome.cancel
                 ? { kind: "value", value: "cancel" }
@@ -2433,9 +2433,7 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
           settle(
             outcome.cancel
               ? { action: "cancel" }
-              : new Error(
-                  experimental_unansweredInteractionErrorMessage(outcome.cause),
-                ),
+              : new Error(unansweredInteractionErrorMessage(outcome.cause)),
           );
         },
       });
@@ -3409,7 +3407,7 @@ function shutdownGracefully(message: string): void {
   });
 }
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const experimental_providerBridge = defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeTempDir = context.tempDir;

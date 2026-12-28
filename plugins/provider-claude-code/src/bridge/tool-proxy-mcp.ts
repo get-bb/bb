@@ -1,7 +1,7 @@
 import {
   type DynamicTool,
-  experimental_buildBridgeToolCallContent,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  buildBridgeToolCallContent,
+} from "@get-bb/plugin/provider-bridge";
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -58,7 +58,7 @@ export function buildBridgeMcpServer(
       request.params.arguments ?? {},
     );
     return {
-      content: experimental_buildBridgeToolCallContent(result),
+      content: buildBridgeToolCallContent(result),
       ...(result.isError ? { isError: true } : {}),
     };
   });
