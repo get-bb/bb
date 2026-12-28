@@ -8,7 +8,12 @@ import { handlers as delegationHandlers } from "./delegate";
 import { registerLifecycle } from "./lifecycle";
 import { registerMentions } from "./mentions";
 import { publicTasks } from "./public-tasks";
-import { required, type TaskRef, type TasksServices } from "./services";
+import {
+  optional,
+  required,
+  type TaskRef,
+  type TasksServices,
+} from "./services";
 import { TasksUi } from "./shared/contract";
 import { taskChangedTags } from "./shared/tags";
 
@@ -17,6 +22,7 @@ export const TASKS_PLUGIN_VERSION = "0.1.2";
 
 export default definePlugin({
   inject: required,
+  optional,
   provides: [Tasks, TasksUi],
   async apply(ctx) {
     ctx.log.info(`${TASKS_PLUGIN_NAME} ${TASKS_PLUGIN_VERSION} loaded`);

@@ -51,6 +51,7 @@
     "@types/pngjs": "6.0.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "bb-plugin-account-pool": "workspace:*",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",

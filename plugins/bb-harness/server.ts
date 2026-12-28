@@ -11,7 +11,6 @@ import {
 import {
   AgentSkills,
   AiServices,
-  Plugins,
   Sdk,
   Skills,
 } from "@get-bb/plugin/experimental";
@@ -35,6 +34,7 @@ import {
   type Rest,
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
+import { PoolRoute } from "bb-plugin-account-pool/contract";
 import { followCatalog, liveCatalog } from "./src/remote-catalog.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
@@ -79,14 +79,13 @@ const inject = [
   Environments,
   Hosts,
   MachineHost,
-  Plugins,
   Providers,
   Sdk,
   Skills,
   Storage,
   Threads,
 ] as const;
-const optional = [AgentSkills, AiServices] as const;
+const optional = [AgentSkills, AiServices, PoolRoute] as const;
 const provides = [SignInsService] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
@@ -127,7 +126,7 @@ function apply(
     directory,
     agentName: "bb",
     log,
-    accountPool: accountPoolFrom(ctx.plugins),
+    accountPool: accountPoolFrom(ctx),
   });
   const provided = ctx.provide(SignInsService, signInsService(signIns));
   signIns.store.onChange(() => provided.refreshTags([SIGN_INS_TAG]));

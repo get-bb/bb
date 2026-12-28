@@ -285,7 +285,12 @@
     // These bundles import @get-bb/plugin at runtime, so its dist must exist first.
     // A package task replaces "build", so its inputs and outputs are repeated here.
     "bb-plugin-github#build": {
-      "dependsOn": ["topo", "@get-bb/plugin#build", "@get-bb/plugin-sdk#build"],
+      "dependsOn": [
+        "topo",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "@get-bb/plugins#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",
@@ -1830,6 +1835,7 @@
     "bb-plugin-github#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -1842,6 +1848,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -2145,6 +2152,7 @@
     "bb-plugin-bb--mcp#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ]
@@ -2153,6 +2161,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]

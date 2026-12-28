@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -254,14 +255,14 @@ async function pack(workDir, log, label, cwd) {
 }
 
 const contractTarballs = new Map();
-function contractTarball(name, workDir) {
+function contractTarball(source, name, workDir) {
   let tarball = contractTarballs.get(name);
   if (tarball === undefined) {
-    const pluginDir = name.slice("bb-plugin-".length);
-    tarball = writeContractPackage(
-      join(repoRoot, "plugins", pluginDir),
-      join(workDir, "contracts", pluginDir),
-    ).then((cwd) => pack(workDir, [], `Pack ${name}`, cwd));
+    tarball = realpath(join(source, "node_modules", name))
+      .then((plugin) =>
+        writeContractPackage(plugin, join(workDir, "contracts", name)),
+      )
+      .then((cwd) => pack(workDir, [], `Pack ${name}`, cwd));
     contractTarballs.set(name, tarball);
   }
   return tarball;
@@ -299,7 +300,7 @@ async function checkPlugin(pluginDir, workDir, sdkTarballs, log) {
         ...(await Promise.all(
           contractDependencies(manifest).map(async (name) => [
             name,
-            await contractTarball(name, workDir),
+            await contractTarball(source, name, workDir),
           ]),
         )),
       ].map(([name, tarball]) => [name, `file:../${basename(tarball)}`]),
