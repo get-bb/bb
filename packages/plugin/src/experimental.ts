@@ -41,7 +41,8 @@ export const AiServices: CoreService<
   {
     /** The user's choice, or what is ready, changed. */
     changed: NativeEvent<() => void | Promise<void>>;
-  }
+  },
+  Core.AiServices
 > = core("ai-services", { changed: "event" });
 /** The shells behind bb's terminals, for a plugin that provides `Terminals`. */
 export const TerminalShells: CoreService<
@@ -54,21 +55,27 @@ export const HostConnections: CoreService<
 > = core("host-connections", {});
 export const MachineEnvironment: CoreService<
   "machine-environment",
+  Core.MachineEnvironment,
+  {},
   Core.MachineEnvironment
 > = core("machine-environment", {});
 export const SystemSettings: CoreService<
   "system-settings",
+  Core.SystemSettings,
+  {},
   Core.SystemSettings
 > = core("system-settings", {});
-export const Platform: CoreService<"platform", Core.Platform> = core(
+export const Platform: CoreService<
   "platform",
+  Core.Platform,
   {},
-);
+  Core.Platform
+> = core("platform", {});
 export const Sidebar: CoreService<
   "sidebar",
   Core.Sidebar,
   {},
-  Core.AppSidebar
+  Core.SidebarInApp
 > = core("sidebar", {});
 export const Dialogs: CoreService<
   "dialogs",
@@ -94,22 +101,37 @@ export const AgentSkills: CoreService<"agent-skills", Core.AgentSkills> = core(
 /** Where bb finds skills to install. The bundled Skills marketplace plugin provides it from skills.sh. */
 export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
   core("skill-registry", {});
-export const Theme: CoreService<"theme", Core.Theme> = core("theme", {});
+export const Theme: CoreService<"theme", Core.Theme, {}, Core.Theme> = core(
+  "theme",
+  {},
+);
 export const ThreadSections: CoreService<
   "thread-sections",
   Core.ThreadSections,
   {},
   Core.ThreadSections
 > = core("thread-sections", {});
-export const Status: CoreService<"status", Core.Status> = core("status", {});
+export const Status: CoreService<"status", Core.Status, {}, Core.Status> = core(
+  "status",
+  {},
+);
 /** What a person sent before. The bundled Prompt history plugin provides it. */
-export const PromptHistory: CoreService<"prompt-history", Core.PromptHistory> =
-  core("prompt-history", {});
+export const PromptHistory: CoreService<
+  "prompt-history",
+  Core.PromptHistory,
+  {},
+  Core.PromptHistory
+> = core("prompt-history", {});
 export const DesktopBrowsers: CoreService<
   "desktop-browsers",
+  Core.DesktopBrowsers,
+  {},
   Core.DesktopBrowsers
 > = core("desktop-browsers", {});
-export const Access: CoreService<"access", Core.Access> = core("access", {});
+export const Access: CoreService<"access", Core.Access, {}, Core.Access> = core(
+  "access",
+  {},
+);
 /**
  * bb's whole SDK as one object, for bb's own agent, which calls a method by its name.
  *
@@ -138,10 +160,12 @@ export type {
   SetupFailureStage,
   SetupGuideSectionProps,
 } from "@get-bb/plugin-sdk/internal/graph-types";
-export const ServerMove: CoreService<"server-move", Core.ServerMove> = core(
+export const ServerMove: CoreService<
   "server-move",
+  Core.ServerMove,
   {},
-);
+  Core.ServerMove
+> = core("server-move", {});
 export type {
   TerminalEnd,
   TerminalKeeper,

@@ -2,6 +2,9 @@
 // made with the app's SDK, next to the live values that the app reads.
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { AppThreads, AppProducts, Observable } from "../client.js";
+import type { AppSidebar, Sidebar } from "../sidebar.js";
+import type { AppWorkspace, Workspace, WorkspaceThread } from "../workspace.js";
+import type { PromptHistory } from "./graph-types.js";
 import type { Files } from "../files.js";
 import type {
   AppProviders,
@@ -30,8 +33,17 @@ import {
   type ResolveSdk,
 } from "./resources.js";
 import { preferenceService, systemService } from "./system.js";
+import { wrapAppAction } from "./app-actions.js";
+import {
+  aiServiceClient,
+  machineEnvironmentService,
+  platformService,
+  systemSettingsService,
+} from "./next-system.js";
+import { serverMoveService } from "./server-move.js";
 import { terminalService } from "./terminals.js";
 import { threadService } from "./threads.js";
+import { workspaceService } from "./workspace.js";
 
 type Calls<T> = Omit<T, "onChange" | "onConfigChange">;
 type ThreadCalls = Omit<Calls<Threads>, "events" | "queue"> & {
@@ -45,7 +57,14 @@ export type ThreadsInApp = ThreadCalls & AppThreads;
 export type ProjectsInApp = Calls<Projects> & AppProjects;
 export type EnvironmentsInApp = Calls<Environments> & AppEnvironments;
 export type HostsInApp = Calls<Hosts> & AppHosts;
-export type SystemInApp = Calls<System> & AppSystem;
+export type SystemInApp = Omit<Calls<System>, "guide"> & AppSystem;
+export type SidebarInApp = Sidebar & AppSidebar;
+export interface WorkspaceInApp extends Omit<AppWorkspace, "thread"> {
+  thread(
+    id: string,
+  ): ReturnType<AppWorkspace["thread"]> &
+    Pick<WorkspaceThread, "pane" | "tabs">;
+}
 export type PreferencesInApp = Preferences & AppPreferences;
 export type TerminalsInApp = Terminals & AppTerminals;
 export type FilesInApp = Files;
@@ -148,7 +167,7 @@ type Make = (
 ) => object;
 /** An area of the SDK as it is. It opens when a plugin first uses it. */
 const area =
-  (name: "plugins" | "skills" | "threadSections"): Make =>
+  (name: keyof PluginBbSdk): Make =>
   (sdk) =>
     new Proxy(
       {},
@@ -168,12 +187,53 @@ const calls: Readonly<Record<string, Make>> = {
     providers(sdk, signal, products["@bb/providers"]),
   files: fileService,
   terminals: (sdk, signal) => terminalService(sdk, signal, true),
-  system: (sdk, signal) => withoutListeners(systemService(sdk, signal)),
+  system(sdk, signal) {
+    const { guide: _, ...system } = systemService(sdk, signal);
+    return withoutListeners(system);
+  },
+  workspace: workspaceService,
+  sidebar: (sdk): Sidebar => ({
+    bootstrap: async (options) => sdk().projects.sidebarBootstrap(options),
+    page: async (options) => sdk().threads.sidebarPage(options),
+  }),
+  platform: platformService,
+  "system-settings": systemSettingsService,
+  "machine-environment": machineEnvironmentService,
+  "ai-services": aiServiceClient,
+  "server-move": serverMoveService,
+  "prompt-history": (sdk): PromptHistory => ({
+    list: async (options) => sdk().experimental_promptHistory.list(options),
+    ofProject: async (projectId, options) =>
+      sdk().projects.promptHistory({ ...options, projectId }),
+    ofThread: async (threadId, options) =>
+      sdk().threads.promptHistory({ ...options, threadId }),
+  }),
+  theme: area("theme"),
+  status: area("status"),
+  access: area("experimental_access"),
+  "desktop-browsers": area("experimental_desktopBrowsers"),
   preferences: preferenceService,
   plugins: area("plugins"),
   skills: area("skills"),
   "thread-sections": area("threadSections"),
 };
+
+/** The app's own way to open a thread, with the panes and tabs of the server next to it. */
+export function workspaceInApp(
+  product: AppWorkspace,
+  calls: Workspace,
+): WorkspaceInApp {
+  return wrapAppAction(product, (inner) =>
+    Object.freeze({
+      ...inner,
+      thread(id: string) {
+        const thread = inner.thread(id);
+        const { pane, tabs } = calls.thread(id);
+        return { ...thread, pane, tabs: { ...tabs, ...thread.tabs } };
+      },
+    }),
+  ) as WorkspaceInApp;
+}
 
 export function appCalls(
   id: string,
@@ -182,5 +242,9 @@ export function appCalls(
 ): object | undefined {
   const sdk = products?.["@bb/sdk"];
   if (!sdk || !Object.hasOwn(calls, id)) return undefined;
-  return calls[id]!(() => sdk as unknown as PluginBbSdk, signal, products);
+  const open = () => {
+    signal.throwIfAborted();
+    return sdk as unknown as PluginBbSdk;
+  };
+  return calls[id]!(open, signal, products);
 }

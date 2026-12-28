@@ -18,18 +18,35 @@ import {
   defineService,
   event,
   Files,
+  Hosts,
   method,
   Providers,
   Shell,
   slot,
   state,
+  System,
   type Client,
   type StreamSnapshot,
   Threads,
   ThreadsView,
+  Workspace,
 } from "../index.js";
 import type { PluginComposerApi } from "@get-bb/plugin-sdk";
-import { slot as dataSlot, ThreadSections } from "../experimental.js";
+import {
+  Access,
+  AiServices,
+  DesktopBrowsers,
+  MachineEnvironment,
+  Platform,
+  PromptHistory,
+  ServerMove,
+  Sidebar,
+  slot as dataSlot,
+  Status,
+  SystemSettings,
+  Theme,
+  ThreadSections,
+} from "../experimental.js";
 import { useSlotEntries, type SlotEntry } from "../experimental-ui.js";
 import {
   experimental_makeActionContext,
@@ -256,6 +273,126 @@ it("calls bb's services the way a server entry does", async () => {
   expect(threads).not.toHaveProperty("onChange");
   expect(threads.queue).not.toHaveProperty("recheck");
   expect(threads.events).not.toHaveProperty("follow");
+});
+
+it("does in the app what V1's `useSdk()` could", async () => {
+  const results: unknown[] = [];
+  const plugin = await loadPluginApp(
+    definePlugin({
+      inject: [
+        Access,
+        AiServices,
+        DesktopBrowsers,
+        Hosts,
+        MachineEnvironment,
+        Platform,
+        PromptHistory,
+        ServerMove,
+        Shell,
+        Sidebar,
+        Status,
+        System,
+        SystemSettings,
+        Theme,
+        Workspace,
+      ],
+      apply(ctx) {
+        const thread = ctx.workspace.thread("t1");
+        expect(thread.tabs.observe).toBeTypeOf("function");
+        expect(ctx.system).not.toHaveProperty("guide");
+        const calls: (() => Promise<unknown>)[] = [
+          () => ctx.access.session(),
+          () => ctx.aiServices.list(),
+          () => ctx.desktopBrowsers.listInstances({ threadId: "t1" } as never),
+          () => ctx.hosts.createJoinCode(),
+          () => ctx.machineEnvironment.list(),
+          () => ctx.platform.updates.status(),
+          () => ctx.promptHistory.ofThread("t1"),
+          () => ctx.serverMove.deleteOldCopy("h1"),
+          () => ctx.serverMove.moveStatus(),
+          () => ctx.sidebar.bootstrap(),
+          () => ctx.status.get({} as never),
+          () => ctx.system.recordTelemetryEvent({} as never),
+          () => ctx.systemSettings.reload(),
+          () => ctx.theme.get(),
+          () => thread.pane("maximize" as never),
+          () => thread.tabs.get(),
+        ];
+        ctx.shell.homepageSection.add({
+          id: "go",
+          title: "Go",
+          component: () => (
+            <button
+              onClick={() =>
+                void Promise.all(calls.map((call) => call())).then((all) =>
+                  results.push(...all),
+                )
+              }
+            >
+              Go
+            </button>
+          ),
+        });
+      },
+    }),
+    { pluginId: "notes" },
+  );
+  const say = (name: string) => async () => name as never;
+  const { inspection } = renderSlot(
+    plugin.homepageSections[0]!,
+    { projectId: null },
+    {
+      sdk: {
+        experimental_access: { session: say("access") },
+        experimental_desktopBrowsers: { listInstances: say("browsers") },
+        experimental_server: { moveStatus: say("move") },
+        hosts: {
+          createJoinCode: say("join"),
+          experimental_deleteOldServerCopy: say("old copy"),
+        },
+        projects: { sidebarBootstrap: say("sidebar") },
+        status: { get: say("status") },
+        system: {
+          aiServices: say("ai"),
+          appUpdate: say("updates"),
+          experimental_recordTelemetryEvent: say("telemetry"),
+          machineEnvironment: say("environment"),
+          reloadConfig: say("settings"),
+        },
+        theme: { get: say("theme") },
+        threads: {
+          paneAction: say("pane"),
+          promptHistory: say("history"),
+          tabs: { get: say("tabs") },
+        },
+      },
+    },
+  );
+  fireEvent.click(screen.getByText("Go"));
+  await waitFor(() =>
+    expect(results).toEqual([
+      "access",
+      "ai",
+      "browsers",
+      "join",
+      "environment",
+      "updates",
+      "history",
+      "old copy",
+      "move",
+      "sidebar",
+      "status",
+      "telemetry",
+      "settings",
+      "theme",
+      "pane",
+      "tabs",
+    ]),
+  );
+  expect(inspection.sdkCalls).toContainEqual({
+    method: "hosts.experimental_deleteOldServerCopy",
+    args: [{ hostId: "h1" }],
+  });
 });
 
 it("follows a provider's usage, or reads it once", async () => {

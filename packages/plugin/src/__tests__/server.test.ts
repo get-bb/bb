@@ -10,8 +10,10 @@ import {
   method,
   state,
   Storage,
+  System,
   Threads,
 } from "../index.js";
+import { ServerMove } from "../experimental.js";
 import { definePlugin as defineHost } from "../host.js";
 import { definePlugin } from "../server.js";
 import {
@@ -515,6 +517,50 @@ describe("the fake bb", () => {
     const loop = harness.behavior.runService("loop");
     loop.controller.abort();
     await loop.done;
+  });
+
+  it("reads the guide, and deletes what a moved server left behind", async () => {
+    const deleted = vi.fn(async () => ({ deleted: true }) as never);
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        guide: {
+          render: ({ chapter }: { chapter?: string } = {}) => ({
+            content: chapter ?? "All",
+          }),
+        },
+        hosts: {
+          createJoinCode: async () => ({ joinCode: "abc" }) as never,
+          experimental_deleteOldServerCopy: deleted,
+        },
+        system: { experimental_recordTelemetryEvent: deleted },
+      },
+    });
+    const seen: unknown[] = [];
+    await startPlugin(
+      definePlugin({
+        inject: [Hosts, ServerMove, System],
+        async apply(ctx) {
+          seen.push(
+            await ctx.system.guide(),
+            await ctx.system.guide("threads"),
+            await ctx.hosts.createJoinCode(),
+          );
+          await ctx.serverMove.deleteOldCopy("h1");
+          await ctx.system.recordTelemetryEvent({ event: "e" } as never);
+        },
+      }),
+      { bb },
+    );
+    expect(seen).toEqual([
+      { content: "All" },
+      { content: "threads" },
+      { joinCode: "abc" },
+    ]);
+    expect(deleted.mock.calls).toEqual([
+      [{ hostId: "h1" }],
+      [{ event: "e" }, undefined],
+    ]);
   });
 
   it("replaces a stored setting that its schema rejects, unless told to keep it", async () => {

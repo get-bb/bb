@@ -73,7 +73,7 @@ export function hostResources(
   }
   const operations: Omit<
     Hosts,
-    "list" | "listProviders" | "create" | "onChange"
+    "list" | "listProviders" | "create" | "createJoinCode" | "onChange"
   > = {
     async get(id, options) {
       const hostId = resourceId(id);
@@ -185,6 +185,9 @@ export function hostResources(
     },
     async create(options) {
       return api().experimental_create(read(options));
+    },
+    async createJoinCode() {
+      return api().createJoinCode();
     },
     onChange(listener, options) {
       return listen(lifetime, options, listener, (notify) => {

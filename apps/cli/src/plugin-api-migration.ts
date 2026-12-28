@@ -200,12 +200,7 @@ function findSteps(file: string, source: string): ManualStep[] {
       );
       continue;
     }
-    add(
-      match.index,
-      name,
-      replacement.to === null ? "no replacement" : `ctx.${replacement.to}`,
-      replacement.note,
-    );
+    add(match.index, name, `ctx.${replacement.to}`, replacement.note);
   }
   return found
     .sort((a, b) => a.index - b.index)
