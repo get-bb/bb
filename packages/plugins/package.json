@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugins",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "description": "The services of bb's own plugins, for plugins that use or extend them",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
@@ -23,6 +23,16 @@
       "source": "./src/tasks.ts",
       "types": "./dist/tasks.d.ts",
       "default": "./dist/tasks.js"
+    },
+    "./git": {
+      "source": "./src/git.ts",
+      "types": "./dist/git.d.ts",
+      "default": "./dist/git.js"
+    },
+    "./github-pr-status": {
+      "source": "./src/github-pr-status.ts",
+      "types": "./dist/github-pr-status.d.ts",
+      "default": "./dist/github-pr-status.js"
     }
   },
   "scripts": {
@@ -37,6 +47,8 @@
     "@bb/tsconfig": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@types/node": "^22.20.5",
+    "bb-plugin-bb--git": "workspace:*",
+    "bb-plugin-bb--github-pr-status": "workspace:*",
     "bb-plugin-tasks": "workspace:*",
     "esbuild": "^0.28.2",
     "rollup": "^4.70.0",

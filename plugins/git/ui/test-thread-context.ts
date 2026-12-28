@@ -11,7 +11,7 @@ import {
   type PluginRpcTestHandlers,
 } from "@get-bb/plugin/testing/app";
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
-import { Git, type gitRpcContract } from "../rpc-contract.js";
+import { GitService, type gitRpcContract } from "../rpc-contract.js";
 
 type AppThreads = Pick<Client<typeof Threads, "app">, "observe">;
 type AppEnvironments = Pick<Client<typeof Environments, "app">, "observe">;
@@ -54,9 +54,22 @@ export function threadContext(
 export type GitHandlers = Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
 
 export function gitService(handlers: GitHandlers) {
-  return fakeService(Git, handlers);
+  const members = Object.entries(handlers).map(([name, handler]) => {
+    const call = handler as (input: unknown) => unknown;
+    const { id } = GitService.members[name as keyof GitHandlers] as {
+      id?: unknown;
+    };
+    return [
+      name,
+      id === undefined
+        ? call
+        : (environmentId: string, input?: object) =>
+            call({ environmentId, ...input }),
+    ];
+  });
+  return fakeService(GitService, Object.fromEntries(members));
 }
 
-export function wire(method: keyof typeof Git.members): string {
+export function wire(method: keyof typeof GitService.members): string {
   return `svc.bb--git.${method}`;
 }

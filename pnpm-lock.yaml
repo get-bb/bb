@@ -3072,6 +3072,12 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      bb-plugin-bb--git:
+        specifier: workspace:*
+        version: link:../../plugins/git
+      bb-plugin-bb--github-pr-status:
+        specifier: workspace:*
+        version: link:../../plugins/github-pr-status
       bb-plugin-tasks:
         specifier: workspace:*
         version: link:../../plugins/tasks
@@ -4271,6 +4277,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -4742,6 +4751,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -5523,6 +5535,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-bb--git:
+        specifier: workspace:*
+        version: link:../git
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7

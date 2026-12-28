@@ -14,7 +14,7 @@ question.
 [provider-bridge-protocol.md](provider-bridge-protocol.md). An entry without
 a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 
-## Required provider route metadata (SDK 0.6.344)
+## Required provider route metadata (SDK 0.6.345)
 
 `REQUIRED_PROVIDER_ROUTE_METADATA_KEY` (`"bb.requiredProviderRoute"`) and
 `requiredProviderRouteSchema` from `@get-bb/plugin/experimental` (`experimental_`
@@ -268,7 +268,7 @@ SDK 0.6.326+: Inject environmentProviders to register an environment or composit
 
 ## HTTP and server information
 
-SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. SDK 0.6.344+: prefix: true also serves every path below the route; an exact route wins, then the longest prefix. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply. Check route collisions with V1, caller attribution and cleanup on reload. Server metadata must not include the tunnel marker.
+SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. SDK 0.6.345+: prefix: true also serves every path below the route; an exact route wins, then the longest prefix. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply. Check route collisions with V1, caller attribution and cleanup on reload. Server metadata must not include the tunnel marker.
 
 ## Terminal sessions (SDK 0.6.324)
 

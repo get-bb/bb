@@ -610,13 +610,13 @@ function githubPrStatusPlugin(
         return retainEnvironmentEvents();
       },
     },
-    async refresh({ environmentId }) {
+    async refresh(environmentId) {
       await store.reread(environmentId);
       return { ok: true } as const;
     },
-    markReady: ({ environmentId }) => markReady(environmentId),
-    markDraft: ({ environmentId }) => markDraft(environmentId),
-    merge: ({ environmentId, method }) => merge(environmentId, method),
+    markReady,
+    markDraft,
+    merge: (environmentId, { method }) => merge(environmentId, method),
   });
 
   async function turnRanGh(threadId: string): Promise<boolean> {
