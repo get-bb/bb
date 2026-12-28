@@ -14,7 +14,7 @@ import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
 import { wrapAppAction } from "./app-actions.js";
-import { appCalls } from "./app-calls.js";
+import { appCalls, workspaceInApp } from "./app-calls.js";
 import {
   contextKey,
   entryTags,
@@ -33,6 +33,7 @@ import {
   type Remote,
 } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
+import type { AppWorkspace, Workspace } from "../workspace.js";
 
 export interface GraphAppEntry {
   readonly apiVersion: "plugin.1";
@@ -178,6 +179,8 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     const key = coreClients[service.id];
     const product = key && client.products?.[key];
     if (calls && !key) return calls;
+    if (service.id === "workspace" && calls && product)
+      return workspaceInApp(product as AppWorkspace, calls as Workspace);
     if (calls)
       return Object.freeze({
         ...(product ?? {

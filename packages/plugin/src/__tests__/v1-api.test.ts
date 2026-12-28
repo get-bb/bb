@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import type { PluginBrowserBbSdk } from "@get-bb/plugin-sdk";
 import type { AppContext } from "../app.js";
 import type * as Core from "../core.js";
 import type * as Experimental from "../experimental.js";
@@ -56,6 +57,19 @@ type Missing = {
     : never;
 }[keyof typeof v1Api];
 
+/** What V1's `useSdk()` had, by the name of the same call in `bb.sdk`. */
+type MissingInApp = {
+  [Name in keyof typeof v1Api]: Name extends `bb.sdk.${infer Path}`
+    ? [At<PluginBrowserBbSdk, Path>] extends [never]
+      ? never
+      : (typeof v1Api)[Name]["to"] extends infer Now extends string
+        ? [At<Contexts["app"], Now>] extends [never]
+          ? Name
+          : never
+        : Name
+    : never;
+}[keyof typeof v1Api];
+
 interface Row {
   readonly name: string;
   readonly kind: string;
@@ -66,6 +80,7 @@ const sdk = fileURLToPath(new URL("../../../plugin-sdk", import.meta.url));
 describe("V1 coverage", () => {
   it("points every V1 call at something that exists", () => {
     expectTypeOf<Missing>().toBeNever();
+    expectTypeOf<MissingInApp>().toBeNever();
   });
 
   it("covers every V1 call, event, hook and app export", async () => {

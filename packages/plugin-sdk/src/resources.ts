@@ -26,6 +26,8 @@ export interface Hosts {
   list: Machines["list"];
   listProviders: Machines["experimental_listProviders"];
   create: Machines["experimental_create"];
+  /** @deprecated Use `create` and `enrollmentCommand`. */
+  createJoinCode: Machines["createJoinCode"];
   /** Reread after reconnect: changes during a disconnect may have been missed. */
   onChange(
     listener: (event: HostChange) => void,

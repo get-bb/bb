@@ -1,6 +1,7 @@
 // bb's own services, one row for each. A core domain that moves into a plugin
 // provides its contract there and loses its row here.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { serverMoveService } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type {
   Consumer,
@@ -112,7 +113,7 @@ const services: CoreServices = {
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
   access: ({ api }) => later(() => api.sdk.experimental_access),
-  "server-move": ({ api }) => later(() => api.sdk.experimental_server),
+  "server-move": ({ api }) => serverMoveService(() => api.sdk),
   sdk: ({ api }) => later(() => api.sdk),
 };
 

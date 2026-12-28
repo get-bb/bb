@@ -29,6 +29,13 @@ export function systemService(
     async attention(options) {
       return api().attention(read(options));
     },
+    async guide(chapter) {
+      signal.throwIfAborted();
+      return resolve().guide.render({ chapter });
+    },
+    async recordTelemetryEvent(event, options) {
+      return api().experimental_recordTelemetryEvent(event, options);
+    },
   };
 }
 

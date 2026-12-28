@@ -198,7 +198,7 @@ export const Workspace: CoreService<
   "workspace",
   Next.Workspace,
   {},
-  Next.AppWorkspace
+  Graph.WorkspaceInApp
 > = core("workspace", {});
 
 export const Files: CoreService<"files", Next.Files, {}, Graph.FilesInApp> =
