@@ -156,7 +156,8 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         # No --force, for the same reason as the Linux job below.
-        run: pnpm exec turbo run desktop:build --filter=@bb/desktop --output-logs=new-only
+        # Streamed logs keep real timestamps for signing, notarizing and packing.
+        run: pnpm exec turbo run desktop:build --filter=@bb/desktop --output-logs=new-only --log-order=stream
 
       - name: Smoke test packaged desktop app
         run: pnpm exec turbo run smoke:packaged --filter=@bb/desktop --force --output-logs=new-only

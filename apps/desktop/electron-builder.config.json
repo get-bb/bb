@@ -50,6 +50,10 @@
     "icon": "assets/icon.icns",
     "identity": null,
     "notarize": false,
+    "signIgnore": [
+      "\\.(br|gz|png|ico|woff2?|ttf|wasm|json|cjs)$",
+      "/prebuilds/(android|linux|linuxmusl|win32)-"
+    ],
     "target": [
       {
         "target": "dmg",
