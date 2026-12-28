@@ -29,9 +29,7 @@ const workspacePackageNames = new Set(
     )
     .filter((manifestPath) => existsSync(manifestPath))
     .map((manifestPath) => JSON.parse(readFileSync(manifestPath, "utf8")).name)
-    .filter(
-      (name) => name !== "@get-bb/plugin-sdk" && name !== "@get-bb/plugin",
-    ),
+    .filter((name) => !name.startsWith("@get-bb/")),
 );
 
 function isWorkspacePackage(specifier) {
@@ -202,7 +200,7 @@ const forkablePluginImports = {
       if (isWorkspacePackage(specifier)) {
         context.report({
           node,
-          message: `${specifier} is a bb workspace package, which a copy of this plugin cannot install. Forkable plugins import only @get-bb/plugin, @get-bb/plugin-sdk, the contract of another plugin (bb-plugin-<id>/contract), npm packages, their own files, and registry components through @/ (for example @/components/ui/button) (scripts/forkable-plugins.json).`,
+          message: `${specifier} is a bb workspace package, which a copy of this plugin cannot install. Forkable plugins import only @get-bb/plugin, @get-bb/plugin-sdk, @get-bb/plugins, the contract of another plugin (bb-plugin-<id>/contract), npm packages, their own files, and registry components through @/ (for example @/components/ui/button) (scripts/forkable-plugins.json).`,
         });
         return;
       }
@@ -673,6 +671,38 @@ const imeSafeKeyHandlers = {
   },
 };
 
+const pluginsRoot = `${path.join(repoRoot, "plugins")}${path.sep}`;
+const pluginId = (name) => name.replace(/^(?:bb-plugin-)?(?:bb--)?/u, "");
+const noCopiedContract = {
+  create(context) {
+    const filename = path.resolve(context.filename);
+    if (!filename.startsWith(pluginsRoot) || /\.test\.tsx?$/u.test(filename))
+      return {};
+    const [dir] = filename.slice(pluginsRoot.length).split(path.sep);
+    const own = pluginId(
+      JSON.parse(
+        readFileSync(path.join(pluginsRoot, dir, "package.json"), "utf8"),
+      ).name,
+    );
+    return {
+      CallExpression(node) {
+        const [id] = node.arguments;
+        if (
+          calleeName(node.callee) !== "defineService" ||
+          id?.type !== "Literal" ||
+          typeof id.value !== "string"
+        )
+          return;
+        if (pluginId(id.value.split("/")[0]) !== own)
+          context.report({
+            node: id,
+            message: `"${id.value}" belongs to another plugin. Import its contract from @get-bb/plugins, so there is only one. If it is not there yet, add it in packages/plugins/src.`,
+          });
+      },
+    };
+  },
+};
+
 export const rules = {
   "core-contribution-imports": coreContributionImports,
   "core-plugin-sdk-app-binding": corePluginSdkAppBinding,
@@ -680,6 +710,7 @@ export const rules = {
   "ime-safe-key-handlers": imeSafeKeyHandlers,
   "no-blocking-child-process-call": noBlockingChildProcessCall,
   "no-comments": noComments,
+  "no-copied-contract": noCopiedContract,
   "no-native-title-on-button": noNativeTitleOnButton,
   "no-native-title-with-aria-label": noNativeTitleWithAriaLabel,
   "no-raw-activity-animation": noRawActivityAnimation,

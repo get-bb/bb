@@ -23,9 +23,11 @@ export default definePlugin({
 });
 ```
 
-| Import                  | Services             |
-| ----------------------- | -------------------- |
-| `@get-bb/plugins/tasks` | `Tasks`, `TasksView` |
+| Import                             | Services             |
+| ---------------------------------- | -------------------- |
+| `@get-bb/plugins/tasks`            | `Tasks`, `TasksView` |
+| `@get-bb/plugins/git`              | `Git`, `GitDiff`     |
+| `@get-bb/plugins/github-pr-status` | `PullRequestStatus`  |
 
 The package has only descriptions of services, not the plugins. Your plugin
 starts when the plugin that provides the service runs.

@@ -16,6 +16,8 @@ import {
   type ThreadHeaderRowProps,
 } from "@get-bb/plugin/experimental-ui";
 import type { NavPanelProps, ThreadListProps } from "@get-bb/plugin/ui";
+import { Git } from "@get-bb/plugins/git";
+import { PullRequestStatus } from "@get-bb/plugins/github-pr-status";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { forkToNewWorkspace, useForkable } from "./app/fork.js";
 import { WorkspaceBreadcrumb } from "./app/header/WorkspaceBreadcrumb.js";
@@ -25,7 +27,6 @@ import {
   NEW_CHAT_PANEL_PATH,
 } from "./app/new-chat/route.js";
 import { runWorkspaceScript } from "./app/scripts/run.js";
-import { Git, PullRequestStatus } from "./app/sidebar/reads.js";
 import { WorkspaceSidebar } from "./app/sidebar/WorkspaceSidebar.js";
 import { WorkspaceTabs } from "./app/tabs/WorkspaceTabs.js";
 import { findWorkspace } from "./app/workspace.js";

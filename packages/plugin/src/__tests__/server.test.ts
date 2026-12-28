@@ -760,6 +760,39 @@ it("starts a host entry again for the next worker, but not after a failed start"
   expect(starts).toBe(3);
 });
 
+it("publishes the same input under a V1 name as V1 did", async () => {
+  const rename = { method: "rename", id: "shelfId", discoverable: true };
+  const Shelves = defineService("shelves", {
+    rename: method({
+      id: z.string(),
+      input: z.strictObject({ name: z.string() }),
+      alias: rename,
+    }),
+    empty: method({ id: z.string(), alias: { ...rename, method: "empty" } }),
+  });
+  const { bb, harness } = createFakePluginHost();
+  const plugin = await startPlugin(
+    definePlugin({
+      provides: [Shelves],
+      apply: (ctx) => void ctx.provide(Shelves, { rename() {}, empty() {} }),
+    }),
+    { bb },
+  );
+  const { $schema, ...rest } = z.toJSONSchema(
+    z.strictObject({ shelfId: z.string(), name: z.string() }),
+  );
+  const published = harness.registrations.experimental_publishedRpcMethods;
+  const input = (name: string) =>
+    published.find((entry) => entry.method === name)?.inputSchema;
+  expect(input("rename")).toEqual({ $schema, ...rest });
+  expect(input("empty")).not.toHaveProperty("additionalProperties");
+  await expect(
+    harness.callRpc("rename", { shelfId: "a", name: "b", extra: 1 }),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  await harness.callRpc("empty", { shelfId: "a", extra: 1 });
+  await plugin.stop();
+});
+
 it("publishes what a service says about itself", async () => {
   const Usage = defineService(
     "usage",

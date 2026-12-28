@@ -308,6 +308,9 @@ node scripts/bump-plugin-sdk.mjs --api --minor
 node packages/plugin/scripts/contracts.mjs --archive   # needs a build first
 ```
 
+While the version is a prerelease, `--patch`, `--minor` and `--major` all go to the
+next prerelease. To release `1.0.0`, write that version out.
+
 The second command keeps a copy of the released types. A test compares every
 copy of the same major version with the current types, and fails when a plugin
 written for an older release would no longer compile: a removed service member,

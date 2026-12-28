@@ -319,16 +319,20 @@ export function aliased(
     published: NonNullable<typeof publish>,
     direction: "input" | "output",
   ) => {
-    const rest: { properties?: object; required?: readonly string[] } = input
-      ? published(input, direction)
-      : {};
+    const { $schema, ...first } = published(id, direction);
+    const rest: {
+      properties?: object;
+      required?: readonly string[];
+      additionalProperties?: unknown;
+    } = input ? published(input, direction) : {};
     return {
+      ...($schema !== undefined && { $schema }),
       type: "object",
-      properties: {
-        [field]: published(id, direction),
-        ...rest.properties,
-      },
+      properties: { [field]: first, ...rest.properties },
       required: [field, ...(rest.required ?? [])],
+      ...(rest.additionalProperties !== undefined && {
+        additionalProperties: rest.additionalProperties,
+      }),
     };
   };
   const validateInput = async (value: unknown) => {
