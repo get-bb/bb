@@ -245,6 +245,7 @@ const lateModelDelayMs = Number(
 );
 const ignoreCancel = process.env.FAKE_ACP_IGNORE_CANCEL === "1";
 const steering = process.env.FAKE_ACP_STEERING;
+let firstSteerGate = process.env.FAKE_ACP_FIRST_STEER_GATE;
 const advertisesSessionSteering = [
   "inject",
   "prompt-required",
@@ -1746,6 +1747,11 @@ async function handleMessage(message) {
       });
       return;
     case "_session/steering": {
+      if (firstSteerGate) {
+        const gate = firstSteerGate;
+        firstSteerGate = undefined;
+        while (!existsSync(gate)) await sleep(10);
+      }
       if (steering === "refuse") {
         send({
           jsonrpc: "2.0",
