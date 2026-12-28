@@ -127,7 +127,8 @@ export async function automationLifecycle({
         ],
       },
       threads: {
-        get: async () => makeThreadResponse({ id: targetThreadId }),
+        get: async () =>
+          makeThreadResponse({ id: targetThreadId, providerId: "demo" }),
         send: async () => ({ ok: true }),
       },
     },
