@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   claudeConfigDirectory,
   forkClaudeSession,
-  readClaudeForkBoundary,
+  readClaudeSessionMetadata,
 } from "./session-fork.js";
 
 const execFileAsync = promisify(execFile);
@@ -113,7 +113,7 @@ console.log("caller still running with " + callerState.length + " entries");
   }, 30_000);
 });
 
-describe("readClaudeForkBoundary", () => {
+describe("readClaudeSessionMetadata", () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
@@ -155,7 +155,7 @@ describe("readClaudeForkBoundary", () => {
     return { configDirectory, transcriptDir };
   }
 
-  it("returns null for a session that did not start as a fork", async () => {
+  it("distinguishes a non-fork transcript from a missing session", async () => {
     const sessionId = randomUUID();
     const { configDirectory } = writeTranscript({
       sessionId,
@@ -164,10 +164,10 @@ describe("readClaudeForkBoundary", () => {
     });
 
     await expect(
-      readClaudeForkBoundary(configDirectory, sessionId),
-    ).resolves.toBeNull();
+      readClaudeSessionMetadata(configDirectory, sessionId),
+    ).resolves.toEqual({ forkBoundary: null });
     await expect(
-      readClaudeForkBoundary(configDirectory, randomUUID()),
+      readClaudeSessionMetadata(configDirectory, randomUUID()),
     ).resolves.toBeNull();
   });
 
@@ -197,16 +197,17 @@ describe("readClaudeForkBoundary", () => {
       })}\n`,
     );
 
-    const boundary = await readClaudeForkBoundary(
+    const session = await readClaudeSessionMetadata(
       configDirectory,
       forkedSessionId,
     );
+    const boundary = session?.forkBoundary;
 
-    expect(boundary).not.toBeNull();
+    expect(boundary).toEqual(expect.any(String));
     expect(boundary! >= before && boundary! <= after).toBe(true);
     await expect(
-      readClaudeForkBoundary(configDirectory, sourceSessionId),
-    ).resolves.toBeNull();
+      readClaudeSessionMetadata(configDirectory, sourceSessionId),
+    ).resolves.toEqual({ forkBoundary: null });
   });
 
   it("finds a session among many project folders, skipping empty copies of it, and forks it beside the source", async () => {
@@ -240,8 +241,8 @@ describe("readClaudeForkBoundary", () => {
       ),
     ).toEqual([basename(transcriptDir)]);
     await expect(
-      readClaudeForkBoundary(configDirectory, forkedSessionId),
-    ).resolves.not.toBeNull();
+      readClaudeSessionMetadata(configDirectory, forkedSessionId),
+    ).resolves.toEqual({ forkBoundary: expect.any(String) });
   });
 });
 
