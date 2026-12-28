@@ -44,6 +44,8 @@ const nativeModulesScript: {
 
 const macConfigSchema = z
   .object({
+    files: z.array(z.string()),
+    signIgnore: z.array(z.string()),
     entitlements: z.string().min(1),
     entitlementsInherit: z.string().min(1),
     gatekeeperAssess: z.literal(false),
@@ -387,6 +389,42 @@ describe("electron-builder signing config", () => {
     const config = await readStaticConfig();
 
     expect(config.files).toContain("!**/*.map");
+  });
+
+  it("leaves out the gzip assets that Apple's notary service unpacks one by one", async () => {
+    const config = await readStaticConfig();
+
+    expect(config.mac.files).toEqual(["!node_modules/bb-app/app/dist/**/*.gz"]);
+  });
+
+  it("signs every macOS binary and skips files that hold no macOS code", async () => {
+    const config = await readStaticConfig();
+    const patterns = config.mac.signIgnore.map(
+      (pattern) => new RegExp(pattern),
+    );
+    const isSigned = (path: string) =>
+      !patterns.some((pattern) => pattern.test(path));
+    const modules = "/bb.app/Contents/Resources/app.asar.unpacked/node_modules";
+
+    expect(
+      [
+        "/bb.app",
+        "/bb.app/Contents/MacOS/bb",
+        "/bb.app/Contents/Frameworks/Squirrel.framework",
+        "/bb.app/Contents/Frameworks/libffmpeg.dylib",
+        `${modules}/node-pty/prebuilds/darwin-arm64/pty.node`,
+        `${modules}/node-pty/prebuilds/darwin-arm64/spawn-helper`,
+        `${modules}/better-sqlite3/prebuilds/darwin-x64.node`,
+      ].filter((path) => !isSigned(path)),
+    ).toEqual([]);
+    expect(
+      [
+        `${modules}/bb-app/app/dist/assets/index.js.br`,
+        `${modules}/bb-app/app/dist/assets/font.woff2`,
+        `${modules}/better-sqlite3/prebuilds/linux-x64.node`,
+        `${modules}/node-pty/prebuilds/win32-x64/conpty.node`,
+      ].filter(isSigned),
+    ).toEqual([]);
   });
 
   it("copies the app scaffold template as a dedicated file set", async () => {

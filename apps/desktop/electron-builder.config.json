@@ -43,6 +43,7 @@
       "NSMicrophoneUsageDescription": "bb uses your microphone for voice input and sites you allow in the in-app browser."
     },
     "minimumSystemVersion": "13.0.0",
+    "files": ["!node_modules/bb-app/app/dist/**/*.gz"],
     "entitlements": "build/entitlements.mac.plist",
     "entitlementsInherit": "build/entitlements.mac.inherit.plist",
     "gatekeeperAssess": false,

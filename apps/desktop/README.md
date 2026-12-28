@@ -269,6 +269,13 @@ request it. Linux artifacts are unsigned, and the Windows installer is unsigned
 unless the Windows certificate secrets are configured; only the macOS binaries
 wait on the Apple signing secrets.
 
+Two settings under `mac` in `electron-builder.config.json` keep the macOS build
+fast. `files` leaves out the `.gz` copies of the web assets, because Apple's
+notary service unpacks each one, which took over five minutes. The app's server
+compresses those responses itself. `signIgnore` skips the more than 1,300 images,
+fonts, and other files that hold no macOS code; the signature of the app covers
+them. Notarization rejects an executable that is left unsigned.
+
 ## Nightly channel
 
 The scheduled `publish-bb-app.yml` workflow runs from `main` every day at
