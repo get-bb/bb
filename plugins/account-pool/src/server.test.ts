@@ -9459,7 +9459,7 @@ it("refreshes usage and drops a stale 5h window while a streaming request is in 
   while (!(await reader.read()).done) {}
 });
 
-it.each(["empty", "rate-limited"] as const)(
+it.each(["empty", "malformed", "rate-limited"] as const)(
   "reports %s usage checks through account refresh without discarding cached usage",
   async (failure) => {
     let now = Date.now();
@@ -9477,13 +9477,15 @@ it.each(["empty", "rate-limited"] as const)(
           if (new URL(String(input)).pathname !== "/usage")
             return Response.json({});
           calls++;
-          if (fail)
-            return failure === "empty"
-              ? Response.json({})
-              : new Response(null, {
-                  status: 429,
-                  headers: { "retry-after": "300" },
-                });
+          if (fail) {
+            if (failure === "malformed")
+              return Response.json({ seven_day: { utilization: "invalid" } });
+            if (failure === "empty") return Response.json({});
+            return new Response(null, {
+              status: 429,
+              headers: { "retry-after": "300" },
+            });
+          }
           return Response.json({
             seven_day: {
               utilization: 0,
@@ -9512,7 +9514,7 @@ it.each(["empty", "rate-limited"] as const)(
     });
     const before = calls;
     const result = await refresh();
-    expect(calls - before).toBe(failure === "empty" ? 1 : 0);
+    expect(calls - before).toBe(failure === "rate-limited" ? 0 : 1);
     const list = await host.harness.behavior.runCli([
       "account",
       "list",
@@ -9524,11 +9526,108 @@ it.each(["empty", "rate-limited"] as const)(
     expect.soft(result.exitCode, result.stdout).toBe(1);
     expect
       .soft(result.stderr)
-      .toMatch(failure === "empty" ? /check usage/i : /rate.limit/i);
+      .toMatch(failure === "rate-limited" ? /rate.limit/i : /check usage/i);
     expect.soft((await usage(true)).usage.status).toBe("error");
     fail = false;
     now += 300_000;
     expect((await refresh()).exitCode).toBe(0);
     expect((await usage(false)).observedAt).toBe(now);
+  },
+);
+
+it("keeps the usage result and Retry-After when the optional profile lookup throws", async () => {
+  let now = Date.now();
+  let limited = false;
+  let calls = 0;
+  const { host, account } = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      oauthProfileUrl: "https://upstream.example/profile",
+      claudeLogin: async () => claudeCredentials({ accountUuid: null }),
+      fetch: async (input) => {
+        if (new URL(String(input)).pathname === "/profile")
+          throw new Error("Profile timeout");
+        calls++;
+        return limited
+          ? new Response(null, {
+              status: 429,
+              headers: { "retry-after": "600" },
+            })
+          : Response.json({ seven_day: { utilization: 21 } });
+      },
+    },
+  });
+  const refresh = () =>
+    host.harness.behavior.runCli(["account", "refresh", account.id, "--json"]);
+  now += 1_000;
+  const success = await refresh();
+  expect.soft(success.exitCode).toBe(0);
+  expect.soft(JSON.parse(success.stdout)).toMatchObject({
+    ok: true,
+    account: { observedAt: now, limitWindows: [{ utilization: 0.21 }] },
+  });
+
+  limited = true;
+  expect.soft((await refresh()).stderr).toMatch(/rate.limit/i);
+  const before = calls;
+  now += 599_999;
+  expect.soft((await refresh()).stderr).toMatch(/rate.limit/i);
+  expect.soft(calls).toBe(before);
+  now++;
+  limited = false;
+  expect((await refresh()).exitCode).toBe(0);
+  expect(calls).toBe(before + 1);
+});
+
+it.each([true, false])(
+  "reports the CLI's own refresh (success: %s) when another check finishes during status collection",
+  async (success) => {
+    let valid = true;
+    const { host, account } = await createFixture({
+      upstreamUrl: "https://upstream.example",
+      source: "oauth",
+      options: {
+        usageUrl: "https://upstream.example/usage",
+        fetch: async () =>
+          Response.json(valid ? { seven_day: { utilization: 67 } } : {}),
+      },
+    });
+    const collecting = deferred();
+    const resume = deferred();
+    host.harness.sdk.stub("hosts.list", async () => {
+      collecting.resolve();
+      await resume.promise;
+      return sdkStubs().hosts.list();
+    });
+    valid = success;
+    const first = host.harness.behavior.runCli([
+      "account",
+      "refresh",
+      account.id,
+      "--json",
+    ]);
+    await collecting.promise;
+    try {
+      valid = !success;
+      const second = usageMeasurementSchema.parse(
+        await host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: account.id,
+          refresh: true,
+        }),
+      );
+      expect(second.usage.status).toBe(success ? "error" : "ok");
+    } finally {
+      resume.resolve();
+    }
+    const result = await first;
+    expect(result.exitCode).toBe(success ? 0 : 1);
+    expect(JSON.parse(result.stdout)).toMatchObject(
+      success
+        ? { ok: true }
+        : { ok: false, error: { code: "usage_refresh_failed" } },
+    );
   },
 );

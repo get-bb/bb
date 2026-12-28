@@ -49,6 +49,55 @@ const sevenDay = {
 };
 
 describe("quotaFromUsage", () => {
+  it.each([
+    { five_hour: {} },
+    { limits: [{}] },
+    { seven_day: { utilization: "not-a-number" } },
+    { seven_day_opus: {} },
+    { seven_day: { utilization: "   " } },
+    { five_hour: { status: " " }, seven_day: sevenDay },
+    {
+      limits: [
+        {
+          kind: "weekly_scoped",
+          scope: { model: { display_name: "Opus" } },
+          percent: "invalid",
+        },
+      ],
+    },
+  ])("rejects a bucket with no usable quota fields: %j", (payload) => {
+    const previous = quota([fiveHour(0.67, FUTURE_RESET, "allowed")]);
+    expect(quotaFromUsage(ACCOUNT_ID, payload, previous, NOW)).toBeNull();
+  });
+
+  it.each([
+    { limits: [] },
+    { extra_usage: null },
+    { extra_usage: { is_enabled: false } },
+  ])("accepts explicit updates without shared windows: %j", (payload) => {
+    const previous = quota([fiveHour(0.67, FUTURE_RESET, "allowed")]);
+    expect(quotaFromUsage(ACCOUNT_ID, payload, previous, NOW)).toMatchObject({
+      observedAt: NOW,
+      limitWindows: previous.limitWindows,
+    });
+  });
+
+  it("accepts status-only and reset-only windows", () => {
+    const next = quotaFromUsage(
+      ACCOUNT_ID,
+      {
+        five_hour: { status: "rejected" },
+        seven_day: { resets_at: SEVEN_DAY_RESET },
+      },
+      quota([]),
+      NOW,
+    );
+    expect(next?.limitWindows).toMatchObject([
+      { status: "rejected" },
+      { resetAt: SEVEN_DAY_RESET },
+    ]);
+  });
+
   it("drops a rejected five-hour window when the account reports no five-hour limit", () => {
     const previous = quota([fiveHour(1, FUTURE_RESET, "rejected")]);
     const next = quotaFromUsage(
