@@ -92,6 +92,7 @@ const APPIMAGE_BRIDGE_RELATIVE_PATH_ENV =
 
 async function runAppImageBridgeSupervisor(
   bridgeRelativePathEnv: string,
+  desktopAppDir: string,
 ): Promise<void> {
   const { spawn: spawnChild } = process.getBuiltinModule("node:child_process");
   const { readdirSync, readFileSync } = process.getBuiltinModule("node:fs");
@@ -103,8 +104,14 @@ async function runAppImageBridgeSupervisor(
   }
 
   const bridgePath = resolvePath(appDirPath, bridgeRelativePath);
+  const env = { ...process.env };
+  if (env.PATH !== undefined) {
+    env.PATH = env.PATH.split(":")
+      .filter((entry) => entry !== desktopAppDir && entry !== appDirPath)
+      .join(":");
+  }
   const bridgeProcess = spawnChild(process.execPath, [bridgePath], {
-    env: process.env,
+    env,
     stdio: ["inherit", "inherit", "inherit", "ipc"],
   });
   const relayMessage = (
@@ -224,7 +231,9 @@ async function runAppImageBridgeSupervisor(
   }
 }
 
-const APPIMAGE_BRIDGE_BOOTSTRAP = `await (${runAppImageBridgeSupervisor.toString()})(${JSON.stringify(APPIMAGE_BRIDGE_RELATIVE_PATH_ENV)});`;
+function appImageBridgeBootstrap(desktopAppDir: string): string {
+  return `await (${runAppImageBridgeSupervisor.toString()})(${JSON.stringify(APPIMAGE_BRIDGE_RELATIVE_PATH_ENV)}, ${JSON.stringify(desktopAppDir)});`;
+}
 
 function createRuntimeLogBuffer(
   args: CreateRuntimeLogBufferArgs,
@@ -336,7 +345,7 @@ export function createBbAppProcessLaunch(
     args: [
       "--input-type=module",
       "--eval",
-      APPIMAGE_BRIDGE_BOOTSTRAP,
+      appImageBridgeBootstrap(args.runtime.appDirPath),
       "--",
       args.bridgePath,
       "--no-sandbox",
