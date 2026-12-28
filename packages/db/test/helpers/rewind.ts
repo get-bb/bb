@@ -301,7 +301,42 @@ export function dropThreadTimelineTables(db: DbConnection): void {
   `);
 }
 
+const PEOPLE_COLUMNS = [
+  ["hosts", "owner_user_id"],
+  ["hosts", "is_shared"],
+  ["pending_interactions", "resolved_by_user_id"],
+  ["projects", "is_private"],
+  ["threads", "is_private"],
+  ["users", "is_owner"],
+  ["users", "created_at"],
+  ["users", "removed_at"],
+] as const;
+
+function dropPeopleSchema(db: DbConnection): void {
+  const sqlite = db.$client;
+  sqlite.exec(`
+    DROP INDEX IF EXISTS users_owner_idx;
+    DROP TABLE IF EXISTS access_grants;
+    DROP TABLE IF EXISTS access_invites;
+    DROP TABLE IF EXISTS access_log;
+    DROP TABLE IF EXISTS member_thread_state;
+    DROP TABLE IF EXISTS member_thread_sections;
+    DROP TABLE IF EXISTS member_thread_tabs;
+    DROP TABLE IF EXISTS member_ui_preferences;
+    DROP TABLE IF EXISTS plugin_audiences;
+    DROP TABLE IF EXISTS user_identities;
+  `);
+  for (const [table, column] of PEOPLE_COLUMNS) {
+    const columns = sqlite
+      .prepare<[], { name: string }>(`PRAGMA table_info(${table})`)
+      .all();
+    if (columns.some(({ name }) => name === column))
+      sqlite.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+  }
+}
+
 export function dropUsersSchema(db: DbConnection): void {
+  dropPeopleSchema(db);
   dropThreadTimelineTables(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
