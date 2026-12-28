@@ -312,6 +312,13 @@ export async function resolveExistingThreadExecutionPlan(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
   args: ResolveExistingThreadExecutionPlanArgs,
 ): Promise<ExistingThreadExecutionPlan> {
+  return resolveExistingThreadExecutionPlanSync(deps, args);
+}
+
+export function resolveExistingThreadExecutionPlanSync(
+  deps: Pick<AppDeps, "db" | "providerRegistry">,
+  args: ResolveExistingThreadExecutionPlanArgs,
+): ExistingThreadExecutionPlan {
   const thread = requireThread(deps, args.threadId);
   const lastExecution = getStoredThreadExecutionOptions(deps, thread);
   const defaults = loadThreadExecutionDefaults(deps, thread);
