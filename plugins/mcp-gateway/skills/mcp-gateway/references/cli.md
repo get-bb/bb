@@ -70,6 +70,10 @@ bb mcp-gateway set-env <connection> <NAME> --value-stdin
 - Any change to what runs needs a new approval.
 - `revoke` stops the command and takes the approval back. `logs` hides values.
 - `set-env` is for the user in their own terminal and is refused from a thread.
+- bb runs at most 16 processes of local commands at once on each machine, and
+  stops the one idle longest to start another. When all are busy, a start is
+  refused. The user can change the limit (1-256):
+  `bb plugin config bb--mcp-gateway set maxProcesses 32`.
 
 ## Secrets and names
 

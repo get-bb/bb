@@ -48,6 +48,7 @@ export class HostProcessTransport implements Transport {
   #started = false;
   #finished = false;
   #closing = false;
+  #disconnected = false;
   #after = 0;
   readonly #pending = new Set<string>();
 
@@ -71,7 +72,7 @@ export class HostProcessTransport implements Transport {
   }
 
   send(message: JSONRPCMessage): Promise<void> {
-    if (this.#finished) {
+    if (this.#finished || this.#closing) {
       return Promise.reject(new Error("the process has stopped"));
     }
     this.#input.events.activity();
@@ -95,6 +96,7 @@ export class HostProcessTransport implements Transport {
   async close(): Promise<void> {
     if (this.#finished) return;
     this.#closing = true;
+    this.#disconnect();
     await this.#stop();
     this.#finish({ code: null, signal: null, error: null }, true);
   }
@@ -158,7 +160,7 @@ export class HostProcessTransport implements Transport {
           );
           continue;
         }
-        if (this.#finished) return;
+        if (this.#disconnected) continue;
         events.activity();
         if (!("method" in message) && "id" in message) {
           this.#pending.delete(String(message.id));
@@ -181,6 +183,12 @@ export class HostProcessTransport implements Transport {
     }
     this.#pending.clear();
     this.#input.events.exited(exit, stoppedByBb || this.#closing);
+    this.#disconnect();
+  }
+
+  #disconnect(): void {
+    if (this.#disconnected) return;
+    this.#disconnected = true;
     this.onclose?.();
   }
 }
