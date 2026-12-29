@@ -1,5 +1,4 @@
-import { Cli, People, Storage, Threads } from "@get-bb/plugin";
-import { Plugins } from "@get-bb/plugin/experimental";
+import { Cli, People, Storage, Threads, Plugins } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { ProviderRetry } from "./contract.js";
 import { availabilitySources, readAvailability } from "./src/availability.js";

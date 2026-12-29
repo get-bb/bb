@@ -8,6 +8,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import ts from "typescript";
 import type { AppContext } from "../app.js";
+import type * as BbOnly from "../bb-only/index.js";
 import type * as Core from "../core.js";
 import * as root from "../index.js";
 import type { HostCall, HostContext } from "../host.js";
@@ -32,7 +33,11 @@ import type * as Views from "../shell.js";
 import type { Service } from "../contract.js";
 import * as ui from "../ui.js";
 
-type Exported = typeof Core & typeof More & typeof Views;
+// Sharing is new, and only for the plugins that ship with bb.
+type Exported = typeof Core &
+  typeof More &
+  typeof Views &
+  Pick<typeof BbOnly, "Sharing">;
 type Services = {
   [K in keyof Exported]: Exported[K] extends Service ? Exported[K] : never;
 }[keyof Exported];

@@ -24,7 +24,7 @@ import {
 
 const contracts = `
   import { z } from "zod";
-  import { defineService, event, method, state } from "@get-bb/plugin";
+  import { defineService, event, hook, method, state } from "@get-bb/plugin";
   const thread = z.object({ threadId: z.string() });
   export const Notes = defineService("notes", {
     secret: method({ output: z.string() }),
@@ -44,6 +44,9 @@ const contracts = `
     vague: method({ input: z.object({ note: z.string() }), output: z.string(), access: { thread: "viewer" } }),
     checked: method({ input: z.object({ project: z.string() }), output: z.string(), access: "everyone" }),
     announce: method({ input: thread }),
+    question: hook({ output: z.array(z.string()) }),
+    wrapped: hook({ waterfall: true, output: z.array(z.string()) }),
+    asked: method({ output: z.unknown(), access: "everyone" }),
     said: event(thread, { access: { thread: "viewer" } }),
     whispered: event(thread),
     mineToo: method({ output: z.string(), access: "own" }),
@@ -93,6 +96,14 @@ const notes = `
           await provided.emit("whispered", { threadId });
         },
         mineToo: async () => (await ctx.people.me())?.name ?? "nobody",
+        async asked() {
+          return {
+            listener: await provided.listeners("question")[0](),
+            serial: await provided.serial("question"),
+            parallel: (await provided.parallel("question"))[0],
+            waterfall: await provided.waterfall("wrapped", undefined, ids),
+          };
+        },
         async remember() { await provided.emit("remembered", {}); },
         asAgent: ({ threadId }) => ctx.people.actAs({ thread: threadId }, ids),
         asPerson: ({ person }) => ctx.people.actAs(person, ids),
@@ -120,11 +131,15 @@ const notes = `
 `;
 const relay = `
   import { definePlugin } from "@get-bb/plugin/server";
+  import { People } from "@get-bb/plugin";
   import { Notes, Relay } from "./contracts.ts";
   export default definePlugin({
-    inject: [Notes],
+    inject: [Notes, People],
     provides: [Relay],
     apply(ctx) {
+      const nobody = async () => ((await ctx.people.me()) === null ? ["its own"] : ["the caller's"]);
+      ctx.on("notes/question", nobody);
+      ctx.on("notes/wrapped", async (_, next) => [...(await nobody()), ...(await next())]);
       ctx.provide(Relay, { whose: () => ctx.notes.whose(), secret: () => ctx.notes.secret() });
     },
   });
@@ -287,6 +302,19 @@ describe("a plugin that several people use", () => {
       ask(sam, "threads"),
     ]);
     expect([mine.length, theirs.length]).toEqual([2, 1]);
+  });
+
+  it("asks other plugins as their own work, and goes on for the caller", async () => {
+    for (const [caller, threads] of [
+      [sam, [shared]],
+      [owner, [hidden, shared].sort()],
+    ] as const)
+      expect(await ask(caller, "asked")).toEqual({
+        listener: ["its own"],
+        serial: ["its own"],
+        parallel: ["its own"],
+        waterfall: ["its own", ...threads],
+      });
   });
 
   it("answers others only where its author said so", async () => {

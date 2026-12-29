@@ -60,37 +60,6 @@ export const Access: CoreService<"access", Core.Access, {}, Core.Access> = core(
   "access",
   {},
 );
-/** Invite people, give them roles, and see who is here. */
-export const Sharing: CoreService<"sharing", Core.Sharing, {}, Core.Sharing> =
-  core("sharing", {});
-/**
- * bb's whole SDK as one object, for bb's own agent, which calls a method by its name.
- *
- * @deprecated Inject the services you use, so that bb can show them. This goes away.
- */
-export const Sdk: CoreService<"sdk", Core.Sdk, {}, Core.AppSdk> = core(
-  "sdk",
-  {},
-);
-/** Rows in bb's setup guide. bb's own plugins fill it, and it may change in any release. */
-export const SetupGuide = declare(
-  "setup-guide",
-  { section: "slot" },
-  "app",
-) as unknown as Service<
-  "setup-guide",
-  {
-    readonly section: NativeSlot<
-      (entry: Core.SlotRegistrations["@bb/setupGuideSection"]) => void
-    >;
-  },
-  "app"
->;
-export type {
-  SetupFailureDetail,
-  SetupFailureStage,
-  SetupGuideSectionProps,
-} from "@get-bb/plugin-sdk/internal/graph-types";
 export const ServerMove: CoreService<
   "server-move",
   Core.ServerMove,

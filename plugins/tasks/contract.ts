@@ -23,6 +23,21 @@ import {
 
 export type { Task } from "./shared/task-schemas.js";
 
+const taskProjectSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  prefix: z.string(),
+  color: z.string(),
+  linkedBbProjectId: z.string().nullable(),
+});
+export type TaskProject = z.infer<typeof taskProjectSchema>;
+const taskLabelSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  color: z.string(),
+});
+export type TaskLabel = z.infer<typeof taskLabelSchema>;
+
 export const Tasks = defineService(
   "tasks",
   {
@@ -65,6 +80,20 @@ export const Tasks = defineService(
       id: idSchema,
       input: taskChangesSchema,
       output: taskSchema,
+    }),
+    projects: state({
+      access: "everyone",
+      description:
+        "The projects that tasks belong to: a task's projectId is the ID of one of these, not of a bb project. The prefix is ABC in ABC-12.",
+      output: z.array(taskProjectSchema),
+      tags: () => [PROJECTS_TAG],
+    }),
+    labels: state({
+      access: "everyone",
+      description: "The labels of a task project.",
+      id: idSchema,
+      output: z.array(taskLabelSchema),
+      tags: ({ id }) => [labelsTag(id)],
     }),
     changed: event(z.object({ id: idSchema, projectId: idSchema })),
   },

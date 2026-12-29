@@ -144,6 +144,7 @@ export interface ChangeEvents {
   system: ChangeEvent<"system:changed">;
   config: ChangeEvent<"system:config-changed">;
   people: ChangeEvent<"people:changed">;
+  connection: ChangeEvent<"realtime:connection">;
 }
 
 export interface AppInteractions {
@@ -178,10 +179,18 @@ export interface MoreOfHosts {
   ensureSharedPortTunnel: BbPluginApi["hosts"]["ensureSharedPortTunnel"];
   /** Say which ports of a machine this plugin shares. Replaces the last list. */
   declareSharedPorts: BbPluginApi["hosts"]["declareSharedPorts"];
-  /** The header that marks requests arriving through bb's own tunnel. */
-  tunnelMarker(): BbPluginApi["server"]["experimental_tunnelMarker"];
-  /** Whom bb connect may let in besides the owner. */
-  tunnelAccounts: BbPluginApi["server"]["experimental_tunnelAccounts"];
+}
+export interface MoreOfServer {
+  /** The header that bb's own tunnel puts on a request. */
+  readonly tunnelMarker: BbPluginApi["server"]["experimental_tunnelMarker"];
+}
+export interface MoreOfProjects {
+  /** What the sidebar shows first: projects, sections and threads. */
+  sidebarBootstrap: PluginBbSdk["projects"]["sidebarBootstrap"];
+}
+export interface MoreOfThreads {
+  /** The next page of the threads in the sidebar. */
+  sidebarPage: PluginBbSdk["threads"]["sidebarPage"];
 }
 
 export interface Lifecycle {
@@ -422,8 +431,17 @@ export interface PromptHistory {
   ): Promise<Recalled>;
 }
 export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
-export type Access = PluginBbSdk["experimental_access"];
+type AccessApi = PluginBbSdk["experimental_access"];
+/** Who may reach this bb: sign-in, paired devices and their credentials. */
+export interface Access extends Omit<AccessApi, "revokeCredential"> {
+  revokeCredential: BoundCall<AccessApi["revokeCredential"], "id">;
+}
+/** People, roles and invites. */
 export type Sharing = PluginBbSdk["experimental_people"];
+export interface SharingOnServer extends Sharing {
+  /** Whom bb connect may let in besides the owner. */
+  tunnelAccounts: BbPluginApi["server"]["experimental_tunnelAccounts"];
+}
 export type ServerMove = PluginBbSdk["experimental_server"] & {
   /** Delete the old server's data on a machine that the server moved away from. */
   deleteOldCopy(

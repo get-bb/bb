@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server";
 import { createStore } from "./api";
 import { createTasksAccess } from "./access";

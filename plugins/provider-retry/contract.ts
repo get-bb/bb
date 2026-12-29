@@ -43,7 +43,7 @@ export const ProviderRetry = defineService(
     decision: method({
       id,
       access: { thread: "viewer" },
-      output: v.nullable(retryDiagnosticSchema),
+      output: retryDiagnosticSchema.nullable(),
       description:
         "The last automatic retry decision for a thread, recorded after a scheduled retry is queued. A plugin that re-runs failed work waits for the decision on its failed request before re-running it.",
       alias: { method: "decision.get", id: "threadId", discoverable: true },

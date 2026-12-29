@@ -1,4 +1,4 @@
-import { Sharing } from "@get-bb/plugin/experimental";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { useService } from "@get-bb/plugin/app";
 import { useComposer } from "@get-bb/plugin/ui";
 import { useEffect, useRef, type KeyboardEvent } from "react";

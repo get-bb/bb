@@ -7257,7 +7257,7 @@ of `agents.contributeInstructions` says who else can ask the agent for its
 instructions: it is left out while that is only the owner. The test harness has
 `experimental_people` to call a plugin as somebody else.
 
-Docs: `several-people.md` in the plugin authoring skill, decision 24 in
+Docs: `several-people.md` in the plugin authoring skill, decision 25 in
 `docs/plugin-sdk-framework/decisions.md`.
 
 Core callers: every contract of the new plugin API goes through it, and bb's own

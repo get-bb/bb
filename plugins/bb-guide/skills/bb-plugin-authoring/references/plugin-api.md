@@ -431,16 +431,16 @@ machine.
 
 ## Services from bb
 
-Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
-`Files`, `Hosts`, `Http`, `Interactions`, `Mentions`, `People`, `Preferences`,
-`Projects`, `Providers`, `Server`, `Storage`, `System`, `Terminals`, `Threads`
-and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
+From `@get-bb/plugin`: `Access`, `Agents`, `AiServices`, `Background`, `Cli`,
+`DesktopBrowsers`, `EnvironmentProviders`, `Environments`, `Files`, `Hosts`, `Http`,
+`Interactions`, `Lifecycle`, `MachineProviders`, `Mentions`, `People`, `Plugins`, `Preferences`,
+`Projects`, `PromptHistory`, `Providers`, `Server`, `ServerAccess`, `ServerMove`,
+`Skills`, `Storage`, `System`, `Terminals`, `Theme`, `ThreadSections`, `Threads` and
+`Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 
-May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
-`DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
-`Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `ServerAccess`, `ServerMove`, `Sharing`, `Sidebar`,
-`SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
+`@get-bb/plugin/bb-only` is for the plugins that ship with bb. It can change in any
+release, so bb refuses a plugin that uses it and was installed from npm, Git or a
+marketplace.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.

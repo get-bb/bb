@@ -66,6 +66,16 @@ function later<T extends object>(open: () => T): T {
   });
 }
 
+function sharingOnServer(api: BbPluginApi): Client<typeof BbOnly.Sharing> {
+  const sharing = later(() => api.sdk.experimental_people);
+  return new Proxy(sharing as Client<typeof BbOnly.Sharing>, {
+    get: (target, key) =>
+      key === "tunnelAccounts"
+        ? () => api.server.experimental_tunnelAccounts()
+        : Reflect.get(target, key),
+  });
+}
+
 const services: CoreServices = {
   threads({ products }) {
     const threads = products["@bb/threads"];
@@ -110,7 +120,23 @@ const services: CoreServices = {
   background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],
-  server: ({ products }) => products["@bb/server"],
+  server: ({ api, products }) => {
+    const server = products["@bb/server"];
+    return {
+      get appUrl() {
+        return server.appUrl;
+      },
+      get loopbackBaseUrl() {
+        return server.loopbackBaseUrl;
+      },
+      get dataDir() {
+        return server.dataDir;
+      },
+      get tunnelMarker() {
+        return api.server.experimental_tunnelMarker;
+      },
+    };
+  },
   people: ({ api }) => api.internal_DO_NOT_USE_people,
   mentions: ({ products }) => products["@bb/mentions"],
   interactions: ({ products }) => products["@bb/interactions"],
@@ -119,19 +145,6 @@ const services: CoreServices = {
   "machine-providers": ({ products }) => products["@bb/machineProviders"],
   "server-access": ({ api }) => api.experimental_serverAccess,
   "terminal-shells": ({ api }) => api.internal_DO_NOT_USE_terminalShells,
-  "host-connections": ({ api }) => ({
-    ensureSharedPortTunnel: (hostId) =>
-      api.hosts.ensureSharedPortTunnel(hostId),
-    declareSharedPorts: (hostId, ports) =>
-      api.hosts.declareSharedPorts(hostId, ports),
-    tunnelMarker: () => api.server.experimental_tunnelMarker,
-    tunnelAccounts: () => api.server.experimental_tunnelAccounts(),
-  }),
-  "machine-environment": ({ products }) => products["@bb/machineEnvironment"],
-  "system-settings": ({ products }) => products["@bb/systemSettings"],
-  platform: ({ products }) => products["@bb/platform"],
-  sidebar: ({ products }) => products["@bb/sidebar"],
-  dialogs: ({ products }) => products["@bb/dialogs"],
   lifecycle: ({ api }) => ({
     onInstall: (handler) => api.onInstall(handler),
     experiment: (key) => api.experimental_experiment(key),
@@ -145,8 +158,8 @@ const services: CoreServices = {
   "thread-sections": ({ api }) => threadSectionCalls(() => api.sdk),
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
-  access: ({ api }) => later(() => api.sdk.experimental_access),
-  sharing: ({ api }) => later(() => api.sdk.experimental_people),
+  access: ({ api }) => accessCalls(() => api.sdk),
+  sharing: ({ api }) => sharingOnServer(api),
   "server-move": ({ api }) => serverMoveService(() => api.sdk),
   sdk: ({ api }) => later(() => api.sdk),
 };
@@ -259,4 +272,5 @@ export const coreEvents: CoreEvents = {
   "system/changed": "system.changed",
   "system/configChanged": "system.configChanged",
   "people/changed": "people.changed",
+  "system/connectionChanged": "connection.changed",
 };

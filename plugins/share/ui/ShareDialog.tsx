@@ -1,6 +1,6 @@
 import { useRealtimeConnectionState } from "@get-bb/plugin/ui";
 import { useService } from "@get-bb/plugin/app";
-import { Sharing } from "@get-bb/plugin/experimental";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { useEffect } from "react";
 import {
   Dialog,

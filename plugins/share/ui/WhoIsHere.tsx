@@ -1,4 +1,4 @@
-import type { ThreadRowMetadataProps } from "@get-bb/plugin/experimental-ui";
+import type { ThreadRowMetadataProps } from "@get-bb/plugin/ui";
 import type { Person } from "../people";
 import { PersonMark } from "./PersonMark";
 

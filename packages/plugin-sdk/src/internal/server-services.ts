@@ -10,18 +10,15 @@ export interface HttpRouteOptions {
   auth?: PluginHttpAuthMode;
   /** With `auth: "local"`: also accept an access token with this OAuth scope. */
   oauthScope?: string;
+  /** Who else may call it with auth "local". Only the owner without it. */
+  access?: "everyone";
 }
 export interface Http {
   route(
     method: string,
     path: string,
     handler: PluginHttpHandler,
-    options?: {
-      auth?: PluginHttpAuthMode;
-      oauthScope?: string;
-      /** Who else may call it with auth "local". Only the owner without it. */
-      access?: "everyone";
-    },
+    options?: HttpRouteOptions,
   ): void;
   caller: Routes["experimental_caller"];
   websocket: Routes["experimental_websocket"];

@@ -23,7 +23,6 @@ export const required = [
   Http,
   Mentions,
   People,
-  Plugins,
   Projects,
   Providers,
   Storage,

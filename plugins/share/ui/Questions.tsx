@@ -1,6 +1,6 @@
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import type { ThreadRowMetadataProps } from "@get-bb/plugin/experimental-ui";
+import type { ThreadRowMetadataProps } from "@get-bb/plugin/ui";
 import { useAsks, useMe, useQuestions, type Question } from "../people";
 
 export function Asks({

@@ -1,5 +1,5 @@
 export {
-  type Access,
+  type AccessRule,
   type AccessRole,
   defineService,
   method,

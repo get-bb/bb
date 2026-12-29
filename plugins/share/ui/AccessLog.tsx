@@ -1,5 +1,5 @@
 import { useService } from "@get-bb/plugin/app";
-import { Sharing } from "@get-bb/plugin/experimental";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SettingsSection } from "@/components/ui/settings-section";

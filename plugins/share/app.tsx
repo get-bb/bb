@@ -10,8 +10,8 @@ import { definePlugin } from "@get-bb/plugin/app";
 import {
   THREAD_ACTION_GROUPS as GROUPS,
   useExperiment,
-} from "@get-bb/plugin/experimental-ui";
-import { Sharing } from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/ui";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { useEffect } from "react";
 import { Share } from "./contract";
 import { openQuestions, openShare } from "./dialog";

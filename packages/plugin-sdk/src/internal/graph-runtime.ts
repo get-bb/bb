@@ -207,6 +207,8 @@ export interface ProviderEnv {
   actor?(): GraphActor;
   /** Run something as the plugin's own work, not for whoever called it. */
   own?<T>(run: () => T): T;
+  /** Remember who is calling now, for something that runs later. */
+  forCaller?<T>(run: () => T): () => T;
 }
 
 export function serviceStopped(id: string): Error {
@@ -564,8 +566,10 @@ export function createProvider(
     const value = member.input
       ? await validate(service, name, member.input, input, "input")
       : input;
-    const answer = await consumer.invoke(id(name), () =>
-      Reflect.apply(listener, undefined, [value, ...next]),
+    const answer = await own(() =>
+      consumer.invoke(id(name), () =>
+        Reflect.apply(listener, undefined, [value, ...next]),
+      ),
     );
     return answerOf(name, member, answer);
   }
@@ -619,23 +623,10 @@ export function createProvider(
     listeners(name: string) {
       const member = asked(name, false);
       return Object.freeze(
-        active(name).map(({ consumer, listener }) =>
-          Object.assign(
-            async (input: unknown) => {
-              const value = member.input
-                ? await validate(service, name, member.input, input, "input")
-                : input;
-              const answer = await own(() =>
-                consumer.invoke(`${service.id}/${name}`, () =>
-                  Reflect.apply(listener, undefined, [value]),
-                ),
-              );
-              return member.output
-                ? validate(service, name, member.output, answer, "output")
-                : answer;
-            },
-            { plugin: consumer.plugin },
-          ),
+        active(name).map((entry) =>
+          Object.assign((input: unknown) => ask(name, member, entry, input), {
+            plugin: entry.consumer.plugin,
+          }),
         ),
       );
     },
@@ -668,9 +659,11 @@ export function createProvider(
     async waterfall(name: string, input: unknown, last: () => unknown) {
       const member = asked(name, true);
       const entries = active(name);
+      // The listeners do their own work, and the last step is for whoever asked.
+      const finish = env.forCaller?.(last) ?? last;
       async function from(place: number): Promise<unknown> {
         const entry = entries[place];
-        if (!entry) return answerOf(name, member, await last());
+        if (!entry) return answerOf(name, member, await finish());
         if (gone(entry)) return from(place + 1);
         let called = false;
         return ask(name, member, entry, input, async () => {

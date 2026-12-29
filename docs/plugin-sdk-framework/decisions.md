@@ -334,7 +334,26 @@ what a plugin uses, which goes against decision 2. So there is no `useSdk` here,
 
 **Checks:** [app service tests][app-services].
 
-## 24. A plugin says who else may use it, and works with their rights
+## 24. An app entry waits like a server entry
+
+An app entry starts when every service in `inject` is there with a version that
+fits, and stops when one goes away. Before, it always started: a call to a missing
+service failed, and what it added to a missing plugin's slot was never drawn.
+`optional` and `ctx.inject` work as on the server.
+
+- The app knows the UI services from the entries it has loaded. The plugin list
+  says which server services run. A plugin's own server service never holds back
+  its UI, because that UI may be where the missing setting is filled in.
+- When an optional service comes or goes, bb applies the whole entry again. A
+  child scope would keep the rest of the UI mounted, but every kind of slot would
+  need to add and remove single entries. This happens when a plugin is turned on
+  or off, not in normal use. While bb starts, an entry waits for optional UI
+  that is still loading, so it is applied once.
+- bb's own services count as present. The plugins page says what a UI waits for.
+
+**Checks:** [app loader tests][app-loader].
+
+## 25. A plugin says who else may use it, and works with their rights
 
 Several people can use one bb. A plugin whose author never thought of them must not
 show them anything. So a member without `access` is only for the owner of the bb, and

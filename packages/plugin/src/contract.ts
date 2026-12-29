@@ -43,7 +43,7 @@ export type AccessRole = "viewer" | "editor" | "admin";
  *   from the input's `threadId` or `threadIds`, or else from the member's `id` or
  *   its `keys`. The same goes for `projectId`, `environmentId` and `hostId`.
  */
-export type Access =
+export type AccessRule =
   | "everyone"
   | "own"
   | { readonly thread: AccessRole }
@@ -56,7 +56,7 @@ interface CallOptions {
   readonly input?: Schema;
   readonly output?: Schema;
   readonly description?: string;
-  readonly access?: Access;
+  readonly access?: AccessRule;
   /** Keep answering an RPC method that this plugin published on V1. */
   readonly alias?: string | Alias;
 }
@@ -218,7 +218,7 @@ export function event<S extends Schema>(
   payload: S,
   options?: {
     /** Whose app hears it. The place comes from the payload. */
-    readonly access?: Access;
+    readonly access?: AccessRule;
     /** The V1 realtime channel that this event is also sent on, for old clients. */
     readonly alias?: string;
   },
@@ -279,7 +279,7 @@ export function local<T>(): Local<T> {
 
 const accessRoles: readonly unknown[] = ["viewer", "editor", "admin"];
 const accessPlaces = ["thread", "project", "environment", "machine"];
-function isAccess(value: unknown): value is Access {
+function isAccess(value: unknown): value is AccessRule {
   if (value === "everyone" || value === "own") return true;
   if (value === null || typeof value !== "object") return false;
   const [place, ...others] = Object.entries(value);

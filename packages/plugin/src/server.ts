@@ -1,4 +1,8 @@
-import type { BbPluginApi, PluginSettingDescriptor } from "@get-bb/plugin-sdk";
+import type {
+  BbPluginApi,
+  PluginInteractionResult,
+  PluginSettingDescriptor,
+} from "@get-bb/plugin-sdk";
 import type {
   Caller,
   Cleanup,
@@ -225,7 +229,6 @@ export type {
   PluginInteractionCancelReason as InteractionCancelReason,
   PluginInteractionDescription as InteractionDescription,
   PluginInteractionRequest as InteractionRequest,
-  PluginInteractionResult as InteractionResult,
   PluginLogger as Logger,
   PluginMentionItem as MentionItem,
   PluginMentionTrigger as MentionTrigger,
@@ -255,3 +258,5 @@ export type {
   ProviderDeclaration,
   ProviderOptionDescriptor,
 } from "@get-bb/plugin-sdk/internal/graph-types";
+
+export type InteractionResult = Plain<PluginInteractionResult>;

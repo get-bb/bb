@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { Refusal } from "@get-bb/plugin/server";
 import plugin from "./server.js";
 import { getAutomation, type Db } from "./data.js";

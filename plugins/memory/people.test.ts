@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import memoryPlugin from "./server";
 
 async function setup() {

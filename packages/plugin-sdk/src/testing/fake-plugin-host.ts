@@ -1,8 +1,4 @@
-import { createContextRuntime } from "../internal/context-runtime.js";
-import { readTags } from "../internal/read-tags.js";
-import { createWatch } from "../internal/stream-owner.js";
-import type { definePlugin } from "../next.js";
-import { testApply, testGraph, testProducts } from "../injection.js";
+import { testGraph } from "../internal/test-graph.js";
 import { createFakePeople, type FakePeople } from "./people.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";

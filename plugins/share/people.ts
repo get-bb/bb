@@ -1,5 +1,5 @@
-import { useExperiment } from "@get-bb/plugin/experimental-ui";
-import { Sharing } from "@get-bb/plugin/experimental";
+import { useExperiment } from "@get-bb/plugin/ui";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { useService, type AppContext } from "@get-bb/plugin/app";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";

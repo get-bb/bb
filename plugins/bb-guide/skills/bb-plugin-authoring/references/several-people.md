@@ -76,7 +76,8 @@ export default definePlugin({
   person, such as a schedule that they made.
 - `ctx.interactions.request` says who answered, as `personId`. When you send the
   answer on yourself, do it with `actAs`, or it counts as the owner's.
-- A listener, a timer and `ctx.effect` are your plugin's own work.
+- A listener and `ctx.effect` are your plugin's own work. That includes answers to
+  a [hook](ask-plugins.md): the last step of a `waterfall` is for the caller again.
 
 The UI of a plugin with a provider loads for everyone, because everyone uses its
 agents and answers their forms. Its methods still need `access`.
@@ -89,9 +90,9 @@ nothing. With one person on the bb, none of this makes a difference.
 To try your plugin as somebody else, use the fake people:
 
 ```ts
-const host = createFakePluginHost({ pluginId: "notes" });
-const started = await startPlugin(plugin, { bb: host.bb });
-const people = host.harness.experimental_people;
+const host = createFakeHost({ pluginId: "notes" });
+const started = await startPlugin(plugin, { host });
+const people = host.behavior.people;
 const ann = people.add("Ann", { proj_1: "editor" });
 await people.as(ann, () => started.service(Notes).mine());
 ```

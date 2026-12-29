@@ -70,6 +70,7 @@ export interface ServerParts extends Pick<
   | "onStop"
   | "actor"
   | "own"
+  | "forCaller"
 > {
   readonly api: BbPluginApi;
   readonly signal: AbortSignal;
@@ -119,6 +120,7 @@ export function createServerEnv(parts: ServerParts): ServerEnv {
       ((channel, payload) => api.realtime.publish(channel, payload)),
     ...(parts.actor === undefined ? {} : { actor: parts.actor }),
     ...(parts.own === undefined ? {} : { own: parts.own }),
+    ...(parts.forCaller === undefined ? {} : { forCaller: parts.forCaller }),
     resolve: (service) =>
       service.on === "host"
         ? machineProvider(service, () => {

@@ -1,12 +1,11 @@
 import type { PromptInput } from "@bb/domain";
-import { PromptHistory } from "@get-bb/plugin/experimental";
-import { ThreadWrites, type MessageSent } from "@get-bb/plugin/tables";
-import { Threads } from "@get-bb/plugin";
+import { ThreadWrites, type MessageSent } from "@get-bb/plugin/bb-only/tables";
+import { Threads, PromptHistory } from "@get-bb/plugin";
+import { fakeService } from "@get-bb/plugin/testing";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { testDatabase } from "@get-bb/plugin/testing/tables";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import plugin from "./server.js";

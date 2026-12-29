@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
 import { closeShare, openQuestions, openShare } from "./dialog";
 import { closeNote, toggleNote } from "./notes";

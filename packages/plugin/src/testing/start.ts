@@ -78,6 +78,7 @@ function serve(
           handle(input, {
             plugin: service.id.split("/")[0]!,
             user: null,
+            thread: null,
             signal: new AbortController().signal,
           }),
       ]),

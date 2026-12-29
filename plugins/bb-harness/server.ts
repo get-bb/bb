@@ -78,7 +78,6 @@ const inject = [
   Hosts,
   MachineHost,
   People,
-  Plugins,
   Providers,
   Sdk,
   Skills,

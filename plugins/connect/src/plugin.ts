@@ -10,6 +10,7 @@ import {
   Threads,
   ServerAccess,
 } from "@get-bb/plugin";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createAccountClient,
@@ -52,6 +53,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
       People,
       Server,
       ServerAccess,
+      Sharing,
       Storage,
       System,
       Threads,
@@ -111,7 +113,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
       const members = new GateMembersSync({
         kv: ctx.storage.kv,
         serverId: () => tunnel.getIdentity()?.serverId ?? null,
-        members: () => ctx.hostConnections.tunnelAccounts(),
+        members: () => ctx.sharing.tunnelAccounts(),
         send: (next) => hosted.setMembers(next),
         log: ctx.log,
       });

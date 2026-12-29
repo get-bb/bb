@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugins",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "description": "The services of bb's own plugins, for plugins that use or extend them",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",

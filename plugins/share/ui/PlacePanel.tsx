@@ -1,6 +1,6 @@
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { Sharing } from "@get-bb/plugin/experimental";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {

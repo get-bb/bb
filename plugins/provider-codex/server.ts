@@ -29,7 +29,7 @@ export default definePlugin({
     System,
     Threads,
   ],
-  optional: [AiServices],
+  optional: [AiServices, UsageSources],
   provides: [UsageSource],
   settings: {
     memoryEnabled: {

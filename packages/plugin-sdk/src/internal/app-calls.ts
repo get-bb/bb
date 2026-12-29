@@ -284,9 +284,8 @@ const calls: Readonly<Record<string, Make>> = {
     ofThread: async (threadId, options) =>
       sdk().threads.promptHistory({ ...options, threadId }),
   }),
-  theme: area("theme"),
-  status: area("status"),
-  access: area("experimental_access"),
+  theme: themeCalls,
+  access: accessCalls,
   sharing: area("experimental_people"),
   people: (sdk): PeopleInApp => ({
     async me() {

@@ -421,6 +421,7 @@ const bbOnlyServices: ReadonlySet<string> = new Set([
   "plugin-use",
   "sdk",
   "setup-guide",
+  "sharing",
   "skill-registry",
   "terminal-shells",
   "thread-writes",

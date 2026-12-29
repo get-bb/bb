@@ -1,7 +1,7 @@
 import { System } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
-import { Sharing } from "@get-bb/plugin/experimental";
+import { copyToClipboard } from "@get-bb/plugin/ui";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";

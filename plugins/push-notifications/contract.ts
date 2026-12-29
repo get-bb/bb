@@ -125,102 +125,82 @@ const setLevelInputSchema = z
   .strict();
 export const threadLevelTag = (threadId: string) => `thread:${threadId}`;
 
-export const Notifications = defineService(
-  "push-notifications/delivery",
-  {
-    acknowledge: method({
-      access: "own",
-      alias: "notifications.received",
-      input: z.object({ id: z.string().min(1) }).strict(),
-      output: z.object({ ok: z.literal(true) }).strict(),
-    }),
-    touch: method({
-      access: "own",
-      alias: "presence.touch",
-      input: z.object({ channel: deliveryChannelSchema }).strict(),
-      output: z.object({ ok: z.literal(true) }).strict(),
-    }),
-    test: method({
-      access: "own",
-      alias: "notifications.test",
-      input: z.object({ channel: clientChannelSchema }).strict(),
-      output: z.object({ ok: z.literal(true) }).strict(),
-    }),
-    devices: method({
-      access: "own",
-      alias: "pushSubscriptions.list",
-      input: emptyInputSchema,
-      output: listPushSubscriptionsOutputSchema,
-    }),
-    addDevice: method({
-      access: "own",
-      alias: "pushSubscriptions.add",
-      input: addPushSubscriptionInputSchema,
-      output: z
-        .object({ id: z.string().min(1), created: z.boolean() })
-        .strict(),
-    }),
-    removeDevice: method({
-      access: "own",
-      alias: "pushSubscriptions.remove",
-      input: removePushSubscriptionInputSchema,
-      output: z.object({ ok: z.literal(true) }).strict(),
-    }),
-    listLevels: method({
-      access: "own",
-      alias: "threadNotifications.list",
-      input: z
-        .object({
-          threadIds: z
-            .array(z.string().min(1))
-            .min(1)
-            .max(THREAD_NOTIFICATIONS_LIST_MAX_IDS),
-        })
-        .strict(),
-      output: z
-        .object({
-          threads: z.record(z.string(), threadNotificationInputsSchema),
-        })
-        .strict(),
-    }),
-    levels: state({
-      access: "own",
-      alias: "threadNotifications.keyed",
-      input: levelsInputSchema,
-      output: levelsOutputSchema,
-      keyTags: (key) => [threadLevelTag(key)],
-    }),
-    setLevel: method({
-      access: "own",
-      alias: "threadNotifications.set",
-      input: setLevelInputSchema,
-      output: threadNotificationInputsSchema,
-    }),
-    received: event(clientNotificationSchema, {
-      access: "own",
-      alias: CLIENT_NOTIFICATION_CHANNEL,
-    }),
-    dismissed: event(clientNotificationDismissalSchema, {
-      access: "own",
-      alias: CLIENT_NOTIFICATION_DISMISS_CHANNEL,
-    }),
-  },
-  {
-    formerly: {
-      "push-notifications:delivery": {
-        acknowledge: "acknowledge",
-        touch: "touch",
-        test: "test",
-        devices: "devices",
-        addDevice: "addDevice",
-        removeDevice: "removeDevice",
-        listLevels: "listLevels",
-        levels: "threadNotifications.keyed",
-        setLevel: "setLevel",
-      },
-    },
-  },
-);
+export const Notifications = defineService("push-notifications/delivery", {
+  acknowledge: method({
+    access: "own",
+    alias: "notifications.received",
+    input: z.object({ id: z.string().min(1) }).strict(),
+    output: z.object({ ok: z.literal(true) }).strict(),
+  }),
+  touch: method({
+    access: "own",
+    alias: "presence.touch",
+    input: z.object({ channel: deliveryChannelSchema }).strict(),
+    output: z.object({ ok: z.literal(true) }).strict(),
+  }),
+  test: method({
+    access: "own",
+    alias: "notifications.test",
+    input: z.object({ channel: clientChannelSchema }).strict(),
+    output: z.object({ ok: z.literal(true) }).strict(),
+  }),
+  devices: method({
+    access: "own",
+    alias: "pushSubscriptions.list",
+    input: emptyInputSchema,
+    output: listPushSubscriptionsOutputSchema,
+  }),
+  addDevice: method({
+    access: "own",
+    alias: "pushSubscriptions.add",
+    input: addPushSubscriptionInputSchema,
+    output: z.object({ id: z.string().min(1), created: z.boolean() }).strict(),
+  }),
+  removeDevice: method({
+    access: "own",
+    alias: "pushSubscriptions.remove",
+    input: removePushSubscriptionInputSchema,
+    output: z.object({ ok: z.literal(true) }).strict(),
+  }),
+  listLevels: method({
+    access: "own",
+    alias: "threadNotifications.list",
+    input: z
+      .object({
+        threadIds: z
+          .array(z.string().min(1))
+          .min(1)
+          .max(THREAD_NOTIFICATIONS_LIST_MAX_IDS),
+      })
+      .strict(),
+    output: z
+      .object({
+        threads: z.record(z.string(), threadNotificationInputsSchema),
+      })
+      .strict(),
+  }),
+  levels: state({
+    access: "own",
+    alias: "threadNotifications.keyed",
+    input: levelsInputSchema,
+    output: levelsOutputSchema,
+    keyTags: (key) => [threadLevelTag(key)],
+  }),
+  setLevel: method({
+    access: "own",
+    alias: "threadNotifications.set",
+    input: setLevelInputSchema,
+    output: threadNotificationInputsSchema,
+  }),
+  received: event(clientNotificationSchema, {
+    access: "own",
+    alias: CLIENT_NOTIFICATION_CHANNEL,
+  }),
+  dismissed: event(clientNotificationDismissalSchema, {
+    access: "own",
+    alias: CLIENT_NOTIFICATION_DISMISS_CHANNEL,
+  }),
+});
 export type PushSubscription = z.infer<typeof pushSubscriptionSchema>;
 export type PushSubscriptionSummary = z.infer<
   typeof pushSubscriptionSummarySchema

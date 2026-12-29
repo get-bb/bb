@@ -12,7 +12,7 @@ import {
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { ProviderRetry } from "bb-plugin-provider-retry/contract";
+import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { accessibleService } from "./access.js";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";

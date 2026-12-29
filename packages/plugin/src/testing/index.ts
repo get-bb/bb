@@ -128,40 +128,17 @@ export interface FakeHostInspection extends Omit<
     "agentTools" | "cli" | "httpRoutes" | "schedules" | "services"
   >;
 }
-/** What `renderSlot` needs from the fake of an app service. */
-export interface ServedInApp {
-  readonly key: string;
-  readonly model: object;
-}
-/** A machine service is faked as its callers see it: the machine id comes first. */
-type Fake<S extends Service> = string extends keyof S["members"]
-  ? object
-  : S["on"] extends "host"
-    ? Client<S>
-    : Implementation<S>;
-
-const run = async (_label: string, work: () => unknown) => work();
-
-function serve(
-  { service }: GraphProvider,
-  { handlers }: GraphPublication,
-  invalidated: Served["invalidated"],
-): Served {
-  return {
-    handlers: Object.fromEntries(
-      Object.entries(handlers).map(([method, handle]) => [
-        method,
-        (input: unknown) =>
-          handle(input, {
-            plugin: service.id.split("/")[0]!,
-            user: null,
-            thread: null,
-            signal: new AbortController().signal,
-          }),
-      ]),
-    ),
-    invalidated,
-  };
+/** A bb without a server, for one plugin. */
+export interface FakeHost {
+  readonly pluginId: string;
+  /** What `ctx.storage` is for the plugin. */
+  readonly storage: StorageApi;
+  readonly behavior: FakeHostBehavior;
+  readonly inspection: FakeHostInspection;
+  /** Run what the plugin does when it is installed. */
+  install(): Promise<void>;
+  /** Stop the plugin and delete its files. */
+  dispose(): Promise<void>;
 }
 
 const apis = new WeakMap<FakeHost, BbPluginApi>();

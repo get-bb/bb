@@ -15,6 +15,7 @@ const changes = {
   "project.changed": ["@bb/projects", "onChange"],
   "system.changed": ["@bb/system", "onChange"],
   "system.configChanged": ["@bb/system", "onConfigChange"],
+  "people.changed": ["@bb/system", "onPeopleChange"],
   "connection.changed": ["@bb/realtime", "onConnection"],
 } as const;
 
