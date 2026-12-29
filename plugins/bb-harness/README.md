@@ -100,6 +100,12 @@ with a subscription or an API key. There is one set of sign-ins for the whole
 server, sealed in the plugin's data directory; every bb harness thread uses
 them. The models you are signed in to are the ones the model picker offers.
 
+### Google AI Ultra usage
+
+A signed-in Google AI Ultra plan shows in the Provider usage plugin, under
+"bb harness", with how much of the month's quota is used and when it resets
+(`src/google-usage.ts`). Each signed-in account is listed on its own.
+
 ### More than one account
 
 A provider can be signed in to with several accounts, say a work and a
