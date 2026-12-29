@@ -55,6 +55,7 @@ import {
   listActiveBackgroundTaskCountsByThreadIds,
   listLatestBackgroundTaskStateRowsByItemIds,
   listOpenBackgroundTaskItemRowsForHost,
+  listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost,
   listLatestOpenBackgroundTaskStateRowsForThread,
 } from "../../src/data/events.js";
 import type { ListStoredEventRowsArgs } from "../../src/data/events.js";
@@ -105,7 +106,7 @@ function setup() {
     projectId: project.id,
     providerId: "codex",
   });
-  return { db, project, thread };
+  return { db, host, project, thread };
 }
 
 function pruneThreadEvents(
@@ -4669,6 +4670,67 @@ describe("events", () => {
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: host.id }),
     ).toEqual([]);
   });
+
+  it.each([10, 1_000])(
+    "finds owner-stopped background tasks without reading %i older completions",
+    (history) => {
+      const { db, host, project } = setup();
+      const environment = createEnvironment(db, noopNotifier, {
+        providerOwnsPath: false,
+        projectId: project.id,
+        hostId: host.id,
+      });
+      const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        status: "idle",
+        projectId: project.id,
+        environmentId: environment.id,
+        providerId: "codex",
+      });
+      const completed = (sequence: number, ownerStopped: boolean) => ({
+        threadId: thread.id,
+        sequence,
+        scope: threadScope(),
+        type: "item/backgroundTask/completed" as const,
+        itemId: `task-${sequence}`,
+        itemKind: "backgroundTask" as const,
+        parentToolCallId: null,
+        data: JSON.stringify({ item: { ownerStopped } }),
+      });
+      insertEvents(db, noopNotifier, [
+        ...Array.from({ length: history }, (_, index) =>
+          completed(index + 1, true),
+        ),
+        {
+          threadId: thread.id,
+          sequence: history + 1,
+          scope: threadScope(),
+          type: "client/turn/requested",
+          itemId: null,
+          itemKind: null,
+          parentToolCallId: null,
+          data: "{}",
+        },
+        completed(history + 2, false),
+        completed(history + 3, true),
+      ]);
+      let rowsRead = 0;
+      db.$client.function("json_extract", { varargs: true }, (data) => {
+        rowsRead += 1;
+        return data === JSON.stringify({ item: { ownerStopped: true } })
+          ? 1
+          : 0;
+      });
+
+      const rows = listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost(db, {
+        hostId: host.id,
+        settledSinceMs: 0,
+      });
+
+      expect(rowsRead).toBe(2);
+      expect(rows.map((row) => row.sequence)).toEqual([history + 3]);
+    },
+  );
 
   it("notifies on events-appended per thread", () => {
     const { db, project, thread } = setup();
