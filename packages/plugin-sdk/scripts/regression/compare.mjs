@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -110,7 +110,7 @@ async function snapshot(dir, ref) {
      import { testFactory as previewFactory } from "./packages/plugin-sdk/src/next.ts";
      ${
        pluginApi
-         ? `import { startPlugin } from "./packages/plugin/src/testing/index.ts";
+         ? `import { startPlugin } from "./packages/plugin/src/${existsSync(join(tree, "packages/plugin/src/bb-only/testing")) ? "bb-only/" : ""}testing/index.ts";
      export const testFactory = (plugin) =>
        plugin.apiVersion === "plugin.1"
          ? async (bb) => {
