@@ -108,6 +108,14 @@ export function cancelEnvironmentProvision(
   });
 }
 
+export async function retireEnvironment(
+  command: CommandOf<"environment.retire">,
+  options: CommandDispatchOptions,
+): Promise<Record<string, never>> {
+  await options.runtimeManager.forgetEnvironment(command.environmentId);
+  return {};
+}
+
 function buildOnProgress(args: BuildOnProgressArgs): ProvisionProgressEmitter {
   const { command, options } = args;
   const initiator = command.initiator;

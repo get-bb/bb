@@ -26,7 +26,10 @@ import type {
 import { BRIDGE_JSON_RPC_ERRORS } from "@bb/provider-bridge-protocol";
 import { makeTempDir } from "@bb/test-helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dispatchCommand } from "../../src/command-dispatch.js";
+import {
+  dispatchCommand,
+  dispatchOnlineRpcCommand,
+} from "../../src/command-dispatch.js";
 import {
   resolveRuntimeBridgeLaunch,
   type CommandDispatchOptions,
@@ -703,4 +706,55 @@ describe("thread.stop race semantics", () => {
       expect(runtime.getActiveTurnId("t-aimed") !== null).toBe(!interrupted);
     },
   );
+
+  it("retires an idle non-archiving provider bridge cleanly on environment.retire without unexpected exit", async () => {
+    const harness = await createRaceHarness();
+    let unexpectedExits = 0;
+    void harness.unexpectedProcessExit.then(() => {
+      unexpectedExits += 1;
+    });
+
+    const nonArchivingLaunch: HostDaemonBridgeLaunch = {
+      ...harness.launch,
+      capabilities: {
+        ...harness.launch.capabilities,
+        supportsThreadArchive: false,
+      },
+    };
+    await dispatchCommand(
+      threadStartCommand(harness, {
+        threadId: "t-retire-idle",
+        inputText: "hello",
+        bridgeLaunch: nonArchivingLaunch,
+      }),
+      harness.dispatchOptions,
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(
+          harness.events.some(
+            (event) =>
+              event.threadId === "t-retire-idle" &&
+              event.type === "turn/completed",
+          ),
+        ).toBe(true);
+      },
+      { timeout: 5_000 },
+    );
+
+    const retireResult = await dispatchOnlineRpcCommand(
+      {
+        type: "environment.retire",
+        environmentId: ENVIRONMENT_ID,
+      },
+      harness.dispatchOptions,
+      new AbortController().signal,
+    );
+
+    expect(retireResult).toEqual({});
+    expect(harness.manager.get(ENVIRONMENT_ID)).toBeUndefined();
+    expect(unexpectedExits).toBe(0);
+    expect(harness.requireRuntime().listRunningProviders()).toEqual([]);
+  });
 });

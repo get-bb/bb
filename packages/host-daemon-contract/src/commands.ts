@@ -1801,6 +1801,20 @@ export const hostDaemonCommandRegistry = {
     flushEventsBeforeResult: false,
     envLane: null,
   }),
+  "environment.retire": defineHostDaemonCommandDescriptor({
+    type: "environment.retire",
+    schema: z
+      .object({
+        type: z.literal("environment.retire"),
+        environmentId: z.string().min(1),
+      })
+      .strict(),
+    resultSchema: emptyCommandResultSchema,
+    transport: "onlineRpc",
+    retryable: true,
+    flushEventsBeforeResult: false,
+    envLane: null,
+  }),
   "environment.inspect_cleanup": defineHostDaemonCommandDescriptor({
     type: "environment.inspect_cleanup",
     schema: z
