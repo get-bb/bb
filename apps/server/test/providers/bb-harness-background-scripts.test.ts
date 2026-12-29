@@ -7,6 +7,7 @@ import {
   connectMachine,
   endNaps,
   installBbHarness,
+  lastAnswer,
   listen,
   loadHostHandlers,
   nap,
@@ -21,6 +22,7 @@ import {
   completedTurns,
   createServerPlacedThread,
   getThread,
+  send,
   storedRows,
   waitFor,
   waitForStatus,
@@ -343,6 +345,78 @@ describe.skipIf(process.platform === "win32")(
       expect((await readFile(log, "utf8")).trim()).toBe("done");
       const [ended] = taskRows(thread.id, "item/backgroundTask/completed");
       expect(ended?.data.item).toMatchObject({ taskStatus: "completed" });
+    }, 120_000);
+
+    it("records to its end the turn a script's end opens after a stop, when a message joins it", async () => {
+      setSeam({
+        echo: {
+          answer: ({ messages }) => {
+            const last = messages.at(-1);
+            return last?.role === "user" &&
+              JSON.stringify(last.content).includes("[bb background script")
+              ? {
+                  toolCall: {
+                    name: "codemode",
+                    arguments: {
+                      code: `await tools.wait({ seconds: 4 }); return "looked into it";`,
+                    },
+                  },
+                }
+              : undefined;
+          },
+        },
+      });
+      const thread = await createServerPlacedThread(
+        harness,
+        BB_HARNESS_PROVIDER_ID,
+        [
+          scriptLine(
+            `${AT_ONCE}\nawait tools.wait({ seconds: 3 });\nreturn "ended";`,
+          ),
+          scriptLine(`await tools.wait({ seconds: 60 });`),
+        ].join("\n"),
+      );
+      await waitFor(
+        "the turn to go on beside its background script",
+        async () =>
+          (await tasksOf(thread.id)).length === 1 &&
+          taskRows(thread.id, "item/started").filter(
+            (row) => (row.data.item as { tool?: string }).tool === "codemode",
+          ).length === 2,
+        SLOW,
+      );
+      await api<unknown>(harness, "POST", `/threads/${thread.id}/stop`, {});
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      const opened = await waitFor(
+        "the end of the script to open a turn that works",
+        () => {
+          const turnId = taskRows(thread.id, "turn/started")[1]?.turnId;
+          return taskRows(thread.id, "item/started").find(
+            (row) =>
+              row.turnId === turnId &&
+              (row.data.item as { tool?: string }).tool === "codemode",
+          )?.turnId;
+        },
+        SLOW,
+      );
+      await send(harness, thread.id, "carry on");
+
+      await waitFor(
+        "the turn to end",
+        () => completedTurns(harness, thread.id).length === 2,
+        SLOW,
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      expect(completedTurns(harness, thread.id)).toEqual([
+        "interrupted",
+        "completed",
+      ]);
+      expect(taskRows(thread.id, "turn/started")).toHaveLength(2);
+      expect(
+        taskRows(thread.id, "turn/input/accepted").map((row) => row.turnId),
+      ).toContain(opened);
+      expect(taskRows(thread.id, "client/turn/rejected")).toEqual([]);
+      expect(lastAnswer(harness, thread.id)).toBe("echo: carry on");
     }, 120_000);
   },
 );

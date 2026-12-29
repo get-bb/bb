@@ -10,6 +10,7 @@ const STAMP_TOOL = "echo_server_stamp";
 const CHUNK_DELAY_MS = 70;
 const WAKE_DELAY_MS = 200;
 const SLOW_TURN_MS = 30_000;
+const OUTLIVING_TURN_MS = 1_500;
 const TRICKLE_GAP_MS = 300;
 const PRESENTATION = {
   label: { pending: "Echoing", completed: "Echoed" },
@@ -26,6 +27,8 @@ interface Session {
   providerThreadId: string;
   turns: number;
   timers: Set<ReturnType<typeof setTimeout>>;
+  outlivesStop: boolean;
+  openedItself: boolean;
 }
 
 type ThreadDeltas = Parameters<experimental_PluginServerBridgeHost["emit"]>[1];
@@ -275,8 +278,32 @@ function createBridge(
     }
   }
 
+  async function runAfterStop(
+    threadId: string,
+    session: Session,
+  ): Promise<void> {
+    await pause(session, WAKE_DELAY_MS);
+    session.openedItself = true;
+    host.emit(threadId, [
+      { kind: "turn.open" },
+      ...messageDeltas("outlived-start", ["still working"]),
+    ]);
+    await pause(session, OUTLIVING_TURN_MS);
+    session.openedItself = false;
+    host.emit(threadId, [
+      ...messageDeltas("outlived-end", ["finished after the stop"]),
+      { kind: "turn.boundary", status: "completed" },
+    ]);
+  }
+
   function open(threadId: string, providerThreadId: string): Session {
-    const session = { providerThreadId, turns: 0, timers: new Set<never>() };
+    const session = {
+      providerThreadId,
+      turns: 0,
+      timers: new Set<never>(),
+      outlivesStop: false,
+      openedItself: false,
+    };
     sessions.set(threadId, session);
     return session;
   }
@@ -325,6 +352,13 @@ function createBridge(
       if (/\brefuse\b/u.test(prompt)) {
         return Promise.reject(new Error("The echo agent refuses this turn"));
       }
+      if (session.openedItself) {
+        host.emit(params.threadId, [
+          { kind: "input.accepted", clientRequestId: params.clientRequestId },
+        ]);
+        return Promise.resolve();
+      }
+      session.outlivesStop = /\boutlive\b/u.test(prompt);
       void runTurn(session, params).catch((error: unknown) => {
         log.push({
           call: "turn.aborted",
@@ -340,7 +374,12 @@ function createBridge(
       for (const timer of session?.timers ?? []) {
         clearTimeout(timer);
       }
-      sessions.delete(params.threadId);
+      if (session?.outlivesStop === true) {
+        session.outlivesStop = false;
+        void runAfterStop(params.threadId, session);
+      } else {
+        sessions.delete(params.threadId);
+      }
       log.push({
         call: "threadStop",
         threadId: params.threadId,

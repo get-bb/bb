@@ -174,6 +174,7 @@ export interface EchoAsked {
 export interface EchoReply {
   text?: string;
   error?: string;
+  toolCall?: { name: string; arguments: Record<string, unknown> };
 }
 
 export interface TestSeam {
