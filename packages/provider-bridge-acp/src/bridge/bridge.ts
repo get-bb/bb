@@ -234,8 +234,20 @@ interface AcpNativeConfigState {
 
 type AcpSessionRebuildCause = "cancel-error" | "lost-session";
 
+interface AcpTurnRebuild {
+  replaced: AcpThreadSession;
+  queuedInputs: AcpPendingTurnInput[];
+}
+
+interface AcpThreadSlot {
+  released: boolean;
+  startingTurn: boolean;
+  turnRebuild: AcpTurnRebuild | undefined;
+}
+
 interface AcpThreadSession {
   bbThreadId: string;
+  slot: AcpThreadSlot;
   construction: AcpSessionParams;
   nativeConfig: AcpNativeConfigState;
   providerThreadId: string;
@@ -275,6 +287,7 @@ interface AcpThreadSession {
   grokContextWindowSize: number | undefined;
   promptUsageTotal: ThreadEventTokenUsageBreakdown | null;
   stopping: boolean;
+  disposal: Promise<void> | undefined;
   turnSettled: Promise<void> | undefined;
   pendingPermissions: Set<PendingAcpPermission>;
   sessionGrants: Set<string>;
@@ -292,6 +305,7 @@ type AcpDeferredStartEmitter = (
   rawUpdate?: unknown,
 ) => void;
 
+const slotsByBbThreadId = new Map<string, AcpThreadSlot>();
 const sessionsByBbThreadId = new Map<string, AcpThreadSession>();
 const agentConnections = new Set<AcpAgentConnection>();
 let shuttingDown = false;
@@ -314,30 +328,6 @@ function createBridgeAgentConnection(
 }
 
 const bbThreadIdByProviderThreadId = new Map<string, string>();
-const threadStopEpoch = new Map<string, number>();
-const sessionConstructionEpoch = new Map<string, number>();
-const startingTurnThreads = new Set<string>();
-
-function currentThreadStopEpoch(bbThreadId: string): number {
-  return threadStopEpoch.get(bbThreadId) ?? 0;
-}
-
-function bumpThreadStopEpoch(bbThreadId: string): number {
-  const next = currentThreadStopEpoch(bbThreadId) + 1;
-  threadStopEpoch.set(bbThreadId, next);
-  return next;
-}
-
-function currentSessionConstructionEpoch(bbThreadId: string): number {
-  return sessionConstructionEpoch.get(bbThreadId) ?? 0;
-}
-
-function bumpSessionConstructionEpoch(bbThreadId: string): number {
-  const next = currentSessionConstructionEpoch(bbThreadId) + 1;
-  sessionConstructionEpoch.set(bbThreadId, next);
-  return next;
-}
-
 const unrestoredThreads = new Map<
   string,
   {
@@ -347,7 +337,7 @@ const unrestoredThreads = new Map<
     promptUsageTotal: ThreadEventTokenUsageBreakdown | null;
   }
 >();
-export const pendingRuntimeRequests = new Map<
+const pendingRuntimeRequests = new Map<
   number,
   (response: BridgeJsonRpcResponse) => void
 >();
@@ -2609,6 +2599,41 @@ function liveSessionForThread(
   return session;
 }
 
+function releaseThreadSlot(
+  bbThreadId: string,
+  intent: "interrupt" | "release",
+): void {
+  const slot = slotsByBbThreadId.get(bbThreadId);
+  if (slot === undefined) {
+    return;
+  }
+  slot.released = true;
+  slotsByBbThreadId.delete(bbThreadId);
+  if (slot.turnRebuild !== undefined && intent === "interrupt") {
+    emitForSession(slot.turnRebuild.replaced, ACP_TURN_COMPLETED_METHOD, {
+      threadId: bbThreadId,
+      stopReason: "cancelled",
+    });
+  }
+}
+
+function claimThreadSlot(bbThreadId: string): AcpThreadSlot {
+  releaseThreadSlot(bbThreadId, "interrupt");
+  const slot: AcpThreadSlot = {
+    released: false,
+    startingTurn: false,
+    turnRebuild: undefined,
+  };
+  slotsByBbThreadId.set(bbThreadId, slot);
+  return slot;
+}
+
+function releasedDuringConstruction(bbThreadId: string): Error {
+  return new Error(
+    `ACP session for thread "${bbThreadId}" was released during construction`,
+  );
+}
+
 function removeSession(session: AcpThreadSession): void {
   for (const controller of session.pendingToolCalls) controller.abort();
   if (sessionsByBbThreadId.get(session.bbThreadId) === session) {
@@ -2693,19 +2718,17 @@ function additionalSessionDirectories(
 
 async function startAgentSession(
   request: AcpSessionStartRequest,
+  slot: AcpThreadSlot,
 ): Promise<AcpThreadSession> {
   const params = request.params;
   const bbThreadId = params.threadId;
-  const constructionEpoch = bumpSessionConstructionEpoch(bbThreadId);
 
   const existing = sessionsByBbThreadId.get(bbThreadId);
   if (existing) {
     await stopSession(existing);
   }
-  if (currentSessionConstructionEpoch(bbThreadId) !== constructionEpoch) {
-    throw new Error(
-      `ACP session for thread "${bbThreadId}" was stopped or superseded during construction`,
-    );
+  if (slot.released) {
+    throw releasedDuringConstruction(bbThreadId);
   }
 
   const dialect = resolveAcpDialect({
@@ -2755,10 +2778,8 @@ async function startAgentSession(
   };
 
   const launch = await resolveAgentLaunchArgs(params);
-  if (currentSessionConstructionEpoch(bbThreadId) !== constructionEpoch) {
-    throw new Error(
-      `ACP session for thread "${bbThreadId}" was stopped or superseded during construction`,
-    );
+  if (slot.released) {
+    throw releasedDuringConstruction(bbThreadId);
   }
   if (launch.warning) {
     emitStartNotification(ACP_WARNING_METHOD, {
@@ -2811,6 +2832,7 @@ async function startAgentSession(
   });
   session = {
     bbThreadId,
+    slot,
     construction: params,
     nativeConfig: { configOptions: undefined, models: undefined },
     providerThreadId: "",
@@ -2854,6 +2876,7 @@ async function startAgentSession(
     grokContextWindowSize: undefined,
     promptUsageTotal: null,
     stopping: false,
+    disposal: undefined,
     turnSettled: undefined,
     pendingPermissions: new Set(),
     sessionGrants: new Set(),
@@ -3073,13 +3096,8 @@ async function startAgentSession(
       }
     }
 
-    if (
-      session.stopping ||
-      currentSessionConstructionEpoch(bbThreadId) !== constructionEpoch
-    ) {
-      throw new Error(
-        `ACP session for thread "${bbThreadId}" was released during construction`,
-      );
+    if (session.stopping) {
+      throw releasedDuringConstruction(bbThreadId);
     }
     if (
       dialect.id === "opencode" &&
@@ -3093,14 +3111,6 @@ async function startAgentSession(
         sessionId,
         permissionMode: params.permissionMode,
       });
-    }
-    if (
-      session.stopping ||
-      currentSessionConstructionEpoch(bbThreadId) !== constructionEpoch
-    ) {
-      throw new Error(
-        `ACP session for thread "${bbThreadId}" was released during construction`,
-      );
     }
     if (connection.exited) {
       throw new Error(
@@ -3155,13 +3165,18 @@ async function startAgentSession(
   }
 }
 
-async function stopSession(
+function stopSession(
   session: AcpThreadSession,
   cancelTimeoutMs = THREAD_STOP_CANCEL_TIMEOUT_MS,
 ): Promise<void> {
-  if (session.stopping) {
-    return;
-  }
+  session.disposal ??= interruptSession(session, cancelTimeoutMs);
+  return session.disposal;
+}
+
+async function interruptSession(
+  session: AcpThreadSession,
+  cancelTimeoutMs: number,
+): Promise<void> {
   session.stopping = true;
   dropQueuedTurnInputs(
     session,
@@ -3474,10 +3489,12 @@ function emitSessionUpdate(
   });
 }
 
-async function releaseSession(session: AcpThreadSession): Promise<void> {
-  if (session.stopping) {
-    return;
-  }
+function releaseSession(session: AcpThreadSession): Promise<void> {
+  session.disposal ??= detachSession(session);
+  return session.disposal;
+}
+
+async function detachSession(session: AcpThreadSession): Promise<void> {
   session.stopping = true;
   clearAgentTurnQuietTimer(session);
   dropQueuedTurnInputs(
@@ -3770,15 +3787,10 @@ function runTurn(
   const outputBeforeTurn = session.turnOutputCount;
 
   session.turnSettled = (async () => {
-    const turnStopEpoch = currentThreadStopEpoch(session.bbThreadId);
     let pending = firstInput;
     for (;;) {
-      if (
-        session.stopping ||
-        currentThreadStopEpoch(session.bbThreadId) !== turnStopEpoch
-      ) {
+      if (session.stopping) {
         dropTurnInput(pending, "ACP session is stopping");
-        finishTurn(session, "cancelled");
         return;
       }
 
@@ -3792,12 +3804,8 @@ function runTurn(
           pending.source,
         );
         session = reconciled instanceof Promise ? await reconciled : reconciled;
-        if (
-          session.stopping ||
-          currentThreadStopEpoch(session.bbThreadId) !== turnStopEpoch
-        ) {
+        if (session.stopping) {
           dropTurnInput(pending, "ACP session is stopping");
-          finishTurn(session, "cancelled");
           return;
         }
         setActivePromptKind(session, "turn");
@@ -3860,24 +3868,23 @@ function runTurn(
         scheduleRebuildIfSessionLost(session, error);
         session.promptRequestPending = false;
         cancelPendingPermissions(session);
-        for (const controller of session.pendingToolCalls) controller.abort();
         dropTurnInput(pending, "ACP turn failed before the prompt was sent");
         dropQueuedTurnInputs(
           session,
           "ACP turn failed before the steer was sent",
         );
+        if (session.stopping) {
+          return;
+        }
         session.cancelRequested = false;
-        if (!session.stopping) {
-          const message =
-            error instanceof Error ? error.message : String(error);
-          if (!session.connection.exited) {
-            emitSessionError(session, message);
-          } else if (session.activePromptKind === "turn") {
-            emitForSession(session, "error", {
-              threadId: session.bbThreadId,
-              message,
-            });
-          }
+        const message = error instanceof Error ? error.message : String(error);
+        if (!session.connection.exited) {
+          emitSessionError(session, message);
+        } else if (session.activePromptKind === "turn") {
+          emitForSession(session, "error", {
+            threadId: session.bbThreadId,
+            message,
+          });
         }
         setActivePromptKind(session, null);
         return;
@@ -4057,7 +4064,6 @@ async function rebuildAgentSession(
   session: AcpThreadSession,
   construction: AcpSessionParams,
 ): Promise<AcpThreadSession> {
-  const stopEpoch = currentThreadStopEpoch(session.bbThreadId);
   const previousProviderThreadId = session.providerThreadId;
   const reason = session.connection.exited
     ? session.connection.exitedCleanlyWhileIdle
@@ -4068,9 +4074,11 @@ async function rebuildAgentSession(
       : session.rebuildBeforeNextPrompt === "lost-session"
         ? "The ACP agent lost its session; the session was rebuilt before continuing."
         : "Execution settings changed; the ACP session was rebuilt to apply them.";
-  const queuedInputs = session.queuedInputs.splice(0);
+  const slot = session.slot;
   const continuingTurn = session.activePromptKind === "turn";
+  const queuedInputs = session.queuedInputs.splice(0);
   if (continuingTurn) {
+    slot.turnRebuild = { replaced: session, queuedInputs };
     emitForSession(session, ACP_PROMPT_INTERRUPTED_METHOD, {
       threadId: session.bbThreadId,
     });
@@ -4082,40 +4090,41 @@ async function rebuildAgentSession(
   const instructionsPending = session.pendingInstructions !== undefined;
   let replacement: AcpThreadSession;
   try {
-    replacement = await startAgentSession({
-      kind: "resume",
-      params: construction,
-      resumeProviderThreadId: previousProviderThreadId,
-      continuesTurn: continuingTurn,
-      instructionsPending,
-    });
-  } catch (error) {
-    if (currentThreadStopEpoch(session.bbThreadId) === stopEpoch) {
-      unrestoredThreads.set(session.bbThreadId, {
-        construction,
-        providerThreadId: previousProviderThreadId,
+    replacement = await startAgentSession(
+      {
+        kind: "resume",
+        params: construction,
+        resumeProviderThreadId: previousProviderThreadId,
+        continuesTurn: continuingTurn,
         instructionsPending,
-        promptUsageTotal: session.promptUsageTotal,
+      },
+      slot,
+    );
+  } catch (error) {
+    slot.turnRebuild = undefined;
+    if (slot.released) {
+      throw error;
+    }
+    unrestoredThreads.set(session.bbThreadId, {
+      construction,
+      providerThreadId: previousProviderThreadId,
+      instructionsPending,
+      promptUsageTotal: session.promptUsageTotal,
+    });
+    if (continuingTurn) {
+      const message = error instanceof Error ? error.message : String(error);
+      emitForSession(session, "error", {
+        threadId: session.bbThreadId,
+        message,
       });
-      if (continuingTurn) {
-        const message = error instanceof Error ? error.message : String(error);
-        emitForSession(session, "error", {
-          threadId: session.bbThreadId,
-          message,
-        });
-        emitSessionError(session, message);
-      }
+      emitSessionError(session, message);
     }
     throw error;
   }
-  if (
-    replacement.stopping ||
-    currentThreadStopEpoch(session.bbThreadId) !== stopEpoch
-  ) {
-    await stopSession(replacement);
-    throw new Error(
-      `ACP session for thread "${session.bbThreadId}" was stopped during rebuild`,
-    );
+  slot.turnRebuild = undefined;
+  if (continuingTurn) {
+    setActivePromptKind(replacement, "turn");
+    replacement.turnSettled = session.turnSettled;
   }
   replacement.queuedInputs.push(...queuedInputs);
   for (const grant of session.sessionGrants) {
@@ -4133,18 +4142,22 @@ async function rebuildAgentSession(
 
 async function restoreUnrestoredThread(
   bbThreadId: string,
+  slot: AcpThreadSlot,
 ): Promise<AcpThreadSession | undefined> {
   const unrestored = unrestoredThreads.get(bbThreadId);
   if (unrestored === undefined) {
     return undefined;
   }
-  const replacement = await startAgentSession({
-    kind: "resume",
-    params: unrestored.construction,
-    resumeProviderThreadId: unrestored.providerThreadId,
-    continuesTurn: false,
-    instructionsPending: unrestored.instructionsPending,
-  });
+  const replacement = await startAgentSession(
+    {
+      kind: "resume",
+      params: unrestored.construction,
+      resumeProviderThreadId: unrestored.providerThreadId,
+      continuesTurn: false,
+      instructionsPending: unrestored.instructionsPending,
+    },
+    slot,
+  );
   replacement.promptUsageTotal = unrestored.promptUsageTotal;
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: bbThreadId,
@@ -4657,6 +4670,65 @@ function maintenanceTarget(
   };
 }
 
+async function startTurn(
+  requestId: AcpBridgeRequestId,
+  params: Extract<AcpBridgeCommand, { method: "turn/start" }>["params"],
+  slot: AcpThreadSlot,
+): Promise<void> {
+  let session =
+    liveSessionForThread(params.threadId) ??
+    (await restoreUnrestoredThread(params.threadId, slot));
+  if (session === undefined) {
+    sendError(requestId, -32000, "No active ACP session");
+    return;
+  }
+  if (session.activePromptKind === "agent") {
+    finishAgentTurn(
+      session,
+      agentTurnHasOpenWork(session) ? "cancelled" : "end_turn",
+    );
+  }
+  if (session.activePromptKind !== null) {
+    sendError(requestId, -32000, "A turn is already active");
+    return;
+  }
+  const reconciled = reconcileExecutionSettings(
+    session,
+    params.options,
+    "turn",
+  );
+  session = reconciled instanceof Promise ? await reconciled : reconciled;
+  if (params.options.sessionOptions !== undefined) {
+    try {
+      await applySessionOptionSelections(
+        session,
+        params.options.sessionOptions,
+      );
+    } catch (error) {
+      scheduleRebuildIfSessionLost(session, error);
+      throw error;
+    }
+  }
+  if (slot.released) {
+    sendError(requestId, -32000, "ACP session stopped before the turn started");
+    return;
+  }
+  const pending: AcpPendingTurnInput = {
+    clientRequestId: params.clientRequestId,
+    accepted: false,
+    input: params.input,
+    requestId,
+    options: params.options,
+    source: "turn",
+    interrupt: true,
+  };
+  if (isStandaloneBuiltinCompactCommand(params.input)) {
+    startCompaction(session, pending);
+  } else {
+    runTurn(session, pending);
+  }
+}
+
 async function handleRequest(
   request: AcpBridgeCommand & { id: string | number },
 ): Promise<void> {
@@ -4790,24 +4862,34 @@ async function handleRequest(
         providerLabel: launchSpec.displayName,
         threadId: params.threadId,
       });
-      const session = await startAgentSession(
-        request.method === "thread/resume"
-          ? {
-              kind: "resume",
-              params: sessionParams,
-              resumeProviderThreadId: request.params.providerThreadId,
-              continuesTurn: false,
-              instructionsPending:
-                request.params.providerThreadPrompted === false,
-            }
-          : request.method === "thread/fork"
+      const slot = claimThreadSlot(params.threadId);
+      let session: AcpThreadSession;
+      try {
+        session = await startAgentSession(
+          request.method === "thread/resume"
             ? {
-                kind: "fork",
+                kind: "resume",
                 params: sessionParams,
-                sourceProviderThreadId: request.params.sourceProviderThreadId,
+                resumeProviderThreadId: request.params.providerThreadId,
+                continuesTurn: false,
+                instructionsPending:
+                  request.params.providerThreadPrompted === false,
               }
-            : { kind: "start", params: sessionParams },
-      );
+            : request.method === "thread/fork"
+              ? {
+                  kind: "fork",
+                  params: sessionParams,
+                  sourceProviderThreadId: request.params.sourceProviderThreadId,
+                }
+              : { kind: "start", params: sessionParams },
+          slot,
+        );
+      } catch (error) {
+        if (!slot.released && !unrestoredThreads.has(params.threadId)) {
+          releaseThreadSlot(params.threadId, "release");
+        }
+        throw error;
+      }
       sendResult(request.id, {
         providerThreadId: session.providerThreadId,
         sessionRestorable: session.supportsLoadSession,
@@ -4816,105 +4898,41 @@ async function handleRequest(
     }
 
     case "turn/start": {
-      const params = request.params;
-      if (startingTurnThreads.has(params.threadId)) {
+      const slot = slotsByBbThreadId.get(request.params.threadId);
+      if (slot === undefined) {
+        sendError(request.id, -32000, "No active ACP session");
+        return;
+      }
+      if (slot.startingTurn || slot.turnRebuild !== undefined) {
         sendError(request.id, -32000, "A turn is already active");
         return;
       }
-      const existingLive = liveSessionForThread(params.threadId);
-      if (
-        existingLive !== undefined &&
-        existingLive.activePromptKind !== null &&
-        existingLive.activePromptKind !== "agent"
-      ) {
-        sendError(request.id, -32000, "A turn is already active");
-        return;
-      }
-      const stopEpoch = currentThreadStopEpoch(params.threadId);
-      startingTurnThreads.add(params.threadId);
+      slot.startingTurn = true;
       try {
-        let session =
-          liveSessionForThread(params.threadId) ??
-          (await restoreUnrestoredThread(params.threadId));
-        if (
-          session === undefined ||
-          session.stopping ||
-          currentThreadStopEpoch(params.threadId) !== stopEpoch
-        ) {
-          sendError(request.id, -32000, "No active ACP session");
-          return;
-        }
-        if (session.activePromptKind === "agent") {
-          finishAgentTurn(
-            session,
-            agentTurnHasOpenWork(session) ? "cancelled" : "end_turn",
-          );
-        }
-        if (session.activePromptKind !== null) {
-          sendError(request.id, -32000, "A turn is already active");
-          return;
-        }
-        const reconciled = reconcileExecutionSettings(
-          session,
-          params.options,
-          "turn",
-        );
-        session = reconciled instanceof Promise ? await reconciled : reconciled;
-        if (
-          session.stopping ||
-          currentThreadStopEpoch(params.threadId) !== stopEpoch
-        ) {
-          sendError(
-            request.id,
-            -32000,
-            "ACP session was stopped before the turn started",
-          );
-          return;
-        }
-        if (params.options.sessionOptions !== undefined) {
-          try {
-            await applySessionOptionSelections(
-              session,
-              params.options.sessionOptions,
-            );
-          } catch (error) {
-            scheduleRebuildIfSessionLost(session, error);
-            throw error;
-          }
-          if (
-            session.stopping ||
-            currentThreadStopEpoch(params.threadId) !== stopEpoch
-          ) {
-            sendError(
-              request.id,
-              -32000,
-              "ACP session was stopped before the turn started",
-            );
-            return;
-          }
-        }
-        const pending: AcpPendingTurnInput = {
-          clientRequestId: params.clientRequestId,
-          accepted: false,
-          input: params.input,
-          requestId: request.id,
-          options: params.options,
-          source: "turn",
-          interrupt: true,
-        };
-        if (isStandaloneBuiltinCompactCommand(params.input)) {
-          startCompaction(session, pending);
-        } else {
-          runTurn(session, pending);
-        }
-        return;
+        await startTurn(request.id, request.params, slot);
       } finally {
-        startingTurnThreads.delete(params.threadId);
+        slot.startingTurn = false;
       }
+      return;
     }
 
     case "turn/steer": {
       const params = request.params;
+      const pending: AcpPendingTurnInput = {
+        clientRequestId: params.clientRequestId,
+        accepted: false,
+        input: params.input,
+        requestId: null,
+        options: params.options,
+        source: "steer",
+        interrupt: params.interrupt ?? true,
+      };
+      const rebuild = slotsByBbThreadId.get(params.threadId)?.turnRebuild;
+      if (rebuild !== undefined) {
+        rebuild.queuedInputs.push(pending);
+        sendResult(request.id, { threadId: params.threadId });
+        return;
+      }
       const session = liveSessionForThread(params.threadId);
       if (session === undefined) {
         sendError(request.id, -32000, "No active ACP session");
@@ -4922,19 +4940,7 @@ async function handleRequest(
       }
       if (session.activePromptKind === "agent") {
         sendResult(request.id, { threadId: params.threadId });
-        runTurn(
-          session,
-          {
-            clientRequestId: params.clientRequestId,
-            accepted: false,
-            input: params.input,
-            requestId: null,
-            options: params.options,
-            source: "steer",
-            interrupt: params.interrupt ?? true,
-          },
-          true,
-        );
+        runTurn(session, pending, true);
         return;
       }
       if (session.activePromptKind !== "turn") {
@@ -4944,22 +4950,13 @@ async function handleRequest(
         });
         return;
       }
-      deliverSteer(session, {
-        clientRequestId: params.clientRequestId,
-        accepted: false,
-        input: params.input,
-        requestId: null,
-        options: params.options,
-        source: "steer",
-        interrupt: params.interrupt ?? true,
-      });
+      deliverSteer(session, pending);
       sendResult(request.id, { threadId: params.threadId });
       return;
     }
 
     case "thread/stop": {
-      bumpThreadStopEpoch(request.params.threadId);
-      bumpSessionConstructionEpoch(request.params.threadId);
+      releaseThreadSlot(request.params.threadId, request.params.intent);
       unrestoredThreads.delete(request.params.threadId);
       const session = sessionsByBbThreadId.get(request.params.threadId);
       if (session) {
@@ -5040,9 +5037,9 @@ async function stopAllSessions(): Promise<void> {
     sessions.map((session) => session.connection),
   );
   const results = await Promise.allSettled([
-    ...sessions.map((session) =>
-      stopSession(session, SHUTDOWN_CANCEL_TIMEOUT_MS),
-    ),
+    ...sessions
+      .filter((session) => !session.stopping)
+      .map((session) => stopSession(session, SHUTDOWN_CANCEL_TIMEOUT_MS)),
     ...Array.from(agentConnections)
       .filter((connection) => !sessionConnections.has(connection))
       .map((connection) => connection.kill()),
