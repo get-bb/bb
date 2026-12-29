@@ -269,5 +269,23 @@ it("counts", async () => {
 ```
 
 Pass `services: [fakeService(Counter, { value: () => 3 })]` to test the page
-alone. `bb plugin new --preview-api` writes a page test and the
+alone. A fake checks values like the real service, so an ID needs the right form.
+
+`addedTo`, from the same import, finds what your app adds to another plugin's page:
+
+```ts
+import { fakeService } from "@get-bb/plugin/testing";
+import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { Tasks, TasksView } from "@get-bb/plugins/tasks";
+import app from "./app";
+
+const loaded = await loadPluginApp(app, { pluginId: "my-plugin" });
+renderSlot(
+  addedTo(loaded, TasksView, "detailSection")[0]!,
+  { taskId: "01HZZZZZZZZZZZZZZZZZZZZZZ1" },
+  { services: [fakeService(Tasks, { get: () => null })] },
+);
+```
+
+`bb plugin new --preview-api` writes a page test and the
 `vitest.config.ts` that it needs.

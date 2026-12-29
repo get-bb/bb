@@ -1,1 +1,7 @@
-export { Tasks, TasksView, type Task } from "bb-plugin-tasks/contract";
+export {
+  Tasks,
+  TasksView,
+  type Task,
+  type TaskLabel,
+  type TaskProject,
+} from "bb-plugin-tasks/contract";
