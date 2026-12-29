@@ -132,7 +132,7 @@ function BackgroundScriptDetails({ row }: { row: TimelineWorkflowWorkRow }) {
     output === null;
   return (
     <div
-      className="flex min-w-0 flex-col gap-0.5 pl-8 pr-3 text-xs text-muted-foreground pointer-coarse:-mt-1.5"
+      className="flex min-w-0 flex-col gap-0.5 pl-8 pr-3 text-xs text-muted-foreground pointer-coarse:-mt-1"
       aria-label={`What ${row.description} is doing`}
     >
       {script.currentCall === null ? null : (
@@ -243,7 +243,7 @@ function StopBackgroundActivityButton({
     <Button
       type="button"
       variant="ghost"
-      className="relative -my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-mr-2.5 pointer-coarse:size-8 [&_[data-icon-root]]:size-3"
+      className="relative -my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-ml-3.5 pointer-coarse:-mr-3 pointer-coarse:size-11 pointer-coarse:justify-end pointer-coarse:pr-3 [&_[data-icon-root]]:size-3"
       aria-label={`Stop ${label}: ${row.description}`}
       onClick={() => onStop(row)}
     >
@@ -442,13 +442,13 @@ function BackgroundCommandsCard({
           collapseRef={collapseRef}
           onCollapse={onCollapseClick}
         >
-          <div className="flex flex-col gap-1 py-1.5">
+          <div className="flex flex-col gap-1 py-1.5 pointer-coarse:gap-0 pointer-coarse:py-0">
             {commands.map((row) => {
               const display = backgroundActivityDisplay(row);
               const model = backgroundActivityModel(row);
               return (
                 <div key={row.id} className="flex min-w-0 flex-col">
-                  <div className="flex min-w-0 items-start gap-1.5 px-3 py-0.5 text-xs pointer-coarse:py-2">
+                  <div className="flex min-w-0 items-start gap-1.5 px-3 py-0.5 text-xs pointer-coarse:py-3.5">
                     <span className="flex h-[1lh] w-3.5 shrink-0 items-center">
                       {showRowIcons ? (
                         <Icon
@@ -461,7 +461,7 @@ function BackgroundCommandsCard({
                     <span className="min-w-0 flex-1 text-foreground">
                       <ExpandableLine
                         fullText={row.description}
-                        collapsedClassName="truncate pointer-coarse:-my-2 pointer-coarse:py-2"
+                        collapsedClassName="truncate pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
                       >
                         {row.description}
                       </ExpandableLine>
