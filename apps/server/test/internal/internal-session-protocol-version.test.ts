@@ -52,6 +52,7 @@ describe("internal session protocol version", () => {
               turnCommandThreadIds: [],
               undeliveredEventThreadIds: [],
               loadedEnvironments: [],
+              runningTerminalIds: [],
             }),
           },
         );
@@ -100,6 +101,7 @@ describe("internal session protocol version", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
         }),
       });
 
@@ -148,6 +150,7 @@ describe("internal session protocol version", () => {
             turnCommandThreadIds: [],
             undeliveredEventThreadIds: [],
             loadedEnvironments: [],
+            runningTerminalIds: [],
           }),
         },
       );
@@ -187,6 +190,7 @@ describe("internal session protocol version", () => {
             turnCommandThreadIds: [],
             undeliveredEventThreadIds: [],
             loadedEnvironments: [],
+            runningTerminalIds: [],
           }),
         },
       );
@@ -219,6 +223,7 @@ describe("internal session protocol version", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
           route: null,
         },
       });
@@ -260,6 +265,7 @@ describe("internal session protocol version", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
           route: null,
         },
       });
@@ -283,6 +289,7 @@ describe("internal session protocol version", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
           route: null,
         },
       });
@@ -306,6 +313,7 @@ describe("internal session protocol version", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
           route: null,
         },
       });
@@ -349,6 +357,7 @@ describe("internal session protocol version", () => {
             turnCommandThreadIds: [],
             undeliveredEventThreadIds: [],
             loadedEnvironments: [],
+            runningTerminalIds: [],
             route: null,
           },
         });

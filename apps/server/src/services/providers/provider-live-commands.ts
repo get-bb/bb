@@ -3,7 +3,10 @@ import { COMMAND_TIMEOUT_MS } from "../../constants.js";
 import type { AppDeps } from "../../types.js";
 import { callHostRetryableOnlineRpc } from "../hosts/online-rpc.js";
 import { resolveBridgeLaunchForProviderId } from "../system/provider-bridge-launch.js";
-import { resolveHostProviderEnv } from "../plugins/plugin-agent-contributions.js";
+import {
+  resolveProviderEnvironment,
+  type ProviderEnvironmentScope,
+} from "./provider-environment.js";
 
 export const PROVIDER_LIVE_COMMANDS_FRESH_MS = 60_000;
 const PROVIDER_LIVE_COMMANDS_MAX_ENTRIES = 256;
@@ -94,28 +97,30 @@ export function createProviderLiveCommandsCache(
 
 export async function listProviderLiveCommands(
   deps: AppDeps,
-  args: { hostId: string; providerId: string; cwd: string | null },
+  args: {
+    providerId: string;
+    scope: ProviderEnvironmentScope;
+    cwd: string | null;
+  },
 ): Promise<LiveCommands> {
   const bridgeLaunch = resolveBridgeLaunchForProviderId(deps, args.providerId);
   if (bridgeLaunch === null) {
     return [];
   }
-  const logFields = { hostId: args.hostId, providerId: args.providerId };
+  const { hostId } = args.scope;
+  const logFields = { hostId, providerId: args.providerId };
   try {
-    const contributedEnv = await resolveHostProviderEnv(
-      args.hostId,
-      args.providerId,
-    );
+    const contributedEnv = await resolveProviderEnvironment(deps, args);
     return await deps.providerLiveCommands.read({
       key: JSON.stringify([
-        args.hostId,
+        hostId,
         args.providerId,
         args.cwd,
         contributedEnv.map((entry) => [entry.name, entry.value]),
       ]),
       load: async () => {
         const result = await callHostRetryableOnlineRpc(deps, {
-          hostId: args.hostId,
+          hostId,
           timeoutMs: COMMAND_TIMEOUT_MS,
           command: {
             type: "provider.list_commands",
@@ -128,7 +133,7 @@ export async function listProviderLiveCommands(
         return result.commands;
       },
       onChanged: () =>
-        deps.hub.notifyHost(args.hostId, ["provider-commands-changed"]),
+        deps.hub.notifyHost(hostId, ["provider-commands-changed"]),
       onRefreshError: (error) =>
         deps.logger.warn(
           { err: error, ...logFields },

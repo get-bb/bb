@@ -423,6 +423,37 @@ describe("threads", () => {
     ]);
   });
 
+  it("gives a stopping plugin the thread that the server already created", async () => {
+    const { ctx, sdk, stop } = await startWith([Threads]);
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    for (const [path, id] of [
+      ["threads.spawn", "spawned"],
+      ["threads.fork", "forked"],
+    ] as const)
+      sdk.stub(path, async () => {
+        await answered;
+        return makeThreadResponse({ id });
+      });
+    const created = Promise.all([
+      ctx.threads.spawn({
+        projectId: "project",
+        environment: { type: "project-default" },
+        prompt: "start",
+      }),
+      ctx.threads.fork("source"),
+    ]);
+    await stop();
+    answer();
+
+    expect((await created).map(({ id }) => id)).toEqual(["spawned", "forked"]);
+    await expect(ctx.threads.send("spawned", "late")).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+
   it("keeps the IDs it was given when the options name others", async () => {
     const { ctx, sdk } = await startWith([Threads]);
     sdk.stub("threads.queuedMessages.update", async () => null);

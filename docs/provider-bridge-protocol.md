@@ -579,7 +579,11 @@ it:
    provider that settles an interrupt asynchronously waits for it, bounded,
    and settles the turn itself on timeout; the session on disk stays
    resumable either way. Conformance rule
-   `stop/interrupt-settles-before-result`. The runtime may send a
+   `stop/interrupt-settles-before-result`. A `thread/start` or `turn/start`
+   the bridge is still setting up when the stop arrives fails instead of
+   running afterwards; conformance rule `stop/nothing-after-result` checks
+   this for bridges that opt in with `turnSetupOptions`, execution options
+   that differ from the session's. The runtime may send a
    best-effort `thread/stop { release }` for a session construction that
    timed out on its side, and sweeps a bridge's process group when the bridge
    dies unexpectedly.

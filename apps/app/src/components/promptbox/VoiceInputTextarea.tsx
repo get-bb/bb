@@ -7,6 +7,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import type { VoiceInputTextareaProps } from "@bb/shared-ui/voice-input-textarea";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { transcribeVoiceInput } from "@/lib/api";
+import { useVoiceFieldRecordingKey } from "@/lib/voice-field-scope";
 import { WaveformVisualizer } from "./WaveformVisualizer";
 import { VoiceInputButton } from "./VoiceInputButton";
 import { FailedVoiceRecordings } from "./FailedVoiceRecordings";
@@ -38,18 +39,28 @@ export function VoiceInputTextarea({
     };
   }, []);
 
+  const recordingKey = useVoiceFieldRecordingKey(
+    props.name ?? props["aria-label"] ?? props.placeholder ?? "",
+  );
+  const assertMounted = () => {
+    if (mountedRef.current) return;
+    if (recordingKey === null) {
+      throw new DOMException("Cancelled", "AbortError");
+    }
+    throw new Error("The text box closed before the text was added");
+  };
   const voice = useVoiceInput({
-    recordingKey: null,
+    recordingKey,
+    recordingPlace: "text box",
     onTranscribe: async ({ file, signal }) => {
-      if (!mountedRef.current)
-        throw new DOMException("Cancelled", "AbortError");
+      assertMounted();
       const result = await transcribeVoiceInput(file, undefined, signal);
-      if (!mountedRef.current)
-        throw new DOMException("Cancelled", "AbortError");
+      assertMounted();
       return result.text;
     },
     onTranscript: (transcript) => {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current && recordingKey === null) return;
+      assertMounted();
       const latest = latestRef.current;
       latest.onValueChange(appendTranscript(latest.value, transcript));
     },

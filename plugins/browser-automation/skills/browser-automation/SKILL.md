@@ -26,6 +26,11 @@ bb browser-automation close <session-id>
   instance with `bb browser instances --host <host> --json`. Add
   `--tab <tab-id>` only when the user asked you to use that open tab.
 
+When the user must act in a desktop tab, for example to sign in or approve
+something, run `stop` first and then ask. That gives them the tab, and nothing
+you do later closes it. When they are done, go on in the same tab with a new
+`open` and `--tab <tabId>`, using the `tabId` that `open` and `stop` print.
+
 Never switch machine or backend silently. If one is unavailable or its runtime
 fails to install, report that as a setup problem. `--machine` takes an exact
 host ID or an unambiguous name. Cloud browsers and arbitrary CDP endpoints are

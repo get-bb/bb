@@ -496,6 +496,7 @@ describe("TerminalManager", () => {
         title: "zsh",
       }),
     );
+    expect(harness.manager.listRunningTerminalIds()).toEqual(["term-1"]);
     expect(harness.runtimeManager.get("env-1")?.terminals.has("term-1")).toBe(
       true,
     );
@@ -1470,6 +1471,7 @@ describe("TerminalManager", () => {
     pty.emitExit(0);
     pty.emitExit(0);
 
+    expect(harness.manager.listRunningTerminalIds()).toEqual([]);
     expect(pty.killCalls).toEqual([null]);
     expect(
       harness.messages.filter((message) => message.type === "terminal.exited"),

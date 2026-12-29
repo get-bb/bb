@@ -80,13 +80,16 @@ Returns: `{ checkout: { kind: "branch"; branchName: string; headSha: string | nu
   environmentId: string;
   projectId: string;
   provider: string;
+  threadId?: string;
 } | {
   hostId: string;
   projectId: string;
   provider: string;
+  threadId?: string;
 } | {
   projectId: string;
   provider: string;
+  threadId?: string;
 }
 ```
 

@@ -70,6 +70,7 @@ export function useComposerTypeahead({
           threadProviderCommands: threadProviderCommands ?? null,
           ...(builtinCommands === undefined ? {} : { builtinCommands }),
           environmentId,
+          threadId: commandScope === "thread" ? currentThreadId : null,
         },
       },
     }),

@@ -23,12 +23,10 @@ function found(...repoPaths: string[]) {
 }
 
 function find(folderPaths: string[], maxDepth = 2, maxRepos = 64) {
-  return findGitRepos({
-    type: "host.find_git_repos",
-    folderPaths,
-    maxDepth,
-    maxRepos,
-  });
+  return findGitRepos(
+    { type: "host.find_git_repos", folderPaths, maxDepth, maxRepos },
+    new AbortController().signal,
+  );
 }
 
 beforeEach(() => {

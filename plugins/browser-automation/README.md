@@ -137,9 +137,11 @@ The plugin records every tab opened under the session's control lease, and
 controlled page opens itself, for example with `window.open` and no popup
 features, joins the lease and keeps its opener. A controlled tab closing,
 including a page closing itself, leaves control of the remaining tabs in place;
-control ends when the last one closes. `stop` releases
-control and preserves desktop tabs, including plugin-created ones, until close
-or cleanup.
+control ends when the last one closes. `stop` and Take over give the desktop
+tabs to the user, including plugin-created ones. No later close, expiry, archive,
+or plugin reload closes them. A session that ends another way, such as a run
+timeout, keeps its tabs until close or cleanup. `open` and `stop` return the
+`tabId`, which `open --tab` takes to go on in the same tab.
 
 Local sessions own a Chrome process and a separate, empty profile. Each session owns a
 fresh `DEV_BROWSER_HOME` and socket under the worker's temporary directory.

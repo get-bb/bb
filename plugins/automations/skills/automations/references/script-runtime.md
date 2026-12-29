@@ -93,7 +93,9 @@ a `[bb] warning:` line. A later `bb` call then fails normally.
   or already sent a retry in the run's thread, the automation records the quick
   retry as skipped and waits for its next scheduled run. It runs the quick retry
   itself only when nobody else retries the turn, for example after a failure
-  provider retry does not handle or when that plugin is disabled.
+  provider retry does not handle or when that plugin is disabled. Only a retry
+  of the run's own failed turn counts, not a retry of another turn in the same
+  thread. A scheduled run always starts, also when an older retry is queued.
 - A successful or skipped run clears the failure count. A resume command also
   clears the count.
 - An unavailable target thread disables every enabled automation that targets

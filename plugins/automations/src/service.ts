@@ -69,6 +69,7 @@ import {
 import {
   errorMessage,
   executeAgentRun,
+  readTargetThread,
   executeScriptRun,
   type AgentThreads,
 } from "./run.js";
@@ -971,11 +972,15 @@ export function createAutomationService(args: {
             now: Date.now(),
           });
         };
-        void (async () => {
+        const start = async (): Promise<void> => {
           try {
             if (execution.mode === "agent") {
               await executeAgentRun(bb, db, {
                 threads: args.threads,
+                target: await readTargetThread(bb, {
+                  threads: args.threads,
+                  automation,
+                }),
                 automation,
                 run,
                 execution,
@@ -1006,7 +1011,8 @@ export function createAutomationService(args: {
               "automation-runs-changed",
             ]);
           }
-        })();
+        };
+        void scriptRuns.track(start());
       }
       return { run: toAutomationRunResponse(run) };
     },

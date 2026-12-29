@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 
+import {
+  forgetLoadedPluginCrashesForTest,
+  recordPluginCrash,
+} from "@/lib/plugin-crash-log";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { createStore, Provider } from "jotai";
 import { splitLayoutAtom, maximizedPaneIdAtom } from "@/lib/split-layout/atoms";
@@ -1503,6 +1507,35 @@ describe("PluginDetail banner precedence", () => {
     expect(alerts[0]?.textContent).not.toContain("Restart bb");
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+  });
+
+  it("shows when a part of the plugin's UI crashed and offers its details", () => {
+    const { wrapper } = createQueryClientTestHarness();
+    recordPluginCrash({
+      at: Date.now(),
+      pluginId: managedPlugin.id,
+      slotKind: "navPanel",
+      slotId: "board",
+      name: "Error",
+      message: "kaboom",
+      stack: null,
+      componentStack: null,
+    });
+    render(
+      <PluginDetailBanners
+        plugin={managedPlugin}
+        catalogEntry={null}
+        catalogEntries={[]}
+        onOpenPlugin={vi.fn()}
+      />,
+      { wrapper },
+    );
+
+    expect(screen.getByText(/^Part of its UI crashed on /u)).toBeTruthy();
+    expect(screen.queryByText(/kaboom/u)).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
+    window.localStorage.clear();
+    forgetLoadedPluginCrashesForTest();
   });
 
   it("names the other marketplaces that list an installed plugin's source", () => {

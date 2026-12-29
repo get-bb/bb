@@ -33,6 +33,7 @@ const HOST_DEPENDENCIES = [
 const HOST_DAEMON_FILES = [
   "bb",
   "bb.cmd",
+  "bb-folder-walk-worker.mjs",
   "bb-parcel-watcher-child.mjs",
   "bb-plugin-host-worker.mjs",
   "bb-provider-bridge-worker.mjs",

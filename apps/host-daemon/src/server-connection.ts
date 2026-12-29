@@ -416,6 +416,7 @@ export class ServerConnection {
         undeliveredEventThreadIds:
           this.options.getUndeliveredEventThreadIds?.() ?? [],
         loadedEnvironments: this.options.getLoadedEnvironments?.() ?? [],
+        runningTerminalIds: this.options.getRunningTerminalIds?.() ?? [],
       });
       this.reportedRoute = route;
       this.options.routes.learn(session.serverRoutes);

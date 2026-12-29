@@ -913,15 +913,16 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       environmentId: query.environmentId,
       hostId: query.hostId,
     });
-    const listProviderCommands = async () => {
-      if (!providerHasNativeRootSurface(registration)) {
-        return { commands: [] };
-      }
-      return listProviderNativeCommands(deps, {
-        registration,
-        hostId: workspace.hostId,
-        cwd: workspace.cwd,
-      });
+    if (
+      query.threadId !== undefined &&
+      requirePublicThread(deps.db, query.threadId).projectId !== projectId
+    ) {
+      throw new ApiError(404, "thread_not_found", "Thread not found");
+    }
+    const scope = {
+      hostId: workspace.hostId,
+      projectId,
+      threadId: query.threadId ?? null,
     };
     const readWorkspaceSkills = async (): Promise<
       Pick<WorkspaceAgentContext, "projectSkillSources" | "sharedSkills">
@@ -941,10 +942,16 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
             folderPaths: [],
           });
     const [result, liveCommands, workspaceSkills] = await Promise.all([
-      listProviderCommands(),
+      providerHasNativeRootSurface(registration)
+        ? listProviderNativeCommands(deps, {
+            registration,
+            scope,
+            cwd: workspace.cwd,
+          })
+        : { commands: [] },
       listProviderLiveCommands(deps, {
-        hostId: workspace.hostId,
         providerId: query.provider,
+        scope,
         cwd: workspace.cwd,
       }),
       readWorkspaceSkills(),

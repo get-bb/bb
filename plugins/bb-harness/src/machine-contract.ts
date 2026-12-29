@@ -110,7 +110,6 @@ export const MachineHost = defineService(
             path: z.string(),
             content: z.string(),
             truncated: z.boolean(),
-            chars: z.number().int(),
             bytes: z.number().int(),
           })
           .strict(),

@@ -77,7 +77,7 @@ import {
   listOpenBackgroundTaskItemRowsForHost,
   listOpenBackgroundTaskItemRowsForThread,
   listOpenTurnInputAcceptedRowsByThreadIds,
-  listOwnerStoppedBackgroundTaskRowsForHost,
+  listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost,
   listStoredThreadInteractionLifecycleRows,
   listStoredThreadNoticeAndInteractionRows,
   listStoredBufferedTextDeltaRowsByItems,
@@ -1479,13 +1479,13 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: fixture.hostId }),
   },
   {
-    name: `${EVENTS}#listOwnerStoppedBackgroundTaskRowsForHost`,
+    name: `${EVENTS}#listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost`,
     growsWith: {
       history:
         "Probes each live thread on the host for settled background tasks, and the seed grows the host's threads",
     },
     run: (db, fixture) =>
-      listOwnerStoppedBackgroundTaskRowsForHost(db, {
+      listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost(db, {
         hostId: fixture.hostId,
         settledSinceMs: 0,
       }),
