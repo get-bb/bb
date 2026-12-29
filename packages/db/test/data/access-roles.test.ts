@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   agentReach,
   createConnection,
+  createEnvironment,
   createPerson,
   createProject,
   createThread,
@@ -24,6 +25,7 @@ import {
   setGrant,
   setMemberThreadState,
   setPrivate,
+  updateThread,
   upsertHost,
   type AccessTarget,
   type DbConnection,
@@ -86,6 +88,68 @@ afterEach(() => {
   viewers.close();
   db.$client.close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe("a folder", () => {
+  it("shows to whoever sees a thread in it, and the fast check agrees", () => {
+    const host = upsertHost(db, noopNotifier, { name: "folders" }).id;
+    const folder = (threadIds: string[], projectId = project) => {
+      const { id } = createEnvironment(db, noopNotifier, {
+        projectId,
+        hostId: host,
+        path: `/folders/${Math.random()}`,
+        providerOwnsPath: false,
+        status: "ready",
+      });
+      for (const threadId of threadIds)
+        updateThread(db, noopNotifier, threadId, { environmentId: id });
+      return { id, projectId };
+    };
+    const shared = thread({ isPrivate: true });
+    const folders = {
+      empty: folder([]),
+      open: folder([thread()]),
+      private: folder([thread({ isPrivate: true })]),
+      mixed: folder([thread({ isPrivate: true }), thread()]),
+      mine: folder([thread({ isPrivate: true, by: sam })]),
+      shared: folder([shared]),
+      childOfShared: folder([thread({ parent: shared })]),
+      elsewhere: folder([thread({ projectId: otherProject })], otherProject),
+    };
+    const seen = () => {
+      const reach = personReach(db, sam);
+      return Object.entries(folders)
+        .filter(([, environment]) => {
+          const sees = reach.seesEnvironment(environment);
+          expect(sees).toBe(reach.environment(environment) !== null);
+          return sees;
+        })
+        .map(([name]) => name);
+    };
+    expect(seen()).toEqual([]);
+    give(sam, on.thread(shared), "viewer");
+    expect(seen()).toEqual(["shared", "childOfShared"]);
+    give(sam, on.project(project), "viewer");
+    const inProject = [
+      "empty",
+      "open",
+      "mixed",
+      "mine",
+      "shared",
+      "childOfShared",
+    ];
+    expect(seen()).toEqual(inProject);
+    give(sam, on.project(project), "admin");
+    expect(seen()).toEqual([
+      "empty",
+      "open",
+      "private",
+      "mixed",
+      "mine",
+      "shared",
+      "childOfShared",
+    ]);
+  });
 });
 
 describe("a person's role", () => {
