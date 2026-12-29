@@ -175,8 +175,8 @@ export function registerPeopleRoutes(
       plugins: caller.limited ? [] : plugins.listAudiences(),
     });
   });
-  put(routes.shareMachine, (context, { shared }) => {
-    people.shareMachine(getCaller(context), context.req.param("id"), shared);
+  put(routes.shareMachine, (context, change) => {
+    people.shareMachine(getCaller(context), context.req.param("id"), change);
     return context.json(done);
   });
   put(routes.setPluginAudience, (context, { audience }) => {

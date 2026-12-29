@@ -311,6 +311,12 @@ it("lets a machine without a thread act as the person who owns it", async () => 
   const laptop = callerWith(server, {
     authorization: `Bearer ${createTestDaemonHostKey({ hostId: id })}`,
   });
+  // Sam's agents could run there, so its key isn't the owner's.
+  expect(await laptop.call("GET", "/threads")).toMatchObject({
+    status: 403,
+    body: { code: "machine_key_limited" },
+  });
+  setHostSharing(server.db, { hostId: id, isShared: false });
   expect((await laptop.call("GET", "/threads")).body).toHaveLength(4);
   setHostSharing(server.db, { hostId: id, ownerUserId: sam.id });
   expect((await laptop.call("GET", "/threads")).body).toHaveLength(2);

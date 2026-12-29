@@ -55,6 +55,7 @@ import {
   type PlaceAccessResponse,
   type PlaceSummary,
   type PresenceResponse,
+  type ShareMachineRequest,
   type SharedThingsResponse,
   type SetPersonRoleRequest,
   type SharedPlace,
@@ -694,24 +695,40 @@ export function createPeopleService(deps: PeopleServiceDeps) {
                 name: host.name,
                 ownerId: host.ownerUserId,
                 shared: host.isShared,
+                maxPermissionMode: host.othersMaxPermissionMode,
                 mayChange: role === "admin",
               },
             ];
       });
     },
 
-    shareMachine(caller: Caller, hostId: string, shared: boolean): void {
+    shareMachine(
+      caller: Caller,
+      hostId: string,
+      change: ShareMachineRequest,
+    ): void {
       requireRole(db, caller, "admin", "host", hostId);
       const host = getHost(db, hostId);
       if (host === null || host.destroyedAt !== null)
         throw new ApiError(404, "host_not_found", "Host not found");
-      setHostSharing(db, { hostId, isShared: shared });
-      recordAccessChange(db, {
-        actorUserId: actorOf(caller),
-        action: shared ? "machine-shared" : "machine-unshared",
-        detail: host.name,
+      const { maxPermissionMode, shared } = change;
+      setHostSharing(db, {
+        hostId,
+        ...(shared === undefined ? {} : { isShared: shared }),
+        ...(maxPermissionMode === undefined
+          ? {}
+          : { othersMaxPermissionMode: maxPermissionMode }),
       });
-      hub.closeWindows({ except: getOwnerUserId(db) });
+      if (shared !== undefined && shared !== host.isShared) {
+        recordAccessChange(db, {
+          actorUserId: actorOf(caller),
+          action: shared ? "machine-shared" : "machine-unshared",
+          detail: host.name,
+        });
+        hub.closeWindows({ except: getOwnerUserId(db) });
+      }
+      // Windows show the limit in their permission menu.
+      hub.notifyHost(hostId, ["host-connected"]);
       changed();
     },
 

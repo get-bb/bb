@@ -304,6 +304,7 @@ export function dropThreadTimelineTables(db: DbConnection): void {
 const PEOPLE_COLUMNS = [
   ["hosts", "owner_user_id"],
   ["hosts", "is_shared"],
+  ["hosts", "others_max_permission_mode"],
   ["pending_interactions", "resolved_by_user_id"],
   ["projects", "is_private"],
   ["threads", "is_private"],

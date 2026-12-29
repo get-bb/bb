@@ -25,6 +25,7 @@ import {
   type PresenceResponse,
   type SetPersonRoleRequest,
   type SharedPlace,
+  type ShareMachineRequest,
   type SharedThingsResponse,
 } from "@bb/server-contract";
 import type { DpopSigner } from "../dpop.js";
@@ -50,6 +51,7 @@ export type {
   PresenceResponse,
   SetPersonRoleRequest,
   SharedPlace,
+  ShareMachineRequest,
   SharedThingsResponse,
 } from "@bb/server-contract";
 
@@ -92,10 +94,10 @@ export interface ExperimentalPeopleArea {
   presence(args?: PeopleReadArgs): Promise<PresenceResponse>;
   /** The machines and plugins that other people may use. */
   shared(args?: PeopleReadArgs): Promise<SharedThingsResponse>;
-  shareMachine(args: {
-    hostId: string;
-    shared: boolean;
-  }): Promise<OperationResponse>;
+  /** `maxPermissionMode` limits agents that work for others too. Null takes it away. */
+  shareMachine(
+    args: { hostId: string } & ShareMachineRequest,
+  ): Promise<OperationResponse>;
   setPluginAudience(args: {
     pluginId: string;
     audience: "owner" | "everyone";
@@ -238,12 +240,12 @@ export function createPeopleArea(
         ),
       );
     },
-    async shareMachine({ hostId, shared }) {
+    async shareMachine({ hostId, ...change }) {
       return operationResponseSchema.parse(
         await transport.readJson(
           people().machines[":id"].$put({
             param: { id: hostId },
-            json: { shared },
+            json: change,
           }),
         ),
       );

@@ -68,6 +68,7 @@ function sharing(over: Partial<Record<keyof SharingClient, unknown>> = {}) {
           name: "Mac mini",
           ownerId: null,
           shared: true,
+          maxPermissionMode: null,
           mayChange: true,
         },
       ],
@@ -259,6 +260,19 @@ it("puts everything the owner can share on one page", async () => {
     expect(people.shareMachine).toHaveBeenCalledWith({
       hostId: "host_1",
       shared: false,
+    }),
+  );
+  const limit = screen.getByRole("button", {
+    name: "Limit for other people on Mac mini",
+  });
+  await waitFor(() =>
+    expect((limit as HTMLButtonElement).disabled).toBe(false),
+  );
+  await choose(limit, /Accept Edits at most/);
+  await waitFor(() =>
+    expect(people.shareMachine).toHaveBeenLastCalledWith({
+      hostId: "host_1",
+      maxPermissionMode: "accept-edits",
     }),
   );
   expect(document.body.textContent).toContain("Other people can use 0 of 1.");

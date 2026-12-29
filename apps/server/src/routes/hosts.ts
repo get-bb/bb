@@ -19,7 +19,12 @@ import {
 } from "@bb/host-daemon-contract";
 import type { HostProviderCliInstallJob } from "@bb/server-contract";
 import type { AppDeps } from "../types.js";
-import { viewDeps } from "../services/access/access-check.js";
+import {
+  forbiddenError,
+  getCaller,
+  viewDeps,
+  type Caller,
+} from "../services/access/access-check.js";
 import {
   getProviderInstallations,
   invalidateProviderInstallationStatus,
@@ -72,7 +77,10 @@ import {
   sweepProviderMachine,
 } from "../services/machines/provider-orchestration.js";
 import { getMachineEnrollmentService } from "../services/machines/machine-services.js";
-import { manualHostCommand } from "../services/machines/manual-provider.js";
+import {
+  MANUAL_PROVIDER_ID,
+  manualHostCommand,
+} from "../services/machines/manual-provider.js";
 import { prepareReconnect } from "../services/machines/reconnect.js";
 import { emitPluginHostDeleted } from "../services/plugins/plugin-thread-events.js";
 import { resolveHostProviderEnv } from "../services/plugins/plugin-agent-contributions.js";
@@ -105,6 +113,22 @@ function assertHostManagementAllowed(context: RequestAccessReader): void {
       "Machine credentials cannot manage hosts",
     );
   }
+}
+
+/** People bring machines they have. New ones cost the owner money. */
+function requireOwnMachine(
+  caller: Caller,
+  request: { machineProviderId: string; ownerThreadId?: string },
+): void {
+  if (caller.principal.kind !== "person")
+    throw forbiddenError(caller, "a person, not an agent");
+  if (!caller.reach.works())
+    throw forbiddenError(caller, "the Editor role on this bb or a project");
+  if (
+    request.machineProviderId !== MANUAL_PROVIDER_ID ||
+    request.ownerThreadId !== undefined
+  )
+    throw forbiddenError(caller, "the owner of this bb");
 }
 
 function assertNotServerMachine(deps: AppDeps, hostId: string): void {
@@ -165,7 +189,16 @@ export function registerHostRoutes(
 
   post(routes.create, async (context, payload) => {
     assertHostManagementAllowed(context);
-    return context.json(await submitMachine(deps, payload), 201);
+    const caller = getCaller(context);
+    if (caller.limited) requireOwnMachine(caller, payload);
+    return context.json(
+      await submitMachine(
+        deps,
+        payload,
+        caller.limited ? caller.principal.userId : null,
+      ),
+      201,
+    );
   });
 
   post(routes.createJoinCode, async (context) => {

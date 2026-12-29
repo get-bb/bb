@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -25,6 +26,7 @@ import { sdk } from "@/lib/sdk";
 import { serverMoveStatusQueryKey } from "@/hooks/queries/query-keys";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
+import { setMembership } from "@/lib/membership";
 import { MachinesSettingsSection } from "./MachinesSettingsSection";
 import { focusWithKeyboard } from "@/test/keyboard-focus";
 import { LocationProbe } from "@/test/location-probe";
@@ -47,6 +49,7 @@ vi.mock("@/lib/sdk", () => ({
       experimental_suspend: vi.fn(),
       update: vi.fn(),
     },
+    experimental_people: { shared: vi.fn() },
     system: { config: vi.fn() },
     threads: {
       count: vi.fn(async () => ({ total: 0 })),
@@ -210,6 +213,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => setMembership(false));
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -236,6 +240,34 @@ describe("MachinesSettingsSection", () => {
         screen.queryByRole("region", { name: "dev-vm is offline" }),
       ).toBeNull(),
     );
+  });
+
+  it("shows other people what they can change only on their own machine", async () => {
+    setMembership(true);
+    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
+    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, deskHost]);
+    vi.mocked(sdk.experimental_people.shared).mockResolvedValue({
+      machines: [
+        {
+          id: deskHost.id,
+          name: deskHost.name,
+          ownerId: "usr_sam",
+          shared: false,
+          maxPermissionMode: null,
+          mayChange: true,
+        },
+      ],
+      plugins: [],
+    });
+    stubSidebarBootstrapFetch();
+    renderSection();
+    await screen.findByRole("button", { name: "desk actions" });
+    screen.getByText("MacBook Pro");
+    expect(
+      screen.queryByRole("button", { name: "MacBook Pro actions" }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open MacBook Pro" })).toBeNull();
+    screen.getByRole("button", { name: "Add a machine" });
   });
 
   it("shows the cleanup error in the warning and keeps recovery in the machine menu", async () => {

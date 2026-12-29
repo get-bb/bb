@@ -62,6 +62,7 @@ interface ResolveExistingThreadExecutionPlanArgs {
   executionSource: ThreadExecutionSource;
   hostId?: string | null;
   input: ExistingThreadExecutionInput;
+  senderUserId?: string | null;
   threadId: string;
 }
 
@@ -70,6 +71,7 @@ interface ResolveThreadPermissionModeArgs {
   hostId: string | null;
   lastExecution: RecordedThreadExecutionOptions | null;
   requested?: PermissionMode;
+  senderUserId?: string | null;
   thread: Thread;
 }
 
@@ -117,6 +119,8 @@ function resolveThreadPermissionMode(
         ? normalizeRecordedPermissionMode(args.lastExecution.permissionMode)
         : args.defaults.permissionMode),
     providerId: args.thread.providerId,
+    senderUserId: args.senderUserId,
+    threadId: args.thread.id,
   });
   validateProviderPermissionMode(
     deps.providerRegistry,
@@ -342,6 +346,7 @@ export function resolveExistingThreadExecutionPlanSync(
     ...(args.input.permissionMode !== undefined
       ? { requested: args.input.permissionMode.value }
       : {}),
+    senderUserId: args.senderUserId,
     thread,
   });
 

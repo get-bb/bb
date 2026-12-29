@@ -12,6 +12,7 @@ import {
   getOwnerUserId,
   getProject,
   getThreadPlace,
+  isMachineOfOthers,
   isPersonalProject,
   isPresent,
   listThreadSenders,
@@ -28,6 +29,7 @@ import {
 import type { Context } from "hono";
 import { matchedRoutes } from "hono/route";
 import {
+  MACHINE_KEY_LIMITED_ERROR_CODE,
   PERSON_REMOVED_ERROR_CODE,
   SHARING_OFF_ERROR_CODE,
 } from "@bb/server-contract";
@@ -76,6 +78,17 @@ function refusalOf(db: DbConnection, principal: Principal): ApiError | null {
       401,
       PERSON_REMOVED_ERROR_CODE,
       "You no longer have access to this bb",
+    );
+  if (
+    principal.kind === "machine" &&
+    principal.hostId !== null &&
+    sharingState(db) === "on" &&
+    isMachineOfOthers(db, principal.hostId)
+  )
+    return new ApiError(
+      403,
+      MACHINE_KEY_LIMITED_ERROR_CODE,
+      'Other people can start work on this machine, so bb doesn\'t take its key for its owner. Use bb in a browser, sign this CLI in with "bb access login", or stop sharing the machine in Settings → People.',
     );
   if (
     principal.kind === "person" &&
@@ -237,6 +250,24 @@ export function requireRole(
       caller,
       on === "server" ? `${ROLE_NEEDED[role]} on this bb` : ROLE_NEEDED[role],
     );
+}
+
+/** Whoever works in a project says where it is on their own machine. */
+export function requireSourceRole(
+  db: DbConnection,
+  caller: Caller,
+  source: { projectId: string; hostId: string | null },
+): void {
+  const { hostId, projectId } = source;
+  const isOwnMachine =
+    hostId !== null && roleOn(db, caller.reach, "host", hostId) === "admin";
+  requireRole(
+    db,
+    caller,
+    isOwnMachine ? "editor" : "admin",
+    "project",
+    projectId,
+  );
 }
 
 /** What the live updates of this caller's window may be about. */

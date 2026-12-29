@@ -1,6 +1,12 @@
 import { hostname } from "node:os";
 import { isLoopbackHostname } from "@bb/config/loopback";
-import { accessRoleSchema, type AccessRole } from "@bb/domain";
+import {
+  accessRoleSchema,
+  permissionModeSchema,
+  permissionModeValues,
+  type AccessRole,
+  type PermissionMode,
+} from "@bb/domain";
 import type { BbSdkAreas, Person, PlaceAccessResponse } from "@bb/sdk";
 import { createNodeDpopSigner, generateDpopPrivateJwk } from "@bb/sdk/node";
 import { Command } from "commander";
@@ -54,6 +60,19 @@ const placeOf = ({ project, thread }: PlaceOptions) => ({
   ...(project === undefined ? {} : { projectId: project }),
   ...(thread === undefined ? {} : { threadId: thread }),
 });
+
+function parseLimit(
+  value: string | undefined,
+): PermissionMode | null | undefined {
+  if (value === undefined || value === "none")
+    return value === undefined ? undefined : null;
+  const parsed = permissionModeSchema.safeParse(value);
+  if (!parsed.success)
+    throw new Error(
+      `Expected one of ${permissionModeValues.join(", ")} or none, got "${value}"`,
+    );
+  return parsed.data;
+}
 
 function parseRole(value: string): AccessRole {
   const parsed = accessRoleSchema.safeParse(value);
@@ -538,27 +557,50 @@ export function registerPeopleCommands(
     );
 
   group
-    .command("share-machine <host-id> <state>")
+    .command("share-machine <host-id> [state]")
     .description(
       "Let other people start threads on a machine (on), or keep it for its owner (off)",
     )
+    .option(
+      "--limit <mode>",
+      `The most that agents may do there in threads other people write in: ${permissionModeValues.join(", ")}, or none`,
+    )
     .option(...json)
     .action(
-      action(async (hostId: string, state: string, opts: JsonOptions) => {
-        if (state !== "on" && state !== "off")
-          throw new Error(`Expected "on" or "off", got "${state}"`);
-        const shared = state === "on";
-        const result = await people(createCliBbSdk(getUrl())).shareMachine({
-          hostId,
-          shared,
-        });
-        if (outputJson(opts, { hostId, shared, ...result })) return;
-        console.log(
-          shared
-            ? "People who can write in a project here can now use this machine."
-            : "Only its owner and Admins can start new work on this machine now.",
-        );
-      }),
+      action(
+        async (
+          hostId: string,
+          state: string | undefined,
+          opts: JsonOptions & { limit?: string },
+        ) => {
+          if (state !== undefined && state !== "on" && state !== "off")
+            throw new Error(`Expected "on" or "off", got "${state}"`);
+          if (state === undefined && opts.limit === undefined)
+            throw new Error("Say on, off or --limit <mode>");
+          const limit = parseLimit(opts.limit);
+          const change = {
+            ...(state === undefined ? {} : { shared: state === "on" }),
+            ...(limit === undefined ? {} : { maxPermissionMode: limit }),
+          };
+          const result = await people(createCliBbSdk(getUrl())).shareMachine({
+            hostId,
+            ...change,
+          });
+          if (outputJson(opts, { hostId, ...change, ...result })) return;
+          if (state !== undefined)
+            console.log(
+              state === "on"
+                ? "People who can write in a project here can now use this machine."
+                : "Only its owner and Admins can start new work on this machine now.",
+            );
+          if (limit !== undefined)
+            console.log(
+              limit === null
+                ? "Threads with other people have the same limit as yours there."
+                : `Agents in threads that other people write in run with ${limit} at most.`,
+            );
+        },
+      ),
     );
 
   group

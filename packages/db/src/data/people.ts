@@ -3,6 +3,7 @@ import type {
   AccessLogAction,
   AccessRole,
   IdentityProvider,
+  PermissionMode,
   PluginAudience,
 } from "@bb/domain";
 import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
@@ -21,7 +22,11 @@ import {
   userIdentities,
   users,
 } from "../schema.js";
-import { forgetCachedAccess, type AccessTarget } from "./access-roles.js";
+import {
+  forgetCachedAccess,
+  hasOtherPeople,
+  type AccessTarget,
+} from "./access-roles.js";
 import { getOwnerUserId } from "./users.js";
 
 export type PersonRow = typeof users.$inferSelect;
@@ -392,7 +397,12 @@ export function setPrivate(
 
 export function setHostSharing(
   db: DbQueryConnection,
-  args: { hostId: string; isShared?: boolean; ownerUserId?: string | null },
+  args: {
+    hostId: string;
+    isShared?: boolean;
+    othersMaxPermissionMode?: PermissionMode | null;
+    ownerUserId?: string | null;
+  },
 ): void {
   const { hostId, ...set } = args;
   db.update(hosts).set(set).where(eq(hosts.id, hostId)).run();
@@ -449,6 +459,21 @@ export function countThreadsAt(
         ),
       )
       .get()?.count ?? 0
+  );
+}
+
+/** Whether the key of a machine could be used by someone else's agent. */
+export function isMachineOfOthers(
+  db: DbQueryConnection,
+  hostId: string,
+): boolean {
+  return (
+    hasOtherPeople(db) &&
+    db
+      .select({ isShared: hosts.isShared })
+      .from(hosts)
+      .where(eq(hosts.id, hostId))
+      .get()?.isShared === true
   );
 }
 

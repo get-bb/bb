@@ -64,6 +64,7 @@ import {
 } from "../services/plugins/plugin-machine-provider-registry.js";
 import type { ServerAppDeps, ServerRuntimeConfig } from "../types.js";
 import { viewDeps } from "../services/access/access-check.js";
+import { getRequestUser } from "../request-context.js";
 import type { PluginService } from "../services/plugins/plugin-service.js";
 import { ApiError } from "../errors.js";
 import { readMultipartFormData } from "./multipart-form-data.js";
@@ -695,7 +696,9 @@ export function registerSystemRoutes(
   );
 
   get(routes.executionOptions, async (context, query) =>
-    context.json(await resolveSystemExecutionOptions(deps, query)),
+    context.json(
+      await resolveSystemExecutionOptions(deps, query, getRequestUser(context)),
+    ),
   );
 
   get(routes.aiServices, async (context) =>

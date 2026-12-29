@@ -233,16 +233,19 @@ The machines and plugins that other people may use.
 }
 ```
 
-Returns: `{ machines: { id: string; name: string; ownerId: string | null; shared: boolean; mayChange: boolean; }[]; plugins: { id: string; name: string; audience: "owner" | "everyone"; }[]; }`
+Returns: `{ machines: { id: string; name: string; ownerId: string | null; shared: boolean; maxPermissionMode: "accept-edits" | "auto" | "full" | null; mayChange: boolean; }[]; plugins: { id: string; name: string; audience: "owner" | "everyone"; }[]; }`
 
 ## experimental_people.shareMachine
+
+`maxPermissionMode` limits agents that work for others too. Null takes it away.
 
 `args`:
 
 ```ts
 {
   hostId: string;
-  shared: boolean;
+  maxPermissionMode?: "accept-edits" | "auto" | "full" | null;
+  shared?: boolean;
 }
 ```
 

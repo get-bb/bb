@@ -2,6 +2,7 @@ import {
   accessLevelSchema,
   accessLogActionSchema,
   accessRoleSchema,
+  permissionModeSchema,
   pluginAudienceSchema,
 } from "@bb/domain";
 import { z } from "zod";
@@ -18,6 +19,7 @@ export const INVITE_MAX_USES = 50;
 export const ACCESS_CHANGED_CLOSE_CODE = 4403;
 export const SHARING_OFF_ERROR_CODE = "sharing_off";
 export const SHARING_NEEDS_SIGN_IN_ERROR_CODE = "sharing_needs_sign_in";
+export const MACHINE_KEY_LIMITED_ERROR_CODE = "machine_key_limited";
 export const INVITE_INVALID_ERROR_CODE = "invite_invalid";
 export const INVITE_ALREADY_OWNER_ERROR_CODE = "invite_already_owner";
 
@@ -301,6 +303,8 @@ export const sharedThingsResponseSchema = z
           /** Whose machine it is. Null for one that belongs to the bb. */
           ownerId: z.string().nullable(),
           shared: z.boolean(),
+          /** The most that threads with other people in them may do there. */
+          maxPermissionMode: permissionModeSchema.nullable(),
           mayChange: z.boolean(),
         })
         .strict(),
@@ -320,8 +324,16 @@ export const sharedThingsResponseSchema = z
 export type SharedThingsResponse = z.infer<typeof sharedThingsResponseSchema>;
 
 export const shareMachineRequestSchema = z
-  .object({ shared: z.boolean() })
-  .strict();
+  .object({
+    shared: z.boolean().optional(),
+    /** Null takes the limit for other people away. */
+    maxPermissionMode: permissionModeSchema.nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    "Say what to change: shared or maxPermissionMode",
+  );
 export type ShareMachineRequest = z.infer<typeof shareMachineRequestSchema>;
 
 export const setPluginAudienceRequestSchema = z

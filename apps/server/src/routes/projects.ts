@@ -14,7 +14,12 @@ import {
   deleteMachineEnvironmentVariable,
 } from "../services/machines/environment-storage.js";
 import { isMachineRequest } from "../request-access.js";
-import { viewDeps } from "../services/access/access-check.js";
+import {
+  getCaller,
+  requireRole,
+  requireSourceRole,
+  viewDeps,
+} from "../services/access/access-check.js";
 import { runForCaller } from "../services/plugins/plugin-actor.js";
 import {
   countProjectSources,
@@ -631,6 +636,10 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   post(routes.createSource, async (context, payload) => {
     const projectId = context.req.param("id");
     const project = requirePublicStandardProject(deps.db, projectId);
+    requireSourceRole(deps.db, getCaller(context), {
+      projectId,
+      hostId: payload.hostId,
+    });
     requireNonDestroyedHostWithStatus(deps, payload.hostId);
     assertUsableHostId(deps, { hostId: payload.hostId });
     if (getProjectSourceByHost(deps.db, projectId, payload.hostId)) {
@@ -674,6 +683,9 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), existing);
+    if (payload.isDefault)
+      requireRole(deps.db, getCaller(context), "admin", "project", projectId);
     if (existing.type === "local_path") {
       assertUsableHostId(deps, { hostId: existing.hostId });
       if (payload.path) {
@@ -725,10 +737,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     if (project.kind !== "standard") {
       throw new ApiError(404, "project_not_found", "Project not found");
     }
-    requireProjectSource(deps, {
+    const source = requireProjectSource(deps, {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     const sourceCount = countProjectSources(deps.db, { projectId });
     if (sourceCount <= 1 && project.deletedAt === null) {
       throw new ApiError(
@@ -765,6 +778,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     assertUsableHostId(deps, { hostId: source.hostId });
     assertPathMatchesHostPlatform(deps, {
       hostId: source.hostId,
@@ -783,6 +797,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     assertUsableHostId(deps, { hostId: source.hostId });
     assertPathMatchesHostPlatform(deps, {
       hostId: source.hostId,
@@ -804,6 +819,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     const deleted = deleteProjectSourceFolder(deps.db, deps.hub, {
       projectId,
       projectSourceId: source.id,

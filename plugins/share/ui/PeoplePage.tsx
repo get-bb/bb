@@ -23,6 +23,7 @@ import { useChange, useMe, type Me, type Person } from "../people";
 import { AccessLog } from "./AccessLog";
 import { InviteForm } from "./InviteForm";
 import { InviteRow, keyOf, NeedsSignIn, PersonRow } from "./PlacePanel";
+import { LimitMenu } from "./LimitMenu";
 import { RoleMenu, roleLabel } from "./RoleMenu";
 
 const PERSONAL_PROJECT = "proj_personal";
@@ -238,24 +239,41 @@ function SharedThings() {
       {value.machines.length === 0 ? null : (
         <SettingsSection
           title="Machines"
-          description="On a shared machine, Editors of a project can start threads and run commands."
+          description="On a shared machine, Editors of a project can start threads and run commands. The limit is for agents in threads that other people write in. An Editor can still open a terminal there."
         >
           <SettingsRowList>
-            {value.machines.map(({ id, mayChange, name, shared }) => (
-              <SettingsRow key={id} className="justify-between">
-                <span className="min-w-0 truncate">{name}</span>
-                <Switch
-                  checked={shared}
-                  disabled={busy || !mayChange}
-                  aria-label={`Share ${name}`}
-                  onCheckedChange={(next) =>
-                    void change(() =>
-                      sharing.shareMachine({ hostId: id, shared: next }),
-                    )
-                  }
-                />
-              </SettingsRow>
-            ))}
+            {value.machines.map(
+              ({ id, maxPermissionMode, mayChange, name, shared }) => (
+                <SettingsRow key={id} className="justify-between">
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {shared ? (
+                    <LimitMenu
+                      limit={maxPermissionMode}
+                      label={`Limit for other people on ${name}`}
+                      disabled={busy || !mayChange}
+                      onChoose={(limit) =>
+                        void change(() =>
+                          sharing.shareMachine({
+                            hostId: id,
+                            maxPermissionMode: limit,
+                          }),
+                        )
+                      }
+                    />
+                  ) : null}
+                  <Switch
+                    checked={shared}
+                    disabled={busy || !mayChange}
+                    aria-label={`Share ${name}`}
+                    onCheckedChange={(next) =>
+                      void change(() =>
+                        sharing.shareMachine({ hostId: id, shared: next }),
+                      )
+                    }
+                  />
+                </SettingsRow>
+              ),
+            )}
           </SettingsRowList>
         </SettingsSection>
       )}

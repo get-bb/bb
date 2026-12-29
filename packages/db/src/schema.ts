@@ -296,6 +296,10 @@ export const hosts = sqliteTable(
     ownerUserId: text("owner_user_id").references(() => users.id),
     /** Whether people other than its owner may start work on it. */
     isShared: integer("is_shared", { mode: "boolean" }).notNull().default(true),
+    /** The most that threads with other people in them may do. Null: no own limit. */
+    othersMaxPermissionMode: text(
+      "others_max_permission_mode",
+    ).$type<PermissionMode>(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

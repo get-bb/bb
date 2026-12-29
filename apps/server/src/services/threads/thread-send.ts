@@ -655,6 +655,7 @@ async function sendThreadMessageWithoutContextClear(
     });
   }
   const execution = await buildExecutionOptions(deps, payload, {
+    senderUserId: args.senderUserId,
     threadId: thread.id,
   });
 

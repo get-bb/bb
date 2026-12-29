@@ -1076,6 +1076,12 @@ export function allPeopleQueryKeyPrefix(): readonly [typeof PEOPLE_QUERY_KEY] {
   return [PEOPLE_QUERY_KEY];
 }
 
+export function managedHostsQueryKey(
+  hostIds: readonly string[],
+): readonly [typeof PEOPLE_QUERY_KEY, "managed-hosts", ...string[]] {
+  return [PEOPLE_QUERY_KEY, "managed-hosts", ...hostIds];
+}
+
 export function peopleQueryKey(): readonly [typeof PEOPLE_QUERY_KEY, "list"] {
   return [PEOPLE_QUERY_KEY, "list"];
 }

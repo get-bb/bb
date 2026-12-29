@@ -1289,6 +1289,13 @@
       "when": 1798497468189,
       "tag": "0183_prompt_history_person",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "6",
+      "when": 1798507069258,
+      "tag": "0184_machine_limit_for_others",
+      "breakpoints": true
     }
   ]
 }

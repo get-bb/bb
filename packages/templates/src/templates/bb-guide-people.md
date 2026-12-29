@@ -37,6 +37,19 @@ project. A thread outside projects belongs to whoever started it.
 A private thread or project is seen only by people who were given it, whoever
 started it, and Admins of the whole bb.
 
+## Machines
+
+A machine of the owner is shared unless the owner turns that off: whoever is an Editor
+somewhere can start threads on it. While it is shared, its own key no longer counts as its
+owner, because somebody else's agent could use it. Agents in threads are not affected. A
+`bb` in a plain terminal on it answers "machine_key_limited" until you sign it in with
+`bb access login` or stop sharing the machine.
+
+People can add a machine of their own, with Add a machine in Settings or with
+`bb machine create --provider manual`. It starts out not shared: only they, the owner and
+Admins of the whole bb can use it. Work there uses that machine's own provider sign-ins. An
+Editor can add the folder of a project on their own machine with `bb project source add`.
+
 ## From anywhere, with bb connect
 
 When this bb is on bb connect, invite links start with its getbb.app address. Whoever
@@ -65,7 +78,9 @@ A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neit
   Removing signs out all their devices. Their threads and messages stay.
 - `bb people here` shows who has bb open now. `bb people log` shows who gave whom access.
 - `bb people shared` lists the machines and plugins, and whether others can use them.
-- `bb people share-machine <host-id> <on|off>` lets others start threads on a machine.
+- `bb people share-machine <host-id> [on|off] [--limit <mode>]` lets others start threads on
+  a machine. The limit (accept-edits, auto, full or none) is the most that agents may do there
+  in threads that other people write in. An Editor can still open a terminal.
 - `bb people share-plugin <plugin-id> <everyone|owner>` chooses who can use a plugin.
   With `everyone`, its author's own rules still decide what each person may do.
 
