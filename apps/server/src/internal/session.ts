@@ -285,6 +285,11 @@ export function registerInternalSessionRoutes(
       hasMachineCredential: payload.hasMachineCredential,
     });
 
+    deps.terminalSessions.recordRunningShells({
+      daemonSessionId: session.id,
+      terminalIds: payload.runningTerminalIds,
+    });
+
     const { endedInteractiveRequests } = await handleHostSessionOpened(deps, {
       activeThreads: payload.activeThreads,
       openThreadWork: payload.openThreadWork,

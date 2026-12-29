@@ -1262,6 +1262,33 @@ describe("createHostDaemonApp", () => {
     }
   });
 
+  it("reports the shells that still run when it opens a session", async () => {
+    const { app, fetchRecorder } = await createAppFixture();
+    try {
+      await app.terminalManager.handleMessage({
+        type: "terminal.open",
+        contributedEnv: [],
+        requestId: "open-1",
+        terminalId: "term_running",
+        target: { kind: "host_path", cwd: null },
+        cols: 80,
+        rows: 24,
+        start: { mode: "shell" },
+      });
+
+      await app.connection.start();
+
+      const opened = fetchRecorder.requests
+        .filter((request) => request.pathname === "/internal/session/open")
+        .map((request) => JSON.parse(request.body ?? "{}"));
+      expect(opened[0]).toMatchObject({
+        runningTerminalIds: ["term_running"],
+      });
+    } finally {
+      await app.daemon.shutdown("test", 0);
+    }
+  });
+
   it("logs raw stderr for unexpected provider process exits", async () => {
     const { app, logger, runtimeOptions } = await createAppFixture();
     try {

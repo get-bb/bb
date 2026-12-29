@@ -989,6 +989,7 @@ export async function createHostDaemonApp(
         interactiveRequests: interactiveRequestRegistry.listOpenRequests(),
       }),
     getLoadedEnvironments: () => runtimeManager.listLoadedEnvironments(),
+    getRunningTerminalIds: () => terminalManager.listRunningTerminalIds(),
     onHostRpcRequest: async (message) => {
       const response = await router.handleOnlineRpcRequest(message);
       sendServerMessage(response);

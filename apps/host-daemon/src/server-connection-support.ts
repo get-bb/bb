@@ -97,6 +97,7 @@ export interface ServerConnectionOptions {
   getLoadedEnvironments?: () =>
     | HostDaemonLoadedEnvironment[]
     | Promise<HostDaemonLoadedEnvironment[]>;
+  getRunningTerminalIds?: () => string[];
   onTerminalMessage?: (
     message: HostDaemonServerTerminalMessage,
   ) => void | Promise<void>;
