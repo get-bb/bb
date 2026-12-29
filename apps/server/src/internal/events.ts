@@ -5,6 +5,7 @@ import {
   deriveStoredEventItemFields,
   findLastCompletedRootStoredTurn,
   findLatestUnresolvedClientTurnRequestIdAfterSequence,
+  getAppSettings,
   getLatestStoredThreadProvisioningStatus,
   getThread,
   getLatestThreadSequence,
@@ -798,6 +799,22 @@ function dropInteractionLifecycleEvents(entries: PostableEventBatchEntry[]): {
   return { entries: kept, droppedLifecycleEvents };
 }
 
+export function withoutMutedMcpSignIns(
+  deps: Pick<AppDeps, "db">,
+  entries: ThreadEventIntakeEntry[],
+): ThreadEventIntakeEntry[] {
+  return entries.filter(({ envelope: { event, threadId } }) => {
+    if (event.type !== "provider/warning" || event.mcpSignIn === undefined) {
+      return true;
+    }
+    const { server } = event.mcpSignIn;
+    const providerId = getThread(deps.db, threadId)?.providerId;
+    return !getAppSettings(deps.db).mutedMcpSignIns.some(
+      (muted) => muted.providerId === providerId && muted.server === server,
+    );
+  });
+}
+
 export interface ThreadEventIntakeEntry {
   envelope: HostDaemonEventEnvelope;
   environmentId: string | null;
@@ -947,7 +964,9 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
           events,
         });
       const { entries, droppedLifecycleEvents } =
-        dropInteractionLifecycleEvents(ownedEntries);
+        dropInteractionLifecycleEvents(
+          withoutMutedMcpSignIns(deps, ownedEntries),
+        );
       if (droppedLifecycleEvents.length > 0) {
         deps.logger.warn(
           {

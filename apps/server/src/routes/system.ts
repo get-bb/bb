@@ -344,6 +344,7 @@ export function registerSystemRoutes(
       confirmDesktopQuit:
         settings.confirmDesktopQuit ?? current.confirmDesktopQuit,
       earlyAdopter: settings.earlyAdopter ?? current.earlyAdopter,
+      mutedMcpSignIns: settings.mutedMcpSignIns ?? current.mutedMcpSignIns,
       onboardingCompletedAt:
         settings.onboardingCompletedAt === undefined
           ? current.onboardingCompletedAt

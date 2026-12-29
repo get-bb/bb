@@ -312,6 +312,9 @@ function buildGenericOperationSystemRow({
     operationKind,
     ...(operationKind === "reasoning" ? { reasoningId: message.id } : {}),
     ...peopleNoteSender(message),
+    ...(message.mcpSignIn === undefined
+      ? {}
+      : { mcpSignIn: message.mcpSignIn }),
     title: message.title,
     detail: buildTimelineOperationDetail(message),
     status: message.status ?? null,

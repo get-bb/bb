@@ -507,6 +507,10 @@ Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean;
   machineGitCredentialsEnabled: boolean;
   machineServerUrl: string | null;
   managedBranchPrefix: string;
+  mutedMcpSignIns?: {
+    providerId: string;
+    server: string;
+  }[];
   onboardingCompletedAt?: string | null;
   providerCompletedTurnDisplay: { [key: string]: unknown };
   providerOrder: string[];
@@ -532,6 +536,10 @@ Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean;
   machineGitCredentialsEnabled: boolean;
   machineServerUrl: string | null;
   managedBranchPrefix: string;
+  mutedMcpSignIns?: {
+    providerId: string;
+    server: string;
+  }[];
   onboardingCompletedAt?: string | null;
   providerCompletedTurnDisplay: { [key: string]: unknown };
   providerOrder: string[];
