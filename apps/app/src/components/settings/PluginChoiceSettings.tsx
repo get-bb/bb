@@ -205,11 +205,8 @@ export function usePluginChoices(): PluginChoices {
       description: "The inside of each terminal: its text, colors and search.",
       claimants: terminalRenderers,
       atom: terminalRendererProviderAtom,
-      rule: REPLACEMENT_RULE,
-      builtIn: {
-        title: BB_BUILT_IN,
-        description: "bb's own terminal.",
-      },
+      rule: PLUGIN_ONLY_RULE,
+      builtIn: null,
     },
     {
       kind: "slot",

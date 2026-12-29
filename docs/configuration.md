@@ -1066,7 +1066,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `composer.provider`                   | Plugin key or `__automatic__` (default): the composer that draws the input box                                                                                                                                |
 | `diff.provider`                       | Plugin key, `__builtin__` (bb's diff), or `__automatic__` (default)                                                                                                                                           |
 | `sourceCode.provider`                 | Plugin key, `__builtin__` (bb's source viewer), or `__automatic__` (default)                                                                                                                                  |
-| `terminal.provider`                   | Plugin key, `__builtin__` (bb's own terminal), or `__automatic__` (default)                                                                                                                                   |
+| `terminal.provider`                   | Plugin key or `__automatic__` (default): the plugin that draws terminals                                                                                                                                      |
 | `threadHeader.titleProvider`          | Plugin key, `__builtin__` (bb's thread title), or `__automatic__` (default)                                                                                                                                   |
 | `threadRail.outlineProvider`          | Plugin key, `__builtin__` (bb's thread outline), or `__automatic__` (default)                                                                                                                                 |
 | `fileOpener.byExtension`              | JSON map of extension to plugin key or `__builtin__` (bb's preview), such as `{"md":"simple-notes/docs"}`; a missing extension is Automatic                                                                   |
@@ -1084,7 +1084,8 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `threadContextCard.collapsedSections` | Folded thread context card sections (`<pluginId>/<sectionId>`, or `bb--core/<sectionId>` for bb's own); sections start open and the list is shared by every thread                                            |
 | `infoPanel.collapsedSections`         | Collapsed thread Info panel sections as `<pluginId>/<sectionId>`, such as `bb--core/forks` or `bb--git/commits`; legacy bare ids still resolve                                                                |
 
-A legacy `__builtin__` thread list selection resolves to the bundled plugin.
+A legacy `__builtin__` thread list or terminal selection resolves to the bundled
+plugin.
 
 The provider keys above pick which plugin draws a surface only one plugin can
 draw, with one rule for every slot and every map key, bb's bundled plugins

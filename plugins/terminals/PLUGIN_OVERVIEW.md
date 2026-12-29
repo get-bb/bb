@@ -13,7 +13,7 @@ bb runs the shells and shows the tabs. This plugin keeps the list of terminals i
 
 With this plugin off, bb has no terminals. Shells that are already running keep running, and come back when you turn it on again. bb still closes the ones of a thread that you delete.
 
-Switch how a terminal looks under Settings → Appearance → Terminal. If this one crashes while it draws, bb uses its built-in terminal.
+Switch how a terminal looks under Settings → Appearance → Terminal. If this one crashes while it draws, bb offers to restart it. If the one you installed crashes, this one takes over.
 
 ## Make your own
 

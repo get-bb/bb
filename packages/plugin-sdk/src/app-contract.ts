@@ -3604,8 +3604,8 @@ export interface ExperimentalTerminalRendererProps {
  * a terminal that is starting or gone.
  *
  * Exclusive (see "Exclusive slots" in the Plugin Guide); the user's pick is
- * `terminal.provider`, which can also choose bb's own terminal
- * (`__builtin__`). A component that crashes is replaced by bb's own.
+ * `terminal.provider`. bb's own terminal is the bundled Terminals plugin, which
+ * takes over when another plugin's component crashes.
  */
 export interface ExperimentalTerminalRendererRegistration {
   /** Unique within the plugin; letters, digits, `-`, `_`. */
