@@ -1681,15 +1681,14 @@ export function translateCodexEventToDeltas(
         },
       ];
     case "mcpServer/startupStatus/updated": {
-      const { name, status, error, failureReason } = handledEvent.params;
+      const { name, status, failureReason } = handledEvent.params;
       if (status === "ready") {
         state.mcpServersNeedingSignIn.delete(name);
         return [];
       }
       if (
         status !== "failed" ||
-        (failureReason !== "reauthenticationRequired" &&
-          !(error ?? "").includes("mcp login")) ||
+        failureReason !== "reauthenticationRequired" ||
         state.mcpServersNeedingSignIn.has(name)
       ) {
         return [];
