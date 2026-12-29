@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import type { ChangedMessage } from "@bb/domain";
 import { createRealtimeCacheEffects } from "./realtime-cache-effects";
 import { useDeletedResourceRouteOwner } from "./cache-owners/resource-route-owner";
+import { createAccessChangeOwner } from "./cache-owners/access-change-owner";
 import { createArchivedThreadBrowserOwner } from "./cache-owners/archived-thread-browser-owner";
 import { wsManager } from "../lib/ws";
 import { getDesktopBrowserApi } from "../lib/bb-desktop";
@@ -41,11 +43,19 @@ export function useWebSocket(): void {
     const unsubscribeThreadTimeline = wsManager.onThreadTimeline((signal) => {
       applyThreadTimelineSignal(queryClient, signal);
     });
-    const unsubscribe = wsManager.onChanged((message) => {
+    const handleChanged = (message: ChangedMessage) => {
       cacheEffects.handleChanged(message);
       onDeletedResourceRouteChange(message);
       handleArchivedThreadBrowsers.handleChanged(message);
-    });
+    };
+    const unsubscribe = wsManager.onChanged(handleChanged);
+    const unsubscribeAccessChange = wsManager.onConnected(
+      createAccessChangeOwner({
+        onChanged: handleChanged,
+        queryClient,
+        readThread: (threadId) => sdk.threads.get({ threadId }),
+      }).handleConnected,
+    );
 
     wsManager.connect();
 
@@ -57,6 +67,7 @@ export function useWebSocket(): void {
       releaseHeldThreadTimelineTags();
       unsubscribeThreadTimeline();
       unsubscribe();
+      unsubscribeAccessChange();
     };
   }, [queryClient]);
 }

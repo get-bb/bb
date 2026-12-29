@@ -56,6 +56,7 @@ A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neit
 - `bb people rename <name> [--person <person>]` and `bb people remove <person>`.
   Removing signs out all their devices. Their threads and messages stay.
 - `bb people here` shows who has bb open now. `bb people log` shows who gave whom access.
+- `bb people shared` lists the machines and plugins, and whether others can use them.
 - `bb people share-machine <host-id> <on|off>` lets others start threads on a machine.
 - `bb people share-plugin <plugin-id> <everyone|owner>` chooses who can use a plugin.
   With `everyone`, its author's own rules still decide what each person may do.

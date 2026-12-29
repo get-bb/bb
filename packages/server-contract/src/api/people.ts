@@ -14,6 +14,8 @@ export const PERSON_NAME_MAX_LENGTH = 80;
 export const INVITE_MAX_DAYS = 30;
 export const INVITE_MAX_USES = 50;
 
+/** Closes the websocket of someone whose rights changed. They connect again. */
+export const ACCESS_CHANGED_CLOSE_CODE = 4403;
 export const SHARING_OFF_ERROR_CODE = "sharing_off";
 export const SHARING_NEEDS_SIGN_IN_ERROR_CODE = "sharing_needs_sign_in";
 export const PERSON_REMOVED_ERROR_CODE = "person_removed";
@@ -286,6 +288,35 @@ export const presenceResponseSchema = z
   })
   .strict();
 export type PresenceResponse = z.infer<typeof presenceResponseSchema>;
+
+/** What other people may use besides threads and projects. */
+export const sharedThingsResponseSchema = z
+  .object({
+    machines: z.array(
+      z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          /** Whose machine it is. Null for one that belongs to the bb. */
+          ownerId: z.string().nullable(),
+          shared: z.boolean(),
+          mayChange: z.boolean(),
+        })
+        .strict(),
+    ),
+    /** Only the owner sees and changes these. */
+    plugins: z.array(
+      z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          audience: pluginAudienceSchema,
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type SharedThingsResponse = z.infer<typeof sharedThingsResponseSchema>;
 
 export const shareMachineRequestSchema = z
   .object({ shared: z.boolean() })

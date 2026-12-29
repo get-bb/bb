@@ -204,6 +204,24 @@ describe("inviting", () => {
     setRequireSignIn(server.db, false);
     expect(await code()).toBe("sharing_needs_sign_in");
   });
+
+  it("needs no other experiment for sign-in, and keeps it while people are here", async () => {
+    const isRequired = async () =>
+      (await owner.call("GET", "/access/session")).body.requireSignIn;
+    addPerson(server, "Noor");
+    setExperiments(server.db, { serverRoutes: false, sharing: true });
+    expect(await isRequired()).toBe(true);
+    setRequireSignIn(server.db, false);
+    expect(
+      (await owner.call("PUT", "/access/require-sign-in", { enabled: true }))
+        .body.requireSignIn,
+    ).toBe(true);
+    expect(
+      (await owner.call("PUT", "/settings/experiments", { sharing: false }))
+        .status,
+    ).toBe(200);
+    expect(await isRequired()).toBe(true);
+  });
 });
 
 describe("who may do what", () => {

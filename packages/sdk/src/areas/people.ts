@@ -10,6 +10,7 @@ import {
   personSchema,
   placeAccessResponseSchema,
   presenceResponseSchema,
+  sharedThingsResponseSchema,
   type AccessLogResponse,
   type CreateInviteRequest,
   type CreateInviteResponse,
@@ -24,6 +25,7 @@ import {
   type PresenceResponse,
   type SetPersonRoleRequest,
   type SharedPlace,
+  type SharedThingsResponse,
 } from "@bb/server-contract";
 import type { DpopSigner } from "../dpop.js";
 import {
@@ -48,6 +50,7 @@ export type {
   PresenceResponse,
   SetPersonRoleRequest,
   SharedPlace,
+  SharedThingsResponse,
 } from "@bb/server-contract";
 
 export interface PeopleReadArgs {
@@ -87,6 +90,8 @@ export interface ExperimentalPeopleArea {
   ): Promise<AccessLogResponse>;
   /** Who has bb open now, and which threads. */
   presence(args?: PeopleReadArgs): Promise<PresenceResponse>;
+  /** The machines and plugins that other people may use. */
+  shared(args?: PeopleReadArgs): Promise<SharedThingsResponse>;
   shareMachine(args: {
     hostId: string;
     shared: boolean;
@@ -223,6 +228,13 @@ export function createPeopleArea(
       return presenceResponseSchema.parse(
         await transport.readJson(
           people().presence.$get({}, ...signalRequestArgs(input?.signal)),
+        ),
+      );
+    },
+    async shared(input) {
+      return sharedThingsResponseSchema.parse(
+        await transport.readJson(
+          people().shared.$get({}, ...signalRequestArgs(input?.signal)),
         ),
       );
     },

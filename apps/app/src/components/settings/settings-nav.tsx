@@ -3,6 +3,7 @@ import {
   useSettingsNavSections,
   useSettingsSections,
 } from "@/hooks/useSettingsNavSections";
+import { usePluginSettingsEntries } from "@/hooks/usePluginSettingsSections";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
 import {
@@ -12,10 +13,9 @@ import {
   SETTINGS_SECTION_ROUTE_PATH,
 } from "@/lib/route-paths";
 import type { SettingsNavSection } from "@/lib/settings-sections";
-import {
-  buildPluginSettingsEntries,
-  type PluginSettingsEntry,
-} from "@/lib/plugin-settings-entries";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
+
+const NO_PLUGINS: readonly [] = [];
 
 export interface SettingsNavState {
   activeSection: string | null;
@@ -69,7 +69,6 @@ export function resolveSettingsRoute({
 export function useSettingsNavState(): SettingsNavState {
   const location = useLocation();
   const fileOpeners = usePluginSlotKind("fileOpeners");
-  const settingsSections = usePluginSlotKind("settingsSections");
   const sections = useSettingsNavSections(fileOpeners);
   const allSections = useSettingsSections();
   const pluginListQuery = usePluginShellSummary();
@@ -77,11 +76,8 @@ export function useSettingsNavState(): SettingsNavState {
   const { activePluginId, activeSection, hasUnknownSection } =
     resolveSettingsRoute({ ...location, sections: allSections });
 
-  const installedPlugins = pluginListQuery.data ?? [];
-  const pluginEntries = buildPluginSettingsEntries({
-    installedPlugins,
-    settingsSections,
-  });
+  const installedPlugins = pluginListQuery.data ?? NO_PLUGINS;
+  const pluginEntries = usePluginSettingsEntries(installedPlugins);
 
   return {
     activePluginId,

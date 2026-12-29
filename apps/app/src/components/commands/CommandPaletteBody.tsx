@@ -1,3 +1,4 @@
+import { usePluginSettingsEntries } from "@/hooks/usePluginSettingsSections";
 import { useServerChoices } from "@/hooks/useServerChoices";
 import {
   useCallback,
@@ -24,7 +25,6 @@ import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { buildSettingsPaletteActions } from "@/lib/command-palette/palette-settings-actions";
 import { buildPluginPagePaletteActions } from "@/lib/command-palette/palette-plugin-page-actions";
 import {
-  buildPluginSettingsEntries,
   type PluginSettingsCandidate,
 } from "@/lib/plugin-settings-entries";
 import { useSettingsNavSections } from "@/hooks/useSettingsNavSections";
@@ -62,16 +62,8 @@ export function CommandPaletteBody({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const fileOpeners = usePluginSlotKind("fileOpeners");
   const navPanels = usePluginSlotKind("navPanels");
-  const pluginSettingsSections = usePluginSlotKind("settingsSections");
   const settingsSections = useSettingsNavSections(fileOpeners);
-  const pluginSettingsEntries = useMemo(
-    () =>
-      buildPluginSettingsEntries({
-        installedPlugins,
-        settingsSections: pluginSettingsSections,
-      }),
-    [installedPlugins, pluginSettingsSections],
-  );
+  const pluginSettingsEntries = usePluginSettingsEntries(installedPlugins);
   const settingsActions = useMemo(
     () =>
       buildSettingsPaletteActions({

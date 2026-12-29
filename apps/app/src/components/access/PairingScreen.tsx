@@ -119,6 +119,17 @@ function CodePairingScreen({ reason }: PairingScreenProps) {
       >
         <div className="space-y-1">
           <h1 className="text-base font-semibold">Sign in to this bb</h1>
+          {reason === "person_removed" && (
+            <p className="text-sm">
+              You no longer have access to this bb. Ask its owner for a new
+              invite.
+            </p>
+          )}
+          {reason === "sharing_off" && (
+            <p className="text-sm">
+              The owner of this bb has turned sharing off.
+            </p>
+          )}
           <p className="text-sm text-subtle-foreground">
             On the server machine run <code>bb access pair</code>, or open
             Settings → Devices on a device that is already signed in, then enter

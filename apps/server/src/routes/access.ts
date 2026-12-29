@@ -1,4 +1,4 @@
-import { getExperiments, getRequireSignIn, setRequireSignIn } from "@bb/db";
+import { getRequireSignIn, setRequireSignIn } from "@bb/db";
 import {
   ACCESS_CREDENTIAL_LABEL_MAX_LENGTH,
   ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
@@ -33,6 +33,7 @@ import {
 import type { AccessCredential } from "../services/access/access-service.js";
 import {
   assertSignInMayEnd,
+  isSignInAvailable,
   isSignInRequired,
 } from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
@@ -197,7 +198,7 @@ export function changeRequireSignIn(
   if (access.kind !== "owner") {
     throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
   }
-  if (enabled && !getExperiments(deps.db).serverRoutes) {
+  if (enabled && !isSignInAvailable(deps.db)) {
     throw new ApiError(
       409,
       ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
@@ -217,16 +218,16 @@ export function changeRequireSignIn(
   return { requireSignIn: isSignInRequired(deps.db) };
 }
 
-export function turnSignInOffIfServerRoutesFlips(
+export function turnSignInOffWithItsExperiments(
   context: RequestAccessReader,
   deps: AccessRouteDeps,
   write: () => void,
 ): void {
-  const before = getExperiments(deps.db).serverRoutes;
+  const before = isSignInAvailable(deps.db);
   deps.db.transaction(() => {
     write();
     if (
-      getExperiments(deps.db).serverRoutes !== before &&
+      isSignInAvailable(deps.db) !== before &&
       getRequireSignIn(deps.db)
     ) {
       changeRequireSignIn(context, deps, false);

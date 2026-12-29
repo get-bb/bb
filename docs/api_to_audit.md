@@ -381,7 +381,12 @@ Docs: `frontend-hooks-and-ui.md`.
 Before stabilization, verify split panes, side chat, inline queued-message
 editing, palette invocation from each, plugin reload, and rebinding.
 
-## `settingsSection.experimental_page`
+## `settingsSection.experimental_page` and `experimental_access`
+
+`experimental_page: "people"` mounts a section on Settings → People, and
+`experimental_access: "everyone"` shows a section to people other than the owner
+of a bb. Without it only the owner sees it, on whichever page it is. Callers:
+bb's own Share and Push notifications plugins.
 
 `experimental_page: "mobile"` mounts a plugin settings section only on
 Settings → Mobile, and only when that plugin owns the selected access

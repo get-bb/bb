@@ -1,6 +1,6 @@
 # bb SDK: experimental_people
 
-17 methods of `experimental_people`: experimental_people.
+18 methods of `experimental_people`: experimental_people.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -221,6 +221,19 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 ```
 
 Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
+
+## experimental_people.shared
+
+The machines and plugins that other people may use.
+
+`args` (optional):
+
+```ts
+{
+}
+```
+
+Returns: `{ machines: { id: string; name: string; ownerId: string | null; shared: boolean; mayChange: boolean; }[]; plugins: { id: string; name: string; audience: "owner" | "everyone"; }[]; }`
 
 ## experimental_people.shareMachine
 

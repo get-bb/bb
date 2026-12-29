@@ -26,6 +26,7 @@ import type {
   HostDaemonSessionCloseReason,
 } from "@bb/host-daemon-contract";
 import {
+  ACCESS_CHANGED_CLOSE_CODE,
   pluginSignalSchema,
   serverMessageSchema,
   terminalServerMessageSchema,
@@ -79,9 +80,6 @@ export interface ClientViewer {
     id: string,
   ): boolean;
 }
-
-/** The person's rights changed. The app connects again and loads everything. */
-export const ACCESS_CHANGED_CLOSE_CODE = 4403;
 
 export type ServerChangedMessage =
   | (Extract<

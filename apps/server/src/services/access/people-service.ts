@@ -20,6 +20,7 @@ import {
   listHosts,
   listInvites,
   listPeople,
+  listPublicHosts,
   personReach,
   recordAccessChange,
   removePerson,
@@ -51,6 +52,7 @@ import {
   type PlaceAccessResponse,
   type PlaceSummary,
   type PresenceResponse,
+  type SharedThingsResponse,
   type SetPersonRoleRequest,
   type SharedPlace,
 } from "@bb/server-contract";
@@ -637,6 +639,25 @@ export function createPeopleService(deps: PeopleServiceDeps) {
           ),
         })),
       };
+    },
+
+    machines(caller: Caller): SharedThingsResponse["machines"] {
+      return listPublicHosts(db).flatMap((host) => {
+        const role = caller.limited
+          ? roleOn(db, caller.reach, "host", host.id)
+          : "admin";
+        return role === null || role === "viewer"
+          ? []
+          : [
+              {
+                id: host.id,
+                name: host.name,
+                ownerId: host.ownerUserId,
+                shared: host.isShared,
+                mayChange: role === "admin",
+              },
+            ];
+      });
     },
 
     shareMachine(caller: Caller, hostId: string, shared: boolean): void {

@@ -253,6 +253,7 @@ export const v1Api = {
   "bb.sdk.experimental_people.setPrivate": { to: "sharing.setPrivate" },
   "bb.sdk.experimental_people.setRole": { to: "sharing.setRole" },
   "bb.sdk.experimental_people.shareMachine": { to: "sharing.shareMachine" },
+  "bb.sdk.experimental_people.shared": { to: "sharing.shared" },
   "bb.sdk.experimental_promptHistory.list": { to: "promptHistory.list" },
   "bb.sdk.experimental_server.cancelMove": { to: "serverMove.cancelMove" },
   "bb.sdk.experimental_server.checkMove": { to: "serverMove.checkMove" },

@@ -1160,11 +1160,18 @@ export function collectPluginAppRegistrations(
           registration.description,
         );
         const page = registration.experimental_page;
-        if (page !== undefined && page !== "mobile") {
-          throw new Error(`${kind}: experimental_page must be "mobile"`);
+        if (page !== undefined && page !== "mobile" && page !== "people") {
+          throw new Error(
+            `${kind}: experimental_page must be "mobile" or "people"`,
+          );
+        }
+        const access = registration.experimental_access;
+        if (access !== undefined && access !== "everyone") {
+          throw new Error(`${kind}: experimental_access must be "everyone"`);
         }
         collected.settingsSections.push({
           ...(page !== undefined ? { experimental_page: page } : {}),
+          ...(access !== undefined ? { experimental_access: access } : {}),
           id,
           ...(title !== undefined ? { title } : {}),
           ...(description !== undefined ? { description } : {}),

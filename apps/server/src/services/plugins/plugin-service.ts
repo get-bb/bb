@@ -336,6 +336,8 @@ export interface PluginService {
   shellSummary(): PluginShellSummaryResponse;
   /** Whether people other than the owner can use a plugin. */
   isOpenToEveryone(id: string): boolean;
+  /** Who may use each running plugin. */
+  listAudiences(): { id: string; name: string; audience: PluginAudience }[];
   /** The owner's answer to who may use a plugin. */
   setAudience(id: string, audience: PluginAudience): boolean;
   /** Why this caller may not use a route of a plugin, if so. */
@@ -2030,6 +2032,16 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     shellSummary,
     isOpenToEveryone,
     partProblem,
+    listAudiences: () =>
+      [...loaded]
+        .map(([id, { manifest }]) => ({
+          id,
+          name: manifest.name ?? id,
+          audience: isOpenToEveryone(id)
+            ? ("everyone" as const)
+            : ("owner" as const),
+        }))
+        .sort((left, right) => left.name.localeCompare(right.name)),
     setAudience(id, audience) {
       if (!getInstalledPlugin(deps.db, id)) return false;
       chooseAudience(id, audience);

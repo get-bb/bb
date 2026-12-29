@@ -45,6 +45,7 @@ import {
   NavigationBadgeSources,
   type NavigationBadges,
 } from "./navigationBadges";
+import { useIsMember } from "@/lib/membership";
 import {
   createSidebarNavigationRows,
   getResourceNavigationRoutePath,
@@ -173,9 +174,10 @@ export function SidebarNavigationModelProvider({
 }: SidebarNavigationHostOptions & { children: ReactNode }) {
   const store = useStore();
   const panelEntries = usePluginNavPanelChrome();
+  const isMember = useIsMember();
   const rows = useMemo(
-    () => createSidebarNavigationRows(panelEntries),
-    [panelEntries],
+    () => createSidebarNavigationRows(panelEntries, { isMember }),
+    [isMember, panelEntries],
   );
   const arrangement = useSidebarNavigationArrangement(
     rows,

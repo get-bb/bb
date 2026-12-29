@@ -150,7 +150,7 @@ function coreRegistration(target: keyof typeof builtins, registration: object) {
       : target === targets.tab
         ? { target: "experimental_target" }
         : target === targets.settingsSection
-          ? { page: "experimental_page" }
+          ? { page: "experimental_page", access: "experimental_access" }
           : {};
   return Object.fromEntries(
     Object.entries(registration).map(([key, value]) => [

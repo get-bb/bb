@@ -31,6 +31,7 @@ import {
   SETTINGS_COMPACT_DROPDOWN_TRIGGER_CLASS,
   SETTINGS_DROPDOWN_CONTENT_CLASS,
 } from "@/components/settings/settings-dropdown";
+import { useIsMember } from "@/lib/membership";
 import { useUpdateAppearance } from "@/hooks/mutations/settings-page-mutations";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useAppThemePreview } from "@/hooks/useAppThemePreview";
@@ -416,11 +417,13 @@ export function AppearanceSettings() {
   const systemConfigQuery = useSystemConfig();
   const appearance = systemConfigQuery.data?.appearance ?? defaultAppTheme;
   const updateAppearanceMutation = useUpdateAppearance();
+  const isMember = useIsMember();
   const appThemePreview = useAppThemePreview();
   return (
     <AppearanceSettingsSection
       appearance={appearance}
       appearanceDisabled={
+        isMember ||
         systemConfigQuery.data === undefined ||
         updateAppearanceMutation.isPending
       }

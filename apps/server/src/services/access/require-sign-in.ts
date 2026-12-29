@@ -11,8 +11,17 @@ import {
 } from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
 
+/**
+ * Two experiments bring sign-in. Once other people use a bb it stays, whatever
+ * is switched off, because without it each of them would be the owner.
+ */
+export function isSignInAvailable(db: DbConnection): boolean {
+  const { serverRoutes, sharing } = getExperiments(db);
+  return serverRoutes || sharing || hasOtherPeople(db);
+}
+
 export function isSignInRequired(db: DbConnection): boolean {
-  return getExperiments(db).serverRoutes && getRequireSignIn(db);
+  return getRequireSignIn(db) && isSignInAvailable(db);
 }
 
 /** Without sign-in nobody can tell one person from another. */

@@ -508,6 +508,36 @@ export function registerPeopleCommands(
     );
 
   group
+    .command("shared")
+    .description(
+      "List the machines and plugins, and whether other people can use them",
+    )
+    .option(...json)
+    .action(
+      action(async (opts: JsonOptions) => {
+        const shared = await people(createCliBbSdk(getUrl())).shared();
+        if (outputJson(opts, shared)) return;
+        table(
+          ["What", "ID", "Name", "For"],
+          [
+            ...shared.machines.map(({ id, name, shared: open }) => [
+              "machine",
+              id,
+              name,
+              open ? "everyone who can write in a project" : "its owner",
+            ]),
+            ...shared.plugins.map(({ audience, id, name }) => [
+              "plugin",
+              id,
+              name,
+              audience,
+            ]),
+          ],
+        );
+      }),
+    );
+
+  group
     .command("share-machine <host-id> <state>")
     .description(
       "Let other people start threads on a machine (on), or keep it for its owner (off)",

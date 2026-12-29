@@ -376,9 +376,10 @@ dashboard code with `npx -p bb-app@latest bb connect --code <code>`.
 
 Sign-in is optional until it is turned on. It needs the `serverRoutes`
 experiment (`bb settings experiment serverRoutes true`, or Settings →
-Experiments; on for early adopters), which adds Settings → Devices; it is
-enforced only while that experiment and Require sign-in are both on. Turning
-the experiment off, or on again, also turns Require sign-in off. With either off (the default), a request without a credential is let in as it always was, and a
+Experiments; on for early adopters) or the `sharing` one, which add Settings →
+Devices; it is enforced only while one of them and Require sign-in are on. Turning
+the last of them off, or on again, also turns Require sign-in off, unless other
+people use this bb. With either off (the default), a request without a credential is let in as it always was, and a
 stale or foreign credential is ignored. With it on, every request needs a
 credential and bb trusts no request for its address, so a reverse proxy or TCP
 forwarder on the server machine cannot hand strangers access. On the server

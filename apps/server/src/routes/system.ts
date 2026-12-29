@@ -16,7 +16,7 @@ import {
 } from "../request-access.js";
 import { serverAccessOverview } from "../services/machines/server-access.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
-import { turnSignInOffIfServerRoutesFlips } from "./access.js";
+import { turnSignInOffWithItsExperiments } from "./access.js";
 import {
   getAppSettings,
   listRunningThreads,
@@ -352,7 +352,7 @@ export function registerSystemRoutes(
           ? showUnhandledProviderEvents
           : diagnosticValue,
     });
-    turnSignInOffIfServerRoutesFlips(context, deps, () =>
+    turnSignInOffWithItsExperiments(context, deps, () =>
       setAppSettings(deps.db, updatedSettings),
     );
     if (current.telemetryEnabled && !updatedSettings.telemetryEnabled) {
@@ -388,7 +388,7 @@ export function registerSystemRoutes(
   });
 
   put(routes.experiments, async (context, payload) => {
-    turnSignInOffIfServerRoutesFlips(context, deps, () =>
+    turnSignInOffWithItsExperiments(context, deps, () =>
       setExperiments(deps.db, payload),
     );
     await pluginService.experimentsChanged();

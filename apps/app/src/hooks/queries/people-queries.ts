@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { setMembership } from "@/lib/membership";
 import { sdk } from "@/lib/sdk";
 import { currentPersonQueryKey, peopleQueryKey } from "./query-keys";
 import { systemConfigQueryOptions } from "./system-queries";
@@ -15,6 +17,12 @@ export function useCurrentPerson() {
     queryFn: ({ signal }) => sdk.experimental_people.me({ signal }),
     enabled: useSharingEnabled(),
   });
+}
+
+/** Keeps `useIsMember` right. Called once, by the app itself. */
+export function useMembershipSync(): void {
+  const isMember = useCurrentPerson().data?.person?.isOwner === false;
+  useEffect(() => setMembership(isMember), [isMember]);
 }
 
 /**

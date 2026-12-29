@@ -4,6 +4,7 @@ import {
   type ThreadTimelineSubscriptionTarget,
 } from "@bb/domain";
 import {
+  ACCESS_CHANGED_CLOSE_CODE,
   changedMessageLenientSchema,
   pluginSignalLenientSchema,
   pongMessageLenientSchema,
@@ -38,6 +39,8 @@ export type WebSocketConnectedEvent =
   | {
       reconnected: true;
       disconnectedAt: number;
+      /** What this person may see or do has changed. */
+      accessChanged?: true;
     };
 type ConnectedCallback = (event: WebSocketConnectedEvent) => void;
 type ConnectionStateCallback = () => void;
@@ -149,6 +152,7 @@ export class WebSocketManager {
   private hiddenAt: number | null = null;
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private watchesReleased = false;
+  private accessChanged = false;
   private wakeEpisodeCount = 0;
   private wakeEpisode: number | null = null;
   private readonly minReconnectionDelay =
@@ -192,8 +196,13 @@ export class WebSocketManager {
           ...this.timelineTagsFor(targets),
         });
       const event: WebSocketConnectedEvent = reconnected
-        ? { reconnected, disconnectedAt: disconnectedAt ?? Date.now() }
+        ? {
+            reconnected,
+            disconnectedAt: disconnectedAt ?? Date.now(),
+            ...(this.accessChanged && { accessChanged: true }),
+          }
         : { reconnected };
+      this.accessChanged = false;
       for (const callback of this.connectedCallbacks) {
         callback(event);
       }
@@ -205,7 +214,8 @@ export class WebSocketManager {
       this.handleIncomingMessage(event.data);
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
+      if (event?.code === ACCESS_CHANGED_CLOSE_CODE) this.accessChanged = true;
       if (this.pongTimer !== null) {
         this.replaceSocket(this.lastServerActivityAt);
         return;

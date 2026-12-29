@@ -33,6 +33,7 @@ This index lists every command path that the core CLI registers, including alias
 - `bb people remove`
 - `bb people here`
 - `bb people log`
+- `bb people shared`
 - `bb people share-machine`
 - `bb people share-plugin`
 

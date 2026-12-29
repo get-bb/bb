@@ -27,6 +27,7 @@ import {
   invalidateAccessCredentials,
 } from "@/hooks/cache-owners/access-credentials-cache-owner";
 import { writeCachedRequireSignIn } from "@/hooks/cache-owners/system-config-cache-owner";
+import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { sdk } from "@/lib/sdk";
@@ -267,6 +268,7 @@ function SignInNote() {
 export function DevicesSettingsSection() {
   const queryClient = useQueryClient();
   const now = useNow(60_000);
+  const isMember = useIsMember();
   const requireSignIn = useSystemConfig().data?.requireSignIn ?? false;
   const change = useMutation({
     mutationFn: changeRequireSignIn,
@@ -305,9 +307,12 @@ export function DevicesSettingsSection() {
 
   return (
     <>
-      <SettingsSection title="Sign-in" banner={<SignInNote />}>
+      <SettingsSection
+        title="Sign-in"
+        banner={isMember ? null : <SignInNote />}
+      >
         <SettingsRowList>
-          <SettingsRow>
+          <SettingsRow className={isMember ? "hidden" : undefined}>
             <SettingsWithControl
               label="Require sign-in"
               description={

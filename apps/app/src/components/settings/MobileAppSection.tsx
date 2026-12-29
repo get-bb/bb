@@ -1,4 +1,4 @@
-import { PluginMobileSettingsSections } from "@/components/plugin/PluginSettingsSections";
+import { PluginPageSettingsSections } from "@/components/plugin/PluginSettingsSections";
 import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
 import { MobileServerAccess } from "@/components/machines/MachineAccessSettings";
 import { mobileAppDownloads } from "@bb/domain";
@@ -102,7 +102,7 @@ export function MobileAppSection() {
       {!handshake && (
         <MobileServerAccess
           renderPluginSettings={(pluginId) => (
-            <PluginMobileSettingsSections pluginId={pluginId} />
+            <PluginPageSettingsSections page="mobile" pluginId={pluginId} />
           )}
         />
       )}

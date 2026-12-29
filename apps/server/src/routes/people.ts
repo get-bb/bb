@@ -33,7 +33,10 @@ export function registerPeopleRoutes(
   app: Hono,
   deps: Pick<ServerAppDeps, "access" | "config">,
   people: PeopleService,
-  plugins: Pick<PluginService, "getDisplayName" | "setAudience">,
+  plugins: Pick<
+    PluginService,
+    "getDisplayName" | "listAudiences" | "setAudience"
+  >,
 ): void {
   const { del, get, patch, post, put } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (message) =>
@@ -143,6 +146,13 @@ export function registerPeopleRoutes(
     );
   });
 
+  get(routes.shared, (context) => {
+    const caller = getCaller(context);
+    return context.json({
+      machines: people.machines(caller),
+      plugins: caller.limited ? [] : plugins.listAudiences(),
+    });
+  });
   put(routes.shareMachine, (context, { shared }) => {
     people.shareMachine(getCaller(context), context.req.param("id"), shared);
     return context.json(done);
