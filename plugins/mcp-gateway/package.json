@@ -37,8 +37,8 @@
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
     "@bb/text-utils": "workspace:*",
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "smol-toml": "^1.9.1",
     "strip-json-comments": "^5.0.3",
     "zod": "^4.6.7"
