@@ -1,19 +1,15 @@
 import { type CSSProperties, useId, useState } from "react";
 import { generatedLook, type Look } from "./contract.js";
-import { PixelArt, pixelNames, pixelColors, pixelFaces } from "./pixel-art.js";
 import { SoftArt, forms, hues } from "./soft-art.js";
 import "./appearance.css";
 
 type SpriteStyle = CSSProperties & { "--bots-offset": string };
 type StageStyle = CSSProperties & { "--bots-accent": string };
 
-const styles = ["Plush", "Pop", "Pixel"];
 const moves = ["Still", "Blink", "Float", "Hop"];
-const accessories = ["None", "Sprig", "Glasses", "Beanie", "Headset"];
 const expressions = ["Bright", "Happy", "Dreamy", "Curious"];
 const characters = forms.map(([name]) => name);
 const colors = hues.map(([name, , soft]) => ({ name, tone: soft }));
-const pixels = pixelColors.map(([name, , , tone]) => ({ name, tone }));
 
 export function Sprite({
   look,
@@ -24,7 +20,6 @@ export function Sprite({
   small?: boolean;
   phase?: number;
 }) {
-  const pixel = look[4] === 2;
   const timing: SpriteStyle = { "--bots-offset": `${-phase}s` };
   return (
     <svg
@@ -32,9 +27,9 @@ export function Sprite({
       className="bots-sprite"
       data-motion={moves[look[3]]}
       style={timing}
-      viewBox={pixel ? "0 0 16 16" : "0 0 100 100"}
+      viewBox="0 0 100 100"
     >
-      {pixel ? <PixelArt look={look} /> : <SoftArt look={look} small={small} />}
+      <SoftArt look={look} small={small} />
     </svg>
   );
 }
@@ -64,17 +59,10 @@ function openDialog(dialog: HTMLDialogElement | null) {
   return () => dialog.close?.();
 }
 
-function shuffled(style: number): Look {
+function shuffled(): Look {
   const pick = (choices: { length: number }) =>
     Math.floor(Math.random() * choices.length);
-  return [
-    pick(characters),
-    pick(hues),
-    pick(expressions),
-    pick(moves),
-    style,
-    pick(accessories),
-  ];
+  return [pick(characters), pick(hues), pick(expressions), pick(moves)];
 }
 
 export function AppearanceEditor({
@@ -94,12 +82,10 @@ export function AppearanceEditor({
   const [draft, setDraft] = useState(look);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [, color, face, , style] = draft;
-  const pixel = style === 2;
-  const palette = pixel ? pixels : colors;
+  const [, color, face] = draft;
   const stage: StageStyle = {
     position: "relative",
-    "--bots-accent": palette[color].tone,
+    "--bots-accent": colors[color].tone,
   };
   function update(next: Look) {
     setError("");
@@ -123,13 +109,13 @@ export function AppearanceEditor({
   }
   function choices(
     label: string,
-    slot: 0 | 1 | 2 | 3 | 4 | 5,
+    slot: 0 | 1 | 2 | 3,
     names: readonly string[],
   ) {
     const kind = slot === 0 ? "characters" : slot === 1 ? "colors" : "segments";
     return (
       <section>
-        {slot !== 4 && <h3>{label}</h3>}
+        <h3>{label}</h3>
         <div role="group" aria-label={label} className={`bots-${kind}`}>
           {names.map((name, i) => (
             <button
@@ -145,9 +131,9 @@ export function AppearanceEditor({
               }}
             >
               {slot === 0 ? (
-                <Sprite look={[i, color, face, 0, style, 0]} />
+                <Sprite look={[i, color, face, 0]} />
               ) : slot === 1 ? (
-                <span style={{ backgroundColor: palette[i].tone }}>
+                <span style={{ backgroundColor: colors[i].tone }}>
                   {color === i && <Icon path="M5 12l4.5 4.5L19 7" />}
                 </span>
               ) : (
@@ -181,7 +167,7 @@ export function AppearanceEditor({
             <Icon path="M6 6l12 12M6 18L18 6" />
           </button>
         </header>
-        <div className="bots-stage" data-style={styles[style]} style={stage}>
+        <div className="bots-stage" style={stage}>
           <div className="bots-preview">
             <Sprite look={draft} />
           </div>
@@ -189,7 +175,7 @@ export function AppearanceEditor({
             type="button"
             title="Shuffle look"
             aria-label="Shuffle look"
-            onClick={() => update(shuffled(style))}
+            onClick={() => update(shuffled())}
           >
             <Icon path="M3 6Q3 3 6 3H18Q21 3 21 6V18Q21 21 18 21H6Q3 21 3 18Z M7.5 7.5h.3m8.7 0h.3M12 12h.3M7.5 16.5h.3m8.7 0h.3" />
           </button>
@@ -198,15 +184,13 @@ export function AppearanceEditor({
             <strong>{title}</strong>
           </div>
         </div>
-        {choices("Style", 4, styles)}
-        {choices("Character", 0, pixel ? pixelNames : characters)}
+        {choices("Character", 0, characters)}
         {choices(
           "Color",
           1,
-          palette.map((item) => item.name),
+          colors.map((item) => item.name),
         )}
-        {!pixel && choices("Accessory", 5, accessories)}
-        {choices("Expression", 2, pixel ? pixelFaces : expressions)}
+        {choices("Expression", 2, expressions)}
         {choices("Motion", 3, moves)}
         {error && <p role="alert">{error}</p>}
         <footer>

@@ -8,8 +8,6 @@ export const appearance = z.tuple([
   choice(10),
   choice(4),
   choice(4),
-  choice(3),
-  choice(5),
 ]);
 export type Look = z.infer<typeof appearance>;
 export function generatedLook(thread: string): Look {
@@ -20,8 +18,6 @@ export function generatedLook(thread: string): Look {
     ((h >>> 4) & 255) % 10,
     (h >>> 12) & 3,
     1 + (((h >>> 16) & 255) % 3),
-    (h >>> 18) & 1,
-    ((h >>> 19) & 255) % 5,
   ];
 }
 export const schedule = z

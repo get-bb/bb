@@ -221,10 +221,6 @@
   width: var(--bots-size);
   aspect-ratio: 1;
 }
-.bots-stage[data-style="Pixel"] .bots-preview {
-  width: calc(var(--bots-size) - 22px);
-  margin: 11px;
-}
 .bots-editor .bots-stage button {
   position: absolute;
   right: 10px;
@@ -331,12 +327,6 @@
   font-size: 12px;
   border-radius: 6px;
 }
-.bots-segments[aria-label="Style"] button {
-  font-weight: 520;
-}
-.bots-segments[aria-label="Accessory"] button {
-  font-size: 11.5px;
-}
 .bots-segments button[aria-pressed="true"] {
   background: var(--bots-paper);
   box-shadow:
@@ -384,9 +374,6 @@
   .bots-segments button,
   .bots-editor footer button {
     height: 36px;
-  }
-  .bots-segments[aria-label="Accessory"] button {
-    font-size: 11px;
   }
   .bots-characters {
     gap: 4px;

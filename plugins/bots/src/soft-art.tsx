@@ -46,83 +46,6 @@ export const hues = [
   ["Ink", "#20212d", "#474759"],
 ] as const;
 
-const ink = "#1d1b31";
-
-function Accessory({
-  kind,
-  shape,
-  y,
-}: {
-  kind: number;
-  shape: number;
-  y: number;
-}) {
-  switch (kind) {
-    case 1:
-      return (
-        <g
-          transform={`translate(${shape === 0 ? 58 : 50} ${[14, 21, 10, 16, 26, 12][shape]}) rotate(${shape === 1 ? -15 : 4})`}
-        >
-          <path d="M0 3L1 -6" stroke="#0a6549" strokeWidth="3" />
-          <path d="M1 -3Q-16 1 -19 -14Q-2 -16 1 -3" fill="#087947" />
-          <path d="M0 -4Q0 -23 20 -20Q19 -4 0 -4" fill="#68b91b" />
-          <path d="M2 -6L12 -14" stroke="#adf85e" strokeWidth="1.6" />
-        </g>
-      );
-    case 2:
-      return (
-        <g
-          transform={`translate(50 ${y}) rotate(-3)`}
-          stroke={ink}
-          fill="none"
-          strokeWidth="3.6"
-        >
-          <path
-            d="M-41 -4L-29 -2M-2 -1Q0 -4 2 -1M29 -2L40 -5"
-            strokeWidth="3.3"
-          />
-          <circle cx="-15" r="13.6" />
-          <circle cx="15" r="13.6" />
-        </g>
-      );
-    case 3:
-      return (
-        <g
-          transform={`translate(50 ${[13, 15, 12, 14, 14, 11][shape]}) rotate(-13)`}
-          fill="none"
-        >
-          <path d="M-25 6Q-22 -19 1 -19Q22 -19 26 6Z" fill="#34285c" />
-          <ellipse cx="1" cy="-19" rx="7" ry="7" fill="#ff7033" />
-          <path
-            d="M-10 -1Q-9 -13 -3 -15M9 -1Q9 -13 3 -15"
-            stroke="#514874"
-            strokeWidth="2.4"
-          />
-          <path d="M-25 6Q0 1 25 6" stroke="#211b3e" strokeWidth="12" />
-          <path d="M-24 3Q0 -1 24 3" stroke="#514874" strokeWidth="2" />
-        </g>
-      );
-    case 4:
-      return (
-        <g fill="none">
-          <path d="M7 51C3 -10 95 -14 93 51" stroke={ink} strokeWidth="6" />
-          <path d="M6 46Q7 22 22 14" stroke="#4c4d63" strokeWidth="1.7" />
-          {[-1, 1].map((side) => (
-            <g
-              key={side}
-              transform={`translate(${50 + 43 * side} 52) rotate(${-9 * side})`}
-            >
-              <rect x="-8" y="-16" width="16" height="32" rx="7" fill={ink} />
-              <path d={`M${4 * side} -10V6`} stroke="#53556e" strokeWidth="3" />
-            </g>
-          ))}
-        </g>
-      );
-    default:
-      return null;
-  }
-}
-
 function Eyes({
   face,
   dark,
@@ -220,23 +143,17 @@ function Felt({
 }
 
 export function SoftArt({ look, small }: { look: Look; small: boolean }) {
-  const [shape, color, face, motion, style, accessory] = look;
+  const [shape, color, face, motion] = look;
   const [, path, y] = forms[shape];
   const [, tone, soft] = hues[color];
-  const plush = style === 0;
-  const dark = plush && color !== 9;
-  const scale = [1, 0.9, 1, 0.86, 0.93][accessory];
-  const top = [0, 10, 0, 12, 4][accessory];
+  const dark = color !== 9;
   const blink = motion !== 0 && face !== 2;
   return (
-    <g
-      transform={`translate(${50 * (1 - scale)} ${top}) scale(${scale})`}
-      strokeLinecap="round"
-    >
-      {plush && !small ? (
+    <g strokeLinecap="round">
+      {!small ? (
         <Felt path={path} tone={tone} soft={soft} />
       ) : (
-        <path d={path} fill={plush ? soft : tone} />
+        <path d={path} fill={soft} />
       )}
       <g transform={`translate(50 ${y}) rotate(-3)`}>
         <g className={motion ? "bots-gaze" : undefined}>
@@ -250,7 +167,6 @@ export function SoftArt({ look, small }: { look: Look; small: boolean }) {
           )}
         </g>
       </g>
-      <Accessory kind={accessory} shape={shape} y={y} />
     </g>
   );
 }

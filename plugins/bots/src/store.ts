@@ -9,6 +9,8 @@ CREATE TABLE bots(
 );
 CREATE INDEX bots_due ON bots(due) WHERE due IS NOT NULL;
 `,
+  `UPDATE bots SET settings=json_remove(settings,'$.look[5]','$.look[4]')
+   WHERE json_array_length(settings,'$.look')=6;`,
 ];
 const row = z.object({ owner: z.string(), settings: z.string() });
 const occurrence = z.object({

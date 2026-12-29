@@ -14,9 +14,9 @@ bb bots update <thread> '{"schedule":{"minutes":60,"prompt":"Look for a frost wa
 bb bots update <thread> '{"paused":true}'
 bb bots update <thread> '{"schedule":null}'
 bb bots update <thread> '{"persona":"Keep updates short.","memory":"The garden has tomatoes."}'
-bb bots update <thread> '{"look":[0,0,0,2,0,1]}'
+bb bots update <thread> '{"look":[0,0,0,2]}'
 ```
 
-Only the fields supplied change. Memory is replaced, not appended. The six look indices select character, color, expression, motion, style and accessory in the editor's order, starting at zero. The service is `bots`: read `profile(threadId)` and call `update(threadId, changes)`.
+Only the fields supplied change. Memory is replaced, not appended. The four look indices select character, color, expression and motion in the editor's order, starting at zero. The service is `bots`: read `profile(threadId)` and call `update(threadId, changes)`.
 
 Pausing prevents future submissions, not work already queued or running. Archive pauses the schedule. After unarchiving, resume with `{"paused":false}`. Missed checks coalesce. A submitted check is not proof that the model finished; inspect the conversation.

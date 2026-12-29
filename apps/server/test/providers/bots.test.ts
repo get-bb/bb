@@ -53,7 +53,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
         id: thread.id,
         input,
       });
-    const look = [0, 0, 0, 2, 0, 1];
+    const look = [0, 0, 0, 2];
     await call("update", { memory: "tea", look });
     expect((await call("profile")).result).toMatchObject({
       memory: "tea",

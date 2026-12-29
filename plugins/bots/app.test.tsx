@@ -13,7 +13,7 @@ import type { Look } from "./src/contract.js";
 afterEach(cleanup);
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
-const moss: Look = [0, 0, 0, 2, 0, 1];
+const moss: Look = [0, 0, 0, 2];
 
 it("previews a new character without mutating the saved look on cancel", () => {
   const close = vi.fn();
@@ -27,12 +27,14 @@ it("previews a new character without mutating the saved look on cancel", () => {
       onSave={save}
     />,
   );
-  click("Pixel");
-  click("Kitten");
+  expect(screen.queryByRole("group", { name: "Style" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Accessory" })).toBeNull();
+  click("Mittens");
+  click("Shuffle look");
   click("Cancel");
   expect(close).toHaveBeenCalledOnce();
   expect(save).not.toHaveBeenCalled();
-  expect(moss).toEqual([0, 0, 0, 2, 0, 1]);
+  expect(moss).toEqual([0, 0, 0, 2]);
 });
 
 it("keeps the draft on a failed save and commits exactly the chosen appearance on retry", async () => {
@@ -50,19 +52,11 @@ it("keeps the draft on a failed save and commits exactly the chosen appearance o
       onSave={save}
     />,
   );
-  for (const name of [
-    "Pop",
-    "Mittens",
-    "Tangerine",
-    "Headset",
-    "Happy",
-    "Hop",
-    "Save",
-  ])
+  for (const name of ["Mittens", "Tangerine", "Happy", "Hop", "Save"])
     click(name);
   await screen.findByRole("alert");
   expect(close).not.toHaveBeenCalled();
   click("Save");
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
-  expect(save).toHaveBeenLastCalledWith([1, 3, 1, 3, 1, 4]);
+  expect(save).toHaveBeenLastCalledWith([1, 3, 1, 3]);
 });

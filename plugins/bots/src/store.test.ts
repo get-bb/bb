@@ -83,3 +83,20 @@ test("stale archive, claim, and completion do not recreate deleted bots", () => 
   store.finish("bot", "alice", 60000, "late");
   expect(store.looks("alice")).toEqual({});
 });
+
+test("existing looks become Plush without disturbing memory or scheduled work", () => {
+  const { db, store } = setup();
+  const saved = store.update(
+    "bot",
+    "alice",
+    { schedule, memory: "tea", look: [1, 3, 1, 3] },
+    0,
+  );
+  db.prepare(
+    "UPDATE bots SET settings=json_set(settings,'$.look',json('[1,3,1,3,1,4]')) WHERE thread='bot'",
+  ).run();
+  db.exec(migrations[1]);
+  expect(store.looks("alice")).toEqual({ bot: saved.look });
+  expect(store.read("bot", "alice")).toEqual(saved);
+  expect(store.due(60000)).toHaveLength(1);
+});
