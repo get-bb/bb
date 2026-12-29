@@ -1,3 +1,4 @@
+import { createReadStream } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
@@ -47,6 +48,30 @@ async function readHead(
   } finally {
     await file.close();
   }
+}
+
+async function readText(path: string, offset: number, signal: AbortSignal) {
+  const chunks: AsyncIterable<string> = createReadStream(path, {
+    encoding: "utf8",
+    signal,
+  });
+  const end = offset + MAX_READ_CHARS;
+  let chars = 0;
+  let content = "";
+  for await (const chunk of chunks) {
+    if (chars < end && chars + chunk.length > offset) {
+      content += chunk.slice(Math.max(0, offset - chars), end - chars);
+    }
+    chars += chunk.length;
+    if (chars > end) break;
+  }
+  return {
+    status: "read" as const,
+    path,
+    content,
+    truncated: chars > end,
+    bytes: (await stat(path)).size,
+  };
 }
 
 async function readPicture(path: string, limits: ImageLimits | null) {
@@ -148,24 +173,14 @@ export default definePlugin({
 
       commandKill: (input) => commandsIn(dataDir).kill(input),
 
-      read: async (input) => {
+      read: async (input, { signal }) => {
         const path = resolvePath(input.path);
         try {
           const head = await readHead(path);
           if (pictureType(head) !== null) {
             return await readPicture(path, input.picture ?? null);
           }
-          const whole = await readFile(path, "utf8");
-          const offset = input.offset ?? 0;
-          const content = whole.slice(offset, offset + MAX_READ_CHARS);
-          return {
-            status: "read" as const,
-            path,
-            content,
-            truncated: offset + content.length < whole.length,
-            chars: whole.length,
-            bytes: (await stat(path)).size,
-          };
+          return await readText(path, input.offset ?? 0, signal);
         } catch (error) {
           return {
             status: "failed" as const,
