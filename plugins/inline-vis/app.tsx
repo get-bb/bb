@@ -745,7 +745,7 @@ function InlineVisDirective({
     >
       <Markdown
         content={state.content}
-        experimental_document={{
+        document={{
           threadId: message.threadId,
           rootPath: state.rootPath,
           target: state.target,

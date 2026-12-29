@@ -1,5 +1,5 @@
 import type { Observable, StreamSnapshot } from "@get-bb/plugin";
-import { loadPluginApp } from "@get-bb/plugin/testing/app";
+import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,

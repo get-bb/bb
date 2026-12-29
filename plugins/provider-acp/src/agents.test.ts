@@ -144,7 +144,7 @@ describe("custom agent icons", () => {
       .object({
         bb: z.object({
           branding: z.object({
-            experimental_icons: z.record(z.string(), z.string()),
+            icons: z.record(z.string(), z.string()),
           }),
         }),
       })
@@ -153,7 +153,7 @@ describe("custom agent icons", () => {
           readFileSync(new URL("../package.json", import.meta.url), "utf8"),
         ),
       );
-    const declared = manifest.bb.branding.experimental_icons;
+    const declared = manifest.bb.branding.icons;
     for (const agentId of REGISTRY_ICON_AGENT_IDS) {
       const path = declared[`registry-${agentId}`];
       expect(path).toBe(`./icons/registry-${agentId}.svg`);

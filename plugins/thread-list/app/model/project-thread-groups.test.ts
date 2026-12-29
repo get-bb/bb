@@ -127,14 +127,14 @@ describe("buildProjectThreadGroups", () => {
         parentThreadId: "parent",
         createdAt: 3,
         latestAttentionAt: 3,
-        experimental_statusChangedAt: 50,
+        statusChangedAt: 50,
       }),
       createThread({
         id: "newer-child",
         parentThreadId: "parent",
         createdAt: 4,
         latestAttentionAt: 4,
-        experimental_statusChangedAt: 40,
+        statusChangedAt: 40,
         updatedAt: 100,
         lastReadAt: 100,
       }),
@@ -143,14 +143,14 @@ describe("buildProjectThreadGroups", () => {
         parentThreadId: "older-child",
         createdAt: 5,
         latestAttentionAt: 5,
-        experimental_statusChangedAt: 70,
+        statusChangedAt: 70,
       }),
       createThread({
         id: "newer-grandchild",
         parentThreadId: "older-child",
         createdAt: 6,
         latestAttentionAt: 6,
-        experimental_statusChangedAt: 60,
+        statusChangedAt: 60,
       }),
     ];
 
@@ -192,39 +192,39 @@ describe("buildProjectThreadGroups", () => {
         id: "active-older",
         status: "active",
         createdAt: 1,
-        experimental_statusChangedAt: 90,
+        statusChangedAt: 90,
       }),
       createThread({
         id: "active-newer",
         status: "active",
         createdAt: 2,
-        experimental_statusChangedAt: 80,
+        statusChangedAt: 80,
       }),
       createThread({
         id: "attention",
         status: "error",
         latestAttentionAt: 100,
-        experimental_statusChangedAt: 30,
+        statusChangedAt: 30,
       }),
       createThread({
         id: "idle-a",
         createdAt: 4,
-        experimental_statusChangedAt: 70,
+        statusChangedAt: 70,
       }),
       createThread({
         id: "idle-b",
         createdAt: 4,
-        experimental_statusChangedAt: 70,
+        statusChangedAt: 70,
       }),
       createThread({
         id: "idle-older",
         createdAt: 3,
-        experimental_statusChangedAt: 70,
+        statusChangedAt: 70,
       }),
       createThread({
         id: "legacy",
         latestAttentionAt: 60,
-        experimental_statusChangedAt: 0,
+        statusChangedAt: 0,
       }),
     ].map((thread) => ({ ...thread, parentThreadId: "parent" }));
 
@@ -254,12 +254,12 @@ describe("buildProjectThreadGroups", () => {
         createThread({
           id: "root-older",
           latestAttentionAt: 10,
-          experimental_statusChangedAt: 100,
+          statusChangedAt: 100,
         }),
         createThread({
           id: "root-newer",
           latestAttentionAt: 20,
-          experimental_statusChangedAt: 50,
+          statusChangedAt: 50,
         }),
       ),
     ).toBeGreaterThan(0);
@@ -343,7 +343,7 @@ describe("buildProjectThreadGroups", () => {
         parentThreadId: "missing-parent",
         createdAt: 20,
         latestAttentionAt: 5,
-        experimental_statusChangedAt: 40,
+        statusChangedAt: 40,
       }),
       createThread({
         id: "root-thread",

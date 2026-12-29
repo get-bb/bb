@@ -648,6 +648,8 @@ export const v1Api = {
 export const v1AppExports = {
   definePluginApp: "definePlugin from @get-bb/plugin/app",
   useBbNavigate: "useService(Navigate)",
+  BbNavigate: "Client<typeof Navigate> from @get-bb/plugin",
+  ExperimentalSidebarFooter: "ctx.shell.sidebarFooter",
   useRpc: "useService(YourContract)",
   useSdk:
     "useService(Threads), useService(Projects) and bb's other services, with the ID first",
@@ -678,6 +680,7 @@ export const v1RootExports = {
 
 /** Exports of the V1 root that have a new form. The others are in `@get-bb/plugin/server`. */
 export const v1ServerExports = {
+  ProviderBridgeEntry: "ProviderBridge",
   defineRpcContract: "defineService from @get-bb/plugin",
   experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
 } as const;
@@ -712,6 +715,11 @@ export const v1HostExports = {
   ExperimentalHostRpcHandlers: "ctx.provide",
   ExperimentalHostSignalContract: "event in your service",
   ExperimentalHostSignals: "event in your service",
+  experimental_createHostEntryHarness:
+    "startHost from @get-bb/plugin/testing/host",
+  ExperimentalHostEntryHarness: "StartedHost from @get-bb/plugin/testing/host",
+  ExperimentalCreateHostEntryHarnessOptions: "the options of startHost",
+  ExperimentalHostHarnessSignal: "emitted of startHost",
 } as const;
 
 /** Hook names that V1 used with `experimental_hooks.on`. */
@@ -724,7 +732,6 @@ export const v1Hooks = {
 export const v1UiExports = {
   "@get-bb/plugin/ui": [
     "BbContext",
-    "BbNavigate",
     "BranchPickerProps",
     "BranchesState",
     "CheckoutState",
@@ -984,7 +991,6 @@ export const v1UiExports = {
     "ExperimentalShortcutHintProps as ShortcutHintProps",
     "ExperimentalShortcutKeyEvent as ShortcutKeyEvent",
     "ExperimentalShortcutPresentation as ShortcutPresentation",
-    "ExperimentalSidebarFooter as SidebarFooter",
     "ExperimentalSidebarFooterDisclosureController as SidebarFooterDisclosureController",
     "ExperimentalSidebarFooterDisclosureProps as SidebarFooterDisclosureProps",
     "ExperimentalSidebarFooterItemBase as SidebarFooterItemBase",

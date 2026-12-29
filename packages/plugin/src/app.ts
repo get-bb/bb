@@ -57,7 +57,7 @@ export type AppChildContext<D extends readonly Service[]> = Injected<D, "app"> &
   Pick<AppContext<D>, "signal" | "on" | "effect">;
 
 type OnApp<S> = S extends Service<string, infer _M, "app"> ? S : never;
-export interface AppPlugin extends PluginAppDefinition {
+export interface AppPlugin {
   readonly apiVersion: "plugin.1";
   readonly runtime: "app";
   readonly inject: readonly Service[];
@@ -84,7 +84,7 @@ export function definePlugin<
   apply(ctx: AppContext<D, P, O>): void;
 }): AppPlugin {
   const { inject, optional, provides } = checkEntry("app", definition);
-  return Object.freeze({
+  const entry = {
     __bbPluginApp: true as const,
     apiVersion: "plugin.1",
     runtime: "app",
@@ -95,7 +95,8 @@ export function definePlugin<
     setup() {
       throw new Error("This plugin needs a newer version of bb");
     },
-  });
+  } satisfies PluginAppDefinition & AppPlugin;
+  return Object.freeze(entry);
 }
 
 interface Remote {

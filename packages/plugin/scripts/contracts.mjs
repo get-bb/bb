@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import ts from "typescript";
 
+const plainFields = "the fields have no experimental_ in their names";
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sdkRoot = join(root, "..", "plugin-sdk");
 const pluginsRoot = join(root, "..", "plugins");
@@ -41,6 +43,16 @@ const api = {
     "app.ThreadsView.contextCardRow": "threadsView.contextItem does the same",
     "app.ThreadsView.contextCardSection":
       "threadsView.contextItem does the same",
+    "server.Providers.states": plainFields,
+    "server.Providers.state": plainFields,
+    "server.Threads.timeline.list": plainFields,
+    "server.Threads.timeline.turnSummary": plainFields,
+    "app.Providers.state": plainFields,
+    "app.Providers.state().getSnapshot": plainFields,
+    "app.Providers.states": plainFields,
+    "app.Threads": plainFields,
+    "app.ThreadsView.messageAction.add": plainFields,
+    "app.ThreadsView.rowMetadata.add": plainFields,
   },
 };
 /** The services of bb's own plugins. */

@@ -106,11 +106,9 @@ export type {
   ExperimentalPluginWebSocketHandler as WebSocketHandler,
   ExperimentalPluginWebSocketHandlers as WebSocketHandlers,
   experimental_PluginProviderPlacement as ProviderPlacement,
-  experimental_PluginServerBridge as ServerBridge,
   experimental_PluginServerBridgeAttachment as ServerBridgeAttachment,
   experimental_PluginServerBridgeAttachmentRequest as ServerBridgeAttachmentRequest,
   experimental_PluginServerBridgeAttachmentWriteRequest as ServerBridgeAttachmentWriteRequest,
-  experimental_PluginServerBridgeFactory as ServerBridgeFactory,
   experimental_PluginServerBridgeHost as ServerBridgeHost,
   experimental_PluginServerBridgeInteractionRequest as ServerBridgeInteractionRequest,
   experimental_PluginServerBridgeModel as ServerBridgeModel,
@@ -158,3 +156,7 @@ export type {
   PluginMachineProviderResourceResult as MachineProviderResourceResult,
   PluginMachineProviderValidateContext as MachineProviderValidateContext,
 } from "@get-bb/plugin-sdk/machine-provider";
+export type {
+  ProviderServerBridge as ServerBridge,
+  ProviderServerBridgeFactory as ServerBridgeFactory,
+} from "@get-bb/plugin-sdk/internal/graph-types";

@@ -123,6 +123,12 @@
       "import": "./dist/internal/composer-draft-transforms.js",
       "default": "./dist/internal/composer-draft-transforms.js"
     },
+    "./internal/plain-names": {
+      "source": "./src/internal/plain-names.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-plain-names.d.ts",
+      "import": "./dist/internal/plain-names.js",
+      "default": "./dist/internal/plain-names.js"
+    },
     "./internal/composer-handle": {
       "source": "./src/internal/composer-handle.ts",
       "types": "./bundled-types/bb-plugin-sdk-internal-composer-handle.d.ts",

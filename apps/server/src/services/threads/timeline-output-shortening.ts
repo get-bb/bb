@@ -1,3 +1,4 @@
+import { timelineOutputPreview } from "@bb/server-contract";
 import type { TimelineRow } from "@bb/server-contract";
 import {
   endsWithTruncationMarker,
@@ -83,10 +84,9 @@ export function previewTimelineRowOutput(row: TimelineRow): TimelineRow {
   return {
     ...row,
     output: buildTimelineOutputPreview(row.output),
-    outputPreview: row.outputPreview ?? {
-      experimental_fullOutputAvailability: "available",
-      totalChars: row.output.length,
-    },
+    outputPreview:
+      row.outputPreview ??
+      timelineOutputPreview("available", row.output.length),
   };
 }
 

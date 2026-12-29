@@ -1,5 +1,4 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
-import type { ExperimentalThreadRowMetadataRegistration } from "@get-bb/plugin-sdk";
 import type { Local, NativeSlot, Service } from "./contract.js";
 import { declare } from "./core.js";
 
@@ -69,9 +68,7 @@ type ThreadsViewMembers = Calls<Core.ThreadRequests> & {
     <Data = undefined>(entry: Core.MessageActionRegistration<Data>) => void
   >;
   readonly rowMetadata: NativeSlot<
-    <Data = undefined>(
-      entry: ExperimentalThreadRowMetadataRegistration<Data>,
-    ) => void
+    <Data = undefined>(entry: Core.ThreadRowMetadataRegistration<Data>) => void
   >;
   readonly messageDirective: Entry<"@bb/messageDirective">;
   readonly messageMetadata: Entry<"@bb/messageMetadata">;

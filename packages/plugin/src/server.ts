@@ -213,14 +213,12 @@ export type {
   PluginDispatchInput as DispatchInput,
   PluginHttpAuthMode as HttpAuthMode,
   PluginHttpHandler as HttpHandler,
-  PluginHttpRouteOptions as HttpRouteOptions,
   PluginInteractionCancelReason as InteractionCancelReason,
   PluginInteractionDescription as InteractionDescription,
   PluginInteractionRequest as InteractionRequest,
   PluginInteractionResult as InteractionResult,
   PluginLogger as Logger,
   PluginMentionItem as MentionItem,
-  PluginMentionSearchContext as MentionSearchContext,
   PluginMentionTrigger as MentionTrigger,
   PluginProviderActiveTurnDisplay as ProviderActiveTurnDisplay,
   PluginProviderCapabilities as ProviderCapabilities,
@@ -232,7 +230,6 @@ export type {
   PluginProviderModelCatalogScope as ProviderModelCatalogScope,
   PluginProviderNativeRootEntry as ProviderNativeRootEntry,
   PluginProviderNativeRoots as ProviderNativeRoots,
-  PluginProviderOptionDescriptor as ProviderOptionDescriptor,
   PluginProviderOptionsContext as ProviderOptionsContext,
   PluginProviderPermissionMode as ProviderPermissionMode,
   PluginProviderReasoningLevel as ProviderReasoningLevel,
@@ -240,7 +237,12 @@ export type {
   PluginRowLabels as RowLabels,
   PluginRowPresentation as RowPresentation,
   PluginSettingValue as SettingValue,
-  MessageDispatchHookContext as DispatchContext,
   PluginThreadSettledEvent as ThreadSettledEvent,
 } from "@get-bb/plugin-sdk";
-export type { ProviderDeclaration } from "@get-bb/plugin-sdk/internal/graph-types";
+export type {
+  DispatchContext,
+  HttpRouteOptions,
+  MentionSearchContext,
+  ProviderDeclaration,
+  ProviderOptionDescriptor,
+} from "@get-bb/plugin-sdk/internal/graph-types";

@@ -7,7 +7,7 @@ import {
 import { fakeService } from "@get-bb/plugin/testing";
 import {
   loadPluginApp,
-  type CapturedPluginApp,
+  type LoadedApp,
   type PluginRpcTestHandlers,
 } from "@get-bb/plugin/testing/app";
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
@@ -45,7 +45,7 @@ export const gitApp = await loadPluginApp(() => import("../app.js"), {
 export function threadContext(
   states: typeof shownThreads = {},
   environment = { path: "/work/app", hostId: "host-1" },
-): CapturedPluginApp {
+): LoadedApp {
   shownThreads = states;
   shownEnvironment = environment;
   return gitApp;

@@ -13,14 +13,14 @@
     "description": "Run bb threads with Codex.",
     "branding": {
       "icon": "./icons/codex.svg",
-      "experimental_icons": {
+      "icons": {
         "ultrafast": "./icons/ultrafast.svg"
       }
     },
     "server": "./server.ts",
     "app": "./app.tsx",
     "host": "./src/host.ts",
-    "experimental_providers": [
+    "providers": [
       {
         "kind": "agent",
         "id": "codex",

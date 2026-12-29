@@ -185,7 +185,7 @@ describe("AnnotateAction", () => {
           <button
             onClick={() => {
               void composer.submit({
-                experimental_data: null,
+                data: null,
               });
             }}
           >

@@ -663,7 +663,7 @@ interface SkillDetailDialogViewProps {
   canDelete: boolean;
   canOpenInEditor: boolean;
   isDeleting: boolean;
-  markdownDocument?: MarkdownProps["experimental_document"];
+  markdownDocument?: MarkdownProps["document"];
   onEdit: () => void;
   onRetry: () => void;
   onDelete: () => void;

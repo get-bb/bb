@@ -1,6 +1,9 @@
 import type { PluginComposerApi } from "@get-bb/plugin-sdk";
-import type { ComposerApi } from "../slot-contracts.js";
+import type { ComposerApi, ComposerSubmitOptions } from "../slot-contracts.js";
+import { withPreviewNames } from "./preview-names.js";
 
+const nativeSubmit = (options: ComposerSubmitOptions) =>
+  withPreviewNames(options, ["mode", "data"]);
 const names = {
   key: "key",
   scope: "scope",
@@ -40,6 +43,9 @@ export function composerApi(native: PluginComposerApi): ComposerApi {
         {
           enumerable: true,
           get: () => {
+            if (name === "submit")
+              return (options?: ComposerSubmitOptions) =>
+                native.submit(options && nativeSubmit(options));
             const value: unknown = native[from];
             return typeof value === "function" ? value.bind(native) : value;
           },

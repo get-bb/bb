@@ -59,7 +59,7 @@ What lives here:
   supports on the machine it is installed on (`src/contract.ts`,
   `src/probe-capabilities.ts`).
 - `icons/` — the provider logos, declared in `package.json` under
-  `bb.branding.experimental_icons` so the packaged build ships them.
+  `bb.branding.icons` so the packaged build ships them.
 
 The kit itself, including the ACP wire schema, the delta translation, the
 per-agent dialects and the bridge process, is `packages/provider-bridge-acp`.

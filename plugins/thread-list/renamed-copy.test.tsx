@@ -79,7 +79,7 @@ const THREADS = [
     host: {
       id: "host_laptop",
       name: "Laptop",
-      experimental_icon: "machine:unknown",
+      icon: "machine:unknown",
     },
     environment: {
       id: "env_web",

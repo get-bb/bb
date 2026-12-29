@@ -5,15 +5,18 @@ import type {
 } from "@get-bb/plugin-sdk";
 
 type Routes = BbPluginApi["http"];
+export interface HttpRouteOptions {
+  /** Who may call the route. */
+  auth?: PluginHttpAuthMode;
+  /** With `auth: "local"`: also accept an access token with this OAuth scope. */
+  oauthScope?: string;
+}
 export interface Http {
   route(
     method: string,
     path: string,
     handler: PluginHttpHandler,
-    options?: {
-      auth?: PluginHttpAuthMode;
-      oauthScope?: string;
-    },
+    options?: HttpRouteOptions,
   ): void;
   caller: Routes["experimental_caller"];
   websocket: Routes["experimental_websocket"];

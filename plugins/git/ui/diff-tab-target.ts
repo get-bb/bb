@@ -11,5 +11,5 @@ export const GIT_DIFF_TAB_REFERENCE = {
   id: "diff",
   context: { kind: "thread" },
   availability: "fixed",
-  experimental_target: gitDiffTabTarget,
+  target: gitDiffTabTarget,
 } as const;

@@ -1057,7 +1057,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
     },
 
-    async experimental_backgroundScriptStop(params) {
+    async backgroundScriptStop(params) {
       const conversation = await server.conversationOf(params.threadId);
       if (conversation === undefined || args.jobs === undefined) {
         return { stopped: false };

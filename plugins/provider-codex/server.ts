@@ -97,7 +97,7 @@ export default definePlugin({
         {
           id: "persistent",
           label: "Persistent",
-          experimental_icon: "Infinity",
+          icon: "Infinity",
           description: "Keep working on long-running tasks",
         },
       ],
@@ -107,11 +107,11 @@ export default definePlugin({
         {
           id: "ultrafast",
           label: "Ultrafast",
-          experimental_icon: "provider-codex/ultrafast",
+          icon: "provider-codex/ultrafast",
         },
       ],
       composerActions: ["plan", "goal"],
-      internal_DO_NOT_USE_guidedSignIn: true,
+      guidedSignIn: true,
       deriveProviderOptions(context) {
         return {
           memoryEnabled: context.settings.memoryEnabled !== false,

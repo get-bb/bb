@@ -12,24 +12,21 @@ import {
 } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { availableParallelism } from "node:os";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import worker from "./host.js";
 import entry from "./server.js";
 
 it("reads the machine's processor count without keeping the worker running", async () => {
-  const host = experimental_createHostEntryHarness(worker);
+  const host = startHost(worker);
   try {
     expect(
-      await host.experimental_call(
-        "svc.concurrency-limit.machine.capacity",
-        null,
-      ),
+      await host.call("svc.concurrency-limit.machine.capacity", null),
     ).toEqual({
       availableParallelism: availableParallelism(),
     });
-    expect(host.experimental_getRetainedWorkerLeaseCount()).toBe(0);
+    expect(host.retained).toBe(0);
   } finally {
-    await host.experimental_dispose();
+    await host.stop();
   }
 });
 

@@ -123,7 +123,7 @@ export default definePlugin({
         {
           id: "ultracode",
           label: "Ultracode",
-          experimental_icon: "Sparkles",
+          icon: "Sparkles",
           description:
             "Extra-high effort plus standing workflow orchestration.",
         },
@@ -140,7 +140,7 @@ export default definePlugin({
       ],
       composerActions: ["plan"],
       completedTurnDisplay: "flat",
-      internal_DO_NOT_USE_guidedSignIn: true,
+      guidedSignIn: true,
       env: {
         passthrough: ["BB_CLAUDE_CODE_EXECUTABLE", "CLAUDE_CODE_OAUTH_TOKEN"],
       },

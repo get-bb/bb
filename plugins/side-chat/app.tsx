@@ -240,7 +240,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
       id: "send-to-main",
       title: "Send to main thread",
       icon: "ArrowTurnBackward",
-      experimental_item: ({ message }) =>
+      item: ({ message }) =>
         message.role === "assistant"
           ? { label: "Send to main thread", run: () => sendToMain(message) }
           : null,
@@ -256,7 +256,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
         permissionPolicy="editable"
         className="min-h-0 flex-1"
         leadingContent={<ReplyingTo anchorText={parsed.sourceMessageText} />}
-        experimental_messageActions={messageActions}
+        messageActions={messageActions}
       />
     </div>
   );

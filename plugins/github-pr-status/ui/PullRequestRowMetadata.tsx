@@ -125,7 +125,7 @@ type PullRequestRows =
 
 function rowEnvironmentIds(thread: SidebarThread): readonly string[] {
   if (thread.environment === null) {
-    return thread.experimental_workEnvironmentIds;
+    return thread.workEnvironmentIds;
   }
   const environmentId = thread.environment.id;
   return environmentId === null ? [] : [environmentId];

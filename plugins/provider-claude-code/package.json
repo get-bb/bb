@@ -17,7 +17,7 @@
     "server": "./server.ts",
     "app": "./app.tsx",
     "host": "./src/host.ts",
-    "experimental_providers": [
+    "providers": [
       {
         "kind": "agent",
         "id": "claude-code",

@@ -26,7 +26,10 @@ export interface Contributions {
   providerEnvHealthResolvers: Map<string, ProviderHealth>;
 }
 
-type Dispatch = Omit<MessageDispatchHookContext, "experimental_submission"> & {
+export type DispatchContext = Omit<
+  MessageDispatchHookContext,
+  "experimental_submission"
+> & {
   submission: MessageDispatchHookContext["experimental_submission"];
 };
 
@@ -37,7 +40,7 @@ export interface DecisionEvents {
   "provider/environment": ProviderEnv;
   "provider/environmentHealth": ProviderHealth;
   "message/beforeDispatch": (
-    context: Dispatch,
+    context: DispatchContext,
   ) => ReturnType<PluginHookHandler<"message.dispatch">>;
   "thread/beforePurge": PluginHookHandler<"thread.delete_finalize">;
 }

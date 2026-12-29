@@ -857,12 +857,12 @@ function ThreadRowComponent({
 
   const bulkMenuProps: Pick<
     ThreadActionsContextMenuProps,
-    "experimental_bulkThreads" | "onEscapeKeyDown"
+    "bulkThreads" | "onEscapeKeyDown"
   > =
     selectionMenu === null
       ? {}
       : {
-          experimental_bulkThreads: selectionMenu.selection,
+          bulkThreads: selectionMenu.selection,
           onEscapeKeyDown: selectionMenu.onEscapeKeyDown,
         };
 

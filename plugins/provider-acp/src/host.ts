@@ -4,7 +4,7 @@ import { probeAcpAgent } from "@get-bb/plugin/provider-bridge/acp";
 import { AcpMachine } from "./contract.js";
 import { resolveAcpNativeRoots } from "./native-roots/index.js";
 
-export { acpProviderBridge as experimental_providerBridge } from "@get-bb/plugin/provider-bridge/acp";
+export { acpProviderBridge as providerBridge } from "@get-bb/plugin/provider-bridge/acp";
 
 export default definePlugin({
   provides: [AcpMachine],

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import type { JsonValue } from "@get-bb/plugin/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -35,16 +35,16 @@ async function load(options: { permission?: string } = {}) {
     graceMs: 500,
   });
   cleanups.push(() => runtime.dispose());
-  const entry = experimental_createHostEntryHarness(
+  const entry = startHost(
     createStdioHostEntry(() => runtime),
-    { experimental_paths: { dataDir: home, tempDir: home } },
+    { paths: { dataDir: home, tempDir: home } },
   );
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
     experiments: [EXPERIMENT_KEY],
     experimental_callHostRpc: (call) =>
-      entry.experimental_call(call.method as never, call.input as never),
+      entry.call(call.method as never, call.input as never),
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => [
