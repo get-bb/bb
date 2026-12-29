@@ -512,23 +512,21 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         return;
       }
       void deleteVoiceRecording(recording.id);
+      const currentDraft = options.getDraft?.();
+      const draftChanged =
+        recording.delivery === "send" &&
+        acceptedDraft !== undefined &&
+        currentDraft !== undefined &&
+        !arePromptDraftStatesEqual(acceptedDraft, currentDraft);
+      if (draftChanged) {
+        appToast.error("Your dictated message wasn't sent", {
+          description:
+            "The draft changed while your voice was transcribed. The words were added to it.",
+        });
+      }
+      const delivery = draftChanged ? "insert" : recording.delivery;
       try {
-        const currentDraft = options.getDraft?.();
-        const draftChanged =
-          recording.delivery === "send" &&
-          acceptedDraft !== undefined &&
-          currentDraft !== undefined &&
-          !arePromptDraftStatesEqual(acceptedDraft, currentDraft);
-        if (draftChanged) {
-          appToast.error("Your dictated message wasn't sent", {
-            description:
-              "The draft changed while your voice was transcribed. The words were added to it.",
-          });
-        }
-        await options.onTranscript(
-          result.text,
-          draftChanged ? "insert" : recording.delivery,
-        );
+        await options.onTranscript(result.text, delivery);
       } catch (error) {
         appToast.error("Voice input failed", {
           description: resolveRecordingErrorMessage(error),
