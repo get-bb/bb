@@ -372,6 +372,7 @@ export async function notificationLevels({
   const { bb, harness } = createFakePluginHost({
     pluginId: "push-notifications",
     sdk: {
+      subscribe: () => () => {},
       threads: {
         experimental_listAncestors: async ({ threadIds }) => ({
           threads: threadIds.map((threadId) => ({
