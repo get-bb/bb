@@ -4564,8 +4564,8 @@ describe("acp bridge", () => {
 
     const completed = await waitForTurnCompleted();
     expect(completed).toMatchObject({ status: "completed" });
-    expect(agentMessageTexts().join("")).toContain("echo:first-steer");
-    expect(agentMessageTexts().join("")).toContain("echo:second-steer");
+    expect(agentMessageTexts()).toEqual(["echo:first-steer\nsecond-steer"]);
+    expect(threadEventsOfType("turn/input/accepted")).toHaveLength(3);
     expect(threadEventsOfType("turn/started")).toHaveLength(1);
     expect(threadEventsOfType("turn/completed")).toHaveLength(1);
   });
@@ -4650,8 +4650,11 @@ describe("acp bridge", () => {
     expect(agentMessageTexts().join("")).toContain("echo:steer-text");
   });
 
-  it("cancels a stacked steer prompt that also hangs", async () => {
-    const { providerThreadId } = await startThread();
+  it("cancels a steer's own prompt for a later steer when it also hangs", async () => {
+    const promptLog = join(workspaceDir, "prompts.jsonl");
+    const { providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_PROMPT_LOG: promptLog },
+    });
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
       input: [{ type: "text", text: "hang", mentions: [] }],
     });
@@ -4661,11 +4664,16 @@ describe("acp bridge", () => {
       expectedTurnId: "turn-1",
       input: [{ type: "text", text: "hang again", mentions: [] }],
     });
+    await waitForResponse(firstSteerId);
+    await waitFor(
+      () =>
+        loggedPrompts(promptLog).includes("hang again") ? true : undefined,
+      "the first steer's prompt",
+    );
     const secondSteerId = sendTurnRequest("turn/steer", providerThreadId, {
       expectedTurnId: "turn-1",
       input: [{ type: "text", text: "second-steer", mentions: [] }],
     });
-    await waitForResponse(firstSteerId);
     await waitForResponse(secondSteerId);
 
     const completed = await waitForTurnCompleted();
@@ -4895,8 +4903,7 @@ describe("acp bridge", () => {
 
         expect(promptTexts(turn.requests())).toEqual([
           RUNNING_PROMPT,
-          "first echo-argv",
-          "second echo-argv",
+          "first echo-argvsecond echo-argv",
           "third echo-argv",
         ]);
         expect(turn.accepted()).toEqual([
@@ -4906,7 +4913,7 @@ describe("acp bridge", () => {
           thirdId,
         ]);
         expect(agentMessageTexts().join("")).toBe(
-          "command-finishedargv:--fullargv:--fullargv:--workspace",
+          "command-finishedargv:--fullargv:--workspace",
         );
         expect(notifications("session/replaced")).toHaveLength(1);
         expectSteeredWithoutCancel(turn.requests());
@@ -4953,8 +4960,7 @@ describe("acp bridge", () => {
       expect(methods(turn.requests())).toContain("session/cancel");
       expect(promptTexts(turn.requests())).toEqual([
         running,
-        "first echo-argv",
-        "second",
+        "first echo-argvsecond",
       ]);
       expect(turn.accepted()).toEqual([CLIENT_REQUEST_ID, firstId, secondId]);
     });
@@ -5047,51 +5053,207 @@ describe("acp bridge", () => {
       );
     });
 
-    it("lets a later interrupting steer cancel at the tool boundary and delivers both", async () => {
-      const requestLog = join(workspaceDir, "mixed-steer-requests.jsonl");
-      const { providerThreadId } = await startThread({
-        envVars: { FAKE_ACP_REQUEST_LOG: requestLog },
+    describe("an interrupt belongs to the prompt it was sent to", () => {
+      async function runPrompt(
+        text: string,
+        envVars: Record<string, string> = {},
+        permissionMode: "full" | "accept-edits" = "full",
+      ) {
+        const requestLog = join(workspaceDir, "requests.jsonl");
+        const { providerThreadId } = await startThread({
+          permissionMode,
+          envVars: {
+            FAKE_ACP_LOAD_SESSION: "1",
+            ...envVars,
+            FAKE_ACP_REQUEST_LOG: requestLog,
+          },
+        });
+        await waitForResponse(
+          sendTurnRequest("turn/start", providerThreadId, {
+            options: executionOptions({ permissionMode }),
+            input: [{ type: "text", text, mentions: [] }],
+          }),
+        );
+        const requests = () => loggedAcpRequests(requestLog);
+        async function steer(
+          clientRequestId: string,
+          steerText: string,
+          params: Record<string, unknown> = {},
+        ) {
+          const id = sendTurnRequest("turn/steer", providerThreadId, {
+            expectedTurnId: "turn-1",
+            clientRequestId,
+            input: [{ type: "text", text: steerText, mentions: [] }],
+            ...params,
+          });
+          expect((await waitForResponse(id)).error).toBeUndefined();
+        }
+        return {
+          steer,
+          requests,
+          commandStarted: () =>
+            waitFor(
+              () => threadEventsOfType("item/started").at(0),
+              "the command to start",
+            ),
+          promptSent: (prompt: string) =>
+            waitFor(
+              () =>
+                promptTexts(requests()).includes(prompt) ? true : undefined,
+              `the prompt ${prompt}`,
+            ),
+          cancelsAndPrompts: () =>
+            methods(requests()).filter(
+              (method) =>
+                method === "session/cancel" || method === "session/prompt",
+            ),
+        };
+      }
+
+      function expectCompletedInOrder(...ids: string[]): void {
+        expect(notifications("error").map((event) => event.params)).toEqual([]);
+        expect(threadEventsOfType("turn/completed")).toMatchObject([
+          { status: "completed" },
+        ]);
+        expect(
+          threadEventsOfType("turn/input/accepted").map(
+            (event) => event.clientRequestId,
+          ),
+        ).toEqual([CLIENT_REQUEST_ID, ...ids]);
+      }
+
+      it("sends a notice and the corrections behind it as one prompt after one cancel at the tool boundary", async () => {
+        const running = "run-command:400:then-hang";
+        const turn = await runPrompt(running);
+        await turn.commandStarted();
+        await turn.steer(firstId, "silent-start:notice", { interrupt: false });
+        await turn.steer(secondId, "correction");
+        await turn.steer(thirdId, "another");
+        await waitForTurnCompleted();
+
+        expectCompletedInOrder(firstId, secondId, thirdId);
+        expect(commandStatuses()).toEqual(["completed"]);
+        expect(promptTexts(turn.requests())).toEqual([
+          running,
+          "silent-start:noticecorrectionanother",
+        ]);
+        expect(turn.cancelsAndPrompts()).toEqual([
+          "session/prompt",
+          "session/cancel",
+          "session/prompt",
+        ]);
       });
-      await waitForResponse(
-        sendTurnRequest("turn/start", providerThreadId, {
-          input: [
-            { type: "text", text: "run-command:400:then-hang", mentions: [] },
-          ],
-        }),
-      );
-      await waitFor(
-        () =>
-          threadEventsOfType("item/started").length > 0 ? true : undefined,
-        "the command to start",
-      );
-      await waitForResponse(
-        sendTurnRequest("turn/steer", providerThreadId, {
-          expectedTurnId: "turn-1",
-          clientRequestId: "creq_bcdefghjkm",
-          interrupt: false,
-          input: [{ type: "text", text: "notice", mentions: [] }],
-        }),
-      );
-      await waitForResponse(
-        sendTurnRequest("turn/steer", providerThreadId, {
-          expectedTurnId: "turn-1",
-          clientRequestId: "creq_cdefghjkmn",
-          input: [{ type: "text", text: "user-steer", mentions: [] }],
-        }),
+
+      it("does not cancel a prompt that has only just been sent", async () => {
+        const turn = await runPrompt(RUNNING_PROMPT);
+        await turn.steer(firstId, "silent-start:notice", { interrupt: false });
+        await turn.promptSent("silent-start:notice");
+        await turn.steer(secondId, "correction");
+        await waitForTurnCompleted();
+
+        expectCompletedInOrder(firstId, secondId);
+        expect(turn.cancelsAndPrompts()).not.toContain("session/cancel");
+        expect(promptTexts(turn.requests())).toEqual([
+          RUNNING_PROMPT,
+          "silent-start:notice",
+          "correction",
+        ]);
+      });
+
+      it("cancels a notice's prompt for a correction sent while it runs", async () => {
+        const turn = await runPrompt(RUNNING_PROMPT);
+        await turn.steer(firstId, "hang on the notice", { interrupt: false });
+        await turn.promptSent("hang on the notice");
+        await turn.steer(secondId, "correction");
+        await waitForTurnCompleted();
+
+        expectCompletedInOrder(firstId, secondId);
+        expect(turn.cancelsAndPrompts()).toEqual([
+          "session/prompt",
+          "session/prompt",
+          "session/cancel",
+          "session/prompt",
+        ]);
+      });
+
+      it.each([
+        [
+          "changes the permission mode",
+          "correction",
+          { options: executionOptions({ permissionMode: "accept-edits" }) },
+        ],
+        ["runs a command", "/review", {}],
+      ])(
+        "lets a notice's prompt finish when the correction behind it %s",
+        async (_reason, correction, params) => {
+          const running = "run-command:300:then-hang";
+          const turn = await runPrompt(running);
+          await turn.commandStarted();
+          await turn.steer(firstId, "silent-start:notice", {
+            interrupt: false,
+          });
+          await turn.steer(secondId, correction, params);
+          await waitForTurnCompleted();
+
+          expectCompletedInOrder(firstId, secondId);
+          expect(promptTexts(turn.requests())).toEqual([
+            running,
+            "silent-start:notice",
+            correction,
+          ]);
+          expect(turn.cancelsAndPrompts()).toEqual([
+            "session/prompt",
+            "session/cancel",
+            "session/prompt",
+            "session/prompt",
+          ]);
+        },
       );
 
-      expect(await waitForTurnCompleted()).toMatchObject({
-        status: "completed",
+      it("cancels a follow-up prompt at once when it waits for the user", async () => {
+        const options = executionOptions({ permissionMode: "accept-edits" });
+        const turn = await runPrompt("slow", {}, "accept-edits");
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+          await turn.steer(firstId, "ask-form", { interrupt: false, options });
+          await waitFor(
+            () =>
+              output.messages.find(
+                (message) => message.method === "interaction/request",
+              ),
+            "the question",
+          );
+          await turn.steer(secondId, "correction", { options });
+          await waitForTurnCompleted();
+        } finally {
+          vi.useRealTimers();
+        }
+
+        expectCompletedInOrder(firstId, secondId);
+        expect(turn.cancelsAndPrompts()).toEqual([
+          "session/prompt",
+          "session/prompt",
+          "session/cancel",
+          "session/prompt",
+        ]);
       });
-      const requests = loggedAcpRequests(requestLog);
-      expect(methods(requests)).toContain("session/cancel");
-      expect(commandStatuses()).toEqual(["completed"]);
-      expect(promptTexts(requests)).toEqual([
-        "run-command:400:then-hang",
-        "notice",
-        "user-steer",
-      ]);
-      expect(agentMessageTexts().join("")).toContain("echo:user-steer");
+
+      it("adds a correction to a prompt the busy agent has not taken yet", async () => {
+        const turn = await runPrompt("first", {
+          FAKE_ACP_SESSION_BUSY_PROMPTS: "1",
+        });
+        await turn.promptSent("first");
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await turn.steer(firstId, "correction");
+        await waitForTurnCompleted();
+
+        expectCompletedInOrder(firstId);
+        expect(promptTexts(turn.requests())).toEqual([
+          "first",
+          "firstcorrection",
+        ]);
+        expect(turn.cancelsAndPrompts()).not.toContain("session/cancel");
+      });
     });
 
     it("lets the command finish when the agent fails the steering request", async () => {

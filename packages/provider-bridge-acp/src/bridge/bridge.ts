@@ -279,6 +279,7 @@ interface AcpThreadSession {
   promptRequestPending: boolean;
   cancelRequested: boolean;
   steerCancelHeld: boolean;
+  followUpStarting: boolean;
   turnStartedAtMs: number | undefined;
   rebuildBeforeNextPrompt: AcpSessionRebuildCause | null;
   loading: boolean;
@@ -344,6 +345,7 @@ const pendingRuntimeRequests = new Map<
 let runtimeRequestIdCounter = 0;
 let dynamicToolBridgePromise: Promise<AcpDynamicToolBridge> | null = null;
 
+const FOLLOW_UP_STARTUP_GRACE_MS = 2_000;
 const THREAD_STOP_CANCEL_TIMEOUT_MS = 4_000;
 const SHUTDOWN_CANCEL_TIMEOUT_MS = 1_500;
 const AGENT_TURN_QUIET_MS = 5_000;
@@ -2868,6 +2870,7 @@ async function startAgentSession(
     promptRequestPending: false,
     cancelRequested: false,
     steerCancelHeld: false,
+    followUpStarting: false,
     turnStartedAtMs: undefined,
     rebuildBeforeNextPrompt: null,
     loading: false,
@@ -3629,7 +3632,7 @@ function requestSteerCancel(session: AcpThreadSession): void {
     session.steerCancelHeld = false;
     return;
   }
-  if (toolCallRunning(session)) {
+  if (mustHoldSteerCancel(session)) {
     session.steerCancelHeld = true;
     return;
   }
@@ -3641,11 +3644,49 @@ function requestSteerCancel(session: AcpThreadSession): void {
   });
 }
 
-function toolCallRunning(session: AcpThreadSession): boolean {
+function mustHoldSteerCancel(session: AcpThreadSession): boolean {
   return (
     session.pendingPermissions.size === 0 &&
     session.pendingElicitations.size === 0 &&
-    session.translator.hasOpenToolCalls({ threadId: session.bbThreadId })
+    (session.followUpStarting ||
+      session.translator.hasOpenToolCalls({ threadId: session.bbThreadId }))
+  );
+}
+
+function holdSteerCancelsWhileStarting(
+  session: AcpThreadSession,
+): ReturnType<typeof setTimeout> {
+  session.followUpStarting = true;
+  return setTimeout(() => {
+    session.followUpStarting = false;
+    releaseHeldSteerCancel(session);
+  }, FOLLOW_UP_STARTUP_GRACE_MS);
+}
+
+function startsWithSlashCommand(input: readonly PromptInput[]): boolean {
+  const first = input[0];
+  return first?.type === "text" && /^\s*\/[\w:.-]+(\s|$)/u.test(first.text);
+}
+
+function takeInputsForSamePrompt(
+  session: AcpThreadSession,
+  first: AcpPendingTurnInput,
+): AcpPendingTurnInput[] {
+  if (startsWithSlashCommand(first.input)) {
+    return [];
+  }
+  const end = session.queuedInputs.findIndex(
+    (queued) =>
+      session.steersInFlight.has(queued) ||
+      startsWithSlashCommand(queued.input) ||
+      !isDeepStrictEqual(
+        steerablePromptOptions(queued.options),
+        steerablePromptOptions(first.options),
+      ),
+  );
+  return session.queuedInputs.splice(
+    0,
+    end === -1 ? session.queuedInputs.length : end,
   );
 }
 
@@ -3812,10 +3853,13 @@ function runTurn(
         session.turnSettled = previousSession.turnSettled;
         session.awaitingFirstPrompt = false;
         const prompt = buildPromptContentBlocks(session, pending.input);
-        let inputAccepted = false;
         let busyRetries = 0;
         session.turnStartedAtMs ??= Date.now();
         for (;;) {
+          const joined = takeInputsForSamePrompt(session, pending);
+          for (const queued of joined) {
+            prompt.push(...buildInputContentBlocks(session, queued.input));
+          }
           session.promptRequestPending = true;
           session.steerCancelHeld = false;
           session.promptOptions = pending.options;
@@ -3824,18 +3868,13 @@ function runTurn(
             params: { sessionId: session.providerThreadId, prompt },
             resultSchema: acpPromptResultSchema,
           });
-          if (!inputAccepted) {
-            inputAccepted = true;
-            acceptTurnInput(session, pending);
+          for (const sent of [pending, ...joined]) {
+            acceptTurnInput(session, sent);
           }
-          if (
-            session.queuedInputs.some(
-              (queued) =>
-                queued.interrupt && !session.steersInFlight.has(queued),
-            )
-          ) {
-            requestSteerCancel(session);
-          }
+          const startupHold =
+            pending.source === "steer"
+              ? holdSteerCancelsWhileStarting(session)
+              : undefined;
           try {
             const result = await promptResult;
             stopReason = result.stopReason;
@@ -3859,6 +3898,9 @@ function runTurn(
             if (!(await waitForAgentQuiet(session))) {
               throw error;
             }
+          } finally {
+            clearTimeout(startupHold);
+            session.followUpStarting = false;
           }
         }
       } catch (error) {
