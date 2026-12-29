@@ -4,7 +4,7 @@ import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 import type { PluginSlotSnapshot } from "@/lib/plugin-slots";
 import {
   coreSettingsSectionLabel,
-  isCoreSettingsSection,
+  isSettingsSectionId,
 } from "@/settings-sections";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "./settings-slots";
 
@@ -18,7 +18,9 @@ export interface SettingsSlotEntry<Props extends object = object> {
 }
 
 export interface SettingsNavSection
-  extends SettingsSlotEntry, SettingsSectionData {
+  extends Omit<SettingsSlotEntry, "component">, SettingsSectionData {
+  readonly component: SettingsSlotEntry["component"] | null;
+  readonly order: number;
   readonly to: string;
 }
 
@@ -34,8 +36,9 @@ export function readSettingsSections(
   slots: PluginSlotSnapshot["appSlots"],
 ): readonly SettingsNavSection[] {
   return entriesOf(slots, SETTINGS_SLOTS.section).map(
-    ({ id, pluginId, generation, component, data }) => ({
+    ({ id, pluginId, generation, component, data, order }) => ({
       ...(data as SettingsSectionData),
+      order,
       to: getSettingsSectionPath(id),
       id,
       pluginId,
@@ -55,11 +58,8 @@ export function readSettingsSlot<Props extends object>(
   ) as readonly SettingsSlotEntry<Props>[];
 }
 
-export const isSettingsSectionId: (
-  value: string,
-) => value is SettingsSectionId = isCoreSettingsSection;
-export const getSettingsSectionLabel: (id: SettingsSectionId) => string =
-  coreSettingsSectionLabel;
+export { isSettingsSectionId };
+export const getSettingsSectionLabel = coreSettingsSectionLabel;
 
 export function getSettingsSectionPath(id: string): string {
   return id === "general"

@@ -198,6 +198,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "settings",
+    pluginId: "bb--settings",
+    defaultEnabled: true,
+  },
+  {
     name: "skills",
     pluginId: "bb--skills",
     defaultEnabled: true,

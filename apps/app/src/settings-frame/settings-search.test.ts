@@ -72,9 +72,9 @@ describe("searchSettings", () => {
   });
 
   it("lists a section first, then the settings inside it", () => {
-    const titles = searchTitles("experiments");
-    expect(titles[0]).toBe("Experiments");
-    expect(titles).toContain("Experiments › Server move");
+    const titles = searchTitles("keyboard");
+    expect(titles[0]).toBe("Keyboard");
+    expect(titles.some((title) => title.startsWith("Keyboard › "))).toBe(true);
   });
 
   it("points a setting at its section route and carries its anchor", () => {

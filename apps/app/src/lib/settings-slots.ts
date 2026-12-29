@@ -21,8 +21,10 @@ export interface SettingsVisibilityProps {
   readonly onHiddenChange: (titles: readonly string[]) => void;
 }
 
+export const SETTINGS_PLUGIN_ID = "bb--settings";
+
 export const SETTINGS_SLOTS = {
-  section: "settings:section",
-  searchVisibility: "settings:searchVisibility",
-  background: "settings:background",
+  section: "bb--settings:view_section",
+  searchVisibility: "bb--settings:view_searchVisibility",
+  background: "bb--settings:view_background",
 } as const;

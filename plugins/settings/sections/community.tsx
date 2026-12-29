@@ -5,9 +5,11 @@ import {
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
-import { BUG_REPORT_NEW_ISSUE_URL } from "@/lib/bug-report-url";
-import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { useSystemConfig, useUpdateGeneralSettings } from "../shared/config";
 
+const BUG_REPORT_NEW_ISSUE_URL = "https://github.com/get-bb/bb/issues/new";
 const DISCORD_INVITE_URL = "https://discord.gg/kvBU6tJhcJ";
 const GITHUB_REPO_URL = "https://github.com/get-bb/bb";
 
@@ -28,6 +30,7 @@ function CommunityLinkRow({
   label,
   openLabel,
 }: CommunityLinkRowProps) {
+  const navigate = useService(Navigate);
   return (
     <SettingsWithControl label={label} description={description}>
       <Button
@@ -37,7 +40,7 @@ function CommunityLinkRow({
         className="h-7 gap-1.5 px-2.5 text-xs"
         aria-label={openLabel}
         onClick={() => {
-          openUrlInExternalBrowser(href);
+          navigate.openUrl(href);
         }}
       >
         <Icon name={icon} className={cn("size-3.5 shrink-0", iconClassName)} />
@@ -107,5 +110,18 @@ export function CommunitySettingsSection({
         </div>
       </SettingsSection>
     </>
+  );
+}
+
+export default function CommunitySettings() {
+  const disabled = useSystemConfig() === null;
+  const updateGeneralSettings = useUpdateGeneralSettings();
+  return (
+    <CommunitySettingsSection
+      setupGuideDisabled={disabled}
+      onReplaySetupGuide={() =>
+        updateGeneralSettings({ onboardingCompletedAt: null })
+      }
+    />
   );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   buildSettingsSearchItems,
   searchSettings,
@@ -20,6 +20,10 @@ import { readSettingsSections } from "@/lib/settings-sections";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
 import { loadSettingsViews } from "@/settings-sections/parts";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import {
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { SettingsView } from "./SettingsView";
@@ -56,10 +60,12 @@ function addBackupsSection() {
 }
 
 beforeAll(loadSettingsViews);
+beforeEach(markPluginFrontendsSettled);
 
 afterEach(() => {
   cleanup();
   resetPluginSlotStoreForTest();
+  resetPluginFrontendBootStateForTest();
 });
 
 it("lists, finds and shows a section that a plugin adds, until the plugin stops", async () => {

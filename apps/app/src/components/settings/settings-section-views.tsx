@@ -14,8 +14,6 @@ export { MobileAppSection } from "./MobileAppSection";
 export { ProjectsSettingsSection } from "./ProjectsSettingsSection";
 export { UpdatesSettingsSection } from "./UpdatesSettingsSection";
 export { AppearanceSettings } from "./sections/appearance";
-export { CommunitySettings } from "./sections/community";
-export { ExperimentsSettings } from "./sections/experiments";
 export { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";
 export { GeneralSettings } from "./sections/general";
 export { InstalledPluginsSettings } from "./sections/installed-plugins";

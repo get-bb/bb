@@ -6,10 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
 import {
   defaultAppTheme,
-  defaultExperiments,
-  earlyAdopterExperiments,
   type AppTheme,
-  type ExperimentUpdates,
   defaultAppSettings,
   type AppSettings,
   type PluginThemeMeta,
@@ -21,7 +18,6 @@ import type {
 import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInputSettingsSection";
 import { AiServicesSettingsSection } from "@/components/settings/AiServicesSettingsSection";
 import { ArchivedThreadsSettingsSection } from "@/components/settings/ArchivedThreadsSettingsSection";
-import { CommunitySettingsSection } from "@/components/settings/CommunitySettingsSection";
 import { FileOpenerChoicesSection } from "@/components/settings/PluginChoiceSettings";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
@@ -45,7 +41,6 @@ import {
   SETTINGS_PROJECT_ROUTE_PATH,
 } from "@/lib/route-paths";
 import { AppearanceSettingsSection } from "@/components/settings/sections/appearance";
-import { ExperimentsSettingsSection } from "@/components/settings/sections/experiments";
 import {
   LocalOpenTargetSettingsSection,
   type LocalOpenTargetSettingsSectionProps,
@@ -332,27 +327,6 @@ function FilePreferencesStory() {
   );
 }
 
-function ExperimentsStory() {
-  const [earlyAdopter, setEarlyAdopter] = useState(false);
-  const [overrides, setOverrides] = useState<ExperimentUpdates>({});
-
-  return (
-    <ExperimentsSettingsSection
-      disabled={false}
-      earlyAdopter={earlyAdopter}
-      onEarlyAdopterChange={setEarlyAdopter}
-      experiments={{
-        ...(earlyAdopter ? earlyAdopterExperiments : defaultExperiments),
-        ...overrides,
-      }}
-      performanceDiagnosticsAvailable={true}
-      onExperimentChange={(key, enabled) =>
-        setOverrides((current) => ({ ...current, [key]: enabled }))
-      }
-    />
-  );
-}
-
 function ProvidersSettingsStory() {
   const [generalSettings, setGeneralSettings] =
     useState<AppSettings>(defaultAppSettings);
@@ -412,17 +386,8 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return <MobileAppSection />;
     case "devices":
       return <DevicesSettingsSection />;
-    case "experiments":
-      return <ExperimentsStory />;
     case "marketplaces":
       return <MarketplacesSettingsSection />;
-    case "community":
-      return (
-        <CommunitySettingsSection
-          setupGuideDisabled={false}
-          onReplaySetupGuide={() => undefined}
-        />
-      );
     case "archived":
       return <ArchivedThreadsSettingsSection />;
     case "general":
@@ -431,6 +396,8 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
           <GeneralSettingsStory desktopBrowserAvailable />
         </>
       );
+    default:
+      return null;
   }
 }
 

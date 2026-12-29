@@ -18,15 +18,32 @@ import { environmentVariablesSection } from "./environment-variables";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
-import { experimentsSection } from "./experiments";
-import { communitySection } from "./community";
 import { archivedSection } from "./archived";
 import { sectionView, sectionVisibility } from "./parts";
 
-const sections: Record<
-  ExperimentalSettingsSection,
-  { data: SettingsSectionData; component: ComponentType<object> }
-> = {
+const sectionOrder: readonly ExperimentalSettingsSection[] = [
+  "general",
+  "providers",
+  "ai-services",
+  "appearance",
+  "keyboard",
+  "browser",
+  "files",
+  "projects",
+  "machines",
+  "mobile",
+  "devices",
+  "people",
+  "environment-variables",
+  "updates",
+  "plugins",
+  "marketplaces",
+  "experiments",
+  "community",
+  "archived",
+];
+
+const sections = {
   general: { data: generalSection, component: sectionView("GeneralSettings") },
   providers: {
     data: providersSection,
@@ -79,26 +96,23 @@ const sections: Record<
     data: marketplacesSection,
     component: sectionView("MarketplacesSettingsSection"),
   },
-  experiments: {
-    data: experimentsSection,
-    component: sectionView("ExperimentsSettings"),
-  },
-  community: {
-    data: communitySection,
-    component: sectionView("CommunitySettings"),
-  },
   archived: {
     data: archivedSection,
     component: sectionView("ArchivedThreadsSettingsSection"),
   },
-};
+} satisfies Partial<
+  Record<
+    ExperimentalSettingsSection,
+    { data: SettingsSectionData; component: ComponentType<object> }
+  >
+>;
+type CoreSettingsSection = keyof typeof sections;
 
 const visibilities = {
   general: sectionVisibility("GeneralVisibility"),
   appearance: sectionVisibility("AppearanceVisibility"),
   files: sectionVisibility("FilesVisibility"),
   updates: sectionVisibility("UpdatesVisibility"),
-  experiments: sectionVisibility("ExperimentsVisibility"),
 };
 
 function contribution(
@@ -121,9 +135,13 @@ function contribution(
 }
 
 export const coreSettingsSlots = [
-  ...Object.entries(sections).map(([id, { data, component }], index) =>
-    contribution(SETTINGS_SLOTS.section, id, index * 10, component, data),
-  ),
+  ...sectionOrder.flatMap((id, index) => {
+    if (!isCoreSettingsSection(id)) return [];
+    const { data, component } = sections[id];
+    return [
+      contribution(SETTINGS_SLOTS.section, id, index * 10, component, data),
+    ];
+  }),
   ...Object.entries(visibilities).map(([id, component], index) =>
     contribution(
       SETTINGS_SLOTS.searchVisibility,
@@ -140,14 +158,16 @@ export const coreSettingsSlots = [
   ),
 ];
 
-export function coreSettingsSectionLabel(
-  id: ExperimentalSettingsSection,
-): string {
+export function coreSettingsSectionLabel(id: CoreSettingsSection): string {
   return sections[id].data.label;
 }
 
-export function isCoreSettingsSection(
+function isCoreSettingsSection(id: string): id is CoreSettingsSection {
+  return Object.hasOwn(sections, id);
+}
+
+export function isSettingsSectionId(
   id: string,
 ): id is ExperimentalSettingsSection {
-  return Object.hasOwn(sections, id);
+  return (sectionOrder as readonly string[]).includes(id);
 }

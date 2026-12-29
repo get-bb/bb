@@ -31,6 +31,7 @@ import { usePluginFrontendBoot } from "./hooks/usePluginFrontendBoot";
 import { useCodeRendererPreloads } from "./hooks/useCodeRendererPreloads";
 import { ScreenPaintSignal } from "./components/ScreenPaintSignal";
 import { useRememberPluginNavPanelChrome } from "@/lib/plugin-nav-panel-chrome";
+import { useRememberSettingsSections } from "@/lib/settings-section-memory";
 import { useMembershipSync } from "./hooks/queries/people-queries";
 import { useIsMember } from "./lib/membership";
 import { useWebSocket } from "./hooks/useWebSocket";
@@ -559,6 +560,7 @@ export function App() {
   usePluginFrontendBoot();
   useCodeRendererPreloads();
   useRememberPluginNavPanelChrome();
+  useRememberSettingsSections();
 
   return (
     <QuickCreateProjectProvider>

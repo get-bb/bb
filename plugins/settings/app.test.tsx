@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { defaultAppSettings, defaultExperiments } from "@bb/domain";
+import { Navigate, System } from "@get-bb/plugin";
+import {
+  addedTo,
+  fakeInApp,
+  loadPluginApp,
+  renderSlot,
+} from "@get-bb/plugin/testing/app";
+import { afterEach, expect, it, vi } from "vitest";
+import { SettingsView } from "./contract";
+import type { SystemConfig } from "./shared/config-edits";
+
+const config = {
+  status: "ready",
+  data: {
+    generalSettings: defaultAppSettings,
+    experiments: defaultExperiments,
+    performanceDiagnosticsAvailable: true,
+  } as SystemConfig,
+} as const;
+const updateExperiments = vi.fn(() => new Promise<never>(() => {}));
+const openUrl = vi.fn(() => true);
+const app = await loadPluginApp(() => import("./app"), {
+  core: [
+    fakeInApp(Navigate, { openUrl }),
+    fakeInApp(System, {
+      observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
+      settings: { updateExperiments } as never,
+    }),
+  ],
+});
+const sections = addedTo(app, SettingsView, "section");
+
+afterEach(cleanup);
+
+it.each(sections.map((section) => [section.id, section] as const))(
+  "shows every setting that search lists for %s",
+  async (_id, section) => {
+    renderSlot(section, {});
+    const titles = section.data.search.settings.map(({ title }) => title);
+    await waitFor(() => {
+      const anchors = [
+        ...document.querySelectorAll<HTMLElement>("[data-settings-anchor]"),
+      ].map((element) => element.dataset.settingsAnchor);
+      expect(anchors).toEqual(expect.arrayContaining(titles));
+    });
+  },
+);
+
+const sectionNamed = (id: string) =>
+  sections.find((section) => section.id === id)!;
+
+it("shows an experiment as on before bb has answered", async () => {
+  renderSlot(sectionNamed("experiments"), {});
+  const toggle = await screen.findByRole("switch", { name: "Server move" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+  expect(updateExperiments).toHaveBeenCalledWith({ serverMove: true });
+});
+
+it("opens the community links", async () => {
+  renderSlot(sectionNamed("community"), {});
+  fireEvent.click(await screen.findByRole("button", { name: "Join Discord" }));
+  expect(openUrl).toHaveBeenCalledWith("https://discord.gg/kvBU6tJhcJ");
+});
+
+it("hides a setting from search when this bb does not have it", async () => {
+  const [visibility] = addedTo(app, SettingsView, "searchVisibility");
+  const onHiddenChange = vi.fn();
+  renderSlot(visibility!, { onHiddenChange });
+  await waitFor(() => expect(onHiddenChange).toHaveBeenLastCalledWith([]));
+});

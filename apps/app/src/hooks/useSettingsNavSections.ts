@@ -4,19 +4,9 @@ import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useHostDaemon, useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
 import type { LocalHostDaemonAccessState } from "@/lib/local-host-daemon-access";
-import {
-  usePluginSlotKind,
-  type PluginFileOpenerSlot,
-} from "@/lib/plugin-slots";
-import {
-  readSettingsSections,
-  type SettingsNavSection,
-} from "@/lib/settings-sections";
-
-export function useSettingsSections(): readonly SettingsNavSection[] {
-  const slots = usePluginSlotKind("appSlots");
-  return useMemo(() => readSettingsSections(slots), [slots]);
-}
+import type { PluginFileOpenerSlot } from "@/lib/plugin-slots";
+import { useSettingsSections } from "@/lib/settings-section-memory";
+import type { SettingsNavSection } from "@/lib/settings-sections";
 
 export function filterSettingsNavSections({
   sections,

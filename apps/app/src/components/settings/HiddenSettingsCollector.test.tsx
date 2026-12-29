@@ -93,7 +93,6 @@ describe("HiddenSettingsCollector", () => {
       ],
       files: ["Default apps", "File openers"],
       updates: ["Plugins"],
-      experiments: ["Server performance diagnostics"],
     });
   });
 
@@ -139,7 +138,6 @@ describe("HiddenSettingsCollector", () => {
       ],
       files: ["Default apps"],
       updates: ["Plugins"],
-      experiments: [],
     });
   });
 

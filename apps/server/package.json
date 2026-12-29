@@ -77,6 +77,7 @@
     "bb-plugin-bb--local-network": "workspace:*",
     "bb-plugin-bb--mcp-gateway": "workspace:*",
     "bb-plugin-bb--prompt-history": "workspace:*",
+    "bb-plugin-bb--settings": "workspace:*",
     "bb-plugin-bb--skills": "workspace:*",
     "bb-plugin-bb--skills-marketplace": "workspace:*",
     "bb-plugin-bb--terminals": "workspace:*",

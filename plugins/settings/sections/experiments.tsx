@@ -12,9 +12,13 @@ import {
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
 import { Switch } from "@bb/shared-ui/switch";
-import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
-import { useUpdateExperiments } from "@/hooks/mutations/settings-page-mutations";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
+import type { SettingsVisibilityProps } from "../contract";
+import {
+  useSystemConfig,
+  useUpdateExperiments,
+  useUpdateGeneralSettings,
+} from "../shared/config";
+import { useReportVisibility } from "../shared/visibility";
 
 interface ExperimentsSettingsSectionProps {
   performanceDiagnosticsAvailable: boolean;
@@ -179,26 +183,38 @@ export function ExperimentsSettingsSection({
   );
 }
 
-export function ExperimentsSettings() {
-  const systemConfigQuery = useSystemConfig();
-  const generalSettings =
-    systemConfigQuery.data?.generalSettings ?? defaultAppSettings;
-  const experiments = systemConfigQuery.data?.experiments ?? defaultExperiments;
-  const updateGeneralSettingsMutation = useUpdateGeneralSettings();
-  const updateExperimentsMutation = useUpdateExperiments();
+export function ExperimentsVisibility({
+  onHiddenChange,
+}: SettingsVisibilityProps) {
+  useReportVisibility(
+    {
+      "Server performance diagnostics":
+        useSystemConfig()?.performanceDiagnosticsAvailable ?? false,
+    },
+    onHiddenChange,
+  );
+  return null;
+}
+
+export default function ExperimentsSettings() {
+  const config = useSystemConfig();
+  const updateGeneralSettings = useUpdateGeneralSettings();
+  const updateExperiments = useUpdateExperiments();
   return (
     <ExperimentsSettingsSection
-      disabled={systemConfigQuery.data === undefined}
-      earlyAdopter={generalSettings.earlyAdopter}
-      onEarlyAdopterChange={(enabled) =>
-        updateGeneralSettingsMutation.mutate({ earlyAdopter: enabled })
+      disabled={config === null}
+      earlyAdopter={
+        (config?.generalSettings ?? defaultAppSettings).earlyAdopter
       }
-      experiments={experiments}
+      onEarlyAdopterChange={(earlyAdopter) =>
+        updateGeneralSettings({ earlyAdopter })
+      }
+      experiments={config?.experiments ?? defaultExperiments}
       performanceDiagnosticsAvailable={
-        systemConfigQuery.data?.performanceDiagnosticsAvailable ?? false
+        config?.performanceDiagnosticsAvailable ?? false
       }
       onExperimentChange={(key, enabled) =>
-        updateExperimentsMutation.mutate({ [key]: enabled })
+        updateExperiments({ [key]: enabled })
       }
     />
   );

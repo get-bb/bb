@@ -103,6 +103,14 @@
       "getUsage": "method a200a8d73a5d"
     }
   },
+  "bb--settings/view": {
+    "version": "1.0",
+    "members": {
+      "background": "slot 38576924f34f",
+      "searchVisibility": "slot 38576924f34f",
+      "section": "slot 12e5f2013089"
+    }
+  },
   "bb--skills": {
     "version": "1.0",
     "members": {

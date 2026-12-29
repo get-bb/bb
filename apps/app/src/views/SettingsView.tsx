@@ -10,14 +10,17 @@ import { PageShell } from "@/components/ui/page-shell.js";
 import { SettingsInfoNote } from "@/components/settings/SettingsInfoNote";
 import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
-import { useSettingsSections } from "@/hooks/useSettingsNavSections";
-import { usePluginSlotKind } from "@/lib/plugin-slots";
+import { useSettingsSections } from "@/lib/settings-section-memory";
+import {
+  usePluginFrontendSettled,
+  usePluginSlotKind,
+} from "@/lib/plugin-slots";
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 import {
   readSettingsSlot,
   type SettingsNavSection,
 } from "@/lib/settings-sections";
-import { SETTINGS_SLOTS } from "@/lib/settings-slots";
+import { SETTINGS_PLUGIN_ID, SETTINGS_SLOTS } from "@/lib/settings-slots";
 
 function OwnerSetsNote({ section }: { section: SettingsNavSection }) {
   if (!useIsMember() || section.ownedByOwner !== "most") return null;
@@ -59,10 +62,12 @@ function SettingsContent() {
     useSettingsNavState();
   const section = sections.find((entry) => entry.id === activeSection);
   const isMember = useIsMember();
+  const settled = usePluginFrontendSettled(SETTINGS_PLUGIN_ID);
   const switchedOff =
     section?.experiments?.every((key) => experiments?.[key] === false) ===
       true ||
     (isMember && section?.ownedByOwner === "all");
+  if (hasUnknownSection && !settled) return <PageShell>{null}</PageShell>;
   if (hasUnknownSection || switchedOff) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
   }

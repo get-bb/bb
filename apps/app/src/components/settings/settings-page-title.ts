@@ -3,7 +3,7 @@ import type { ExperimentalPageTitle } from "@get-bb/plugin-sdk/app";
 import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
 import { useHosts } from "@/hooks/queries/host-queries";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
-import { useSettingsSections } from "@/hooks/useSettingsNavSections";
+import { useSettingsSections } from "@/lib/settings-section-memory";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import {
   SETTINGS_MACHINE_ROUTE_PATH,

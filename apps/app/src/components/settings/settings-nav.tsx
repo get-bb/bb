@@ -1,8 +1,6 @@
 import { matchPath, useLocation } from "react-router-dom";
-import {
-  useSettingsNavSections,
-  useSettingsSections,
-} from "@/hooks/useSettingsNavSections";
+import { useSettingsNavSections } from "@/hooks/useSettingsNavSections";
+import { useSettingsSections } from "@/lib/settings-section-memory";
 import { usePluginSettingsEntries } from "@/hooks/usePluginSettingsSections";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";

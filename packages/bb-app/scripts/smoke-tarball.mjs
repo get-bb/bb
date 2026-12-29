@@ -41,6 +41,7 @@ const EXPECTED_RUNNING_BUILTIN_PLUGINS = [
   "bb--ai-services",
   "bb--local-network",
   "bb--prompt-history",
+  "bb--settings",
   "bb--skills-marketplace",
   "bb--terminals",
   "automations",

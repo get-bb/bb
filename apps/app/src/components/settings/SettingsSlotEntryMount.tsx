@@ -8,11 +8,14 @@ export function SettingsSlotEntryMount<Props extends object>({
   slot,
   input,
 }: {
-  entry: SettingsSlotEntry<Props>;
+  entry: Omit<SettingsSlotEntry<Props>, "component"> & {
+    readonly component: SettingsSlotEntry<Props>["component"] | null;
+  };
   slot: string;
   input: Props;
 }): ReactNode {
   const { component: Entry, generation, id, pluginId } = entry;
+  if (Entry === null) return null;
   if (pluginId === CORE_PLUGIN_ID) return <Entry {...input} />;
   return (
     <PluginSlotMount

@@ -58,7 +58,6 @@ describe("filterSettingsNavSections", () => {
       "mobile",
       "devices",
       "people",
-      "community",
       "archived",
     ]);
   });
