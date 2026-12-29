@@ -5,7 +5,6 @@ import {
   machineEnvironmentService,
 } from "./system-services.js";
 import type { Sidebar, Dialogs } from "../sidebar.js";
-import { publisher } from "./channels.js";
 import { listen, resourceId, scopedRequest } from "./resources.js";
 import { mentionService, interactionService } from "./interactions.js";
 import { preferenceService, systemService } from "./system.js";
@@ -160,7 +159,6 @@ export function createProducts(
         "@bb/http": httpService(registrars.http, signal),
         "@bb/server": serverService(registrars.server, signal),
         "@bb/realtime": {
-          publish: publisher(registrars.realtime, signal),
           onConnection(listener, options) {
             return listen(signal, options, listener, (callback) =>
               sdk().subscribe({ event: "realtime:connection", callback }),

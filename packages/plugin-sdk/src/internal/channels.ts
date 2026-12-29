@@ -1,21 +1,5 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { scoped, wireInput } from "../service.js";
-import type { AppRealtime, Realtime } from "./legacy-realtime.js";
-export function publisher(
-  api: BbPluginApi["realtime"],
-  signal: AbortSignal,
-): Realtime["publish"] {
-  return async (channel, value) => {
-    signal.throwIfAborted();
-    const input = wireInput(value, channel.name);
-    const result = await channel.schema["~standard"].validate(
-      wireInput(input, channel.name),
-    );
-    signal.throwIfAborted();
-    if (result.issues) throw new TypeError("Invalid event for " + channel.name);
-    api.publish(channel.name, input);
-  };
-}
+import type { AppRealtime } from "./legacy-realtime.js";
 export type ReceiveSignal = (message: {
   pluginId: string;
   channel: string;

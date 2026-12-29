@@ -3,7 +3,7 @@ import type {
   ExperimentalPluginActionContext,
   ExperimentalSidebarFooterDisclosureRegistration,
 } from "../app-contract.js";
-import { registerMessageAction, registerPanelAction } from "./action-slots.js";
+import { registerMessageAction } from "./action-slots.js";
 import { composerCommand, composerCustomization } from "./composer-slots.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
@@ -95,9 +95,6 @@ const builtins = {
   [targets.sidebarNavigation]: "experimental_sidebarNavigation",
   [targets.sourceCodeRenderer]: "experimental_sourceCodeRenderer",
   [targets.terminalRenderer]: "experimental_terminalRenderer",
-  [targets.threadContextCardRow]: "experimental_threadContextCardRow",
-  [targets.threadContextCardSection]: "experimental_threadContextCardSection",
-  [targets.threadContextSegment]: "experimental_threadContextSegment",
   [targets.threadHeaderRow]: "experimental_threadHeaderRow",
   [targets.threadHeaderTitle]: "experimental_threadHeaderTitle",
   [targets.threadList]: "experimental_threadList",
@@ -221,13 +218,6 @@ export function collectAppSlots(
     const kind = "slots.register";
     if (target === targets.icon) {
       icons.register(registration as Parameters<typeof icons.register>[0]);
-      return;
-    }
-    if (target === targets.newThreadPanelAction) {
-      registerPanelAction(
-        core,
-        registration as targets.NewThreadPanelActionRegistration,
-      );
       return;
     }
     if (target === targets.messageAction) {

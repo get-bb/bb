@@ -1,11 +1,11 @@
 import type { ComponentType } from "react";
 import type {
+  PluginNewThreadPanelActionContext,
   PluginMessageActionRegistration,
   ExperimentalMessageActionItemInput,
   ExperimentalMessageActionSelectionInput,
   ExperimentalMessageAction,
   PluginMessageActionContext,
-  PluginNewThreadPanelActionContext,
   PluginComposerApi,
   ExperimentalSidebarFooterDisclosureProps,
   ExperimentalSidebarFooterDisclosureController,
@@ -43,14 +43,10 @@ export const icon = "@bb/icon";
 export const machineProviderInputs = "@bb/machineProviderInputs";
 export const messageAction = "@bb/messageAction";
 export const messageMetadata = "@bb/messageMetadata";
-export const newThreadPanelAction = "@bb/newThreadPanelAction";
 export const providerIcon = "@bb/providerIcon";
 export const sidebarNavigation = "@bb/sidebarNavigation";
 export const sourceCodeRenderer = "@bb/sourceCodeRenderer";
 export const terminalRenderer = "@bb/terminalRenderer";
-export const threadContextCardRow = "@bb/threadContextCardRow";
-export const threadContextCardSection = "@bb/threadContextCardSection";
-export const threadContextSegment = "@bb/threadContextSegment";
 export const threadHeaderRow = "@bb/threadHeaderRow";
 export const threadHeaderTitle = "@bb/threadHeaderTitle";
 export const threadList = "@bb/threadList";
@@ -219,12 +215,6 @@ export type NewThreadPanelActionContext = Pick<
   PluginNewThreadPanelActionContext,
   "projectId" | "panel"
 >;
-export type NewThreadPanelActionRegistration = Omit<
-  Registration<"experimental_newThreadPanelAction">,
-  "run"
-> & {
-  run?(input: NewThreadPanelActionContext): void | Promise<void>;
-};
 export type MessageActionItemInput<Data> = Pick<
   ExperimentalMessageActionItemInput<Data>,
   "panel" | "data" | "requestEdit"
@@ -274,14 +264,10 @@ export interface SlotRegistrations {
   [icon]: Parameters<PluginAppBuilder["experimental_icons"]["register"]>[0];
   [machineProviderInputs]: Registration<"experimental_machineProviderInputs">;
   [messageMetadata]: Registration<"experimental_messageMetadata">;
-  [newThreadPanelAction]: NewThreadPanelActionRegistration;
   [providerIcon]: Registration<"experimental_providerIcon">;
   [sidebarNavigation]: View<"experimental_sidebarNavigation">;
   [sourceCodeRenderer]: Registration<"experimental_sourceCodeRenderer">;
   [terminalRenderer]: Registration<"experimental_terminalRenderer">;
-  [threadContextCardRow]: Registration<"experimental_threadContextCardRow">;
-  [threadContextCardSection]: Registration<"experimental_threadContextCardSection">;
-  [threadContextSegment]: Registration<"experimental_threadContextSegment">;
   [threadHeaderRow]: Registration<"experimental_threadHeaderRow">;
   [threadHeaderTitle]: Registration<"experimental_threadHeaderTitle">;
   [threadList]: View<"experimental_threadList">;

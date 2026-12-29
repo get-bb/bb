@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { definePlugin, type AppContext } from "../app.js";
 import { loadPluginApp } from "../bb-only/testing/app.js";
-import { experimental_makeActionContext } from "../bb-only/testing/index.js";
-import { Composer, Shell, ThreadsView, type Service } from "../index.js";
+import { Composer, Shell, ThreadsView } from "../index.js";
 import { addedTo, renderSlot } from "../testing/app.js";
 import type { CodeFenceRendererProps, FileOpenerProps } from "../ui.js";
 
@@ -272,55 +271,4 @@ it("refuses a second entry with the same name, and one without a component", asy
   ];
   for (const [apply, reason] of wrong)
     await expect(load(apply)).rejects.toThrow(reason);
-});
-
-it("still takes the slots that a plugin built with an earlier version adds to", async () => {
-  const earlier = (service: Service, ...names: string[]) =>
-    ({
-      ...service,
-      members: {
-        ...service.members,
-        ...Object.fromEntries(names.map((name) => [name, { kind: "slot" }])),
-      },
-    }) as Service;
-  const run = vi.fn();
-  const app = await loadPluginApp(
-    definePlugin({
-      inject: [
-        earlier(Shell, "newThreadPanelAction"),
-        earlier(
-          ThreadsView,
-          "contextSegment",
-          "contextCardRow",
-          "contextCardSection",
-        ),
-      ],
-      apply(ctx) {
-        const { shell, threadsView } = ctx as unknown as Record<
-          string,
-          Record<string, { add(entry: object): void }>
-        >;
-        shell!.newThreadPanelAction!.add({ ...view, icon: "File", run });
-        const { contextSegment, contextCardRow, contextCardSection } =
-          threadsView!;
-        contextSegment!.add({
-          id: "segment",
-          title: "Details",
-          group: "notes",
-          summary: component,
-        });
-        contextCardRow!.add({ id: "row", group: "notes", component });
-        contextCardSection!.add({ id: "section", group: "notes", component });
-      },
-    }),
-    { pluginId: "notes" },
-  );
-  expect(app.threadContextSegments[0]?.summary).toBe(component);
-  expect(app.threadContextCardRows[0]?.component).toBe(component);
-  expect(app.threadContextCardSections[0]?.component).toBe(component);
-  const context = { ...experimental_makeActionContext(), projectId: "p1" };
-  await app.newThreadPanelActions[0]!.run!(context as never);
-  expect(run.mock.calls).toStrictEqual([
-    [{ projectId: "p1", panel: context.panel }],
-  ]);
 });
