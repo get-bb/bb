@@ -380,6 +380,19 @@ export function registerTestHostRpcCapture(
         });
         return;
       }
+      if (command.type === "environment.retire") {
+        deps.hub.recordHostOnlineRpcResponse({
+          message: hostDaemonOnlineRpcResponseMessageSchema.parse({
+            type: "host-rpc.response",
+            requestId: message.requestId,
+            commandType: command.type,
+            ok: true,
+            result: {},
+          }),
+          sessionId: args.sessionId,
+        });
+        return;
+      }
       if (
         command.type === "environment.hook.run" ||
         command.type === "environment.hook.cancel"
