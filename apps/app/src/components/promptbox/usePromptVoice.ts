@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { transcribeVoiceInput } from "@/lib/api";
 import type { VoiceDelivery } from "@/lib/voice-recording-store";
@@ -25,7 +26,8 @@ export function usePromptVoice(
   promptBoxRef: RefObject<PromptBoxHandle | null>,
   draft: PromptVoiceDraftTarget | undefined,
   recordingKey: string | null,
-): PromptVoiceConfig {
+): PromptVoiceConfig | undefined {
+  const { data: config } = useSystemConfig();
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -66,7 +68,7 @@ export function usePromptVoice(
   const stop = useCallback(() => stopVoiceInput("insert"), [stopVoiceInput]);
   const send = useCallback(() => stopVoiceInput("send"), [stopVoiceInput]);
 
-  return useMemo<PromptVoiceConfig>(
+  const voice = useMemo<PromptVoiceConfig>(
     () => ({
       state: voiceInput.state,
       delivery: voiceInput.delivery,
@@ -100,4 +102,8 @@ export function usePromptVoice(
       voiceInput.cancel,
     ],
   );
+
+  return config?.voiceTranscriptionEnabled || voiceInput.isListening
+    ? voice
+    : undefined;
 }
