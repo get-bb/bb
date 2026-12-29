@@ -449,7 +449,7 @@ services that only make sense on the server: `Agents`, `Background`, `Cli`,
 `ServerAccess` and `Storage`. Inject the service, then call
 `useService(Threads).send(id, "Continue")`. To show a value that stays current, use
 `observe`: `useObserve(useService(Threads).observe(id))`. `Hosts` and `Projects` give
-the whole list when you leave out the ID. Only a server entry
+the whole list when you leave out the ID ([what it returns](common-jobs.md#show-a-value-that-stays-current)). Only a server entry
 listens to events and hooks, registers a provider, and follows a thread's events.
 
 A hook of bb's answers in the order plugins were installed.

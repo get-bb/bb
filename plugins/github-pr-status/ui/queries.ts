@@ -101,7 +101,7 @@ export function useThreadPullRequests(
       : undefined,
   );
   const made = useEnvironmentPullRequests(
-    state?.thread?.workEnvironmentIds ?? NO_ENVIRONMENTS,
+    state?.data?.workEnvironmentIds ?? NO_ENVIRONMENTS,
   );
   return useMemo(() => {
     if (thread.environment === null) return made;

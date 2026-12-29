@@ -29,7 +29,7 @@ export {
   type ReplacementProps,
   type Slot,
   type State,
-  type StreamSnapshot,
+  type Snapshot,
 } from "./contract.js";
 export {
   Agents,

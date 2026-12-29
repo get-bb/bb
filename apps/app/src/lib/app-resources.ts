@@ -48,7 +48,15 @@ import { wsManager } from "./ws";
 type Listener = () => void;
 const loading = { status: "loading", data: null } as const;
 const missing = { status: "notFound", data: null } as const;
-const failed = { status: "error", data: null } as const;
+const failures = new WeakMap<Error, ResourceSnapshot<never>>();
+function failed(error: Error) {
+  let snapshot = failures.get(error);
+  if (!snapshot) {
+    snapshot = { status: "error", data: null, error };
+    failures.set(error, snapshot);
+  }
+  return snapshot;
+}
 
 function resources<D extends object, T extends object, K extends QueryKey>(
   client: QueryClient,
@@ -101,7 +109,8 @@ function observations<D extends object, T extends object>(
       const state = client.getQueryState<D>(query.queryKey);
       if (state?.error instanceof BbHttpError && state.error.status === 404)
         return missing;
-      if (state?.data === undefined) return state?.error ? failed : loading;
+      if (state?.data === undefined)
+        return state?.error ? failed(state.error) : loading;
       const data = select(state.data, id);
       if (!data) return missing;
       let value = snapshots.get(data);

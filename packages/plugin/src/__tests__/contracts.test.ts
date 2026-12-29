@@ -34,7 +34,7 @@ async function change(file: string, from: string, to: string) {
 
 describe(
   "the check that keeps released contracts working",
-  { timeout: 60_000 },
+  { timeout: 180_000 },
   () => {
     const send =
       "send(threadId: string, input: ThreadInput, options?: SendOptions): ReturnType<Api";

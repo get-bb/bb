@@ -3,9 +3,10 @@ import type {
   StandardSchemaV1InferInput as In,
   StandardSchemaV1InferOutput as Out,
 } from "@get-bb/plugin-sdk";
-import type { Observable, StreamSnapshot } from "@get-bb/plugin-sdk/next";
+import type { Observable } from "@get-bb/plugin-sdk/next";
+import type { Snapshot } from "@get-bb/plugin-sdk/internal/plain-names";
 
-export type { Observable, StreamSnapshot };
+export type { Observable, Snapshot };
 export type Schema<I = unknown, O = I> = StandardSchemaV1<I, O>;
 export type Runtime = "server" | "app" | "host";
 
@@ -391,8 +392,7 @@ export interface HostRequestOptions extends RequestOptions {
 }
 
 /** Await it to read once, or pass it to `useObserve` to follow it. */
-export interface Live<T>
-  extends PromiseLike<T>, Observable<StreamSnapshot<T>> {}
+export interface Live<T> extends PromiseLike<T>, Observable<Snapshot<T>> {}
 
 type CallMember<M, On, R> = On extends "host"
   ? R extends "host"

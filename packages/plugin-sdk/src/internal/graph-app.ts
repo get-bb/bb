@@ -36,6 +36,7 @@ import {
 } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { AppWorkspace, Workspace } from "../workspace.js";
+import { observed } from "./snapshot.js";
 
 export interface GraphAppEntry {
   readonly apiVersion: "plugin.1";
@@ -207,11 +208,15 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       });
     const calls = appCalls(service.id, client.products, signal);
     if (service.id === "threads")
-      return Object.freeze({ ...client.threads, ...calls });
+      return Object.freeze({
+        ...observed(client.threads, "thread"),
+        ...calls,
+      });
     if (service.id === "interactions")
       return Object.freeze({ render: register });
     const key = coreClients[service.id];
-    const product = key && client.products?.[key];
+    const own = key && client.products?.[key];
+    const product = own && service.id !== "workspace" ? observed(own) : own;
     if (calls && !key) return calls;
     if (service.id === "workspace" && calls && product)
       return workspaceInApp(product as AppWorkspace, calls as Workspace);

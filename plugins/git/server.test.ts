@@ -1,4 +1,4 @@
-import type { Observable, StreamSnapshot } from "@get-bb/plugin";
+import type { Observable, Snapshot } from "@get-bb/plugin";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import { HttpError } from "@get-bb/plugin/server";
 import {
@@ -810,9 +810,7 @@ describe("Git plugin workspace change refreshes", () => {
         output: gitRpcContract.files.output,
       }),
     });
-    let store!: Observable<
-      StreamSnapshot<import("./contract.js").GitFilesResult>
-    >;
+    let store!: Observable<Snapshot<import("./contract.js").GitFilesResult>>;
     let update!: (tags: readonly string[] | null) => void;
     const call = vi.fn(
       (_id: string, method: string, input: unknown, signal: AbortSignal) =>

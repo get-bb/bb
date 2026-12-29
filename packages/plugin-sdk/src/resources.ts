@@ -62,7 +62,12 @@ export interface Hosts {
 /** Current app data, not a server handle. Empty or failed reads have no data. */
 export type ResourceSnapshot<T> =
   | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "loading" | "notFound" | "error"; readonly data: null };
+  | { readonly status: "loading" | "notFound"; readonly data: null }
+  | {
+      readonly status: "error";
+      readonly data: null;
+      readonly error?: Error;
+    };
 export interface AppHosts {
   observe(): Observable<
     ResourceSnapshot<Readonly<Awaited<ReturnType<Machines["list"]>>>>
