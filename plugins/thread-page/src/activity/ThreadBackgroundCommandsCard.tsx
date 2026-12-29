@@ -276,7 +276,7 @@ function BackgroundActivityTrailing({
 }
 
 interface ThreadBackgroundCommandsCardProps {
-  commands: TimelineWorkflowWorkRow[];
+  commands: readonly TimelineWorkflowWorkRow[];
   isExpanded: boolean;
   onToggle: () => void;
   onStop: (row: TimelineWorkflowWorkRow) => void;

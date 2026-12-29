@@ -81,6 +81,27 @@ export const SetupGuide = declare(
   },
   "app"
 >;
+/**
+ * The places of the thread page that the bundled Thread page plugin fills. They go
+ * away when the whole page is in that plugin.
+ */
+export const ThreadPage = declare(
+  "thread-page",
+  { activity: "slot" },
+  "app",
+) as unknown as Service<
+  "thread-page",
+  {
+    /** Cards above the composer that show what the thread is doing now. */
+    readonly activity: NativeSlot<(entry: Core.ThreadActivityEntry) => void>;
+  },
+  "app"
+>;
+export type {
+  ThreadActivityEntry,
+  ThreadActivityPlan,
+  ThreadActivityProps,
+} from "@get-bb/plugin-sdk/internal/graph-types";
 export type {
   SetupFailureDetail,
   SetupFailureStage,

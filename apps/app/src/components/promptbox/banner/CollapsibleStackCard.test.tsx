@@ -3,31 +3,38 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { showMutationErrorToast } from "@/lib/mutation-errors";
-import { ThreadPromptModeCard } from "./ThreadPromptModeCard";
+import { CollapsibleStackCard } from "./CollapsibleStackCard";
 
 vi.mock("@/lib/mutation-errors", () => ({
   showMutationErrorToast: vi.fn(),
 }));
 
-const PLAN = {
-  mode: "plan",
-  providerId: "claude-code",
-  prompt: "inspect the failing command",
-} as const;
+function PlanCard({ exit }: { exit: () => Promise<void> }) {
+  return (
+    <CollapsibleStackCard
+      label="Plan"
+      title="Plan"
+      icon="ListTodo"
+      isActive
+      dismiss={{
+        label: "Exit plan mode",
+        failureMessage: "Failed to exit Plan mode.",
+        onDismiss: exit,
+      }}
+    >
+      inspect the failing command
+    </CollapsibleStackCard>
+  );
+}
 
 afterEach(() => {
   cleanup();
   vi.mocked(showMutationErrorToast).mockClear();
 });
 
-describe("ThreadPromptModeCard", () => {
-  it("shows the plan prompt only after the card is expanded", () => {
-    render(
-      <ThreadPromptModeCard
-        activePromptMode={PLAN}
-        onExitPlanMode={async () => {}}
-      />,
-    );
+describe("CollapsibleStackCard", () => {
+  it("shows its body only after it is expanded", () => {
+    render(<PlanCard exit={async () => {}} />);
 
     const toggle = screen.getByRole("button", { name: "Plan" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -41,22 +48,9 @@ describe("ThreadPromptModeCard", () => {
     expect(body?.textContent).toContain("inspect the failing command");
   });
 
-  it("hides when there is no active prompt mode", () => {
-    const { container } = render(
-      <ThreadPromptModeCard activePromptMode={null} />,
-    );
-
-    expect(container.textContent).toBe("");
-  });
-
-  it("keeps the exit button disabled until the exit settles", () => {
+  it("keeps the dismiss button disabled until it settles", () => {
     const onExitPlanMode = vi.fn(() => new Promise<void>(() => {}));
-    render(
-      <ThreadPromptModeCard
-        activePromptMode={PLAN}
-        onExitPlanMode={onExitPlanMode}
-      />,
-    );
+    render(<PlanCard exit={onExitPlanMode} />);
 
     const exit = screen.getByRole("button", { name: "Exit plan mode" });
     expect(exit.parentElement).toBe(
@@ -69,14 +63,9 @@ describe("ThreadPromptModeCard", () => {
     expect(onExitPlanMode).toHaveBeenCalledOnce();
   });
 
-  it("toasts the failure and re-enables the exit button when exiting fails", async () => {
+  it("toasts the failure and re-enables the dismiss button", async () => {
     const error = new Error("provider unavailable");
-    render(
-      <ThreadPromptModeCard
-        activePromptMode={PLAN}
-        onExitPlanMode={() => Promise.reject(error)}
-      />,
-    );
+    render(<PlanCard exit={() => Promise.reject(error)} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Exit plan mode" }));
 

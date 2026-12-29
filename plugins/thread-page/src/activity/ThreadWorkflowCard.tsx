@@ -7,9 +7,9 @@ import {
   PromptStackCard,
 } from "@bb/shared-ui/prompt-stack-card";
 import { LiveDurationText } from "@bb/shared-ui/live-duration-text";
-import { WorkflowWorkRowBody } from "@/components/thread/timeline/WorkflowWorkRowBody";
 import { ActivityRowIcon } from "@bb/shared-ui/activity-row";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { WorkflowDetails } from "./WorkflowDetails";
 import {
   PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
   PromptStackChevron,
@@ -120,7 +120,7 @@ export function ThreadWorkflowCard({
         collapseRef={collapseRef}
         onCollapse={onCollapseClick}
       >
-        <WorkflowWorkRowBody row={workflow} size="base" collapsiblePhases />
+        <WorkflowDetails workflow={workflow} />
       </AnimatedDisclosureBody>
     </PromptStackCard>
   );

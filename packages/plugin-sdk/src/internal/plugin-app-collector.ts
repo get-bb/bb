@@ -8,6 +8,10 @@ export type {
   CreateAppOutlet,
 } from "./app-slots.js";
 export {
+  threadActivity,
+  type ThreadActivityProps,
+} from "../thread-activity.js";
+export {
   type ExperimentalSidebarFooterCommandKind,
   type ExperimentalSidebarFooterRuntimeSnapshot,
   type ExperimentalSidebarFooterItemRuntime,

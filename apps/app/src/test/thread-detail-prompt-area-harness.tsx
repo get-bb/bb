@@ -1,3 +1,4 @@
+import type { ThreadActivityProps } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import type { ComposerSubmitExtras } from "@get-bb/plugin-sdk/internal/composer-handle";
 import type {
   PendingInteraction,
@@ -7,10 +8,7 @@ import type {
   ThreadQueuedMessage,
   ThreadTimelineActivePromptMode,
 } from "@bb/domain";
-import type {
-  ExistingThreadExecutionInputSources,
-  TimelineWorkflowWorkRow,
-} from "@bb/server-contract";
+import type { ExistingThreadExecutionInputSources } from "@bb/server-contract";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import type { PromptDraftAttachment, PromptDraftState } from "@bb/client-core";
@@ -516,10 +514,6 @@ vi.mock(
   }),
 );
 
-vi.mock("@/components/promptbox/banner/ThreadBackgroundCommandsCard", () => ({
-  ThreadBackgroundCommandsCard: () => null,
-}));
-
 vi.mock("@/components/promptbox/banner/ThreadPromptContextBanner", () => ({
   ThreadPromptContextBanner: () => null,
   ThreadChildThreadsBanner: ({
@@ -534,60 +528,19 @@ vi.mock("@/components/promptbox/banner/ThreadPromptContextBanner", () => ({
     ) : null,
 }));
 
-vi.mock("@/components/promptbox/banner/ThreadPromptModeCard", () => ({
-  ThreadPromptModeCard: ({
-    activePromptMode,
-    onExitPlanMode,
-  }: {
-    activePromptMode: ThreadTimelineActivePromptMode | null;
-    onExitPlanMode?: () => Promise<void>;
-  }) =>
-    activePromptMode ? (
+vi.mock("@/components/plugin/PluginThreadActivity", () => ({
+  PluginThreadActivity: ({ plan }: ThreadActivityProps) =>
+    plan ? (
       <div data-testid="composer-stack-item">
         Plan banner
-        {onExitPlanMode ? (
-          <button
-            type="button"
-            aria-label="Exit plan mode"
-            onClick={() => void onExitPlanMode()}
-          />
-        ) : null}
+        <button
+          type="button"
+          aria-label="Exit plan mode"
+          onClick={() => void plan.exit()}
+        />
       </div>
     ) : null,
 }));
-
-vi.mock("@/components/promptbox/banner/ThreadTodoCard", () => ({
-  ThreadTodoCard: () => null,
-}));
-
-vi.mock("@/components/promptbox/banner/ThreadWorkflowCard", () => {
-  const MockWorkflowCard = ({
-    workflow,
-    isExpanded,
-    onToggle,
-  }: {
-    workflow: TimelineWorkflowWorkRow;
-    isExpanded: boolean;
-    onToggle: () => void;
-  }) => (
-    <button
-      type="button"
-      data-testid="workflow-card"
-      data-expanded={isExpanded}
-      onClick={onToggle}
-    >
-      {workflow.workflowName}
-    </button>
-  );
-  return {
-    ThreadWorkflowCard: MockWorkflowCard,
-    ThreadWorkflowSummary: ({
-      workflow,
-    }: {
-      workflow: TimelineWorkflowWorkRow;
-    }) => <span data-testid="workflow-summary">{workflow.workflowName}</span>,
-  };
-});
 
 vi.mock(
   "@/components/thread/pending-interactions/ThreadPendingInteractionBanner",
@@ -695,10 +648,6 @@ vi.mock("@/hooks/mutations/thread-runtime-mutations", () => ({
   useCreateThread: () => ({
     isPending: false,
     mutateAsync: promptAreaMocks.createThreadMutateAsync,
-  }),
-  useStopThreadBackgroundTask: () => ({
-    isPending: false,
-    mutate: vi.fn(),
   }),
   useDeleteThreadQueuedMessage: () => ({
     isPending: false,

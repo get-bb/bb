@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ThreadTimelinePendingTodos } from "@bb/domain";
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
 import { ResponsiveStage } from "./banner-story-stages";
-import { ThreadTodoCard } from "./ThreadTodoCard";
+import { ThreadTodoCard } from "../../../../../../plugins/thread-page/src/activity/ThreadTodoCard";
 
 export default {
   title: "promptbox/banner/Todo Card",

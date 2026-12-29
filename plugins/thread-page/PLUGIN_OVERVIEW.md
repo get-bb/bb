@@ -5,6 +5,8 @@ The parts around a conversation on a thread's page.
 - The Info tab in the side panel: the thread's parent, project, environment, machine and folder, its child threads, its forks and its files.
 - What a thread belongs to and which threads it started, above the composer and in the thread's card.
 - The outline of your messages beside the conversation.
+- Cards above the composer for running workflows, background work, the plan and the
+  to-do list.
 - The time of a message, and its actions: copy, edit, add to chat and fork.
 - The actions of a thread, in its menu, in the thread list and as shortcuts: pin, archive, rename and more.
 

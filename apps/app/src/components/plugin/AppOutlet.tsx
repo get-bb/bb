@@ -32,7 +32,7 @@ function entryKey({ pluginId, id }: AppSlotContribution): string {
   return pluginId + ":" + id;
 }
 
-function contributionsTo(
+export function contributionsTo(
   slots: readonly AppSlot[],
   target: string,
 ): AppSlotContribution[] {

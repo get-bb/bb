@@ -387,6 +387,9 @@ there is one plugin and not one for each part.
   them. Other plugins see the same names, for example in `segments[].key` and as the key of a thread action.
 - **Its entries come first.** Entries with the same group and order kept the order
   "bb, then plugins". `plugin-slots.ts` sorts this plugin before the others.
+- **The page has private places.** What no public slot covers, such as the cards for
+  running work, goes through `ThreadPage` from `@get-bb/plugin/bb-only`. The page passes
+  its data as props. Each place goes away when that part of the page is in the plugin.
 - **It loads first on a thread.** Like the composer and the thread list, it is among
   the plugins that bb loads before the rest.
 - With the plugin off, a thread opens without these parts. Its menu has no Pin or

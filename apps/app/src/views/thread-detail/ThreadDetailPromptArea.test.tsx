@@ -32,7 +32,6 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LazyQueuedMessagesList } from "@/components/promptbox/banner/LazyQueuedMessagesList";
-import { workflowRow } from "@/test/fixtures/thread-timeline-rows";
 import type { PromptDraftAttachment, PromptDraftState } from "@bb/client-core";
 import {
   getPromptDraftAccessor,
@@ -1728,94 +1727,6 @@ describe("ThreadDetailPromptArea", () => {
       );
       expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
     });
-  });
-
-  it("auto-collapses concurrently running workflows into a stack that expands to independently expandable cards", () => {
-    renderPromptArea({
-      activeWorkflows: [
-        workflowRow({
-          id: "row-wf-late",
-          status: "pending",
-          taskStatus: "running",
-          workflowName: "rfn-visual-identity",
-        }),
-        workflowRow({
-          id: "row-wf-early",
-          status: "pending",
-          taskStatus: "running",
-          workflowName: "rfn-pass-a-balance",
-        }),
-      ],
-    });
-
-    const stack = screen.getByRole("button", {
-      name: "2 workflows running. Show all",
-    });
-    expect(stack.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByTestId("workflow-summary").textContent).toBe(
-      "rfn-visual-identity",
-    );
-    expect(screen.queryAllByTestId("workflow-card")).toHaveLength(0);
-
-    fireEvent.click(stack);
-    const collapse = screen.getByRole("button", {
-      name: "Collapse 2 workflows",
-    });
-    expect(collapse.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(collapse);
-    const cards = screen.getAllByTestId("workflow-card");
-    expect(cards.map((card) => card.textContent)).toEqual([
-      "rfn-visual-identity",
-      "rfn-pass-a-balance",
-    ]);
-
-    fireEvent.click(cards[1]!);
-    expect(
-      screen
-        .getAllByTestId("workflow-card")
-        .map((card) => card.getAttribute("data-expanded")),
-    ).toEqual(["false", "true"]);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Collapse 2 workflows" }),
-    );
-    expect(screen.queryAllByTestId("workflow-card")).toHaveLength(0);
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "2 workflows running. Show all" }),
-    );
-  });
-
-  it("re-collapses the workflow stack after the running count drops below two", () => {
-    const first = workflowRow({
-      id: "row-wf-a",
-      status: "pending",
-      taskStatus: "running",
-      workflowName: "wf-a",
-    });
-    const second = workflowRow({
-      id: "row-wf-b",
-      status: "pending",
-      taskStatus: "running",
-      workflowName: "wf-b",
-    });
-    const { rerender } = renderPromptArea({ activeWorkflows: [first, second] });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "2 workflows running. Show all" }),
-    );
-    expect(
-      screen.getByRole("button", { name: "Collapse 2 workflows" }),
-    ).toBeTruthy();
-
-    rerender(buildPromptAreaElement({ activeWorkflows: [first] }));
-    rerender(buildPromptAreaElement({ activeWorkflows: [first, second] }));
-
-    expect(
-      screen.getByRole("button", { name: "2 workflows running. Show all" }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Collapse 2 workflows" }),
-    ).toBeNull();
   });
 
   it("keeps the same child threads banner while the parent asks and answers its own question", () => {

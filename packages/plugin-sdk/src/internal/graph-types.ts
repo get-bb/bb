@@ -17,6 +17,11 @@ export type {
   InternalDoNotUseSetupFailureStage as SetupFailureStage,
   InternalDoNotUseSetupGuideSectionProps as SetupGuideSectionProps,
 } from "../app-contract.js";
+export type {
+  ThreadActivityEntry,
+  ThreadActivityPlan,
+  ThreadActivityProps,
+} from "../thread-activity.js";
 export type { DecisionEvents } from "../decision-events.js";
 export type {
   EnvironmentsInApp,

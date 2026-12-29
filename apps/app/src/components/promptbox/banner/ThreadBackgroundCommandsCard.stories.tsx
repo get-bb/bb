@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { TimelineWorkflowWorkRow } from "@bb/server-contract";
-import { ThreadBackgroundCommandsCard } from "./ThreadBackgroundCommandsCard";
+import { ThreadBackgroundCommandsCard } from "../../../../../../plugins/thread-page/src/activity/ThreadBackgroundCommandsCard";
 import {
   backgroundCommandRow,
   backgroundScriptRow,

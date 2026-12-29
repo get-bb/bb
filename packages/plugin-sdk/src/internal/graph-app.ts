@@ -16,6 +16,7 @@ import { plainData } from "./plain-data.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
+import { threadActivity } from "../thread-activity.js";
 import { wrapAppAction } from "./app-actions.js";
 import { appCalls, workspaceInApp } from "./app-calls.js";
 import {
@@ -97,6 +98,7 @@ const coreSlots: Readonly<Record<string, string>> = {
   "shell.tab": targets.tab,
   "shell.appOverlay": targets.appOverlay,
   "setup-guide.section": "@bb/setupGuideSection",
+  "thread-page.activity": threadActivity,
   "shell.command": targets.command,
   "shell.fileOpener": targets.fileOpener,
   "shell.codeFenceRenderer": targets.codeFenceRenderer,

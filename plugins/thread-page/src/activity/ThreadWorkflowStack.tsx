@@ -9,7 +9,7 @@ import {
 import {
   ThreadWorkflowCard,
   ThreadWorkflowSummary,
-} from "@/components/promptbox/banner/ThreadWorkflowCard";
+} from "./ThreadWorkflowCard";
 import {
   PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
   PromptStackCollapseRow,

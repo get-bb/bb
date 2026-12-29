@@ -69,10 +69,7 @@ import {
   ThreadPromptContextBanner,
   type ThreadPromptChildThreadsSection,
 } from "@/components/promptbox/banner/ThreadPromptContextBanner";
-import { ThreadTodoCard } from "@/components/promptbox/banner/ThreadTodoCard";
-import { ThreadPromptModeCard } from "@/components/promptbox/banner/ThreadPromptModeCard";
-import { ThreadWorkflowStack } from "@/components/promptbox/banner/ThreadWorkflowStack";
-import { ThreadBackgroundCommandsCard } from "@/components/promptbox/banner/ThreadBackgroundCommandsCard";
+import { PluginThreadActivity } from "@/components/plugin/PluginThreadActivity";
 import { ThreadModelFallbackCard } from "@/components/promptbox/banner/ThreadModelFallbackCard";
 import { InlineMessageEditorFrame } from "@/components/promptbox/InlineMessageEditorFrame";
 import type { ModelReasoningPickerHandoffSelection } from "@/components/pickers/ModelReasoningPicker";
@@ -121,7 +118,6 @@ import {
   useCreateThread,
   useCancelThreadPlan,
   useStopThread,
-  useStopThreadBackgroundTask,
 } from "@/hooks/mutations/thread-runtime-mutations";
 import {
   useRestoreThreadEnvironment,
@@ -343,6 +339,12 @@ function isInlineQueuedMessageEditSession(
   );
 }
 
+const NO_ACTIVITY = {
+  workflows: [],
+  backgroundTasks: [],
+  todos: null,
+  plan: null,
+};
 const ENDED_EDIT_SESSION_DRAFT = emptyPromptDraftState();
 
 function readInlineQueuedMessageDraft(
@@ -607,7 +609,6 @@ export function ThreadDetailPromptArea({
   );
   const stopThread = useStopThread();
   const cancelThreadPlan = useCancelThreadPlan();
-  const { mutate: stopBackgroundTask } = useStopThreadBackgroundTask();
   const unarchiveThread = useUnarchiveThread();
   const restoreThreadEnvironment = useRestoreThreadEnvironment();
   const createThread = useCreateThread();
@@ -698,35 +699,11 @@ export function ThreadDetailPromptArea({
     string | null
   >(null);
   const [isChildThreadsExpanded, setIsChildThreadsExpanded] = useState(false);
-  const [isTodoExpanded, setIsTodoExpanded] = useState(false);
-  const [expandedWorkflowIds, setExpandedWorkflowIds] = useState<
-    ReadonlySet<string>
-  >(() => new Set());
-  const toggleWorkflowExpanded = useCallback((workflowId: string) => {
-    setExpandedWorkflowIds((current) => {
-      const next = new Set(current);
-      if (!next.delete(workflowId)) {
-        next.add(workflowId);
-      }
-      return next;
-    });
-  }, []);
-  const [workflowStackExpandedThreadId, setWorkflowStackExpandedThreadId] =
-    useState<string | null>(null);
-  const runningWorkflowCount = activeWorkflows.filter(
-    (workflow) => workflow.status === "pending",
-  ).length;
-  if (workflowStackExpandedThreadId !== null && runningWorkflowCount < 2) {
-    setWorkflowStackExpandedThreadId(null);
-  }
-  const isWorkflowStackExpanded = workflowStackExpandedThreadId === thread.id;
   const [queueExpanded, setQueueExpanded] = useQueuedMessagesExpanded({
     threadId: thread.id,
     queuedMessages:
       queuedMessagesQuery.data === undefined ? null : drawerQueuedMessages,
   });
-  const [isBackgroundCommandsExpanded, setIsBackgroundCommandsExpanded] =
-    useState(false);
   const [isFollowUpShortcutSending, setIsFollowUpShortcutSending] =
     useState(false);
   const promptHistoryDrafts = useMemo(
@@ -1952,13 +1929,11 @@ export function ThreadDetailPromptArea({
     environmentLabel,
     onOpenThreadInfo,
   ]);
-  const activePromptModeCard = useMemo(
-    () => (
-      <ThreadPromptModeCard
-        activePromptMode={activePromptMode}
-        onExitPlanMode={handleExitPlanMode}
-      />
-    ),
+  const activePlan = useMemo(
+    () =>
+      activePromptMode?.mode === "plan"
+        ? { prompt: activePromptMode.prompt, exit: handleExitPlanMode }
+        : null,
     [activePromptMode, handleExitPlanMode],
   );
   const inlineEditSessionId = inlineEditingQueuedMessage?.editSessionId ?? null;
@@ -2259,37 +2234,17 @@ export function ThreadDetailPromptArea({
   const promptStack = useMemo(
     () => (
       <>
-        <ThreadWorkflowStack
+        <PluginThreadActivity
+          key="activity"
+          threadId={thread.id}
           workflows={activeWorkflows}
-          isStackExpanded={isWorkflowStackExpanded}
-          onToggleStack={() =>
-            setWorkflowStackExpandedThreadId((current) =>
-              current === thread.id ? null : thread.id,
-            )
-          }
-          expandedWorkflowIds={expandedWorkflowIds}
-          onToggleWorkflow={toggleWorkflowExpanded}
-        />
-        <ThreadBackgroundCommandsCard
-          commands={activeBackgroundCommands}
-          isExpanded={isBackgroundCommandsExpanded}
-          onToggle={() => setIsBackgroundCommandsExpanded((value) => !value)}
-          onStop={(row) =>
-            stopBackgroundTask({
-              threadId: thread.id,
-              itemId: row.itemId,
-            })
-          }
-        />
-        {shouldHideComposer ? null : activePromptModeCard}
-        <ThreadTodoCard
-          pendingTodos={
+          backgroundTasks={activeBackgroundCommands}
+          todos={
             thread.archivedAt === null && environmentGoneStatus === null
               ? pendingTodos
               : null
           }
-          isExpanded={isTodoExpanded}
-          onToggle={() => setIsTodoExpanded((value) => !value)}
+          plan={shouldHideComposer ? null : activePlan}
         />
         {environmentHostId &&
         thread.archivedAt === null &&
@@ -2382,7 +2337,6 @@ export function ThreadDetailPromptArea({
     [
       queueExpanded,
       setQueueExpanded,
-      stopBackgroundTask,
       childThreadsBannerKey,
       contextBannerKey,
       isChildThreadsExpanded,
@@ -2407,14 +2361,9 @@ export function ThreadDetailPromptArea({
       isUnarchiveCurrentThreadPending,
       isQueueMutationPending,
       queuedMessageEditor,
-      activePromptModeCard,
-      isTodoExpanded,
+      activePlan,
       activeWorkflows,
-      isWorkflowStackExpanded,
-      expandedWorkflowIds,
-      toggleWorkflowExpanded,
       activeBackgroundCommands,
-      isBackgroundCommandsExpanded,
       modelFallback,
       childThreadsSection,
       pendingTodos,
@@ -2451,21 +2400,31 @@ export function ThreadDetailPromptArea({
   const pendingInteractionStack = useMemo(
     () => (
       <>
+        <PluginThreadActivity
+          key="activity"
+          {...NO_ACTIVITY}
+          threadId={thread.id}
+        />
         <ThreadChildThreadsBanner
           key={childThreadsBannerKey}
           childThreads={childThreadsSection}
           isExpanded={isChildThreadsExpanded}
           onExpandedChange={setIsChildThreadsExpanded}
         />
-        {activePromptMode ? activePromptModeCard : null}
+        <PluginThreadActivity
+          key="plan"
+          {...NO_ACTIVITY}
+          threadId={thread.id}
+          plan={activePlan}
+        />
       </>
     ),
     [
-      activePromptMode,
-      activePromptModeCard,
+      activePlan,
       childThreadsBannerKey,
       childThreadsSection,
       isChildThreadsExpanded,
+      thread.id,
     ],
   );
 

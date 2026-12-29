@@ -8,10 +8,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  backgroundCommandRow,
-  backgroundScriptRow,
-} from "@/test/fixtures/thread-timeline-rows";
+import { backgroundCommandRow, backgroundScriptRow } from "./test-rows";
 import type { TimelineWorkflowWorkRow } from "@bb/server-contract";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { ThreadBackgroundCommandsCard } from "./ThreadBackgroundCommandsCard";

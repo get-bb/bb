@@ -31,7 +31,9 @@
     "@bb/shared-ui": "workspace:*"
   },
   "devDependencies": {
+    "@bb/domain": "workspace:*",
     "@bb/plugin-build": "workspace:*",
+    "@bb/server-contract": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",

@@ -5,8 +5,8 @@ import type {
   WorkflowPhaseSnapshot,
   WorkflowProgressSnapshot,
 } from "@bb/domain";
-import { ThreadWorkflowCard } from "./ThreadWorkflowCard";
-import { ThreadWorkflowStack } from "./ThreadWorkflowStack";
+import { ThreadWorkflowCard } from "../../../../../../plugins/thread-page/src/activity/ThreadWorkflowCard";
+import { ThreadWorkflowStack } from "../../../../../../plugins/thread-page/src/activity/ThreadWorkflowStack";
 import { workflowRow } from "@/test/fixtures/thread-timeline-rows";
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
 import { FauxComposer, ResponsiveStage } from "./banner-story-stages";

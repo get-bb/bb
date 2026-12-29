@@ -8116,9 +8116,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
     devDependencies:
+      '@bb/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@bb/server-contract':
+        specifier: workspace:*
+        version: link:../../packages/server-contract
       '@get-bb/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin

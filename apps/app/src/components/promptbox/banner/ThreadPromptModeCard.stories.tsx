@@ -1,7 +1,7 @@
 import type { ThreadTimelineActivePromptMode } from "@bb/domain";
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
 import { ResponsiveStage } from "./banner-story-stages";
-import { ThreadPromptModeCard } from "./ThreadPromptModeCard";
+import { ThreadPromptModeCard } from "../../../../../../plugins/thread-page/src/activity/ThreadPromptModeCard";
 
 export default {
   title: "promptbox/banner/Prompt Mode Card",
@@ -14,8 +14,12 @@ function ToggleablePromptModeCard({
 }) {
   return (
     <ThreadPromptModeCard
-      activePromptMode={activePromptMode}
-      onExitPlanMode={async () => {}}
+      plan={
+        activePromptMode && {
+          prompt: activePromptMode.prompt,
+          exit: async () => {},
+        }
+      }
     />
   );
 }
