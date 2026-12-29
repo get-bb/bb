@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { atom, getDefaultStore, useSetAtom } from "jotai";
 import {
   defaultFaviconColor,
+  FAVICON_COLOR_VALUES,
   faviconColorPreferenceSchema,
-  type FaviconColor,
   type FaviconColorPreference,
 } from "@bb/domain";
 import {
@@ -17,17 +17,6 @@ export const FAVICON_COLOR_STORAGE_KEY = "bb.faviconColor";
 
 const FAVICON_BADGES = ["none", "unread"] as const;
 type FaviconBadge = (typeof FAVICON_BADGES)[number];
-
-export const FAVICON_COLOR_VALUES: Record<FaviconColor, string> = {
-  red: "#e5484d",
-  orange: "#f76b15",
-  yellow: "#ffba18",
-  green: "#30a46c",
-  teal: "#12a594",
-  blue: "#0090ff",
-  purple: "#8e4ec6",
-  pink: "#d6409f",
-};
 
 function readCachedFaviconColor(): FaviconColorPreference {
   try {

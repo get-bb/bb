@@ -1,11 +1,11 @@
-import { usePluginChoices } from "../PluginChoiceSettings";
-import type { SettingsVisibilityProps } from "@/lib/settings-slots";
-import { useReportVisibility } from "../useReportVisibility";
+import type { SettingsVisibilityProps } from "../contract";
+import { usePluginChoices } from "../shared/plugin-choices";
+import { useReportVisibility } from "../shared/visibility";
 
 export function AppearanceVisibility({
   onHiddenChange,
 }: SettingsVisibilityProps) {
-  const { choices } = usePluginChoices();
+  const choices = usePluginChoices();
   const labels = new Set(choices.map((choice) => choice.label));
   useReportVisibility(
     {

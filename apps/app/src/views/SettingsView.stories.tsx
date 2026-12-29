@@ -2,12 +2,7 @@ import { CliCommandSettingsSectionContent } from "@/components/settings/CliComma
 import { CliSkillsSettingsSectionContent } from "@/components/settings/CliSkillsSettingsSection";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  defaultAppTheme,
-  type AppTheme,
-  defaultAppSettings,
-  type PluginThemeMeta,
-} from "@bb/domain";
+import { defaultAppSettings } from "@bb/domain";
 import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInputSettingsSection";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
@@ -20,10 +15,8 @@ import {
   SettingsStoryFixtures,
   SettingsUpdatesStory,
 } from "../../.ladle/settings-story-fixtures";
-import type { ThemePreference } from "@/hooks/useTheme";
 import type { AudioInputDeviceOption } from "@/hooks/useAudioInputDevices";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
-import { AppearanceSettingsSection } from "@/components/settings/sections/appearance";
 import {
   GeneralSettingsSection,
   PrivacySettingsSection,
@@ -38,23 +31,7 @@ const audioInputDevices: AudioInputDeviceOption[] = [
   { deviceId: "studio-mic", label: "Studio Display Microphone" },
 ];
 
-const themePackPalettes: PluginThemeMeta[] = Array.from(
-  { length: 180 },
-  (_, index) => ({
-    id: `plugin:theme-pack:palette-${index + 1}`,
-    pluginId: "theme-pack",
-    name: `Palette ${index + 1}`,
-    description: null,
-  }),
-);
-
 function useSettingsStoryState() {
-  const [themePreference, setThemePreference] =
-    useState<ThemePreference>("system");
-  const [appearance, setAppearance] = useState<AppTheme>({
-    ...defaultAppTheme,
-    faviconColor: "red",
-  });
   const [navigateToThreadAfterCreate, setNavigateToThreadAfterCreate] =
     useState(false);
   const [openLinksInAppBrowser, setOpenLinksInAppBrowser] = useState(false);
@@ -74,7 +51,6 @@ function useSettingsStoryState() {
   const [showDiagnosticEvents, setShowDiagnosticEvents] = useState(false);
 
   return {
-    appearance,
     managedBranchPrefix,
     navigateToThreadAfterCreate,
     openLinksInAppBrowser,
@@ -92,7 +68,6 @@ function useSettingsStoryState() {
     telemetryEnabled,
     setTelemetryEnabled,
     showDiagnosticEvents,
-    setAppearance,
     setManagedBranchPrefix,
     setNavigateToThreadAfterCreate,
     setOpenLinksInAppBrowser,
@@ -100,8 +75,6 @@ function useSettingsStoryState() {
     setSteerActiveThreadOnEnter,
     setStreamerMode,
     setShowDiagnosticEvents,
-    setThemePreference,
-    themePreference,
   };
 }
 
@@ -193,37 +166,10 @@ function GeneralSettingsStory({
   );
 }
 
-function AppearanceSettingsStory() {
-  const state = useSettingsStoryState();
-
-  return (
-    <AppearanceSettingsSection
-      appearance={state.appearance}
-      appearanceDisabled={false}
-      customThemes={["Monochrome Lab", "Low Contrast"]}
-      pluginThemes={themePackPalettes}
-      faviconColor={state.appearance.faviconColor}
-      onAppearanceThemeChange={(themeId) =>
-        state.setAppearance((current) => ({ ...current, themeId }))
-      }
-      onAppearanceThemePrefetch={() => undefined}
-      onAppearanceThemePreview={() => undefined}
-      onCreatePalette={() => undefined}
-      onFaviconColorChange={(faviconColor) =>
-        state.setAppearance((current) => ({ ...current, faviconColor }))
-      }
-      onThemePreferenceChange={state.setThemePreference}
-      themePreference={state.themePreference}
-    />
-  );
-}
-
 function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
   if (route.kind === "machine" || route.kind === "project") return null;
 
   switch (route.id) {
-    case "appearance":
-      return <AppearanceSettingsStory />;
     case "keyboard":
       return <KeyboardSettingsSection />;
     case "updates":

@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultResolvedCodeTheme, type AppTheme } from "@bb/domain";
 import { applyAppThemeCss, clearAppThemePreview } from "@/lib/themes";
-import { useAppThemePreview } from "./useAppThemePreview";
+import { createAppThemePreview } from "./app-theme-preview";
 import { createDeferredPromise } from "@bb/test-helpers";
 
 const resolveMock = vi.hoisted(() => vi.fn());
@@ -29,43 +27,33 @@ function styleText(): string | null {
   return document.getElementById("bb-app-theme")?.textContent ?? null;
 }
 
-function renderPreviewHook() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+const makePreview = () =>
+  createAppThemePreview(
+    new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   );
-  return renderHook(() => useAppThemePreview(), { wrapper });
-}
 
-async function flush() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
-  cleanup();
   clearAppThemePreview();
   applyAppThemeCss("");
   resolveMock.mockReset();
 });
 
-describe("useAppThemePreview", () => {
+describe("createAppThemePreview", () => {
   it("previews a resolved theme and restores the committed one on clear", async () => {
     applyAppThemeCss(COMMITTED);
     resolveMock.mockResolvedValue(customTheme("mine", ".mine {}"));
-    const { result } = renderPreviewHook();
+    const preview = makePreview();
 
-    act(() => result.current.previewTheme("mine"));
+    preview.previewTheme("mine");
     await flush();
     expect(styleText()).toBe(".mine {}");
     expect(resolveMock).toHaveBeenCalledWith(
       expect.objectContaining({ themeId: "mine" }),
     );
 
-    act(() => result.current.previewTheme(null));
+    preview.previewTheme(null);
     expect(styleText()).toBe(COMMITTED);
   });
 
@@ -73,10 +61,10 @@ describe("useAppThemePreview", () => {
     applyAppThemeCss(COMMITTED);
     const slow = createDeferredPromise<AppTheme>();
     resolveMock.mockReturnValue(slow.promise);
-    const { result } = renderPreviewHook();
+    const preview = makePreview();
 
-    act(() => result.current.previewTheme("slow"));
-    act(() => result.current.previewTheme(null));
+    preview.previewTheme("slow");
+    preview.previewTheme(null);
     slow.resolve(customTheme("slow", ".slow {}"));
     await flush();
 
@@ -90,10 +78,10 @@ describe("useAppThemePreview", () => {
     resolveMock
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
-    const { result } = renderPreviewHook();
+    const preview = makePreview();
 
-    act(() => result.current.previewTheme("first"));
-    act(() => result.current.previewTheme("second"));
+    preview.previewTheme("first");
+    preview.previewTheme("second");
     second.resolve(customTheme("second", ".second {}"));
     await flush();
     first.resolve(customTheme("first", ".first {}"));
@@ -107,18 +95,18 @@ describe("useAppThemePreview", () => {
     resolveMock
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(customTheme("mine", ".mine {}"));
-    const { result } = renderPreviewHook();
+    const preview = makePreview();
 
-    act(() => result.current.previewTheme("mine"));
+    preview.previewTheme("mine");
     await flush();
     expect(styleText()).toBe(COMMITTED);
 
-    act(() => result.current.previewTheme("mine"));
+    preview.previewTheme("mine");
     await flush();
     expect(styleText()).toBe(".mine {}");
 
-    act(() => result.current.previewTheme(null));
-    act(() => result.current.previewTheme("mine"));
+    preview.previewTheme(null);
+    preview.previewTheme("mine");
     await flush();
     expect(resolveMock).toHaveBeenCalledTimes(2);
     expect(styleText()).toBe(".mine {}");
@@ -129,28 +117,15 @@ describe("useAppThemePreview", () => {
     resolveMock.mockImplementation(({ themeId }: { themeId: string }) =>
       Promise.resolve(customTheme(themeId, `.${themeId} {}`)),
     );
-    const { result } = renderPreviewHook();
+    const preview = makePreview();
 
-    act(() => result.current.prefetchThemes(["one", "two"]));
+    preview.prefetchThemes(["one", "two"]);
     await flush();
     expect(resolveMock).toHaveBeenCalledTimes(2);
 
-    act(() => result.current.previewTheme("two"));
+    preview.previewTheme("two");
     await flush();
     expect(styleText()).toBe(".two {}");
     expect(resolveMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("clears the preview when the owner unmounts", async () => {
-    applyAppThemeCss(COMMITTED);
-    resolveMock.mockResolvedValue(customTheme("mine", ".mine {}"));
-    const { result, unmount } = renderPreviewHook();
-
-    act(() => result.current.previewTheme("mine"));
-    await flush();
-    expect(styleText()).toBe(".mine {}");
-
-    unmount();
-    expect(styleText()).toBe(COMMITTED);
   });
 });

@@ -8,11 +8,6 @@ import {
   systemCliCommandQueryKey,
   systemConfigQueryKey,
 } from "@/hooks/queries/query-keys";
-import {
-  resetPluginSlotStoreForTest,
-  setPluginSlotRegistrations,
-} from "@/lib/plugin-slots";
-import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
@@ -60,12 +55,11 @@ beforeAll(loadSettingsVisibilities);
 
 afterEach(() => {
   cleanup();
-  resetPluginSlotStoreForTest();
   jsdom.reconfigure({ url: LOCAL_URL });
 });
 
 describe("HiddenSettingsCollector", () => {
-  it("hides every conditional setting in a plain browser on localhost without plugins", () => {
+  it("hides every conditional setting in a plain browser on localhost", () => {
     jsdom.reconfigure({ url: LOCAL_URL });
 
     expect(
@@ -80,36 +74,12 @@ describe("HiddenSettingsCollector", () => {
         "Rewrite localhost links",
         "bb CLI",
       ],
-      appearance: [
-        "Navigation",
-        "Sidebar thread list",
-        "Source code",
-        "Diffs",
-        "Terminal",
-        "Composer",
-        "Thread header title",
-        "Thread outline",
-        "Markdown",
-      ],
       updates: ["Plugins"],
     });
   });
 
-  it("shows the settings that the server, the address and plugins allow", () => {
+  it("shows the settings that the server and the address allow", () => {
     jsdom.reconfigure({ url: "http://192.168.1.20:3000/" });
-    setPluginSlotRegistrations(
-      "inkwell",
-      makePluginRegistrationSet({
-        threadLists: [{ id: "inbox", title: "Inbox", component: () => null }],
-        sourceCodeRenderers: [
-          { id: "source", title: "Inkwell source", component: () => null },
-        ],
-        diffRenderers: [
-          { id: "diffs", title: "Inkwell diffs", component: () => null },
-        ],
-      }),
-    );
-
     expect(
       renderHiddenSettings({
         cliCommandSupported: true,
@@ -117,15 +87,6 @@ describe("HiddenSettingsCollector", () => {
       }),
     ).toEqual({
       general: ["Ask before quitting", "Open links in the in-app browser"],
-      appearance: [
-        "Navigation",
-        "Sidebar thread list",
-        "Terminal",
-        "Composer",
-        "Thread header title",
-        "Thread outline",
-        "Markdown",
-      ],
       updates: ["Plugins"],
     });
   });

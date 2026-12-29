@@ -22,6 +22,7 @@ import { SettingsView } from "./contract";
 import type { SystemConfig } from "./shared/config-edits";
 import { Actions, always } from "./testing/render-section";
 import {
+  fakeAppearance,
   fakeOpenTargets,
   fakePluginChoices,
   pluginChoice,
@@ -47,9 +48,25 @@ const app = await loadPluginApp(() => import("./app"), {
     fakeInApp(Projects, { observe: () => noProjects }),
     fakeInApp(Threads, { list: async () => [] }),
     fakeInApp(LocalSettings, {
+      ...fakeAppearance(),
       browserImport: null,
       openTargets: fakeOpenTargets(),
-      pluginChoices: fakePluginChoices([pluginChoice({})]),
+      pluginChoices: fakePluginChoices([
+        pluginChoice({}),
+        pluginChoice({ id: "code", group: "markdown" }),
+        ...[
+          "Navigation",
+          "Sidebar thread list",
+          "Source code",
+          "Diffs",
+          "Terminal",
+          "Composer",
+          "Thread header title",
+          "Thread outline",
+        ].map((label) =>
+          pluginChoice({ id: label, group: "interface", label }),
+        ),
+      ]),
     }),
     fakeInApp(System, {
       observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
@@ -107,7 +124,7 @@ it("hides a setting from search when this bb does not have it", async () => {
   }
 });
 
-it("hides the file settings that this device does not have", async () => {
+it("hides the choices that no plugin gives", async () => {
   const bare = await loadPluginApp(() => import("./app"), {
     core: [
       fakeInApp(LocalSettings, {
@@ -116,15 +133,25 @@ it("hides the file settings that this device does not have", async () => {
       }),
     ],
   });
-  const files = addedTo(bare, SettingsView, "searchVisibility").find(
-    ({ id }) => id === "files",
-  );
-  const onHiddenChange = vi.fn();
-  renderSlot(files!, { onHiddenChange });
-  await waitFor(() =>
-    expect(onHiddenChange).toHaveBeenLastCalledWith([
-      "Default apps",
-      "File openers",
-    ]),
-  );
+  const hidden = async (id: string) => {
+    const entry = addedTo(bare, SettingsView, "searchVisibility").find(
+      (visibility) => visibility.id === id,
+    );
+    const onHiddenChange = vi.fn();
+    renderSlot(entry!, { onHiddenChange });
+    await waitFor(() => expect(onHiddenChange).toHaveBeenCalled());
+    return onHiddenChange.mock.lastCall?.[0];
+  };
+  expect(await hidden("files")).toEqual(["Default apps", "File openers"]);
+  expect(await hidden("appearance")).toEqual([
+    "Navigation",
+    "Sidebar thread list",
+    "Source code",
+    "Diffs",
+    "Terminal",
+    "Composer",
+    "Thread header title",
+    "Thread outline",
+    "Markdown",
+  ]);
 });

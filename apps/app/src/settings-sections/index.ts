@@ -3,7 +3,6 @@ import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
 import { generalSection } from "./general";
-import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
@@ -40,10 +39,6 @@ const sectionOrder: readonly ExperimentalSettingsSection[] = [
 
 const sections = {
   general: { data: generalSection, component: sectionView("GeneralSettings") },
-  appearance: {
-    data: appearanceSection,
-    component: sectionView("AppearanceSettings"),
-  },
   keyboard: {
     data: keyboardSection,
     component: sectionView("KeyboardSettingsSection"),
@@ -70,7 +65,6 @@ type CoreSettingsSection = keyof typeof sections;
 
 const visibilities = {
   general: sectionVisibility("GeneralVisibility"),
-  appearance: sectionVisibility("AppearanceVisibility"),
   updates: sectionVisibility("UpdatesVisibility"),
 };
 

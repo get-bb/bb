@@ -75,6 +75,17 @@ export const FAVICON_COLORS = [
 ] as const;
 export type FaviconColor = (typeof FAVICON_COLORS)[number];
 
+export const FAVICON_COLOR_VALUES: Readonly<Record<FaviconColor, string>> = {
+  red: "#e5484d",
+  orange: "#f76b15",
+  yellow: "#ffba18",
+  green: "#30a46c",
+  teal: "#12a594",
+  blue: "#0090ff",
+  purple: "#8e4ec6",
+  pink: "#d6409f",
+};
+
 export const faviconColorPreferenceSchema = z.enum([
   "default",
   ...FAVICON_COLORS,

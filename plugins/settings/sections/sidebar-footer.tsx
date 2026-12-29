@@ -9,21 +9,23 @@ import { Switch } from "@bb/shared-ui/switch";
 import { SettingsWithControl } from "@bb/shared-ui/settings-section";
 import { useReorderDnd } from "@bb/shared-ui/use-reorder-dnd";
 import { useSidebarSortable } from "@bb/shared-ui/sortable-motion";
-import {
-  useSidebarFooterPreferences,
-  type FooterItem,
-} from "@/components/sidebar/sidebarFooterPreferences";
-import { FooterItemIcon } from "@/components/plugin/PluginSidebarFooterItems";
+import { PluginCompactIconMask } from "@bb/shared-ui/plugin-icon";
+import { useObserve, useService } from "@get-bb/plugin/app";
+import { LocalSettings, type FooterItemChoice } from "@get-bb/plugin/bb-only";
+import { Icon as AppIcon } from "@get-bb/plugin/ui";
+
+const NO_ITEMS: readonly FooterItemChoice[] = [];
 
 export function SidebarFooterSettings() {
-  const preferences = useSidebarFooterPreferences();
+  const { sidebarFooter } = useService(LocalSettings);
+  const items = useObserve(sidebarFooter.observe()).data ?? NO_ITEMS;
   const { dndContextProps, onClickCapture } = useReorderDnd({
     onDragEnd(event) {
       if (
         typeof event.active.id === "string" &&
         typeof event.over?.id === "string"
       )
-        preferences.move(event.active.id, event.over.id);
+        sidebarFooter.move(event.active.id, event.over.id);
     },
   });
   return (
@@ -38,21 +40,15 @@ export function SidebarFooterSettings() {
       >
         <DndContext {...dndContextProps}>
           <SortableContext
-            items={preferences.items.map((item) => item.key)}
+            items={items.map((item) => item.id)}
             strategy={verticalListSortingStrategy}
           >
-            {preferences.items.map((item) => (
+            {items.map((item) => (
               <FooterSettingsRow
-                key={item.key}
+                key={item.id}
                 item={item}
-                visible={preferences.footer.includes(item)}
-                disabled={
-                  preferences.isFull && !preferences.footer.includes(item)
-                }
                 onVisibleChange={(visible) =>
-                  visible
-                    ? preferences.addToFooter(item.key)
-                    : preferences.hideFromFooter(item.key)
+                  sidebarFooter.setShown(item.id, visible)
                 }
               />
             ))}
@@ -63,19 +59,23 @@ export function SidebarFooterSettings() {
   );
 }
 
+function FooterItemIcon({ item }: { item: FooterItemChoice }) {
+  return item.iconUrl !== null ? (
+    <PluginCompactIconMask url={item.iconUrl} />
+  ) : (
+    <AppIcon name={item.icon} className="size-4 shrink-0" aria-hidden="true" />
+  );
+}
+
 function FooterSettingsRow({
   item,
-  visible,
-  disabled,
   onVisibleChange,
 }: {
-  item: FooterItem;
-  visible: boolean;
-  disabled: boolean;
+  item: FooterItemChoice;
   onVisibleChange(visible: boolean): void;
 }) {
   const { dragBindings, setNodeRef, style } = useSidebarSortable({
-    id: item.key,
+    id: item.id,
     disabled: false,
   });
   const { setActivatorNodeRef, attributes, listeners } = dragBindings;
@@ -84,7 +84,7 @@ function FooterSettingsRow({
       ref={setNodeRef}
       style={style}
       className="flex items-center gap-2 border-b border-border px-2 py-2 last:border-b-0"
-      data-footer-setting={item.key}
+      data-footer-setting={item.id}
     >
       <Button
         variant="ghost"
@@ -100,8 +100,8 @@ function FooterSettingsRow({
       <FooterItemIcon item={item} />
       <span className="min-w-0 flex-1 truncate text-sm">{item.label}</span>
       <Switch
-        checked={visible}
-        disabled={disabled}
+        checked={item.shown}
+        disabled={!item.canShow}
         onCheckedChange={onVisibleChange}
         aria-label={`Show ${item.label} in footer`}
       />

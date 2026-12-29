@@ -1,4 +1,5 @@
 import type {
+  FooterItemChoice,
   LocalSettings,
   OpenTarget,
   OpenTargets,
@@ -74,4 +75,43 @@ export function fakePluginChoices(choices: readonly PluginChoice[]) {
   };
 }
 
-export type LocalSettingsFake = Partial<Client<typeof LocalSettings, "app">>;
+const footerItems: readonly FooterItemChoice[] = [
+  {
+    id: "builtin:mobile",
+    label: "Mobile apps",
+    icon: "Smartphone",
+    iconUrl: null,
+    shown: true,
+    canShow: true,
+  },
+  {
+    id: "plugin:usage/usage",
+    label: "Usage",
+    icon: "Zap",
+    iconUrl: "/usage.svg",
+    shown: false,
+    canShow: false,
+  },
+];
+
+export function fakeSidebarFooter(items = footerItems) {
+  return {
+    observe: choiceOf(items).observe,
+    setShown: vi.fn(),
+    move: vi.fn(),
+  };
+}
+
+export function fakeAppearance() {
+  return {
+    colorScheme: choiceOf<"light" | "dark" | "system">("system"),
+    dimInactiveSplits: choiceOf(true),
+    faviconUrl: "/favicon.png",
+    isMember: choiceOf(false),
+    palettePreview: { prepare: vi.fn(), show: vi.fn() },
+    pluginChoices: fakePluginChoices([]),
+    sidebarFooter: fakeSidebarFooter(),
+  } satisfies LocalSettingsFake;
+}
+
+type LocalSettingsFake = Partial<Client<typeof LocalSettings, "app">>;

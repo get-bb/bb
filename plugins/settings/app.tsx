@@ -1,6 +1,7 @@
 import {
   Access,
   AiServices,
+  Composer,
   Hosts,
   Navigate,
   People,
@@ -8,6 +9,7 @@ import {
   Providers,
   ServerMove,
   System,
+  Theme,
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
@@ -16,6 +18,7 @@ import { lazy } from "@get-bb/plugin/ui";
 import { Settings, SettingsView } from "./contract";
 import {
   aiServicesSection,
+  appearanceSection,
   archivedSection,
   browserSection,
   communitySection,
@@ -32,6 +35,12 @@ import {
 
 const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
+const Appearance = lazy(() => import("./sections/appearance"));
+const AppearanceVisibility = lazy(() =>
+  import("./sections/appearance-visibility").then((module) => ({
+    default: module.AppearanceVisibility,
+  })),
+);
 const Browser = lazy(() => import("./sections/browser"));
 const Files = lazy(() => import("./sections/files"));
 const FilesVisibility = lazy(() =>
@@ -67,6 +76,7 @@ export default definePlugin({
   inject: [
     Access,
     AiServices,
+    Composer,
     Hosts,
     LocalSettings,
     Navigate,
@@ -77,6 +87,7 @@ export default definePlugin({
     Settings,
     Sharing,
     System,
+    Theme,
     Threads,
   ],
   provides: [SettingsView],
@@ -97,6 +108,13 @@ export default definePlugin({
       data: aiServicesSection,
       component: AiServicesSettings,
     });
+    section.add({
+      id: "appearance",
+      order: 30,
+      data: appearanceSection,
+      component: Appearance,
+    });
+    searchVisibility.add({ id: "appearance", component: AppearanceVisibility });
     section.add({
       id: "browser",
       order: 50,

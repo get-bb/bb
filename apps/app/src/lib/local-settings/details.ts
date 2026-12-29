@@ -2,7 +2,7 @@ import { appQueryClient } from "@/lib/app-query-client";
 import { applicationLinkApprovals } from "@/lib/application-url";
 import { APP_COMMAND_GROUPS } from "@/lib/app-command-metadata";
 import { applicationLinkApprovalsQueryKey } from "@/hooks/cache-owners/application-link-approvals-cache-owner";
-import { createAppThemePreview } from "@/hooks/useAppThemePreview";
+import { createAppThemePreview } from "@/lib/app-theme-preview";
 import { pluginCommandDefaults } from "@/lib/plugin-command-defaults";
 import { builtinPluginIdStore, pluginSlotStore } from "@/lib/plugin-slots";
 import { pluginCommandId } from "@bb/domain";

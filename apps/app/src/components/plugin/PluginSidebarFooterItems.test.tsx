@@ -14,7 +14,7 @@ import {
   sidebarFooterHiddenAtom,
 } from "@/components/sidebar/sidebarFooterPreferences";
 import { SidebarFooterCustomize } from "@/components/sidebar/SidebarFooterCustomize";
-import { SidebarFooterSettings } from "@/components/settings/SidebarFooterSettings";
+import { createSidebarFooterChoices } from "@/lib/local-settings/sidebar-footer";
 import type { ReactNode } from "react";
 import type {
   ExperimentalSidebarFooterActionContext,
@@ -539,13 +539,7 @@ describe("PluginSidebarFooterItems", () => {
     );
     const store = createStore();
     const onCustomize = vi.fn();
-    renderWithProviders(
-      <>
-        <FooterHarness onCustomize={onCustomize} />
-        <SidebarFooterSettings />
-      </>,
-      store,
-    );
+    renderWithProviders(<FooterHarness onCustomize={onCustomize} />, store);
     expect(
       screen.getByRole("button", { name: "More footer actions" }),
     ).toBeDefined();
@@ -590,8 +584,11 @@ describe("PluginSidebarFooterItems", () => {
     await waitFor(() =>
       expect(document.activeElement?.id).toBe("sidebar-footer-more"),
     );
-    fireEvent.click(
-      screen.getByRole("switch", { name: "Show Provider usage in footer" }),
+    act(() =>
+      createSidebarFooterChoices(store).setShown(
+        "plugin:usage-plugin/usage",
+        true,
+      ),
     );
     expect(
       screen.getByRole("button", { name: "Provider usage" }),

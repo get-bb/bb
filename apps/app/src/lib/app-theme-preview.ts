@@ -1,5 +1,4 @@
-import { useEffect, useMemo } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import type { AppTheme } from "@bb/domain";
 import { systemThemeQueryOptions } from "@/hooks/queries/system-settings-queries";
 import { refreshThemeColorMeta } from "@/hooks/useTheme";
@@ -55,14 +54,4 @@ export function createAppThemePreview(
       );
     },
   };
-}
-
-export function useAppThemePreview(): AppThemePreview {
-  const queryClient = useQueryClient();
-  const preview = useMemo(
-    () => createAppThemePreview(queryClient),
-    [queryClient],
-  );
-  useEffect(() => () => preview.previewTheme(null), [preview]);
-  return preview;
 }
