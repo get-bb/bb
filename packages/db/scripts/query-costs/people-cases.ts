@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import type { DbConnection } from "../../src/connection.js";
 import {
   agentReach,
@@ -117,14 +119,19 @@ function seedPeople(
 }
 
 // Opening a view copies a database that is in memory, which a real one isn't.
-const views = new WeakMap<DbConnection, DbConnection>();
+// Free the last copy first, or the copies fill the machine's memory.
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
+let view: DbConnection | undefined;
 const openView = (db: DbConnection, _fixture: unknown, seed: PeopleSeed) => {
-  views.set(
-    db,
-    createViewerConnections(db).open(seed.editor, personReach(db, seed.editor)),
+  view?.$client.close();
+  view = undefined;
+  collectGarbage();
+  view = createViewerConnections(db).open(
+    seed.editor,
+    personReach(db, seed.editor),
   );
 };
-const viewOf = (db: DbConnection) => views.get(db)!;
 
 /** Roles are read again, as after somebody changed one. */
 const fresh = (db: DbConnection) => forgetCachedAccess(db);
@@ -396,7 +403,7 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
     },
     prepare: openView,
     run: (db) =>
-      listSidebarThreadPage(viewOf(db), {
+      listSidebarThreadPage(view!, {
         cursor: null,
         limit: 50,
       }),
@@ -418,7 +425,7 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
     },
     prepare: openView,
     run: (db, fixture, seed) =>
-      pinMemberThread(db, viewOf(db), {
+      pinMemberThread(db, view!, {
         userId: seed.editor,
         threadId: fixture.threadId,
       }),
@@ -431,7 +438,7 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
     },
     prepare: openView,
     run: (db, fixture, seed) =>
-      reorderMemberPinnedThread(db, viewOf(db), {
+      reorderMemberPinnedThread(db, view!, {
         userId: seed.editor,
         threadId: fixture.threadId,
         previousThreadId: null,

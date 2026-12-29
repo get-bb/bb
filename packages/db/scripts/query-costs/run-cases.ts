@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import { createConnection, type DbConnection } from "../../src/connection.js";
 import {
   DEFAULT_CEILING_MS,
@@ -129,6 +130,8 @@ for (
       attempt < ATTEMPTS || (attempt < CONFIRMING_ATTEMPTS && exceedsLimit());
       attempt += 1
     ) {
+      // Node frees a closed copy of a database only when the event loop turns.
+      await setImmediate();
       smallMs = Math.min(smallMs, timeOnce(index, costCase, small));
       largeMs = Math.min(largeMs, timeOnce(index, costCase, large));
     }
