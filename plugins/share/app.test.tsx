@@ -43,12 +43,13 @@ const thread: Access = {
   private: false,
   mayBePrivate: true,
   people: [
-    { personId: olivia.id, role: "admin", from: "owner" },
-    { personId: sam.id, role: "editor", from: "here" },
+    { personId: olivia.id, role: "admin", from: "owner", machines: [] },
+    { personId: sam.id, role: "editor", from: "here", machines: [] },
   ],
   invites: [],
   threadCount: 3,
   machines: [{ id: "host_1", name: "Mac mini" }],
+  machinesToGive: [],
 };
 
 function sharing(over: Partial<Record<keyof SharingClient, unknown>> = {}) {
@@ -225,6 +226,86 @@ it("makes an invite link on an address that others can open", async () => {
     role: "editor",
     note: "Kim",
   });
+});
+
+it("lets the owner choose which machines a thread's agents keep with someone in it", async () => {
+  const bee = { id: "host_bee", name: "bee" };
+  const omarchy = { id: "host_omarchy", name: "omarchy" };
+  let given = [] as { id: string; name: string; given: boolean }[];
+  const access = (): Access => ({
+    ...thread,
+    machines: [],
+    machinesToGive: [bee, omarchy],
+    people: [
+      thread.people[0]!,
+      {
+        ...thread.people[1]!,
+        machines: [{ ...omarchy, given: false }, ...given],
+      },
+    ],
+  });
+  const people = sharing({
+    access: vi.fn(async () => access()),
+    setRole: vi.fn(async ({ hostIds }: { hostIds: string[] }) => {
+      given = hostIds.includes(bee.id) ? [{ ...bee, given: true }] : [];
+      return access();
+    }),
+  });
+  show(overlay, people);
+  act(() => openShare({ threadId: "thr_1" }));
+  const menu = await screen.findByRole("button", { name: "Machines with Sam" });
+  expect(menu.textContent).toContain("omarchy");
+  fireEvent.keyDown(menu, { key: "Enter" });
+  const own = await screen.findByRole("menuitemcheckbox", { name: /omarchy/u });
+  expect(own.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /bee/u }));
+  await waitFor(() =>
+    expect(people.setRole).toHaveBeenCalledWith({
+      threadId: "thr_1",
+      personId: sam.id,
+      role: "editor",
+      hostIds: [bee.id],
+    }),
+  );
+  await waitFor(() => expect(menu.textContent).toContain("2 machines"));
+});
+
+it("says when a thread's agents have no machine, and puts machines in an invite", async () => {
+  const bee = { id: "host_bee", name: "bee" };
+  const people = sharing({
+    access: vi.fn(async () => ({
+      ...thread,
+      machines: [],
+      machinesToGive: [bee],
+    })),
+  });
+  show(overlay, people);
+  act(() => openShare({ threadId: "thr_1" }));
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() =>
+    expect(dialog.textContent).toContain(
+      "can't use your machines while Sam can write here",
+    ),
+  );
+  expect(dialog.textContent).toContain("lose your machines when this person");
+  fireEvent.keyDown(
+    screen.getByRole("button", { name: "Machines of the invite" }),
+    { key: "Enter" },
+  );
+  const item = await screen.findByRole("menuitemcheckbox", { name: "bee" });
+  fireEvent.click(item);
+  expect(dialog.textContent).toContain("run any command on bee");
+  fireEvent.keyDown(item, { key: "Escape" });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Make invite link" }),
+  );
+  await waitFor(() =>
+    expect(people.createInvite).toHaveBeenCalledWith({
+      threadId: "thr_1",
+      role: "editor",
+      hostIds: [bee.id],
+    }),
+  );
 });
 
 it("shows no controls to someone who is not an Admin of the place", async () => {

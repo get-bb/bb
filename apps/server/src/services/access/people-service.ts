@@ -18,6 +18,7 @@ import {
   linkIdentity,
   listAccessLog,
   listGrants,
+  listThreadHostsOf,
   listHosts,
   listIdentities,
   listInvites,
@@ -36,11 +37,17 @@ import {
   type AccessGrantRow,
   type AccessInviteRow,
   type AccessTarget,
+  type ThreadPlace,
   type DbConnection,
   type DbQueryConnection,
   type PersonRow,
 } from "@bb/db";
-import { strongerRole, type PluginAudience } from "@bb/domain";
+import {
+  roleAllows,
+  strongerRole,
+  type AccessRole,
+  type PluginAudience,
+} from "@bb/domain";
 import {
   INVITE_ALREADY_OWNER_ERROR_CODE,
   INVITE_INVALID_ERROR_CODE,
@@ -172,6 +179,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
       id: row.id,
       place,
       role: row.role,
+      hostIds: row.hostIds,
       note: row.note,
       maxUses: row.maxUses,
       uses: row.uses,
@@ -229,6 +237,65 @@ export function createPeopleService(deps: PeopleServiceDeps) {
     return has("project", projectId) === undefined ? "bb" : "project";
   }
 
+  /** The machines whose owner lets other people use them. */
+  const sharedHosts = () =>
+    listPublicHosts(db).filter(({ isShared }) => isShared);
+
+  function machinesToGive(caller: Caller, target: AccessTarget) {
+    if (target.level !== "thread") return [];
+    return sharedHosts()
+      .filter(
+        ({ id }) =>
+          !caller.limited || roleOn(db, caller.reach, "host", id) === "admin",
+      )
+      .map(({ id, name }) => ({ id, name }));
+  }
+
+  /** The machines that a person leaves to the agents of a thread. */
+  function machinesOf(
+    personId: string,
+    thread: ThreadPlace,
+  ): PlaceAccessResponse["people"][number]["machines"] {
+    const reach = personReach(db, personId);
+    const given = listThreadHostsOf(db, personId, thread);
+    return sharedHosts().flatMap((host) => {
+      const own = roleAllows(reach.host(host), "editor");
+      return own || given.includes(host.id)
+        ? [{ id: host.id, name: host.name, given: !own }]
+        : [];
+    });
+  }
+
+  /** Nobody gives away a machine that they can't share themselves. */
+  function requireMachinesToGive(
+    caller: Caller,
+    target: AccessTarget,
+    role: AccessRole | null,
+    hostIds: readonly string[],
+    had: readonly string[] = [],
+  ): void {
+    if (hostIds.length === 0) return;
+    if (!roleAllows(role, "editor"))
+      throw new ApiError(
+        400,
+        "machines_need_editor",
+        "Machines come only with the Editor or Admin role: a Viewer can't write to agents",
+      );
+    const allowed = new Set(machinesToGive(caller, target).map(({ id }) => id));
+    if (!hostIds.every((id) => allowed.has(id) || had.includes(id)))
+      throw new ApiError(
+        409,
+        "machine_not_shareable",
+        "You can only give machines that are yours to share, and that are shared under Settings → People",
+      );
+  }
+
+  const namesOf = (hostIds: readonly string[]) =>
+    listHosts(db)
+      .filter(({ id }) => hostIds.includes(id))
+      .map(({ name }) => name)
+      .join(", ");
+
   function accessOf(caller: Caller, target: AccessTarget): PlaceAccessResponse {
     const place = placeOf(target);
     const role = caller.limited
@@ -237,6 +304,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
     if (role === null) throw forbiddenError(caller, "a role on this bb");
     const grants = listGrants(db);
     const thread = target.level === "thread" ? getThread(db, target.id) : null;
+    const threadPlace = role === "admin" ? thread : null;
     const personal =
       target.level === "project"
         ? isPersonalProject(db, target.id)
@@ -265,6 +333,10 @@ export function createPeopleService(deps: PeopleServiceDeps) {
                 personId: person.id,
                 role: theirs,
                 from: reasonFor(person, grants, target),
+                machines:
+                  threadPlace !== null && roleAllows(theirs, "editor")
+                    ? machinesOf(person.id, threadPlace)
+                    : [],
               },
             ];
       }),
@@ -275,14 +347,8 @@ export function createPeopleService(deps: PeopleServiceDeps) {
           ? environment === null
             ? []
             : [environment]
-          : listHosts(db)
-              .filter(
-                (host) =>
-                  host.isShared &&
-                  host.destroyedAt === null &&
-                  host.phase !== "creating",
-              )
-              .map(({ id, name }) => ({ id, name })),
+          : sharedHosts().map(({ id, name }) => ({ id, name })),
+      machinesToGive: role === "admin" ? machinesToGive(caller, target) : [],
     };
   }
 
@@ -322,12 +388,17 @@ export function createPeopleService(deps: PeopleServiceDeps) {
           label: who.account.name ?? who.name,
         });
       const target = { level: invite.level, id: invite.targetId };
-      const before = listGrants(tx, { target, userId: joining.id })[0]?.role;
-      const role = strongerRole(before ?? null, invite.role)!;
+      const before = listGrants(tx, { target, userId: joining.id })[0];
+      const role = strongerRole(before?.role ?? null, invite.role)!;
+      const hostIds = [
+        ...new Set([...(before?.hostIds ?? []), ...invite.hostIds]),
+      ];
+      const title = describe(tx, target)?.title ?? null;
       setGrant(tx, {
         userId: joining.id,
         target,
         role,
+        hostIds,
         inviteId: invite.id,
         grantedByUserId: invite.createdByUserId,
       });
@@ -337,8 +408,15 @@ export function createPeopleService(deps: PeopleServiceDeps) {
         subjectUserId: joining.id,
         target,
         role,
-        detail: describe(tx, target)?.title ?? null,
+        detail: title,
       });
+      if (invite.hostIds.length > 0)
+        recordAccessChange(tx, {
+          actorUserId: invite.createdByUserId,
+          action: "thread-machines",
+          subjectUserId: joining.id,
+          detail: `${title}: ${namesOf(hostIds)}`,
+        });
       return joining;
     });
     rightsChanged(person.id);
@@ -438,8 +516,32 @@ export function createPeopleService(deps: PeopleServiceDeps) {
             "Threads outside a project belong to whoever made them. Share a single thread instead.",
           );
       }
-      const before = listGrants(db, { target, userId: person.id })[0]?.role;
-      if (before === (change.role ?? undefined))
+      const grant = listGrants(db, { target, userId: person.id })[0];
+      const before = grant?.role;
+      const thread =
+        target.level === "thread" ? getThreadPlace(db, target.id) : null;
+      // A new role here takes over from the thread above, with its machines.
+      const had =
+        thread === null ? [] : listThreadHostsOf(db, person.id, thread);
+      const hostIds = [
+        ...new Set(
+          change.hostIds ?? (roleAllows(change.role, "editor") ? had : []),
+        ),
+      ];
+      requireMachinesToGive(
+        caller,
+        target,
+        change.role,
+        change.hostIds ?? [],
+        had,
+      );
+      const sameMachines =
+        hostIds.length === had.length &&
+        hostIds.every((id) => had.includes(id));
+      if (
+        before === (change.role ?? undefined) &&
+        (change.role === null || sameMachines)
+      )
         return accessOf(caller, target);
       db.transaction((tx) => {
         if (change.role === null)
@@ -449,17 +551,26 @@ export function createPeopleService(deps: PeopleServiceDeps) {
             userId: person.id,
             target,
             role: change.role,
+            hostIds,
             inviteId: null,
             grantedByUserId: actorOf(caller),
           });
-        recordAccessChange(tx, {
-          actorUserId: actorOf(caller),
-          action: change.role === null ? "role-removed" : "role-given",
-          subjectUserId: person.id,
-          target,
-          role: change.role ?? before ?? null,
-          detail: place.title,
-        });
+        if (before !== (change.role ?? undefined))
+          recordAccessChange(tx, {
+            actorUserId: actorOf(caller),
+            action: change.role === null ? "role-removed" : "role-given",
+            subjectUserId: person.id,
+            target,
+            role: change.role ?? before ?? null,
+            detail: place.title,
+          });
+        if (change.role !== null && !sameMachines)
+          recordAccessChange(tx, {
+            actorUserId: actorOf(caller),
+            action: "thread-machines",
+            subjectUserId: person.id,
+            detail: `${place.title}: ${namesOf(hostIds) || "none"}`,
+          });
       });
       rightsChanged(person.id);
       // Whoever takes away their own role can't read the rest any more.
@@ -520,12 +631,15 @@ export function createPeopleService(deps: PeopleServiceDeps) {
           "personal_project_not_shareable",
           "Threads outside a project belong to whoever made them. Share a single thread instead.",
         );
+      const hostIds = [...new Set(request.hostIds)];
+      requireMachinesToGive(caller, target, request.role, hostIds);
       const token = randomBytes(24).toString("base64url");
       const row = db.transaction((tx) => {
         const created = createInvite(tx, {
           tokenHash: hashOf(token),
           target,
           role: request.role,
+          hostIds,
           note: request.note ?? "",
           maxUses: request.maxUses ?? 1,
           expiresAt:

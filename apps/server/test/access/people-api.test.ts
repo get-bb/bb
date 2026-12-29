@@ -1,8 +1,14 @@
-import { getOwnerUserId, setExperiments, setRequireSignIn } from "@bb/db";
+import {
+  getOwnerUserId,
+  setExperiments,
+  setHostSharing,
+  setRequireSignIn,
+} from "@bb/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
   addPerson,
+  agentOf,
   callerWith,
   give,
   ownerOf,
@@ -10,6 +16,7 @@ import {
   type TestCaller,
 } from "../helpers/people.js";
 import {
+  seedHost,
   seedProjectWithSource,
   seedThread,
   seedThreadFixture,
@@ -322,9 +329,13 @@ describe("who may do what", () => {
     });
     expect(body.people).toEqual(
       expect.arrayContaining([
-        { personId: getOwnerUserId(server.db), role: "admin", from: "owner" },
-        { personId: nia.id, role: "viewer", from: "project" },
-        { personId: oli.id, role: "editor", from: "here" },
+        expect.objectContaining({
+          personId: getOwnerUserId(server.db),
+          role: "admin",
+          from: "owner",
+        }),
+        { personId: nia.id, role: "viewer", from: "project", machines: [] },
+        { personId: oli.id, role: "editor", from: "here", machines: [] },
       ]),
     );
     const ofProject = await owner.call(
@@ -341,6 +352,86 @@ describe("who may do what", () => {
     ).toBe(404);
     expect((await oli.call("GET", "/people/access")).status).toBe(403);
     expect((await nia.call("GET", "/people/log")).status).toBe(403);
+  });
+
+  it("gives a thread's agents machines along with somebody's role", async () => {
+    const box = seedHost(server.deps, { name: "box" }).id;
+    const ada = addPerson(server, "Ada");
+    const shared = seedThread(server.deps, { projectId: project }).id;
+    const agent = agentOf(server, shared);
+    const set = (change: object, from: TestCaller = owner) =>
+      from.call("PUT", "/people/access", {
+        personId: ada.id,
+        threadId: shared,
+        ...change,
+      });
+    const hosts = async (caller: TestCaller) =>
+      (await caller.call("GET", "/hosts")).body.map(
+        ({ id }: { id: string }) => id,
+      );
+    const machinesOfAda = ({ body }: { body: any }) =>
+      body.people.find(({ personId }: any) => personId === ada.id).machines;
+
+    const without = await set({ role: "editor" });
+    expect(without.body.machinesToGive).toContainEqual({
+      id: box,
+      name: "box",
+    });
+    expect(await hosts(agent)).toEqual([]);
+
+    const given = await set({ role: "editor", hostIds: [box] });
+    expect(machinesOfAda(given)).toEqual([
+      { id: box, name: "box", given: true },
+    ]);
+    expect(await hosts(agent)).toEqual([box]);
+    expect(await hosts(ada)).toEqual([]);
+    // Another role keeps them, and Viewer takes them away.
+    expect(machinesOfAda(await set({ role: "admin" }))).toHaveLength(1);
+    const { entries } = (await owner.call("GET", "/people/log?limit=2")).body;
+    expect(entries).toMatchObject([
+      { action: "role-given", role: "admin" },
+      { action: "thread-machines", subject: { name: "Ada" } },
+    ]);
+    expect(entries[1].detail).toContain(": box");
+    // An Admin of the thread can't give away a machine of somebody else.
+    const own = await ada.call("GET", `/people/access?threadId=${shared}`);
+    expect(own.body.machinesToGive).toEqual([]);
+    const bob = addPerson(server, "Bob");
+    expect(
+      await set({ personId: bob.id, role: "editor", hostIds: [box] }, ada),
+    ).toMatchObject({ status: 409, body: { code: "machine_not_shareable" } });
+    expect(await set({ role: "viewer", hostIds: [box] })).toMatchObject({
+      status: 400,
+      body: { code: "machines_need_editor" },
+    });
+    await set({ role: "viewer" });
+    expect(machinesOfAda(await set({ role: "editor" }))).toEqual([]);
+    expect(
+      (
+        await owner.call("PUT", "/people/access", {
+          personId: ada.id,
+          projectId: project,
+          role: "editor",
+          hostIds: [box],
+        })
+      ).status,
+    ).toBe(400);
+    setHostSharing(server.db, { hostId: box, isShared: false });
+  });
+
+  it("gives them with an invite too", async () => {
+    const box = seedHost(server.deps, { name: "invited box" }).id;
+    const shared = seedThread(server.deps, { projectId: project }).id;
+    const { body } = await invite(owner, {
+      threadId: shared,
+      role: "editor",
+      hostIds: [box],
+    });
+    expect(body.invite.hostIds).toEqual([box]);
+    expect((await join(body.token, "Zoe")).status).toBe(200);
+    const hosts = await agentOf(server, shared).call("GET", "/hosts");
+    expect(hosts.body.map(({ id }: { id: string }) => id)).toEqual([box]);
+    setHostSharing(server.db, { hostId: box, isShared: false });
   });
 
   it("gives, changes and takes away a role at once", async () => {

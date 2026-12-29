@@ -8,6 +8,7 @@ import {
   hasOtherPeople,
   isPersonalProject,
   isPresent,
+  listThreadHostsOf,
   listThreadSenders,
   personReach,
   projectsOfSharedThreads,
@@ -354,6 +355,12 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
     prepare: fresh,
     run: (db, fixture) =>
       listThreadSenders(db, getThreadPlace(db, fixture.threadId)!),
+  },
+  {
+    name: `${ROLES}#listThreadHostsOf`,
+    prepare: fresh,
+    run: (db, fixture, seed) =>
+      listThreadHostsOf(db, seed.guest, getThreadPlace(db, fixture.threadId)!),
   },
   {
     name: `${ROLES}#agentReach`,

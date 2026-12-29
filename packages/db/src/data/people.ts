@@ -198,6 +198,8 @@ export function setGrant(
     userId: string;
     target: AccessTarget;
     role: AccessRole;
+    /** The machines that come with a role on a thread. */
+    hostIds?: readonly string[];
     inviteId: string | null;
     grantedByUserId: string | null;
   },
@@ -205,6 +207,7 @@ export function setGrant(
   const now = Date.now();
   const set = {
     role: args.role,
+    hostIds: [...(args.hostIds ?? [])],
     inviteId: args.inviteId,
     grantedByUserId: args.grantedByUserId,
     updatedAt: now,
@@ -253,6 +256,7 @@ export function createInvite(
     tokenHash: string;
     target: AccessTarget;
     role: AccessRole;
+    hostIds?: string[];
     note: string;
     maxUses: number;
     expiresAt: number;

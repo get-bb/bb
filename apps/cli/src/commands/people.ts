@@ -19,6 +19,8 @@ import {
   serverOrigin,
 } from "../server-credentials.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
+import { collectOption } from "./helpers.js";
+import { resolveMachineId } from "./machine.js";
 
 interface JsonOptions {
   json?: boolean;
@@ -29,7 +31,11 @@ interface PlaceOptions extends JsonOptions {
   project?: string;
 }
 
-interface InviteOptions extends PlaceOptions {
+interface MachineOptions extends PlaceOptions {
+  machine: string[];
+}
+
+interface InviteOptions extends MachineOptions {
   role: string;
   for?: string;
   uses?: string;
@@ -47,6 +53,7 @@ const ACTIONS: Record<string, string> = {
   "invite-revoked": "took an invite back",
   "role-given": "gave a role",
   "role-removed": "took a role away",
+  "thread-machines": "chose the machines of a thread for",
   "made-private": "made private",
   "made-shared": "made visible again",
   "machine-shared": "shared a machine",
@@ -60,6 +67,23 @@ const placeOf = ({ project, thread }: PlaceOptions) => ({
   ...(project === undefined ? {} : { projectId: project }),
   ...(thread === undefined ? {} : { threadId: thread }),
 });
+
+/** Undefined when nothing was asked, and empty for "none". */
+async function machineIds(
+  sdk: BbSdkAreas,
+  { machine }: MachineOptions,
+): Promise<string[] | undefined> {
+  if (machine.length === 0) return undefined;
+  if (machine.includes("none")) {
+    if (machine.length > 1)
+      throw new Error(
+        'Use --machine none alone, or name machines without "none"',
+      );
+    return [];
+  }
+  const hosts = await sdk.hosts.list();
+  return machine.map((target) => resolveMachineId(hosts, target));
+}
 
 function parseLimit(
   value: string | undefined,
@@ -146,6 +170,13 @@ function printAccess(
       because[from],
     ]),
   );
+  for (const { machines, personId } of access.people) {
+    const given = machines.filter((machine) => machine.given);
+    if (given.length > 0)
+      console.log(
+        `With ${nameOf.get(personId) ?? personId} in it, agents here may use ${given.map(({ name }) => name).join(", ")}.`,
+      );
+  }
   if (access.invites.length > 0)
     console.log(
       `Open invites: ${access.invites.map(({ id, role }) => `${id} (${role})`).join(", ")}`,
@@ -199,6 +230,12 @@ export function registerPeopleCommands(
   const project = [
     "--project <id>",
     "For one project and its threads",
+  ] as const;
+  const machine = [
+    "--machine <id-or-name>",
+    "With --thread and an Editor or Admin: a machine that the agents there may use with this person in the thread (repeatable, or none)",
+    collectOption,
+    [] as string[],
   ] as const;
 
   group
@@ -257,6 +294,7 @@ export function registerPeopleCommands(
     .requiredOption("--role <role>", "viewer, editor or admin")
     .option(...thread)
     .option(...project)
+    .option(...machine)
     .option("--for <name>", "Who it is for, for your own list")
     .option("--uses <count>", "How many people can use it (1)")
     .option("--days <count>", "How long it works, up to 30 days (7)")
@@ -269,6 +307,7 @@ export function registerPeopleCommands(
         const created = await people(sdk).createInvite({
           ...placeOf(opts),
           role: parseRole(opts.role),
+          hostIds: await machineIds(sdk, opts),
           note: opts.for,
           maxUses: parseCount("--uses", opts.uses),
           days: parseCount("--days", opts.days),
@@ -394,15 +433,18 @@ export function registerPeopleCommands(
     )
     .option(...thread)
     .option(...project)
+    .option(...machine)
     .option(...json)
     .action(
-      action(async (person: string, role: string, opts: PlaceOptions) => {
-        const area = people(createCliBbSdk(getUrl()));
+      action(async (person: string, role: string, opts: MachineOptions) => {
+        const sdk = createCliBbSdk(getUrl());
+        const area = people(sdk);
         const { people: all } = await area.list();
         const access = await area.setRole({
           ...placeOf(opts),
           personId: findPerson(all, person).id,
           role: role === "none" ? null : parseRole(role),
+          hostIds: await machineIds(sdk, opts),
         });
         if (outputJson(opts, access)) return;
         printAccess(access, all);

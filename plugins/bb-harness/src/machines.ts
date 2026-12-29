@@ -41,7 +41,7 @@ export function ceilingRefusal(machine: Machine): string | null {
 }
 
 export const NO_MACHINES_TEXT =
-  "No machine is connected to this bb server. A machine has to be enrolled before commands can run or files can be read.";
+  "This agent can use no machine: none is connected to this bb server, or somebody who can write in this thread may not use the machines of this bb. An agent uses only the machines that everyone who can write to it may use. The owner can give machines to that person for this thread, in the thread's Share dialog or with `bb people give <person> editor --thread <id> --machine <id-or-name>`.";
 
 export function hiddenText(hidden: number): string {
   return hidden === 1

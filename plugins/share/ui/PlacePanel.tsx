@@ -21,6 +21,7 @@ import {
   type Place,
 } from "../people";
 import { InviteForm } from "./InviteForm";
+import { MachinesMenu, type MachineChoice } from "./MachinesMenu";
 import { PersonMark } from "./PersonMark";
 import { RoleMenu, roleLabel } from "./RoleMenu";
 
@@ -168,6 +169,34 @@ function AddPerson({
   );
 }
 
+const RUNS_HERE = "This thread runs here";
+
+function machineChoices(access: Access, entry: Entry): MachineChoice[] {
+  const has = new Map(entry.machines.map((machine) => [machine.id, machine]));
+  const here = new Set(access.machines.map(({ id }) => id));
+  const listed = new Map(
+    [...access.machinesToGive, ...entry.machines].map(({ id, name }) => [
+      id,
+      name,
+    ]),
+  );
+  return [...listed].map(([id, name]) => {
+    const machine = has.get(id);
+    const own = machine !== undefined && !machine.given;
+    return {
+      id,
+      name,
+      checked: machine !== undefined,
+      fixed: own,
+      ...(own
+        ? { detail: "Through another role" }
+        : here.has(id)
+          ? { detail: RUNS_HERE }
+          : {}),
+    };
+  });
+}
+
 const placeWord = (level: Access["place"]["level"]) =>
   level === "server" ? "this bb" : `this ${level}`;
 
@@ -196,7 +225,29 @@ export function PlacePanel({ place }: { place: Place }) {
   const mayChange = access.role === "admin";
   const people = everyone.people.filter(({ removedAt }) => removedAt === null);
   const word = placeWord(access.place.level);
-  const machines = access.machines.map(({ name }) => name);
+  const isThread = access.place.level === "thread";
+  const writers = access.people.filter(
+    ({ from, role }) => from !== "owner" && role !== "viewer",
+  );
+  const usable = new Map(
+    [
+      ...access.machines,
+      ...(writers[0]?.machines ?? []).filter(({ id }) =>
+        writers.every(({ machines }) =>
+          machines.some((machine) => machine.id === id),
+        ),
+      ),
+    ].map(({ id, name }) => [id, name]),
+  );
+  const machines = [...usable.values()];
+  const without =
+    isThread && access.machinesToGive.length > 0 && machines.length === 0
+      ? writers
+          .filter((entry) => entry.machines.length === 0)
+          .flatMap(({ personId }) =>
+            people.filter(({ id }) => id === personId).map(({ name }) => name),
+          )
+      : [];
   return (
     <div className="space-y-4">
       {access.private ? (
@@ -215,6 +266,27 @@ export function PlacePanel({ place }: { place: Place }) {
               person={person}
               detail={FROM[entry.from]}
             >
+              {mayChange &&
+              isThread &&
+              !isFixed(entry) &&
+              entry.role !== "viewer" &&
+              access.machinesToGive.length > 0 ? (
+                <MachinesMenu
+                  choices={machineChoices(access, entry)}
+                  label={`Machines with ${person.name}`}
+                  busy={busy}
+                  onChoose={(hostIds) =>
+                    void change(() =>
+                      sharing.setRole({
+                        ...place,
+                        personId: person.id,
+                        role: entry.role,
+                        hostIds,
+                      }),
+                    )
+                  }
+                />
+              ) : null}
               {mayChange && !isFixed(entry) ? (
                 <RoleMenu
                   role={entry.role}
@@ -253,12 +325,26 @@ export function PlacePanel({ place }: { place: Place }) {
           <InviteRow
             key={invite.id}
             invite={invite}
-            detail={`${roleLabel(invite.role)}, not used yet`}
+            detail={`${roleLabel(invite.role)}${
+              invite.hostIds.length === 0
+                ? ""
+                : ` with ${access.machinesToGive
+                    .filter(({ id }) => invite.hostIds.includes(id))
+                    .map(({ name }) => name)
+                    .join(", ")}`
+            }, not used yet`}
           />
         ))}
       </ul>
       {mayChange ? (
         <>
+          {without.length === 0 ? null : (
+            <p className="text-xs text-warning" role="note">
+              The agents in this thread can&apos;t use your machines while{" "}
+              {without.join(" and ")} can write here. Choose the machines they
+              should keep.
+            </p>
+          )}
           <AddPerson
             place={place}
             people={people.filter(
@@ -274,7 +360,11 @@ export function PlacePanel({ place }: { place: Place }) {
           ) : me.sharing === "needs-sign-in" ? (
             <NeedsSignIn />
           ) : (
-            <InviteForm place={place} />
+            <InviteForm
+              place={place}
+              machines={access.machinesToGive}
+              here={access.machines}
+            />
           )}
           <p className="text-xs text-subtle-foreground">
             {access.place.level === "thread" && access.threadCount > 1

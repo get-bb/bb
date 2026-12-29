@@ -17,7 +17,7 @@ Who can reach a thread, a project or, with neither, the whole bb.
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; machines: {…`
 
 ## experimental_people.createInvite
 
@@ -26,6 +26,7 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 ```ts
 {
   days?: number;
+  hostIds?: string[];
   maxUses?: number;
   note?: string;
   projectId?: string;
@@ -34,7 +35,7 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 }
 ```
 
-Returns: `{ invite: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }; token: string; path: string; }`
+Returns: `{ invite: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; hostIds: string[]; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }; token: string; path: string; }`
 
 ## experimental_people.join
 
@@ -92,7 +93,7 @@ Returns: `{ people: { id: string; name: string; isOwner: boolean; removedAt: num
 }
 ```
 
-Returns: `{ invites: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }[]; }`
+Returns: `{ invites: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; hostIds: string[]; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }[]; }`
 
 ## experimental_people.log
 
@@ -105,7 +106,7 @@ Returns: `{ invites: { id: string; place: { level: "server" | "project" | "threa
 }
 ```
 
-Returns: `{ entries: { id: number; at: number; action: "person-joined" | "person-removed" | "invite-created" | "invite-revoked" | "role-given" | "role-removed" | "made-private" | "made-shared" | "machine-shared" | "machine-unshared" | "plugin-audience"; actor: { id: string; name: string; isOwner: boolean; re…`
+Returns: `{ entries: { id: number; at: number; action: "person-joined" | "person-removed" | "invite-created" | "invite-revoked" | "role-given" | "role-removed" | "thread-machines" | "made-private" | "made-shared" | "machine-shared" | "machine-unshared" | "plugin-audience"; actor: { id: string; name: string; …`
 
 ## experimental_people.me
 
@@ -218,7 +219,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; machines: {…`
 
 ## experimental_people.setRole
 
@@ -226,6 +227,7 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 
 ```ts
 {
+  hostIds?: string[];
   personId: string;
   projectId?: string;
   role: "admin" | "editor" | null | "viewer";
@@ -233,7 +235,7 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; machines: {…`
 
 ## experimental_people.shared
 
