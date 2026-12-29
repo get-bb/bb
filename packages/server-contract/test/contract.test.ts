@@ -1214,6 +1214,7 @@ describe("server-contract canonical schemas", () => {
           environmentProviderId: "git-worktree",
           environmentIsWorktree: true,
           environmentWorkspaceDisplayKind: "managed-worktree",
+          model: null,
           queuedWork: "none",
           workEnvironmentIds: ["env_made"],
         },
@@ -1232,6 +1233,7 @@ describe("server-contract canonical schemas", () => {
         environmentProviderId: "git-worktree",
         environmentIsWorktree: true,
         environmentWorkspaceDisplayKind: "managed-worktree",
+        model: null,
         queuedWork: "none",
       },
     ]);

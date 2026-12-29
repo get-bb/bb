@@ -5,7 +5,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { ExperimentalProviderIconProps } from "@get-bb/plugin-sdk/app";
+import type {
+  ExperimentalProviderIconLabelInput,
+  ExperimentalProviderIconProps,
+} from "@get-bb/plugin-sdk/app";
 import { isPresentationTintColor } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -31,20 +34,11 @@ class ProviderIconErrorBoundary extends Component<
   }
 }
 
-export function ProviderIcon({
-  providerKind,
-  provider,
-  fallback = "Code",
-  className,
-  "aria-hidden": ariaHidden,
-  "aria-label": ariaLabel,
-}: ExperimentalProviderIconProps) {
-  const { id: providerId, logoUrl, icon } = provider;
-  const glyph = typeof icon === "string" ? icon : icon?.glyph;
-  const tint = provider.strings?.iconTint;
-  const providerKey = `${providerKind}:${providerId}`;
-  const ancestors = useContext(ProviderIconAncestors);
-  const slot = useSyncExternalStore(
+function useProviderIconSlot(
+  providerKind: ExperimentalProviderIconProps["providerKind"],
+  providerId: string,
+) {
+  return useSyncExternalStore(
     subscribePluginSlots,
     () => {
       const icons = getPluginSlotSnapshot().providerIcons;
@@ -62,6 +56,48 @@ export function ProviderIcon({
     },
     () => undefined,
   );
+}
+
+function modelLabelOf(
+  slot: ReturnType<typeof useProviderIconSlot>,
+  model: string,
+): string | null {
+  try {
+    return slot?.modelLabel?.(model) ?? null;
+  } catch (error) {
+    console.error(
+      `plugin ${slot?.pluginId}: modelLabel for "${slot?.providerId}" failed`,
+      error,
+    );
+    return null;
+  }
+}
+
+export function useProviderIconLabel({
+  providerKind,
+  provider,
+  model,
+}: ExperimentalProviderIconLabelInput): string {
+  const slot = useProviderIconSlot(providerKind, provider.id);
+  const label = model == null ? null : modelLabelOf(slot, model);
+  return label ? `${provider.displayName}, ${label}` : provider.displayName;
+}
+
+export function ProviderIcon({
+  providerKind,
+  provider,
+  fallback = "Code",
+  model,
+  className,
+  "aria-hidden": ariaHidden,
+  "aria-label": ariaLabel,
+}: ExperimentalProviderIconProps) {
+  const { id: providerId, logoUrl, icon } = provider;
+  const glyph = typeof icon === "string" ? icon : icon?.glyph;
+  const tint = provider.strings?.iconTint;
+  const providerKey = `${providerKind}:${providerId}`;
+  const ancestors = useContext(ProviderIconAncestors);
+  const slot = useProviderIconSlot(providerKind, providerId);
   const image =
     logoUrl == null
       ? undefined
@@ -116,7 +152,7 @@ export function ProviderIcon({
             key={`${slot.pluginId}:${slot.generation}:${providerKey}`}
             fallback={declared}
           >
-            <CustomIcon className="size-full" />
+            <CustomIcon className="size-full" model={model ?? undefined} />
           </ProviderIconErrorBoundary>
         </ProviderIconAncestors.Provider>
       ) : (

@@ -37,6 +37,7 @@ import {
   type EnvironmentDisplayProviderLookup,
 } from "@bb/core-ui";
 import { getProviderIconInfo } from "@/lib/provider-icon";
+import { useProviderIconLabel } from "@/components/plugin/ProviderIcon";
 import { ProviderIconMark } from "@/components/plugin/ProviderIconMark";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { usePromptDraftInputThreadIds } from "@/hooks/usePromptDraftStorage";
@@ -290,19 +291,27 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
     provider,
   );
   const ProviderMark = providerIcon?.icon;
+  const providerLabel = useProviderIconLabel({
+    providerKind: "agent",
+    provider: { id: thread.providerId, displayName: providerIcon.ariaLabel },
+    model: thread.model,
+  });
   const providerTile = (
     <span
+      role="img"
+      aria-label={providerLabel}
       className={cn(
         "flex size-7 shrink-0 items-center justify-center rounded-md border border-border-seam bg-surface-raised",
         depth > 0 && "opacity-60",
       )}
     >
       {ProviderMark === undefined ? null : provider === null ? (
-        <ProviderMark className="size-4" />
+        <ProviderMark className="size-4" model={thread.model} />
       ) : (
         <ProviderIconMark
           provider={provider}
           icon={ProviderMark}
+          model={thread.model}
           className="size-4"
         />
       )}

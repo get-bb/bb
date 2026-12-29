@@ -85,6 +85,7 @@ export function threadListEntry(
     environmentWorkspaceDisplayKind: "other",
     queuedWork: "none",
     workEnvironmentIds: [],
+    model: null,
   };
 }
 
@@ -105,6 +106,7 @@ export function threadResponse(
     environmentProviderId: _environmentProviderId,
     environmentIsWorktree: _environmentIsWorktree,
     environmentWorkspaceDisplayKind: _environmentWorkspaceDisplayKind,
+    model: _model,
     queuedWork: _queuedWork,
     ...thread
   } = threadListEntry(view, now);

@@ -3776,9 +3776,9 @@ Docs: `frontend-hooks-and-ui.md`.
 
 ## `app.slots.experimental_providerIcon` (`@get-bb/plugin-sdk/app`)
 
-**Kept experimental (2026-08-22).** No first-party plugin registers one,
-because declared glyphs and SVG assets cover every first-party provider
-without a frontend bundle. About 12 community plugins do
+**Kept experimental (2026-08-22).** At that audit no first-party plugin
+registered one, because declared glyphs and SVG assets covered every
+first-party provider without a frontend bundle. About 12 community plugins do
 (ai-ecoverse/bb-droid, amrtawfik160/bb-plugin-antigravity,
 hxy91819/bb-plugin-acp-profile-icons among them), so the items below can be
 audited against them. The remaining questions concern bundle loading cost and
@@ -3787,6 +3787,12 @@ rendering behavior.
 Registers `{ providerKind, providerId, icon }`, a React component that draws
 one agent, environment, or machine provider's icon in place of its served
 `logoUrl`. Exact-kind registrations beat all-kind ones.
+
+Since SDK 0.6.349 the component also gets `model`, the model of the thread it
+stands for, and a registration can name what it draws for one with
+`modelLabel(model)`. `experimental_ProviderIcon` takes `model`, and
+`experimental_useProviderIconLabel` returns the provider's name with that label.
+bb harness registers one to mark the model's maker on its threads.
 
 Docs: `frontend-renderer-slots.md`, `frontend-components.md`.
 
@@ -7183,6 +7189,16 @@ precedence, bounded discovery failure, and module-ABI preservation after Node
 replacement. Settle the shared process-local instance lifecycle across SDK
 bundle versions and whether `bundledNpmCli` belongs on the public surface before
 removing the prefix.
+
+## `PluginSidebarThread.experimental_model` (`@get-bb/plugin-sdk/app`)
+
+Since SDK 0.6.349 each sidebar thread carries the list entry's `model`: the
+model chosen for the thread, else the one its last turn asked for, else null.
+bb's thread list passes it to the provider's icon. The
+`title-changed` thread notification keeps it current.
+
+Docs: `frontend-thread-list.md`. Before stabilization, decide whether a pending
+thread should report the model it will start with.
 
 ## `PluginSidebarThread.experimental_statusChangedAt` (`@get-bb/plugin-sdk/app`)
 

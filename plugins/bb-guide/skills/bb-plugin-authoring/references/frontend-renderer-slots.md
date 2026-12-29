@@ -422,8 +422,11 @@
   or environment provider's icon. Registration:
   `{ providerKind, providerId, icon }`, with required `providerKind` (`"agent"`, `"machine"`, or `"environment"`); `providerId` is the provider's id (`"codex"`,
   `"git-worktree"`) — not the plugin id — and
-  `icon` is a component receiving only `className` (host sizing plus the
-  provider color class). Provider logo assets render as a `currentColor`
+  `icon` is a component receiving `className` (host sizing plus the
+  provider color class) and, where it stands for one thread, that thread's
+  `model`. An optional `modelLabel(model)` names what the mark shows for that
+  model, or returns null; bb adds it to the provider's name in the tooltip and
+  accessible name. Provider logo assets render as a `currentColor`
   mask; use an inline component when the mark needs custom theme-aware or
   multicolor rendering.
   A component beats the file logo for that provider; disabling the plugin

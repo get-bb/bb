@@ -63,14 +63,19 @@ describe("making a picture smaller in a worker thread", () => {
     const photo = noiseJpeg(3000, 2000);
     expect(photo.length).toBeGreaterThan(LIMITS.maxBytes);
 
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-    }, 5);
     const started = performance.now();
+    let lastTick = started;
+    let longestGap = 0;
+    const tick = () => {
+      const now = performance.now();
+      longestGap = Math.max(longestGap, now - lastTick);
+      lastTick = now;
+    };
+    const timer = setInterval(tick, 5);
     const shown = await shrinker.shrink(photo, LIMITS);
-    const took = performance.now() - started;
     clearInterval(timer);
+    tick();
+    const took = lastTick - started;
     await shrinker.close();
 
     expect(shown?.mimeType).toBe("image/jpeg");
@@ -88,7 +93,7 @@ describe("making a picture smaller in a worker thread", () => {
     );
     expect(shown?.bytes.length).toBeLessThanOrEqual(LIMITS.maxBytes);
     expect(took).toBeGreaterThan(100);
-    expect(ticks).toBeGreaterThan(took / 20);
+    expect(longestGap).toBeLessThan(took / 2);
   }, 60_000);
 
   it("gives no copy for a damaged picture, and the next picture is still made smaller", async () => {

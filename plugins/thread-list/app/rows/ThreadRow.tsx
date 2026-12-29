@@ -37,6 +37,7 @@ import {
   useThreadActions,
   useSidebarThreadSplit,
   ProviderIcon,
+  useProviderIconLabel,
   ThreadTitle,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
@@ -311,6 +312,47 @@ function renderThreadActionsTrigger(props: ThreadActionsTriggerProps) {
     >
       <Icon name="MoreHorizontal" className={COARSE_POINTER_ICON_SIZE_CLASS} />
     </Button>
+  );
+}
+
+function ThreadRowProviderIcon({
+  provider,
+  model,
+  onSelect,
+}: {
+  provider: ProvidersState["providers"][number];
+  model: SidebarThread["model"];
+  onSelect: () => void;
+}) {
+  const label = useProviderIconLabel({
+    providerKind: "agent",
+    provider,
+    model,
+  });
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-sidebar-thread-provider={provider.id}
+          role="img"
+          aria-label={label}
+          className="pointer-events-auto relative z-[31] flex size-4 shrink-0 items-center justify-center mr-2 text-muted-foreground"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onSelect();
+          }}
+        >
+          <ProviderIcon
+            providerKind="agent"
+            provider={provider}
+            model={model}
+            className="size-3.5"
+          />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -611,30 +653,11 @@ function ThreadRowComponent({
             )}
           >
             {provider ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    data-sidebar-thread-provider={provider.id}
-                    role="img"
-                    aria-label={provider.displayName}
-                    className="pointer-events-auto relative z-[31] flex size-4 shrink-0 items-center justify-center mr-2 text-muted-foreground"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      rowLinkRef.current?.click();
-                    }}
-                  >
-                    <ProviderIcon
-                      providerKind="agent"
-                      provider={provider}
-                      className="size-3.5"
-                    />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  {provider.displayName}
-                </TooltipContent>
-              </Tooltip>
+              <ThreadRowProviderIcon
+                provider={provider}
+                model={thread.model}
+                onSelect={() => rowLinkRef.current?.click()}
+              />
             ) : null}
             {isEditing ? (
               <span className="pointer-events-auto relative z-10 min-w-0 flex-1 overflow-visible">
