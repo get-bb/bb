@@ -594,6 +594,7 @@ function acceptThreadStart(
     settleStopped(draft, { providerCheckpointId: null, reason: "manual-stop" });
     return;
   }
+  const turnAlreadyStarted = request.phase === "accepted";
   if (acceptance !== null && !acceptance.stale) {
     if (acceptance.emptyFork) {
       draft.effect({
@@ -601,12 +602,11 @@ function acceptThreadStart(
         executionId: acceptance.executionId,
         providerThreadId: acceptance.providerThreadId,
       });
-    }
-    const applied = draft.move(
-      acceptance.emptyFork ? "run.succeeded" : "run.started",
-    );
-    if (applied && acceptance.emptyFork) {
-      draft.effect({ kind: "drain-queue", wake: "thread-ready" });
+      if (draft.move("run.succeeded")) {
+        draft.effect({ kind: "drain-queue", wake: "thread-ready" });
+      }
+    } else if (!turnAlreadyStarted) {
+      draft.move("run.started");
     }
   }
   if (request.syncTitle) {

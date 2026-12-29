@@ -335,70 +335,92 @@ describe("live thread start handoff", () => {
     },
   );
 
-  it("does not reactivate an idle thread when a completed start turn settled first", async () => {
-    await withTestHarness(async (harness) => {
-      const fixture = await startLiveThreadStartRpc({
-        harness,
-        requestIdValue: 6,
-      });
-      const providerThreadId = "provider-completed-before-start-settlement";
-      const turnId = "turn-completed-before-start-settlement";
-      const sessionId = fixture.startCommand.row.sessionId;
-      if (!sessionId) {
-        throw new Error("Queued thread start is missing sessionId");
-      }
+  it.each([
+    {
+      name: "a completed start turn settled first",
+      startedProviderThreadId: "provider-completed-before-start-settlement",
+      turnStatus: "completed",
+      status: "idle",
+    },
+    {
+      name: "the start turn completed in a new provider session",
+      startedProviderThreadId: "provider-replaced-during-start-turn",
+      turnStatus: "completed",
+      status: "idle",
+    },
+    {
+      name: "the start turn failed in a new provider session",
+      startedProviderThreadId: "provider-replaced-during-start-turn",
+      turnStatus: "failed",
+      status: "error",
+    },
+  ] as const)(
+    "does not reactivate a thread when $name",
+    async ({ startedProviderThreadId, turnStatus, status }) => {
+      await withTestHarness(async (harness) => {
+        const fixture = await startLiveThreadStartRpc({
+          harness,
+          requestIdValue: 6,
+        });
+        const providerThreadId = "provider-completed-before-start-settlement";
+        const turnId = "turn-completed-before-start-settlement";
+        const sessionId = fixture.startCommand.row.sessionId;
+        if (!sessionId) {
+          throw new Error("Queued thread start is missing sessionId");
+        }
 
-      const eventResponse = await harness.app.request(
-        "/internal/session/events",
-        {
-          method: "POST",
-          headers: internalAuthHeaders(harness),
-          body: JSON.stringify({
-            sessionId,
-            eventGroups: groupHostDaemonEvents([
-              createTestDaemonEventEnvelope({
-                event: {
-                  type: "thread/identity",
-                  threadId: fixture.thread.id,
-                  providerThreadId,
-                  scope: threadScope(),
-                },
-              }),
-              createTestDaemonEventEnvelope({
-                event: {
-                  type: "turn/started",
-                  threadId: fixture.thread.id,
-                  providerThreadId,
-                  scope: turnScope(turnId),
-                },
-              }),
-              createTestDaemonEventEnvelope({
-                event: {
-                  type: "turn/completed",
-                  threadId: fixture.thread.id,
-                  providerThreadId,
-                  scope: turnScope(turnId),
-                  status: "completed",
-                },
-              }),
-            ]),
-          }),
-        },
-      );
-      expect(eventResponse.status).toBe(200);
-      expect(getThread(harness.db, fixture.thread.id)).toMatchObject({
-        status: "idle",
-      });
+        const eventResponse = await harness.app.request(
+          "/internal/session/events",
+          {
+            method: "POST",
+            headers: internalAuthHeaders(harness),
+            body: JSON.stringify({
+              sessionId,
+              eventGroups: groupHostDaemonEvents([
+                createTestDaemonEventEnvelope({
+                  event: {
+                    type: "thread/identity",
+                    threadId: fixture.thread.id,
+                    providerThreadId,
+                    scope: threadScope(),
+                  },
+                }),
+                createTestDaemonEventEnvelope({
+                  event: {
+                    type: "turn/started",
+                    threadId: fixture.thread.id,
+                    providerThreadId,
+                    scope: turnScope(turnId),
+                  },
+                }),
+                createTestDaemonEventEnvelope({
+                  event: {
+                    type: "turn/completed",
+                    threadId: fixture.thread.id,
+                    providerThreadId,
+                    scope: turnScope(turnId),
+                    status: turnStatus,
+                  },
+                }),
+              ]),
+            }),
+          },
+        );
+        expect(eventResponse.status).toBe(200);
+        expect(getThread(harness.db, fixture.thread.id)).toMatchObject({
+          status,
+        });
 
-      await reportQueuedCommandSuccess(harness, fixture.startCommand, {
-        providerThreadId,
-      });
+        await reportQueuedCommandSuccess(harness, fixture.startCommand, {
+          providerThreadId: startedProviderThreadId,
+        });
 
-      expect(getThread(harness.db, fixture.thread.id)).toMatchObject({
-        status: "idle",
+        expect(getThread(harness.db, fixture.thread.id)).toMatchObject({
+          status,
+        });
       });
-    });
-  });
+    },
+  );
 
   it.each(["archive", "delete-source"])(
     "does not reactivate a thread after %s when a late thread start succeeds",
