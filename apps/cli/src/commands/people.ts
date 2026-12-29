@@ -545,9 +545,13 @@ export function registerPeopleCommands(
             console.log(
               [
                 time(entry.at),
-                entry.actor?.name ?? "bb",
-                ACTIONS[entry.action] ?? entry.action,
-                entry.subject?.name,
+                ...(entry.action === "person-joined"
+                  ? [entry.subject?.name, ACTIONS[entry.action]]
+                  : [
+                      entry.actor?.name ?? "bb",
+                      ACTIONS[entry.action] ?? entry.action,
+                      entry.subject?.name,
+                    ]),
                 entry.role,
                 entry.place?.title ?? entry.detail,
               ]
