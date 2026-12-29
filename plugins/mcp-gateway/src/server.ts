@@ -51,7 +51,11 @@ import {
 import { loadSecretBox } from "./secrets.js";
 import { createServerCards } from "./server-card.js";
 import { StdioHost } from "./stdio/contract.js";
-import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
+import {
+  STDIO_MIGRATIONS,
+  STDIO_SETTINGS,
+  createLaunchService,
+} from "./stdio/launch.js";
 import {
   THREAD_INSTRUCTIONS_MIGRATIONS,
   createThreadInstructions,
@@ -166,6 +170,7 @@ export function gatewayEntry(options: GatewayPluginOptions) {
     experiment: EXPERIMENT_KEY,
     inject,
     provides,
+    settings: STDIO_SETTINGS,
     apply(ctx) {
       setUpGateway(ctx, options);
     },
@@ -174,7 +179,12 @@ export function gatewayEntry(options: GatewayPluginOptions) {
 export default gatewayEntry({});
 
 function setUpGateway(
-  ctx: ServerContext<typeof inject, typeof provides>,
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof STDIO_SETTINGS
+  >,
   options: GatewayPluginOptions,
 ): void {
   const box = loadSecretBox(ctx.storage.directory());
@@ -235,6 +245,7 @@ function setUpGateway(
     db,
     host: ctx.bbMcpGatewayStdio,
     machine,
+    maxPerMachine: () => ctx.settings.maxProcesses,
     log,
   });
   ctx.effect(() => () => launch.close());

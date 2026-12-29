@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { setImmediate as callsUnderWaySend } from "node:timers/promises";
 import type { StorageApi } from "@get-bb/plugin";
+import type { SettingDescriptors } from "@get-bb/plugin/server";
 import { z } from "zod";
 import type { UpstreamTarget } from "../engine/upstream.js";
 import { launchDigest } from "./contract.js";
@@ -105,7 +107,10 @@ export interface ReviewInput {
 }
 
 interface Live {
+  hostId: string;
+  runtime: Runtime;
   transport: HostProcessTransport;
+  started: boolean;
   startedAt: number;
   lastActivity: number;
 }
@@ -140,9 +145,22 @@ export interface LaunchDependencies {
   log(event: string, detail?: Record<string, unknown>): void;
   now?: () => number;
   idleMs?: number;
-  maxPerMachine?: number;
+  maxPerMachine(): number;
   readWaitMs?: number;
 }
+
+const MAX_PROCESSES_LABEL = "Local processes per machine";
+export const STDIO_SETTINGS = {
+  maxProcesses: {
+    type: "number",
+    label: MAX_PROCESSES_LABEL,
+    description:
+      "How many processes of local MCP servers bb runs at once on each machine (1-256). At the limit, bb stops the one idle longest to start another.",
+    live: true,
+    schema: z.number().int().min(1).max(256),
+    default: 16,
+  },
+} as const satisfies SettingDescriptors;
 
 const LOG_LINES = 300;
 const QUICK_EXIT_MS = 30_000;
@@ -178,9 +196,8 @@ export function machineRefusal(machine: MachineInfo | null): string | null {
 export function createLaunchService(deps: LaunchDependencies): LaunchService {
   const now = deps.now ?? Date.now;
   const idleMs = deps.idleMs ?? 10 * 60_000;
-  const maxPerMachine = deps.maxPerMachine ?? 16;
   const runtimes = new Map<string, Runtime>();
-  const liveOnMachine = new Map<string, number>();
+  const held = new Set<Live>();
 
   const runtimeOf = (connectionId: string): Runtime => {
     let runtime = runtimes.get(connectionId);
@@ -267,6 +284,37 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
   );
   reaper.unref();
 
+  const makeRoom = (
+    hostId: string,
+    machine: string,
+    connection: string,
+  ): Live[] => {
+    const limit = deps.maxPerMachine();
+    const here = [...held].filter((live) => live.hostId === hostId);
+    const excess = here.length - limit + 1;
+    if (excess <= 0) return [];
+    const idle = here
+      .filter(
+        (live) =>
+          live.started &&
+          Number.isFinite(live.transport.idleSince(live.lastActivity)),
+      )
+      .sort((a, b) => a.lastActivity - b.lastActivity);
+    if (idle.length < excess) {
+      throw new LaunchRefusedError(
+        `${machine} already runs ${here.length} local MCP processes (limit ${limit}), and too few are idle to make room for ${connection}. Try again later, or raise "${MAX_PROCESSES_LABEL}" (maxProcesses) in Settings → MCP connections.`,
+      );
+    }
+    const stopped = idle.slice(0, excess);
+    for (const live of stopped) {
+      held.delete(live);
+      append(live.runtime, [
+        "[bb] stopping: idle, and the machine is at its process limit",
+      ]);
+    }
+    return stopped;
+  };
+
   const open = async (
     connection: CommandConnection,
     digest: string,
@@ -287,8 +335,12 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
         `${connection.name} needs a value for ${missing.join(", ")} before it can run: Settings → MCP connections`,
       );
     }
-    const refusal = machineRefusal(await deps.machine(spec.hostId));
-    if (refusal !== null) throw new LaunchRefusedError(refusal);
+    const machine = await deps.machine(spec.hostId);
+    await callsUnderWaySend();
+    const refusal = machineRefusal(machine);
+    if (refusal !== null || machine === null) {
+      throw new LaunchRefusedError(refusal ?? "That machine is not enrolled.");
+    }
     const runtime = runtimeOf(connection.id);
     if (runtime.retryAt !== null && runtime.retryAt > now()) {
       const seconds = Math.ceil((runtime.retryAt - now()) / 1000);
@@ -296,12 +348,7 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
         `${connection.name} keeps exiting soon after it starts (${runtime.lastExit === null ? "no exit recorded" : describeExit(runtime.lastExit)}); bb tries again in ${seconds} s. Its log is under Settings → MCP connections.`,
       );
     }
-    const running = liveOnMachine.get(spec.hostId) ?? 0;
-    if (running >= maxPerMachine) {
-      throw new LaunchRefusedError(
-        `bb already runs ${maxPerMachine} MCP server processes on that machine.`,
-      );
-    }
+    const stopped = makeRoom(spec.hostId, machine.name, connection.name);
     const env = Object.fromEntries(
       spec.env.flatMap((name) => {
         const value = connection.env[name];
@@ -325,12 +372,9 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
       ...(deps.readWaitMs === undefined ? {} : { readWaitMs: deps.readWaitMs }),
       events: {
         started(pid) {
+          live.started = true;
           runtime.live.add(live);
           runtime.startedAt = now();
-          liveOnMachine.set(
-            spec.hostId,
-            (liveOnMachine.get(spec.hostId) ?? 0) + 1,
-          );
           append(runtime, [`[bb] started ${commandLine(spec)} (pid ${pid})`]);
           deps.log("stdio-started", { slug: connection.slug, pid });
         },
@@ -338,12 +382,8 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
           append(runtime, lines);
         },
         exited(exit, stoppedByBb) {
-          if (runtime.live.delete(live)) {
-            liveOnMachine.set(
-              spec.hostId,
-              Math.max(0, (liveOnMachine.get(spec.hostId) ?? 1) - 1),
-            );
-          }
+          runtime.live.delete(live);
+          held.delete(live);
           const at = now();
           runtime.lastExit = { ...exit, at };
           append(runtime, [
@@ -377,7 +417,18 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
         },
       },
     });
-    const live: Live = { transport, startedAt, lastActivity: startedAt };
+    const live: Live = {
+      hostId: spec.hostId,
+      runtime,
+      transport,
+      started: false,
+      startedAt,
+      lastActivity: startedAt,
+    };
+    held.add(live);
+    await Promise.all(
+      stopped.map((other) => other.transport.close().catch(() => undefined)),
+    );
     return transport;
   };
 

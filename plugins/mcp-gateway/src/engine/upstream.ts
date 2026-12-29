@@ -242,13 +242,8 @@ export class Upstream {
       for (const wait of RELISTEN_WAITS_MS) {
         if (wait > 0) await sleep(wait);
         if (stopped || this.#closed) return true;
-        let same: Client;
-        try {
-          same = await this.client();
-        } catch {
-          continue;
-        }
-        if (same !== client) return true;
+        const open = await this.#connecting?.catch(() => null);
+        if (open !== client) return true;
         try {
           const next = await client.listen(filter, options);
           if (stopped) {
