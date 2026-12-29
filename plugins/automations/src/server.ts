@@ -133,6 +133,7 @@ export default definePlugin({
             pluginDataDir,
             serverHostId,
             scriptRuns,
+            signal: run.signal,
           });
         } catch (error) {
           ctx.log.error(`Automation sweep failed: ${errorMessage(error)}`);
