@@ -1,19 +1,25 @@
 import {
+  EMPTY_PROVIDER_NATIVE_ROOTS,
   providerNativeRootsAreEmpty,
   type ProviderNativeRoots,
 } from "@bb/domain";
 import type {
+  HostDaemonContributedEnvEntry,
   HostDaemonOnlineRpcResult,
   HostNativeRootResolution,
   HostNativeRootScan,
 } from "@bb/host-daemon-contract";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
 import type { AppDeps, WorkSessionDeps } from "../../types.js";
-import { resolveHostEnvironment } from "../hosts/host-environment.js";
 import {
   callHostRetryableOnlineRpc,
   hostCommandTimeoutError,
 } from "../hosts/online-rpc.js";
+import {
+  resolveProviderEnvironment,
+  resolveProviderEnvironments,
+  type ProviderEnvironmentScope,
+} from "./provider-environment.js";
 import type { ProviderRegistration } from "./provider-registry.js";
 
 export const PROVIDER_LISTING_BUDGET_FLOOR_MS = 1_000;
@@ -96,27 +102,17 @@ function providerNativeRootScan(
   };
 }
 
-async function nativeRootResolution(
-  deps: ProviderNativeRootsDeps,
-  args: {
-    hostId: string;
-    scans: readonly HostNativeRootScan[];
-    budget: ProviderListingBudget;
-  },
-): Promise<HostNativeRootResolution> {
-  const contributedEnv = args.scans.some((scan) => scan.resolver !== null)
-    ? await resolveHostEnvironment(deps, {
-        hostId: args.hostId,
-        projectId: null,
-      })
-    : [];
+function nativeRootResolution(
+  contributedEnv: HostDaemonContributedEnvEntry[],
+  budget: ProviderListingBudget,
+): HostNativeRootResolution {
   return {
     contributedEnv,
     timeoutMs: Math.max(
       1,
       Math.min(
         PROVIDER_NATIVE_ROOTS_RESOLVE_TIMEOUT_MS,
-        args.budget.remainingMs() - PROVIDER_LISTING_BUDGET_FLOOR_MS,
+        budget.remainingMs() - PROVIDER_LISTING_BUDGET_FLOOR_MS,
       ),
     ),
   };
@@ -126,19 +122,23 @@ export async function listProviderNativeCommands(
   deps: ProviderNativeRootsDeps,
   args: {
     registration: ProviderRegistration;
-    hostId: string;
+    scope: ProviderEnvironmentScope;
     cwd: string | null;
   },
 ): Promise<HostDaemonOnlineRpcResult<"host.list_commands">> {
+  const { registration, scope } = args;
   const budget = createProviderListingBudget();
-  const provider = providerNativeRootScan(deps, args.registration);
-  const resolution = await nativeRootResolution(deps, {
-    hostId: args.hostId,
-    scans: [provider],
-    budget,
-  });
+  const provider = providerNativeRootScan(deps, registration);
+  const contributedEnv =
+    provider.resolver === null
+      ? []
+      : await resolveProviderEnvironment(deps, {
+          providerId: provider.providerId,
+          scope,
+        });
+  const resolution = nativeRootResolution(contributedEnv, budget);
   return callHostRetryableOnlineRpc(deps, {
-    hostId: args.hostId,
+    hostId: scope.hostId,
     timeoutMs: budget.remainingMs(),
     command: {
       type: "host.list_commands",
@@ -149,12 +149,79 @@ export async function listProviderNativeCommands(
   });
 }
 
+interface NativeRootScanGroup {
+  contributedEnv: HostDaemonContributedEnvEntry[];
+  providers: HostNativeRootScan[];
+}
+
+async function groupScansByEnvironment(
+  deps: ProviderNativeRootsDeps,
+  providers: readonly HostNativeRootScan[],
+  scope: ProviderEnvironmentScope,
+): Promise<NativeRootScanGroup[]> {
+  const resolving = providers.filter((provider) => provider.resolver !== null);
+  const declaredOnly = providers.filter(
+    (provider) => provider.resolver === null,
+  );
+  if (resolving.length === 0) {
+    return [{ contributedEnv: [], providers: declaredOnly }];
+  }
+  const environments = await resolveProviderEnvironments(deps, {
+    providerIds: resolving.map((provider) => provider.providerId),
+    scope,
+  });
+  const groups = new Map<string, NativeRootScanGroup>();
+  for (const [index, provider] of resolving.entries()) {
+    const contributedEnv = environments[index] ?? [];
+    const key = JSON.stringify(
+      contributedEnv.map((entry) => [entry.name, entry.value]),
+    );
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, { contributedEnv, providers: [provider] });
+    } else {
+      group.providers.push(provider);
+    }
+  }
+  const [first, ...rest] = groups.values();
+  return first === undefined
+    ? []
+    : [{ ...first, providers: [...first.providers, ...declaredOnly] }, ...rest];
+}
+
+async function scanSkills(
+  deps: ProviderNativeRootsDeps,
+  args: {
+    group: NativeRootScanGroup;
+    sharedRoots: ProviderNativeRoots;
+    hostId: string;
+    cwd: string | null;
+    budget: ProviderListingBudget;
+  },
+): Promise<HostDaemonOnlineRpcResult<"host.list_skills">> {
+  const resolution = nativeRootResolution(
+    args.group.contributedEnv,
+    args.budget,
+  );
+  return callHostRetryableOnlineRpc(deps, {
+    hostId: args.hostId,
+    timeoutMs: args.budget.remainingMs(),
+    command: {
+      type: "host.list_skills",
+      cwd: args.cwd,
+      providers: args.group.providers,
+      sharedRoots: args.sharedRoots,
+      resolution,
+    },
+  });
+}
+
 export async function listNativeRootSkills(
   deps: ProviderNativeRootsDeps,
   args: {
     registrations: readonly ProviderRegistration[];
     sharedRoots: ProviderNativeRoots;
-    hostId: string;
+    scope: ProviderEnvironmentScope;
     cwd: string | null;
   },
 ): Promise<HostDaemonOnlineRpcResult<"host.list_skills">> {
@@ -162,20 +229,46 @@ export async function listNativeRootSkills(
   const providers = args.registrations.map((registration) =>
     providerNativeRootScan(deps, registration),
   );
-  const resolution = await nativeRootResolution(deps, {
-    hostId: args.hostId,
-    scans: providers,
-    budget,
-  });
-  return callHostRetryableOnlineRpc(deps, {
-    hostId: args.hostId,
-    timeoutMs: budget.remainingMs(),
-    command: {
-      type: "host.list_skills",
-      cwd: args.cwd,
-      providers,
-      sharedRoots: args.sharedRoots,
-      resolution,
-    },
+  const groups = await groupScansByEnvironment(deps, providers, args.scope);
+  const results = await Promise.all(
+    groups.map((group, index) =>
+      scanSkills(deps, {
+        group,
+        sharedRoots:
+          index === 0 ? args.sharedRoots : EMPTY_PROVIDER_NATIVE_ROOTS,
+        hostId: args.scope.hostId,
+        cwd: args.cwd,
+        budget,
+      }),
+    ),
+  );
+  const order = new Map(
+    providers.map((provider, index) => [provider.providerId, index]),
+  );
+  return {
+    workspaceSkills: results[0]?.workspaceSkills ?? [],
+    sharedSkills: results[0]?.sharedSkills ?? [],
+    providers: results
+      .flatMap((result) => result.providers)
+      .sort(
+        (left, right) =>
+          (order.get(left.providerId) ?? 0) -
+          (order.get(right.providerId) ?? 0),
+      ),
+  };
+}
+
+export async function listSharedRootSkills(
+  deps: ProviderNativeRootsDeps,
+  args: {
+    sharedRoots: ProviderNativeRoots;
+    hostId: string;
+    cwd: string | null;
+  },
+): Promise<HostDaemonOnlineRpcResult<"host.list_skills">> {
+  return scanSkills(deps, {
+    ...args,
+    group: { contributedEnv: [], providers: [] },
+    budget: createProviderListingBudget(),
   });
 }
