@@ -1492,9 +1492,12 @@ describe("slow query index plans", () => {
     const { db } = setup();
     const captured = captureStatements(db, () => {
       expect(
-        listProviderLifecycleEnvironments(db, "git-worktree", {
+        listProviderLifecycleEnvironments(db, {
+          providerId: "git-worktree",
           pluginId: "environment-git-worktree",
-          teardownMessage: "blocked",
+          blockedTeardownMessage: "blocked",
+          retireGraceMs: 300_000,
+          now: Date.now(),
         }),
       ).toEqual([]);
     });
