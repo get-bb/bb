@@ -55,7 +55,10 @@ import {
   type ProviderRecoveryHint,
 } from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
-import { resumeWithProviderMigration } from "./provider-migration.js";
+import {
+  isManagedProvider,
+  resumeWithProviderMigration,
+} from "./provider-migration.js";
 import {
   CODEX_GOAL_EXTENSION_KIND,
   CODEX_MACOS_PERMISSION_EXTENSION_KIND,
@@ -1149,7 +1152,7 @@ const initializeChildResultSchema = z.object({
 
 async function initializeChild(
   connection: CodexAppServerConnection,
-): Promise<boolean> {
+): Promise<string | null> {
   const result = await connection.request({
     method: "initialize",
     params: CODEX_INITIALIZE_PARAMS,
@@ -1164,10 +1167,53 @@ async function initializeChild(
       timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
     });
   }
-  const version = versionFrom(
-    result.userAgent?.match(/^[^/\s]+\/(\S+)/)?.[1] ?? null,
-  );
-  return version !== null && compareVersions(version, "0.145.0") >= 0;
+  return versionFrom(result.userAgent?.match(/^[^/\s]+\/(\S+)/)?.[1] ?? null);
+}
+
+function isAtLeast(version: string | null, minimum: string): boolean {
+  return version !== null && compareVersions(version, minimum) >= 0;
+}
+
+async function readCurrentProvider(
+  connection: CodexAppServerConnection,
+): Promise<string> {
+  const result = await connection.request({
+    method: "config/read",
+    params: {},
+    resultSchema: z.object({
+      config: z.object({ model_provider: z.string().nullish() }),
+    }),
+    timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
+  });
+  return result.config.model_provider ?? "openai";
+}
+
+async function canDeferTools(
+  connection: CodexAppServerConnection,
+  version: string | null,
+  model: string | undefined,
+  dynamicTools: readonly DynamicTool[],
+): Promise<boolean> {
+  if (
+    !isAtLeast(version, "0.167.0") ||
+    dynamicTools.every((tool) => tool.alwaysListed === true)
+  ) {
+    return false;
+  }
+  try {
+    const [provider, catalog] = await Promise.all([
+      readCurrentProvider(connection),
+      loadModelCatalog(connection, SESSION_MODEL_CATALOG_TIMEOUT_MS),
+    ]);
+    return (
+      isManagedProvider(provider) &&
+      [...catalog.models, ...catalog.selectedOnlyModels].some(
+        (listed) => listed.model === model,
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 const codexThreadIdentityResultSchema = z
@@ -1481,17 +1527,26 @@ async function constructThreadSession(
   session.connection = connection;
 
   try {
-    const supportsAgentsEnabled = await initializeChild(connection);
+    const codexVersion = await initializeChild(connection);
 
     const preparedGitRoots = translator.prepareWorkspaceWriteGitRoots({
-      supportsAgentsEnabled,
+      supportsAgentsEnabled: isAtLeast(codexVersion, "0.145.0"),
       command: {
         threadId: args.threadId,
         cwd: args.cwd,
         options: decoded.sessionOptions,
       },
     });
-    const dynamicTools = toCodexDynamicTools(args.dynamicTools);
+    const dynamicTools = toCodexDynamicTools(
+      args.dynamicTools,
+      args.request.kind === "start" &&
+        (await canDeferTools(
+          connection,
+          codexVersion,
+          decoded.sessionOptions.model,
+          args.dynamicTools ?? [],
+        )),
+    );
     const instructionOverrides = resolveCodexInstructionOverrides({
       instructionMode: args.instructionMode,
       options: decoded.sessionOptions,
@@ -1563,17 +1618,7 @@ async function constructThreadSession(
       method,
       params,
       poolSelected,
-      currentProvider: async () => {
-        const result = await connection.request({
-          method: "config/read",
-          params: {},
-          resultSchema: z.object({
-            config: z.object({ model_provider: z.string().nullish() }),
-          }),
-          timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
-        });
-        return result.config.model_provider ?? "openai";
-      },
+      currentProvider: () => readCurrentProvider(connection),
       request: (nextMethod, nextParams) =>
         requestThreadConstructionWithWriterRetry(
           connection,

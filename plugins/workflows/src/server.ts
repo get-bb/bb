@@ -193,6 +193,7 @@ export default definePlugin({
 
     agents.tool({
       name: "bb_workflow_result",
+      alwaysListed: true,
       access: "everyone",
       presentation: {
         label: {
