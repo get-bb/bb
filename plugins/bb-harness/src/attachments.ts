@@ -272,7 +272,11 @@ export async function messageOf(
       details,
     });
   };
-  const pictureRoom = (name: string, line: string): boolean => {
+  const pictureRoom = (
+    name: string,
+    line: string,
+    source: "attachment" | "inline",
+  ): boolean => {
     if (!sees) {
       notShown(
         name,
@@ -282,10 +286,14 @@ export async function messageOf(
       return false;
     }
     if (pictures >= PICTURES_PER_MESSAGE) {
+      const guidance =
+        source === "attachment"
+          ? ` If you need this picture to answer, use \`${SAVE_ATTACHMENT_TOOL}\` with its id on an available machine, then \`read\` the saved file. If you cannot look at it, say so.`
+          : "";
       notShown(
         name,
         `A message shows the model at most ${PICTURES_PER_MESSAGE} pictures.`,
-        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.`,
+        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.${guidance}`,
       );
       return false;
     }
@@ -311,7 +319,7 @@ export async function messageOf(
         );
         continue;
       }
-      if (!pictureRoom("A picture", line)) {
+      if (!pictureRoom("A picture", line, "inline")) {
         continue;
       }
       if (bytes <= limits.maxBytes) {
@@ -371,7 +379,7 @@ export async function messageOf(
       "unknown type";
     const line = `${head.name} (${mimeType}, ${sizeText(head.sizeBytes)}), id ${item.path}`;
     if (picture !== null) {
-      if (!pictureRoom(head.name, line)) {
+      if (!pictureRoom(head.name, line, "attachment")) {
         continue;
       }
       if (head.sizeBytes <= limits.maxBytes) {

@@ -5,6 +5,7 @@ import {
   markerOf,
   messageOf,
   pictureOfMarker,
+  PICTURES_PER_MESSAGE,
   pictureType,
   picturesLeftOut,
   shapeRequest,
@@ -157,6 +158,40 @@ describe("attachments of a message to bb harness", () => {
         ),
       }),
     ]);
+  });
+
+  it("tells the model how to look at a stored picture past the most a message shows", async () => {
+    const small = noisePng(4, 3);
+    const paths = Array.from(
+      { length: PICTURES_PER_MESSAGE + 1 },
+      (_, index) => `projects/p/${index + 1}.png`,
+    );
+    const message = await messageOf(
+      [
+        ...paths.map((path) => ({ type: "localImage" as const, path })),
+        {
+          type: "image",
+          url: `data:image/png;base64,${Buffer.from(small).toString("base64")}`,
+        },
+      ],
+      attachedFiles(
+        Object.fromEntries(
+          paths.map((path) => [path, { name: path, bytes: small }]),
+        ),
+      ),
+    );
+    const blocks = message.content as { type: string; text?: string }[];
+    expect(
+      blocks.filter((block) => pictureOfMarker(block.text ?? "") !== null),
+    ).toHaveLength(PICTURES_PER_MESSAGE);
+    expect(message.warnings).toHaveLength(2);
+    const lines = (blocks.at(-1)?.text ?? "").split("\n");
+    expect(lines.find((line) => line.includes(`id ${paths.at(-1)}:`))).toMatch(
+      /not shown.*`save_attachment` with its id.*`read`/u,
+    );
+    const inline = lines.find((line) => line.includes("given inline"));
+    expect(inline).toContain("not shown");
+    expect(inline).not.toContain("save_attachment");
   });
 
   it("makes an attached picture over the limit smaller, keeps the smaller copy with the thread, and gives the model that copy", async () => {
