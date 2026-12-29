@@ -5,6 +5,7 @@
 import {
   defineService,
   event,
+  hook,
   method,
   Shell,
   slot,
@@ -60,6 +61,30 @@ export const server = Server.definePlugin({
   },
 });
 export const small = Server.definePlugin({ apply() {} });
+
+const Gate = defineService("gate", {
+  find: hook({ input: z.string(), output: z.string().nullable() }),
+  render: hook({ waterfall: true, input: z.string(), output: z.string() }),
+});
+export const asks = Server.definePlugin({
+  provides: [Gate],
+  async apply(ctx) {
+    const gate = ctx.provide(Gate, {});
+    const first: string | undefined = await gate.serial("find", "a");
+    const all: (string | null)[] = await gate.parallel("find", "a");
+    const page: string = await gate.waterfall("render", "a", () => "page");
+    const by: string[] = gate.listeners("find").map(({ plugin }) => plugin);
+    ctx.log.info([first, ...all, page, ...by].join());
+  },
+});
+export const answers = Server.definePlugin({
+  inject: [Gate, Notes],
+  apply(ctx) {
+    ctx.on("gate/find", (input) => input.trim() || null);
+    ctx.on("gate/render", async (input, next) => input + (await next()));
+    ctx.once("notes/added", ({ text }) => ctx.log.info(text.trim()));
+  },
+});
 
 export const host = Host.definePlugin({
   provides: [Files],

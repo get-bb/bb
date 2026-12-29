@@ -686,6 +686,9 @@ it("only listens to the events of plugins", async () => {
         ctx.on("jobs/done", (id) => {
           expectTypeOf(id).toEqualTypeOf<string>();
         });
+        ctx.once("jobs/done", (id) => {
+          expectTypeOf(id).toEqualTypeOf<string>();
+        })();
         expect(() => {
           // @ts-expect-error: a hook is asked on the server.
           ctx.on("jobs/allow", () => {});

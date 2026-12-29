@@ -22,6 +22,7 @@ import {
   eventChannelName,
   isBbOnly,
   refuseBbOnly,
+  onceOf,
   remoteKey,
   localKey,
   serviceOwner,
@@ -418,6 +419,28 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   let effects = 0;
   const provided = new Set<string>();
   const own = new Set(entry.inject.map(({ id }) => contextKey(id)));
+  function on(
+    name: string,
+    listener: (payload: unknown) => void,
+    options?: { signal?: AbortSignal },
+  ) {
+    const event = events.get(name);
+    const payload = event?.service.members[event.member]?.payload;
+    if (!event || !payload)
+      throw new Error(
+        entry.inject.some(({ id }) => name.startsWith(`${id}/`))
+          ? `Cannot listen to "${name}" in an app entry. It gets the events of plugins. For a value of bb, use useObserve.`
+          : `Cannot listen to "${name}". Add the service that declares it to inject.`,
+      );
+    return env.realtime(serviceOwner(event.service.id)).on(
+      {
+        name: eventChannelName(event.service.id, event.member),
+        schema: payload,
+      },
+      listener,
+      options,
+    );
+  }
   const ctx = {
     ...Object.fromEntries(
       Object.entries(clients).filter(([key]) => own.has(key)),
@@ -425,28 +448,8 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     pluginId,
     signal,
     log: console,
-    on(
-      name: string,
-      listener: (payload: unknown) => void,
-      options?: { signal?: AbortSignal },
-    ) {
-      const event = events.get(name);
-      const payload = event?.service.members[event.member]?.payload;
-      if (!event || !payload)
-        throw new Error(
-          entry.inject.some(({ id }) => name.startsWith(`${id}/`))
-            ? `Cannot listen to "${name}" in an app entry. It gets the events of plugins. For a value of bb, use useObserve.`
-            : `Cannot listen to "${name}". Add the service that declares it to inject.`,
-        );
-      return env.realtime(serviceOwner(event.service.id)).on(
-        {
-          name: eventChannelName(event.service.id, event.member),
-          schema: payload,
-        },
-        listener,
-        options,
-      );
-    },
+    on,
+    once: onceOf(on as Parameters<typeof onceOf>[0]),
     provide(service: GraphService, implementation: object) {
       if (!collecting)
         throw new Error(`"${service.id}" must be provided during apply`);
@@ -491,6 +494,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           ),
           signal,
           on: ctx.on,
+          once: ctx.once,
           effect: ctx.effect,
         }),
       );

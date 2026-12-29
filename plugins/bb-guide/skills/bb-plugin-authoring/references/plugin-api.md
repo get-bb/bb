@@ -87,7 +87,7 @@ export const Notes = defineService("notes", {
   written: event(z.object({ id: z.string() })),
   beforeWrite: hook({
     input: z.object({ id: z.string(), text: z.string() }),
-    output: z.object({ refuse: z.string().optional() }),
+    output: z.object({ refuse: z.string() }).nullable(),
   }),
 });
 ```
@@ -130,7 +130,7 @@ const Notes = defineService("notes", {
   written: event(z.object({ id: z.string() })),
   beforeWrite: hook({
     input: z.object({ id: z.string(), text: z.string() }),
-    output: z.object({ refuse: z.string().optional() }),
+    output: z.object({ refuse: z.string() }).nullable(),
   }),
 });
 
@@ -141,10 +141,8 @@ export default definePlugin({
     const notes = ctx.provide(Notes, {
       text: async (id) => (await ctx.storage.kv.get<string>(id)) ?? null,
       async write(id, { text }) {
-        for (const ask of notes.listeners("beforeWrite")) {
-          const { refuse } = await ask({ id, text });
-          if (refuse) throw new Refusal({ code: "conflict", message: refuse });
-        }
+        const no = await notes.serial("beforeWrite", { id, text });
+        if (no) throw new Refusal({ code: "conflict", message: no.refuse });
         await ctx.storage.kv.set(id, text);
         notes.refresh("text", id);
         await notes.emit("written", { id });
@@ -154,8 +152,8 @@ export default definePlugin({
 });
 ```
 
-- `ctx.provide` returns `refresh`, `refreshTags`, `emit` and `listeners`. To
-  call one of your own members from elsewhere in the plugin, write it as a
+- `ctx.provide` returns `refresh`, `refreshTags`, `emit` and four ways to
+  [ask a hook](ask-plugins.md). To call one of your own members from elsewhere in the plugin, write it as a
   function and use that in both places.
 - `refresh(name, …)` tells followers to read again: one value, all values
   under an ID, or every value of that state.
@@ -171,8 +169,7 @@ export default definePlugin({
 - Throw `Refusal` to say no. The caller gets the code and message, and bb does
   not count it as a crash.
 - An event sent while the plugin is still starting is held until it is live.
-- `listeners` gives you each answer to a hook in install order. You write the
-  loop, so you decide whether one "no" stops it.
+- `serial` stops at the first plugin that answers.
 - Pass a function to `ctx.provide` to give each caller its own implementation:
   `ctx.provide(Notes, (caller) => …)` with `caller.plugin`.
 

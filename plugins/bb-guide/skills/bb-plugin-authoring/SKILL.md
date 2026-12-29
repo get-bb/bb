@@ -39,6 +39,8 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
    and copy from [references/common-jobs.md](references/common-jobs.md). To draw
    the composer, thread list or navigation yourself, read
    [references/replace-parts.md](references/replace-parts.md).
+   To ask other plugins with a hook, read
+   [references/ask-plugins.md](references/ask-plugins.md).
 2. Find where the app can be extended in the Plugin Guide, in bb or at
    https://getbb.app/plugin-guide. Then read only the references for the parts
    you change.

@@ -223,9 +223,15 @@ export const System: CoreService<
   {
     changed: Changed<"system", never>;
     configChanged: Changed<"config", never>;
+    /** The connection that carries these `changed` events went away or came back. After `reconnected`, read again what you keep: a change may have been missed. */
+    connectionChanged: Changed<"connection", never>;
   },
   Graph.SystemInApp
-> = core("system", { changed: "event", configChanged: "event" });
+> = core("system", {
+  changed: "event",
+  configChanged: "event",
+  connectionChanged: "event",
+});
 
 /** UI preferences that sync between the user's devices. */
 export const Preferences: CoreService<

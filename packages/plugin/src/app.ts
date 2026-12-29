@@ -38,6 +38,8 @@ export type AppContext<
   readonly log: Pick<Console, "debug" | "info" | "warn" | "error">;
   /** Listen to an event of a plugin. For a value of bb, use `useObserve`. */
   readonly on: OnInApp<D>;
+  /** The same as `on`, but only for the first time. */
+  readonly once: OnInApp<D>;
   /** Provide a service with `local` members. A service with only slots needs no call. */
   provide<T extends P[number]>(
     service: T,
@@ -55,7 +57,7 @@ export type AppContext<
   ): void;
 };
 export type AppChildContext<D extends readonly Service[]> = Injected<D, "app"> &
-  Pick<AppContext<D>, "signal" | "on" | "effect">;
+  Pick<AppContext<D>, "signal" | "on" | "once" | "effect">;
 
 type OnApp<S> = S extends Service<string, infer _M, "app"> ? S : never;
 export interface AppPlugin {

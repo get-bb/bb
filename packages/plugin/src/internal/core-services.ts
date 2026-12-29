@@ -259,6 +259,7 @@ export const coreEvents: CoreEvents = {
   "terminals/typed": "experimental_terminal.input",
   "system/changed": "system.changed",
   "system/configChanged": "system.configChanged",
+  "system/connectionChanged": "connection.changed",
 };
 
 export function coreServiceOf(token: string): string | undefined {

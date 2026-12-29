@@ -412,6 +412,163 @@ describe("a consumer", () => {
     expect(await ask!({ id: "1" })).toEqual({ allow: true });
   });
 
+  it("answers a hook one by one, all at once, or around each other", async () => {
+    const Gate = defineService("gate", {
+      find: hook({ input: z.string(), output: z.string().nullable() }),
+      render: hook({
+        waterfall: true,
+        input: z.string(),
+        output: z.string(),
+      }),
+    });
+    const gate = fakeService(Gate, {});
+    const asked: string[] = [];
+    const add = (
+      pluginId: string,
+      find: (input: string) => string | null,
+      render: (next: () => Promise<string>) => Promise<string>,
+    ) =>
+      startPlugin(
+        definePlugin({
+          inject: [Gate],
+          apply(ctx) {
+            ctx.on("gate/find", (input) => {
+              asked.push(pluginId);
+              return find(input);
+            });
+            ctx.on("gate/render", (_input, next) => render(next));
+          },
+        }),
+        { bb: createFakePluginHost({ pluginId }).bb, services: [gate] },
+      );
+    await add(
+      "a",
+      () => null,
+      async (next) => `a(${await next()})`,
+    );
+    const b = await add(
+      "b",
+      (input) => input + "!",
+      async (next) => `b(${await next()})`,
+    );
+    await add(
+      "c",
+      () => {
+        throw new Error("broken");
+      },
+      (next) => next(),
+    );
+    expect(await gate.serial("find", "x")).toBe("x!");
+    expect(asked).toEqual(["a", "b"]);
+    await expect(gate.parallel("find", "x")).rejects.toMatchObject({
+      message: '1 of 3 listeners of "gate/find" failed',
+      errors: [expect.objectContaining({ message: "broken" })],
+    });
+    expect(asked).toHaveLength(5);
+    expect(await gate.waterfall("render", "x", () => "page")).toBe(
+      "a(b(page))",
+    );
+    await b.stop();
+    expect(await gate.waterfall("render", "x", () => "page")).toBe("a(page)");
+    const twice = await add(
+      "d",
+      () => "d",
+      async (next) => (await next()) + (await next()),
+    );
+    await expect(gate.waterfall("render", "x", () => "page")).rejects.toThrow(
+      "next() ran twice",
+    );
+    await twice.stop();
+    expect(() => Reflect.apply(gate.listeners, gate, ["render"])).toThrow(
+      "ask it with waterfall()",
+    );
+    await expect(
+      Reflect.apply(gate.waterfall, gate, ["find", "x", () => null]),
+    ).rejects.toThrow("is not a waterfall");
+  });
+
+  it("gives every answer in install order, and undefined when nobody has one", async () => {
+    const Gate = defineService("gate", {
+      find: hook({ input: z.number(), output: z.number().nullable() }),
+    });
+    const gate = fakeService(Gate, {});
+    expect(await gate.serial("find", 1)).toBeUndefined();
+    expect(await gate.parallel("find", 1)).toEqual([]);
+    for (const [pluginId, answer] of [
+      ["a", null],
+      ["b", 0],
+      ["c", 2],
+    ] as const)
+      await startPlugin(
+        definePlugin({
+          inject: [Gate],
+          apply: (ctx) => void ctx.on("gate/find", () => answer),
+        }),
+        { bb: createFakePluginHost({ pluginId }).bb, services: [gate] },
+      );
+    expect(await gate.parallel("find", 1)).toEqual([null, 0, 2]);
+    expect(await gate.serial("find", 1)).toBe(0);
+  });
+
+  it("hears an event once, and says when bb's connection came back", async () => {
+    const fake = fakeTasks();
+    const heard: unknown[] = [];
+    let connection: ((event: object) => void) | undefined;
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        subscribe: ({
+          event,
+          callback,
+        }: {
+          event: string;
+          callback: never;
+        }) => {
+          if (event === "realtime:connection") connection = callback;
+          return () => {};
+        },
+      } as never,
+    });
+    const plugin = await startPlugin(
+      definePlugin({
+        inject: [System, Tasks],
+        apply(ctx) {
+          ctx.once("tasks/closed", ({ id }) => void heard.push(id));
+          const stop = ctx.once("tasks/closed", () => void heard.push("no"));
+          stop();
+          ctx.on("system/connectionChanged", ({ state, reconnected }) => {
+            heard.push([state, reconnected]);
+          });
+        },
+      }),
+      { bb, services: [fake.service] },
+    );
+    await startPlugin(
+      definePlugin({
+        optional: [Tasks],
+        apply(ctx) {
+          ctx.inject([Tasks], (child) => {
+            child.once("tasks/closed", ({ id }) => void heard.push("in " + id));
+          });
+        },
+      }),
+      {
+        bb: createFakePluginHost({ pluginId: "later" }).bb,
+        services: [fake.service],
+      },
+    );
+    await fake.service.emit("closed", { id: "1" });
+    await fake.service.emit("closed", { id: "2" });
+    expect(heard).toEqual(["in 1", "1"]);
+    connection!({
+      state: "connected",
+      reconnected: true,
+      reconnectDelayMs: null,
+    });
+    expect(heard.at(-1)).toEqual(["connected", true]);
+    await plugin.stop();
+  });
+
   it("explains a missing service, a missing grant and an unfilled fake", async () => {
     const { bb } = createFakePluginHost({ pluginId: "links" });
     await expect(

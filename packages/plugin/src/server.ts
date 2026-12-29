@@ -81,6 +81,8 @@ type Base<
   onSettingsChange(listener: () => void | Promise<void>): () => void;
   /** Listen to an event, or answer a hook, of a service you inject. */
   readonly on: On<D>;
+  /** The same as `on`, but only for the first time. */
+  readonly once: On<D>;
   /** Start work once this version is live, and clean it up when it stops. */
   effect(start: () => Cleanup | void): void;
   /** Follow services from `optional`. The setup runs each time all of them are available. */
@@ -95,6 +97,7 @@ export type ChildContext<D extends readonly Service[]> = Injected<
 > & {
   readonly signal: AbortSignal;
   readonly on: On<D>;
+  readonly once: On<D>;
   effect(start: () => Cleanup | void): void;
 };
 export type ServerContext<

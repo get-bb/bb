@@ -421,7 +421,7 @@ export const v1Api = {
   "bb.sdk.status.get": { to: "system.status" },
   "bb.sdk.subscribe": {
     to: "on",
-    note: 'ctx.on("threads/changed", …) and the changed event of each service.',
+    note: 'ctx.on("threads/changed", …) and the changed event of each service. For "realtime:connection", ctx.on("system/connectionChanged", …).',
   },
   "bb.sdk.system.acknowledgeAppUpdate": { to: "system.updates.acknowledge" },
   "bb.sdk.system.aiServices": { to: "aiServices.list" },

@@ -53,6 +53,13 @@ export interface Hook<I extends Schema = Schema, O extends Schema = Schema> {
   readonly input: I;
   readonly output: O;
 }
+/** A hook whose listeners wrap the ones after them, and what the owner does last. */
+export interface WaterfallHook<
+  I extends Schema = Schema,
+  O extends Schema = Schema,
+> extends Hook<I, O> {
+  readonly waterfall: true;
+}
 export interface Slot<Props extends object = object> {
   readonly kind: "slot";
   readonly alias?: string;
@@ -188,12 +195,25 @@ export function event<S extends Schema>(
   return Object.freeze({ ...options, kind: "event", payload });
 }
 
-/** Ask listeners before acting. The provider decides how their answers count. */
-export function hook<I extends Schema, O extends Schema>(options: {
-  input: I;
-  output: O;
-  description?: string;
-}): Hook<I, O> {
+interface HookOptions<I extends Schema, O extends Schema> {
+  readonly input: I;
+  readonly output: O;
+  readonly description?: string;
+}
+/**
+ * Ask listeners before acting. The provider decides how their answers count. With
+ * `waterfall`, each listener also gets `next`: it can change what comes back from
+ * it, or answer without it.
+ */
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O> & { readonly waterfall: true },
+): WaterfallHook<I, O>;
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O>,
+): Hook<I, O>;
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O>,
+): Hook<I, O> {
   return Object.freeze({ ...options, kind: "hook" });
 }
 
@@ -543,6 +563,15 @@ type Named<S, Kind extends string> = {
     : never;
 }[keyof MembersOf<S>] &
   string;
+type HookName<S, Waterfall extends boolean> = {
+  [K in Named<S, "hook">]: MembersOf<S>[K] extends { readonly waterfall: true }
+    ? Waterfall extends true
+      ? K
+      : never
+    : Waterfall extends true
+      ? never
+      : K;
+}[Named<S, "hook">];
 type PayloadIn<M> =
   M extends Event<infer P>
     ? In<P>
@@ -562,6 +591,8 @@ type HookOut<M> =
       ? Out<O>
       : never;
 
+type HookAnswer<M> = M extends Hook<Schema, infer O> ? In<O> : never;
+
 /** One plugin's answer to a hook. */
 export interface HookListener<I, O> {
   (input: I): Promise<O>;
@@ -576,8 +607,24 @@ export interface Provided<S> {
       ? [payload?: PayloadIn<MembersOf<S>[K]>]
       : [payload: PayloadIn<MembersOf<S>[K]>]
   ): Promise<void>;
-  /** Listeners in install order. Write the loop: stop at the first "no", collect every answer, or pass a value along. */
-  listeners<K extends Named<S, "hook">>(
+  /** Ask one plugin after another, in install order. The first answer that is not null or undefined counts, and the rest are not asked. */
+  serial<K extends HookName<S, false>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+  ): Promise<NonNullable<HookOut<MembersOf<S>[K]>> | undefined>;
+  /** Ask every plugin at once, and get the answers in install order. When some fail, it fails after all of them are done. */
+  parallel<K extends HookName<S, false>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+  ): Promise<HookOut<MembersOf<S>[K]>[]>;
+  /** Let each listener wrap the next one, the first to be installed outermost. `last` is what you do yourself. */
+  waterfall<K extends HookName<S, true>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+    last: () => Maybe<HookAnswer<MembersOf<S>[K]>>,
+  ): Promise<HookOut<MembersOf<S>[K]>>;
+  /** Listeners in install order, each with its plugin. Use it when you need to know who answers, or to go on after one fails. */
+  listeners<K extends HookName<S, false>>(
     name: K,
   ): readonly HookListener<HookIn<MembersOf<S>[K]>, HookOut<MembersOf<S>[K]>>[];
   /**
@@ -637,9 +684,11 @@ type HandlerFor<E> = E extends { member: infer M; on: infer On }
       ? On extends "host"
         ? (payload: Out<P>, from: { readonly hostId: string }) => Maybe<void>
         : (payload: Out<P>) => Maybe<void>
-      : M extends Hook<infer I, infer O>
-        ? (input: Out<I>) => Maybe<In<O>>
-        : never
+      : M extends WaterfallHook<infer I, infer O>
+        ? (input: Out<I>, next: () => Promise<Out<O>>) => Maybe<In<O>>
+        : M extends Hook<infer I, infer O>
+          ? (input: Out<I>) => Maybe<In<O>>
+          : never
   : never;
 type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
   ? unknown extends O
