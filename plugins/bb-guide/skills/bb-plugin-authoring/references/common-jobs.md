@@ -143,6 +143,14 @@ export default definePlugin({
 `{ action: "reject", message }` refuses it. bb asks again when you call
 `ctx.threads.recheckQueue()`.
 
+To keep a copy of a deleted thread, answer `threads/beforePurge`. bb keeps the
+thread's rows while you return `{ action: "wait" }`, and asks again by itself.
+
+### Set something up once
+
+`ctx.lifecycle.onInstall(handler)` of `Lifecycle` runs after a person installs the
+plugin, not after an update or a restart.
+
 ## In the app
 
 Each `add` takes an `id` that is unique in your plugin.
