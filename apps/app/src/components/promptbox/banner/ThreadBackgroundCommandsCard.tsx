@@ -240,7 +240,7 @@ function StopBackgroundActivityButton({
     <Button
       type="button"
       variant="ghost"
-      className="-my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-mr-2.5 pointer-coarse:size-8 [&_[data-icon-root]]:size-3"
+      className="relative -my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-mr-2.5 pointer-coarse:size-8 [&_[data-icon-root]]:size-3"
       aria-label={`Stop ${label}: ${row.description}`}
       onClick={() => onStop(row)}
     >
