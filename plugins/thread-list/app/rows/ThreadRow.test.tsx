@@ -630,6 +630,38 @@ describe("ThreadRow", () => {
     },
   );
 
+  it("draws and names the provider for the thread's model", () => {
+    const provider: ProvidersState["providers"][number] = {
+      id: "acme",
+      pluginId: "acme",
+      displayName: "Acme",
+      logoUrl: null,
+      maintenance: { health: false, usage: false, installation: false },
+      capabilities: {
+        supportsThreadArchive: false,
+        supportsThreadRename: false,
+        supportsServiceTier: false,
+        supportsNativeUserQuestion: false,
+        permissionModes: ["full"],
+        supportsFork: false,
+        supportsSessionRewind: false,
+        modelCatalogScope: "workspace",
+      },
+      composerActions: [],
+      completedTurnDisplay: "collapse",
+      available: true,
+    };
+    renderThreadRow({
+      thread: createThread({ providerId: "acme", model: "maker/model-1" }),
+      providers: [provider],
+    });
+    expect(
+      screen
+        .getByRole("img", { name: "Acme, maker/model-1" })
+        .querySelector("[data-provider-model='maker/model-1']"),
+    ).not.toBeNull();
+  });
+
   it("clocks a thread with queued work, and drops the clock once it runs", () => {
     const { rerenderThreadRow } = renderThreadRow({
       thread: createThread({

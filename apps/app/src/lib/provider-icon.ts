@@ -4,8 +4,13 @@ import { createElement } from "react";
 import { isPresentationTintColor, type ProviderInfo } from "@bb/domain";
 import { ProviderIcon } from "@/components/plugin/ProviderIcon";
 
+export type ProviderIconComponent = ComponentType<{
+  className?: string;
+  model?: string | null;
+}>;
+
 interface ProviderIconInfo {
-  icon: ComponentType<{ className?: string }>;
+  icon: ProviderIconComponent;
   ariaLabel: string;
 }
 
@@ -16,7 +21,7 @@ interface ProviderIconSource {
   displayName?: string;
 }
 
-const providerIcons = new Map<string, ComponentType<{ className?: string }>>();
+const providerIcons = new Map<string, ProviderIconComponent>();
 
 export function getProviderIconInfo(
   providerKind: PluginProviderIconRegistration["providerKind"],
@@ -31,8 +36,9 @@ export function getProviderIconInfo(
   ]);
   let icon = providerIcons.get(cacheKey);
   if (icon === undefined) {
-    const ResolvedProviderIcon: ComponentType<{ className?: string }> = ({
+    const ResolvedProviderIcon: ProviderIconComponent = ({
       className,
+      model,
     }) =>
       createElement(ProviderIcon, {
         providerKind,
@@ -42,6 +48,7 @@ export function getProviderIconInfo(
           icon: source?.icon,
         },
         className,
+        model,
       });
     icon = ResolvedProviderIcon;
     providerIcons.set(cacheKey, icon);

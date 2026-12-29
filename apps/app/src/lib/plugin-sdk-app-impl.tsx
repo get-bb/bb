@@ -12,7 +12,10 @@ import {
   LazyPluginDiff,
   LazyPluginSourceCode,
 } from "@/components/plugin/lazy-plugin-renderers";
-import { ProviderIcon } from "@/components/plugin/ProviderIcon";
+import {
+  ProviderIcon,
+  useProviderIconLabel,
+} from "@/components/plugin/ProviderIcon";
 import { Icon } from "@bb/shared-ui/icon";
 import type {
   ExperimentalInfoListRowProps,
@@ -282,6 +285,7 @@ export const pluginSdkAppImplementation = {
   experimental_THREAD_INFO_SECTION_GROUPS,
   experimental_useSidebarThreadSplit: useSidebarThreadSplit,
   experimental_useExperiment: useExperiment,
+  experimental_useProviderIconLabel: useProviderIconLabel,
   experimental_useThreadExtensionState: usePluginThreadExtensionState,
   experimental_useSidebarNavigation: useSidebarNavigation,
   experimental_useSidebarNavigationSplit: useSidebarNavigationSplit,

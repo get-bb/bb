@@ -2193,6 +2193,7 @@ const testPluginSdkApp = {
     providerKind,
     provider,
     fallback,
+    model,
     ...props
   }) => (
     <span
@@ -2211,8 +2212,11 @@ const testPluginSdkApp = {
           : JSON.stringify(provider.strings.iconTint)
       }
       data-provider-fallback={fallback}
+      data-provider-model={model ?? undefined}
     />
   ),
+  experimental_useProviderIconLabel: ({ provider, model }) =>
+    model == null ? provider.displayName : `${provider.displayName}, ${model}`,
   UrlLink: TestUrlLink,
   experimental_NewThreadComposer: TestNewThreadComposer,
   experimental_FollowUpComposer: TestFollowUpComposer,

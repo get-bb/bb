@@ -59,6 +59,7 @@ const LIST_FACET: Record<ListFacetKey, true> = {
   environmentIsWorktree: true,
   environmentWorkspaceDisplayKind: true,
   workEnvironmentIds: true,
+  model: true,
 };
 const DETAIL_FACET: Record<DetailFacetKey, true> = {
   activeBackgroundAgentCount: true,

@@ -80,7 +80,9 @@ await sdk.threads.update({ threadId: thread.id, sectionId });
 // workspaceDisplayKind }, where workspaceDisplayKind is deprecated
 // compatibility data; experimental_workEnvironmentIds (the environments the
 // thread made or had attached, ready first then newest; a thread whose agent
-// runs on the bb server has a null environment and works in these); host { id, name, experimental_icon } (the machine's
+// runs on the bb server has a null environment and works in these);
+// experimental_model (the model id the next turn uses, null before the first
+// turn); host { id, name, experimental_icon } (the machine's
 // kind-and-OS icon name for experimental_Icon), createdAt, updatedAt, lastReadAt,
 // latestAttentionAt, and `indicator` (bb's resolved status kind) +
 // `indicatorLabel` (its a11y string). Draw it with `experimental_ThreadStatusGlyph`

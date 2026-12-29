@@ -67,6 +67,17 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     `${EVENTS}#getStoredConversationOutlineProjectionState`,
     "LIMIT 1: the root-request search runs only for nested turns, and the first nested turn with a matching root ends the query; check:query-costs measures it",
   ),
+  ...[
+    "hydrateThreadSearchGroup",
+    "listActiveVisiblePinnedThreadRootsWithPendingInteractionState",
+    "listThreadsWithPendingInteractionState",
+    "listThreadsWithPendingInteractionStateForProjects",
+  ].map((caller) =>
+    boundedCorrelatedEvents(
+      `${THREADS}#${caller}`,
+      "Reads the model of each listed thread's last turn request: ORDER BY sequence DESC LIMIT 1 reads one index entry per thread; check:query-costs measures it",
+    ),
+  ),
   boundedCorrelatedEvents(
     `${THREADS}#listTurnStartDeadlineCandidates`,
     "Turn-start deadline sweep over active threads; reads each thread's turn/completed rows once per sweep, linear in turns",

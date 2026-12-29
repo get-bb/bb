@@ -1,21 +1,25 @@
-import type { ComponentType } from "react";
 import type { ProviderInfo } from "@bb/domain";
-import { getProviderIconTintStyle } from "@/lib/provider-icon";
+import {
+  getProviderIconTintStyle,
+  type ProviderIconComponent,
+} from "@/lib/provider-icon";
 
 interface ProviderIconMarkProps {
   provider: Pick<ProviderInfo, "id" | "strings">;
-  icon: ComponentType<{ className?: string }>;
+  icon: ProviderIconComponent;
+  model?: string | null;
   className?: string;
 }
 
 export function ProviderIconMark({
   provider,
   icon: Mark,
+  model,
   className,
 }: ProviderIconMarkProps) {
   const tintStyle = getProviderIconTintStyle(provider);
   if (tintStyle === undefined) {
-    return <Mark className={className} />;
+    return <Mark className={className} model={model} />;
   }
   return (
     <span
@@ -23,7 +27,7 @@ export function ProviderIconMark({
       style={tintStyle}
       data-provider-icon-tint={provider.id}
     >
-      <Mark className={className} />
+      <Mark className={className} model={model} />
     </span>
   );
 }
