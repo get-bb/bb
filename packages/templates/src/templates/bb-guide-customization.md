@@ -199,11 +199,6 @@ again to restore the previous effort. Models with other custom levels show only
 the list. From the CLI, pass `--reasoning-level`; see
 `bb guide thread-messaging`.
 
-MCP connections: connect an MCP server to bb once in Settings → MCP connections
-or with `bb mcp-gateway add <url>`, and agents in any thread can use its tools.
-The `mcp-gateway` skill has the commands. `bb plugin disable bb--mcp-gateway`
-turns all of it off and keeps the stored connections.
-
 App links: explicit Markdown links to apps such as Linear and Reflect open on
 the viewing device, with confirmation unless that scheme was previously
 allowed. Choose Always allow to save an approval on that device. Settings →

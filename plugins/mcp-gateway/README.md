@@ -2,6 +2,8 @@
 
 bb connects to MCP servers once and serves them to agents. This file explains the code; `PLUGIN_OVERVIEW.md` is the user-facing description and `skills/mcp-gateway/SKILL.md` is what agents read.
 
+The plugin is installed with bb and off by default (`defaultEnabled: false` in `apps/server/src/services/plugins/builtin-registry.ts`). It once sat behind the `mcpGateway` experiment; the database migration `0186_mcp_connections_plugin_choice` records the plugin as switched on for anyone who had that experiment on and had not used the plugin's own switch.
+
 ## Layout
 
 | File                                               | What it holds                                                                                                                                                                                                                       |

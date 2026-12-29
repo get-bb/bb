@@ -206,6 +206,10 @@ Each bundled plugin documents its commands and behavior in its own skill.
 - Inline previews (builtin): shows an HTML page inline in a reply, from a
   fenced `inline-vis` code block or a `::inline-vis{file="demo.html"}`
   folder or thread-storage file; see the `inline-vis` skill.
+- MCP connections (builtin, off by default): connect an MCP server to bb once
+  and agents in any thread can use its tools. Run
+  `bb plugin enable bb--mcp-gateway`, then `bb mcp-gateway add <url>`; see the
+  `mcp-gateway` skill. Disabling it keeps the stored connections.
 - MCP server (builtin, disabled by default): `bb plugin enable bb--mcp` lets
   ChatGPT, Claude, or another MCP client control this bb; an approved app can
   run any `bb` command. `bb mcp status|clients|revoke`; see the `mcp` skill.

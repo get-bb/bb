@@ -1773,6 +1773,15 @@ without `BB_APP_URL`. See the `tailscale` skill.
 | ------------------ | -------------------------------------------------------------------------------------- |
 | `BB_TAILSCALE_CLI` | Path of the `tailscale` binary to run instead of the platform's standard install path. |
 
+### MCP connections
+
+The bundled MCP connections plugin is off by default; enable it in
+Settings → Installed plugins or with `bb plugin enable bb--mcp-gateway`. It connects bb to
+MCP servers and gives their tools to agents in every thread. Header values such
+as API keys are stored encrypted on the server and are never returned.
+Disabling the plugin removes its tools and commands and keeps the stored
+connections. See the `mcp-gateway` skill.
+
 ### MCP server
 
 The bundled MCP server plugin is disabled by default; enable it with
