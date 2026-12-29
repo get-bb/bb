@@ -1,15 +1,10 @@
-import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { describe, expect, it } from "vitest";
-import { resolveMachineIconProvider } from "./MachineLabel";
+import { machineProviderOf } from "../src/machine-icon.js";
 
-describe("resolveMachineIconProvider", () => {
+describe("machineProviderOf", () => {
   it("uses a provider fallback, not the laptop glyph or another provider's presentation, when an ephemeral machine's provider is not loaded", () => {
-    const provider = resolveMachineIconProvider(
-      makeHost({
-        name: "Sandbox abc123",
-        type: "ephemeral",
-        machineProviderId: "modal-sandbox",
-      }),
+    const provider = machineProviderOf(
+      { type: "ephemeral", machineProviderId: "modal-sandbox" },
       {
         id: "other-provider",
         displayName: "Other",

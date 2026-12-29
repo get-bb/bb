@@ -5,7 +5,7 @@ import type { Host } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MachinePickerUI } from "./MachinePicker";
-import type { MachineProviderPresentation } from "@/components/plugin/MachineProviderIcon";
+import type { MachineProviderPresentation } from "@bb/domain/machine-icon";
 
 const HOUR_MS = 60 * 60 * 1000;
 

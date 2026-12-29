@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { machineAttentionIssue } from "./useMachineAttention";
+import { machineAttentionIssue } from "@bb/shared-ui/machine-status";
 
 function offlineHost(warnWhenOffline: boolean) {
   return makeHost({

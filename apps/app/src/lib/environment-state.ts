@@ -7,7 +7,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import { formatEnvironmentDisplay } from "@bb/core-ui";
 import type { SystemMachineProvider } from "@bb/server-contract";
-import { resolveMachineIconProvider } from "@/components/machines/MachineLabel";
+import { machineProviderOf } from "@bb/domain/machine-icon";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";
 import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
@@ -49,7 +49,7 @@ function toEnvironmentHost(
     machineProviders: readonly SystemMachineProvider[] | undefined;
   },
 ): ExperimentalEnvironmentHost {
-  const machineProvider = resolveMachineIconProvider(
+  const machineProvider = machineProviderOf(
     host,
     machineProviders?.find(
       (provider) => provider.id === host.machineProviderId,

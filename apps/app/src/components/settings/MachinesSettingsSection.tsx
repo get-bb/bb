@@ -13,17 +13,17 @@ import {
   targetsResourceAction,
 } from "@bb/shared-ui/resource-list";
 import { AddMachineDialog } from "@/components/dialogs/AddMachineDialog";
-import { AttentionBanner } from "@/components/ui/attention-banner";
+import { AttentionBanner } from "@bb/shared-ui/attention-banner";
 import { appToast } from "@/components/ui/app-toast";
 import { machineActions } from "@/components/machines/machine-actions";
 import { MachineReconnectDialog } from "@/components/machines/MachineReconnectDialog";
 import { MachineRemoveDialog } from "@/components/machines/MachineRemoveDialog";
-import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
 import { MoveServerDialog } from "@/components/machines/MoveServerDialog";
 import {
   machineStatusLabel,
   machineStatusTone,
-} from "@/components/machines/machine-status";
+} from "@bb/shared-ui/machine-status";
 import { canMoveServerHere } from "@/components/machines/server-move";
 import { MachineRenameDialog } from "@/components/settings/MachineRenameDialog";
 import { MachineLabel } from "@/components/machines/MachineLabel";
@@ -46,7 +46,7 @@ import { useManagedHostIds } from "@/hooks/queries/people-queries";
 import { useServerMoveStatus } from "@/hooks/queries/server-move-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
-import { machineAttentionIssue } from "@/hooks/useMachineAttention";
+import { machineAttentionIssue } from "@bb/shared-ui/machine-status";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";

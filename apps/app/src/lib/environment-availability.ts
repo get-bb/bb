@@ -1,5 +1,5 @@
 import type { Environment, Host } from "@bb/domain";
-import { machinePhaseLabel } from "@/components/machines/machine-status";
+import { machinePhaseLabel } from "@bb/shared-ui/machine-status";
 
 export function environmentUnavailableLabel(
   environment: Pick<Environment, "status" | "hostLifecycle">,

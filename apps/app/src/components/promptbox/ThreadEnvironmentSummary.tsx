@@ -17,7 +17,7 @@ import {
   MachineLabel,
   type MachineLabelHost,
 } from "@/components/machines/MachineLabel";
-import type { MachineProviderPresentation } from "@/components/plugin/MachineProviderIcon";
+import type { MachineProviderPresentation } from "@bb/domain/machine-icon";
 
 const CHECKOUT_CHIP_BASE_CLASS_NAME =
   "flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground";

@@ -16,7 +16,7 @@ import {
   COARSE_POINTER_ICON_SIZE_CLASS,
 } from "@bb/shared-ui/coarse-pointer-sizing";
 import { LIST_HOVER_TRANSITION } from "@bb/shared-ui/motion";
-import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
 import { selectHosts, selectPrimaryHost } from "@/hooks/queries/host-queries";
 import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -25,7 +25,7 @@ import {
   MachineLabel,
   type MachineLabelHost,
 } from "@/components/machines/MachineLabel";
-import type { MachineProviderPresentation } from "@/components/plugin/MachineProviderIcon";
+import type { MachineProviderPresentation } from "@bb/domain/machine-icon";
 import {
   OPTION_BASE_CLASS_NAME,
   OPTION_INTERACTIVE_CLASS_NAME,

@@ -28,7 +28,7 @@ import {
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { InlineTextButton, PendingStatus } from "@bb/shared-ui/sign-in-panel";
-import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
 import { useHosts } from "@/hooks/queries/host-queries";
 import { sdk } from "@/lib/sdk";
 import { useClipboardCopy } from "@/lib/clipboard";

@@ -135,10 +135,25 @@
       "types": "./src/components/ui/icon.tsx",
       "default": "./src/components/ui/icon.tsx"
     },
+    "./attention-banner": {
+      "source": "./src/components/ui/attention-banner.tsx",
+      "types": "./src/components/ui/attention-banner.tsx",
+      "default": "./src/components/ui/attention-banner.tsx"
+    },
     "./machine-icon": {
       "source": "./src/components/ui/machine-icon.tsx",
       "types": "./src/components/ui/machine-icon.tsx",
       "default": "./src/components/ui/machine-icon.tsx"
+    },
+    "./machine-status": {
+      "source": "./src/components/ui/machine-status.ts",
+      "types": "./src/components/ui/machine-status.ts",
+      "default": "./src/components/ui/machine-status.ts"
+    },
+    "./machine-status-dot": {
+      "source": "./src/components/ui/machine-status-dot.tsx",
+      "types": "./src/components/ui/machine-status-dot.tsx",
+      "default": "./src/components/ui/machine-status-dot.tsx"
     },
     "./icon-extended": {
       "source": "./src/components/ui/icon-extended.tsx",

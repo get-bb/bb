@@ -57,6 +57,16 @@ export const serverMoveStatusSchema = z
   .strict();
 export type ServerMoveStatus = z.infer<typeof serverMoveStatusSchema>;
 
+export function isServerMoveUnderway(move: ServerMoveStatus | null): boolean {
+  return (
+    move !== null &&
+    (move.state === "preparing" ||
+      move.state === "switching" ||
+      move.state === "recovery_required" ||
+      move.state === "completed")
+  );
+}
+
 export const serverMoveStatusResponseSchema = z
   .object({
     move: serverMoveStatusSchema.nullable(),

@@ -1,5 +1,5 @@
 import { Button } from "@bb/shared-ui/button";
-import { AttentionBanner } from "@/components/ui/attention-banner";
+import { AttentionBanner } from "@bb/shared-ui/attention-banner";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { pluginsNeedingAttention } from "@/hooks/usePluginAttention";
 import { pluginRuntimeStatusPresentation } from "./plugin-status";

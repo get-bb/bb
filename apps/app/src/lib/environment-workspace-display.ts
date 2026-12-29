@@ -11,7 +11,7 @@ import { pluginIconName } from "@/components/plugin/PluginIcon";
 import { persistentHostIconName } from "@/lib/host-display";
 import type { MachineIconInput } from "@bb/domain/machine-icon";
 import type { MachineLabelHost } from "@/components/machines/MachineLabel";
-import type { MachineProviderPresentation } from "@/components/plugin/MachineProviderIcon";
+import type { MachineProviderPresentation } from "@bb/domain/machine-icon";
 
 export type EnvironmentWorkspaceDisplayProviderLookup =
   | { status: "loading" }

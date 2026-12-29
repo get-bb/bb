@@ -9,6 +9,7 @@ import {
 } from "@bb/host-daemon-contract";
 import { BbHttpError } from "@bb/sdk/browser";
 import {
+  isServerMoveUnderway,
   serverMoveCheckItemSchema,
   type ServerMoveCheckItem,
   type ServerMoveCheckResponse,
@@ -27,16 +28,6 @@ export const SERVER_MOVE_SEVERITY_ORDER: readonly ServerMoveCheckSeverity[] = [
   "warning",
   "info",
 ];
-
-export function isServerMoveUnderway(move: ServerMoveStatus | null): boolean {
-  return (
-    move !== null &&
-    (move.state === "preparing" ||
-      move.state === "switching" ||
-      move.state === "recovery_required" ||
-      move.state === "completed")
-  );
-}
 
 interface CanMoveServerHereArgs {
   host: Host;

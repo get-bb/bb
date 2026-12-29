@@ -95,7 +95,7 @@ import {
   ThreadEnvironmentSummary,
 } from "@/components/promptbox/ThreadEnvironmentSummary";
 import type { MachineLabelHost } from "@/components/machines/MachineLabel";
-import type { MachineProviderPresentation } from "@/components/plugin/MachineProviderIcon";
+import type { MachineProviderPresentation } from "@bb/domain/machine-icon";
 import type { WorkspaceCheckoutDisplay } from "@bb/shared-ui/lib/workspace-checkout-display";
 import { useComposerTextEffects } from "@/lib/composer-text-effects";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";

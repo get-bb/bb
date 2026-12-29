@@ -15,7 +15,7 @@ import {
   serverMachineRemoveDisabledReason,
   machineRemovalConsequences,
 } from "@/components/machines/MachineRemoveDialog";
-import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
 import { MachineReconnectDialog } from "@/components/machines/MachineReconnectDialog";
 import { MoveServerDialog } from "@/components/machines/MoveServerDialog";
 import {
@@ -25,7 +25,7 @@ import {
 import {
   machineStatusLabel,
   machineStatusTone,
-} from "@/components/machines/machine-status";
+} from "@bb/shared-ui/machine-status";
 import { canMoveServerHere } from "@/components/machines/server-move";
 import { PageShell } from "@/components/ui/page-shell.js";
 import { PageHeaderActions } from "@/components/layout/page-header-actions";

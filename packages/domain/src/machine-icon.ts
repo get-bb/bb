@@ -1,4 +1,5 @@
 import type { HostOsFamily, MachineKind } from "./machine-kind.js";
+import type { Host } from "./host.js";
 
 const MACHINE_KINDS: ReadonlySet<string> = new Set<MachineKind>([
   "laptop",
@@ -137,4 +138,25 @@ export function parseMachineIconName(
     mark = markPart;
   }
   return { kind, mark };
+}
+
+export interface MachineProviderPresentation {
+  id: string;
+  displayName: string;
+  icon: string;
+  logoUrl: string | null;
+}
+
+export function machineProviderOf(
+  host: Pick<Host, "machineProviderId" | "type">,
+  known: MachineProviderPresentation | null | undefined,
+): MachineProviderPresentation | null {
+  if (host.type !== "ephemeral" || host.machineProviderId === null) return null;
+  if (known?.id === host.machineProviderId) return known;
+  return {
+    id: host.machineProviderId,
+    displayName: host.machineProviderId,
+    icon: "ComputerCloud",
+    logoUrl: null,
+  };
 }

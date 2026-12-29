@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
-import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
 
 interface InstallCliSkillsDialogContentProps {
   hosts: readonly Host[];

@@ -4,7 +4,7 @@ import { RETRY_ACTION_ICON } from "@bb/domain/update-state";
 import type { ResourceOverflowMenuItem } from "@bb/shared-ui/resource-list";
 import { serverMachineRemoveDisabledReason } from "@/components/machines/MachineRemoveDialog";
 import { machineLifecycleAction } from "@/components/machines/MachineLifecycleActions";
-import { canReconnectMachine } from "@/components/machines/machine-status";
+import { canReconnectMachine } from "@bb/shared-ui/machine-status";
 import { hostCanRetryUpdate } from "@/lib/host-update-status";
 
 export type MachineActionId =

@@ -10,7 +10,7 @@ import {
 } from "@bb/shared-ui/dialog";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { MachineLaunchCommand } from "@/components/dialogs/AddMachineDialog";
-import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
 import { useReconnectHost } from "@/hooks/mutations/host-mutations";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 
