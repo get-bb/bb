@@ -1163,6 +1163,14 @@ export function buildPendingSteerMessagesFromEvents(
     ),
   );
 
+  const latestTurnRequestSeq = orderedEvents.reduce(
+    (latest, { event, meta }) =>
+      event.type === "client/turn/requested" && !isSteerRequest(event)
+        ? Math.max(latest, meta.seq)
+        : latest,
+    0,
+  );
+
   for (const { event, meta } of orderedEvents) {
     if (
       event.type === "client/turn/requested" &&
@@ -1216,6 +1224,9 @@ export function buildPendingSteerMessagesFromEvents(
           options,
         }),
       );
+      continue;
+    }
+    if (meta.seq < latestTurnRequestSeq) {
       continue;
     }
     const pendingSteers = parsePendingSteersFromClientRequest({
