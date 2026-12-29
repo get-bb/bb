@@ -36,7 +36,7 @@ import {
   ThreadActionsProvider,
   useThreadActions,
 } from "@/components/thread/ThreadActionsProvider";
-import { PaneContext } from "./PaneContext";
+import { PaneContext } from "@/components/panes/PaneContext";
 import { SplitThreadArea } from "./SplitThreadArea";
 
 const ENVIRONMENT_ID = "env_archived";

@@ -60,7 +60,7 @@ import { usePanelResizeSnap } from "@/components/secondary-panel/usePanelResizeS
 import {
   type PaneSecondaryPanelRegistry,
   usePaneSecondaryPanelModel,
-} from "./PaneContext";
+} from "@/components/panes/PaneContext";
 
 const MAIN_PANEL_OPEN_SIZE_PERCENT = 100;
 

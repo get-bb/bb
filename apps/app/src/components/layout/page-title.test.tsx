@@ -19,7 +19,7 @@ import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   PaneContext,
   type PaneContextValue,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import { focusedPageTitleAtom, PageTitleHookHost } from "./page-title";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 

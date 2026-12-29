@@ -256,6 +256,50 @@ const forkablePluginImports = {
   },
 };
 
+const threadPageFolders = [
+  "views/thread-detail/",
+  "components/thread/composer/",
+  "components/thread/pending-interactions/",
+  "components/thread/timeline/",
+];
+const threadPageParts = [
+  { folder: "components/secondary-panel/", name: "side panel" },
+];
+
+const threadPageDirection = {
+  create(context) {
+    const file = context.filename
+      .replaceAll("\\", "/")
+      .split("/apps/app/src/")
+      .at(-1);
+    const part = threadPageParts.find(({ folder }) => file.startsWith(folder));
+    if (!part) return {};
+
+    function check(node) {
+      const { source } = node;
+      if (source?.type !== "Literal" || typeof source.value !== "string") {
+        return;
+      }
+      const target = source.value.startsWith("@/")
+        ? source.value.slice(2)
+        : path.posix.join(path.posix.dirname(file), source.value);
+      if (threadPageFolders.some((folder) => `${target}/`.startsWith(folder))) {
+        context.report({
+          node,
+          message: `The ${part.name} is also used outside the thread page, so it cannot import ${target}. Take what it needs as a prop, or move the shared file out of the folders of the thread page.`,
+        });
+      }
+    }
+
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+};
+
 const corePluginSdkAppSpecifier = "@get-bb/plugin-sdk/app";
 const corePluginSdkAppBindingPath = path.join(
   repoRoot,
@@ -578,6 +622,7 @@ const noCopiedContract = {
 export const rules = {
   "core-plugin-sdk-app-binding": corePluginSdkAppBinding,
   "forkable-plugin-imports": forkablePluginImports,
+  "thread-page-direction": threadPageDirection,
   "ime-safe-key-handlers": imeSafeKeyHandlers,
   "no-blocking-child-process-call": noBlockingChildProcessCall,
   "no-comments": noComments,

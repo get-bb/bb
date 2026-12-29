@@ -70,7 +70,7 @@ import {
 } from "@/components/commands/AppCommandProvider";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { isEditableKeyboardTarget } from "@/lib/app-keybindings";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 import {
   APP_COMPOSER_SELECTOR,
   composerHoldsCaret,

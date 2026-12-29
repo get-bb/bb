@@ -62,7 +62,7 @@ import {
   PaneContext,
   usePaneSecondaryPanelRegistration,
   type PaneContextValue,
-} from "./PaneContext";
+} from "@/components/panes/PaneContext";
 import {
   RouteNavigationProvider,
   useImmediateRouteNavigate,

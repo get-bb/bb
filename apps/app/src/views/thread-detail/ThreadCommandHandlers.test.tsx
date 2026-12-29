@@ -12,7 +12,10 @@ import {
 import { defaultAppSettings } from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
-import { PaneContext, type PaneContextValue } from "./PaneContext";
+import {
+  PaneContext,
+  type PaneContextValue,
+} from "@/components/panes/PaneContext";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
 import { resetThreadActionRegistryForTest } from "@/lib/thread-actions/thread-action-registry";

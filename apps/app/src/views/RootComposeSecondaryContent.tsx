@@ -21,7 +21,7 @@ import {
 } from "@/lib/bb-desktop";
 import { useIsSidebarFramed } from "@/components/ui/sidebar.js";
 import { RootComposeHome } from "./RootComposeHome";
-import { useOptionalPaneContext } from "./thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 
 const ROOT_COMPOSE_PINNED_PANEL_TOGGLE_POSITION_CLASS =
   "right-[calc(1rem+env(safe-area-inset-right))] top-[calc(0.625rem+env(safe-area-inset-top))] max-md:pointer-coarse:top-[calc(0.375rem+env(safe-area-inset-top))]";

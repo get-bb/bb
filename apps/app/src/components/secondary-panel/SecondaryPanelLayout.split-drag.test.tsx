@@ -6,7 +6,7 @@ import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact
 import {
   PaneContext,
   type PaneContextValue,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import { beginSplitDrag, decideThreadDrop } from "@/lib/split-drag";
 import { SecondaryPanelLayout } from "./SecondaryPanelLayout";
 import { secondaryPanelWidthPercentAtom } from "./threadSecondaryPanelAtoms";

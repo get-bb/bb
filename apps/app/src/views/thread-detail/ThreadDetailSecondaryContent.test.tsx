@@ -22,7 +22,7 @@ import {
   PaneContext,
   type PaneContextValue,
   type PaneSecondaryPanelViewModel,
-} from "./PaneContext";
+} from "@/components/panes/PaneContext";
 
 type ThreadDetailSecondaryContentProps = ComponentProps<
   typeof ThreadDetailSecondaryContent

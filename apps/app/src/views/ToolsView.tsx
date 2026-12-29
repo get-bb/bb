@@ -6,7 +6,7 @@ import {
   useAppPanelController,
   type AppFixedTabDestination,
 } from "@/lib/app-fixed-tab-navigation";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 import type { TerminalSession } from "@bb/server-contract";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { PluginSettingsPage } from "@/components/plugin/PluginSettings";

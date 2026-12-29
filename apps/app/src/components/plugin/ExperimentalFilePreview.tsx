@@ -8,7 +8,7 @@ import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { normalizeExperimentalLiveFileTarget } from "@/lib/live-file-navigation";
 import { useLiveFileOpenTargets } from "@/hooks/useLiveFileOpenTargets";
 import { resolveLiveFilePath } from "@/hooks/useResolvedLiveFileTarget";
-import { useSelectionAddToChat } from "@/components/thread/SelectionAddToChatContext";
+import { useSelectionAddToChat } from "@/components/text-selection/SelectionAddToChatContext";
 import { FilePreviewRenderPreviewContext } from "@/components/secondary-panel/filePreviewRenderPreviewContext";
 import { useShownOutsideHiddenTab } from "@/components/secondary-panel/tab-visibility";
 import {

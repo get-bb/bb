@@ -36,7 +36,7 @@ import { setPluginAssetIcons } from "@bb/shared-ui/icon-registry";
 import {
   PaneContext,
   type PaneContextValue,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import {
   buildModelNavRows,
   ModelReasoningPicker,

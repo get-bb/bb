@@ -17,7 +17,7 @@ import {
   readSelectedMessageMarkdown,
   type MessageProseSelection,
 } from "./SelectableMessageProse.js";
-import type { ThreadTimelineMessageAction } from "./types.js";
+import type { ThreadTimelineMessageAction } from "@/components/thread/timeline/types.js";
 
 const SELECTION_ACTION_BUTTON_CLASS =
   "inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring select-none disabled:pointer-events-none disabled:opacity-40 max-md:pointer-coarse:min-h-7 max-md:pointer-coarse:px-2 max-md:pointer-coarse:py-1";

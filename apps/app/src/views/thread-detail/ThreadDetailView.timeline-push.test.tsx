@@ -18,7 +18,7 @@ import {
   makeThreadResponse,
   makeThreadTimelineResponse,
 } from "@/test/fixtures/thread-responses";
-import { DefaultPaneContextProvider } from "./PaneContext";
+import { DefaultPaneContextProvider } from "@/components/panes/PaneContext";
 import { ThreadDetailView } from "./ThreadDetailView";
 
 const threadScreenRenders = vi.hoisted(() => ({ count: 0 }));

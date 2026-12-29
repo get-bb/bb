@@ -11,7 +11,7 @@ import {
 } from "@/lib/plugin-slots";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { PluginSourceCode } from "@/components/plugin/PluginSourceCode";
-import { SelectionAddToChatContext } from "@/components/thread/SelectionAddToChatContext";
+import { SelectionAddToChatContext } from "@/components/text-selection/SelectionAddToChatContext";
 import { SourceCodeHost } from "./SourceCodeHost";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 

@@ -89,7 +89,7 @@ import type { AppShortcutPresentation } from "@/lib/app-keybindings";
 import { TabPill } from "@/components/ui/tab-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 import type { SplitSide } from "@/lib/split-layout";
-import { PaneArrangementButton } from "@/views/thread-detail/PaneMaximizeButton";
+import { PaneArrangementButton } from "@/components/panes/PaneMaximizeButton";
 import {
   SidebarSplitContainer,
   type SidebarSplitPaneRenderArgs,

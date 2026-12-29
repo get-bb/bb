@@ -70,7 +70,7 @@ import {
 import {
   SelectableMessageProse,
   type MessageProseSelection,
-} from "./SelectableMessageProse.js";
+} from "@/components/text-selection/SelectableMessageProse.js";
 import type { ThreadTimelineMessageAction } from "./types.js";
 import type { MessageActions } from "@/lib/plugin-message-actions";
 import type { PromptDraftAttachment } from "@bb/client-core";

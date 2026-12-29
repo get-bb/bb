@@ -13,7 +13,7 @@ import {
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
-import { TimelineSelectionMenu } from "../thread/timeline/TimelineSelectionMenu";
+import { TimelineSelectionMenu } from "@/components/text-selection/TimelineSelectionMenu";
 import { AppCommandProvider, useAppCommandHandler } from "./AppCommandProvider";
 
 vi.mock("@/hooks/queries/system-queries", () => ({

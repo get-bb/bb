@@ -73,7 +73,7 @@ import type { PromptDraftAttachment } from "@bb/client-core";
 import { makeProjectWithThreadsResponse } from "@/test/fixtures/projects";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { RootComposeView } from "@/views/RootComposeView";
-import { DefaultPaneContextProvider } from "@/views/thread-detail/PaneContext";
+import { DefaultPaneContextProvider } from "@/components/panes/PaneContext";
 import { ROOT_COMPOSE_FIXED_PANEL_STATE_ID } from "@/views/RootComposePanelTabContent";
 import { resetFixedPanelTabsStateForTest } from "@/lib/fixed-panel-tabs";
 import {

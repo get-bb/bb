@@ -4,7 +4,7 @@ import {
   PageTitleProvider,
 } from "@/components/layout/page-title";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 import { PluginSlotMount } from "./PluginSlotMount";
 
 export function PluginPageTitleHost({

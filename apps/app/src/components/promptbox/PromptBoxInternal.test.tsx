@@ -67,7 +67,7 @@ import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
 import {
   PaneContext,
   type PaneContextValue,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import {
   getComposerInputLock,
   useComposer,

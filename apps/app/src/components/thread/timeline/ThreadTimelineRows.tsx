@@ -68,11 +68,11 @@ import {
   ConversationMessageContent,
 } from "./ConversationMessageContent.js";
 import { buildAttachmentItems } from "./ConversationAttachments.js";
-import { TimelineSelectionMenu } from "./TimelineSelectionMenu.js";
+import { TimelineSelectionMenu } from "@/components/text-selection/TimelineSelectionMenu.js";
 import {
   readSelectedMessageMarkdown,
   type MessageProseSelection,
-} from "./SelectableMessageProse.js";
+} from "@/components/text-selection/SelectableMessageProse.js";
 import { TimelineReasoningDetail } from "./TimelineReasoningDetail.js";
 import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { TimelineRowBodyPlaceholder } from "./TimelineRowBodyPlaceholder.js";

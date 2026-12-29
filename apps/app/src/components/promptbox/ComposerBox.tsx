@@ -102,7 +102,7 @@ import {
   resolveThreadMentionsInBatches,
 } from "@/lib/thread-links";
 import { toUserAttachmentImageSrc } from "@/lib/user-attachment-images";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 import { ComposerPlaceholder } from "./ComposerPlaceholder";
 import { PluginComposerPopup } from "@/components/plugin/PluginComposerPopup";
 import {

@@ -137,7 +137,7 @@ import {
   AttachmentOpenerContext,
   type OpenAttachmentRequest,
 } from "@/components/secondary-panel/AttachmentOpenerContext";
-import { SelectionAddToChatContext } from "@/components/thread/SelectionAddToChatContext";
+import { SelectionAddToChatContext } from "@/components/text-selection/SelectionAddToChatContext";
 import {
   usePluginSlotKind,
   type PluginMessageActionSlot,
@@ -202,7 +202,7 @@ import {
   useToggleThreadSecondaryPanelSelection,
 } from "./threadSecondaryPanelSelection";
 import { useRouteState } from "@/hooks/useRouteState";
-import { usePaneContext } from "./PaneContext";
+import { usePaneContext } from "@/components/panes/PaneContext";
 import { PaneThreadActionCommandHandler } from "./PaneThreadActionCommandHandler";
 
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];

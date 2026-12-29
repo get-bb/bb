@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
+import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 import {
   TimelineSelectionMenu,
   type TimelineSelectionMenuProps,

@@ -30,7 +30,7 @@ vi.mock(
 );
 vi.mock("@/lib/bb-desktop", () => ({ getBbDesktopInfo: () => null }));
 const pane = vi.hoisted(() => ({ isFocused: true }));
-vi.mock("@/views/thread-detail/PaneContext", () => ({
+vi.mock("@/components/panes/PaneContext", () => ({
   useOptionalPaneContext: () => pane,
 }));
 

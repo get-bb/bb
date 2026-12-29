@@ -7,7 +7,7 @@ import { usePluginCss } from "@/lib/plugin-css";
 import { pluginRootProps } from "@/lib/portal-scope";
 import { PluginItemIcon } from "./PluginIcon";
 import { PluginContext } from "./plugin-context";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 import { getPluginPagePanelStateId } from "./plugin-page-panel-state";
 
 class HeaderContentBoundary extends Component<

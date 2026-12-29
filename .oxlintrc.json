@@ -276,7 +276,8 @@
     {
       "files": ["apps/app/src/**/*.{ts,tsx}"],
       "rules": {
-        "bb/core-plugin-sdk-app-binding": "error"
+        "bb/core-plugin-sdk-app-binding": "error",
+        "bb/thread-page-direction": "error"
       }
     },
     {
@@ -286,7 +287,8 @@
         "apps/app/src/test/**"
       ],
       "rules": {
-        "bb/core-plugin-sdk-app-binding": "off"
+        "bb/core-plugin-sdk-app-binding": "off",
+        "bb/thread-page-direction": "off"
       }
     },
     {

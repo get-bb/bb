@@ -79,7 +79,7 @@ vi.mock("@/components/thread/timeline", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/components/thread/timeline")>();
   const { useSelectionAddToChat } =
-    await import("@/components/thread/SelectionAddToChatContext");
+    await import("@/components/text-selection/SelectionAddToChatContext");
   return {
     ...actual,
     useThreadTimelineController: () => mocks.timeline,

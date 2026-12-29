@@ -25,7 +25,7 @@ import {
   useOptionalPaneContext,
   usePaneSecondaryPanelRegistration,
   type PaneSecondaryPanelViewModel,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import {
   getPanelCollapseTransitionClass,
   PanelCollapseTransitionsReadyContext,

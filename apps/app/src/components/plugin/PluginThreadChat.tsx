@@ -48,7 +48,7 @@ import {
   getProjectComposeRoutePath,
   type ThreadRoutePathArgs,
 } from "@/lib/route-paths";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 import {
   resolveThreadEnvironmentAccess,
   useThreadTimelineTitleActions,

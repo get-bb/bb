@@ -16,7 +16,7 @@ import {
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { parseGitDiffFiles } from "@bb/shared-ui/git-diff/parsing";
 import { PluginDiff } from "@/components/plugin/PluginDiff";
-import { SelectionAddToChatContext } from "@/components/thread/SelectionAddToChatContext";
+import { SelectionAddToChatContext } from "@/components/text-selection/SelectionAddToChatContext";
 import {
   AUTOMATIC_REPLACEMENT_PROVIDER,
   BUILT_IN_REPLACEMENT_PROVIDER,

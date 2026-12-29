@@ -57,7 +57,7 @@ import {
 import { BottomAnchoredScrollBody } from "@/components/ui/bottom-anchored-scroll-body";
 import { PageShell } from "@/components/ui/page-shell.js";
 import { appToast } from "@/components/ui/app-toast";
-import { SelectionAddToChatContext } from "@/components/thread/SelectionAddToChatContext";
+import { SelectionAddToChatContext } from "@/components/text-selection/SelectionAddToChatContext";
 import {
   isThreadDisplayStatusBannerActive,
   type ThreadPromptChildThreadsSection,

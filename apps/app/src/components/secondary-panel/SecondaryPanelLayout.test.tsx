@@ -18,7 +18,7 @@ import {
   PaneContext,
   type PaneContextValue,
   type PaneSecondaryPanelViewModel,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import {
   SecondaryPanelLayout,
   type SecondaryPanelRenderArgs,

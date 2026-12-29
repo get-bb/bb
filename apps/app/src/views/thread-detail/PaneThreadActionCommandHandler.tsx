@@ -1,7 +1,7 @@
 import { useIndexedAppCommandHandlers } from "@/components/commands/AppCommandProvider";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { useThreadActionEntries } from "@/lib/thread-actions/thread-action-registry";
-import { usePaneContext } from "./PaneContext";
+import { usePaneContext } from "@/components/panes/PaneContext";
 
 const PANE_THREAD_ACTION_COMMANDS = [
   "thread.pin",

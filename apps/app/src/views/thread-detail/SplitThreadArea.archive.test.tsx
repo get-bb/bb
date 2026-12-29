@@ -24,7 +24,7 @@ import { useThread } from "@/hooks/queries/thread-queries";
 import { useUnarchiveThread } from "@/hooks/mutations/thread-state-mutations";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
 import type { SplitLayout } from "@/lib/split-layout";
-import { PaneContext } from "./PaneContext";
+import { PaneContext } from "@/components/panes/PaneContext";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { SplitThreadArea } from "./SplitThreadArea";
 import { LocationProbe } from "@/test/location-probe";

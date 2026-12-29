@@ -16,8 +16,8 @@ import {
   type SelectionAnchor,
   type SelectionAnchorPoint,
   type SelectionAnchorSide,
-} from "@/components/thread/timeline/SelectableMessageProse.js";
-import { TimelineSelectionMenu } from "@/components/thread/timeline/TimelineSelectionMenu.js";
+} from "@/components/text-selection/SelectableMessageProse.js";
+import { TimelineSelectionMenu } from "@/components/text-selection/TimelineSelectionMenu.js";
 import { getDiffShadowRoots } from "@bb/shared-ui/git-diff/patch-text";
 
 const LINE_SELECTION_MENU_INLINE_OFFSET_PX = 72;

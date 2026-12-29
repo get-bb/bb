@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { SourceCodeProps } from "@get-bb/plugin-sdk";
 import { SourceCodeHost } from "@/components/code/SourceCodeHost";
-import { useSelectionAddToChat } from "@/components/thread/SelectionAddToChatContext";
+import { useSelectionAddToChat } from "@/components/text-selection/SelectionAddToChatContext";
 
 export function PluginSourceCode({
   content,

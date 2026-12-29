@@ -42,7 +42,7 @@ import {
   type ContractStateSink,
 } from "@/test/panel-controller-contract";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { DefaultPaneContextProvider } from "./PaneContext";
+import { DefaultPaneContextProvider } from "@/components/panes/PaneContext";
 import { ThreadDetailView } from "./ThreadDetailView";
 
 await LazyPluginThreadChat.preload();

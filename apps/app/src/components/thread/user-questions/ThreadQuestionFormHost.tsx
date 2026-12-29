@@ -16,7 +16,7 @@ import {
   useAppCommandShortcuts,
   useIndexedAppCommandHandlers,
 } from "@/components/commands/AppCommandProvider";
-import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 
 const QUESTION_FORM_ACTIONS = [
   "submit",

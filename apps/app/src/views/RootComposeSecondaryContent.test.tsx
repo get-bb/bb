@@ -8,7 +8,7 @@ import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact
 import {
   PaneContext,
   type PaneContextValue,
-} from "./thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import { RootComposeSecondaryContent } from "./RootComposeSecondaryContent";
 import { panelGroupState } from "@/test/react-resizable-panels-stub";
 import { secondaryPanelWidthPercentAtom } from "@/components/secondary-panel/threadSecondaryPanelAtoms";

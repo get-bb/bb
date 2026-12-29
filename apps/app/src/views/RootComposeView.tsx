@@ -179,7 +179,7 @@ import {
 import {
   useOptionalPaneContext,
   usePaneContext,
-} from "./thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import { usePluginDetailTabOpener } from "@/components/plugin/plugin-detail-navigation";
 import { RootComposePanelCommandHandlers } from "./RootComposePanelCommandHandlers";
 import {

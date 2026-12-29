@@ -13,7 +13,10 @@ import { useState, type ReactElement, type ReactNode, type Ref } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { ThreadDetailHeader } from "./ThreadDetailHeader";
-import { PaneContext, type PaneContextValue } from "./PaneContext";
+import {
+  PaneContext,
+  type PaneContextValue,
+} from "@/components/panes/PaneContext";
 import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { sdk } from "@/lib/sdk";

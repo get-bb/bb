@@ -11,7 +11,7 @@ import {
   LazyThreadSecondaryPanel,
   ThreadSecondaryPanelDrawerPlaceholder,
 } from "@/components/secondary-panel/lazySecondaryPanelComponents";
-import { useOptionalPaneContext } from "./PaneContext";
+import { useOptionalPaneContext } from "@/components/panes/PaneContext";
 
 type ThreadSecondaryPanelProps = Omit<
   ComponentProps<typeof LazyThreadSecondaryPanel>,

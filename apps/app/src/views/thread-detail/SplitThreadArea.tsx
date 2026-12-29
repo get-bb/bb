@@ -78,7 +78,7 @@ import {
   type PaneContextValue,
   type PaneSecondaryPanelRegistration,
   type PaneSecondaryPanelRegistry,
-} from "./PaneContext";
+} from "@/components/panes/PaneContext";
 import { LazyThreadDetailView as ThreadDetailView } from "./LazyThreadDetailView";
 import { LazyRootComposeView as RootComposeView } from "@/views/LazyRootComposeView";
 import { PluginPanelView } from "@/views/PluginPanelView";
@@ -117,7 +117,7 @@ import {
   CONTEXT_INACTIVE_TEXT_CLASS,
   CONTEXT_SELECTION_SURFACE_CLASS,
 } from "@bb/shared-ui/context-selection";
-import { PaneMaximizeButton } from "./PaneMaximizeButton";
+import { PaneMaximizeButton } from "@/components/panes/PaneMaximizeButton";
 import { wsManager } from "@/lib/ws";
 import { useImmediateRouteNavigate } from "@/components/ui/app-route-anchor";
 import { PluginDetailOpenerBoundary } from "@/components/plugin/plugin-detail-opener";

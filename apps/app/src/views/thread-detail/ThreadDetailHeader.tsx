@@ -62,8 +62,8 @@ import {
   CONTEXT_INACTIVE_TEXT_CLASS,
   CONTEXT_SELECTION_SURFACE_CLASS,
 } from "@bb/shared-ui/context-selection";
-import { usePaneContext } from "./PaneContext";
-import { PaneMaximizeButton } from "./PaneMaximizeButton";
+import { usePaneContext } from "@/components/panes/PaneContext";
+import { PaneMaximizeButton } from "@/components/panes/PaneMaximizeButton";
 
 const THREAD_HEADER_ACTION_BUTTON_CLASS = cn(
   COARSE_POINTER_TOOLBAR_ACTION_BUTTON_CLASS,

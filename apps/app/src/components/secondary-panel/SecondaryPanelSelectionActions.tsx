@@ -14,8 +14,8 @@ import {
   type MessageProseSelection,
   type SelectionAnchor,
   type SelectionAnchorPoint,
-} from "@/components/thread/timeline/SelectableMessageProse.js";
-import { TimelineSelectionMenu } from "@/components/thread/timeline/TimelineSelectionMenu.js";
+} from "@/components/text-selection/SelectableMessageProse.js";
+import { TimelineSelectionMenu } from "@/components/text-selection/TimelineSelectionMenu.js";
 
 interface SecondaryPanelSelectionActionsProps {
   children: ReactNode;

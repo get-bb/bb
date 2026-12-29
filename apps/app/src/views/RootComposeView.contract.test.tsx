@@ -23,7 +23,7 @@ import {
   resetFocusedAppNavigationSurfacesForTest,
 } from "@/lib/app-navigation-host";
 import { createPluginPanelController } from "@/lib/plugin-panel-controller";
-import { DefaultPaneContextProvider } from "@/views/thread-detail/PaneContext";
+import { DefaultPaneContextProvider } from "@/components/panes/PaneContext";
 import { ROOT_COMPOSE_FIXED_PANEL_STATE_ID } from "@/views/RootComposePanelTabContent";
 import {
   CONTRACT_PLUGIN_ID,

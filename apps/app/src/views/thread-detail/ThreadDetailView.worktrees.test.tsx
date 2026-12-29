@@ -30,7 +30,7 @@ import {
   ThreadActionCollectors,
   resetThreadActionRegistryForTest,
 } from "@/lib/thread-actions/thread-action-registry";
-import { DefaultPaneContextProvider } from "./PaneContext";
+import { DefaultPaneContextProvider } from "@/components/panes/PaneContext";
 import { ThreadDetailView } from "./ThreadDetailView";
 
 const fixtures = vi.hoisted(() => ({

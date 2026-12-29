@@ -33,7 +33,7 @@ import { withLocalStorage } from "@/lib/browser-storage";
 import {
   PaneContext,
   type PaneContextValue,
-} from "@/views/thread-detail/PaneContext";
+} from "@/components/panes/PaneContext";
 import {
   adjacentSidebarTab,
   createSidebarSplitState,
