@@ -33,7 +33,7 @@ export function useOpenPullRequest(url: string): () => void {
 
 export function usePullRequestLineTitle(line: PullRequestLine): string {
   const { environmentId, pullRequest } = line.entry;
-  const worktree = useEnvironment(environmentId).environment?.workspaceTag;
+  const worktree = useEnvironment(environmentId).data?.workspaceTag;
   return [
     `#${pullRequest.number} ${pullRequest.title}`,
     `${pullRequest.headRefName} → ${pullRequest.baseRefName}`,

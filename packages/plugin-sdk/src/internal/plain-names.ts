@@ -32,6 +32,7 @@ import { withPreviewNames, type Plain } from "./preview-names.js";
 
 export { withPlainNames, withPreviewNames } from "./preview-names.js";
 export type { Plain } from "./preview-names.js";
+export { snapshotOf, type Snapshot } from "./snapshot.js";
 
 export type {
   ComposeOptions,

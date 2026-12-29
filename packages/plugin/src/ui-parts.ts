@@ -8,10 +8,15 @@ import {
   experimental_ThreadRowMetadata,
   experimental_useCanOpenFileExternally,
   experimental_useComposerContributions,
+  experimental_useEnvironment,
   experimental_useFixedTabTarget,
   experimental_useSidebarThreads,
+  experimental_useThreadStorageFiles,
   useBbContext as useNativeContext,
+  type ExperimentalEnvironment,
   type ExperimentalFixedTabTargetState,
+  type ExperimentalThreadStorageFile,
+  type ExperimentalThreadStorageFilesOptions,
   type JsonValue,
 } from "@get-bb/plugin-sdk/app";
 import {
@@ -23,6 +28,7 @@ import {
   nativeSidebarOptions,
   nativeTab,
   nativeTarget,
+  snapshotOf,
   type BbContext,
   type ComposerContributions,
   type DiffProps,
@@ -33,6 +39,7 @@ import {
   type MarkdownProps,
   type SidebarThreadsOptions,
   type SidebarThreadsState,
+  type Snapshot,
   type TabTargetReference,
   type ThreadActionsContextMenuProps,
   type ThreadChatProps,
@@ -96,6 +103,22 @@ export function useCanOpenFileExternally(target: LiveFileTarget): boolean {
 /** What other plugins add to this composer. */
 export function useComposerContributions(): ComposerContributions {
   return experimental_useComposerContributions() as unknown as ComposerContributions;
+}
+/** An environment, with the label and the machine that bb shows for it. */
+export function useEnvironment(
+  environmentId: string,
+): Snapshot<ExperimentalEnvironment> {
+  return snapshotOf(experimental_useEnvironment(environmentId), "environment");
+}
+/** The files in a thread's storage. */
+export function useThreadStorageFiles(
+  threadId: string,
+  options?: ExperimentalThreadStorageFilesOptions,
+): Snapshot<readonly ExperimentalThreadStorageFile[]> {
+  return snapshotOf(
+    experimental_useThreadStorageFiles(threadId, options),
+    "files",
+  );
 }
 /** The threads, projects and sections of the sidebar. Renders again when they change. */
 export function useSidebarThreads(

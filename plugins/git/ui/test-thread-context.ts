@@ -1,9 +1,8 @@
-import {
-  Environments,
-  type Client,
-  type Observable,
-  Threads,
-} from "@get-bb/plugin";
+import type {
+  AppEnvironments,
+  AppThreads,
+  Observable,
+} from "@get-bb/plugin-sdk/next";
 import { fakeService } from "@get-bb/plugin/testing";
 import {
   loadPluginApp,
@@ -13,8 +12,6 @@ import {
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import { GitService, type gitRpcContract } from "../rpc-contract.js";
 
-type AppThreads = Pick<Client<typeof Threads, "app">, "observe">;
-type AppEnvironments = Pick<Client<typeof Environments, "app">, "observe">;
 type ObservedBy<T> = T extends (id: string) => Observable<infer S> ? S : never;
 
 let shownThreads: Record<string, ObservedBy<AppThreads["observe"]>> = {};

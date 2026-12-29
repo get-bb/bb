@@ -27,7 +27,7 @@ import {
   state,
   System,
   type Client,
-  type StreamSnapshot,
+  type Snapshot,
   Threads,
   ThreadsView,
   Workspace,
@@ -674,9 +674,11 @@ it("says which list a service is missing from", async () => {
 });
 
 it("types a snapshot's value in every state", () => {
-  const check = (title: StreamSnapshot<string>) => {
+  const check = (title: Snapshot<string>) => {
     if (title.data === undefined)
-      expectTypeOf(title.status).toEqualTypeOf<"loading" | "error">();
+      expectTypeOf(title.status).toEqualTypeOf<
+        "loading" | "notFound" | "error"
+      >();
     else expectTypeOf(title.data).toEqualTypeOf<string>();
   };
   expect(check).toBeTypeOf("function");

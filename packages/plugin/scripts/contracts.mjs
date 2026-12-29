@@ -12,6 +12,8 @@ import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import ts from "typescript";
 
 const plainFields = "the fields have no experimental_ in their names";
+const oneSnapshot =
+  "every value that can be followed has the shape of Snapshot";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sdkRoot = join(root, "..", "plugin-sdk");
@@ -53,6 +55,27 @@ const api = {
     "app.Threads": plainFields,
     "app.ThreadsView.messageAction.add": plainFields,
     "app.ThreadsView.rowMetadata.add": plainFields,
+    "@get-bb/plugin/index: StreamSnapshot": "it is called Snapshot",
+    "app.Environments": oneSnapshot,
+    "app.Environments.observe().getSnapshot": oneSnapshot,
+    "app.Hosts": oneSnapshot,
+    "app.Hosts.observe().getSnapshot": oneSnapshot,
+    "app.Preferences": oneSnapshot,
+    "app.Preferences.observe().getSnapshot": oneSnapshot,
+    "app.Projects": oneSnapshot,
+    "app.Projects.observe().getSnapshot": oneSnapshot,
+    "app.Providers.models": oneSnapshot,
+    "app.Providers.models().getSnapshot": oneSnapshot,
+    "app.Providers.usage": oneSnapshot,
+    "app.Providers.usage().getSnapshot": oneSnapshot,
+    "app.Providers.observe().getSnapshot": oneSnapshot,
+    "app.System": oneSnapshot,
+    "app.System.observe().getSnapshot": oneSnapshot,
+    "app.Terminals": oneSnapshot,
+    "app.Terminals.observe().getSnapshot": oneSnapshot,
+    "app.Threads.observe().getSnapshot": oneSnapshot,
+    "app.Workspace.thread": oneSnapshot,
+    "app.Workspace.thread().tabs.observe().getSnapshot": oneSnapshot,
   },
 };
 /** The services of bb's own plugins. */

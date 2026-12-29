@@ -27,11 +27,16 @@ import {
   type LiveFileTarget,
   type Plain,
   type SidebarThreadsState,
+  type Snapshot,
 } from "@get-bb/plugin-sdk/internal/plain-names";
 import {
   slotTarget,
   type GraphService,
 } from "@get-bb/plugin-sdk/internal/graph-contract";
+import type {
+  ExperimentalEnvironment,
+  ExperimentalThreadStorageFile,
+} from "@get-bb/plugin-sdk";
 import type { RenderResult } from "@testing-library/react";
 import type { ComponentType } from "react";
 import type { AppPlugin, SlotNames, SlotProps } from "../app.js";
@@ -207,6 +212,7 @@ export interface RenderSlotOptions extends Omit<
   | "appServices"
   | "canOpenFileExternally"
   | "context"
+  | "environments"
   | "filePreview"
   | "openFileExternally"
   | "openFilePreview"
@@ -214,6 +220,8 @@ export interface RenderSlotOptions extends Omit<
   | "rpcContract"
   | "sdk"
   | "sidebarThreads"
+  | "threadStorageFiles"
+  | "threads"
 > {
   /** What `useBbContext` returns. A field you leave out is null. */
   context?: Partial<BbContext>;
@@ -221,6 +229,12 @@ export interface RenderSlotOptions extends Omit<
   sidebarThreads?: Partial<SidebarThreadsState>;
   /** Stand-ins for the services that the view uses. */
   services?: readonly AnyFake[];
+  /** What `useEnvironment` returns, by ID. An ID you leave out is not found. */
+  environments?: Readonly<Record<string, Snapshot<ExperimentalEnvironment>>>;
+  /** What `useThreadStorageFiles` returns, by thread ID. */
+  threadStorageFiles?: Readonly<
+    Record<string, Snapshot<readonly ExperimentalThreadStorageFile[]>>
+  >;
   /** Whether bb opens the file, as its navigation answers. */
   openFilePreview?: (options: FilePreviewOptions) => boolean;
   openFileExternally?: (options: FileOpenOptions) => boolean;
@@ -273,6 +287,20 @@ export interface RenderedSlot
   settled(): Promise<void>;
 }
 
+const oldSnapshots = (
+  snapshots: Readonly<Record<string, Snapshot<unknown>>>,
+  field: string,
+) =>
+  Object.fromEntries(
+    Object.entries(snapshots).map(([id, { status, data, error }]) => [
+      id,
+      {
+        status,
+        [field]: status === "ready" ? data : null,
+        ...(error && { errorMessage: error.message }),
+      },
+    ]),
+  ) as never;
 /** With the target of a file under bb's own names, for a callback of a test. */
 const plainFile =
   <T extends object, R>(callback: (options: T) => R) =>
@@ -299,7 +327,9 @@ export function renderSlot<Props extends object>(
   {
     services = [],
     context,
+    environments,
     sidebarThreads,
+    threadStorageFiles,
     canOpenFileExternally,
     filePreview,
     openFileExternally,
@@ -310,6 +340,12 @@ export function renderSlot<Props extends object>(
   const slot = renderWith<Props>(entry, props, services, {
     ...(withPreviewNames(options, previewOptions) as NativeRenderSlotOptions),
     ...nativeViewOptions({ context, sidebarThreads }),
+    ...(environments && {
+      environments: oldSnapshots(environments, "environment"),
+    }),
+    ...(threadStorageFiles && {
+      threadStorageFiles: oldSnapshots(threadStorageFiles, "files"),
+    }),
     ...(canOpenFileExternally && {
       canOpenFileExternally: plainFile(canOpenFileExternally),
     }),

@@ -14,13 +14,13 @@ import {
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
 export function useForkable({ threadId }: MessageActionDataInput): boolean {
-  const { thread } = useObserve(useService(Threads).observe(threadId));
+  const { data: thread } = useObserve(useService(Threads).observe(threadId));
   const { data: providers } = useObserve(useService(Providers).observe());
   return (
-    thread !== null &&
+    thread !== undefined &&
     thread.environmentId !== null &&
     thread.archivedAt === null &&
-    providers !== null &&
+    providers !== undefined &&
     providers.some(
       (provider) =>
         provider.id === thread.providerId && provider.capabilities.supportsFork,

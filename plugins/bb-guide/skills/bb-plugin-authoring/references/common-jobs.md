@@ -204,6 +204,28 @@ export default definePlugin({
 });
 ```
 
+### Show a value that stays current
+
+`useObserve` returns the same shape for every value: a state of a plugin, and
+what `observe` of a bb service gives. `useEnvironment` and `useThreadStorageFiles`
+return it too.
+
+```tsx
+import { Threads } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
+
+function ThreadTitle({ threadId }: { threadId: string }) {
+  const thread = useObserve(useService(Threads).observe(threadId));
+  if (thread.status === "loading") return <p>Loading</p>;
+  if (thread.status === "notFound") return <p>This thread is gone</p>;
+  if (thread.status === "error") return <p>{thread.error.message}</p>;
+  return <p>{thread.data.title}</p>;
+}
+```
+
+`data` is undefined while there is no value. A state of a plugin keeps its last
+value next to an `error`. The type of a snapshot is `Snapshot<T>`.
+
 ## Test a page against its server
 
 ```tsx

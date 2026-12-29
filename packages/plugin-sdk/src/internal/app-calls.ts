@@ -1,7 +1,7 @@
 // The calls that core services have in the app: the same ones as on the server,
 // made with the app's SDK, next to the live values that the app reads.
-import type { PluginBbSdk } from "@get-bb/plugin-sdk";
-import type { AppThreads, AppProducts, Observable } from "../client.js";
+import type { ExperimentalThread, PluginBbSdk } from "@get-bb/plugin-sdk";
+import type { AppProducts, Observable } from "../client.js";
 import type { AppWorkspace, Workspace, WorkspaceThread } from "../workspace.js";
 import type {
   MoreOfHosts,
@@ -19,8 +19,6 @@ import type {
 import type { AppPreferences, Preferences } from "../preferences.js";
 import type {
   AppEnvironments,
-  AppHosts,
-  AppProjects,
   Environments,
   Hosts,
   Projects,
@@ -43,6 +41,7 @@ import {
   type MoreOfSystem,
 } from "./system.js";
 import { wrapAppAction } from "./app-actions.js";
+import { follow, observed, type Snapshot } from "./snapshot.js";
 import {
   accessCalls,
   pluginCalls,
@@ -64,10 +63,44 @@ type ThreadCalls = Omit<Calls<Threads>, "events" | "queue"> & {
 type Followed<Value, Call extends (...args: never[]) => unknown> = Value &
   PromiseLike<Awaited<ReturnType<Call>>>;
 
-export type ThreadsInApp = ThreadCalls & MoreOfThreads & AppThreads;
-export type ProjectsInApp = Calls<Projects> & MoreOfProjects & AppProjects;
-export type EnvironmentsInApp = Calls<Environments> & AppEnvironments;
-export interface HostsInApp extends Calls<Hosts>, AppHosts {
+type Data<S extends Observable<unknown>> =
+  ReturnType<S["getSnapshot"]> extends infer Old
+    ? Old extends { status: "ready"; data: infer T }
+      ? T
+      : never
+    : never;
+type InOneShape<F extends (...args: never[]) => Observable<unknown>> =
+  Observable<Snapshot<Data<ReturnType<F>>>>;
+/** Every value, or one by its ID. */
+interface AllOrOne<All, One> {
+  observe(): Observable<Snapshot<All>>;
+  observe(id: string): Observable<Snapshot<One>>;
+}
+type ListOf<F extends (...args: never[]) => Promise<unknown>> = Readonly<
+  Awaited<ReturnType<F>>
+>;
+
+export type ThreadsInApp = ThreadCalls &
+  MoreOfThreads & {
+    /** Follow a thread. bb's sidebar and thread page share what is read. */
+    observe(threadId: string): Observable<Snapshot<ExperimentalThread>>;
+  };
+export type ProjectsInApp = Calls<Projects> &
+  MoreOfProjects &
+  AllOrOne<
+    ListOf<PluginBbSdk["projects"]["list"]>,
+    Awaited<ReturnType<PluginBbSdk["projects"]["get"]>>
+  >;
+export type EnvironmentsInApp = Calls<Environments> & {
+  observe(id: string): InOneShape<AppEnvironments["observe"]>;
+};
+export interface HostsInApp
+  extends
+    Calls<Hosts>,
+    AllOrOne<
+      ListOf<PluginBbSdk["hosts"]["list"]>,
+      Awaited<ReturnType<PluginBbSdk["hosts"]["list"]>>[number]
+    > {
   /** Open this computer's own folder dialog. */
   pickFolder(
     hostId: string,
@@ -75,34 +108,42 @@ export interface HostsInApp extends Calls<Hosts>, AppHosts {
   ): ReturnType<MoreOfHosts["pickFolder"]>;
 }
 export type SystemInApp = Omit<Calls<System>, "guide"> &
-  MoreOfSystem &
-  AppSystem;
+  MoreOfSystem & { observe(): InOneShape<AppSystem["observe"]> };
 export interface WorkspaceInApp extends Omit<AppWorkspace, "thread"> {
-  thread(
-    id: string,
-  ): ReturnType<AppWorkspace["thread"]> &
-    Pick<WorkspaceThread, "pane" | "tabs">;
+  thread(id: string): Omit<ReturnType<AppWorkspace["thread"]>, "tabs"> &
+    Pick<WorkspaceThread, "pane"> & {
+      readonly tabs: WorkspaceThread["tabs"] & {
+        observe(): InOneShape<
+          ReturnType<AppWorkspace["thread"]>["tabs"]["observe"]
+        >;
+      };
+    };
 }
-export type PreferencesInApp = Preferences & AppPreferences;
-export type TerminalsInApp = Terminals & AppTerminals;
+export type PreferencesInApp = Preferences & {
+  observe(): InOneShape<AppPreferences["observe"]>;
+};
+export type TerminalsInApp = Terminals & {
+  observe(terminalId: string): InOneShape<AppTerminals["observe"]>;
+};
 export type FilesInApp = Files;
 /** Await `models`, `state` and `usage` to read once, or follow them with `useObserve`. */
-export interface ProvidersInApp
-  extends
-    Pick<Providers, "catalog" | "list" | "states" | "setEnabled">,
-    Pick<AppProviders, "observe"> {
+export interface ProvidersInApp extends Pick<
+  Providers,
+  "catalog" | "list" | "states" | "setEnabled"
+> {
+  observe(): InOneShape<AppProviders["observe"]>;
   models(
     providerId: string,
     options?: AppProviderModelsOptions,
-  ): Followed<ReturnType<AppProviders["models"]>, Providers["models"]>;
+  ): Followed<InOneShape<AppProviders["models"]>, Providers["models"]>;
   state(
     providerId: string,
     options?: AppProviderRoute,
-  ): Followed<ReturnType<AppProviders["state"]>, Providers["state"]>;
+  ): Followed<InOneShape<AppProviders["state"]>, Providers["state"]>;
   usage(
     providerId: string,
     options?: { hostId?: string },
-  ): Followed<ReturnType<AppProviders["usage"]>, Providers["usage"]>;
+  ): Followed<InOneShape<AppProviders["usage"]>, Providers["usage"]>;
 }
 
 const onServer = () => {
@@ -164,10 +205,7 @@ function providers(
     (name: "models" | "state" | "usage") => (id: string, options?: object) =>
       followed(
         "providers." + name,
-        (live[name] as (id: string, options?: object) => Observable<unknown>)(
-          id,
-          options,
-        ),
+        follow(live[name](id, options)),
         [id, options],
         () =>
           (reads[name] as (id: string, options?: object) => Promise<unknown>)(
@@ -260,7 +298,11 @@ export function workspaceInApp(
       thread(id: string) {
         const thread = inner.thread(id);
         const { pane, tabs } = calls.thread(id);
-        return { ...thread, pane, tabs: { ...tabs, ...thread.tabs } };
+        return {
+          ...thread,
+          pane,
+          tabs: { ...tabs, ...observed(thread.tabs) },
+        };
       },
     }),
   ) as WorkspaceInApp;

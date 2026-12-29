@@ -48,7 +48,7 @@ vi.mock("@get-bb/plugin/app", async (original) => ({
     id
       ? {
           status: "ready",
-          thread: { workEnvironmentIds: sdk.workEnvironmentIds },
+          data: { workEnvironmentIds: sdk.workEnvironmentIds },
         }
       : undefined,
   useObserveKeys: (_state: unknown, keys: readonly string[]) => {
@@ -68,8 +68,8 @@ vi.mock("@get-bb/plugin/ui", async (original) => {
       sdk.environmentReads.push(environmentId);
       const workspaceTag = sdk.tags[environmentId];
       return workspaceTag === undefined
-        ? { status: "loading", environment: null }
-        : { status: "ready", environment: { workspaceTag } };
+        ? { status: "loading" }
+        : { status: "ready", data: { workspaceTag } };
     },
     ThreadContextCardRow: ({
       label,
