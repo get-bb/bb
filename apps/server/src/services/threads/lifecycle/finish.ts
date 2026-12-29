@@ -13,6 +13,7 @@ import {
 } from "../../system/event-pruning.js";
 import { abortPluginToolCallsForThreads } from "../../plugins/plugin-tool-calls.js";
 import {
+  emitPluginMessageQueued,
   emitPluginThreadStatusEntered,
   emitPluginTurnFailed,
 } from "../../plugins/plugin-thread-events.js";
@@ -119,6 +120,9 @@ async function runEffect(
   switch (effect.kind) {
     case "abort-plugin-tool-calls":
       abortPluginToolCallsForThreads([threadId], effect.reason);
+      return;
+    case "announce-queued":
+      for (const message of effect.messages) emitPluginMessageQueued(message);
       return;
     case "archive-provider-session":
       dispatchSettledArchivedThreadProviderArchiveCommand(deps, { threadId });

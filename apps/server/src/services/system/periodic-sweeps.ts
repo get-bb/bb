@@ -72,6 +72,7 @@ import {
   requestThreadStopForCurrentState,
   requestThreadStorageDeletion,
   turnStartDeadlineSweep,
+  unreadSteerSweep,
 } from "../threads/thread-lifecycle.js";
 import {
   archiveUndoGraceKeepsTerminals,
@@ -780,6 +781,13 @@ export const PERIODIC_SWEEP_JOBS: readonly PeriodicSweepJob[] = [
     name: "turn-start-deadline",
     background: false,
     sweep: turnStartDeadlineSweep,
+  },
+  {
+    cadenceMs: 0,
+    category: "durable-intent-retry",
+    name: "unread-steer-return",
+    background: false,
+    sweep: unreadSteerSweep,
   },
   {
     cadenceMs: 0,

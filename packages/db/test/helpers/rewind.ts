@@ -338,7 +338,16 @@ function dropPeopleSchema(db: DbConnection): void {
   }
 }
 
+function dropTurnRequestMessagesColumn(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(thread_turn_requests)")
+    .all();
+  if (columns.some(({ name }) => name === "messages"))
+    db.$client.exec("ALTER TABLE thread_turn_requests DROP COLUMN messages");
+}
+
 export function dropUsersSchema(db: DbConnection): void {
+  dropTurnRequestMessagesColumn(db);
   dropPeopleSchema(db);
   dropThreadTimelineTables(db);
   db.$client

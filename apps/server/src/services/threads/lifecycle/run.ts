@@ -13,6 +13,7 @@ import {
 } from "@bb/db";
 import {
   threadScope,
+  TURN_REQUEST_RETURNED_TO_QUEUE_REASON,
   turnScope,
   type Thread,
   type ThreadEventType,
@@ -31,6 +32,7 @@ import {
 } from "../thread-events.js";
 import { getThreadProvisionContextFromRow } from "../thread-startup-store.js";
 import { settleDanglingBackgroundTasksForStoppedThreadInTransaction } from "../background-task-reconciliation.js";
+import { returnMessagesToQueueInTransaction } from "./return-to-queue.js";
 import {
   transitionThreadLifecycle,
   type RuntimeInterruptionReason,
@@ -62,6 +64,7 @@ export interface ThreadLifecycleOutcome {
 const POST_COMMIT_EFFECT_KINDS: ReadonlySet<ThreadLifecycleEffect["kind"]> =
   new Set([
     "abort-plugin-tool-calls",
+    "announce-queued",
     "archive-provider-session",
     "clear-provision-schedule",
     "drain-queue",
@@ -134,6 +137,7 @@ function applyTransactionEffect(
   thread: ThreadRow,
   effect: ThreadLifecycleEffect,
   appended: Set<ThreadEventType>,
+  postCommit: ThreadLifecycleEffect[],
 ): void {
   switch (effect.kind) {
     case "append-turn-interrupted": {
@@ -183,6 +187,30 @@ function applyTransactionEffect(
         },
       });
       appended.add("client/turn/rejected");
+      return;
+    case "return-to-queue":
+      for (const { requestId } of effect.requests) {
+        appendThreadEventInTransaction(deps.db, {
+          threadId: thread.id,
+          environmentId: thread.environmentId,
+          type: "client/turn/rejected",
+          scope: threadScope(),
+          data: {
+            requestId,
+            reason: TURN_REQUEST_RETURNED_TO_QUEUE_REASON,
+            message:
+              "The agent stopped before it read this message, so bb put it back in the queue",
+          },
+        });
+      }
+      appended.add("client/turn/rejected");
+      postCommit.push({
+        kind: "announce-queued",
+        messages: returnMessagesToQueueInTransaction(deps, {
+          messages: effect.requests.flatMap((request) => request.messages),
+          threadId: thread.id,
+        }),
+      });
       return;
     case "append-system-error":
       appendSystemErrorEventInTransaction(deps, {
@@ -290,7 +318,13 @@ export function runThreadLifecycleInTransaction(
     if (isPostCommitLifecycleEffect(effect)) {
       postCommit.push(effect);
     } else {
-      applyTransactionEffect(deps, written.thread, effect, appended);
+      applyTransactionEffect(
+        deps,
+        written.thread,
+        effect,
+        appended,
+        postCommit,
+      );
     }
   }
   if (appended.size > 0) {

@@ -1,6 +1,11 @@
 import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import { getEnvironment, getThread } from "@bb/db";
-import type { DbConnection, DbTransaction, EnvironmentRow } from "@bb/db";
+import type {
+  DbConnection,
+  DbTransaction,
+  EnvironmentRow,
+  ThreadTurnRequestMessage,
+} from "@bb/db";
 import type {
   ClientTurnRequestId,
   ThreadTurnRequestKind,
@@ -101,6 +106,7 @@ type SendThreadMessagePayload = SendMessageRequest & {
 interface SendThreadMessageArgs {
   beforeAppendInTransaction?: SendThreadMessageTransactionPreflight;
   retryOf?: TurnRequestRetryMarker;
+  requeueAs?: ThreadTurnRequestMessage[];
   environment: EnvironmentRow;
   historyReplacement?: {
     forkSourceProviderThreadId: string | null;
@@ -495,6 +501,7 @@ export function recordSentTurnRequestInTransaction(
   args: {
     hostId: string;
     kind: ThreadTurnRequestKind;
+    messages?: ThreadTurnRequestMessage[] | null;
     requestId: ClientTurnRequestId;
     threadId: string;
   },
@@ -504,6 +511,7 @@ export function recordSentTurnRequestInTransaction(
     request: {
       hostId: args.hostId,
       kind: args.kind,
+      messages: args.messages,
       requestId: args.requestId,
       syncTitle: false,
     },
@@ -799,6 +807,7 @@ async function sendThreadMessageWithoutContextClear(
         {
           hostId: readyEnvironment.hostId,
           kind,
+          messages: kind === "steer" ? (args.requeueAs ?? null) : null,
           requestId,
           threadId: thread.id,
         },

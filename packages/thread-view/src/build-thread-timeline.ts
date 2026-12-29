@@ -1,3 +1,4 @@
+import { TURN_REQUEST_RETURNED_TO_QUEUE_REASON } from "@bb/domain";
 import type {
   ProviderCommand,
   ThreadContextWindowUsage,
@@ -1150,8 +1151,25 @@ export function buildPendingSteerMessagesFromEvents(
     rejectedClientRequestById,
   } = resolveSteerRequests(acceptedClientRequestContext, events);
   const pendingSteerMessages: EventProjectionUserMessage[] = [];
+  const returnedClientRequestIds = new Set(
+    [
+      ...orderedEvents,
+      ...acceptedClientRequestContext.rejectedClientRequestEvents,
+    ].flatMap(({ event }) =>
+      event.type === "client/turn/rejected" &&
+      event.reason === TURN_REQUEST_RETURNED_TO_QUEUE_REASON
+        ? [event.requestId]
+        : [],
+    ),
+  );
 
   for (const { event, meta } of orderedEvents) {
+    if (
+      event.type === "client/turn/requested" &&
+      returnedClientRequestIds.has(event.requestId)
+    ) {
+      continue;
+    }
     if (
       event.type === "client/turn/requested" &&
       inWindowRejectedClientRequestIds.has(event.requestId)
