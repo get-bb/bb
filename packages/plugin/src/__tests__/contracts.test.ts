@@ -15,6 +15,7 @@ const script = fileURLToPath(
 );
 const threads = "plugin-sdk/bundled-types/bb-plugin-sdk-next.d.ts";
 const root = "plugin-sdk/bundled-types/bb-plugin-sdk.d.ts";
+const bridge = "plugin-sdk/bundled-types/bb-plugin-sdk-provider-bridge.d.ts";
 let contracts: Contracts;
 let current: Files;
 
@@ -116,6 +117,49 @@ describe(
       expect(
         await change(root, payload, payload.replace("{", "{\n more: string;")),
       ).toEqual([]);
+    });
+
+    it("rejects a component, a hook or a schema that takes less or gives something else", async () => {
+      const ui = "plugin/dist/ui-parts.d.ts";
+      expect(
+        await change(
+          ui,
+          "Diff(props: DiffProps)",
+          "Diff(props: { id: string })",
+        ),
+      ).toEqual([
+        expect.stringMatching(
+          /^@get-bb\/plugin\/ui: Diff no longer accepts argument 1/,
+        ),
+      ]);
+      expect(
+        await change(
+          ui,
+          "useCanOpenFileExternally(target: LiveFileTarget): boolean",
+          "useCanOpenFileExternally(target: LiveFileTarget): string",
+        ),
+      ).toEqual([
+        "@get-bb/plugin/ui: useCanOpenFileExternally no longer returns boolean",
+      ]);
+      expect(
+        await change(
+          bridge,
+          "declare const providerHealthSchema: z.ZodObject<{\n    accountEmail:",
+          "declare const providerHealthSchema: z.ZodObject<{\n    email:",
+        ),
+      ).toContainEqual(
+        expect.stringMatching(
+          /^@get-bb\/plugin\/provider-bridge: providerHealthSchema output is no longer/,
+        ),
+      );
+    });
+
+    it("rejects a changed call whose types follow from what a plugin passes", async () => {
+      expect(
+        await change("plugin/dist/server.d.ts", "optional?:", "maybe?:"),
+      ).toContainEqual(
+        expect.stringMatching(/^"optional: \[Tags\]," no longer compiles/),
+      );
     });
 
     it("refuses to compare when an import cannot be found", async () => {
