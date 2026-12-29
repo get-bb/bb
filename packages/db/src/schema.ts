@@ -22,6 +22,7 @@ import {
 } from "@bb/domain/thread-run-state";
 import { startedOnBehalfOfInitiatorValues } from "@bb/domain/started-on-behalf-of";
 import { threadCreateOriginValues } from "@bb/domain/thread-create-origin";
+import type { ThreadTurnRequestMessage } from "./thread-turn-request-message.js";
 import { threadFailureKindValues } from "@bb/domain/thread-failure-kind";
 import { threadOriginKindValues } from "@bb/domain/thread-origin-kind";
 import { threadParentNotificationsValues } from "@bb/domain/thread-parent-notifications";
@@ -959,6 +960,9 @@ export const threadTurnRequests = sqliteTable(
       .references(() => threads.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: threadTurnRequestKindValues }).notNull(),
     phase: text("phase", { enum: threadTurnRequestPhaseValues }).notNull(),
+    messages: text("messages", { mode: "json" }).$type<
+      ThreadTurnRequestMessage[]
+    >(),
     hostId: text("host_id").notNull(),
     syncTitle: integer("sync_title", { mode: "boolean" })
       .notNull()

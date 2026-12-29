@@ -542,6 +542,13 @@ it:
    pair, or the thread hangs. Conformance rule
    `turn/settles-without-activity` checks this for bridges that opt in with a
    `zeroWorkPromptInput` fixture prompt.
+   Answering `turn/steer` does not deliver the message: a bridge may answer
+   and hold the steer until the agent can read it, but only `input.accepted`
+   says the agent has it. bb keeps its own copy until then. When the turn
+   settles, or the session ends, without `input.accepted` for a steer, bb
+   puts that message back in the thread's queue and sends it again. So a
+   bridge must drop a steer it still holds when it settles the turn, and must
+   never deliver it later.
 2. Item and stream deltas never open a turn. A turn-requiring delta that
    arrives with no turn open surfaces its `noTurnFallback` payload as a
    thread-scoped `provider/unhandled`, or is dropped when the bridge

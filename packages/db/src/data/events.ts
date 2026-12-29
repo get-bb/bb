@@ -5821,6 +5821,20 @@ export function getLastStoredTurnRequestEvent(
   );
 }
 
+export function getStoredTurnRequestEventBefore(
+  db: DbQueryConnection,
+  args: { beforeSequence: number; threadId: string },
+): StoredTurnRequestEventRow | null {
+  return (
+    listStoredTurnRequestEventRowsByType(db, {
+      filter: sql`candidate.sequence < ${args.beforeSequence}`,
+      limit: 1,
+      order: "newest",
+      threadId: args.threadId,
+    })[0] ?? null
+  );
+}
+
 interface ListStoredTaskTurnRequestEventsArgs {
   limit: number;
   order: "oldest" | "newest";
