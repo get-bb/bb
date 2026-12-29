@@ -12,9 +12,9 @@ import {
   startNativeVoiceCapture,
   type VoiceCapture,
 } from "@/lib/voice-capture";
-import type { VoiceLevels } from "@/lib/voice-levels";
-import { useMicrophoneSignal } from "./useMicrophoneSignal";
-import { useAudioInputDevices } from "./useAudioInputDevices";
+import type { VoiceLevels } from "@bb/shared-ui/lib/voice-levels";
+import { useMicrophoneSignal } from "@bb/shared-ui/hooks/use-microphone-signal";
+import { useAudioInputDevices } from "@bb/shared-ui/hooks/use-audio-input-devices";
 import { appToast } from "@/components/ui/app-toast";
 import { saveFile } from "@/lib/save-file";
 import {
@@ -29,10 +29,8 @@ import {
   type VoiceDelivery,
   type VoiceRecording,
 } from "@/lib/voice-recording-store";
-import {
-  requestAudioInputStream,
-  useAudioInputDevicePreferenceValue,
-} from "@/lib/audio-input-device-preference";
+import { requestAudioInputStream } from "@bb/shared-ui/lib/audio-input-stream";
+import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
 import {
   isDocumentVisible,
   subscribeToDocumentVisibility,

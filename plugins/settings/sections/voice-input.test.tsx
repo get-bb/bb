@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
-import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { afterEach, describe, expect, it } from "vitest";
-import { VoiceInputSettingsSectionContent } from "./VoiceInputSettingsSection";
+import { VoiceInputSettingsSectionContent } from "./voice-input";
 
 const devices = [
   { deviceId: "macbook-mic", label: "MacBook Pro Microphone" },
@@ -17,16 +16,15 @@ afterEach(() => {
 describe("VoiceInputSettingsSectionContent", () => {
   it("falls back when the preferred microphone disconnects and restores it on reconnect", () => {
     const content = (availableDevices: typeof devices) => (
-      <TooltipProvider>
-        <VoiceInputSettingsSectionContent
-          devices={availableDevices}
-          errorMessage={null}
-          isLoading={false}
-          isSupported={true}
-          onRefresh={() => undefined}
-          preferredDeviceId="studio-mic"
-        />
-      </TooltipProvider>
+      <VoiceInputSettingsSectionContent
+        devices={availableDevices}
+        errorMessage={null}
+        isLoading={false}
+        isSupported={true}
+        onPreferredChange={() => undefined}
+        onRefresh={() => undefined}
+        preferredDeviceId="studio-mic"
+      />
     );
     const { rerender } = render(content(devices));
     expect(screen.getByRole("button", { name: "Microphone" }).textContent).toBe(

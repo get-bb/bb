@@ -14,6 +14,8 @@ vi.mock("@/components/ui/app-toast", () => ({ appToast: { error: vi.fn() } }));
 vi.mock("@/lib/save-file", () => ({ saveFile: vi.fn() }));
 vi.mock("@/lib/audio-input-device-preference", () => ({
   useAudioInputDevicePreferenceValue: vi.fn(() => null),
+}));
+vi.mock("@bb/shared-ui/lib/audio-input-stream", () => ({
   requestAudioInputStream: (mediaDevices: MediaDevices) =>
     mediaDevices.getUserMedia({ audio: true }),
 }));

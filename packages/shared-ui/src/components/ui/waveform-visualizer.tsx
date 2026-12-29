@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
-import type { VoiceLevels } from "@/lib/voice-levels";
-import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
-import { cn } from "@bb/shared-ui/lib/utils";
+import type { VoiceLevels } from "../../lib/voice-levels.js";
+import { observeSharedResize } from "../../lib/shared-resize-observer.js";
+import { cn } from "../../lib/utils.js";
 
 interface WaveformVisualizerProps {
   levels: VoiceLevels | null;

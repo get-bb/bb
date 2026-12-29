@@ -5,14 +5,13 @@ import {
   createApplicationLinkApprovals,
   APPLICATION_LINK_APPROVALS_STORAGE_KEY,
 } from "@bb/domain/application-link-approvals";
-import { ApplicationLinkApprovalsSettings } from "@/components/settings/ApplicationLinkApprovalsSettings";
-import { appQueryClient as approvalQueryClient } from "./app-query-client";
+import { appQueryClient } from "./app-query-client";
+import { createLocalSettings } from "./local-settings";
 
 import { LazyPluginMarkdown } from "@/components/plugin/lazy-plugin-renderers";
 import { LazyMarkdownHtml } from "@/components/ui/lazy-markdown-html";
 
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -383,7 +382,7 @@ describe("plugin SDK Markdown", () => {
 describe("application approval management", () => {
   afterEach(() => {
     localStorage.removeItem(APPLICATION_LINK_APPROVALS_STORAGE_KEY);
-    approvalQueryClient.clear();
+    appQueryClient.clear();
   });
 
   it.each(["settings", "plugin"] as const)(
@@ -397,44 +396,27 @@ describe("application approval management", () => {
       });
       store.allow("linear", store.revision());
       store.allow("reflect", store.revision());
-      render(
-        <QueryClientProvider client={approvalQueryClient}>
-          <ApplicationLinkApprovalsSettings />
-        </QueryClientProvider>,
-        { wrapper: TestQueryClientProvider },
-      );
-      await screen.findByRole("button", { name: "Remove linear approval" });
-      if (surface === "settings") {
-        fireEvent.click(
-          screen.getByRole("button", { name: "Remove linear approval" }),
-        );
-      } else {
-        await act(() =>
-          pluginSdkAppImplementation.experimental_revokeApplicationLinkApproval(
+      const { appLinks } = createLocalSettings();
+      const shown = () => appLinks.observe().getSnapshot().data;
+      const stop = appLinks.observe().subscribe(() => {});
+      await waitFor(() => expect(shown()).toEqual(["linear", "reflect"]));
+      await (surface === "settings"
+        ? appLinks.revoke("linear")
+        : pluginSdkAppImplementation.experimental_revokeApplicationLinkApproval(
             "linear",
-          ),
-        );
-      }
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("button", { name: "Remove linear approval" }),
-        ).toBeNull(),
-      );
+          ));
+      await waitFor(() => expect(shown()).toEqual(["reflect"]));
       expect(
         await pluginSdkAppImplementation.experimental_getApplicationLinkApprovals(),
       ).toEqual(["reflect"]);
-      if (surface === "settings")
-        fireEvent.click(
-          screen.getByRole("button", { name: "Remove reflect approval" }),
-        );
-      else
-        await act(() =>
-          pluginSdkAppImplementation.experimental_revokeApplicationLinkApproval(
+      await (surface === "settings"
+        ? appLinks.revoke("reflect")
+        : pluginSdkAppImplementation.experimental_revokeApplicationLinkApproval(
             null,
-          ),
-        );
-      await screen.findByText(/^No apps are always allowed\./u);
+          ));
+      await waitFor(() => expect(shown()).toEqual([]));
       expect(store.list()).toEqual([]);
+      stop();
     },
   );
 });

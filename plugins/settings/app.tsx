@@ -26,6 +26,7 @@ import {
   environmentVariablesSection,
   experimentsSection,
   filesSection,
+  generalSection,
   keyboardSection,
   machinesSection,
   mobileSection,
@@ -34,6 +35,12 @@ import {
   providersSection,
 } from "./sections";
 
+const General = lazy(() => import("./sections/general"));
+const GeneralVisibility = lazy(() =>
+  import("./sections/general-visibility").then((module) => ({
+    default: module.GeneralVisibility,
+  })),
+);
 const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
 const Appearance = lazy(() => import("./sections/appearance"));
@@ -98,6 +105,13 @@ export default definePlugin({
       SettingsView,
       {},
     );
+    section.add({
+      id: "general",
+      order: 0,
+      data: generalSection,
+      component: General,
+    });
+    searchVisibility.add({ id: "general", component: GeneralVisibility });
     section.add({
       id: "providers",
       order: 10,

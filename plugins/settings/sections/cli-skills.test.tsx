@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CliSkillsSettingsSectionContent,
   summarizeMachineStatuses,
-} from "./CliSkillsSettingsSection";
+} from "./cli-skills";
 
 afterEach(() => {
   cleanup();

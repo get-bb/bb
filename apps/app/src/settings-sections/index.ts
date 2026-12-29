@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
-import { generalSection } from "./general";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
@@ -37,7 +36,6 @@ const sectionOrder: readonly ExperimentalSettingsSection[] = [
 ];
 
 const sections = {
-  general: { data: generalSection, component: sectionView("GeneralSettings") },
   updates: {
     data: updatesSection,
     component: sectionView("UpdatesSettingsSection"),
@@ -59,7 +57,6 @@ const sections = {
 type CoreSettingsSection = keyof typeof sections;
 
 const visibilities = {
-  general: sectionVisibility("GeneralVisibility"),
   updates: sectionVisibility("UpdatesVisibility"),
 };
 

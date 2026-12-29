@@ -1,7 +1,7 @@
 import {
   createAnalyserVoiceLevels,
   VOICE_LEVEL_FFT_SIZE,
-} from "./voice-levels";
+} from "@bb/shared-ui/lib/voice-levels";
 
 export function createMicrophoneRecordingStream(input: MediaStream) {
   const context = new AudioContext();

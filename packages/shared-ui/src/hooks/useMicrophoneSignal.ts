@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import type { VoiceLevels } from "@/lib/voice-levels";
+import type { VoiceLevels } from "../lib/voice-levels.js";
 
 const SIGNAL_THRESHOLD = 0.00002;
 const SILENCE_WARNING_MS = 5000;

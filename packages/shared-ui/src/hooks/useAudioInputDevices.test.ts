@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioInputDeviceOptions } from "./useAudioInputDevices";
+import { audioInputDeviceOptions } from "./useAudioInputDevices.js";
 
 function mediaDevice(
   device: Pick<MediaDeviceInfo, "deviceId" | "kind" | "label">,

@@ -1,13 +1,9 @@
 // @vitest-environment jsdom
-/// <reference types="vitest/jsdom" />
 
 import { useState } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import {
-  systemCliCommandQueryKey,
-  systemConfigQueryKey,
-} from "@/hooks/queries/query-keys";
+import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
@@ -15,10 +11,7 @@ import { loadSettingsVisibilities } from "@/settings-sections/parts";
 import { HiddenSettingsCollector } from "./HiddenSettingsCollector";
 import type { HiddenSettings } from "@/settings-frame/settings-search";
 
-const LOCAL_URL = "http://localhost:3000/";
-
 function renderHiddenSettings(args: {
-  cliCommandSupported: boolean;
   performanceDiagnosticsAvailable: boolean;
 }): HiddenSettings {
   const { queryClient, wrapper } = createQueryClientTestHarness({
@@ -30,12 +23,6 @@ function renderHiddenSettings(args: {
       performanceDiagnosticsAvailable: args.performanceDiagnosticsAvailable,
     }),
   );
-  queryClient.setQueryData(systemCliCommandQueryKey(), {
-    installedPath: null,
-    onPath: false,
-    shadowedBy: null,
-    supported: args.cliCommandSupported,
-  });
   let latest: HiddenSettings = {};
   function Collected() {
     const [hidden, setHidden] = useState<HiddenSettings>({});
@@ -53,47 +40,17 @@ function renderHiddenSettings(args: {
 
 beforeAll(loadSettingsVisibilities);
 
-afterEach(() => {
-  cleanup();
-  jsdom.reconfigure({ url: LOCAL_URL });
-});
+afterEach(cleanup);
 
 describe("HiddenSettingsCollector", () => {
-  it("hides every conditional setting in a plain browser on localhost", () => {
-    jsdom.reconfigure({ url: LOCAL_URL });
-
+  it("hides the settings that this bb does not have", () => {
     expect(
-      renderHiddenSettings({
-        cliCommandSupported: false,
-        performanceDiagnosticsAvailable: false,
-      }),
-    ).toEqual({
-      general: [
-        "Ask before quitting",
-        "Open links in the in-app browser",
-        "Rewrite localhost links",
-        "bb CLI",
-      ],
-      updates: ["Plugins"],
-    });
-  });
-
-  it("shows the settings that the server and the address allow", () => {
-    jsdom.reconfigure({ url: "http://192.168.1.20:3000/" });
-    expect(
-      renderHiddenSettings({
-        cliCommandSupported: true,
-        performanceDiagnosticsAvailable: true,
-      }),
-    ).toEqual({
-      general: ["Ask before quitting", "Open links in the in-app browser"],
-      updates: ["Plugins"],
-    });
+      renderHiddenSettings({ performanceDiagnosticsAvailable: false }),
+    ).toEqual({ updates: ["Plugins"] });
   });
 
   it("only hides settings that the section lists", () => {
     const hiddenSettings = renderHiddenSettings({
-      cliCommandSupported: false,
       performanceDiagnosticsAvailable: false,
     });
     for (const { id, search } of CORE_SETTINGS_SECTIONS) {

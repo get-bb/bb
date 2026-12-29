@@ -720,6 +720,41 @@
       "types": "./src/lib/plugin-browse.ts",
       "default": "./src/lib/plugin-browse.ts"
     },
+    "./microphone-preferences": {
+      "source": "./src/components/ui/microphone-preferences.tsx",
+      "types": "./src/components/ui/microphone-preferences.tsx",
+      "default": "./src/components/ui/microphone-preferences.tsx"
+    },
+    "./voice-preferences-popover": {
+      "source": "./src/components/ui/voice-preferences-popover.tsx",
+      "types": "./src/components/ui/voice-preferences-popover.tsx",
+      "default": "./src/components/ui/voice-preferences-popover.tsx"
+    },
+    "./waveform-visualizer": {
+      "source": "./src/components/ui/waveform-visualizer.tsx",
+      "types": "./src/components/ui/waveform-visualizer.tsx",
+      "default": "./src/components/ui/waveform-visualizer.tsx"
+    },
+    "./hooks/use-audio-input-devices": {
+      "source": "./src/hooks/useAudioInputDevices.ts",
+      "types": "./src/hooks/useAudioInputDevices.ts",
+      "default": "./src/hooks/useAudioInputDevices.ts"
+    },
+    "./hooks/use-microphone-signal": {
+      "source": "./src/hooks/useMicrophoneSignal.ts",
+      "types": "./src/hooks/useMicrophoneSignal.ts",
+      "default": "./src/hooks/useMicrophoneSignal.ts"
+    },
+    "./lib/audio-input-stream": {
+      "source": "./src/lib/audio-input-stream.ts",
+      "types": "./src/lib/audio-input-stream.ts",
+      "default": "./src/lib/audio-input-stream.ts"
+    },
+    "./lib/voice-levels": {
+      "source": "./src/lib/voice-levels.ts",
+      "types": "./src/lib/voice-levels.ts",
+      "default": "./src/lib/voice-levels.ts"
+    },
     "./archive-icon": {
       "source": "./src/components/ui/archive-icon.ts",
       "types": "./src/components/ui/archive-icon.ts",

@@ -61,8 +61,12 @@ function SettingsContent() {
   const { pathname } = useLocation();
   const experiments = useSystemConfig().data?.experiments;
   const sections = useSettingsSections();
-  const { activePluginId, activeSection, hasUnknownSection } =
-    useSettingsNavState();
+  const {
+    activePluginId,
+    activeSection,
+    hasUnknownSection,
+    sections: listedSections,
+  } = useSettingsNavState();
   const section = sections.find((entry) => entry.id === activeSection);
   const isMember = useIsMember();
   const settled = usePluginFrontendSettled(SETTINGS_PLUGIN_ID);
@@ -73,6 +77,10 @@ function SettingsContent() {
   if (hasUnknownSection && !settled) return <PageShell>{null}</PageShell>;
   if (hasUnknownSection || switchedOff) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
+  }
+  if (activePluginId === null && section === undefined && settled) {
+    const [first] = listedSections;
+    if (first !== undefined) return <Navigate to={first.to} replace />;
   }
   if (section?.layout === "full-width") {
     return (

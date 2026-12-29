@@ -1,9 +1,5 @@
-import { CliCommandSettingsSectionContent } from "@/components/settings/CliCommandSettingsSection";
-import { CliSkillsSettingsSectionContent } from "@/components/settings/CliSkillsSettingsSection";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { defaultAppSettings } from "@bb/domain";
-import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInputSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
 import {
   SettingsStoryChrome,
@@ -14,156 +10,10 @@ import {
   SettingsStoryFixtures,
   SettingsUpdatesStory,
 } from "../../.ladle/settings-story-fixtures";
-import type { AudioInputDeviceOption } from "@/hooks/useAudioInputDevices";
-import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
-import {
-  GeneralSettingsSection,
-  PrivacySettingsSection,
-} from "@/components/settings/sections/general";
 
 export default {
   title: "settings/Settings",
 };
-
-const audioInputDevices: AudioInputDeviceOption[] = [
-  { deviceId: "macbook-mic", label: "MacBook Pro Microphone" },
-  { deviceId: "studio-mic", label: "Studio Display Microphone" },
-];
-
-function useSettingsStoryState() {
-  const [navigateToThreadAfterCreate, setNavigateToThreadAfterCreate] =
-    useState(false);
-  const [openLinksInAppBrowser, setOpenLinksInAppBrowser] = useState(false);
-  const [rewriteLocalhostLinks, setRewriteLocalhostLinks] = useState(true);
-  const [steerActiveThreadOnEnter, setSteerActiveThreadOnEnter] =
-    useState(false);
-  const [confirmThreadArchive, setConfirmThreadArchive] = useState(true);
-  const [confirmDesktopQuit, setConfirmDesktopQuit] = useState(true);
-  const [keepHistoryAfterContextClear, setKeepHistoryAfterContextClear] =
-    useState(false);
-  const [summarizeShellCommands, setSummarizeShellCommands] = useState(true);
-  const [streamerMode, setStreamerMode] = useState(false);
-  const [telemetryEnabled, setTelemetryEnabled] = useState(true);
-  const [managedBranchPrefix, setManagedBranchPrefix] = useState(
-    defaultAppSettings.managedBranchPrefix,
-  );
-  const [showDiagnosticEvents, setShowDiagnosticEvents] = useState(false);
-
-  return {
-    managedBranchPrefix,
-    navigateToThreadAfterCreate,
-    openLinksInAppBrowser,
-    rewriteLocalhostLinks,
-    steerActiveThreadOnEnter,
-    confirmThreadArchive,
-    setConfirmThreadArchive,
-    confirmDesktopQuit,
-    setConfirmDesktopQuit,
-    keepHistoryAfterContextClear,
-    setKeepHistoryAfterContextClear,
-    summarizeShellCommands,
-    setSummarizeShellCommands,
-    streamerMode,
-    telemetryEnabled,
-    setTelemetryEnabled,
-    showDiagnosticEvents,
-    setManagedBranchPrefix,
-    setNavigateToThreadAfterCreate,
-    setOpenLinksInAppBrowser,
-    setRewriteLocalhostLinks,
-    setSteerActiveThreadOnEnter,
-    setStreamerMode,
-    setShowDiagnosticEvents,
-  };
-}
-
-function VoiceInputStory() {
-  const preferredDeviceId = useAudioInputDevicePreferenceValue();
-
-  return (
-    <VoiceInputSettingsSectionContent
-      devices={audioInputDevices}
-      errorMessage={null}
-      isLoading={false}
-      isSupported={true}
-      onRefresh={() => undefined}
-      preferredDeviceId={preferredDeviceId}
-    />
-  );
-}
-
-function GeneralSettingsStory({
-  desktopBrowserAvailable = false,
-}: {
-  desktopBrowserAvailable?: boolean;
-}) {
-  const state = useSettingsStoryState();
-  const [resumeThreadsAfterRestart, setResumeThreadsAfterRestart] =
-    useState(false);
-  const [terminalCopyOnSelect, setTerminalCopyOnSelect] = useState(true);
-
-  return (
-    <>
-      <GeneralSettingsSection
-        resumeThreadsAfterRestart={resumeThreadsAfterRestart}
-        onResumeThreadsAfterRestartChange={setResumeThreadsAfterRestart}
-        confirmDesktopQuit={state.confirmDesktopQuit}
-        desktopQuitConfirmationAvailable={desktopBrowserAvailable}
-        onConfirmDesktopQuitChange={state.setConfirmDesktopQuit}
-        confirmThreadArchive={state.confirmThreadArchive}
-        onConfirmThreadArchiveChange={state.setConfirmThreadArchive}
-        keepHistoryAfterContextClear={state.keepHistoryAfterContextClear}
-        onKeepHistoryAfterContextClearChange={
-          state.setKeepHistoryAfterContextClear
-        }
-        summarizeShellCommands={state.summarizeShellCommands}
-        onSummarizeShellCommandsChange={state.setSummarizeShellCommands}
-        desktopBrowserAvailable={desktopBrowserAvailable}
-        generalSettingsDisabled={false}
-        terminalCopyOnSelect={terminalCopyOnSelect}
-        onTerminalCopyOnSelectChange={setTerminalCopyOnSelect}
-        managedBranchPrefix={state.managedBranchPrefix}
-        onManagedBranchPrefixChange={state.setManagedBranchPrefix}
-        navigateToThreadAfterCreate={state.navigateToThreadAfterCreate}
-        onNavigateToThreadAfterCreateChange={
-          state.setNavigateToThreadAfterCreate
-        }
-        onOpenLinksInAppBrowserChange={state.setOpenLinksInAppBrowser}
-        onRewriteLocalhostLinksChange={state.setRewriteLocalhostLinks}
-        onSteerActiveThreadOnEnterChange={state.setSteerActiveThreadOnEnter}
-        openLinksInAppBrowser={state.openLinksInAppBrowser}
-        rewriteLocalhostLinks={state.rewriteLocalhostLinks}
-        steerActiveThreadOnEnter={state.steerActiveThreadOnEnter}
-      />
-      <CliCommandSettingsSectionContent
-        onChange={() => {}}
-        pending={false}
-        status={{
-          installedPath: null,
-          onPath: false,
-          shadowedBy: null,
-          supported: true,
-        }}
-      />
-      <CliSkillsSettingsSectionContent
-        hasConnectedMachine={false}
-        onOpenPicker={() => {}}
-        pending={false}
-        statusBadge={null}
-      />
-      <VoiceInputStory />
-      <PrivacySettingsSection
-        onStreamerModeChange={state.setStreamerMode}
-        telemetryEnabled={state.telemetryEnabled}
-        onTelemetryEnabledChange={state.setTelemetryEnabled}
-        streamerMode={state.streamerMode}
-        disabled={false}
-        enabled={state.showDiagnosticEvents}
-        onEnabledChange={state.setShowDiagnosticEvents}
-      />
-    </>
-  );
-}
 
 function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
   if (route.kind === "machine" || route.kind === "project") return null;
@@ -173,12 +23,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return <SettingsUpdatesStory />;
     case "marketplaces":
       return <MarketplacesSettingsSection />;
-    case "general":
-      return (
-        <>
-          <GeneralSettingsStory desktopBrowserAvailable />
-        </>
-      );
     default:
       return null;
   }

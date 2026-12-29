@@ -2,14 +2,14 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { VoiceLevels } from "@/lib/voice-levels";
+import type { VoiceLevels } from "@bb/shared-ui/lib/voice-levels";
 import { VoiceRecordingBar } from "./VoiceRecordingBar";
 
 const waveform = vi.hoisted(() => ({
   levels: undefined as VoiceLevels | null | undefined,
 }));
 
-vi.mock("./WaveformVisualizer.js", () => ({
+vi.mock("@bb/shared-ui/waveform-visualizer", () => ({
   WaveformVisualizer: ({ levels }: { levels: VoiceLevels | null }) => {
     waveform.levels = levels;
     return <div data-testid="waveform" />;

@@ -4,8 +4,7 @@ import {
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
-import { useChangeCliCommand } from "@/hooks/mutations/settings-page-mutations";
-import { useCliCommandStatus } from "@/hooks/queries/system-settings-queries";
+import { useChangeCliCommand, useCliCommandStatus } from "../shared/cli";
 
 const CLI_COMMAND_SETTING_LABEL = "bb CLI";
 

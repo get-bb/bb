@@ -103,6 +103,30 @@ export function fakeSidebarFooter(items = footerItems) {
   };
 }
 
+export function fakeGeneral() {
+  const links = choiceOf<readonly string[]>(["linear"]);
+  return {
+    isDesktop: false as boolean,
+    hasAppBrowser: true as boolean,
+    isMember: choiceOf(false),
+    goToNewThread: choiceOf(false),
+    openLinksInAppBrowser: choiceOf(false),
+    rewriteLocalhostLinks: choiceOf(true),
+    microphone: choiceOf<string | null>(null),
+    appLinks: {
+      observe: links.observe,
+      revoke: vi.fn(async (scheme: string) =>
+        links.set(
+          links
+            .observe()
+            .getSnapshot()
+            .data.filter((link) => link !== scheme),
+        ),
+      ),
+    },
+  } satisfies LocalSettingsFake;
+}
+
 export function fakeAppearance() {
   return {
     colorScheme: choiceOf<"light" | "dark" | "system">("system"),

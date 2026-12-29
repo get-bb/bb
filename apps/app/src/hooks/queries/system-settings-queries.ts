@@ -1,14 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import type {
-  SystemCliCommandStatus,
-  SystemCliSkillsStatusResponse,
-  SystemMobileAppReleasesResponse,
-} from "@bb/server-contract";
+import type { SystemMobileAppReleasesResponse } from "@bb/server-contract";
 import { sdk } from "@/lib/sdk";
 import { useSystemRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import {
-  systemCliCommandQueryKey,
-  systemCliSkillsQueryKey,
   systemMobileAppReleasesQueryKey,
   systemThemeQueryKey,
 } from "./query-keys";
@@ -20,24 +14,6 @@ export function systemThemeQueryOptions(themeId: string) {
     queryKey: systemThemeQueryKey(themeId),
     queryFn: ({ signal }) => sdk.theme.resolve({ signal, themeId }),
     staleTime: 60_000,
-  });
-}
-
-export function useCliSkillsStatus(options?: QueryOptions) {
-  return useQuery<SystemCliSkillsStatusResponse>({
-    queryKey: systemCliSkillsQueryKey(),
-    queryFn: ({ signal }) => sdk.system.cliSkillsStatus({ signal }),
-    enabled: options?.enabled ?? true,
-    staleTime: 30_000,
-  });
-}
-
-export function useCliCommandStatus(options?: QueryOptions) {
-  return useQuery<SystemCliCommandStatus>({
-    queryKey: systemCliCommandQueryKey(),
-    queryFn: ({ signal }) => sdk.system.experimental_cliCommand({ signal }),
-    enabled: options?.enabled ?? true,
-    staleTime: 30_000,
   });
 }
 

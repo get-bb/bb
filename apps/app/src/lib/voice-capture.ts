@@ -1,6 +1,6 @@
 import { decodeBase64Bytes } from "@/lib/base64-bytes";
 import type { NativeShell } from "@/lib/native-shell/native-shell";
-import type { VoiceLevels } from "@/lib/voice-levels";
+import type { VoiceLevels } from "@bb/shared-ui/lib/voice-levels";
 
 export interface VoiceCapture {
   levels: VoiceLevels | null;

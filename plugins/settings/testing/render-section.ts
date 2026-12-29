@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
-import { defaultAppSettings, defaultExperiments } from "@bb/domain";
-import { Navigate, System } from "@get-bb/plugin";
+import { defaultAppSettings, defaultExperiments, type Host } from "@bb/domain";
+import { Hosts, Navigate, System } from "@get-bb/plugin";
 import {
   addedTo,
   fakeInApp,
@@ -9,6 +9,7 @@ import {
   type CoreFake,
   type RenderSlotOptions,
 } from "@get-bb/plugin/testing/app";
+import { vi } from "vitest";
 import { SettingsView, type SettingsChange } from "../contract";
 import type { SystemConfig } from "../shared/config-edits";
 
@@ -25,6 +26,21 @@ export function always<Data>(data: Data) {
 
 export const Actions = ({ children }: { children: ReactNode }) =>
   createElement("header", null, children);
+
+export const fakeHosts = (hosts: readonly Host[]) =>
+  fakeInApp(Hosts, { observe: (() => always(hosts)) as never });
+
+export function fakeServers(kind: "local" | "custom") {
+  return {
+    status: "ready" as const,
+    servers: [
+      { id: kind, name: "bb", origin: "http://localhost", active: true, kind },
+    ],
+    switchTo: () => {},
+    addServer: null,
+    accountSignIn: null,
+  };
+}
 
 const defaults = (): CoreFake[] => {
   const config = always(testConfig);
@@ -64,6 +80,22 @@ export async function renderSection(
   ).find((entry) => entry.id === id);
   if (section === undefined) throw new Error(`No section "${id}"`);
   return withTell(renderSlot(section, { Actions }, options));
+}
+
+export async function hiddenSettings(
+  id: string,
+  core: readonly CoreFake[],
+  options?: RenderSlotOptions,
+): Promise<() => readonly string[] | undefined> {
+  const visibility = addedTo(
+    await loadSettings(core),
+    SettingsView,
+    "searchVisibility",
+  ).find((entry) => entry.id === id);
+  if (visibility === undefined) throw new Error(`No search visibility "${id}"`);
+  const onHiddenChange = vi.fn();
+  renderSlot(visibility, { onHiddenChange }, options);
+  return () => onHiddenChange.mock.lastCall?.[0];
 }
 
 export async function renderDetail(

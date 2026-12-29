@@ -2,7 +2,7 @@
 
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WaveformVisualizer } from "./WaveformVisualizer";
+import { WaveformVisualizer } from "./waveform-visualizer.js";
 
 afterEach(() => {
   cleanup();

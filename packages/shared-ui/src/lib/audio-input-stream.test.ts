@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { requestAudioInputStream } from "./audio-input-device-preference";
+import { requestAudioInputStream } from "./audio-input-stream.js";
 
 describe("requestAudioInputStream", () => {
   const stream = { id: "recording" };

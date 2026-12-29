@@ -1,15 +1,9 @@
-import {
-  mutationOptions,
-  type QueryClient,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { mutationOptions, type QueryClient } from "@tanstack/react-query";
 import type {
   AppKeybindingOverrides,
   AppThemeSelection,
   ExperimentUpdates,
 } from "@bb/domain";
-import type { SystemInstallCliSkillsRequest } from "@bb/server-contract";
 import { sdk } from "@/lib/sdk";
 import { invalidateSystemConfig } from "../cache-owners/system-cache-effects";
 import {
@@ -59,11 +53,6 @@ export function experimentsMutationOptions(
   });
 }
 
-export function useUpdateExperiments() {
-  const queryClient = useQueryClient();
-  return useMutation(experimentsMutationOptions(queryClient));
-}
-
 export function keyboardSettingsMutationOptions(
   queryClient: QueryClient,
   system: Pick<typeof sdk.system, "updateKeyboardSettings"> = sdk.system,
@@ -88,33 +77,6 @@ export function keyboardSettingsMutationOptions(
   });
 }
 
-export function useUpdateKeyboardSettings() {
-  const queryClient = useQueryClient();
-  return useMutation(keyboardSettingsMutationOptions(queryClient));
-}
-
-export function useInstallCliSkills() {
-  return useMutation({
-    meta: {
-      errorMessage: "Failed to install the bb CLI skills.",
-    },
-    mutationFn: (args: SystemInstallCliSkillsRequest) =>
-      sdk.system.installCliSkills(args),
-  });
-}
-
-export function useChangeCliCommand() {
-  return useMutation({
-    meta: {
-      errorMessage: "Failed to change the bb CLI install.",
-    },
-    mutationFn: (change: "install" | "remove") =>
-      change === "install"
-        ? sdk.system.experimental_installCliCommand()
-        : sdk.system.experimental_removeCliCommand(),
-  });
-}
-
 export function appearanceMutationOptions(
   queryClient: QueryClient,
   theme: Pick<typeof sdk.theme, "set"> = sdk.theme,
@@ -131,9 +93,4 @@ export function appearanceMutationOptions(
       invalidateSystemConfig({ queryClient });
     },
   });
-}
-
-export function useUpdateAppearance() {
-  const queryClient = useQueryClient();
-  return useMutation(appearanceMutationOptions(queryClient));
 }

@@ -44,8 +44,11 @@ import {
 } from "@/lib/plugin-thread-row-status";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { collectPluginAppRegistrations } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
-import { SETTINGS_SLOTS } from "@/lib/settings-slots";
-import { filesSection } from "../../../../../plugins/settings/sections";
+import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
+import {
+  filesSection,
+  generalSection,
+} from "../../../../../plugins/settings/sections";
 import { LocationProbe } from "@/test/location-probe";
 import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -484,6 +487,24 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+function addSettingsSection(id: string, data: SettingsSectionData) {
+  setPluginSlotRegistrations(
+    "bb--settings",
+    makePluginRegistrationSet({
+      appSlots: [
+        {
+          kind: "contribution",
+          target: SETTINGS_SLOTS.section,
+          id,
+          order: 0,
+          data,
+          component: () => null,
+        },
+      ],
+    }),
+  );
+}
+
 describe("CommandPalette", () => {
   const splitLayout: SplitLayout = {
     root: {
@@ -808,6 +829,7 @@ describe("CommandPalette", () => {
   );
 
   it("opens on its chord and lists the commands that apply", async () => {
+    addSettingsSection("general", generalSection);
     renderPalette();
     const event = await openPalette();
     await waitFor(() => expect(searchField()).toBeTruthy());
@@ -980,6 +1002,7 @@ describe("CommandPalette", () => {
   });
 
   it("uses the shared tab-pill clear affordance without running the mode command", async () => {
+    addSettingsSection("general", generalSection);
     renderPalette();
     await openThreadSearch();
     await waitFor(() =>
@@ -2505,21 +2528,7 @@ describe("CommandPalette", () => {
   );
 
   it("only includes Files settings when local helper access is available", async () => {
-    setPluginSlotRegistrations(
-      "bb--settings",
-      makePluginRegistrationSet({
-        appSlots: [
-          {
-            kind: "contribution",
-            target: SETTINGS_SLOTS.section,
-            id: "files",
-            order: 60,
-            data: filesSection,
-            component: () => null,
-          },
-        ],
-      }),
-    );
+    addSettingsSection("files", filesSection);
     renderPalette();
     await openPalette();
     await waitFor(() => expect(searchField()).toBeTruthy());

@@ -1,29 +1,20 @@
-import { appQueryClient } from "@/lib/app-query-client";
-import { applicationLinkApprovalsQueryKey } from "@/hooks/cache-owners/application-link-approvals-cache-owner";
-import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
-import { applicationLinkApprovals } from "@/lib/application-url";
-import { appToast } from "@/components/ui/app-toast";
+import { toast } from "sonner";
 import { SettingsWithControl } from "@bb/shared-ui/settings-section";
+import { useObserve, useService } from "@get-bb/plugin/app";
+import { LocalSettings } from "@get-bb/plugin/bb-only";
 
-export function ApplicationLinkApprovalsSettings() {
+export function AppLinksSetting() {
   const listLabelId = useId();
-  const approvals = useQuery(
-    {
-      queryKey: applicationLinkApprovalsQueryKey,
-      queryFn: applicationLinkApprovals.list,
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-    },
-    appQueryClient,
-  );
+  const { appLinks } = useService(LocalSettings);
+  const approvals = useObserve(appLinks.observe());
   const revoke = async (scheme: string) => {
     try {
-      await applicationLinkApprovals.revoke(scheme);
+      await appLinks.revoke(scheme);
     } catch (error) {
-      appToast.error("Couldn't remove app link approval", {
+      toast.error("Couldn't remove app link approval", {
         description: error instanceof Error ? error.message : "Try again.",
       });
     }
@@ -35,9 +26,9 @@ export function ApplicationLinkApprovalsSettings() {
         description="BB asks before opening links like linear:// in another app. Approvals stay on this device and aren't synced."
         controlPlacement="below"
       >
-        {approvals.isPending ? (
+        {approvals.data === undefined && approvals.status !== "error" ? (
           <p className="text-xs text-subtle-foreground">Loading…</p>
-        ) : approvals.isError ? (
+        ) : approvals.status === "error" ? (
           <p className="text-xs text-destructive-text">
             {approvals.error.message}
           </p>

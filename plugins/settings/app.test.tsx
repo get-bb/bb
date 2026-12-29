@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="vitest/jsdom" />
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { defaultAppSettings, defaultExperiments } from "@bb/domain";
@@ -20,9 +21,10 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { SettingsView } from "./contract";
 import type { SystemConfig } from "./shared/config-edits";
-import { Actions, always } from "./testing/render-section";
+import { Actions, always, fakeServers } from "./testing/render-section";
 import {
   fakeAppearance,
+  fakeGeneral,
   fakeOpenTargets,
   fakePluginChoices,
   pluginChoice,
@@ -50,8 +52,9 @@ const app = await loadPluginApp(() => import("./app"), {
     fakeInApp(Threads, { list: async () => [] }),
     fakeInApp(LocalSettings, {
       ...fakeAppearance(),
+      ...fakeGeneral(),
       browserImport: null,
-      isDesktop: false,
+      isDesktop: true,
       commands: { observe: () => always(testCommands) },
       openTargets: fakeOpenTargets(),
       pluginChoices: fakePluginChoices([
@@ -72,6 +75,15 @@ const app = await loadPluginApp(() => import("./app"), {
       ]),
     }),
     fakeInApp(System, {
+      cli: {
+        status: async () => ({
+          installedPath: null,
+          onPath: false,
+          shadowedBy: null,
+          supported: true,
+        }),
+        skillsStatus: async () => ({ machines: [] }),
+      } as never,
       observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
       settings: { updateExperiments } as never,
       machineEnvironment: {
@@ -83,6 +95,8 @@ const app = await loadPluginApp(() => import("./app"), {
     }),
   ],
 });
+jsdom.reconfigure({ url: "http://192.168.1.20:3000/" });
+const servers = fakeServers("local");
 const sections = addedTo(app, SettingsView, "section");
 
 afterEach(cleanup);
@@ -90,7 +104,7 @@ afterEach(cleanup);
 it.each(sections.map((section) => [section.id, section] as const))(
   "shows every setting that search lists for %s",
   async (_id, section) => {
-    renderSlot(section, { Actions });
+    renderSlot(section, { Actions }, { servers });
     const titles = section.data.search.settings.map(({ title }) => title);
     await waitFor(() => {
       const anchors = [
@@ -122,7 +136,7 @@ it("opens the community links", async () => {
 it("hides a setting from search when this bb does not have it", async () => {
   for (const visibility of addedTo(app, SettingsView, "searchVisibility")) {
     const onHiddenChange = vi.fn();
-    renderSlot(visibility, { onHiddenChange });
+    renderSlot(visibility, { onHiddenChange }, { servers });
     await waitFor(() => expect(onHiddenChange).toHaveBeenLastCalledWith([]));
   }
 });

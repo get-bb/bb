@@ -3,7 +3,7 @@
 import type { SystemCliCommandStatus } from "@bb/server-contract";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { CliCommandSettingsSectionContent } from "./CliCommandSettingsSection";
+import { CliCommandSettingsSectionContent } from "./cli-command";
 
 afterEach(() => {
   cleanup();

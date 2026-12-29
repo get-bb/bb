@@ -3,7 +3,12 @@ import { Button } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Popover, PopoverTrigger } from "@bb/shared-ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@bb/shared-ui/tooltip";
 import {
   SettingsSection,
   SettingsWithControl,
@@ -11,20 +16,20 @@ import {
 import {
   useAudioInputDevices,
   type AudioInputDeviceOption,
-} from "@/hooks/useAudioInputDevices";
-import {
-  useAudioInputDevicePreferenceValue,
-  type PreferredAudioInputDeviceId,
-} from "@/lib/audio-input-device-preference";
-import { MicrophonePreferencesSplit } from "@/components/promptbox/MicrophonePreferencesSplit";
-import { MicrophonePreferencesPopoverContent } from "@/components/promptbox/MicrophonePreferencesPopoverContent";
-import { SETTINGS_DROPDOWN_TRIGGER_CLASS } from "./settings-dropdown";
+} from "@bb/shared-ui/hooks/use-audio-input-devices";
+import type { PreferredAudioInputDeviceId } from "@bb/shared-ui/lib/audio-input-stream";
+import { MicrophonePreferences } from "@bb/shared-ui/microphone-preferences";
+import { SETTINGS_DROPDOWN_TRIGGER_CLASS } from "@bb/shared-ui/settings-dropdown";
+import { VoicePreferencesPopoverContent } from "@bb/shared-ui/voice-preferences-popover";
+import { useObserve, useService } from "@get-bb/plugin/app";
+import { LocalSettings } from "@get-bb/plugin/bb-only";
 
 interface VoiceInputSettingsSectionContentProps {
   devices: readonly AudioInputDeviceOption[];
   errorMessage: string | null;
   isLoading: boolean;
   isSupported: boolean;
+  onPreferredChange: (deviceId: PreferredAudioInputDeviceId) => void;
   onRefresh: (requestPermission: boolean) => void;
   preferredDeviceId: PreferredAudioInputDeviceId;
 }
@@ -105,6 +110,7 @@ export function VoiceInputSettingsSectionContent({
   errorMessage,
   isLoading,
   isSupported,
+  onPreferredChange,
   onRefresh,
   preferredDeviceId,
 }: VoiceInputSettingsSectionContentProps) {
@@ -120,28 +126,30 @@ export function VoiceInputSettingsSectionContent({
       title="Voice input"
       actionPlacement="inline"
       action={
-        <Tooltip delayDuration={300} disableHoverableContent>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-muted-foreground hover:text-foreground"
-              disabled={!isSupported || isLoading}
-              onClick={() => onRefresh(true)}
-              aria-label={
-                isLoading ? "Loading microphones" : "Load microphones"
-              }
-            >
-              <ActivityMotion
-                motion="spin"
-                active={isLoading}
-                icon="RotateCcw"
-                iconClassName="size-3.5"
-              />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Load microphones</TooltipContent>
-        </Tooltip>
+        <TooltipProvider>
+          <Tooltip delayDuration={300} disableHoverableContent>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 text-muted-foreground hover:text-foreground"
+                disabled={!isSupported || isLoading}
+                onClick={() => onRefresh(true)}
+                aria-label={
+                  isLoading ? "Loading microphones" : "Load microphones"
+                }
+              >
+                <ActivityMotion
+                  motion="spin"
+                  active={isLoading}
+                  icon="RotateCcw"
+                  iconClassName="size-3.5"
+                />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Load microphones</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       }
     >
       <SettingsWithControl
@@ -167,7 +175,6 @@ export function VoiceInputSettingsSectionContent({
               variant="outline"
               size="sm"
               className={SETTINGS_DROPDOWN_TRIGGER_CLASS}
-              {...MicrophonePreferencesSplit.intentProps}
               aria-label={MICROPHONE_SETTING_LABEL}
               disabled={!isSupported}
             >
@@ -181,13 +188,17 @@ export function VoiceInputSettingsSectionContent({
               />
             </Button>
           </PopoverTrigger>
-          <MicrophonePreferencesPopoverContent
-            open={preferencesOpen}
+          <VoicePreferencesPopoverContent
             onClose={() => setPreferencesOpen(false)}
-            warning={null}
             align="end"
             side="bottom"
-          />
+          >
+            <MicrophonePreferences
+              open={preferencesOpen}
+              preferred={preferredDeviceId}
+              onPreferredChange={onPreferredChange}
+            />
+          </VoicePreferencesPopoverContent>
         </Popover>
       </SettingsWithControl>
     </SettingsSection>
@@ -195,7 +206,8 @@ export function VoiceInputSettingsSectionContent({
 }
 
 export function VoiceInputSettingsSection() {
-  const preferredDeviceId = useAudioInputDevicePreferenceValue();
+  const { microphone } = useService(LocalSettings);
+  const preferredDeviceId = useObserve(microphone.observe()).data;
   const { devices, errorMessage, isLoading, isSupported, refresh } =
     useAudioInputDevices();
 
@@ -205,6 +217,7 @@ export function VoiceInputSettingsSection() {
       errorMessage={errorMessage}
       isLoading={isLoading}
       isSupported={isSupported}
+      onPreferredChange={microphone.set}
       onRefresh={(requestPermission) => {
         void refresh({ requestPermission });
       }}

@@ -9,8 +9,11 @@ import {
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
 import type { VoiceDelivery } from "@/lib/voice-recording-store";
-import { useStreamVoiceLevels, type VoiceLevels } from "@/lib/voice-levels";
-import { WaveformVisualizer } from "./WaveformVisualizer.js";
+import {
+  useStreamVoiceLevels,
+  type VoiceLevels,
+} from "@bb/shared-ui/lib/voice-levels";
+import { WaveformVisualizer } from "@bb/shared-ui/waveform-visualizer";
 
 interface VoiceRecordingBarProps {
   isCompact: boolean;

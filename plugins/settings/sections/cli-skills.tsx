@@ -10,11 +10,11 @@ import {
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
-import { appToast } from "@/components/ui/app-toast";
-import { InstallCliSkillsDialog } from "@/components/settings/InstallCliSkillsDialog";
-import { useInstallCliSkills } from "@/hooks/mutations/settings-page-mutations";
-import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
-import { useCliSkillsStatus } from "@/hooks/queries/system-settings-queries";
+import { Hosts } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
+import { toast } from "sonner";
+import { useCliSkillsStatus, useInstallCliSkills } from "../shared/cli";
+import { InstallCliSkillsDialog } from "./install-cli-skills-dialog";
 
 const CLI_SKILLS_SETTING_LABEL = "bb CLI skills";
 
@@ -83,14 +83,14 @@ function reportInstallResults(result: SystemInstallCliSkillsResponse): void {
   const installed = result.results.filter((entry) => entry.ok);
   const failed = result.results.filter((entry) => !entry.ok);
   if (installed.length > 0) {
-    appToast.success(
+    toast.success(
       `Installed the bb CLI skills on ${installed
         .map((entry) => entry.hostName)
         .join(", ")}`,
     );
   }
   for (const entry of failed) {
-    appToast.error(`${entry.hostName}: ${entry.errorMessage}`);
+    toast.error(`${entry.hostName}: ${entry.errorMessage}`);
   }
 }
 
@@ -103,13 +103,13 @@ function statusByHostId(
 }
 
 export function CliSkillsSettingsSection() {
-  const hostsQuery = useHosts();
+  const everyHost = useObserve(useService(Hosts).observe()).data;
   const statusQuery = useCliSkillsStatus();
   const installCliSkills = useInstallCliSkills();
   const [pickerOpen, setPickerOpen] = useState(false);
   const hosts: readonly Host[] = useMemo(
-    () => selectHosts(hostsQuery.data, "persistent"),
-    [hostsQuery.data],
+    () => (everyHost ?? []).filter((host) => host.type !== "ephemeral"),
+    [everyHost],
   );
   const statuses = statusByHostId(statusQuery.data);
 

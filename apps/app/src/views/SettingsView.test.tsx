@@ -134,3 +134,37 @@ it("lists, finds and shows a section that a plugin adds, until the plugin stops"
   act(resetPluginSlotStoreForTest);
   expect(await screen.findByText("All settings")).toBeTruthy();
 });
+
+it("opens the first section that is there when the General page is not", async () => {
+  const { queryClient, wrapper } = createQueryClientTestHarness();
+  queryClient.setQueryData(pluginShellSummaryQueryKey(), []);
+  setPluginSlotRegistrations(
+    "backups",
+    makePluginRegistrationSet({
+      appSlots: [
+        {
+          kind: "contribution",
+          target: SETTINGS_SLOTS.section,
+          id: "backups",
+          order: -1,
+          data: backups,
+          component: Backups as ComponentType<object>,
+        },
+      ],
+    }),
+  );
+  const router = createMemoryRouter(
+    [
+      { path: SETTINGS_ROUTE_PATH, element: <SettingsView /> },
+      { path: SETTINGS_SECTION_ROUTE_PATH, element: <SettingsView /> },
+    ],
+    { initialEntries: [SETTINGS_ROUTE_PATH] },
+  );
+  act(resetPluginFrontendBootStateForTest);
+  render(<RouterProvider router={router} />, { wrapper });
+  expect(screen.queryByText("Two backups")).toBeNull();
+  expect(router.state.location.pathname).toBe("/settings");
+  act(markPluginFrontendsSettled);
+  expect(await screen.findByText("Two backups")).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/settings/backups");
+});

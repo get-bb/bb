@@ -7,7 +7,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import type { VoiceInputTextareaProps } from "@bb/shared-ui/voice-input-textarea";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { transcribeVoiceInput } from "@/lib/api";
-import { WaveformVisualizer } from "./WaveformVisualizer";
+import { WaveformVisualizer } from "@bb/shared-ui/waveform-visualizer";
 import { VoiceInputButton } from "./VoiceInputButton";
 import { FailedVoiceRecordings } from "./FailedVoiceRecordings";
 

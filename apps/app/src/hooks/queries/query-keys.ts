@@ -64,8 +64,6 @@ const UI_PREFERENCES_QUERY_KEY = "uiPreferences";
 const PEOPLE_QUERY_KEY = "people";
 const SYSTEM_THEME_QUERY_KEY = "systemTheme";
 export const SYSTEM_EXECUTION_OPTIONS_QUERY_KEY = "systemExecutionOptions";
-const SYSTEM_CLI_SKILLS_QUERY_KEY = "systemCliSkills";
-const SYSTEM_CLI_COMMAND_QUERY_KEY = "systemCliCommand";
 const SYSTEM_VERSION_QUERY_KEY = "systemVersion";
 const SYSTEM_APP_UPDATE_QUERY_KEY = "systemAppUpdate";
 const SYSTEM_MOBILE_APP_RELEASES_QUERY_KEY = "systemMobileAppReleases";
@@ -412,8 +410,6 @@ type SystemConfigQueryKey = readonly [typeof SYSTEM_CONFIG_QUERY_KEY];
 type UiPreferencesQueryKey = readonly [typeof UI_PREFERENCES_QUERY_KEY];
 type SystemThemeQueryKey = readonly [typeof SYSTEM_THEME_QUERY_KEY, string];
 type AllSystemThemesQueryKeyPrefix = readonly [typeof SYSTEM_THEME_QUERY_KEY];
-type SystemCliSkillsQueryKey = readonly [typeof SYSTEM_CLI_SKILLS_QUERY_KEY];
-type SystemCliCommandQueryKey = readonly [typeof SYSTEM_CLI_COMMAND_QUERY_KEY];
 type SystemVersionQueryKey = readonly [typeof SYSTEM_VERSION_QUERY_KEY];
 type SystemAppUpdateQueryKey = readonly [typeof SYSTEM_APP_UPDATE_QUERY_KEY];
 type SystemMobileAppReleasesQueryKey = readonly [
@@ -1002,14 +998,6 @@ export function systemMachineProvidersQueryKey(): SystemMachineProvidersQueryKey
 
 export function allSystemMachineProvidersQueryKeyPrefix(): AllSystemMachineProvidersQueryKeyPrefix {
   return [SYSTEM_MACHINE_PROVIDERS_QUERY_KEY];
-}
-
-export function systemCliSkillsQueryKey(): SystemCliSkillsQueryKey {
-  return [SYSTEM_CLI_SKILLS_QUERY_KEY];
-}
-
-export function systemCliCommandQueryKey(): SystemCliCommandQueryKey {
-  return [SYSTEM_CLI_COMMAND_QUERY_KEY];
 }
 
 export function systemConfigQueryKey(): SystemConfigQueryKey {

@@ -5,7 +5,7 @@ import type { Host } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import type { CliSkillMachineStatus } from "@bb/server-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InstallCliSkillsDialog } from "./InstallCliSkillsDialog";
+import { InstallCliSkillsDialog } from "./install-cli-skills-dialog";
 
 afterEach(() => {
   cleanup();

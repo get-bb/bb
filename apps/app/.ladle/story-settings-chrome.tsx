@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/sidebar";
 import { PageShell } from "@/components/ui/page-shell";
 import {
-  SETTINGS_ROUTE_PATH,
   SETTINGS_MACHINE_ROUTE_PATH,
   SETTINGS_PROJECT_ROUTE_PATH,
 } from "@/lib/route-paths";
@@ -39,34 +38,19 @@ export function useSettingsStoryRoute(): SettingsStoryRoute {
   if (projectMatch?.params.projectId !== undefined) {
     return { kind: "project", id: projectMatch.params.projectId };
   }
-  const section = CORE_SETTINGS_SECTIONS.find((entry) =>
-    entry.id === "general"
-      ? pathname === SETTINGS_ROUTE_PATH
-      : getSettingsSectionPath(entry.id) === pathname,
+  const section = CORE_SETTINGS_SECTIONS.find(
+    (entry) => getSettingsSectionPath(entry.id) === pathname,
   );
   return {
     kind: "section",
     id:
       section !== undefined && isSettingsSectionId(section.id)
         ? section.id
-        : "general",
+        : "updates",
   };
 }
 
 const STORY_HIDDEN_SETTINGS: HiddenSettings = {
-  general: ["Ask before quitting", "Rewrite localhost links"],
-  appearance: [
-    "Navigation",
-    "Sidebar thread list",
-    "Source code",
-    "Diffs",
-    "Terminal",
-    "Composer",
-    "Thread header title",
-    "Thread outline",
-    "Markdown",
-  ],
-  files: ["File openers"],
   updates: ["Plugins"],
 };
 
