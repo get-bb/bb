@@ -87,6 +87,13 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
   },
   {
     rule: "correlated-subquery",
+    table: "events",
+    caller: "packages/db/src/data/people.ts#listOpenQuestions",
+    reason:
+      "One indexed probe for each question that waits, at most 200; it runs only when several people use a bb",
+  },
+  {
+    rule: "correlated-subquery",
     table: "thread_search_segments",
     caller: `${THREADS}#listThreadSearchMatchRows`,
     reason:

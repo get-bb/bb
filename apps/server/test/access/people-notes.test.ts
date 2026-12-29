@@ -1,4 +1,6 @@
 import {
+  createPendingInteraction,
+  setPendingInteractionInterrupted,
   createQueuedThreadMessage,
   getOwnerUserId,
   getQueuedThreadMessage,
@@ -169,6 +171,44 @@ describe("messages between people", () => {
     await say(owner, "Nice");
     expect([await isUnread(owner), await isUnread(sam)]).toEqual([false, true]);
   });
+});
+
+it("lists what agents wait for, and whose message it is about", async () => {
+  sam = addPerson(server, "Sam");
+  const ask = (request: string) =>
+    createPendingInteraction(server.db, {
+      threadId: thread,
+      turnId: "turn_1",
+      providerId: "codex",
+      providerThreadId: "provider-notes",
+      providerRequestId: request,
+      payload: "{}",
+    }).id;
+  const first = ask("one");
+  const questions = async (from: TestCaller) =>
+    (await from.call("GET", "/people/questions")).body.questions;
+  expect(await questions(sam)).toEqual([]);
+  expect(await questions(owner)).toEqual([
+    expect.objectContaining({
+      id: first,
+      threadId: thread,
+      personId: getOwnerUserId(server.db),
+    }),
+  ]);
+  give(server.db, sam.id, "project", project, "editor");
+  setPendingInteractionInterrupted(server.db, {
+    id: first,
+    statusReason: "done",
+  });
+  expect(await questions(sam)).toEqual([]);
+  const id = queue(sam.id, "From Sam");
+  await owner.call("POST", `/threads/${thread}/queued-messages/${id}/send`, {
+    mode: "auto",
+  });
+  ask("two");
+  expect(await questions(sam)).toEqual([
+    expect.objectContaining({ threadId: thread, personId: sam.id }),
+  ]);
 });
 
 it("lets only the author or an Admin change a waiting message", async () => {

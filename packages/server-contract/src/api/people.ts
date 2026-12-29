@@ -293,6 +293,26 @@ export const presenceResponseSchema = z
   .strict();
 export type PresenceResponse = z.infer<typeof presenceResponseSchema>;
 
+/** Questions and approvals that agents wait for. */
+export const openQuestionsResponseSchema = z
+  .object({
+    questions: z.array(
+      z
+        .object({
+          id: z.string(),
+          threadId: z.string(),
+          threadTitle: z.string(),
+          projectId: z.string(),
+          askedAt: z.number(),
+          /** Who wrote the last message to the agent, or who made the thread. */
+          personId: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type OpenQuestionsResponse = z.infer<typeof openQuestionsResponseSchema>;
+
 /** What other people may use besides threads and projects. */
 export const sharedThingsResponseSchema = z
   .object({

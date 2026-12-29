@@ -138,6 +138,7 @@ export const routeNeeds: RouteNeeds<typeof publicApiRoutes> = {
     join: "anyone",
     log: "handler",
     presence: "handler",
+    questions: "view",
     shared: "handler",
     shareMachine: host("admin"),
     writeNote: [inBody("thread", "editor", "threadId")],

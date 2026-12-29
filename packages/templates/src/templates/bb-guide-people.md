@@ -76,6 +76,8 @@ A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neit
 - `bb people private <on|off> --thread <id>` hides a thread, or a project with `--project`.
 - `bb people rename <name> [--person <person>]` and `bb people remove <person>`.
   Removing signs out all their devices. Their threads and messages stay.
+- `bb people questions [--mine]` lists what agents wait for: questions and approvals, and
+  whose message each one is about.
 - `bb people here` shows who has bb open now. `bb people log` shows who gave whom access.
 - `bb people say <text> --thread <id>` writes to the people in a thread. It starts no agent.
   The agent reads it with the next message that is for it. Only people can write these.

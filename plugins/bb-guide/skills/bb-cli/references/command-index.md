@@ -32,6 +32,7 @@ This index lists every command path that the core CLI registers, including alias
 - `bb people rename`
 - `bb people remove`
 - `bb people here`
+- `bb people questions`
 - `bb people log`
 - `bb people shared`
 - `bb people say`

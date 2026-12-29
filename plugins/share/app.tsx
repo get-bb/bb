@@ -14,12 +14,13 @@ import {
 import { Sharing } from "@get-bb/plugin/experimental";
 import { useEffect } from "react";
 import { Share } from "./contract";
-import { openShare } from "./dialog";
+import { openQuestions, openShare } from "./dialog";
 import { refreshLive } from "./live";
 import { toggleNote } from "./notes";
-import { useMe, useWhoIsHere } from "./people";
+import { useAsks, useMe, useWhoIsHere } from "./people";
 import { PeopleNoteBox } from "./ui/PeopleNoteBox";
 import { PeoplePage } from "./ui/PeoplePage";
+import { Asks } from "./ui/Questions";
 import { ShareDialog } from "./ui/ShareDialog";
 import { describeHere, WhoIsHere } from "./ui/WhoIsHere";
 
@@ -46,7 +47,16 @@ function useMayShare(): boolean {
 }
 
 export default definePlugin({
-  inject: [Composer, Navigate, Projects, Share, Sharing, Shell, System, ThreadsView],
+  inject: [
+    Composer,
+    Navigate,
+    Projects,
+    Share,
+    Sharing,
+    Shell,
+    System,
+    ThreadsView,
+  ],
   apply(ctx) {
     ctx.on("bb--share/changed", refreshLive);
     ctx.shell.appOverlay.add({ id: "share", component: ShareOverlay });
@@ -70,6 +80,16 @@ export default definePlugin({
       isAvailable: ({ threadId }) => several && threadId !== null,
       run({ threadId }) {
         if (threadId !== null) toggleNote(threadId);
+      },
+    });
+    ctx.shell.command.add({
+      id: "questions",
+      title: "Show what agents wait for",
+      isAvailable: () => several,
+      run() {
+        // Nothing says when a question is answered, so read them again.
+        refreshLive();
+        openQuestions();
       },
     });
     ctx.shell.command.add({
@@ -142,6 +162,12 @@ export default definePlugin({
               run: () => toggleNote(thread.id),
             }
           : null,
+    });
+    ctx.threadsView.rowMetadata.add({
+      id: "asks",
+      order: 5,
+      useData: useAsks,
+      component: Asks,
     });
     ctx.threadsView.rowMetadata.add({
       id: "who-is-here",

@@ -9,6 +9,7 @@ import {
   peopleResponseSchema,
   personSchema,
   placeAccessResponseSchema,
+  openQuestionsResponseSchema,
   presenceResponseSchema,
   sharedThingsResponseSchema,
   type AccessLogResponse,
@@ -22,6 +23,7 @@ import {
   type PeopleResponse,
   type Person,
   type PlaceAccessResponse,
+  type OpenQuestionsResponse,
   type PresenceResponse,
   type SetPersonRoleRequest,
   type SharedPlace,
@@ -92,6 +94,8 @@ export interface ExperimentalPeopleArea {
   ): Promise<AccessLogResponse>;
   /** Who has bb open now, and which threads. */
   presence(args?: PeopleReadArgs): Promise<PresenceResponse>;
+  /** Questions and approvals that agents wait for, the oldest first. */
+  questions(args?: PeopleReadArgs): Promise<OpenQuestionsResponse>;
   /** The machines and plugins that other people may use. */
   shared(args?: PeopleReadArgs): Promise<SharedThingsResponse>;
   /** `maxPermissionMode` limits agents that work for others too. Null takes it away. */
@@ -235,6 +239,13 @@ export function createPeopleArea(
       return presenceResponseSchema.parse(
         await transport.readJson(
           people().presence.$get({}, ...signalRequestArgs(input?.signal)),
+        ),
+      );
+    },
+    async questions(input) {
+      return openQuestionsResponseSchema.parse(
+        await transport.readJson(
+          people().questions.$get({}, ...signalRequestArgs(input?.signal)),
         ),
       );
     },

@@ -1,6 +1,6 @@
 # bb SDK: experimental_people
 
-18 methods of `experimental_people`: experimental_people.
+20 methods of `experimental_people`: experimental_people.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -143,6 +143,19 @@ Returns: `{ people: { personId: string; threadIds: string[]; }[]; }`
 
 Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; invitedBy: string; expiresAt: number; signedInAs: { id: string; name: string; isOwner: boolean; removedAt: number | null; } | null; accountName: string | null; }`
 
+## experimental_people.questions
+
+Questions and approvals that agents wait for, the oldest first.
+
+`args` (optional):
+
+```ts
+{
+}
+```
+
+Returns: `{ questions: { id: string; threadId: string; threadTitle: string; projectId: string; askedAt: number; personId: string; }[]; }`
+
 ## experimental_people.remove
 
 `args`:
@@ -246,6 +259,21 @@ Returns: `{ machines: { id: string; name: string; ownerId: string | null; shared
   hostId: string;
   maxPermissionMode?: "accept-edits" | "auto" | "full" | null;
   shared?: boolean;
+}
+```
+
+Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
+
+## experimental_people.writeNote
+
+Writes to the people in a thread. The agent gets it with the next message to it.
+
+`args`:
+
+```ts
+{
+  text: string;
+  threadId: string;
 }
 ```
 

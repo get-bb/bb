@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
-import { closeShare, openShare } from "./dialog";
+import { closeShare, openQuestions, openShare } from "./dialog";
 import { closeNote, toggleNote } from "./notes";
 import type { Access, Me, Person, SharingClient } from "./people";
 import { describeChange } from "./ui/AccessLog";
@@ -320,12 +320,37 @@ it("writes to the people in a thread from its own box", async () => {
       text: "Is this ok?",
     }),
   );
-  await waitFor(() =>
-    expect((input as HTMLTextAreaElement).value).toBe(""),
-  );
+  await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(""));
   fireEvent.keyDown(input, { key: "Escape" });
   expect(slot.container.textContent).toBe("");
   expect(people.access).not.toHaveBeenCalled();
+});
+
+it("lists what agents wait for, yours first", async () => {
+  const question = (id: string, title: string, who: Person) => ({
+    id,
+    threadId: `thr_${id}`,
+    threadTitle: title,
+    projectId: "proj_1",
+    askedAt: 1,
+    personId: who.id,
+  });
+  show(
+    overlay,
+    sharing({
+      questions: async () => ({
+        questions: [
+          question("1", "Fix the login", sam),
+          question("2", "Write the docs", olivia),
+        ],
+      }),
+    }),
+  );
+  act(openQuestions);
+  await screen.findByText("Asks you");
+  expect(
+    screen.getAllByRole("listitem").map(({ textContent }) => textContent),
+  ).toEqual(["Write the docsAsks you", "Fix the loginAsks Sam"]);
 });
 
 it("tells someone who may only read a thread, and locks the composer", async () => {

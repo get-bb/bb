@@ -243,6 +243,7 @@ export const v1Api = {
   "bb.sdk.experimental_people.log": { to: "sharing.log" },
   "bb.sdk.experimental_people.me": { to: "sharing.me" },
   "bb.sdk.experimental_people.presence": { to: "sharing.presence" },
+  "bb.sdk.experimental_people.questions": { to: "sharing.questions" },
   "bb.sdk.experimental_people.previewInvite": { to: "sharing.previewInvite" },
   "bb.sdk.experimental_people.remove": { to: "sharing.remove" },
   "bb.sdk.experimental_people.rename": { to: "sharing.rename" },

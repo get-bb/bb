@@ -494,6 +494,40 @@ export function registerPeopleCommands(
     );
 
   group
+    .command("questions")
+    .description(
+      "List the questions and approvals that agents wait for, and whose message each one is about",
+    )
+    .option("--mine", "Only those about a message of yours")
+    .option(...json)
+    .action(
+      action(async (opts: JsonOptions & { mine?: boolean }) => {
+        const area = people(createCliBbSdk(getUrl()));
+        const [open, { people: all }, me] = await Promise.all([
+          area.questions(),
+          area.list(),
+          area.me(),
+        ]);
+        const questions = open.questions.filter(
+          ({ personId }) => !opts.mine || personId === me.person?.id,
+        );
+        if (outputJson(opts, { questions })) return;
+        if (questions.length === 0)
+          return console.log("No agent waits for an answer.");
+        const nameOf = new Map(all.map(({ id, name }) => [id, name]));
+        table(
+          ["Thread", "ID", "Asks", "Since"],
+          questions.map((question) => [
+            question.threadTitle,
+            question.threadId,
+            nameOf.get(question.personId) ?? question.personId,
+            time(question.askedAt),
+          ]),
+        );
+      }),
+    );
+
+  group
     .command("log")
     .description("Show who gave whom access, newest first")
     .option("--limit <count>", "How many entries, up to 200 (50)")

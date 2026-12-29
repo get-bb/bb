@@ -4,6 +4,7 @@ import {
   typedRoutes,
   type PublicApiSchema,
 } from "@bb/server-contract";
+import { listOpenQuestions } from "@bb/db";
 import type { Hono } from "hono";
 import { ApiError } from "../errors.js";
 import { writePeopleNote } from "../services/threads/people-notes.js";
@@ -21,6 +22,7 @@ import {
   getCaller,
   getCallerIfAny,
   requireOwner,
+  viewDeps,
 } from "../services/access/access-check.js";
 import type { PeopleService } from "../services/access/people-service.js";
 import type { PluginService } from "../services/plugins/plugin-service.js";
@@ -83,6 +85,10 @@ export function registerPeopleRoutes(
   );
   get(routes.presence, (context) =>
     context.json(people.presence(getCaller(context))),
+  );
+
+  get(routes.questions, (context) =>
+    context.json({ questions: listOpenQuestions(viewDeps(context, deps).db) }),
   );
 
   post(routes.previewInvite, (context, { token }) => {

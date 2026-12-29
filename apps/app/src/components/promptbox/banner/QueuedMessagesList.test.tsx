@@ -4,13 +4,19 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderAlone,
   screen,
   waitFor,
 } from "@testing-library/react";
 import { compile } from "tailwindcss";
 import { Features, transform } from "lightningcss";
-import { useContext, useLayoutEffect, useState } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { threadsQueryKey } from "@/hooks/queries/query-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +43,15 @@ import {
   type QueuedEditorTypeaheadLayout,
 } from "@/components/promptbox/queued-editor-typeahead-layout";
 import { resetPluginLogoStoreForTest } from "@/lib/plugin-logos";
+
+const render = (ui: ReactElement) =>
+  renderAlone(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        {children}
+      </QueryClientProvider>
+    ),
+  });
 
 const bottomAnchorMocks = vi.hoisted(() => ({
   scrollElement: null as HTMLElement | null,

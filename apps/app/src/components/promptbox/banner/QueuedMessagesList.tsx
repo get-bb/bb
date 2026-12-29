@@ -13,6 +13,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useNameOfOther } from "@/hooks/queries/people-queries";
 import {
   useSenderThreadMetadataById,
   type SenderThreadMetadata,
@@ -817,7 +818,7 @@ function QueuedMessageProcessingLine({ label }: { label: string }) {
 }
 
 const QueuedMessageRow = memo(function QueuedMessageRow({
-  senderLabel,
+  senderLabel: agentOrSystem,
   queuedMessage,
   resolveMentionLink,
   index,
@@ -837,6 +838,8 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
   isGroupBoundary,
   threadStatus,
 }: QueuedMessageRowProps) {
+  const otherPerson = useNameOfOther(queuedMessage.senderUserId);
+  const senderLabel = agentOrSystem ?? otherPerson;
   const actionsRef = useRef<HTMLDivElement>(null);
   const focusActionsOnExpandRef = useRef(false);
   useLayoutEffect(() => {

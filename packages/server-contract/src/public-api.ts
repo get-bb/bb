@@ -491,6 +491,7 @@ import {
   type PeopleResponse,
   type Person,
   type PlaceAccessResponse,
+  type OpenQuestionsResponse,
   type PresenceResponse,
   type SharedThingsResponse,
   type PreviewInviteRequest,
@@ -696,6 +697,12 @@ export const publicApiRoutes = {
       method: "get",
       request: noRequest(),
       response: jsonResponse<PresenceResponse>(),
+    }),
+    questions: defineRoute({
+      path: "/people/questions",
+      method: "get",
+      request: noRequest(),
+      response: jsonResponse<OpenQuestionsResponse>(),
     }),
     shared: defineRoute({
       path: "/people/shared",

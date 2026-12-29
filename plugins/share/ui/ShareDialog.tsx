@@ -8,10 +8,11 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { closeShare, useShareDialog } from "../dialog";
+import { closeShare, QUESTIONS, useShareDialog } from "../dialog";
 import { refreshLive, useLive } from "../live";
 import type { Place } from "../people";
 import { keyOf, PlacePanel } from "./PlacePanel";
+import { QuestionList } from "./Questions";
 
 function Title({ place }: { place: Place }) {
   const sharing = useService(Sharing);
@@ -40,12 +41,22 @@ export function ShareDialog() {
       {place === null ? null : (
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogTitle className="truncate pr-6">
-            <Title place={place} />
+            {place === QUESTIONS ? (
+              "Waiting for an answer"
+            ) : (
+              <Title place={place} />
+            )}
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Who can see it, and what they can do.
+            {place === QUESTIONS
+              ? "The threads whose agent asks something."
+              : "Who can see it, and what they can do."}
           </DialogDescription>
-          <PlacePanel place={place} />
+          {place === QUESTIONS ? (
+            <QuestionList onOpen={closeShare} />
+          ) : (
+            <PlacePanel place={place} />
+          )}
         </DialogContent>
       )}
     </Dialog>

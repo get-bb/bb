@@ -17,6 +17,7 @@ import {
   accessLog,
   events,
   hosts,
+  pendingInteractions,
   pluginAudiences,
   projects,
   threads,
@@ -502,6 +503,48 @@ export function listNotesForAgent(
       ),
     )
     .orderBy(events.sequence)
+    .all();
+}
+
+export interface OpenQuestionRow {
+  id: string;
+  threadId: string;
+  threadTitle: string;
+  projectId: string;
+  askedAt: number;
+  personId: string;
+}
+
+const MAX_OPEN_QUESTIONS = 200;
+
+/** What agents wait for. Pass someone's view to get what they can see. */
+export function listOpenQuestions(db: DbQueryConnection): OpenQuestionRow[] {
+  return db
+    .select({
+      id: pendingInteractions.id,
+      threadId: threads.id,
+      threadTitle: sql<string>`coalesce(${threads.title}, ${threads.titleFallback}, ${threads.id})`,
+      projectId: threads.projectId,
+      askedAt: pendingInteractions.createdAt,
+      personId: sql<string>`coalesce((
+        SELECT json_extract(e.data, '$.senderUserId') FROM events e
+        WHERE e.thread_id = ${threads.id} AND e.type = 'client/turn/requested'
+          AND json_extract(e.data, '$.initiator') = 'user'
+        ORDER BY e.sequence DESC LIMIT 1
+      ), ${threads.createdByUserId})`,
+    })
+    .from(pendingInteractions)
+    .innerJoin(threads, eq(threads.id, pendingInteractions.threadId))
+    .where(
+      and(
+        eq(pendingInteractions.status, "pending"),
+        eq(threads.visibility, "visible"),
+        isNull(threads.archivedAt),
+        isNull(threads.deletedAt),
+      ),
+    )
+    .orderBy(pendingInteractions.createdAt)
+    .limit(MAX_OPEN_QUESTIONS)
     .all();
 }
 

@@ -54,6 +54,37 @@ export function useWhoIsHere(): ReadonlyMap<string, readonly Person[]> {
   }, [me, people, value]);
 }
 
+export type Question = Result<"questions">["questions"][number];
+
+/** What agents wait for in each thread, and whose message it is about. */
+export function useQuestions(): readonly Question[] {
+  const sharing = useService(Sharing);
+  const several = useMe()?.several === true;
+  const { value } = useLive(several ? "questions" : null, () =>
+    sharing.questions(),
+  );
+  return value?.questions ?? [];
+}
+
+/** Who each waiting thread asks: "you", or somebody's name. */
+export function useAsks(): ReadonlyMap<string, string> {
+  const me = useMe()?.person?.id;
+  const people = usePeople();
+  const questions = useQuestions();
+  return useMemo(
+    () =>
+      new Map(
+        questions.map(({ personId, threadId }) => [
+          threadId,
+          personId === me
+            ? "you"
+            : (people.find(({ id }) => id === personId)?.name ?? "someone"),
+        ]),
+      ),
+    [me, people, questions],
+  );
+}
+
 /** Change something, show why if it fails, and read again what is on screen. */
 export function useChange(): {
   busy: boolean;
