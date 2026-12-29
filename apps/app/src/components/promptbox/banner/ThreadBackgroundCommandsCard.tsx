@@ -219,7 +219,7 @@ function BackgroundActivitySummary({ row }: { row: TimelineWorkflowWorkRow }) {
       {model ? (
         <span
           className={cn(
-            "shrink-0 whitespace-nowrap font-mono text-2xs",
+            "shrink-0 whitespace-nowrap font-mono text-xs",
             activityMetaClass("active"),
           )}
           title={`Model: ${model}`}
@@ -243,7 +243,7 @@ function StopBackgroundActivityButton({
     <Button
       type="button"
       variant="ghost"
-      className="relative -my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-ml-3.5 pointer-coarse:-mr-3 pointer-coarse:size-11 pointer-coarse:justify-end pointer-coarse:pr-3 [&_[data-icon-root]]:size-3"
+      className="relative -my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-ml-3.5 pointer-coarse:-mr-3 pointer-coarse:size-11 pointer-coarse:justify-end pointer-coarse:pr-3 [&_[data-icon-root]]:size-3.5"
       aria-label={`Stop ${label}: ${row.description}`}
       onClick={() => onStop(row)}
     >
@@ -265,7 +265,7 @@ function BackgroundActivityTrailing({
 }) {
   return (
     <span className="flex h-[1lh] shrink-0 items-center gap-1 whitespace-nowrap text-subtle-foreground">
-      <span className="font-mono text-2xs tabular-nums">
+      <span className="font-mono text-xs tabular-nums">
         <LiveDurationText startedAt={row.script?.startedAt ?? row.startedAt} />
       </span>
       {row.stoppable ? (
@@ -468,7 +468,7 @@ function BackgroundCommandsCard({
                     </span>
                     {model ? (
                       <span
-                        className="shrink-0 whitespace-nowrap font-mono text-2xs leading-4 text-subtle-foreground"
+                        className="shrink-0 whitespace-nowrap font-mono text-xs text-subtle-foreground"
                         title={`Model: ${model}`}
                       >
                         {model}
