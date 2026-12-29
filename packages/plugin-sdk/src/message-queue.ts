@@ -1,5 +1,6 @@
 import type {
   CallerExecutionInputSource,
+  ChildThreadOutcome,
   PermissionMode,
   PromptInput,
   QueuedMessageDeliveryMode,
@@ -10,6 +11,7 @@ import type {
   QueuedMessageWaitingOnKind,
   StartedOnBehalfOf,
   ThreadCreateOrigin,
+  ThreadEventTurnStatus,
   ThreadQueuedMessage,
 } from "@bb/domain";
 
@@ -115,6 +117,30 @@ export type QueueWake =
         | "orphaned-plugin-recovery";
       readonly now: number;
     };
+
+export interface ChildThreadName {
+  readonly id: string;
+  readonly projectId: string;
+  readonly title: string | null;
+}
+
+export interface ChildThreadEnding {
+  readonly childThread: ChildThreadName;
+  readonly turnStatus: ThreadEventTurnStatus;
+  /** What the agent said last. */
+  readonly terminalOutput: string | null;
+  /** Workflows that still run after the turn. */
+  readonly activeWorkflowCount: number;
+  /** Says what failed, in place of the status. */
+  readonly failureContext?: string;
+  readonly failureReason?: string;
+  readonly interruption?: ChildThreadOutcome["interruption"];
+}
+
+export interface NoticeRecipient {
+  readonly threadId: string;
+  readonly execution: QueuedExecution;
+}
 
 /**
  * The messages that wait for a thread: which there are, their order, what each
@@ -223,20 +249,29 @@ export interface MessageQueue {
     readonly sendAt: number;
   }): ThreadQueuedMessage | null;
 
-  /**
-   * One notice from bb for everything that happens within `windowMs`. `merge` gets
-   * what the notice that waits says so far. When it returns null, nothing is sent.
-   */
-  notice(input: {
-    readonly threadId: string;
-    readonly key: string;
-    readonly windowMs: number;
+  /** Tell a thread how the turn of a child thread ended. What ends at about the same time makes one message. */
+  childEnded(input: {
+    readonly parentThreadId: string;
     readonly execution: QueuedExecution;
-    merge(earlier: string | null): {
-      readonly content: PromptInput[];
-      readonly notice: QueuedMessageSystemNotice;
-      readonly state: string;
-    } | null;
+    readonly ending: ChildThreadEnding;
+  }): void;
+  /** Words for a thread whose child waits for an answer. bb sends them. */
+  childBlocked(input: {
+    readonly childThread: ChildThreadName;
+    /** What it waits for. Null when bb can't tell. */
+    readonly summary: string | null;
+  }): {
+    readonly content: PromptInput[];
+    readonly notice: QueuedMessageSystemNotice;
+  };
+  /** Tell the threads that lost and got a child. Moving it back before they hear of it takes the message away. */
+  childMoved(input: {
+    readonly childThread: ChildThreadName;
+    readonly previousParentThreadId: string | null;
+    /** Null when there is nobody to tell. */
+    readonly from: NoticeRecipient | null;
+    readonly to: NoticeRecipient | null;
+    readonly notifiesRemoval: boolean;
   }): void;
 
   /** What messages waited for is over, and nothing may go yet. */

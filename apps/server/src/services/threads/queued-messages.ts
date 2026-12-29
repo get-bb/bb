@@ -20,7 +20,7 @@ import {
 import { threadWritesHeard } from "../plugins/plugin-thread-writes.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { threadTargetHostId } from "./dispatch-attempt.js";
-import { requireQueue } from "./message-queue.js";
+import { queuedExecution, requireQueue } from "./message-queue.js";
 import { requestQueuedMessageDispatch } from "./queued-message-dispatch.js";
 import { buildExecutionOptions } from "./thread-commands.js";
 import { isActiveTurnMainRunIdle } from "./thread-events.js";
@@ -78,8 +78,9 @@ export async function createQueuedMessageForThread(
     projectId: thread.projectId,
     hostId: threadTargetHostId(deps, thread),
   });
-  const { model, reasoningLevel, permissionMode, serviceTier } =
-    await buildExecutionOptions(deps, payload, { threadId: thread.id });
+  const execution = await buildExecutionOptions(deps, payload, {
+    threadId: thread.id,
+  });
   const senderThreadId = resolveMessageSenderThreadId(deps, {
     senderThreadId: payload.senderThreadId,
     targetThread: thread,
@@ -97,7 +98,7 @@ export async function createQueuedMessageForThread(
           content: input,
           senderThreadId,
           senderUserId: args.senderUserId,
-          execution: { model, reasoningLevel, permissionMode, serviceTier },
+          execution: queuedExecution(execution),
           sendAt: null,
           payload: { kind: "inline" },
           systemNotice: null,

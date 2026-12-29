@@ -6,63 +6,17 @@ import {
   type DbTransaction,
   updateThread,
 } from "@bb/db";
-import type {
-  PromptInput,
-  ResolvedThreadExecutionOptions,
-  Thread,
-} from "@bb/domain";
-import { renderTemplate } from "@bb/templates";
-import { z } from "zod";
+import type { Thread } from "@bb/domain";
+import type { QueuedExecution } from "@get-bb/plugin/bb-only";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { NotificationBuffer } from "../lib/notification-buffer.js";
 import { emitPluginThreadParentChanged } from "../plugins/plugin-thread-events.js";
-import {
-  postCoalescedSystemNotice,
-  type CoalescedNotice,
-} from "./coalesced-system-notices.js";
-import {
-  buildParentSystemInputFromTemplateSlot,
-  buildParentSystemThreadMention,
-  parentSystemThreadLabel,
-  type ParentSystemInputSegment,
-} from "./parent-system-messages.js";
-import { systemMessageKindForTemplate } from "./system-message-kind.js";
+import { queuedExecution, queueOf, queueReady } from "./message-queue.js";
 import { buildExecutionOptions } from "./thread-commands.js";
 import {
   appendThreadOwnershipChangeEvent,
   appendThreadOwnershipChangeEventInTransaction,
 } from "./thread-events.js";
-
-const threadOwnershipNoticeChildSchema = z.object({
-  id: z.string(),
-  projectId: z.string(),
-  title: z.string().nullable(),
-});
-const threadOwnershipNoticeEntrySchema = z.discriminatedUnion("change", [
-  z.object({
-    change: z.literal("assigned"),
-    childThread: threadOwnershipNoticeChildSchema,
-    previousParentThreadId: z.string().nullable(),
-  }),
-  z.object({
-    change: z.literal("removed"),
-    childThread: threadOwnershipNoticeChildSchema,
-  }),
-]);
-const threadOwnershipNoticeStateSchema = z.array(
-  threadOwnershipNoticeEntrySchema,
-);
-type ThreadOwnershipNoticeEntry = z.infer<
-  typeof threadOwnershipNoticeEntrySchema
->;
-type ThreadOwnershipNoticeChild = z.infer<
-  typeof threadOwnershipNoticeChildSchema
->;
-type ThreadOwnershipChange = ThreadOwnershipNoticeEntry["change"];
-
-type ThreadOwnershipTemplateId =
-  | "systemMessageThreadOwnershipAssigned"
-  | "systemMessageThreadOwnershipRemoved";
 
 interface HandleThreadOwnershipChangeArgs {
   previousThread: Thread;
@@ -73,14 +27,6 @@ interface QueueThreadOwnershipNoticesArgs {
   childThread: Thread;
   nextParentThreadId: string | null;
   previousParentThreadId: string | null;
-}
-
-interface PostThreadOwnershipNoticeArgs {
-  execution: ResolvedThreadExecutionOptions;
-  parentThreadId: string;
-  update: (
-    entries: readonly ThreadOwnershipNoticeEntry[],
-  ) => ThreadOwnershipNoticeEntry[];
 }
 
 interface ReleaseUnarchivedChildrenFromArchivedThreadArgs {
@@ -97,136 +43,6 @@ interface ThreadOwnershipTransactionDeps {
   hub: DbNotifier;
 }
 
-const THREAD_OWNERSHIP_NOTICE_WINDOW_MS = 2_000;
-const THREAD_OWNERSHIP_NOTICE_COALESCE_KEY = "thread-ownership";
-const THREAD_OWNERSHIP_MENTION_SLOT = "__BB_THREAD_OWNERSHIP_MENTION__";
-const THREAD_OWNERSHIP_BATCH_UPDATES_SLOT =
-  "__BB_THREAD_OWNERSHIP_BATCH_UPDATES__";
-const THREAD_OWNERSHIP_BATCH_HEADINGS: ReadonlyArray<{
-  change: ThreadOwnershipChange;
-  heading: string;
-}> = [
-  {
-    change: "assigned",
-    heading: "These threads are now children of this thread:",
-  },
-  {
-    change: "removed",
-    heading: "These threads are no longer children of this thread:",
-  },
-];
-
-function ownershipTemplateId(
-  change: ThreadOwnershipChange,
-): ThreadOwnershipTemplateId {
-  return change === "assigned"
-    ? "systemMessageThreadOwnershipAssigned"
-    : "systemMessageThreadOwnershipRemoved";
-}
-
-function buildThreadOwnershipSystemInput(
-  templateId: ThreadOwnershipTemplateId,
-  thread: ThreadOwnershipNoticeChild,
-): PromptInput[] {
-  const mention = buildParentSystemThreadMention({ thread });
-  const renderedText = renderTemplate(templateId, {
-    threadMention: THREAD_OWNERSHIP_MENTION_SLOT,
-  });
-  return buildParentSystemInputFromTemplateSlot({
-    renderedText,
-    slot: THREAD_OWNERSHIP_MENTION_SLOT,
-    segments: [{ kind: "mention", mention }],
-  });
-}
-
-function buildThreadOwnershipBatchInput(
-  entries: readonly ThreadOwnershipNoticeEntry[],
-): PromptInput[] {
-  const segments: ParentSystemInputSegment[] = [];
-  for (const { change, heading } of THREAD_OWNERSHIP_BATCH_HEADINGS) {
-    const group = entries.filter((entry) => entry.change === change);
-    if (group.length === 0) continue;
-    segments.push({
-      kind: "text",
-      text: `${segments.length === 0 ? "" : "\n\n"}${heading}\n`,
-    });
-    for (const entry of group) {
-      segments.push({ kind: "text", text: "\n- " });
-      segments.push({
-        kind: "mention",
-        mention: buildParentSystemThreadMention({ thread: entry.childThread }),
-      });
-    }
-  }
-  return buildParentSystemInputFromTemplateSlot({
-    renderedText: renderTemplate("systemMessageThreadOwnershipBatch", {
-      updates: THREAD_OWNERSHIP_BATCH_UPDATES_SLOT,
-    }),
-    slot: THREAD_OWNERSHIP_BATCH_UPDATES_SLOT,
-    segments,
-  });
-}
-
-function buildThreadOwnershipNotice(
-  entries: ThreadOwnershipNoticeEntry[],
-): CoalescedNotice<ThreadOwnershipNoticeEntry[]> | null {
-  const [single, ...rest] = entries;
-  if (!single) return null;
-  if (rest.length === 0) {
-    const templateId = ownershipTemplateId(single.change);
-    return {
-      input: buildThreadOwnershipSystemInput(templateId, single.childThread),
-      notice: {
-        kind: systemMessageKindForTemplate(templateId),
-        subject: {
-          kind: "thread",
-          threadId: single.childThread.id,
-          threadName: parentSystemThreadLabel(single.childThread),
-        },
-      },
-      state: entries,
-    };
-  }
-  return {
-    input: buildThreadOwnershipBatchInput(entries),
-    notice: {
-      kind: "ownership-batch",
-      subject: { kind: "thread-batch", count: entries.length },
-    },
-    state: entries,
-  };
-}
-
-function withoutChild(
-  entries: readonly ThreadOwnershipNoticeEntry[],
-  childThreadId: string,
-): ThreadOwnershipNoticeEntry[] {
-  return entries.filter((entry) => entry.childThread.id !== childThreadId);
-}
-
-function findChildEntry(
-  entries: readonly ThreadOwnershipNoticeEntry[],
-  childThreadId: string,
-): ThreadOwnershipNoticeEntry | undefined {
-  return entries.find((entry) => entry.childThread.id === childThreadId);
-}
-
-function postThreadOwnershipNotice(
-  deps: LoggedPendingInteractionWorkSessionDeps,
-  args: PostThreadOwnershipNoticeArgs,
-): void {
-  postCoalescedSystemNotice<ThreadOwnershipNoticeEntry[]>(deps, {
-    coalesceKey: THREAD_OWNERSHIP_NOTICE_COALESCE_KEY,
-    execution: args.execution,
-    merge: (previous) =>
-      buildThreadOwnershipNotice(args.update(previous ?? [])),
-    parseState: (stored) =>
-      threadOwnershipNoticeStateSchema.parse(JSON.parse(stored)),
-    threadId: args.parentThreadId,
-    windowMs: THREAD_OWNERSHIP_NOTICE_WINDOW_MS,
-  });
-}
-
 function getWritableParent(
   deps: LoggedPendingInteractionWorkSessionDeps,
   parentThreadId: string | null,
@@ -238,75 +54,37 @@ function getWritableParent(
     : null;
 }
 
-async function buildParentExecution(
+async function noticeTo(
   deps: LoggedPendingInteractionWorkSessionDeps,
   parent: Thread | null,
-): Promise<ResolvedThreadExecutionOptions | null> {
+): Promise<{ threadId: string; execution: QueuedExecution } | null> {
   if (parent === null) return null;
-  return buildExecutionOptions(deps, {}, { threadId: parent.id });
+  const execution = await buildExecutionOptions(
+    deps,
+    {},
+    { threadId: parent.id },
+  );
+  return { threadId: parent.id, execution: queuedExecution(execution) };
 }
 
 async function queueThreadOwnershipNotices(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: QueueThreadOwnershipNoticesArgs,
 ): Promise<void> {
-  const previousParent = getWritableParent(deps, args.previousParentThreadId);
-  const nextParent = getWritableParent(deps, args.nextParentThreadId);
-  const [previousExecution, nextExecution] = await Promise.all([
-    buildParentExecution(deps, previousParent),
-    buildParentExecution(deps, nextParent),
-  ]);
-  const childThreadId = args.childThread.id;
-  const childThread: ThreadOwnershipNoticeChild = {
-    id: childThreadId,
-    projectId: args.childThread.projectId,
-    title: args.childThread.title,
-  };
-  const notifiesRemoval = args.childThread.parentNotifications === "auto";
-  let baselineParentThreadId = args.previousParentThreadId;
-
-  if (previousParent !== null && previousExecution !== null) {
-    postThreadOwnershipNotice(deps, {
-      execution: previousExecution,
-      parentThreadId: previousParent.id,
-      update: (entries) => {
-        const pending = findChildEntry(entries, childThreadId);
-        if (pending?.change === "assigned") {
-          baselineParentThreadId = pending.previousParentThreadId;
-          return withoutChild(entries, childThreadId);
-        }
-        if (!notifiesRemoval) return [...entries];
-        return [
-          ...withoutChild(entries, childThreadId),
-          { change: "removed", childThread },
-        ];
-      },
-    });
-  }
-
-  if (nextParent !== null && nextExecution !== null) {
-    postThreadOwnershipNotice(deps, {
-      execution: nextExecution,
-      parentThreadId: nextParent.id,
-      update: (entries) => {
-        const pending = findChildEntry(entries, childThreadId);
-        if (pending?.change === "removed") {
-          return withoutChild(entries, childThreadId);
-        }
-        if (nextParent.id === baselineParentThreadId && !notifiesRemoval) {
-          return [...entries];
-        }
-        return [
-          ...withoutChild(entries, childThreadId),
-          {
-            change: "assigned",
-            childThread,
-            previousParentThreadId: baselineParentThreadId,
-          },
-        ];
-      },
-    });
-  }
+  await queueReady(deps.db);
+  const [from, to] = await Promise.all(
+    [args.previousParentThreadId, args.nextParentThreadId].map((id) =>
+      noticeTo(deps, getWritableParent(deps, id)),
+    ),
+  );
+  const { id, projectId, title, parentNotifications } = args.childThread;
+  queueOf(deps.db)?.childMoved({
+    childThread: { id, projectId, title },
+    previousParentThreadId: args.previousParentThreadId,
+    from: from ?? null,
+    to: to ?? null,
+    notifiesRemoval: parentNotifications === "auto",
+  });
 }
 
 export async function handleThreadOwnershipChange(

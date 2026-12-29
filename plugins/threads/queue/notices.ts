@@ -1,5 +1,5 @@
-import type { MessageQueue } from "@get-bb/plugin/bb-only";
-import type { Client } from "@get-bb/plugin";
+import type { PromptInput, QueuedMessageSystemNotice } from "@bb/domain";
+import type { QueuedExecution } from "@get-bb/plugin/bb-only";
 import { isLive, threadOf, type QueueContext } from "./context.js";
 import { toThreadQueuedMessage } from "./rows.js";
 import {
@@ -10,9 +10,23 @@ import {
   updateCoalescedQueuedThreadMessageInTransaction,
 } from "./store.js";
 
-type NoticeInput = Parameters<Client<typeof MessageQueue>["notice"]>[0];
+export interface NoticeInput<State> {
+  threadId: string;
+  key: string;
+  windowMs: number;
+  execution: QueuedExecution;
+  parse: (stored: unknown) => State;
+  merge: (earlier: State | null) => {
+    content: PromptInput[];
+    notice: QueuedMessageSystemNotice;
+    state: State;
+  } | null;
+}
 
-export function postNotice(ctx: QueueContext, input: NoticeInput): void {
+export function postNotice<State>(
+  ctx: QueueContext,
+  input: NoticeInput<State>,
+): void {
   const { db, delivery } = ctx;
   const { threadId, key } = input;
   const sendAt = Date.now() + input.windowMs;
@@ -22,17 +36,21 @@ export function postNotice(ctx: QueueContext, input: NoticeInput): void {
       coalesceKey: key,
       threadId,
     });
-    const next = input.merge(pending?.coalesceState ?? null);
+    const stored = pending?.coalesceState ?? null;
+    const next = input.merge(
+      stored === null ? null : input.parse(JSON.parse(stored)),
+    );
     if (next === null) {
       const row =
         pending && deleteCoalescedQueuedThreadMessageInTransaction(tx, pending);
       return row && { kind: "cancelled" as const, row };
     }
+    const state = JSON.stringify(next.state);
     delivery.keepAttachments(threadId, next.content);
     const merged =
       pending &&
       updateCoalescedQueuedThreadMessageInTransaction(tx, {
-        coalesceState: next.state,
+        coalesceState: state,
         content: next.content,
         id: pending.id,
         systemNotice: next.notice,
@@ -53,7 +71,7 @@ export function postNotice(ctx: QueueContext, input: NoticeInput): void {
         payload: { kind: "inline" },
         systemNotice: next.notice,
         deliveryMode: "steer-if-supported",
-        coalesce: { key, state: next.state },
+        coalesce: { key, state },
       }),
     };
   });

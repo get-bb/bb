@@ -6,7 +6,11 @@ import type {
   TurnRequested,
 } from "@get-bb/plugin/bb-only/tables";
 import { threadOf, type QueueContext } from "./context.js";
-import { postNotice } from "./notices.js";
+import {
+  describeBlockedChild,
+  tellChildEnded,
+} from "../notices/child-outcomes.js";
+import { tellChildMoved } from "../notices/moved-children.js";
 import { catchUp, showAll } from "./catch-up.js";
 import { toThreadQueuedMessage } from "./rows.js";
 import { sendMessageNow } from "./send.js";
@@ -256,7 +260,9 @@ export function createQueue(ctx: QueueContext) {
       }),
     hasRetry: (threadId) => hasLiveQueuedRetry(db, threadId),
     moveRetry: (input) => moveRetry(ctx, input),
-    notice: (input) => postNotice(ctx, input),
+    childEnded: (input) => tellChildEnded(ctx, input),
+    childBlocked: describeBlockedChild,
+    childMoved: (input) => tellChildMoved(ctx, input),
     endWait: (threadId, wait) => void endWait(ctx, threadId, wait),
     run: (wake) => runWake(ctx, wake),
   };

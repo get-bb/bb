@@ -4,7 +4,7 @@ import {
   buildChildThreadTurnStatusBatchInput,
   type ChildThreadNotificationSource,
   type ChildThreadTurnNotificationBatchItem,
-} from "../../../src/services/threads/child-thread-notifications.js";
+} from "./child-outcomes.js";
 
 interface TestThreadArgs {
   id: string;

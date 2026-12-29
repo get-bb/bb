@@ -3,10 +3,12 @@ import {
   type DbConnection,
   type DbQueryConnection,
 } from "@bb/db";
+import type { ResolvedThreadExecutionOptions } from "@bb/domain";
 import type { Client } from "@get-bb/plugin";
 import type {
   MessageDelivery as DeliveryContract,
   MessageQueue as QueueContract,
+  QueuedExecution,
 } from "@get-bb/plugin/bb-only";
 import { ApiError } from "../../errors.js";
 import {
@@ -54,6 +56,19 @@ export function queueOf(db: DbQueryConnection): MessageQueueApi | undefined {
   const root = rootConnectionOf(db);
   return root && queues.get(root)?.current();
 }
+
+/** The options of a turn that a queued message keeps. */
+export const queuedExecution = ({
+  model,
+  reasoningLevel,
+  permissionMode,
+  serviceTier,
+}: ResolvedThreadExecutionOptions): QueuedExecution => ({
+  model,
+  reasoningLevel,
+  permissionMode,
+  serviceTier,
+});
 
 const recovering = new WeakMap<DbConnection, Promise<void>>();
 

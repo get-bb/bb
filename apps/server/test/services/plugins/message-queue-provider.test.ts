@@ -10,6 +10,7 @@ import {
   setPluginHookProvider,
   type PluginHookRegistration,
 } from "../../../src/services/plugins/plugin-hook-registry.js";
+import { queueChildThreadTurnNotificationBestEffort } from "../../../src/services/threads/child-thread-notifications.js";
 import { queueParentSystemMessage } from "../../../src/services/threads/parent-system-messages.js";
 import { requestQueuedMessageDispatch } from "../../../src/services/threads/queued-message-dispatch.js";
 import {
@@ -193,6 +194,16 @@ describe("the message queue from the bundled plugin", () => {
         systemMessageSubject: null,
       }),
     ).toBe(true);
+    const parent = addThread("idle");
+    const alreadySent = sent(parent);
+    await queueChildThreadTurnNotificationBestEffort(harness.deps, {
+      childThread: { id: busy, projectId: "proj_child", title: "Child" },
+      parentThreadId: parent,
+      turnStatus: "failed",
+      turnId: null,
+    });
+    expect(sent(parent)).toEqual(alreadySent);
+    expect(listQueuedThreadMessages(harness.db, parent)).toEqual([]);
 
     notify.mockClear();
     await turnOn(true);
