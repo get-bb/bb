@@ -178,6 +178,19 @@ describe("a connection that signs in through the organization", () => {
     expect(made.idp.exchanges).toHaveLength(2);
   });
 
+  it("renews an organization sign-in at Google, which sends the refresh token once", async () => {
+    const made = await enterprise({
+      idp: { issuer: "https://accounts.google.com", refresh: "google" },
+    });
+    expect(made.organization.status()).toMatchObject({ renews: true });
+    for (const text of ["a", "b"]) {
+      made.clock.now += 2 * 3_600_000;
+      expect(await made.echo(text)).toBe(`echo(modern): ${text}`);
+    }
+    expect(made.idp.tokenRequests("refresh_token")).toHaveLength(2);
+    expect(made.organizationEnded).toEqual([]);
+  });
+
   it("ends the organization sign-in when the provider refuses to renew it, and asks for it, not for the server", async () => {
     const made = await enterprise();
     expect(await made.echo("a")).toBe("echo(modern): a");
