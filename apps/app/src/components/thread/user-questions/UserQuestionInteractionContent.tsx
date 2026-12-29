@@ -4,6 +4,11 @@ import { QuestionForm } from "@bb/shared-ui/question-form";
 import { useResolveThreadPendingInteraction } from "@/hooks/mutations/thread-interaction-mutations";
 import { usePendingInteractionCancel } from "@/components/thread/pending-interactions/usePendingInteractionCancel";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
+import {
+  interactionVoiceScope,
+  VoiceFieldRootScope,
+} from "@/lib/voice-field-scope";
+import { settleVoiceFields } from "@/lib/voice-recording-store";
 
 interface UserQuestionAnswerFormProps {
   interactionId: string;
@@ -42,30 +47,33 @@ export function UserQuestionAnswerForm({
         lifecycleOperation: "resolve_interaction",
       })
     : null;
+  const voiceScope = interactionVoiceScope({ threadId, id: interactionId });
   return (
-    <div>
-      <QuestionForm
-        key={interactionId}
-        draftKey={`${threadId}:${interactionId}`}
-        questions={normalizedQuestions}
-        disabled={disabled}
-        cancelDisabled={disabled || isStopping}
-        onSubmit={(answers) => {
-          return resolvePendingInteraction
-            .mutateAsync({
-              threadId,
-              interactionId,
-              resolution: { kind: "user_answer", answers },
-            })
-            .then(() => {});
-        }}
-        onCancel={cancel}
-      />
-      {error ? (
-        <div className="mt-2 shrink-0 rounded-md border border-surface-destructive-border bg-surface-destructive px-3 py-2 text-xs text-destructive-text">
-          {error}
-        </div>
-      ) : null}
-    </div>
+    <VoiceFieldRootScope value={voiceScope}>
+      <div>
+        <QuestionForm
+          key={interactionId}
+          draftKey={`${threadId}:${interactionId}`}
+          questions={normalizedQuestions}
+          disabled={disabled}
+          cancelDisabled={disabled || isStopping}
+          onSubmit={(answers) => {
+            return settleVoiceFields(voiceScope, () =>
+              resolvePendingInteraction.mutateAsync({
+                threadId,
+                interactionId,
+                resolution: { kind: "user_answer", answers },
+              }),
+            ).then(() => {});
+          }}
+          onCancel={() => settleVoiceFields(voiceScope, cancel)}
+        />
+        {error ? (
+          <div className="mt-2 shrink-0 rounded-md border border-surface-destructive-border bg-surface-destructive px-3 py-2 text-xs text-destructive-text">
+            {error}
+          </div>
+        ) : null}
+      </div>
+    </VoiceFieldRootScope>
   );
 }

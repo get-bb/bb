@@ -14,6 +14,7 @@ import {
   type PluginCrash,
 } from "@/lib/plugin-crash-log";
 import { pluginRootProps } from "@/lib/portal-scope";
+import { VoiceFieldScope } from "@/lib/voice-field-scope";
 import {
   PluginContext,
   PluginSlotOwnershipContext,
@@ -291,33 +292,36 @@ export function PluginSlotMount({
 }: PluginSlotMountProps) {
   const onRouteAnchorClick = useRouteAnchorDelegate();
   usePluginCss(pluginId);
+  const instanceKey = pluginSlotInstanceKey(
+    pluginId,
+    slotKind,
+    slotId,
+    instanceId,
+  );
   return (
     <PluginContext.Provider value={pluginId}>
       <PluginSlotBoundary
         pluginId={pluginId}
-        instanceKey={pluginSlotInstanceKey(
-          pluginId,
-          slotKind,
-          slotId,
-          instanceId,
-        )}
+        instanceKey={instanceKey}
         fallback={crashFallback}
         {...(crashResetKey === undefined ? {} : { resetKey: crashResetKey })}
         slotKind={slotKind}
         slotId={slotId}
         {...(onCrash ? { onCrash } : {})}
       >
-        {wrapRoot ? (
-          <div
-            {...pluginRootProps(pluginId)}
-            className="contents"
-            onClick={onRouteAnchorClick}
-          >
-            {children}
-          </div>
-        ) : (
-          children
-        )}
+        <VoiceFieldScope id={instanceKey}>
+          {wrapRoot ? (
+            <div
+              {...pluginRootProps(pluginId)}
+              className="contents"
+              onClick={onRouteAnchorClick}
+            >
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+        </VoiceFieldScope>
       </PluginSlotBoundary>
     </PluginContext.Provider>
   );

@@ -508,6 +508,25 @@ it("transcribes an accepted recording when the recorder stops after unmount", as
   expect(appToast.error).not.toHaveBeenCalled();
 });
 
+it("keeps the recording when its transcript cannot be added", async () => {
+  const { result } = renderHook(() =>
+    useVoiceInput({
+      recordingKey: "thread/not-added",
+      onTranscribe: vi.fn().mockResolvedValue("Dictated words"),
+      onTranscript: () => {
+        throw new Error("The editor is gone");
+      },
+    }),
+  );
+  await act(() => result.current.start());
+  vi.advanceTimersByTime(1500);
+  await act(async () => result.current.stop("insert"));
+
+  expect(result.current.failedRecordings).toEqual([
+    expect.objectContaining({ errorMessage: "The editor is gone" }),
+  ]);
+});
+
 it("transcribes a recording into its draft when its composer unmounts mid-recording", async () => {
   vi.stubGlobal("MediaRecorder", DeferredRecorder);
   const onTranscribe = vi.fn().mockResolvedValue("Dictated words");
