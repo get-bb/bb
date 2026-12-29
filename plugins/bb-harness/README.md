@@ -210,7 +210,9 @@ a minute.
   running turn or opens one. What the script printed before it went to the
   background was in the reply of its call and is not repeated; a long rest
   keeps its start and, mostly, its end. Nothing is sent when the agent already
-  read the result, or when the script was stopped.
+  read the result, or when the script was stopped. An archived thread is told
+  nothing, so no turn opens in it: what its scripts have to say waits until
+  the thread is unarchived.
 - **Tools.** `jobs_list` lists the thread's background scripts,
   `jobs_output` reads what one printed by `offset` and `max_bytes` (with an
   optional short `wait_ms`), and `jobs_stop` stops one. The output is kept

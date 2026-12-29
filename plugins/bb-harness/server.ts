@@ -202,6 +202,13 @@ function apply(
           [...bridges].some((bridge) => bridge.working(threadId))
         );
       },
+      held: async (conversationId) => {
+        const threadId = await threadOf(conversationId);
+        return (
+          threadId !== undefined &&
+          (await ctx.threads.get(threadId)).archivedAt !== null
+        );
+      },
     },
     views: {
       show: async (conversationId, view, opening) => {
@@ -366,6 +373,17 @@ function apply(
         }),
       ),
     );
+  });
+  ctx.on("threads/unarchived", async ({ thread }) => {
+    if (thread.providerId !== providerDeclaration.id) {
+      return;
+    }
+    for (const harness of harnesses) {
+      const conversation = await harness.conversationOf(thread.id);
+      if (conversation !== undefined) {
+        jobs.tellHeld(conversation.id);
+      }
+    }
   });
   const registered = ctx.providers.register({
     ...providerDeclaration,
