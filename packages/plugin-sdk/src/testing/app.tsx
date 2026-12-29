@@ -2654,6 +2654,8 @@ export interface LoadPluginAppOptions {
    * Omitted → false, as in a web browser.
    */
   hasServers?: boolean;
+  /** IDs of `optional` services that are not available. Omitted: all of them are. */
+  without?: readonly string[];
 }
 
 function providedAs(definition: object): string | undefined {
@@ -2827,6 +2829,7 @@ export async function loadPluginApp(
             listeners.add(receive);
             return () => listeners.delete(receive);
           }),
+        available: ({ id }) => !options.without?.includes(id),
       },
     );
     if (appContext) {

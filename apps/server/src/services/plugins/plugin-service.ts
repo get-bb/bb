@@ -793,6 +793,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     describeContext,
     restartsFor,
     describeServices,
+    providedServices,
     outdatedExperiments,
     serviceRequest,
     serviceProvider,
@@ -1266,6 +1267,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       statusDetail: runtime.detail,
       hasSettings: Object.keys(settingDescriptors(row.id) ?? {}).length > 0,
       app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
+      provides: providedServices(row.id),
       logoUrl: brandingSet?.logo?.url ?? null,
       logoDarkUrl: brandingSet?.logoDark?.url ?? null,
       icons: Object.fromEntries(

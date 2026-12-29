@@ -5,6 +5,7 @@ import {
 } from "./app-slots.js";
 import type { ClientBinding } from "../client.js";
 import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
+import type { GraphService } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
 import type { ComponentType, ReactNode } from "react";
@@ -792,6 +793,7 @@ export function collectPluginAppRegistrations(
     pluginId: string;
     capture(context: object): void;
     realtime?(pluginId: string): AppRealtime;
+    available?(service: GraphService): boolean;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -1983,6 +1985,7 @@ export function collectPluginAppRegistrations(
         transport,
         client: directClient(client),
         realtime: (id) => scope.realtime!(id),
+        available: (service) => scope.available?.(service) ?? true,
       }),
     );
   } else {

@@ -229,9 +229,9 @@ This replaces the first version of this decision, which checked the
 `package.json` range against the version of the package. That said nothing
 about another plugin's implementation.
 
-Only server services have a version. Core services follow the engine's version.
-A host or app service comes from the same package as its owner's server entry,
-and a call from an app entry alone is checked only by its schemas.
+Core services follow the engine's version. UI services are checked the same way
+in the app (decision 24). A machine service has a version too, but nothing waits
+for it: bb sends every machine the worker that belongs to the running plugin.
 
 **Checks:** [plugin graph tests][plugins]; [the version of a bundled service
 rises when its shape changes][service-versions].
@@ -349,6 +349,25 @@ what a plugin uses, which goes against decision 2. So there is no `useSdk` here,
 `Sdk` is deprecated: only bb's own agent, which calls a method by its name, has it.
 
 **Checks:** [app service tests][app-services].
+
+## 24. An app entry waits like a server entry
+
+An app entry starts when every service in `inject` is there with a version that
+fits, and stops when one goes away. Before, it always started: a call to a missing
+service failed, and what it added to a missing plugin's slot was never drawn.
+`optional` and `ctx.inject` work as on the server.
+
+- The app knows the UI services from the entries it has loaded. The plugin list
+  says which server services run. A plugin's own server service never holds back
+  its UI, because that UI may be where the missing setting is filled in.
+- When an optional service comes or goes, bb applies the whole entry again. A
+  child scope would keep the rest of the UI mounted, but every kind of slot would
+  need to add and remove single entries. This happens when a plugin is turned on
+  or off, not in normal use. While bb starts, an entry waits for optional UI
+  that is still loading, so it is applied once.
+- bb's own services count as present. The plugins page says what a UI waits for.
+
+**Checks:** [app loader tests][app-loader].
 
 [app-services]: ../../packages/plugin/src/__tests__/app.test.tsx
 [thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts

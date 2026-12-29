@@ -281,6 +281,9 @@ export const installedPluginSchema = z.object({
   capabilities: pluginCapabilitySummarySchema.default([]),
   hasSettings: z.boolean(),
   app: pluginAppStateSchema,
+  provides: z
+    .array(z.object({ id: z.string(), version: z.string().nullable() }))
+    .optional(),
   logoUrl: z.string().nullable(),
   logoDarkUrl: z.string().nullable(),
   providerIds: z.array(z.string()),
@@ -328,6 +331,7 @@ const pluginShellSummaryFields = {
   icons: true,
   hasSettings: true,
   app: true,
+  provides: true,
 } as const;
 
 export const pluginShellSummarySchema = installedPluginSchema
@@ -403,6 +407,7 @@ export function toPluginShellSummary(
     icons: plugin.icons,
     hasSettings: plugin.hasSettings,
     app: plugin.app,
+    ...(plugin.provides === undefined ? {} : { provides: plugin.provides }),
     update: pluginShellUpdate(plugin),
   };
 }

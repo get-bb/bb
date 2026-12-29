@@ -111,14 +111,13 @@ export default definePlugin({
     Composer,
     Environments,
     Files,
-    Git,
     Navigate,
-    PullRequestStatus,
     Shell,
     Terminals,
     Threads,
     ThreadsView,
   ],
+  optional: [Git, PullRequestStatus],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "workspaces",

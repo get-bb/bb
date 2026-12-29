@@ -398,6 +398,15 @@ export class ServiceGraph {
     };
   }
 
+  providedServices(id: string): { id: string; version: string | null }[] {
+    return [...(this.nodes.get(id)?.mount?.graph.values() ?? [])]
+      .filter(({ service }) => this.provider(service.id, this.live) === id)
+      .map(({ service }) => ({
+        id: service.id,
+        version: service.version ?? null,
+      }));
+  }
+
   private serviceIds(): string[] {
     const ids = new Set<string>();
     for (const { source } of this.nodes.values())

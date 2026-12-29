@@ -27,12 +27,12 @@ async function currentVersions() {
       const source = resolve(directory, path);
       if (!readFileSync(source, "utf8").includes("defineService")) continue;
       for (const service of Object.values(await import(source))) {
-        if (service?.on !== "server" || service.version === undefined) continue;
+        if (service?.on === undefined || service.version === undefined)
+          continue;
         found[service.id] = {
           version: service.version,
           members: Object.fromEntries(
             Object.entries(service.members)
-              .filter(([, { kind }]) => kind !== "local")
               .sort(([a], [b]) => (a < b ? -1 : 1))
               .map(([name, member]) => [name, describeMember(member)]),
           ),
@@ -44,10 +44,11 @@ async function currentVersions() {
 }
 
 function describeMember(member) {
-  const shape = JSON.stringify([
-    member.id !== undefined,
-    publishedMember(member),
-  ]);
+  const shape = JSON.stringify(
+    member.kind === "slot" || member.kind === "local"
+      ? [member.replaceable !== undefined, member.carriesData === true]
+      : [member.id !== undefined, publishedMember(member)],
+  );
   return `${member.kind} ${createHash("sha256").update(shape).digest("hex").slice(0, 12)}`;
 }
 

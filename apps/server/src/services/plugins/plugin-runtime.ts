@@ -3016,6 +3016,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     getStatus,
     describeContext: (id: string) => contexts.describe(id),
     describeServices: () => contexts.describeServices(),
+    providedServices: (id: string) => contexts.providedServices(id),
     outdatedExperiments: () =>
       contexts.outdated((key) => experimentValue(deps.db, key)),
     serviceRequest: (call: PluginServiceCallRequest) => contexts.request(call),

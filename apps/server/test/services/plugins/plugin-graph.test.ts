@@ -63,6 +63,14 @@ const clock = (time: string, extra = "") => `${head}
     },
   });
 `;
+const at = (version: string, source: string) =>
+  source
+    .replace(
+      "export default",
+      `const Versioned = { ...Clock, version: "${version}" }; export default`,
+    )
+    .replaceAll("[Clock]", "[Versioned]")
+    .replace("(Clock,", "(Versioned,");
 const clockReader = `${head}
   export default definePlugin({
     inject: [Clock],
@@ -802,15 +810,6 @@ describe("plugin service graph", () => {
   });
 
   describe("contract versions", () => {
-    const at = (version: string, source: string) =>
-      source
-        .replace(
-          "export default",
-          `const Versioned = { ...Clock, version: "${version}" }; export default`,
-        )
-        .replaceAll("[Clock]", "[Versioned]")
-        .replace("(Clock,", "(Versioned,");
-
     it("waits for a version that fits, whichever plugin provides it", async () => {
       await install("sundial", at("2.1", clock("sun")));
       await install("reader", at("2.2", clockReader));
@@ -932,6 +931,27 @@ describe("plugin service graph", () => {
       await service.setEnabled("hourglass", false);
       await restart(null);
       expect(trace).toEqual(["start sun", "read sun"]);
+    });
+
+    it("tells the app which services run, and which plugin provides each", async () => {
+      const provided = () =>
+        Object.fromEntries(
+          service
+            .shellSummary()
+            .plugins.map(({ id, provides }) => [
+              id,
+              provides?.map(({ id: name, version }) => `${name} ${version}`),
+            ]),
+        );
+      await install("clock", at("1.1", clock("official")));
+      await install("sundial", clock("sun"));
+      expect(provided()).toEqual({ clock: ["clock 1.1"], sundial: [] });
+      await service.useProvider("clock", "sundial");
+      expect(provided()).toEqual({ clock: [], sundial: ["clock 1.0"] });
+      await service.setEnabled("sundial", false);
+      await vi.waitFor(() =>
+        expect(provided()).toEqual({ clock: ["clock 1.1"], sundial: [] }),
+      );
     });
 
     it("goes back to the provider that was in use before a choice", async () => {

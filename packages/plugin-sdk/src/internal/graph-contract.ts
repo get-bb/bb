@@ -42,7 +42,7 @@ export interface GraphMember {
 export interface GraphService {
   readonly id: string;
   readonly on: "server" | "app" | "host";
-  /** MAJOR.MINOR. Only a plugin's server service has one. */
+  /** MAJOR.MINOR. A service of bb has none. */
   readonly version?: string;
   readonly core?: boolean;
   readonly description?: string;
