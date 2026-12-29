@@ -730,6 +730,56 @@ describe("bb plugin publish --check", () => {
     expect((await check()).ok).toBe(true);
   });
 
+  it("rejects omitted icon files that an install reads", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="currentColor"/></svg>';
+    await writePlugin(root, {
+      bb: {
+        name: "Notes",
+        description: "Keep notes beside a thread.",
+        server: "./server.ts",
+        branding: { icon: "./icon.svg", icons: { note: "./note.svg" } },
+      },
+    });
+    for (const [path, content] of [
+      ["server.ts", ""],
+      ["icon.svg", svg],
+      ["note.svg", svg],
+    ] as const)
+      await writeFile(join(root, path), content);
+    const check = async (extra: string[]) => {
+      world.npmPack = JSON.stringify([
+        {
+          files: [
+            "package.json",
+            "server.ts",
+            "dist/server.js",
+            "screenshots/main.png",
+            ...extra,
+          ].map((path) => ({ path })),
+        },
+      ]);
+      return runPublishCheck({
+        directory: root,
+        source: "npm",
+        offline: true,
+        environment: fakeEnvironment(world),
+      });
+    };
+
+    const missing = await check([]);
+    expect(missing.ok).toBe(false);
+    expect(
+      missing.findings
+        .filter((item) => item.severity === "error")
+        .map((item) => item.message),
+    ).toEqual([
+      expect.stringContaining('bb.branding.icons["note"] points to'),
+      expect.stringContaining("icon.svg is not in the npm tarball"),
+    ]);
+    expect((await check(["icon.svg", "note.svg"])).ok).toBe(true);
+  });
+
   it("checks that an npm tarball carries the listing assets", async () => {
     await writePlugin(root, { keywords: ["notes"] });
     world.npmPack = JSON.stringify([

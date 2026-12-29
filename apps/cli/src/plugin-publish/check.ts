@@ -15,6 +15,7 @@ import {
   derivePluginId,
   isCodeThemeFilePath,
   PLUGIN_CATALOG_CATEGORIES,
+  pluginManifestIcons,
   type PluginPackageJson,
   pluginPackageJsonSchema,
 } from "@bb/domain";
@@ -1050,10 +1051,9 @@ function checkPackedManifest(
   checkFile("bb.host", bb.host);
   checkFile("bb.branding.logo.light", bb.branding.logo?.light);
   checkFile("bb.branding.logo.dark", bb.branding.logo?.dark);
-  for (const [name, entry] of Object.entries(
-    bb.branding.experimental_icons ?? {},
-  )) {
-    checkFile(`bb.branding.experimental_icons.${name}`, entry);
+  const { field, icons } = pluginManifestIcons(bb);
+  for (const [name, entry] of Object.entries(icons)) {
+    checkFile(`${field}["${name}"]`, entry);
   }
   for (const [index, theme] of (bb.themes ?? []).entries()) {
     checkFile(`bb.themes[${index}].css`, theme.css);
