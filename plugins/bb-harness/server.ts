@@ -34,6 +34,8 @@ import {
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
 import { PoolRoute } from "bb-plugin-account-pool/contract";
+import { UsageSources } from "bb-plugin-bb--provider-usage/contract";
+import { createGoogleUsage } from "./src/google-usage.js";
 import { followCatalog, liveCatalog } from "./src/remote-catalog.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
@@ -90,7 +92,7 @@ const inject = [
   Storage,
   Threads,
 ] as const;
-const optional = [AgentSkills, AiServices, PoolRoute] as const;
+const optional = [AgentSkills, AiServices, PoolRoute, UsageSources] as const;
 const provides = [SignInsService] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
@@ -153,6 +155,15 @@ function apply(
   });
   ctx.inject([AiServices], ({ aiServices }) => {
     aiServices.register(aiServiceDeclaration(agentModels));
+  });
+  const googleUsage = createGoogleUsage({
+    store: signIns.store,
+    credentialOfAccount: agentModels.credentialOfAccount,
+    fetch: (url, init) => (testSeam().fetch ?? fetch)(url, init),
+  });
+  ctx.inject([UsageSources], (child) => {
+    child.on("bb--provider-usage/list", googleUsage.list);
+    child.on("bb--provider-usage/read", googleUsage.read);
   });
   const stops = createStopLedger();
   const readIdleTokens = async (): Promise<number> =>

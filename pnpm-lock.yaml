@@ -4407,6 +4407,9 @@ importers:
       bb-plugin-account-pool:
         specifier: workspace:*
         version: link:../account-pool
+      bb-plugin-bb--provider-usage:
+        specifier: workspace:*
+        version: link:../provider-usage
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
