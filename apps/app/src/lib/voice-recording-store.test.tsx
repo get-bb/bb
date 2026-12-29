@@ -62,6 +62,43 @@ it("restores a recording that never finished transcribing after a reload", async
   expect(await restored?.file.text()).toBe("spoken audio");
 });
 
+it("deletes the stored recordings of a settled question and no others", async () => {
+  const before = await loadFreshStore();
+  for (const key of [
+    "field/interaction/thr_1/pint_1/questions/q0",
+    "field/interaction/thr_1/pint_10/questions/q0",
+    "thread/thr_1",
+  ]) {
+    before.saveVoiceRecording(
+      {
+        key,
+        file: recordingFile(key),
+        promptContext: undefined,
+        delivery: "insert",
+      },
+      { persist: true },
+    );
+  }
+  await waitFor(async () =>
+    expect(await keys(recordingsDatabase)).toHaveLength(3),
+  );
+
+  const after = await loadFreshStore();
+  await expect(
+    after.settleVoiceFields("interaction/thr_1/pint_1", () =>
+      Promise.reject(new Error("offline")),
+    ),
+  ).rejects.toThrow("offline");
+  expect(await keys(recordingsDatabase)).toHaveLength(3);
+  await after.settleVoiceFields("interaction/thr_1/pint_1", async () => {});
+
+  await waitFor(async () =>
+    expect(
+      (await keys<[string, string]>(recordingsDatabase)).map(([key]) => key),
+    ).toEqual(["field/interaction/thr_1/pint_10/questions/q0", "thread/thr_1"]),
+  );
+});
+
 it("leaves nothing stored once recordings are deleted, even before their saves finish", async () => {
   const before = await loadFreshStore();
   const transcribed = before.saveVoiceRecording(

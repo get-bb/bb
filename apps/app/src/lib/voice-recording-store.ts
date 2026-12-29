@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   createStore,
   del,
+  delMany,
   getMany,
   keys,
   set,
@@ -217,6 +218,40 @@ export function deleteVoiceRecording(id: string): Promise<void> {
   notify(entry.recording.key);
   if (!entry.persisted) return Promise.resolve();
   return enqueueDatabaseTask((store) => del([entry.recording.key, id], store));
+}
+
+const settledFieldPrefixes = new Set<string>();
+
+export function isVoiceFieldSettled(key: string): boolean {
+  return [...settledFieldPrefixes].some((prefix) => key.startsWith(prefix));
+}
+
+export async function settleVoiceFields<Result>(
+  scope: string,
+  settle: () => Promise<Result>,
+): Promise<Result> {
+  const prefix = `field/${scope}/`;
+  settledFieldPrefixes.add(prefix);
+  let result: Result;
+  try {
+    result = await settle();
+  } catch (error) {
+    settledFieldPrefixes.delete(prefix);
+    throw error;
+  }
+  for (const [id, entry] of entries) {
+    if (entry.recording.key.startsWith(prefix)) void deleteVoiceRecording(id);
+  }
+  void enqueueDatabaseTask(async (store) => {
+    const storedKeys = (await keys<IDBValidKey>(store)).filter(
+      (storedKey) =>
+        Array.isArray(storedKey) &&
+        typeof storedKey[0] === "string" &&
+        storedKey[0].startsWith(prefix),
+    );
+    await delMany(storedKeys, store);
+  });
+  return result;
 }
 
 export function deleteVoiceRecordingsForKey(key: string): void {

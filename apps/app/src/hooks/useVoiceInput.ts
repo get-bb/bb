@@ -21,6 +21,7 @@ import {
   deleteVoiceRecording,
   deleteVoiceRecordingsForKey,
   failVoiceRecording,
+  isVoiceFieldSettled,
   saveVoiceRecording,
   startVoiceRecordingRetry,
   finishVoiceRecordingRetry,
@@ -47,6 +48,7 @@ type VoiceInputState = "idle" | "recording" | "transcribing" | "error";
 
 interface UseVoiceInputOptions {
   recordingKey: string | null;
+  recordingPlace?: string;
   onTranscript: (
     transcript: string,
     delivery: VoiceDelivery,
@@ -494,20 +496,22 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       if (result.kind === "failed") {
         if (mountedRef.current) {
           failVoiceRecording(recording.id, result.message);
-        } else if (persistRecordings) {
+        } else if (persistRecordings && !isVoiceFieldSettled(recording.key)) {
           failVoiceRecording(recording.id, result.message);
           appToast.error("Couldn't transcribe your recording", {
-            description: "It's saved in its composer so you can retry.",
+            description: `It's saved in its ${options.recordingPlace ?? "composer"} so you can retry.`,
           });
         } else {
           void deleteVoiceRecording(recording.id);
         }
         return;
       }
-      void deleteVoiceRecording(recording.id);
       try {
-        await options.onTranscript(result.text, recording.delivery);
+        const delivered = options.onTranscript(result.text, recording.delivery);
+        void deleteVoiceRecording(recording.id);
+        await delivered;
       } catch (error) {
+        failVoiceRecording(recording.id, resolveRecordingErrorMessage(error));
         appToast.error("Voice input failed", {
           description: resolveRecordingErrorMessage(error),
         });
