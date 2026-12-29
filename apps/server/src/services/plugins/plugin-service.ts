@@ -66,6 +66,7 @@ import {
 import { buildPluginApp, createPluginDevLoop } from "@bb/plugin-build";
 import { getPluginBuildToolchain } from "./build-toolchain.js";
 import { buildMutablePluginHost } from "./mutable-plugin-artifacts.js";
+import { pluginHostRuntimeDirectory } from "./plugin-host-snapshot.js";
 import {
   marketplacePublisherLabel,
   pluginPublisherLabel,
@@ -1636,11 +1637,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     forgetMutableRoot(row.rootDir);
     deletePluginSchedules(deps.db, row.id);
     deleteAllPluginSettings(deps.db, row.id);
-    for (const part of ["secrets", "files"] as const) {
-      await rm(pluginDirectory(deps.dataDir, row.id, part), {
-        recursive: true,
-        force: true,
-      });
+    for (const directory of [
+      pluginDirectory(deps.dataDir, row.id, "secrets"),
+      pluginDirectory(deps.dataDir, row.id, "files"),
+      pluginHostRuntimeDirectory(deps.dataDir, row.id),
+    ]) {
+      await rm(directory, { recursive: true, force: true });
     }
   }
 
