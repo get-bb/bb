@@ -6,6 +6,7 @@ export type ThreadStatusMove =
   | "run.succeeded"
   | "run.failed"
   | "stop.requested"
+  | "stop.missed"
   | "stop.settled";
 
 interface ThreadLifecycleSupersessionPredicates {
@@ -22,6 +23,7 @@ export const THREAD_LIFECYCLE_EVENT_PREDICATES: Record<
   "run.succeeded": {},
   "run.failed": { notDeleted: true },
   "stop.requested": {},
+  "stop.missed": { notArchived: true, notDeleted: true },
   "stop.settled": {},
 };
 
@@ -59,6 +61,7 @@ export const THREAD_LIFECYCLE: Record<
     "stop.settled": "idle",
   },
   stopping: {
+    "stop.missed": "active",
     "stop.settled": "idle",
     "run.succeeded": "idle",
     "run.failed": "error",

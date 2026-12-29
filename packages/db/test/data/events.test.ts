@@ -34,6 +34,7 @@ import {
   getLatestStoredConversationOutlineSequence,
   getLastStoredTurnRequestEvent,
   getLatestThreadSequence,
+  getLatestThreadStopAim,
   insertEvents,
   listContextWindowUsageRows,
   listLatestThreadStateEventRowsByKinds,
@@ -3158,6 +3159,72 @@ describe("events", () => {
       }),
     ).toBe(completedSequence);
     expect(listEvents(db, { threadId: thread.id })).toHaveLength(3);
+  });
+
+  it("keeps Stop aimed at the root after a delegated turn completes", () => {
+    const { db, thread } = setup();
+    const threadId = thread.id;
+    const requestId = encodeClientTurnRequestIdNumber({ value: 2 });
+    const request = (sequence: number, id: string): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "client/turn/requested",
+      ...threadEventFields,
+      data: clientTurnRequestData(id, "start"),
+    });
+    const start = (
+      sequence: number,
+      turnId: string,
+      parentToolCallId: string | null = null,
+    ): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "turn/started",
+      ...createTurnEventFields({ turnId }),
+      parentToolCallId,
+      data: JSON.stringify({
+        providerThreadId: "session",
+        parentToolCallId: parentToolCallId ?? undefined,
+      }),
+    });
+    const complete = (sequence: number, turnId: string): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "turn/completed",
+      ...createTurnEventFields({ turnId }),
+      data: JSON.stringify({ providerThreadId: "session", status: "completed" }),
+    });
+    const stop = (sequence: number): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "system/thread/interrupted",
+      ...threadEventFields,
+      data: JSON.stringify({ reason: "manual-stop" }),
+    });
+
+    insertEvents(db, noopNotifier, [
+      request(1, encodeClientTurnRequestIdNumber({ value: 1 })),
+      start(2, "previous"),
+      complete(3, "previous"),
+      request(4, requestId),
+      start(5, "root"),
+      start(6, "child", "delegation"),
+      complete(7, "child"),
+      stop(8),
+      complete(9, "root"),
+      start(10, "later"),
+    ]);
+
+    expect(getLatestThreadStopAim(db, { threadId })).toEqual({
+      turnId: "root",
+      requestIds: [requestId],
+    });
+
+    insertEvents(db, noopNotifier, [complete(11, "later"), stop(12)]);
+    expect(getLatestThreadStopAim(db, { threadId })).toEqual({
+      turnId: null,
+      requestIds: [],
+    });
   });
 
   it("ignores delegated child turn starts when reconstructing the active stored turn", () => {
