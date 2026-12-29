@@ -50,6 +50,53 @@ export interface FinishThreadLifecycleOptions {
   skip?: ReadonlySet<ThreadLifecycleEffect["kind"]>;
 }
 
+const LIFECYCLE_EFFECT_WAITS: Record<ThreadLifecycleEffect["kind"], boolean> = {
+  "abort-plugin-tool-calls": false,
+  "announce-queued": false,
+  "append-interruption": false,
+  "append-request-rejected": false,
+  "append-system-error": false,
+  "append-turn-interrupted": false,
+  "archive-provider-session": true,
+  "clear-provision-schedule": false,
+  "drain-queue": true,
+  "end-pending-interactions": false,
+  "notify-parent": true,
+  "prune-idle": false,
+  "record-empty-fork-session": false,
+  "redeliver-steer": true,
+  "return-to-queue": false,
+  "send-stop": true,
+  "settle-background-tasks": false,
+  "sync-title": true,
+  "turn-ended": true,
+};
+
+export function lifecycleEffectWaits(effect: ThreadLifecycleEffect): boolean {
+  return LIFECYCLE_EFFECT_WAITS[effect.kind];
+}
+
+const WAITING_LIFECYCLE_EFFECT_KINDS: ReadonlySet<
+  ThreadLifecycleEffect["kind"]
+> = new Set(
+  (
+    Object.keys(LIFECYCLE_EFFECT_WAITS) as ThreadLifecycleEffect["kind"][]
+  ).filter((kind) => LIFECYCLE_EFFECT_WAITS[kind]),
+);
+
+export async function finishThreadLifecycleDuringIntake(
+  deps: FinishDeps,
+  outcome: ThreadLifecycleOutcome,
+): Promise<ThreadLifecycleOutcome | null> {
+  await finishThreadLifecycle(deps, outcome, {
+    skip: WAITING_LIFECYCLE_EFFECT_KINDS,
+  });
+  const effects = outcome.effects.filter(lifecycleEffectWaits);
+  return effects.length === 0
+    ? null
+    : { ...outcome, effects, statusChanged: false };
+}
+
 export function dispatchSettledArchivedThreadProviderArchiveCommand(
   deps: FinishDeps,
   args: { threadId: string },
