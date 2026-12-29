@@ -146,7 +146,9 @@ function renderList(
 
 function sectionHeaders(): string[] {
   return Array.from(
-    document.querySelectorAll('[data-sidebar-sticky-tier="label"] [title]'),
+    document.querySelectorAll(
+      '[data-sidebar-sticky-tier="label"] [title]:not([title="Archived"])',
+    ),
     (element) => element.getAttribute("title") ?? "",
   );
 }
@@ -186,7 +188,9 @@ describe("thread-list plugin", () => {
       },
     );
     const section = await screen.findByTestId("sidebar-archived-section");
-    fireEvent.click(within(section).getByRole("button", { name: "Archived" }));
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Expand Archived section" }),
+    );
     await within(section).findByText("Archived 11");
     const rows = () => section.querySelectorAll("[data-sidebar-thread-id]");
     expect(rows()).toHaveLength(10);
@@ -234,7 +238,9 @@ describe("thread-list plugin", () => {
       },
     );
     const section = await screen.findByTestId("sidebar-archived-section");
-    const toggle = within(section).getByRole("button", { name: "Archived" });
+    const toggle = within(section).getByRole("button", {
+      name: "Expand Archived section",
+    });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(within(section).queryByText("Archived last")).toBeNull();
 

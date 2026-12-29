@@ -1,21 +1,15 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAtom } from "jotai";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { CHROME_SECTION_LABEL_CLASS } from "@/components/ui/chrome-style-tokens";
-import {
-  SIDEBAR_GROUP_TEXT_CLASS,
-  SIDEBAR_STANDARD_ROW_PADDING_CLASS,
-} from "@/components/ui/sidebar-row-classes";
-import { cn } from "@/lib/utils";
 import {
   buildProjectThreadGroups,
   type ThreadComparator,
 } from "../model/project-thread-groups.js";
 import { useSidebarArchivedThreads } from "../model/use-sidebar-data.js";
 import { sidebarShowArchivedAtom } from "../preferences/atoms.js";
-import { SidebarStickyGroup, SidebarStickyTier } from "../ui/sidebar.js";
 import { ProjectThreadTree } from "./ProjectRow.js";
+import { TopLevelSidebarSection } from "./TopLevelSidebarSection.js";
 
 const INITIAL_ROW_COUNT = 10;
 const MORE_ROW_COUNT = 25;
@@ -35,7 +29,6 @@ interface ArchivedThreadsSectionProps {
 
 export function ArchivedThreadsSection(props: ArchivedThreadsSectionProps) {
   const [open, setOpen] = useAtom(sidebarShowArchivedAtom);
-  const contentId = useId();
   return (
     <section
       aria-label="Archived threads"
@@ -43,46 +36,20 @@ export function ArchivedThreadsSection(props: ArchivedThreadsSectionProps) {
       data-sidebar-overflow="true"
       className="mt-auto pt-4 text-sm max-md:pointer-coarse:pt-8"
     >
-      <SidebarStickyGroup className="relative min-w-0">
-        <SidebarStickyTier
-          tier="label"
-          className={cn(
-            CHROME_SECTION_LABEL_CLASS,
-            SIDEBAR_GROUP_TEXT_CLASS,
-            "p-0",
-          )}
-        >
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={open ? contentId : undefined}
-            onClick={() => setOpen(!open)}
-            className={cn(
-              "flex size-full cursor-pointer items-center gap-2 rounded-md text-left outline-none ring-sidebar-ring transition-colors hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset",
-              SIDEBAR_STANDARD_ROW_PADDING_CLASS,
-            )}
-          >
-            Archived
-            <Icon
-              name="ChevronRight"
-              className={cn(
-                "size-3 shrink-0 transition-transform duration-150",
-                open && "rotate-90",
-              )}
-              aria-hidden="true"
-            />
-          </button>
-        </SidebarStickyTier>
-        {open ? <ArchivedThreads id={contentId} {...props} /> : null}
-      </SidebarStickyGroup>
+      <TopLevelSidebarSection
+        label="Archived"
+        collapseControl={{
+          isCollapsed: !open,
+          onToggleCollapsed: () => setOpen(!open),
+        }}
+      >
+        <ArchivedThreads {...props} />
+      </TopLevelSidebarSection>
     </section>
   );
 }
 
-function ArchivedThreads({
-  id,
-  ...tree
-}: ArchivedThreadsSectionProps & { id: string }) {
+function ArchivedThreads(props: ArchivedThreadsSectionProps) {
   const { status, threads, archived } = useSidebarArchivedThreads();
   const [rowCount, setRowCount] = useState(INITIAL_ROW_COUNT);
   const rootItems = useMemo(
@@ -99,17 +66,14 @@ function ArchivedThreads({
     if (!archived?.isFetchNextPageError) setRowCount(nextRowCount);
   };
   return (
-    <div
-      id={id}
-      className="mt-1 [&_.bb-thread-title]:text-muted-foreground [&_[data-sidebar-thread-provider]]:opacity-60"
-    >
+    <div className="[&_.bb-thread-title]:text-muted-foreground [&_[data-sidebar-thread-provider]]:opacity-60">
       {status === "ready" && rootItems.length === 0 ? (
         <p className="px-2 py-1.5 text-xs text-subtle-foreground">
           No archived threads
         </p>
       ) : (
         <ProjectThreadTree
-          {...tree}
+          {...props}
           rootItems={rootItems.slice(0, rowCount)}
           threadListState={
             status === "ready"

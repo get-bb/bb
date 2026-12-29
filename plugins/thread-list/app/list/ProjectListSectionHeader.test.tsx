@@ -113,6 +113,28 @@ describe("TopLevelSidebarSection", () => {
     expect(scrollElement.scrollBy).toHaveBeenCalledWith(0, -368);
   });
 
+  it("toggles from the section name and still renames on double-click", () => {
+    const onToggleCollapsed = vi.fn();
+    const onRename = vi.fn();
+    renderTree(
+      <TopLevelSidebarSection
+        label="Design"
+        onRename={onRename}
+        collapseControl={{ isCollapsed: true, onToggleCollapsed }}
+      >
+        <div>Thread</div>
+      </TopLevelSidebarSection>,
+    );
+    const name = screen.getByText("Design");
+
+    fireEvent.click(name);
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+    expect(onRename).not.toHaveBeenCalled();
+
+    fireEvent.doubleClick(name);
+    expect(onRename).toHaveBeenCalledOnce();
+  });
+
   it("lets shortcuts escape a focused disclosure while keeping activation local", () => {
     const onShortcut = vi.fn();
     const onToggleCollapsed = vi.fn();
