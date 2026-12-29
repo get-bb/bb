@@ -8,10 +8,6 @@ description: "Uses, adds, imports, signs in to, and removes MCP servers connecte
 bb keeps one list of MCP servers ("connections") and reaches them for you. Tools
 are named `<short name>__<tool>`, such as `linear__create_issue`.
 
-The plugin is in early access. `bb mcp-gateway` exists only while the
-`mcpGateway` experiment is on (`bb settings experiment mcpGateway true`), which
-it is by default only for early adopters.
-
 ## Use a connection
 
 Prefer the tools. The CLI does the same when you don't have them.

@@ -10,7 +10,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { fakeInteractions } from "./testing/fake-interactions.js";
 import { createSignInPrompt } from "./sign-in-card.js";
 import {
@@ -49,7 +49,6 @@ async function world() {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: BB,
-    experiments: [EXPERIMENT_KEY],
   });
   cleanups.push(async () => {
     await host.harness.lifecycle.dispose();

@@ -28,11 +28,7 @@ function Original() {
   return <p>The board has 3 cards.</p>;
 }
 
-function renderRow(
-  experiments: string[],
-  calls: unknown[],
-  snapshot: unknown = null,
-) {
+function renderRow(calls: unknown[], snapshot: unknown = null) {
   return renderSlot(
     gatewayRenderer(),
     {
@@ -53,7 +49,6 @@ function renderRow(
       Original,
     },
     {
-      experiments,
       rpc: gatewayRpc({
         appsGet: (input: unknown) => {
           calls.push(input);
@@ -82,7 +77,7 @@ describe("which tool rows the gateway's app renderer claims", () => {
 describe("a claimed row without an app", () => {
   it("shows only the ordinary body", async () => {
     const calls: unknown[] = [];
-    const { container } = renderRow(["mcpGateway"], calls);
+    const { container } = renderRow(calls);
     await waitFor(() =>
       expect(calls).toEqual([{ threadId: "thr_1", callId: "item_1" }]),
     );
@@ -91,18 +86,11 @@ describe("a claimed row without an app", () => {
     expect(container.querySelector("iframe")).toBeNull();
     expect(container.textContent).toBe("The board has 3 cards.");
   });
-
-  it("does not ask for an app with the experiment off", () => {
-    const calls: unknown[] = [];
-    const { container } = renderRow([], calls);
-    expect(container.textContent).toBe("The board has 3 cards.");
-    expect(calls).toEqual([]);
-  });
 });
 
 describe("a mounted app", () => {
   it("binds only the original document's port and closes on pagehide without another load", async () => {
-    renderRow(["mcpGateway"], [], {
+    renderRow([], {
       appId: "board",
       connection: { slug: "board", name: "Board" },
       tool: { name: "show_board", title: null },

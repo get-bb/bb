@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
-import entry, { EXPERIMENT_KEY } from "../server.js";
+import entry from "../server.js";
 import {
   createFakeAuthServer,
   protectServer,
@@ -96,7 +96,6 @@ async function world(
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: BB,
-    experiments: [EXPERIMENT_KEY],
     agentSkillIds: ["mcp-gateway"],
     ...hostOptions,
   });

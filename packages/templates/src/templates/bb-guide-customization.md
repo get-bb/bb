@@ -199,6 +199,11 @@ again to restore the previous effort. Models with other custom levels show only
 the list. From the CLI, pass `--reasoning-level`; see
 `bb guide thread-messaging`.
 
+MCP connections: connect an MCP server to bb once in Settings → MCP connections
+or with `bb mcp-gateway add <url>`, and agents in any thread can use its tools.
+The `mcp-gateway` skill has the commands. `bb plugin disable bb--mcp-gateway`
+turns all of it off and keeps the stored connections.
+
 App links: explicit Markdown links to apps such as Linear and Reflect open on
 the viewing device, with confirmation unless that scheme was previously
 allowed. Choose Always allow to save an approval on that device. Settings →
@@ -263,10 +268,6 @@ continued.
 `sharing` lets you invite other people to this bb and choose what each may see and
 do; it needs Require sign-in. See `bb guide people`. While it is off, only the owner
 can use the bb, and the people and their roles are kept.
-`mcpGateway` turns on the MCP connections plugin: connect an MCP server to bb
-once with `bb mcp-gateway add <url>` and call its tools from any thread. While
-it is off the plugin registers nothing and stored connections are kept. The
-`mcp-gateway` skill has the commands. It defaults on for early adopters.
 `storedTimeline` keeps each thread's timeline ready to show instead of
 rebuilding it from the thread's history. It defaults on for early adopters.
 Turning it off with `bb settings experiment storedTimeline off` goes back to
@@ -274,8 +275,8 @@ rebuilding and removes the kept rows.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
-`replyToThreads`, `bbHarness`, `mcpGateway`, `sidebarPagination`, and
-`storedTimeline`; an experiment you set yourself keeps your value.
+`replyToThreads`, `bbHarness`, `sidebarPagination`, and `storedTimeline`; an
+experiment you set yourself keeps your value.
 
 Launcher settings
 

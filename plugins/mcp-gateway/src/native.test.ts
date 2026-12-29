@@ -23,7 +23,7 @@ import {
   nativeMcpServer,
 } from "./native.js";
 import { loadSecretBox } from "./secrets.js";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
 import {
@@ -59,11 +59,10 @@ async function listenFakeServer(
   return `http://127.0.0.1:${port}/mcp`;
 }
 
-async function loadPlugin(experiments: readonly string[] = [EXPERIMENT_KEY]) {
+async function loadPlugin() {
   const host = createFakePluginHost({
     pluginId: PLUGIN_ID,
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments,
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
@@ -134,21 +133,16 @@ async function initialize(
 }
 
 describe("handing the gateway to agents", () => {
-  it("contributes nothing while the experiment is off or no connection is enabled", async () => {
-    const off = await loadPlugin([]);
-    expect(off.harness.registrations.experimental_mcpServersProvider).toBe(
-      null,
-    );
-
-    const on = await loadPlugin();
-    const resolve = on.harness.behavior.experimental_resolveMcpServers;
+  it("contributes nothing while no connection is enabled", async () => {
+    const host = await loadPlugin();
+    const resolve = host.harness.behavior.experimental_resolveMcpServers;
     expect(await resolve(contextFor("thr_1", "claude-code"))).toEqual([]);
 
     const url = await listenFakeServer();
-    await on.harness.behavior.runCli(["add", url, "--slug", "fake"]);
+    await host.harness.behavior.runCli(["add", url, "--slug", "fake"]);
     expect(await resolve(contextFor("thr_1", "claude-code"))).toHaveLength(1);
 
-    await on.harness.behavior.runCli(["disable", "fake"]);
+    await host.harness.behavior.runCli(["disable", "fake"]);
     expect(await resolve(contextFor("thr_1", "claude-code"))).toEqual([]);
   });
 

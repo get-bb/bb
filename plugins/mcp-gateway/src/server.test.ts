@@ -11,7 +11,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
 import { TOKEN_HEADER } from "./tokens.js";
@@ -57,11 +57,10 @@ async function listen(
   return `http://127.0.0.1:${port}/mcp`;
 }
 
-async function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
+async function load() {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments,
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
@@ -83,12 +82,6 @@ const tokenOutput = z.object({
 });
 
 describe("the gateway plugin", () => {
-  it("registers nothing while the experiment is off", async () => {
-    const { host } = await load([]);
-    expect(host.harness.registrations.httpRoutes).toEqual([]);
-    expect(host.harness.registrations.cli).toBeNull();
-  });
-
   it("adds a server, lists its tools and calls one from the CLI", async () => {
     const url = await listen("legacy", "s3cret");
     const { cli } = await load();

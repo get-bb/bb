@@ -12,7 +12,7 @@ import type { JsonValue } from "@get-bb/plugin/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
-import { EXPERIMENT_KEY, gatewayEntry } from "../server.js";
+import { gatewayEntry } from "../server.js";
 import { launchDigest } from "./contract.js";
 import { createStdioHostEntry } from "./host-entry.js";
 import { createHostRuntime } from "./host-runtime.js";
@@ -45,7 +45,6 @@ async function load(options: { permission?: string } = {}) {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
     experimental_callHostRpc: (call) =>
       entry.call(call.method as never, call.input as never),
   });

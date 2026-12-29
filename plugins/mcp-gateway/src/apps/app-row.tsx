@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Icon,
-  useExperiment,
-  type TimelineRendererProps,
-} from "@get-bb/plugin/ui";
+import { Icon, type TimelineRendererProps } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -23,7 +19,6 @@ import {
 type Contract = Client<typeof McpGateway, "app">;
 type AppView = NonNullable<Awaited<ReturnType<Contract["appsGet"]>>["app"]>;
 
-const EXPERIMENT = "mcpGateway";
 const GATEWAY_CALL_TOOL = "bb_mcp_call_tool";
 const MIN_HEIGHT = 120;
 const MAX_HEIGHT = 720;
@@ -310,13 +305,12 @@ function AppPanel({ app }: { app: AppView }) {
 
 export function McpAppRow(props: TimelineRendererProps) {
   const { row, Original } = props;
-  const enabled = useExperiment(EXPERIMENT);
   const rpc = useService(McpGateway);
   const [app, setApp] = useState<AppView | null>(null);
   const callId: unknown = row.callId;
   const settled = row.status !== "pending";
   useEffect(() => {
-    if (!enabled || !settled || typeof callId !== "string") return;
+    if (!settled || typeof callId !== "string") return;
     let current = true;
     rpc.appsGet({ threadId: row.threadId, callId }).then(
       (answer) => {
@@ -327,7 +321,7 @@ export function McpAppRow(props: TimelineRendererProps) {
     return () => {
       current = false;
     };
-  }, [enabled, settled, callId, row.threadId, rpc]);
+  }, [settled, callId, row.threadId, rpc]);
   return (
     <>
       {app === null ? null : <AppPanel app={app} />}
