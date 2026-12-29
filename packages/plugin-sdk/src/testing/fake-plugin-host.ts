@@ -2022,7 +2022,12 @@ function createFakePluginHostInternal(
       if (!pending) throw new Error(`no pending interaction "${id}"`);
       clearTimeout(pending.timer);
       pendingInteractions.delete(id);
-      pending.resolve({ outcome: "submitted", value });
+      const person = fakePeople.asking();
+      pending.resolve({
+        outcome: "submitted",
+        value,
+        ...(person === undefined ? {} : { experimental_personId: person.id }),
+      });
     },
     cancelInteraction(id) {
       const pending = pendingInteractions.get(id);

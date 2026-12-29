@@ -144,7 +144,11 @@ export type PluginInteractionCancelReason =
   | "timeout";
 
 export type PluginInteractionResult =
-  | { outcome: "submitted"; value: JsonValue }
+  | {
+      outcome: "submitted";
+      value: JsonValue;
+      experimental_personId?: string;
+    }
   | { outcome: "cancelled"; reason: PluginInteractionCancelReason };
 
 type DescribePluginSubmission = NonNullable<
@@ -752,6 +756,9 @@ export class PendingInteractionLifecycle {
     this.settlePluginWaiter(interaction.id, {
       outcome: "submitted",
       value: args.value,
+      ...(args.answeredBy === undefined
+        ? {}
+        : { experimental_personId: args.answeredBy }),
     });
     this.settlePluginInteractionTerminalSideEffects(interaction);
     return interaction;

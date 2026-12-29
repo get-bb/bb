@@ -1,6 +1,7 @@
 import {
   Hosts,
   Interactions,
+  People,
   Providers,
   Storage,
   System,
@@ -18,8 +19,17 @@ import { UsageSource } from "./src/usage-contract.js";
 import { createUsageSource } from "./src/usage-source.js";
 
 export default definePlugin({
-  inject: [CodexAi, Hosts, Interactions, Providers, Storage, System, Threads],
-  optional: [AiServices, UsageSources],
+  inject: [
+    CodexAi,
+    Hosts,
+    Interactions,
+    People,
+    Providers,
+    Storage,
+    System,
+    Threads,
+  ],
+  optional: [AiServices],
   provides: [UsageSource],
   settings: {
     memoryEnabled: {

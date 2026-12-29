@@ -74,6 +74,8 @@ export default definePlugin({
   give back.
 - `ctx.people.actAs(personId, run)` does something later with the rights of one
   person, such as a schedule that they made.
+- `ctx.interactions.request` says who answered, as `personId`. When you send the
+  answer on yourself, do it with `actAs`, or it counts as the owner's.
 - A listener, a timer and `ctx.effect` are your plugin's own work.
 
 The owner can close a plugin for everyone else, and can open one whose author said

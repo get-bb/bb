@@ -1166,7 +1166,15 @@ export type PluginInteractionCancelReason =
   | "timeout";
 
 export type PluginInteractionResult =
-  | { outcome: "submitted"; value: JsonValue }
+  | {
+      outcome: "submitted";
+      value: JsonValue;
+      /**
+       * Who answered. When you send the answer on yourself, do it as them with
+       * `experimental_people.actAs`, or it counts as the owner's.
+       */
+      experimental_personId?: string;
+    }
   | { outcome: "cancelled"; reason: PluginInteractionCancelReason };
 
 /**

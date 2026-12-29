@@ -16,13 +16,18 @@ export interface FakePeople {
    * environment or a machine, and `bb` is the role on everything.
    */
   add(name: string, roles?: Readonly<Record<string, PluginAccessRole>>): Person;
-  /** Make the calls in `run` as this person. */
+  /** Make the calls in `run` as this person, also answers to a form. */
   as<T>(person: Person, run: () => Promise<T>): Promise<T>;
   /** What `experimental_tunnelAccounts` answers. */
   tunnelAccounts: { accountIds: string[]; acceptsJoins: boolean };
 }
 
-export function createFakePeople(): { harness: FakePeople; service: People } {
+export function createFakePeople(): {
+  harness: FakePeople;
+  service: People;
+  /** The person that `as` or `actAs` set, if any. */
+  asking(): Person | undefined;
+} {
   const owner: Person = { id: "usr_fake_owner", name: "Owner", isOwner: true };
   const others = new Map<
     string,
@@ -70,6 +75,7 @@ export function createFakePeople(): { harness: FakePeople; service: People } {
     },
   };
   return {
+    asking: () => asking.getStore(),
     service,
     harness: {
       owner,

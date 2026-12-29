@@ -5,6 +5,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Textarea } from "@/components/ui/textarea";
+import { isNonImeKey } from "@/lib/ime-keyboard";
 import { closeNote, useDraft, writeDraft } from "../notes";
 import { useLive } from "../live";
 import { useChange, useMe } from "../people";
@@ -62,9 +63,8 @@ function Box({ text, threadId }: { text: string; threadId: string }) {
     input.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") closeNote(threadId);
-    if (event.key !== "Enter" || event.shiftKey) return;
+    if (isNonImeKey(event, "Escape")) closeNote(threadId);
+    if (!isNonImeKey(event, "Enter") || event.shiftKey) return;
     event.preventDefault();
     void send();
   };
