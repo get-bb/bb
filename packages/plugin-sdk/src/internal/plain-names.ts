@@ -66,6 +66,7 @@ export type ComposerContributions = Omit<
   readonly plusMenuItems: readonly ComposerPlusMenuContribution[];
   /** Render each with `MenuEntry` and `kind: "send"`. */
   readonly sendMenuItems: readonly ComposerSendMenuContribution[];
+  /** Draw it in a `Content` of `@radix-ui/react-dropdown-menu`, which bb shares with plugins. */
   readonly MenuEntry: ComponentType<ComposerMenuEntryProps>;
 };
 
