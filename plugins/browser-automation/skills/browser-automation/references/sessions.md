@@ -35,7 +35,8 @@ A desktop session can't be extended: it ends at most 30 minutes after creation.
 - `stop` cancels running and queued work and releases a desktop tab. Cancelling
   a run or hitting its timeout also ends the session; open a new one to go on.
 - `close` also closes Chrome or the desktop tabs the session opened. It leaves a
-  tab you took over with `--tab`.
+  tab you took over with `--tab`, and every tab the user got through `stop` or
+  **Take over**.
 - With `--json`, a failure prints
   `{"ok":false,"error":{"code","message","hint"}}` on stdout.
   `session_unavailable` means the session stopped, expired, or was cancelled or
