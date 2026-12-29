@@ -10,6 +10,7 @@ import {
   System,
   Threads,
 } from "@get-bb/plugin";
+import { LocalSettings } from "@get-bb/plugin/bb-only";
 import {
   addedTo,
   fakeInApp,
@@ -40,6 +41,7 @@ const app = await loadPluginApp(() => import("./app"), {
     fakeInApp(Navigate, { openUrl, settingsHref: () => "/settings" }),
     fakeInApp(Projects, { observe: () => noProjects }),
     fakeInApp(Threads, { list: async () => [] }),
+    fakeInApp(LocalSettings, { browserImport: null }),
     fakeInApp(System, {
       observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
       settings: { updateExperiments } as never,

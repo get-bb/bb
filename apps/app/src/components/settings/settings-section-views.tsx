@@ -1,4 +1,3 @@
-export { BrowserSettingsSection } from "./BrowserSettingsSection";
 export { KeyboardSettingsSection } from "./KeyboardSettingsSection";
 export { MarketplacesSettingsSection } from "./MarketplacesSettingsSection";
 export { MachineAccessSettings } from "@/components/machines/MachineAccessSettings";

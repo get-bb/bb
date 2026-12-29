@@ -1,58 +1,9 @@
+import type { DesktopBrowserImportFailureReason } from "@bb/host-daemon-contract";
 import type {
-  DesktopBrowserImportFailureReason,
-  DesktopBrowserImportOutcome,
-  DesktopBrowserImportSource,
-} from "@bb/host-daemon-contract";
-
-export interface BrowserImportRecord {
-  at: number;
-  profileName: string;
-  imported: number;
-  skipped: number;
-  skippedDomains: readonly string[];
-}
-
-export type BrowserImportRecords = Readonly<
-  Partial<Record<DesktopBrowserImportSource["id"], BrowserImportRecord>>
->;
-
-export const BROWSER_IMPORT_RECORDS_STORAGE_KEY = "bb:browser-import:records";
-
-export function readBrowserImportRecords(
-  storage: Pick<Storage, "getItem"> | null,
-): BrowserImportRecords {
-  try {
-    const raw = storage?.getItem(BROWSER_IMPORT_RECORDS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const records: Partial<Record<string, BrowserImportRecord>> = {};
-    for (const [id, value] of Object.entries(parsed)) {
-      if (typeof value !== "object" || value === null) continue;
-      const record = value as Partial<BrowserImportRecord>;
-      if (
-        typeof record.at !== "number" ||
-        typeof record.profileName !== "string" ||
-        typeof record.imported !== "number" ||
-        typeof record.skipped !== "number" ||
-        !Array.isArray(record.skippedDomains)
-      )
-        continue;
-      records[id] = {
-        at: record.at,
-        profileName: record.profileName,
-        imported: record.imported,
-        skipped: record.skipped,
-        skippedDomains: record.skippedDomains.filter(
-          (domain): domain is string => typeof domain === "string",
-        ),
-      };
-    }
-    return records as BrowserImportRecords;
-  } catch {
-    return {};
-  }
-}
+  BrowserImportOutcome,
+  BrowserImportRecord,
+  BrowserImportSource,
+} from "@get-bb/plugin/bb-only";
 
 export type BrowserImportDialogStep =
   | { step: "configure" }
@@ -62,7 +13,7 @@ export type BrowserImportDialogStep =
   | { step: "blocked"; reason: DesktopBrowserImportFailureReason };
 
 export function initialDialogStep(
-  source: DesktopBrowserImportSource,
+  source: BrowserImportSource,
 ): BrowserImportDialogStep {
   if (source.unavailable === "browserRunning")
     return { step: "blocked", reason: "browserRunning" };
@@ -84,9 +35,9 @@ export function failedDialogStep(
 }
 
 export function sourceAfterFailure(
-  source: DesktopBrowserImportSource,
+  source: BrowserImportSource,
   reason: DesktopBrowserImportFailureReason,
-): DesktopBrowserImportSource | null {
+): BrowserImportSource | null {
   switch (reason) {
     case "browserRunning":
     case "needsFullDiskAccess":
@@ -99,7 +50,7 @@ export function sourceAfterFailure(
 }
 
 export function refreshedDialogStep(
-  source: DesktopBrowserImportSource | undefined,
+  source: BrowserImportSource | undefined,
   previous: BrowserImportDialogStep,
 ): BrowserImportDialogStep {
   if (source === undefined) return { step: "blocked", reason: "unknownSource" };
@@ -113,15 +64,13 @@ export function canCloseDialog(step: BrowserImportDialogStep): boolean {
   return step.step !== "importing";
 }
 
-export function needsProfileChoice(
-  source: DesktopBrowserImportSource,
-): boolean {
+export function needsProfileChoice(source: BrowserImportSource): boolean {
   return source.unavailable === undefined && source.profiles.length > 1;
 }
 
 export function preferredSourceProfileDirectory(
   current: string | null,
-  source: DesktopBrowserImportSource,
+  source: BrowserImportSource,
 ): string | null {
   if (
     current !== null &&
@@ -132,7 +81,7 @@ export function preferredSourceProfileDirectory(
 }
 
 export function recordFromOutcome(
-  outcome: DesktopBrowserImportOutcome & { ok: true },
+  outcome: BrowserImportOutcome & { ok: true },
   profileName: string,
   at: number,
 ): BrowserImportRecord {
@@ -158,8 +107,8 @@ export function formatSkippedDomains(domains: readonly string[]): string {
 }
 
 export function listedSources(
-  sources: readonly DesktopBrowserImportSource[],
-): DesktopBrowserImportSource[] {
+  sources: readonly BrowserImportSource[],
+): BrowserImportSource[] {
   return sources.filter(
     (source) =>
       source.unavailable !== "unsupportedPlatform" &&
@@ -177,9 +126,7 @@ export interface SourceRowPresentation {
   actionLabel: string;
 }
 
-export function totalCookies(
-  source: DesktopBrowserImportSource,
-): number | undefined {
+export function totalCookies(source: BrowserImportSource): number | undefined {
   let total = 0;
   let known = false;
   for (const profile of source.profiles) {
@@ -191,7 +138,7 @@ export function totalCookies(
 }
 
 export function presentSourceRow(
-  source: DesktopBrowserImportSource,
+  source: BrowserImportSource,
   record: BrowserImportRecord | undefined,
 ): SourceRowPresentation {
   const profileCount = source.profiles.length;

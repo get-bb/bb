@@ -11,12 +11,13 @@ import {
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { Sharing } from "@get-bb/plugin/bb-only";
+import { LocalSettings, Sharing } from "@get-bb/plugin/bb-only";
 import { lazy } from "@get-bb/plugin/ui";
 import { Settings, SettingsView } from "./contract";
 import {
   aiServicesSection,
   archivedSection,
+  browserSection,
   communitySection,
   devicesSection,
   environmentVariablesSection,
@@ -30,6 +31,7 @@ import {
 
 const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
+const Browser = lazy(() => import("./sections/browser"));
 const ProjectsSettings = lazy(() => import("./sections/projects"));
 const ProjectSettings = lazy(() => import("./sections/project"));
 const MachinesSettings = lazy(() => import("./sections/machines"));
@@ -54,6 +56,7 @@ export default definePlugin({
     Access,
     AiServices,
     Hosts,
+    LocalSettings,
     Navigate,
     People,
     Projects,
@@ -78,6 +81,12 @@ export default definePlugin({
       order: 20,
       data: aiServicesSection,
       component: AiServicesSettings,
+    });
+    section.add({
+      id: "browser",
+      order: 50,
+      data: browserSection,
+      component: Browser,
     });
     section.add({
       id: "projects",

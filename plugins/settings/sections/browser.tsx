@@ -1,41 +1,40 @@
 import { ExpandableText } from "@bb/shared-ui/expandable-text";
 import { useEffect, useState } from "react";
-import type { BbDesktopBrowserApi } from "@bb/desktop-contract";
-import {
-  DESKTOP_BROWSER_IMPORT_FAILURE_COPY,
-  type DesktopBrowserImportOutcome,
-  type DesktopBrowserImportSource,
-} from "@bb/host-daemon-contract";
+import { toast } from "sonner";
+import { DESKTOP_BROWSER_IMPORT_FAILURE_COPY } from "@bb/host-daemon-contract";
 import { Button } from "@bb/shared-ui/button";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { appToast } from "@/components/ui/app-toast";
 import {
   SettingsBadge,
   SettingsRow,
   SettingsRowList,
   SettingsSection,
 } from "@bb/shared-ui/settings-section";
-import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
-import { BrowserImportDialog } from "./BrowserImportDialog";
-import { BrowserSourceIcon } from "./BrowserSourceIcon";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import {
-  BROWSER_IMPORT_RECORDS_STORAGE_KEY,
+  LocalSettings,
+  type BrowserImport,
+  type BrowserImportOutcome,
+  type BrowserImportRecords,
+  type BrowserImportSource,
+} from "@get-bb/plugin/bb-only";
+import { BrowserImportDialog } from "./browser-import-dialog";
+import { BrowserSourceIcon } from "./browser-source-icon";
+import {
   formatCookieCount,
   listedSources,
   needsProfileChoice,
   presentSourceRow,
-  readBrowserImportRecords,
   recordFromOutcome,
   sourceAfterFailure,
-  type BrowserImportRecords,
   type SourceRowTone,
 } from "./browser-import-wizard";
 
 type SourcesState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; sources: DesktopBrowserImportSource[] };
+  | { status: "ready"; sources: BrowserImportSource[] };
 
 const DOT_TONE_CLASS: Record<SourceRowTone, string> = {
   ready: "bg-success",
@@ -43,26 +42,18 @@ const DOT_TONE_CLASS: Record<SourceRowTone, string> = {
   idle: "border border-muted-foreground",
 };
 
-function localStorageOrNull(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function markSourcesLoading(current: SourcesState): SourcesState {
   return current.status === "ready" ? current : { status: "loading" };
 }
 
 function loadImportSources(
-  desktopBrowser: BbDesktopBrowserApi | null,
+  browserImport: BrowserImport | null,
   setState: (state: SourcesState) => void,
   setNow: (now: number) => void,
 ): void {
-  if (!desktopBrowser?.listImportSources) return;
-  desktopBrowser
-    .listImportSources()
+  if (browserImport === null) return;
+  browserImport
+    .listSources()
     .then((result) => {
       setNow(Date.now());
       setState({ status: "ready", sources: result.sources });
@@ -78,20 +69,11 @@ function loadImportSources(
     );
 }
 
-function writeBrowserImportRecords(records: BrowserImportRecords): void {
-  const storage = localStorageOrNull();
-  if (storage === null) return;
-  const serialized = JSON.stringify(records);
-  try {
-    storage.setItem(BROWSER_IMPORT_RECORDS_STORAGE_KEY, serialized);
-  } catch {
-    return;
-  }
-}
+const NO_RECORDS: BrowserImportRecords = {};
 
 interface BrowserRowProps {
-  source: DesktopBrowserImportSource;
-  record: BrowserImportRecords[DesktopBrowserImportSource["id"]];
+  source: BrowserImportSource;
+  record: BrowserImportRecords[BrowserImportSource["id"]];
   now: number;
   pending: boolean;
   onImport: () => void;
@@ -165,69 +147,58 @@ function BrowserRow({
   );
 }
 
-export interface BrowserSettingsSectionContentProps {
-  desktopBrowser: BbDesktopBrowserApi | null;
-}
-
-export function BrowserSettingsSectionContent({
-  desktopBrowser,
-}: BrowserSettingsSectionContentProps) {
-  const supported = desktopBrowser?.listImportSources !== undefined;
+export default function BrowserSettings() {
+  const { browserImport } = useService(LocalSettings);
+  const supported = browserImport !== null;
   const [state, setState] = useState<SourcesState>({ status: "loading" });
-  const [records, setRecords] = useState<BrowserImportRecords>(() =>
-    readBrowserImportRecords(localStorageOrNull()),
+  const records =
+    useObserve(browserImport?.records.observe())?.data ?? NO_RECORDS;
+  const [dialogSource, setDialogSource] = useState<BrowserImportSource | null>(
+    null,
   );
-  const [dialogSource, setDialogSource] =
-    useState<DesktopBrowserImportSource | null>(null);
   const [pendingSourceIds, setPendingSourceIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [now, setNow] = useState(() => Date.now());
   const anyPending = pendingSourceIds.size > 0;
-  const [sourcesFor, setSourcesFor] = useState(desktopBrowser);
-  if (sourcesFor !== desktopBrowser) {
-    setSourcesFor(desktopBrowser);
-    if (desktopBrowser?.listImportSources) setState(markSourcesLoading);
-  }
-
   const refresh = () => {
-    if (!desktopBrowser?.listImportSources) return;
+    if (browserImport === null) return;
     setState(markSourcesLoading);
-    loadImportSources(desktopBrowser, setState, setNow);
+    loadImportSources(browserImport, setState, setNow);
   };
 
   useEffect(() => {
-    loadImportSources(desktopBrowser, setState, setNow);
-  }, [desktopBrowser]);
+    loadImportSources(browserImport, setState, setNow);
+  }, [browserImport]);
 
   const recordImport = (
-    source: DesktopBrowserImportSource,
+    source: BrowserImportSource,
     profileName: string,
-    outcome: DesktopBrowserImportOutcome & { ok: true },
+    outcome: BrowserImportOutcome & { ok: true },
   ) => {
     const importedAt = Date.now();
     const record = recordFromOutcome(outcome, profileName, importedAt);
     setNow(importedAt);
-    setRecords((current) => {
-      const next: BrowserImportRecords = { ...current, [source.id]: record };
-      writeBrowserImportRecords(next);
-      return next;
+    const kept = browserImport?.records;
+    kept?.set({
+      ...kept.observe().getSnapshot().data,
+      [source.id]: record,
     });
-    appToast.success(
+    toast.success(
       outcome.imported > 0
         ? `Imported ${formatCookieCount(outcome.imported)} from ${source.name}`
         : `No cookies were imported from ${source.name}`,
     );
   };
 
-  const importDirectly = (source: DesktopBrowserImportSource) => {
+  const importDirectly = (source: BrowserImportSource) => {
     const profile = source.profiles[0];
-    if (!profile || !desktopBrowser?.importCookies) {
+    if (!profile || !browserImport?.importCookies) {
       setDialogSource(source);
       return;
     }
     setPendingSourceIds((current) => new Set(current).add(source.id));
-    desktopBrowser
+    browserImport
       .importCookies({
         sourceId: source.id,
         sourceProfileDirectory: profile.directory,
@@ -240,12 +211,12 @@ export function BrowserSettingsSectionContent({
         const blocked = sourceAfterFailure(source, outcome.reason);
         if (blocked) setDialogSource(blocked);
         else
-          appToast.error(
+          toast.error(
             `${source.name}: ${DESKTOP_BROWSER_IMPORT_FAILURE_COPY[outcome.reason]}`,
           );
       })
       .catch(() => {
-        appToast.error(`Could not read ${source.name}'s cookies.`);
+        toast.error(`Could not read ${source.name}'s cookies.`);
       })
       .finally(() => {
         setPendingSourceIds((current) => {
@@ -316,11 +287,11 @@ export function BrowserSettingsSectionContent({
           <code>bb browser import-cookies</code>.
         </p>
       ) : null}
-      {dialogSource && desktopBrowser ? (
+      {dialogSource && browserImport ? (
         <BrowserImportDialog
           key={`${dialogSource.id}:${dialogSource.unavailable ?? "ready"}`}
           source={dialogSource}
-          desktopBrowser={desktopBrowser}
+          browserImport={browserImport}
           onClose={() => {
             setDialogSource(null);
             refresh();
@@ -330,9 +301,4 @@ export function BrowserSettingsSectionContent({
       ) : null}
     </>
   );
-}
-
-export function BrowserSettingsSection() {
-  const [desktopBrowser] = useState(getDesktopBrowserApi);
-  return <BrowserSettingsSectionContent desktopBrowser={desktopBrowser} />;
 }

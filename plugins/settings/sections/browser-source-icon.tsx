@@ -1,12 +1,12 @@
-import type { DesktopBrowserImportSource } from "@bb/host-daemon-contract";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
+import type { BrowserImportSource } from "@get-bb/plugin/bb-only";
 
 export function BrowserSourceIcon({
   source,
   className,
 }: {
-  source: Pick<DesktopBrowserImportSource, "name" | "icon">;
+  source: Pick<BrowserImportSource, "name" | "icon">;
   className?: string;
 }) {
   if (source.icon) {

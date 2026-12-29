@@ -1,25 +1,22 @@
 // @vitest-environment jsdom
 
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import type { BbDesktopBrowserApi } from "@bb/desktop-contract";
-import type { DesktopBrowserImportSource } from "@bb/host-daemon-contract";
+  LocalSettings,
+  type BrowserImport,
+  type BrowserImportRecords,
+  type BrowserImportSource,
+} from "@get-bb/plugin/bb-only";
+import { fakeInApp } from "@get-bb/plugin/testing/app";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BrowserSettingsSectionContent } from "./BrowserSettingsSection";
-import { BROWSER_IMPORT_RECORDS_STORAGE_KEY } from "./browser-import-wizard";
+import { choiceOf } from "../testing/choice";
+import { renderSection } from "../testing/render-section";
 
-vi.mock("@/components/ui/app-toast", () => ({
-  appToast: { success: vi.fn(), error: vi.fn() },
-}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
-const sources: DesktopBrowserImportSource[] = [
+const sources: BrowserImportSource[] = [
   {
     id: "chrome",
     name: "Google Chrome",
@@ -44,32 +41,22 @@ const sources: DesktopBrowserImportSource[] = [
   },
 ];
 
-function makeDesktopBrowser(
-  overrides: Partial<BbDesktopBrowserApi> = {},
-): BbDesktopBrowserApi {
-  const noop = () => undefined;
+function makeBrowserImport(overrides: Partial<BrowserImport> = {}) {
   return {
-    attach: noop,
-    detach: noop,
-    navigate: noop,
-    goBack: noop,
-    goForward: noop,
-    reload: noop,
-    stop: noop,
-    setBounds: noop,
-    setVisible: noop,
-    onState: () => noop,
-    onOpenTab: () => noop,
-    listImportSources: vi.fn(async () => ({ sources })),
+    listSources: vi.fn(async () => ({ sources })),
     importCookies: vi.fn(async () => ({
       ok: true as const,
       imported: 2,
       skipped: 1,
       skippedDomains: ["accounts.example.com"],
     })),
+    records: choiceOf<BrowserImportRecords>({}),
     ...overrides,
   };
 }
+
+const show = (browserImport: BrowserImport | null) =>
+  renderSection("browser", [fakeInApp(LocalSettings, { browserImport })]);
 
 function rowButton(id: string): HTMLButtonElement {
   const button = screen
@@ -79,29 +66,26 @@ function rowButton(id: string): HTMLButtonElement {
   return button;
 }
 
-afterEach(() => {
-  cleanup();
-  window.localStorage.clear();
-});
+afterEach(cleanup);
 
-describe("BrowserSettingsSectionContent", () => {
+describe("browser settings", () => {
   it.each(["firefox", `storage-${"b".repeat(64)}`])(
     "imports %s directly and records it in the row",
     async (sourceId) => {
-      const desktopBrowser = makeDesktopBrowser({
-        listImportSources: vi.fn(async () => ({
+      const browserImport = makeBrowserImport({
+        listSources: vi.fn(async () => ({
           sources: sources.map((source) =>
             source.id === "firefox" ? { ...source, id: sourceId } : source,
           ),
         })),
       });
-      render(<BrowserSettingsSectionContent desktopBrowser={desktopBrowser} />);
+      await show(browserImport);
       await waitFor(() => expect(screen.getByText("Firefox")).toBeDefined());
       fireEvent.click(rowButton(sourceId));
       await waitFor(() =>
         expect(screen.getByText("default · 2 cookies imported")).toBeDefined(),
       );
-      expect(desktopBrowser.importCookies).toHaveBeenCalledWith({
+      expect(browserImport.importCookies).toHaveBeenCalledWith({
         sourceId,
         sourceProfileDirectory: "Profiles/p1",
       });
@@ -109,18 +93,15 @@ describe("BrowserSettingsSectionContent", () => {
         screen.getByText("1 skipped (accounts.example.com)"),
       ).toBeDefined();
       expect(screen.getByText("imported just now")).toBeDefined();
-      expect(
-        JSON.parse(
-          window.localStorage.getItem(BROWSER_IMPORT_RECORDS_STORAGE_KEY) ??
-            "{}",
-        )[sourceId].imported,
-      ).toBe(2);
+      expect(browserImport.records.observe().getSnapshot().data).toMatchObject({
+        [sourceId]: { imported: 2 },
+      });
     },
   );
 
   it("asks for a profile when a browser has several, then imports it", async () => {
-    const desktopBrowser = makeDesktopBrowser();
-    render(<BrowserSettingsSectionContent desktopBrowser={desktopBrowser} />);
+    const browserImport = makeBrowserImport();
+    await show(browserImport);
     await waitFor(() =>
       expect(screen.getByText("Google Chrome")).toBeDefined(),
     );
@@ -135,7 +116,7 @@ describe("BrowserSettingsSectionContent", () => {
   });
 
   it("rechecks a running browser from its row", async () => {
-    const listImportSources = vi
+    const listSources = vi
       .fn()
       .mockResolvedValueOnce({ sources })
       .mockResolvedValue({
@@ -151,14 +132,18 @@ describe("BrowserSettingsSectionContent", () => {
             : source,
         ),
       });
-    render(
-      <BrowserSettingsSectionContent
-        desktopBrowser={makeDesktopBrowser({ listImportSources })}
-      />,
-    );
+    await show(makeBrowserImport({ listSources }));
     await waitFor(() => expect(screen.getByText("Brave")).toBeDefined());
     fireEvent.click(rowButton("brave"));
     await waitFor(() => expect(rowButton("brave").textContent).toBe("Import…"));
     expect(screen.getByText("5 cookies")).toBeDefined();
+  });
+
+  it("says so outside the desktop app", async () => {
+    await show(null);
+    expect(
+      await screen.findByText("Only available in the bb desktop app."),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
   });
 });

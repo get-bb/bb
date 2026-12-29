@@ -5,7 +5,6 @@ import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
 import { generalSection } from "./general";
 import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
-import { browserSection } from "./browser";
 import { filesSection } from "./files";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
@@ -49,10 +48,6 @@ const sections = {
   keyboard: {
     data: keyboardSection,
     component: sectionView("KeyboardSettingsSection"),
-  },
-  browser: {
-    data: browserSection,
-    component: sectionView("BrowserSettingsSection"),
   },
   files: { data: filesSection, component: sectionView("FilesSettings") },
   updates: {

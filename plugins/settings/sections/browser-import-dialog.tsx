@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { BbDesktopBrowserApi } from "@bb/desktop-contract";
 import {
   DESKTOP_BROWSER_IMPORT_FAILURE_COPY,
   isRetryableDesktopBrowserImportReason,
-  type DesktopBrowserImportOutcome,
-  type DesktopBrowserImportSource,
 } from "@bb/host-daemon-contract";
 import { Button } from "@bb/shared-ui/button";
 import {
@@ -16,7 +13,12 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { BrowserSourceIcon } from "./BrowserSourceIcon";
+import type {
+  BrowserImport,
+  BrowserImportOutcome,
+  BrowserImportSource,
+} from "@get-bb/plugin/bb-only";
+import { BrowserSourceIcon } from "./browser-source-icon";
 import {
   canCloseDialog,
   failedDialogStep,
@@ -27,14 +29,14 @@ import {
   type BrowserImportDialogStep,
 } from "./browser-import-wizard";
 
-export interface BrowserImportDialogProps {
-  source: DesktopBrowserImportSource;
-  desktopBrowser: BbDesktopBrowserApi;
+interface BrowserImportDialogProps {
+  source: BrowserImportSource;
+  browserImport: BrowserImport;
   onClose: () => void;
   onImported: (
-    source: DesktopBrowserImportSource,
+    source: BrowserImportSource,
     profileName: string,
-    outcome: DesktopBrowserImportOutcome & { ok: true },
+    outcome: BrowserImportOutcome & { ok: true },
   ) => void;
 }
 
@@ -46,7 +48,7 @@ const TILE_IDLE_CLASS = "border-border";
 
 export function BrowserImportDialog({
   source: initialSource,
-  desktopBrowser,
+  browserImport,
   onClose,
   onImported,
 }: BrowserImportDialogProps) {
@@ -73,14 +75,14 @@ export function BrowserImportDialog({
     if (
       sourceProfileDirectory === null ||
       selectedProfile === undefined ||
-      !desktopBrowser.importCookies
+      !browserImport.importCookies
     ) {
       setStep({ step: "blocked", reason: "unknownSourceProfile" });
       return;
     }
     const profileName = selectedProfile.name;
     setStep({ step: "importing" });
-    desktopBrowser
+    browserImport
       .importCookies({
         sourceId: source.id,
         sourceProfileDirectory,
@@ -100,11 +102,10 @@ export function BrowserImportDialog({
   };
 
   const recheck = () => {
-    if (!desktopBrowser.listImportSources) return;
     const previous = step;
     setStep({ step: "checking" });
-    desktopBrowser
-      .listImportSources()
+    browserImport
+      .listSources()
       .then((result) => {
         if (!mounted.current) return;
         const refreshed = result.sources.find(
@@ -168,10 +169,10 @@ export function BrowserImportDialog({
               <Button variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              {desktopBrowser.openFullDiskAccessSettings ? (
+              {browserImport.openFullDiskAccessSettings ? (
                 <Button
                   variant="outline"
-                  onClick={() => desktopBrowser.openFullDiskAccessSettings?.()}
+                  onClick={() => browserImport.openFullDiskAccessSettings?.()}
                 >
                   Open System Settings
                 </Button>

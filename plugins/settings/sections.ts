@@ -69,6 +69,15 @@ export const experimentsSection: SettingsSectionData = {
   },
 };
 
+export const browserSection: SettingsSectionData = {
+  label: "Browser",
+  icon: "Browser",
+  search: {
+    keywords: ["cookies", "sessions", "import", "sign in", "login"],
+    settings: [],
+  },
+};
+
 export const projectsSection: SettingsSectionData = {
   label: "Projects",
   icon: "FolderGit",

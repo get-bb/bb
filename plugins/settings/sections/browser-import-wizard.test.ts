@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DesktopBrowserImportSource } from "@bb/host-daemon-contract";
+import type { BrowserImportSource } from "@get-bb/plugin/bb-only";
 import {
   canCloseDialog,
   failedDialogStep,
@@ -9,12 +9,11 @@ import {
   needsProfileChoice,
   preferredSourceProfileDirectory,
   presentSourceRow,
-  readBrowserImportRecords,
   refreshedDialogStep,
   sourceAfterFailure,
 } from "./browser-import-wizard";
 
-const ready: DesktopBrowserImportSource = {
+const ready: BrowserImportSource = {
   id: "chrome",
   name: "Google Chrome",
   profiles: [
@@ -135,34 +134,7 @@ describe("browser import dialog steps", () => {
     ).toMatchObject({ status: "No cookies yet", action: "none" });
   });
 
-  it("reads persisted import records defensively", () => {
-    const storage = new Map<string, string>();
-    const fake = { getItem: (key: string) => storage.get(key) ?? null };
-    expect(readBrowserImportRecords(fake)).toEqual({});
-    storage.set("bb:browser-import:records", "not json");
-    expect(readBrowserImportRecords(fake)).toEqual({});
-    storage.set(
-      "bb:browser-import:records",
-      JSON.stringify({
-        chrome: {
-          at: 5,
-          profileName: "p",
-          imported: 1,
-          skipped: 0,
-          skippedDomains: ["x", 3],
-        },
-        firefox: { at: "bad" },
-      }),
-    );
-    expect(readBrowserImportRecords(fake)).toEqual({
-      chrome: {
-        at: 5,
-        profileName: "p",
-        imported: 1,
-        skipped: 0,
-        skippedDomains: ["x"],
-      },
-    });
+  it("shortens a long list of skipped sites", () => {
     expect(formatSkippedDomains(["a", "b", "c", "d"])).toBe(
       "a, b, c and 1 more",
     );
