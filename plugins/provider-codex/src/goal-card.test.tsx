@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexGoalBanner } from "./goal-card.js";
 

@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { startHost } from "@get-bb/plugin/testing/host";
 import { expect, it } from "vitest";
 import { ProjectCheckout } from "./contract.js";

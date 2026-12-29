@@ -12,10 +12,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeThreadResponse } from "@get-bb/plugin/testing";
 import {
   PullRequestStatus,
   type PullRequest,

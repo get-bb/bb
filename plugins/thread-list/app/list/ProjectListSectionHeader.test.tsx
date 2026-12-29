@@ -11,7 +11,7 @@ import type {
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import type { SectionThreadDndState } from "../dnd/useSectionThreadDnd.js";
 import { makeSidebarThread } from "../model/fixtures.js";
 import { SidebarScrollAreaProvider } from "../ui/sidebar.js";

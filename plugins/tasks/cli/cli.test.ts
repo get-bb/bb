@@ -12,9 +12,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import { createStore } from "../api";

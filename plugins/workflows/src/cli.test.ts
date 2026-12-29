@@ -2,7 +2,7 @@ import {
   createFakePluginHost,
   startPlugin,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import plugin from "./server.js";
 

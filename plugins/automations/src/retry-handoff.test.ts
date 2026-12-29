@@ -1,9 +1,7 @@
 import { definePlugin } from "@get-bb/plugin/server";
-import {
-  createFakePluginHost,
-  fakeService,
-  startPlugin,
-} from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { expect, it, vi } from "vitest";
 import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";

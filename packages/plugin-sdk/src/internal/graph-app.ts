@@ -78,6 +78,10 @@ export interface GraphAppEnv {
   readonly published?: boolean;
   /** Whether bb uses this entry for a service that it provides. */
   serves(service: GraphService): boolean;
+  /** Told about each entry for a slot of bb's own. Tests read them as they were written. */
+  added?(slot: string, entry: object): void;
+  /** What a test uses in place of one of bb's own services. */
+  faked?(service: string): object | undefined;
 }
 
 /** Core slots, by service and member. */
@@ -174,19 +178,33 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   function coreClient(service: GraphService) {
     const slots = Object.fromEntries(
       Object.entries(service.members).flatMap(([name, { kind }]) => {
-        const target = coreSlots[`${service.id}.${name}`];
+        const slot = `${service.id}.${name}`;
+        const target = coreSlots[slot];
         return kind === "slot" && target !== undefined
           ? [
               [
                 name,
                 Object.freeze({
-                  add: (item: object) => register(target, item),
+                  add(item: object) {
+                    const added = register(target, item);
+                    env.added?.(slot, item);
+                    return added;
+                  },
                 }),
               ],
             ]
           : [];
       }),
     );
+    const fake = env.faked?.(service.id);
+    if (fake)
+      return new Proxy(fake, {
+        get: (target, key) =>
+          Reflect.get(
+            Object.hasOwn(slots, key) ? slots : target,
+            key,
+          ) as unknown,
+      });
     const calls = appCalls(service.id, client.products, signal);
     if (service.id === "threads")
       return Object.freeze({ ...client.threads, ...calls });

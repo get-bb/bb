@@ -7,7 +7,7 @@ import type {
   PermissionModePickerProps,
   ProviderModelPickerProps,
 } from "@get-bb/plugin/ui";
-import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
+import { installTestPluginRuntime } from "@get-bb/plugin/bb-only/testing/app";
 import type {
   AgentExecutionUpdate,
   AutomationDetailResponse,

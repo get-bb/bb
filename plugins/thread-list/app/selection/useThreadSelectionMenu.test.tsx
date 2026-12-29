@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { makePluginProject, makeSidebarThread } from "../model/fixtures.js";
 import { resetPreferencesSyncForTest } from "../preferences/preferences-sync.js";
 

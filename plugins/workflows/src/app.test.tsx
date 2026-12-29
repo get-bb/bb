@@ -7,9 +7,10 @@ import {
   renderSlot,
   type LoadedApp,
   type RenderSlotOptions,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { definePlugin } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { threadRunsTag, Workflows, type WorkflowRunView } from "../contract.js";
 
 async function refreshTags(threadId: string): Promise<string[]> {

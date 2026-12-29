@@ -1,5 +1,8 @@
 import { HttpError } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { posix as path } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MAX_PREVIEW_BYTES } from "./contract";

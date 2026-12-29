@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ThreadSettledEvent } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
+  startPlugin,
+  type FakePluginHost,
+} from "@get-bb/plugin/bb-only/testing";
+import {
   fakeService,
   makeQueueEntry,
   makeThreadResponse,
   PluginContextStaleError,
-  startPlugin,
-  type FakePluginHost,
 } from "@get-bb/plugin/testing";
 import {
   ProviderRetry,

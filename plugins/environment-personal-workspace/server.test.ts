@@ -6,10 +6,9 @@ import type {
 } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import plugin from "./server.js";
 type Project = EnvironmentProviderCreateContext["project"];

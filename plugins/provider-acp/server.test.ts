@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import {
   fakeService,
   makeHostResponse,
   makeThreadResponse,
-  startPlugin,
 } from "@get-bb/plugin/testing";
 import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { z } from "zod";

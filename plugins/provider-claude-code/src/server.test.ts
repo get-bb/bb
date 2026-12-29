@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ProviderOptionsContext } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  fakeService,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeHostResponse } from "@get-bb/plugin/testing";
 import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { startHost } from "@get-bb/plugin/testing/host";
 import claudeCodePlugin from "../server.js";

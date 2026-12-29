@@ -5,10 +5,10 @@ import type {
 } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";

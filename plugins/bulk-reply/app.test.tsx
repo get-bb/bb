@@ -7,8 +7,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { experimental_makeActionContext } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { SidebarThread, ThreadActionTarget } from "@get-bb/plugin/ui";
 import { openReply } from "./app";
 

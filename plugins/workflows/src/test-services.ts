@@ -1,6 +1,7 @@
 import { Environments, Files, Providers, Threads } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { startPlugin, type createFakePluginHost } from "@get-bb/plugin/testing";
+import { type createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { migrations } from "./data.js";
 import type { createWorkflowService } from "./service.js";
 

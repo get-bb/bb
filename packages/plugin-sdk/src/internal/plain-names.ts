@@ -33,7 +33,11 @@ import { withPreviewNames, type Plain } from "./preview-names.js";
 export { withPlainNames, withPreviewNames } from "./preview-names.js";
 export type { Plain } from "./preview-names.js";
 
-export type { FileOpenOptions, FilePreviewOptions } from "../surface.js";
+export type {
+  ComposeOptions,
+  FileOpenOptions,
+  FilePreviewOptions,
+} from "../surface.js";
 export type FilePreviewProps = Omit<ExperimentalFilePreviewProps, "target"> & {
   /** The file as it is on the machine now. A wrong target shows nothing. */
   target: LiveFileTarget;

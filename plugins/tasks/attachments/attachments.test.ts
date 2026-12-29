@@ -1,7 +1,7 @@
 import { withServices, refreshedTags } from "../test-services";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { describe, expect, it } from "vitest";
 import { createTasksStore } from "../db";
 import {

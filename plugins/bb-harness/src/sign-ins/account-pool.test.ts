@@ -14,11 +14,9 @@ import { cacheLifetimeOf } from "../cache-lifetimes.js";
 import { createEchoModels } from "../echo-model.js";
 import { createAgentModels } from "../models.js";
 import { definePlugin } from "@get-bb/plugin/server";
-import {
-  createFakePluginHost,
-  fakeService,
-  startPlugin,
-} from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { PoolRoute } from "bb-plugin-account-pool/contract";
 import {
   accountPoolFrom,

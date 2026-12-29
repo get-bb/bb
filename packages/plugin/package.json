@@ -91,6 +91,18 @@
       "import": "./dist/bb-only/tables.js",
       "default": "./dist/bb-only/tables.js"
     },
+    "./bb-only/testing": {
+      "source": "./src/bb-only/testing/index.ts",
+      "types": "./dist/bb-only/testing/index.d.ts",
+      "import": "./dist/bb-only/testing/index.js",
+      "default": "./dist/bb-only/testing/index.js"
+    },
+    "./bb-only/testing/app": {
+      "source": "./src/bb-only/testing/app.ts",
+      "types": "./dist/bb-only/testing/app.d.ts",
+      "import": "./dist/bb-only/testing/app.js",
+      "default": "./dist/bb-only/testing/app.js"
+    },
     "./testing": {
       "source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",

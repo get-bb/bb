@@ -18,14 +18,14 @@ const listed = new Set([
 const description =
   "A name that starts with experimental_ says that it can change in any release. " +
   "1.0 promises that nothing here does, so every exported type is followed down to " +
-  "the last field. Test helpers and bb-only parts are not part of that promise.";
+  "the last field. Parts that are only for bb are not part of that promise.";
 
 it("shows no preview names to plugins", { timeout: 60_000 }, async () => {
   const { exports } = JSON.parse(
     await readFile(root + "package.json", "utf8"),
   ) as { exports: Record<string, { types: string }> };
   const entries = Object.entries(exports)
-    .filter(([name]) => !/internal|bb-only|testing/u.test(name))
+    .filter(([name]) => !/internal|bb-only/u.test(name))
     .map(([name, { types }]) => ({ name, path: root + types }));
   const program = ts.createProgram(
     entries.map(({ path }) => path),

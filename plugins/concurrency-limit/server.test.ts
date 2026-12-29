@@ -5,11 +5,10 @@ import type {
 } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
-  makeHostResponse,
   makeMessageDispatchHookContext,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { availableParallelism } from "node:os";
 import { startHost } from "@get-bb/plugin/testing/host";

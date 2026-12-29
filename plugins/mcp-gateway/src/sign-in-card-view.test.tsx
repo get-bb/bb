@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp } from "@get-bb/plugin/testing/app";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp } from "@get-bb/plugin/bb-only/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import {
   SIGN_IN_CHANGED,
   gatewayMethod,

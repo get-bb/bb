@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-import {
-  experimental_makeActionContext,
-  experimental_makePanelController,
-} from "@get-bb/plugin/testing";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { makePanelController } from "@get-bb/plugin/testing";
 
 import { expect, it, vi } from "vitest";
 import { gitApp as app } from "./ui/test-thread-context.js";
@@ -64,7 +62,7 @@ it("toggles the Diff tab through the thread's panel with Mod+D", async () => {
     id: "toggle-diff",
     defaultShortcut: { key: "d", mod: true },
   });
-  const panel = experimental_makePanelController({
+  const panel = makePanelController({
     toggleTab: vi.fn(() => true),
   });
   expect(

@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { isAllowedBaseUrl, resolveDefaultBaseUrl } from "./base-url.js";
 import {
   ADOPT_CONNECT_CREDENTIAL_METHOD,

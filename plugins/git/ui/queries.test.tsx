@@ -3,7 +3,7 @@
 import { act, cleanup, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { useGitBranches } from "./queries.js";
 import {
   gitService,

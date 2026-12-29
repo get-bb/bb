@@ -7,8 +7,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { ThreadListProps } from "@get-bb/plugin/ui";
 import { afterEach, expect, it, vi } from "vitest";
 import { makePluginProject, makeSidebarThread } from "./app/model/fixtures.js";

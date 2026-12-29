@@ -1,6 +1,7 @@
 import { System, type AiServiceDeclaration } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { afterEach, expect, it, vi } from "vitest";
 import { createCodexAiService } from "./ai-service.js";
 import { transcribeCodexVoice } from "./ai/chatgpt-client.js";

@@ -5,7 +5,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import {
   HOST_NAME_LOOKUP_TIMEOUT_MS,
   createServerAccessRecheck,

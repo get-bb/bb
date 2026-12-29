@@ -3,9 +3,8 @@ import {
   createFakePluginHost,
   startPlugin,
   makePluginAgentConfigurationContext,
-  makeQueueEntry,
-  makeThreadResponse,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeQueueEntry, makeThreadResponse } from "@get-bb/plugin/testing";
 import Ajv from "ajv";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {

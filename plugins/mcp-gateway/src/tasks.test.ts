@@ -2,9 +2,9 @@ import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";

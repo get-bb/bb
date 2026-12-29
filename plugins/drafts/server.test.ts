@@ -1,9 +1,9 @@
 import {
   createFakePluginHost,
   makeMessageDispatchHookContext,
-  makeQueueEntry,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeQueueEntry } from "@get-bb/plugin/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 import plugin from "./server.js";
 

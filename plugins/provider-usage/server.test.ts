@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { UsageSources } from "./contract.js";
 import entry from "./server.js";
 import {

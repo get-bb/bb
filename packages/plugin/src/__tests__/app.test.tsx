@@ -45,16 +45,15 @@ import {
 } from "../services.js";
 import { slot as dataSlot } from "../bb-only/index.js";
 import { useSlotEntries, type SlotEntry } from "../bb-only/app.js";
-import {
-  experimental_makeActionContext,
-  fakeService,
-} from "../testing/index.js";
+import { experimental_makeActionContext } from "../bb-only/testing/index.js";
+import { fakeService } from "../testing/index.js";
 import type {
   ComposerApi,
   ThreadActionItemInput,
   ThreadTabActionContext,
 } from "../ui.js";
-import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
+import { loadPluginApp, renderSlot } from "../bb-only/testing/app.js";
+import { addedTo } from "../testing/app.js";
 
 const Notes = defineService("notes", {
   title: state({ id: z.string(), output: z.string() }),
