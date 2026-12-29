@@ -117,6 +117,7 @@ const THREADS = [
 ];
 
 const scrollElement = document.createElement("div");
+document.body.append(scrollElement);
 
 function props(): PluginThreadListProps {
   return {
@@ -145,7 +146,9 @@ function renderList(
 
 function sectionHeaders(): string[] {
   return Array.from(
-    document.querySelectorAll('[data-sidebar-sticky-tier="label"] [title]'),
+    document.querySelectorAll(
+      '[data-sidebar-sticky-tier="label"] [title]:not([title="Archived"])',
+    ),
     (element) => element.getAttribute("title") ?? "",
   );
 }
@@ -165,6 +168,100 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
+  it("shows ten archived threads at first and reveals more in the same list", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    renderList(
+      {},
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [],
+          threads: Array.from({ length: 12 }, (_, index) =>
+            makeSidebarThread({
+              id: `thr_${index}`,
+              projectId: "proj_app",
+              title: `Archived ${index}`,
+              archivedAt: index + 1,
+            }),
+          ),
+        },
+      },
+    );
+    const section = await screen.findByTestId("sidebar-archived-section");
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Expand Archived section" }),
+    );
+    await within(section).findByText("Archived 11");
+    const rows = () => section.querySelectorAll("[data-sidebar-thread-id]");
+    expect(rows()).toHaveLength(10);
+    const showMore = within(section).getByRole("button", {
+      name: "Show more archived threads",
+    });
+    fireEvent.click(showMore);
+    expect(rows()).toHaveLength(12);
+    expect(showMore.isConnected).toBe(false);
+  });
+
+  it("lists archived threads in a section that starts closed, latest first", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    const fetchNextPage = vi.fn(async () => {});
+    renderList(
+      {},
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [],
+          threads: [
+            makeSidebarThread({
+              id: "thr_old",
+              projectId: "proj_app",
+              title: "Archived first",
+              archivedAt: 10,
+              createdAt: 9,
+            }),
+            makeSidebarThread({
+              id: "thr_new",
+              projectId: "proj_web",
+              title: "Archived last",
+              archivedAt: 20,
+              createdAt: 1,
+            }),
+          ],
+          archived: {
+            status: "ready",
+            hasNextPage: true,
+            isFetchingNextPage: false,
+            isFetchNextPageError: false,
+            fetchNextPage,
+          },
+        },
+      },
+    );
+    const section = await screen.findByTestId("sidebar-archived-section");
+    const toggle = within(section).getByRole("button", {
+      name: "Expand Archived section",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(section).queryByText("Archived last")).toBeNull();
+
+    fireEvent.click(toggle);
+    await within(section).findByText("Archived last");
+    expect(
+      Array.from(section.querySelectorAll("[data-sidebar-thread-id]"), (row) =>
+        row.getAttribute("data-sidebar-thread-id"),
+      ),
+    ).toEqual(["thr_new", "thr_old"]);
+    fireEvent.click(
+      within(section).getByRole("button", {
+        name: "Show more archived threads",
+      }),
+    );
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(toggle);
+    expect(within(section).queryByText("Archived last")).toBeNull();
+  });
+
   it.each([false, true])(
     "offers Load more in Custom without replacing pinned rows (mobile: %s)",
     async (mobile) => {

@@ -110,14 +110,10 @@ export const preferenceDefinitions = {
     "Show project groups that have no visible threads when organized by project.",
     null,
   ),
-  threadLifecycles: definePreference(
-    z
-      .array(z.enum(["active", "archived"]))
-      .min(1)
-      .max(2)
-      .refine((value) => new Set(value).size === value.length),
-    ["active"],
-    "Thread lifecycles shown in the list: active, archived, or both. At least one is required.",
+  showArchived: definePreference(
+    z.boolean(),
+    false,
+    "Open the Archived section at the end of the list, most recently archived threads first.",
     null,
   ),
   organizationMode: definePreference(

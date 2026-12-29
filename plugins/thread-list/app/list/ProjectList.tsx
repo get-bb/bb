@@ -5,6 +5,7 @@ import {
   ThreadListVisibilityMenuItems,
   type ThreadListVisibilityGroup,
 } from "./ThreadListVisibility.js";
+import { ArchivedThreadsSection } from "./ArchivedThreadsSection.js";
 import { SidebarDraftPresenceSync } from "./sidebarDraftPresence.js";
 import {
   memo,
@@ -137,6 +138,7 @@ export interface ProjectListProps {
 }
 
 interface ProjectListShellProps {
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -373,11 +375,15 @@ function ProjectListNavigationLoadingRow({
   );
 }
 
-export function ProjectListShell({ children }: ProjectListShellProps) {
+export function ProjectListShell({ children, footer }: ProjectListShellProps) {
   return (
     <ThreadRowNavigationProvider>
-      <SidebarStickyStack data-sidebar-sticky-density="compact-actions">
+      <SidebarStickyStack
+        data-sidebar-sticky-density="compact-actions"
+        className="grow"
+      >
         <SidebarGroupContent>{children}</SidebarGroupContent>
+        {footer}
       </SidebarStickyStack>
     </ThreadRowNavigationProvider>
   );
@@ -1320,7 +1326,6 @@ function ProjectListComponent({
     sections,
     projects,
     personalProject,
-    archived,
     page,
     projectNamesById,
   } = useSidebarData();
@@ -1725,7 +1730,18 @@ function ProjectListComponent({
         isCreatingSection: isCreateThreadSectionPending,
       }}
     >
-      <ProjectListShell>
+      <ProjectListShell
+        footer={
+          <ArchivedThreadsSection
+            selectedThreadId={selectedThreadId}
+            collapsedThreadIds={collapsedThreadIds}
+            collapsedEnvironmentIds={collapsedEnvironmentIds}
+            onProjectSelect={onProjectSelect}
+            onToggleThreadCollapsed={toggleThreadCollapsed}
+            onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
+          />
+        }
+      >
         <SidebarDraftPresenceSync threads={threads} />
         <ActiveSidebarModeSections
           mode={organizationMode}
@@ -1832,32 +1848,6 @@ function ProjectListComponent({
                 ? "Retry loading"
                 : "Load more threads"}
           </Button>
-        )}
-        {archived !== null && (
-          <>
-            {status === "ready" && archived.status !== "ready" && (
-              <div role="status">
-                {archived.status === "error"
-                  ? "Archived threads unavailable"
-                  : "Loading archived threads…"}
-              </div>
-            )}
-            {archived.hasNextPage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={archived.isFetchingNextPage}
-                onClick={() => void archived.fetchNextPage()}
-                aria-label="Load more archived threads"
-              >
-                {archived.isFetchingNextPage
-                  ? "Loading…"
-                  : archived.isFetchNextPageError
-                    ? "Retry loading"
-                    : "Show more"}
-              </Button>
-            )}
-          </>
         )}
       </ProjectListShell>
       {sectionCreateDialog}

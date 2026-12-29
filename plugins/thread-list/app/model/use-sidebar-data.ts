@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { useAtomValue } from "jotai";
 import {
-  sidebarThreadLifecyclesAtom,
+  sidebarShowArchivedAtom,
   sidebarOrganizationModeAtom,
   sidebarGroupThreadsByEnvironmentAtom,
   sidebarGroupByReadStatusAtom,
@@ -217,35 +217,45 @@ export function useSidebarProjectName(
   return projectId === null ? undefined : projectNamesById.get(projectId);
 }
 
-export function useSidebarData() {
-  const lifecycles = useAtomValue(sidebarThreadLifecyclesAtom);
-  const preferencesReady = usePreferencesReady();
+function usePaginatesActiveThreads(): boolean {
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const groupEnvironments = useAtomValue(sidebarGroupThreadsByEnvironmentAtom);
   const groupUnread = useAtomValue(sidebarGroupByReadStatusAtom);
   const sort = useAtomValue(sidebarChronologicalSortAtom);
   const direction = useAtomValue(sidebarSortDirectionAtom);
-  const paginate =
+  return (
     mode === "chronological" &&
     (sort === "updated" || sort === "none") &&
     direction !== "ascending" &&
     !groupEnvironments &&
-    !groupUnread &&
-    lifecycles.length === 1 &&
-    lifecycles[0] === "active";
+    !groupUnread
+  );
+}
+
+export function useSidebarData() {
+  const preferencesReady = usePreferencesReady();
+  const paginateActive = usePaginatesActiveThreads();
   const state = useSidebarThreads({
-    lifecycles: lifecycles,
     enabled: preferencesReady,
-    paginateActive: paginate,
+    paginateActive,
   });
   return useMemo(
-    () => ({
-      ...getSidebarData(state),
-      archived: state.archived,
-      page: state.page,
-    }),
+    () => ({ ...getSidebarData(state), page: state.page }),
     [state],
   );
+}
+
+const ARCHIVED_LIFECYCLE = ["archived"] as const;
+
+export function useSidebarArchivedThreads(): SidebarThreadsState {
+  const open = useAtomValue(sidebarShowArchivedAtom);
+  const preferencesReady = usePreferencesReady();
+  const paginateActive = usePaginatesActiveThreads();
+  return useSidebarThreads({
+    lifecycles: ARCHIVED_LIFECYCLE,
+    enabled: open && preferencesReady,
+    paginateActive,
+  });
 }
 
 export function useSidebarMachineHosts(
