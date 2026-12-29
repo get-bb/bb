@@ -1470,8 +1470,11 @@ async function constructThreadSession(
           });
         });
     },
-    onRequest: (method, params, responder) =>
-      handleChildRequest(args.threadId, serial, method, params, responder),
+    onRequest: (method, params, responder) => {
+      void notifications.then(() =>
+        handleChildRequest(args.threadId, serial, method, params, responder),
+      );
+    },
     onExit: (info) => {
       void notifications.then(() =>
         handleChildExit(args.threadId, serial, info),
