@@ -1,6 +1,5 @@
 import { z } from "zod";
-import type { Client, Storage } from "@get-bb/plugin";
-import type { HostConnections } from "@get-bb/plugin/experimental";
+import type { Client, Hosts, Storage } from "@get-bb/plugin";
 import type { Logger } from "@get-bb/plugin/server";
 import {
   ShareHostNotFoundError,
@@ -90,8 +89,8 @@ export function serverOwnPort(loopbackBaseUrl: string): number {
 
 interface ShareRegistryOptions {
   kv: Pick<Client<typeof Storage>["kv"], "get" | "set" | "delete">;
-  hostConnections: Pick<
-    Client<typeof HostConnections>,
+  hosts: Pick<
+    Client<typeof Hosts>,
     "declareSharedPorts" | "ensureSharedPortTunnel"
   >;
   hostResolver: ShareHostResolver;
@@ -349,7 +348,7 @@ export class ShareRegistry {
   clearMachineDeclarations(): void {
     for (const hostId of this.declaredMachineHostIds) {
       try {
-        this.options.hostConnections.declareSharedPorts(hostId, []);
+        this.options.hosts.declareSharedPorts(hostId, []);
       } catch (error) {
         this.options.log.warn(
           `failed to clear shared ports for host ${hostId}: ${errorMessage(error)}`,
@@ -519,8 +518,7 @@ export class ShareRegistry {
   private async urlFor(host: ShareHost, port: number): Promise<string> {
     if (host.isServer) return this.serverUrl(port);
     try {
-      const identity =
-        await this.options.hostConnections.ensureSharedPortTunnel(host.id);
+      const identity = await this.options.hosts.ensureSharedPortTunnel(host.id);
       return machineSharePublicUrl(identity, port);
     } catch (error) {
       const prefix = `Cannot share port ${port} from host "${host.name}" (${host.id})`;
@@ -600,7 +598,7 @@ export class ShareRegistry {
       .filter((share) => share.hostId === hostId)
       .map((share) => share.port)
       .sort((a, b) => a - b);
-    this.options.hostConnections.declareSharedPorts(hostId, ports);
+    this.options.hosts.declareSharedPorts(hostId, ports);
     if (ports.length === 0) {
       this.declaredMachineHostIds.delete(hostId);
     } else {

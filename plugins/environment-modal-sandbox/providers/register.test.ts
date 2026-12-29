@@ -1,11 +1,12 @@
 import type { JsonValue } from "@get-bb/plugin-sdk";
-import type { MachineProviderProgress } from "@get-bb/plugin/experimental";
 import {
+  type MachineProviderProgress,
   EnvironmentProviders,
   MachineProviders,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { SandboxBackend } from "./sandbox-backend.js";

@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { afterEach, expect, it } from "vitest";
 import server from "../server";
 import { pluginSurfaceAgentContext } from "../src/agent-reference";

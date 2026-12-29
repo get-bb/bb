@@ -2,8 +2,8 @@ import {
   copyToClipboard,
   ThreadContextCardRow,
   type ThreadContextCardProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useSettings } from "@get-bb/plugin/ui";
+  useSettings,
+} from "@get-bb/plugin/ui";
 import { useRef, useState } from "react";
 import {
   getThreadContextCardMenuOffsets,

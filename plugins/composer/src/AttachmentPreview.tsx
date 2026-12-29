@@ -5,8 +5,8 @@ import {
   useComposerRenderer,
   type ComposerPendingUpload as PendingAttachmentUpload,
   type ComposerRendererApi,
-} from "@get-bb/plugin/experimental-ui";
-import type { ComposerAttachment } from "@get-bb/plugin/ui";
+  type ComposerAttachment,
+} from "@get-bb/plugin/ui";
 import {
   isImageAttachment,
   isVideoAttachment,

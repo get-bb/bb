@@ -9,8 +9,7 @@ import type {
 import ts from "typescript";
 import type { AppContext } from "../app.js";
 import type * as Core from "../core.js";
-import type * as Experimental from "../experimental.js";
-import * as experimentalUi from "../experimental-ui.js";
+import * as root from "../index.js";
 import type { HostCall, HostContext } from "../host.js";
 import { coreEvents } from "../internal/core-services.js";
 import {
@@ -20,17 +19,20 @@ import {
   v1Entries,
   v1Hooks,
   v1HostExports,
+  v1RootExports,
   v1ServerExports,
+  v1TestingExports,
   v1UiExports,
 } from "../internal/v1-api.js";
 import * as app from "../app.js";
 import * as server from "../server.js";
 import type { ServerContext } from "../server.js";
+import type * as More from "../services.js";
 import type * as Views from "../shell.js";
 import type { Service } from "../contract.js";
 import * as ui from "../ui.js";
 
-type Exported = typeof Core & typeof Experimental & typeof Views;
+type Exported = typeof Core & typeof More & typeof Views;
 type Services = {
   [K in keyof Exported]: Exported[K] extends Service ? Exported[K] : never;
 }[keyof Exported];
@@ -78,7 +80,11 @@ type MissingInApp = {
     : never;
 }[keyof typeof v1Api];
 
-type PlainName<K> = K extends `experimental_${infer Name}` ? Name : K;
+type PlainName<K> = K extends
+  | `experimental_${infer Name}`
+  | `internal_DO_NOT_USE_${infer Name}`
+  ? Name
+  : K;
 type Names<T> = T extends unknown
   ? T extends string | null | undefined
     ? never
@@ -117,6 +123,11 @@ type Reshaped =
   | "app.experimental_sidebarFooter.register"
   // Its old form, with title and run.
   | "app.slots.sidebarFooterAction"
+  // One tab for every side panel, and one item for the context row and card.
+  | "app.slots.experimental_newThreadPanelAction"
+  | "app.slots.experimental_threadContextCardRow"
+  | "app.slots.experimental_threadContextCardSection"
+  | "app.slots.experimental_threadContextSegment"
   // The questions are a contract, and the component goes with it.
   | "app.slots.pendingInteraction"
   | "bb.ui.requestInput"
@@ -165,7 +176,6 @@ const plumbing: readonly RegExp[] = [
 interface Row {
   readonly name: string;
   readonly kind: string;
-  readonly preview?: boolean;
 }
 const sdk = fileURLToPath(new URL("../../../plugin-sdk", import.meta.url));
 
@@ -178,10 +188,10 @@ describe("V1 coverage", () => {
   });
 
   it("covers every V1 call, event, hook and app export", async () => {
-    const { inspectSdk } = (await import(
-      `${sdk}/scripts/parity-surface.mjs`
-    )) as { inspectSdk(root: string): Row[] };
-    const rows = inspectSdk(sdk).filter((row) => !row.preview);
+    const { v1Surface } = (await import(`${sdk}/scripts/v1-surface.mjs`)) as {
+      v1Surface(root: string): Row[];
+    };
+    const rows = v1Surface(sdk);
     const calls = rows.filter(
       ({ kind }) => kind === "method" || kind === "property",
     );
@@ -198,8 +208,10 @@ describe("V1 coverage", () => {
             .replace(/^PluginRpc|^Plugin(?=Cli)|^PLUGIN_|^Bb(?=Http)/, "");
           return !(name in moved) && !modules.some((module) => plain in module);
         });
-    expect(lost("./app#", v1AppExports, app, ui, experimentalUi)).toEqual([]);
-    expect(lost(".#", v1ServerExports, server, experimentalUi)).toEqual([]);
+    expect(lost("./app#", v1AppExports, app, ui, root)).toEqual([]);
+    expect(
+      lost(".#", { ...v1ServerExports, ...v1AppExports }, server, ui, root),
+    ).toEqual([]);
     for (const hook of Object.values(v1Hooks))
       expect(coreEvents).toHaveProperty([hook]);
   }, 120_000);
@@ -214,7 +226,7 @@ describe("V1 coverage", () => {
           }
         ).exports,
       )
-        .filter(([name]) => !/^\.\/(?:internal|next)|acp-next/u.test(name))
+        .filter(([name]) => !/^\.\/(?:internal|bb-only)|acp-next/u.test(name))
         .map(([name, { types }]) => ({ name, path: `${dir}/${types}` }));
     const [old, now] = [await typesOf(sdk), await typesOf(root)];
     const program = ts.createProgram(
@@ -242,7 +254,15 @@ describe("V1 coverage", () => {
       ]),
     );
     const everywhere = new Set([...has.values()].flatMap((all) => [...all]));
-    const reshaped = { ...v1AppExports, ...v1ServerExports, ...v1HostExports };
+    const reshaped = {
+      ...v1AppExports,
+      ...v1ServerExports,
+      ...v1HostExports,
+      ...v1RootExports,
+      ...v1TestingExports,
+    };
+    for (const name of Object.values(v1RootExports))
+      expect(has.get("@get-bb/plugin")).toContain(name);
     for (const { name: entry, path } of old) {
       const module = `@get-bb/plugin-sdk${entry.slice(1)}`;
       const moved = Object.entries(v1Entries).find(([from]) => from === module);
@@ -263,33 +283,28 @@ describe("V1 coverage", () => {
   }, 60_000);
 
   it("lists every export that only changed module and name", async () => {
-    for (const [module, names] of Object.entries(v1UiExports)) {
-      const file = module.slice(module.lastIndexOf("/") + 1);
-      const source = await readFile(
-        new URL(`../${file}.ts`, import.meta.url),
-        "utf8",
+    const source = await readFile(new URL("../ui.ts", import.meta.url), "utf8");
+    const lists = (from: string) =>
+      [
+        ...source.matchAll(/export (?:type )?\{([^}]*)\} from "([^"]+)"/gu),
+      ].flatMap(([, list = "", module]) =>
+        module === from
+          ? list
+              .split(",")
+              .map((name) => name.trim())
+              .filter((name) => name !== "")
+          : [],
       );
-      const exported = [
-        ...source.matchAll(
-          /export (?:type )?\{([^}]*)\} from "@get-bb\/plugin-sdk\/app"/gu,
-        ),
-      ].flatMap(([, list = ""]) =>
-        list
-          .split(",")
-          .map((name) => name.trim())
-          .filter((name) => name !== ""),
-      );
-      expect(names).toEqual(expect.arrayContaining(exported));
-      const slotTypes =
-        /export type \{([^}]*)\} from "@get-bb\/plugin-sdk\/internal\/graph-types"/u.exec(
-          source,
-        )?.[1];
-      const values = file === "ui" ? ui : experimentalUi;
-      for (const name of names.filter((name) => !exported.includes(name))) {
-        const now = name.split(" ").at(-1)!;
-        if (!(now in values))
-          expect(slotTypes).toMatch(new RegExp(`\\b${now}\\b`));
-      }
+    const exported = lists("@get-bb/plugin-sdk/app");
+    const slotTypes = [
+      ...lists("@get-bb/plugin-sdk/internal/graph-types"),
+      ...lists("@get-bb/plugin-sdk/internal/plain-names"),
+    ];
+    const names: readonly string[] = v1UiExports["@get-bb/plugin/ui"];
+    expect(names).toEqual(expect.arrayContaining(exported));
+    for (const name of names.filter((name) => !exported.includes(name))) {
+      const now = name.split(" ").at(-1)!;
+      if (!(now in ui)) expect(slotTypes).toContain(now);
     }
   });
 });

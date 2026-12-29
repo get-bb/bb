@@ -45,11 +45,15 @@ import { toast } from "sonner";
 import {
   ThreadStatusGlyph,
   useArchiveEnvironmentThreads,
-} from "@get-bb/plugin/experimental-ui";
-import { useEnvironmentProviders } from "@get-bb/plugin/ui";
-import { Composer, Environments, Projects } from "@get-bb/plugin";
+  useEnvironmentProviders,
+} from "@get-bb/plugin/ui";
+import {
+  Composer,
+  Environments,
+  Projects,
+  ThreadSections,
+} from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { ThreadSections } from "@get-bb/plugin/experimental";
 import { NO_HIDDEN_THREADS, useHiddenThreadsStatus } from "./groupRollups.js";
 import {
   findEnvironmentDisplayProvider,
@@ -797,7 +801,7 @@ function EnvironmentThreadGroupHeader({
   });
   const iconName = getEnvironmentLabelIconName(
     providerLookup,
-    representativeThread.host?.experimental_icon ?? null,
+    representativeThread.host?.icon ?? null,
   );
   const rollup = useHiddenThreadsStatus(
     isCollapsed ? hiddenThreads : NO_HIDDEN_THREADS,
@@ -1335,7 +1339,7 @@ const SectionTreeItemRow = memo(function SectionTreeItemRow({
     ownerKey: `section:${section.id}:section:${depthOffset}`,
     name: sectionName,
     label: "Section name",
-    onSave: (name) => threadSections.update({ id: section.id, name }),
+    onSave: (name) => threadSections.update(section.id, { name }),
   });
   const [isTopLevelActionsOpen, setIsTopLevelActionsOpen] = useState(false);
   const collapsedSections = useAtomValue(sidebarCollapsedThreadSectionsAtom);

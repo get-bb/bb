@@ -1,5 +1,5 @@
 import type { Client } from "@get-bb/plugin";
-import type { AgentSkills as Contract } from "@get-bb/plugin/experimental";
+import type { AgentSkills as Contract } from "@get-bb/plugin/bb-only";
 import type { GraphProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import type { SkillScope } from "@bb/server-contract";
 import type { ServerLogger } from "../../types.js";

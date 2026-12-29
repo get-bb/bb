@@ -7,12 +7,10 @@ import {
   useComposer,
   type ComposerDraftSnapshot,
   type JsonValue,
-} from "@get-bb/plugin/ui";
-import {
   usePluginId,
   type BrowserPage,
   type BrowserToolbarActionProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Shell } from "@get-bb/plugin";
 import {

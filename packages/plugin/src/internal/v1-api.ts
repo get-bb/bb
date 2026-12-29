@@ -37,7 +37,8 @@ export const v1Api = {
     to: "threadsView.messageMetadata.add",
   },
   "app.slots.experimental_newThreadPanelAction": {
-    to: "shell.newThreadPanelAction.add",
+    to: "shell.tab.add",
+    note: 'Use context: { kind: "panel" } and availability: "action". To show it only on the New thread screen: useVisible: ({ surface }) => surface.kind === "new-thread".',
   },
   "app.slots.experimental_providerIcon": { to: "shell.providerIcon.add" },
   "app.slots.experimental_sidebarNavigation": {
@@ -52,16 +53,19 @@ export const v1Api = {
   },
   "app.slots.experimental_threadAction": { to: "threadsView.action.add" },
   "app.slots.experimental_threadContextCardRow": {
-    to: "threadsView.contextCardRow.add",
+    to: "threadsView.contextItem.add",
+    note: "Pass the component as card: { row }.",
   },
   "app.slots.experimental_threadContextCardSection": {
-    to: "threadsView.contextCardSection.add",
+    to: "threadsView.contextItem.add",
+    note: "Pass the component as card: { section }.",
   },
   "app.slots.experimental_threadContextItem": {
     to: "threadsView.contextItem.add",
   },
   "app.slots.experimental_threadContextSegment": {
-    to: "threadsView.contextSegment.add",
+    to: "threadsView.contextItem.add",
+    note: "Pass summary, action, details and useVisible as banner.",
   },
   "app.slots.experimental_threadHeaderRow": { to: "threadsView.headerRow.add" },
   "app.slots.experimental_threadHeaderTitle": {
@@ -123,9 +127,9 @@ export const v1Api = {
   "bb.experimental_serverAccess.listenOn": { to: "serverAccess.listenOn" },
   "bb.experimental_serverAccess.recheck": { to: "serverAccess.recheck" },
   "bb.experimental_serverAccess.register": { to: "serverAccess.register" },
-  "bb.hosts.declareSharedPorts": { to: "hostConnections.declareSharedPorts" },
+  "bb.hosts.declareSharedPorts": { to: "hosts.declareSharedPorts" },
   "bb.hosts.ensureSharedPortTunnel": {
-    to: "hostConnections.ensureSharedPortTunnel",
+    to: "hosts.ensureSharedPortTunnel",
   },
   "bb.hosts.experimental_client": {
     to: "inject",
@@ -288,7 +292,7 @@ export const v1Api = {
   "bb.sdk.hosts.installProviderCli": { to: "hosts.providerCli.install" },
   "bb.sdk.hosts.list": { to: "hosts.list" },
   "bb.sdk.hosts.pathsExist": { to: "hosts.pathsExist" },
-  "bb.sdk.hosts.pickFolder": { to: "dialogs.pickFolder" },
+  "bb.sdk.hosts.pickFolder": { to: "hosts.pickFolder" },
   "bb.sdk.hosts.providerCliStatus": { to: "hosts.providerCli.status" },
   "bb.sdk.hosts.retryUpdate": { to: "hosts.retryUpdate" },
   "bb.sdk.hosts.update": { to: "hosts.update" },
@@ -311,22 +315,22 @@ export const v1Api = {
     note: "Add the other plugin's contract to inject, or read ctx.plugins.listServices().",
   },
   "bb.sdk.plugins.experimental_getSafeMode": {
-    to: "plugins.experimental_getSafeMode",
+    to: "plugins.getSafeMode",
   },
   "bb.sdk.plugins.experimental_pruneCache": {
-    to: "plugins.experimental_pruneCache",
+    to: "plugins.pruneCache",
   },
   "bb.sdk.plugins.experimental_setSafeMode": {
-    to: "plugins.experimental_setSafeMode",
+    to: "plugins.setSafeMode",
   },
   "bb.sdk.plugins.experimental_startUpdate": {
-    to: "plugins.experimental_startUpdate",
+    to: "plugins.startUpdate",
   },
   "bb.sdk.plugins.experimental_updateJobs.get": {
-    to: "plugins.experimental_updateJobs.get",
+    to: "plugins.updateJobs.get",
   },
   "bb.sdk.plugins.experimental_updateJobs.list": {
-    to: "plugins.experimental_updateJobs.list",
+    to: "plugins.updateJobs.list",
   },
   "bb.sdk.plugins.getSettings": { to: "plugins.getSettings" },
   "bb.sdk.plugins.getSource": { to: "plugins.getSource" },
@@ -380,7 +384,7 @@ export const v1Api = {
   "bb.sdk.projects.setMachineEnvironmentVariable": {
     to: "projects.machineEnvironment.set",
   },
-  "bb.sdk.projects.sidebarBootstrap": { to: "sidebar.bootstrap" },
+  "bb.sdk.projects.sidebarBootstrap": { to: "projects.sidebarBootstrap" },
   "bb.sdk.projects.sources.add": { to: "projects.sources.add" },
   "bb.sdk.projects.sources.delete": { to: "projects.sources.delete" },
   "bb.sdk.projects.sources.experimental_folders.add": {
@@ -414,62 +418,66 @@ export const v1Api = {
   "bb.sdk.skills.registry.search": { to: "skills.registry.search" },
   "bb.sdk.skills.remove": { to: "skills.remove" },
   "bb.sdk.skills.update": { to: "skills.update" },
-  "bb.sdk.status.get": { to: "status.get" },
+  "bb.sdk.status.get": { to: "system.status" },
   "bb.sdk.subscribe": {
     to: "on",
-    note: 'ctx.on("threads/changed", …) and the changed event of each service.',
+    note: 'ctx.on("threads/changed", …) and the changed event of each service. For "realtime:connection", ctx.on("system/connectionChanged", …).',
   },
-  "bb.sdk.system.acknowledgeAppUpdate": { to: "platform.updates.acknowledge" },
+  "bb.sdk.system.acknowledgeAppUpdate": { to: "system.updates.acknowledge" },
   "bb.sdk.system.aiServices": { to: "aiServices.list" },
-  "bb.sdk.system.appUpdate": { to: "platform.updates.status" },
-  "bb.sdk.system.applyAppUpdate": { to: "platform.updates.apply" },
+  "bb.sdk.system.appUpdate": { to: "system.updates.status" },
+  "bb.sdk.system.applyAppUpdate": { to: "system.updates.apply" },
   "bb.sdk.system.attention": { to: "system.attention" },
-  "bb.sdk.system.cliSkillsStatus": { to: "platform.cli.skillsStatus" },
+  "bb.sdk.system.cliSkillsStatus": { to: "system.cli.skillsStatus" },
   "bb.sdk.system.config": { to: "system.config" },
   "bb.sdk.system.deleteMachineEnvironmentVariable": {
-    to: "machineEnvironment.remove",
+    to: "system.machineEnvironment.delete",
   },
   "bb.sdk.system.executionOptions": { to: "providers.models" },
   "bb.sdk.system.experimental_cancelScheduledAppUpdate": {
-    to: "platform.updates.cancel",
+    to: "system.updates.cancel",
   },
-  "bb.sdk.system.experimental_cliCommand": { to: "platform.cli.status" },
+  "bb.sdk.system.experimental_cliCommand": { to: "system.cli.status" },
   "bb.sdk.system.experimental_installCliCommand": {
-    to: "platform.cli.install",
+    to: "system.cli.install",
   },
   "bb.sdk.system.experimental_recordTelemetryEvent": {
     to: "system.recordTelemetryEvent",
   },
-  "bb.sdk.system.experimental_removeCliCommand": { to: "platform.cli.remove" },
+  "bb.sdk.system.experimental_removeCliCommand": { to: "system.cli.remove" },
   "bb.sdk.system.experimental_scheduleAppUpdate": {
-    to: "platform.updates.schedule",
+    to: "system.updates.schedule",
   },
   "bb.sdk.system.experimental_setAppUpdateAuto": {
-    to: "platform.updates.setAuto",
+    to: "system.updates.setAuto",
   },
-  "bb.sdk.system.installCliSkills": { to: "platform.cli.installSkills" },
-  "bb.sdk.system.machineEnvironment": { to: "machineEnvironment.list" },
-  "bb.sdk.system.mobileAppDownloads": { to: "platform.mobile.downloads" },
-  "bb.sdk.system.mobileAppReleases": { to: "platform.mobile.releases" },
+  "bb.sdk.system.installCliSkills": { to: "system.cli.installSkills" },
+  "bb.sdk.system.machineEnvironment": { to: "system.machineEnvironment.list" },
+  "bb.sdk.system.mobileAppDownloads": { to: "system.mobile.downloads" },
+  "bb.sdk.system.mobileAppReleases": { to: "system.mobile.releases" },
   "bb.sdk.system.providerStates": { to: "providers.states" },
-  "bb.sdk.system.quitStatus": { to: "platform.quitStatus" },
-  "bb.sdk.system.reloadConfig": { to: "systemSettings.reload" },
+  "bb.sdk.system.quitStatus": { to: "system.quitStatus" },
+  "bb.sdk.system.reloadConfig": { to: "system.settings.reload" },
   "bb.sdk.system.replaceMachineEnvironment": {
-    to: "machineEnvironment.replace",
+    to: "system.machineEnvironment.replace",
   },
   "bb.sdk.system.setAiServiceSelection": { to: "aiServices.select" },
   "bb.sdk.system.setMachineEnvironmentVariable": {
-    to: "machineEnvironment.set",
+    to: "system.machineEnvironment.set",
   },
   "bb.sdk.system.testAiService": { to: "aiServices.test" },
   "bb.sdk.system.transcribeVoice": { to: "aiServices.transcribe" },
   "bb.sdk.system.uiPreferences.list": { to: "preferences.list" },
   "bb.sdk.system.uiPreferences.reset": { to: "preferences.reset" },
   "bb.sdk.system.uiPreferences.set": { to: "preferences.set" },
-  "bb.sdk.system.updateExperiments": { to: "systemSettings.updateExperiments" },
-  "bb.sdk.system.updateGeneralSettings": { to: "systemSettings.updateGeneral" },
+  "bb.sdk.system.updateExperiments": {
+    to: "system.settings.updateExperiments",
+  },
+  "bb.sdk.system.updateGeneralSettings": {
+    to: "system.settings.updateGeneral",
+  },
   "bb.sdk.system.updateKeyboardSettings": {
-    to: "systemSettings.replaceKeyboard",
+    to: "system.settings.replaceKeyboard",
   },
   "bb.sdk.system.usageLimits": { to: "providers.usage" },
   "bb.sdk.system.version": { to: "system.version" },
@@ -580,7 +588,7 @@ export const v1Api = {
   "bb.sdk.threads.retry": { to: "threads.retry" },
   "bb.sdk.threads.search": { to: "threads.search" },
   "bb.sdk.threads.send": { to: "threads.send" },
-  "bb.sdk.threads.sidebarPage": { to: "sidebar.page" },
+  "bb.sdk.threads.sidebarPage": { to: "threads.sidebarPage" },
   "bb.sdk.threads.spawn": { to: "threads.spawn" },
   "bb.sdk.threads.stop": { to: "threads.stop" },
   "bb.sdk.threads.storageFiles": { to: "threads.storage.files" },
@@ -624,10 +632,10 @@ export const v1Api = {
   "bb.server.experimental_appUrl": { to: "server.appUrl" },
   "bb.server.experimental_dataDir": { to: "server.dataDir" },
   "bb.server.experimental_tunnelMarker.header": {
-    to: "hostConnections.tunnelMarker",
+    to: "server.tunnelMarker",
   },
   "bb.server.experimental_tunnelMarker.value": {
-    to: "hostConnections.tunnelMarker",
+    to: "server.tunnelMarker",
   },
   "bb.server.loopbackBaseUrl": { to: "server.loopbackBaseUrl" },
   "host.experimental_paths.dataDir": { to: "paths.dataDir" },
@@ -636,10 +644,15 @@ export const v1Api = {
   "host.signal": { to: "call.signal" },
 } as const satisfies Readonly<Record<string, V1Replacement>>;
 
-/** App exports that have a new form. The others keep their name in `@get-bb/plugin/ui` or `@get-bb/plugin/experimental-ui`. */
+/** App exports that have a new form. The others keep their name in `@get-bb/plugin/ui`, without `experimental_`. */
 export const v1AppExports = {
   definePluginApp: "definePlugin from @get-bb/plugin/app",
   useBbNavigate: "useService(Navigate)",
+  BbNavigate: "Client<typeof Navigate> from @get-bb/plugin",
+  ExperimentalEnvironmentState: "Snapshot<Environment>",
+  ExperimentalThreadState: "Snapshot<Thread>",
+  ExperimentalThreadStorageFilesState: "Snapshot<readonly ThreadStorageFile[]>",
+  ExperimentalSidebarFooter: "ctx.shell.sidebarFooter",
   useRpc: "useService(YourContract)",
   useSdk:
     "useService(Threads), useService(Projects) and bb's other services, with the ID first",
@@ -651,10 +664,26 @@ export const v1AppExports = {
   experimental_useRpcMutation: "useMutation(service.member)",
   experimental_useRpcRefresh: "useRefresh()",
   experimental_useThreadRequests: "useService(ThreadsView)",
+  ExperimentalThreadRequests: "the type of useService(ThreadsView)",
+  experimental_useThread: "useObserve(useService(Threads).observe(threadId))",
+  experimental_useProviders: "useObserve(useService(Providers).observe())",
+  experimental_THREAD_CONTEXT_SEGMENT_GROUPS:
+    "THREAD_INFO_ROW_GROUPS, for threadsView.contextItem",
+} as const;
+
+/** Exports of any V1 module that are in `@get-bb/plugin` now. */
+export const v1RootExports = {
+  ExperimentalPluginWebSocket: "ServerWebSocket",
+  ExperimentalThreadDisplayTitleInput: "ThreadDisplayTitleInput",
+  experimental_matchFileName: "matchFileName",
+  experimental_sliceUtf16Head: "sliceUtf16Head",
+  experimental_sliceUtf16Tail: "sliceUtf16Tail",
+  experimental_threadDisplayTitle: "threadDisplayTitle",
 } as const;
 
 /** Exports of the V1 root that have a new form. The others are in `@get-bb/plugin/server`. */
 export const v1ServerExports = {
+  ProviderBridgeEntry: "ProviderBridge",
   defineRpcContract: "defineService from @get-bb/plugin",
   experimental_defineHostEntry: "definePlugin from @get-bb/plugin/host",
 } as const;
@@ -670,8 +699,8 @@ export const v1Entries = {
     "@get-bb/plugin/provider-bridge/testing",
   "@get-bb/plugin-sdk/testing/vitest-global-setup":
     "@get-bb/plugin/testing/vitest-global-setup",
-  "@get-bb/plugin-sdk/environment-provider": "@get-bb/plugin/experimental",
-  "@get-bb/plugin-sdk/machine-provider": "@get-bb/plugin/experimental",
+  "@get-bb/plugin-sdk/environment-provider": "@get-bb/plugin",
+  "@get-bb/plugin-sdk/machine-provider": "@get-bb/plugin",
 } as const;
 export const plainName = (name: string) =>
   name
@@ -689,6 +718,46 @@ export const v1HostExports = {
   ExperimentalHostRpcHandlers: "ctx.provide",
   ExperimentalHostSignalContract: "event in your service",
   ExperimentalHostSignals: "event in your service",
+  experimental_createHostEntryHarness:
+    "startHost from @get-bb/plugin/testing/host",
+  ExperimentalHostEntryHarness: "StartedHost from @get-bb/plugin/testing/host",
+  ExperimentalCreateHostEntryHarnessOptions: "the options of startHost",
+  ExperimentalHostHarnessSignal: "emitted of startHost",
+} as const;
+
+/** Test helpers that have a new form. Plugins that ship with bb can use the old ones from `@get-bb/plugin/bb-only/testing`. */
+export const v1TestingExports = {
+  createFakePluginHost: "createFakeHost, or the host of startPlugin",
+  CreateFakePluginHostOptions: "FakeHostOptions",
+  FakePluginHost: "FakeHost",
+  FakePluginHarness: "FakeHost",
+  FakePluginBehaviorDrivers: "FakeHostBehavior",
+  FakePluginInspectionState: "FakeHostInspection",
+  FakePluginLifecycleControls: "install and dispose of FakeHost",
+  FakePluginRegistrations: "registrations of FakeHostInspection",
+  FakeMentionProviderRecord: "a fakeService for what the provider searches",
+  ExperimentalFakeHostRpcCall: "a fakeService for the machine service",
+  createFakeSdk: "fakeService and fakeInApp",
+  FakeSdkCall: "fakeService and fakeInApp",
+  FakeSdkHarness: "fakeService and fakeInApp",
+  FakeSdkOverrides: "fakeService and fakeInApp",
+  makeMessageDispatchHookContext: "makeDispatchContext",
+  makePluginAgentConfigurationContext: "makeAgentConfigurationContext",
+  ExperimentalActionContextCall: "ActionContext",
+  ExperimentalActionContextFixture: "ActionContext",
+  CapturedPluginApp: "LoadedApp, read with addedTo",
+  PluginAppSource: "the argument of loadPluginApp",
+  mountPluginContentScripts: "startEffects",
+  MountedPluginContentScripts: "StartedEffects",
+  ContentScriptTestMountOptions: "the options of startEffects",
+  ContentScriptThreadRowStatusCall: "the inspection of startEffects",
+  PluginSdkTestFakes: "fakeInApp",
+  SdkCall: "fakeInApp with your own function",
+  RpcCall: "fakeService with your own function",
+  PluginRpcTestHandlers: "fakeService",
+  RenderedSlotBehaviorDrivers: "RenderedBehavior",
+  RenderedSlotInspectionState: "RenderedInspection",
+  SidebarActionCall: "a call of the thread actions that you pass",
 } as const;
 
 /** Hook names that V1 used with `experimental_hooks.on`. */
@@ -701,7 +770,6 @@ export const v1Hooks = {
 export const v1UiExports = {
   "@get-bb/plugin/ui": [
     "BbContext",
-    "BbNavigate",
     "BranchPickerProps",
     "BranchesState",
     "CheckoutState",
@@ -835,8 +903,6 @@ export const v1UiExports = {
     "useSidebarThreadRowStatus",
     "useSidebarThreadRowStatuses",
     "useSidebarThreadShortcut",
-  ],
-  "@get-bb/plugin/experimental-ui": [
     "PluginThreadActionEntry as ThreadActionEntry",
     "PluginThreadActionRegistrationInfo as ThreadActionRegistrationInfo",
     "ExperimentalAppIcons as AppIcons",
@@ -894,7 +960,6 @@ export const v1UiExports = {
     "ExperimentalDroppedThreadMention as DroppedThreadMention",
     "ExperimentalEnvironment as Environment",
     "ExperimentalEnvironmentHost as EnvironmentHost",
-    "ExperimentalEnvironmentState as EnvironmentState",
     "ExperimentalFailedVoiceRecording as FailedVoiceRecording",
     "ExperimentalFailedVoiceRecordingsProps as FailedVoiceRecordingsProps",
     "ExperimentalFileLinkProps as FileLinkProps",
@@ -963,7 +1028,6 @@ export const v1UiExports = {
     "ExperimentalShortcutHintProps as ShortcutHintProps",
     "ExperimentalShortcutKeyEvent as ShortcutKeyEvent",
     "ExperimentalShortcutPresentation as ShortcutPresentation",
-    "ExperimentalSidebarFooter as SidebarFooter",
     "ExperimentalSidebarFooterDisclosureController as SidebarFooterDisclosureController",
     "ExperimentalSidebarFooterDisclosureProps as SidebarFooterDisclosureProps",
     "ExperimentalSidebarFooterItemBase as SidebarFooterItemBase",
@@ -1003,7 +1067,6 @@ export const v1UiExports = {
     "ExperimentalThreadContextSegmentInput as ThreadContextSegmentInput",
     "ExperimentalThreadContextSegmentProps as ThreadContextSegmentProps",
     "ExperimentalThreadContextSegmentReference as ThreadContextSegmentReference",
-    "ExperimentalThreadDisplayTitleInput as ThreadDisplayTitleInput",
     "ExperimentalThreadEnvironment as ThreadEnvironment",
     "ExperimentalThreadHeaderRowProps as ThreadHeaderRowProps",
     "ExperimentalThreadHeaderTitleProps as ThreadHeaderTitleProps",
@@ -1012,14 +1075,11 @@ export const v1UiExports = {
     "ExperimentalThreadInfoProps as ThreadInfoProps",
     "ExperimentalThreadRailOutlineProps as ThreadRailOutlineProps",
     "ExperimentalThreadRailProps as ThreadRailProps",
-    "ExperimentalThreadRequests as ThreadRequests",
     "ExperimentalThreadRowMetadataDataInput as ThreadRowMetadataDataInput",
     "ExperimentalThreadRowMetadataLineProps as ThreadRowMetadataLineProps",
     "ExperimentalThreadRowMetadataProps as ThreadRowMetadataProps",
-    "ExperimentalThreadState as ThreadState",
     "ExperimentalThreadStorageFile as ThreadStorageFile",
     "ExperimentalThreadStorageFilesOptions as ThreadStorageFilesOptions",
-    "ExperimentalThreadStorageFilesState as ThreadStorageFilesState",
     "ExperimentalThreadTabActionContext as ThreadTabActionContext",
     "ExperimentalThreadTabProps as ThreadTabProps",
     "ExperimentalThreadTitleTextProps as ThreadTitleTextProps",
@@ -1056,7 +1116,6 @@ export const v1UiExports = {
     "experimental_SidebarNavigationIcon as SidebarNavigationIcon",
     "experimental_SourceCode as SourceCode",
     "experimental_THREAD_ACTION_GROUPS as THREAD_ACTION_GROUPS",
-    "experimental_THREAD_CONTEXT_SEGMENT_GROUPS as THREAD_CONTEXT_SEGMENT_GROUPS",
     "experimental_THREAD_INFO_ROW_GROUPS as THREAD_INFO_ROW_GROUPS",
     "experimental_THREAD_INFO_SECTION_GROUPS as THREAD_INFO_SECTION_GROUPS",
     "experimental_ThreadActionsContextMenu as ThreadActionsContextMenu",
@@ -1078,7 +1137,6 @@ export const v1UiExports = {
     "experimental_hasServers as hasServers",
     "experimental_lazy as lazy",
     "experimental_machineIconName as machineIconName",
-    "experimental_matchFileName as matchFileName",
     "experimental_matchesShortcutKey as matchesShortcutKey",
     "experimental_parseMcpElicitation as parseMcpElicitation",
     "experimental_promptMentionClipboardAttributes as promptMentionClipboardAttributes",
@@ -1088,8 +1146,6 @@ export const v1UiExports = {
     "experimental_saveFile as saveFile",
     "experimental_searchPickerOptions as searchPickerOptions",
     "experimental_showErrorToast as showErrorToast",
-    "experimental_sliceUtf16Head as sliceUtf16Head",
-    "experimental_threadDisplayTitle as threadDisplayTitle",
     "experimental_useActiveComposer as useActiveComposer",
     "experimental_useAppPanel as useAppPanel",
     "experimental_useArchiveEnvironmentThreads as useArchiveEnvironmentThreads",
@@ -1108,7 +1164,6 @@ export const v1UiExports = {
     "experimental_useFixedTabTarget as useFixedTabTarget",
     "experimental_usePanelTabs as usePanelTabs",
     "experimental_usePluginId as usePluginId",
-    "experimental_useProviders as useProviders",
     "experimental_useQuestionFormHost as useQuestionFormHost",
     "experimental_useServers as useServers",
     "experimental_useSidebarNavigation as useSidebarNavigation",
@@ -1116,7 +1171,6 @@ export const v1UiExports = {
     "experimental_useSidebarThreadSplit as useSidebarThreadSplit",
     "experimental_useSidebarThreads as useSidebarThreads",
     "experimental_useTabVisible as useTabVisible",
-    "experimental_useThread as useThread",
     "experimental_useThreadActionRegistrations as useThreadActionRegistrations",
     "experimental_useThreadActions as useThreadActions",
     "experimental_useThreadExtensionState as useThreadExtensionState",

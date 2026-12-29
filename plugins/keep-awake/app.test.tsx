@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import entry from "./server.js";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";

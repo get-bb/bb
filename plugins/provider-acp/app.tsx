@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Icon } from "@get-bb/plugin/ui";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Shell } from "@get-bb/plugin";
 import { Badge } from "@/components/ui/badge";

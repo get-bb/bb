@@ -164,6 +164,8 @@ export const systemProviderStateSchema = providerHealthSchema.extend({
   providerId: z.string().min(1),
   displayName: z.string().min(1),
   localLoginCommand: z.string().min(1).nullable(),
+  guidedSignIn: z.boolean().optional(),
+  setupPlanLabel: z.string().min(1).nullable().optional(),
   internal_DO_NOT_USE_guidedSignIn: z.boolean(),
   internal_DO_NOT_USE_setupGuidePlanLabel: z.string().min(1).nullable(),
 });

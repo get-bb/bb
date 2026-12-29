@@ -6,15 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   PermissionModePickerProps,
   ProviderModelPickerProps,
-} from "@get-bb/plugin/experimental-ui";
-import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/ui";
+import { installTestPluginRuntime } from "@get-bb/plugin/bb-only/testing/app";
 import type {
   AgentExecutionUpdate,
   AutomationDetailResponse,
 } from "./schemas.js";
 import { AutomationDetailView as AutomationDetailViewBase } from "../detail-view.js";
 
-vi.mock("@get-bb/plugin/experimental-ui", async (importOriginal) => ({
+vi.mock("@get-bb/plugin/ui", async (importOriginal) => ({
   ...(await importOriginal()),
   ProviderModelPicker: ({
     value,

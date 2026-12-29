@@ -603,7 +603,7 @@ function AgentStepContainer({
           const signingIn = signIn !== null || starting;
           const installFailure = installRunner.failuresByJobKey.get(jobKey);
           const connectFlow = terminalConnectFlow(health.providerId);
-          const parsed = health.internal_DO_NOT_USE_guidedSignIn;
+          const parsed = health.guidedSignIn === true;
           const view = signIns.views.get(health.providerId) ?? null;
           const instructionReady = view !== null && view.started;
           return {

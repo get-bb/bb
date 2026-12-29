@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ProviderIcon } from "@get-bb/plugin/experimental-ui";
+import { ProviderIcon } from "@get-bb/plugin/ui";
 import { useService } from "@get-bb/plugin/app";
 import { formatUsdCents } from "./usage-format.js";
 import { Button } from "@/components/ui/button";

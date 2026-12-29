@@ -4,7 +4,8 @@ import type {
   BbPluginApi,
   ExperimentalPluginRpcHandlerContext,
 } from "@get-bb/plugin-sdk";
-import { createContextRuntime, type Products } from "./context-runtime.js";
+import type { DecisionOwner } from "../decision-events.js";
+import { listenToCore } from "./core-listeners.js";
 import {
   envelope,
   eventChannelName,
@@ -14,17 +15,25 @@ import {
   type GraphService,
 } from "./graph-contract.js";
 import { createWatch } from "./stream-owner.js";
+import type { Products } from "./thread-service.js";
 import type {
   Consumer,
-  GraphEntry,
   GraphProvider,
   GraphPublication,
   ServerEnv,
 } from "./graph-runtime.js";
 
-export { testGraph } from "../injection.js";
+export { testGraph } from "./test-graph.js";
 export { bindBackground } from "../background.js";
 export { serverMoveService } from "./server-move.js";
+export { moreOfSystem } from "./system.js";
+export {
+  accessCalls,
+  pluginCalls,
+  skillCalls,
+  themeCalls,
+  threadSectionCalls,
+} from "./more-services.js";
 /** What the test host shares with `startPlugin`. */
 export interface TestGraph {
   products(signal: AbortSignal, live: () => boolean): Products;
@@ -63,10 +72,7 @@ export interface ServerParts extends Pick<
   readonly api: BbPluginApi;
   readonly signal: AbortSignal;
   readonly products: Products;
-  readonly hooks: Omit<
-    Parameters<typeof createContextRuntime>[4],
-    "registering" | "current"
-  >;
+  readonly hooks: Omit<DecisionOwner, "registering" | "current">;
   readonly coreEvents: CoreEvents;
   registering(): boolean;
   live(): boolean;
@@ -82,32 +88,14 @@ export interface ServerParts extends Pick<
   provided(provider: GraphProvider, publication: GraphPublication): void;
 }
 
-function nativeGrants(services: ReadonlySet<string>, coreEvents: CoreEvents) {
-  const grants: Record<string, string> = {};
-  for (const [event, target] of Object.entries(coreEvents)) {
-    const service = serviceOwner(event);
-    if (!services.has(service)) continue;
-    if (typeof target === "string") grants[service] = "@bb/" + service;
-    else grants[target.decision] = "@bb/" + target.decision;
-  }
-  return grants;
-}
-
-export function createServerEnv(
-  entry: GraphEntry,
-  parts: ServerParts,
-): ServerEnv {
+export function createServerEnv(parts: ServerParts): ServerEnv {
   const { api, signal, live } = parts;
-  const native = createContextRuntime(
-    api,
+  const core = {
+    bb: api,
     signal,
-    parts.products,
-    nativeGrants(
-      new Set([...entry.inject, ...entry.optional].map(({ id }) => id)),
-      parts.coreEvents,
-    ),
-    { ...parts.hooks, registering: parts.registering, current: live },
-  );
+    products: parts.products,
+    owner: { ...parts.hooks, registering: parts.registering, current: live },
+  };
   return {
     plugin: api.pluginId,
     order: parts.order,
@@ -139,8 +127,9 @@ export function createServerEnv(
       const event = parts.coreEvents[`${service.id}/${member}`];
       if (event === undefined)
         throw new Error(`"${service.id}/${member}" is not available`);
-      return native.on(
-        typeof event === "string" ? event : event.decision.replace("/", "."),
+      return listenToCore(
+        core,
+        typeof event === "string" ? event : event.decision,
         listener as (event: unknown) => unknown,
         { ...options, signal: lifetime },
       );

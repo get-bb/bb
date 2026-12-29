@@ -4,7 +4,7 @@ import {
   Shell,
   ThreadsView,
   type Observable,
-  type StreamSnapshot,
+  type Snapshot,
 } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
@@ -48,8 +48,9 @@ import {
 import {
   useAppPanel,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useComposer, type MessageDirectiveProps } from "@get-bb/plugin/ui";
+  useComposer,
+  type MessageDirectiveProps,
+} from "@get-bb/plugin/ui";
 import {
   Workflows,
   type WorkflowCallView,
@@ -373,7 +374,7 @@ function activateWorkflowAgent(
   if (childThreadId !== null) toThread(childThreadId);
 }
 
-function useRunSnapshot<T>(source: Observable<StreamSnapshot<T>>) {
+function useRunSnapshot<T>(source: Observable<Snapshot<T>>) {
   const snapshot = useObserve(source);
   const [previous, setPrevious] = useState<{
     source: typeof source;

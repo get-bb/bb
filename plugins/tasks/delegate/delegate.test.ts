@@ -1,9 +1,9 @@
 import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { createStore } from "../api";
 import { refreshedTags } from "../test-services";

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { createBrowserBbSdk } from "@bb/sdk/browser";
 import type { SkillSummary } from "@bb/server-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -12,11 +11,8 @@ import {
   resolveInstalledRegistrySkill,
 } from "./skills-registry";
 import type { RegistrySkill } from "./skills-registry";
+import { registry } from "./test-skills";
 
-const { registry } = createBrowserBbSdk({
-  baseUrl: "http://localhost",
-  fetch: (...args) => fetch(...args),
-}).skills;
 const registrySkill: RegistrySkill = {
   id: "owner/repo/useful-skill",
   source: "owner/repo",

@@ -18,8 +18,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import { Markdown, type MarkdownProps } from "@get-bb/plugin/ui";
-import { SourceCode, copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import {
+  Markdown,
+  type MarkdownProps,
+  SourceCode,
+  copyToClipboard,
+} from "@get-bb/plugin/ui";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { toast } from "sonner";
 import { ProvenancePill } from "./ProvenancePill";
@@ -48,7 +52,7 @@ interface SkillDetailViewProps {
   onSelectFile: (path: string) => void;
   contentState: SkillDetailContentState;
   footer?: ReactNode;
-  markdownDocument?: MarkdownProps["experimental_document"];
+  markdownDocument?: MarkdownProps["document"];
 }
 
 function SkillPath({ path, href }: { path: string; href?: string }) {
@@ -173,7 +177,7 @@ function ScrollingSkillContent({
   path: string;
   content: string;
   markdown: boolean;
-  markdownDocument?: MarkdownProps["experimental_document"];
+  markdownDocument?: MarkdownProps["document"];
 }) {
   const chunks = useMemo(
     () => (markdown ? splitMarkdownIntoChunks(content) : [content]),
@@ -193,7 +197,7 @@ function ScrollingSkillContent({
             <Markdown
               key={index}
               content={chunk}
-              experimental_document={markdownDocument}
+              document={markdownDocument}
               className="bg-background px-4 py-4"
             />
           ) : (

@@ -4,7 +4,7 @@ import {
   CONTEXT_CARD_INSET_CLASS,
 } from "@bb/shared-ui/chrome-style-tokens";
 import { cn } from "@bb/shared-ui/lib/utils";
-import type { ThreadContextSegmentReference } from "@get-bb/plugin/experimental-ui";
+import type { ThreadContextSegmentReference } from "@get-bb/plugin/ui";
 import type { PullRequest } from "../contract";
 import {
   PullRequestActionButtons,

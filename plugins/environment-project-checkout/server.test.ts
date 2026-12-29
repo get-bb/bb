@@ -2,12 +2,12 @@ import type {
   EnvironmentProviderCreateContext,
   EnvironmentProviderRestoreContext,
   EnvironmentProviderValidateContext,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";

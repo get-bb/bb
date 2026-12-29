@@ -1,12 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AiServices } from "@get-bb/plugin/experimental";
+import { AiServices } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import plugin from "./server.js";
 

@@ -16,7 +16,6 @@ its SDK types rather than from memory.
 | is new                                                      | `bb plugin new <name>`, on `@get-bb/plugin-sdk` (`bb.*`, called V1 here) |
 | uses `@get-bb/plugin-sdk`                                   | Stay on it. It is supported and needs no migration                       |
 | uses `@get-bb/plugin` (`ctx.*`), the preview of the new API | Stay on it, and check names in its installed types                       |
-| uses the `@get-bb/plugin-sdk/next` preview                  | Keep a small fix there                                                   |
 
 `@get-bb/plugin` still changes from release to release. Use it for a new plugin,
 or move a plugin to it, only when the user asks for the new API:
@@ -36,7 +35,11 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
 1. Read the plugin and the current SDK types. For a new plugin, read
    [references/quickstart.md](references/quickstart.md) first. Only for
    `@get-bb/plugin`, read [references/plugin-api.md](references/plugin-api.md)
-   and copy from [references/common-jobs.md](references/common-jobs.md).
+   and copy from [references/common-jobs.md](references/common-jobs.md). To draw
+   the composer, thread list or navigation yourself, read
+   [references/replace-parts.md](references/replace-parts.md).
+   To ask other plugins with a hook, read
+   [references/ask-plugins.md](references/ask-plugins.md).
 2. Find where the app can be extended in the Plugin Guide, in bb or at
    https://getbb.app/plugin-guide. Then read only the references for the parts
    you change.
@@ -58,9 +61,8 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
   removed API can throw. Keep `experimental_` names as they are.
 - Document the plugin's commands, settings, and limits in its own `skills/`
   directory.
-- Inside the bb repository, a new bb service goes in
-  `@get-bb/plugin/experimental` until its shape is settled. Add an entry in
-  `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
+- Inside the bb repository, a new bb service that is not settled yet goes in
+  `@get-bb/plugin/bb-only`. Add an entry in `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
   change.
 
 ## References: start, test, release
@@ -87,21 +89,11 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
 The provider contract itself is in `docs/provider-plugin-api.md` and
 `docs/provider-bridge-protocol.md` in the bb repository.
 
-Only for a plugin on the `/next` preview:
-
-- [references/backend-context.md](references/backend-context.md): server and
-  host Context, thread methods, event streams, workers, schedules, services, and
-  remote namespaces.
-- [references/resources.md](references/resources.md): injected machine and
-  folder resources.
-- [references/client-context.md](references/client-context.md): React Context
-  hooks, app services, live snapshots, and invalidation.
-
 ## References: frontend
 
 | Task                                                                                                                             | Read                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `definePluginApp`, `definePlugin`, plugin-owned slots, thread header and Browser toolbar controls                                | [references/frontend-registration.md](references/frontend-registration.md)                     |
+| `definePluginApp`, thread header and Browser toolbar controls                                                                    | [references/frontend-registration.md](references/frontend-registration.md)                     |
 | Homepage, settings, navigation, thread panels, provider inputs, sidebar actions, file openers, content scripts, the tab API move | [references/frontend-core-slots.md](references/frontend-core-slots.md)                         |
 | ThreadChat, provider controls, source and diff viewers, links, the new-thread composer, icons                                    | [references/frontend-components.md](references/frontend-components.md)                         |
 | Hooks, composer customization, vendored components, crash isolation, styling                                                     | [references/frontend-hooks-and-ui.md](references/frontend-hooks-and-ui.md)                     |

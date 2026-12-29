@@ -3,7 +3,7 @@ import {
   InfoSection,
   ThreadContextCardRow,
   type ThreadContextCardProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   ThreadWorktrees,
   WorktreeIcon,

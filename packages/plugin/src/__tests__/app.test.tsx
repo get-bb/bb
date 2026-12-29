@@ -11,6 +11,7 @@ import {
   useEvent,
   useObserveKeys,
   useRefresh,
+  useOptionalService,
   useService,
 } from "../app.js";
 import {
@@ -18,6 +19,7 @@ import {
   defineService,
   event,
   Files,
+  hook,
   Hosts,
   method,
   Providers,
@@ -26,35 +28,33 @@ import {
   state,
   System,
   type Client,
-  type StreamSnapshot,
+  type Snapshot,
   Threads,
   ThreadsView,
   Workspace,
+  Projects,
 } from "../index.js";
 import type { PluginComposerApi } from "@get-bb/plugin-sdk";
 import {
   Access,
   AiServices,
   DesktopBrowsers,
-  MachineEnvironment,
-  Platform,
   PromptHistory,
   ServerMove,
-  Sidebar,
-  slot as dataSlot,
-  Status,
-  SystemSettings,
   Theme,
   ThreadSections,
-} from "../experimental.js";
-import { useSlotEntries, type SlotEntry } from "../experimental-ui.js";
-import {
-  experimental_makeActionContext,
-  fakeService,
-} from "../testing/index.js";
-import type { ThreadTabActionContext } from "../experimental-ui.js";
-import type { ComposerApi, ThreadActionItemInput } from "../ui.js";
-import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
+} from "../services.js";
+import { slot as dataSlot } from "../bb-only/index.js";
+import { useSlotEntries, type SlotEntry } from "../bb-only/app.js";
+import { experimental_makeActionContext } from "../bb-only/testing/index.js";
+import { fakeService } from "../testing/index.js";
+import type {
+  ComposerApi,
+  ThreadActionItemInput,
+  ThreadTabActionContext,
+} from "../ui.js";
+import { loadPluginApp, renderSlot } from "../bb-only/testing/app.js";
+import { addedTo } from "../testing/app.js";
 
 const Notes = defineService("notes", {
   title: state({ id: z.string(), output: z.string() }),
@@ -218,7 +218,7 @@ it("calls bb's services the way a server entry does", async () => {
                   await ctx.threads.queue.cancel("t1", "q1");
                   const file = ctx.files.onHost("h1");
                   await file.read({ path: "/a" });
-                  await ctx.threadSections.delete({ id: "s1" });
+                  await ctx.threadSections.delete("s1");
                   results.push(await ctx.providers.setEnabled("codex", false));
                   results.push("done");
                 })()
@@ -284,15 +284,11 @@ it("does in the app what V1's `useSdk()` could", async () => {
         AiServices,
         DesktopBrowsers,
         Hosts,
-        MachineEnvironment,
-        Platform,
+        Projects,
         PromptHistory,
         ServerMove,
         Shell,
-        Sidebar,
-        Status,
         System,
-        SystemSettings,
         Theme,
         Workspace,
       ],
@@ -305,15 +301,15 @@ it("does in the app what V1's `useSdk()` could", async () => {
           () => ctx.aiServices.list(),
           () => ctx.desktopBrowsers.listInstances({ threadId: "t1" } as never),
           () => ctx.hosts.createJoinCode(),
-          () => ctx.machineEnvironment.list(),
-          () => ctx.platform.updates.status(),
+          () => ctx.system.machineEnvironment.list(),
+          () => ctx.system.updates.status(),
           () => ctx.promptHistory.ofThread("t1"),
           () => ctx.serverMove.deleteOldCopy("h1"),
           () => ctx.serverMove.moveStatus(),
-          () => ctx.sidebar.bootstrap(),
-          () => ctx.status.get({} as never),
+          () => ctx.projects.sidebarBootstrap(),
+          () => ctx.system.status(),
           () => ctx.system.recordTelemetryEvent({} as never),
-          () => ctx.systemSettings.reload(),
+          () => ctx.system.settings.reload(),
           () => ctx.theme.get(),
           () => thread.pane("maximize" as never),
           () => thread.tabs.get(),
@@ -621,6 +617,51 @@ it("asks to archive and delete from an action and from a component", async () =>
   ]);
 });
 
+it("adds to an optional service when it is there", async () => {
+  function Row() {
+    const notes = useOptionalService(NotesView);
+    return <p>{notes ? "with notes" : "alone"}</p>;
+  }
+  const entry = definePlugin({
+    inject: [Shell],
+    optional: [NotesView],
+    apply(ctx) {
+      ctx.shell.homepageSection.add({
+        id: "row",
+        title: "Row",
+        component: Row,
+      });
+      ctx.inject([NotesView], (child) => {
+        expect(child.notesView).toBeDefined();
+        ctx.shell.homepageSection.add({
+          id: "more",
+          title: "More",
+          component: () => null,
+        });
+      });
+    },
+  });
+  const found = await loadPluginApp(entry, { pluginId: "rows" });
+  expect(found.homepageSections).toHaveLength(2);
+  const alone = await loadPluginApp(entry, {
+    pluginId: "rows",
+    without: [NotesView.id],
+  });
+  expect(alone.homepageSections).toHaveLength(1);
+  renderSlot(alone.homepageSections[0]!, { projectId: null });
+  expect(screen.getByText("alone")).toBeDefined();
+
+  const unlisted = loadPluginApp(
+    definePlugin({
+      apply: (ctx) => ctx.inject([NotesView] as never, () => {}),
+    }),
+    { pluginId: "rows" },
+  );
+  await expect(unlisted).rejects.toThrow(
+    'Cannot follow "notes/view". Add it to this entry\'s optional.',
+  );
+});
+
 it("says which list a service is missing from", async () => {
   const load = loadPluginApp(
     definePlugin({
@@ -633,10 +674,41 @@ it("says which list a service is missing from", async () => {
   );
 });
 
+it("only listens to the events of plugins", async () => {
+  const Jobs = defineService("jobs", {
+    done: event(z.string()),
+    allow: hook({ input: z.string(), output: z.boolean() }),
+  });
+  const load = loadPluginApp(
+    definePlugin({
+      inject: [Jobs, Threads],
+      apply(ctx) {
+        ctx.on("jobs/done", (id) => {
+          expectTypeOf(id).toEqualTypeOf<string>();
+        });
+        ctx.once("jobs/done", (id) => {
+          expectTypeOf(id).toEqualTypeOf<string>();
+        })();
+        expect(() => {
+          // @ts-expect-error: a hook is asked on the server.
+          ctx.on("jobs/allow", () => {});
+        }).toThrow("useObserve");
+        // @ts-expect-error: bb's own events go to server entries.
+        ctx.on("threads/idle", () => {});
+      },
+    }),
+  );
+  await expect(load).rejects.toThrow(
+    'Cannot listen to "threads/idle" in an app entry. It gets the events of plugins.',
+  );
+});
+
 it("types a snapshot's value in every state", () => {
-  const check = (title: StreamSnapshot<string>) => {
+  const check = (title: Snapshot<string>) => {
     if (title.data === undefined)
-      expectTypeOf(title.status).toEqualTypeOf<"loading" | "error">();
+      expectTypeOf(title.status).toEqualTypeOf<
+        "loading" | "notFound" | "error"
+      >();
     else expectTypeOf(title.data).toEqualTypeOf<string>();
   };
   expect(check).toBeTypeOf("function");

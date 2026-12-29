@@ -2577,7 +2577,7 @@ export interface BbPluginApi {
   internal_DO_NOT_USE_recordPluginUse(): void;
   /** Internal: the shells behind bb's terminals, for the plugin that lists them. */
   readonly internal_DO_NOT_USE_terminalShells: import("./terminals.js").TerminalShells;
-  /** Internal: opens this plugin's tables in bb's database. `@get-bb/plugin/tables` has its type. */
+  /** Internal: opens this plugin's tables in bb's database. `@get-bb/plugin/bb-only/tables` has its type. */
   readonly internal_DO_NOT_USE_database: object;
   /** Internal: runs a listener inside the transaction that changes a thread. */
   internal_DO_NOT_USE_onThreadWrite(

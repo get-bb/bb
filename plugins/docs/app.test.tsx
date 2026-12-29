@@ -10,7 +10,7 @@ import {
   loadPluginApp,
   renderSlot,
   type RenderSlotOptions,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { Docs } from "./contract";
 import type { Proposal } from "./proposals";
 

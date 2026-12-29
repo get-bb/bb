@@ -26,9 +26,8 @@ import {
 } from "./skills-queries";
 import { buildSkillEditThreadPrompt } from "./edit-prompt";
 
-import { Composer, Navigate, Providers } from "@get-bb/plugin";
+import { Composer, Navigate, Providers, Skills } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
-import { Skills } from "@get-bb/plugin/experimental";
 const EMPTY_PROVIDERS: readonly never[] = [];
 const EMPTY_SKILLS: readonly SkillSummary[] = [];
 

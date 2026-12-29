@@ -6,7 +6,7 @@ import type {
   TerminalScope,
   TerminalSize,
   TerminalStarted,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only";
 
 type Database = ReturnType<Client<typeof Storage>["sqlite"]>;
 type ListScope =

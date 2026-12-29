@@ -1,7 +1,6 @@
-import { Composer, Hosts, Navigate, System } from "@get-bb/plugin";
+import { Composer, Hosts, Navigate, System, Skills } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { Skills } from "@get-bb/plugin/experimental";
-import { lazy } from "@get-bb/plugin/experimental-ui";
+import { lazy } from "@get-bb/plugin/ui";
 import { SkillsView } from "bb-plugin-bb--skills/contract";
 
 const Marketplace = lazy(() => import("./Marketplace"));

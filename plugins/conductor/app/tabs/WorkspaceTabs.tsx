@@ -7,8 +7,9 @@ import {
   usePanelTabs,
   useSidebarThreads,
   useThreadActions,
-} from "@get-bb/plugin/experimental-ui";
-import { ThreadTitle, type SidebarThread } from "@get-bb/plugin/ui";
+  ThreadTitle,
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
 import {
   Environments,
   Files,

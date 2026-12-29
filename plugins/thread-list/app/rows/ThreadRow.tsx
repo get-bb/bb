@@ -37,8 +37,6 @@ import {
   useThreadActions,
   useSidebarThreadSplit,
   ProviderIcon,
-} from "@get-bb/plugin/experimental-ui";
-import {
   ThreadTitle,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
@@ -859,12 +857,12 @@ function ThreadRowComponent({
 
   const bulkMenuProps: Pick<
     ThreadActionsContextMenuProps,
-    "experimental_bulkThreads" | "onEscapeKeyDown"
+    "bulkThreads" | "onEscapeKeyDown"
   > =
     selectionMenu === null
       ? {}
       : {
-          experimental_bulkThreads: selectionMenu.selection,
+          bulkThreads: selectionMenu.selection,
           onEscapeKeyDown: selectionMenu.onEscapeKeyDown,
         };
 

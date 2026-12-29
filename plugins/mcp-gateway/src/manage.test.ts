@@ -1,5 +1,8 @@
 import { serve } from "@hono/node-server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { HttpError } from "@get-bb/plugin/server";
 import type { JsonValue } from "@get-bb/plugin/ui";
 import { generateKeyPairSync } from "node:crypto";

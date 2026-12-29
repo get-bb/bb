@@ -13,7 +13,7 @@
     "description": "Browse the bb plugin API as an annotated map of the product.",
     "branding": {
       "icon": "./icons/ai-generative.svg",
-      "experimental_icons": {
+      "icons": {
         "guide": "./icons/ai-generative.svg"
       }
     },

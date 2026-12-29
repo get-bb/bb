@@ -1,6 +1,6 @@
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import { createProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
-import { SkillRegistry as Contract } from "@get-bb/plugin/experimental";
+import { SkillRegistry as Contract } from "@get-bb/plugin/bb-only";
 import { createRegistry } from "bb-plugin-bb--skills-marketplace/registry";
 import {
   createSkillRegistry,

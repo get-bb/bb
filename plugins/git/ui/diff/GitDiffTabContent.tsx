@@ -1,4 +1,4 @@
-import type { LiveFileTarget } from "@get-bb/plugin/experimental-ui";
+import type { LiveFileTarget } from "@get-bb/plugin/ui";
 import { type ReactNode, useEffect } from "react";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import { Skeleton } from "@bb/shared-ui/skeleton";

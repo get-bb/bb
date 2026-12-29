@@ -3,8 +3,7 @@ import {
   type AiServiceStatus,
   type AiTask,
 } from "@bb/domain";
-import type { AiServices } from "@get-bb/plugin/experimental";
-import type { Client } from "@get-bb/plugin";
+import type { Client, AiServices } from "@get-bb/plugin";
 
 const STATUS_TTL_MS = 10_000;
 const STATUS_TIMEOUT_MS = 2_000;

@@ -29,7 +29,7 @@ export {
   type ReplacementProps,
   type Slot,
   type State,
-  type StreamSnapshot,
+  type Snapshot,
 } from "./contract.js";
 export {
   Agents,
@@ -52,4 +52,12 @@ export {
   Workspace,
   type StorageApi,
 } from "./core.js";
+export * from "./services.js";
 export { Composer, Navigate, Shell, ThreadsView } from "./shell.js";
+export {
+  matchFileName,
+  sliceUtf16Head,
+  sliceUtf16Tail,
+  threadDisplayTitle,
+  type ThreadDisplayTitleInput,
+} from "@get-bb/plugin-sdk/internal/text";

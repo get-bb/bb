@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { createPullRequestPersistence } from "./persistence.js";
 import type { EnvironmentPullRequest, PullRequest } from "./contract.js";
 import { createPullRequestStore } from "./store.js";

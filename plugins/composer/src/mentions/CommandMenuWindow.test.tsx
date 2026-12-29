@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ComposerCommandSuggestion } from "@get-bb/plugin/experimental-ui";
+import type { ComposerCommandSuggestion } from "@get-bb/plugin/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MentionMenu } from "./MentionMenu";
 

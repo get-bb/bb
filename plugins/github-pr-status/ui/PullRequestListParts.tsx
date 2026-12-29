@@ -1,4 +1,4 @@
-import { useEnvironment } from "@get-bb/plugin/experimental-ui";
+import { useEnvironment } from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -33,7 +33,7 @@ export function useOpenPullRequest(url: string): () => void {
 
 export function usePullRequestLineTitle(line: PullRequestLine): string {
   const { environmentId, pullRequest } = line.entry;
-  const worktree = useEnvironment(environmentId).environment?.workspaceTag;
+  const worktree = useEnvironment(environmentId).data?.workspaceTag;
   return [
     `#${pullRequest.number} ${pullRequest.title}`,
     `${pullRequest.headRefName} → ${pullRequest.baseRefName}`,

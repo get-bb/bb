@@ -7,11 +7,14 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { makeActionContext } from "@get-bb/plugin/testing";
-import { useAppPanel } from "@get-bb/plugin/experimental-ui";
-import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
+import {
+  useAppPanel,
+  type ThreadAction,
+  type ThreadActionTarget,
+} from "@get-bb/plugin/ui";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { WorkspaceStatus } from "../../contract.js";
 import {
   makeWorkspaceStatus,

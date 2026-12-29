@@ -1,15 +1,15 @@
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
-import {
-  createFakePluginHost,
-  makeHostResponse,
-  startPlugin,
-  type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin/testing";
-import type { JsonValue } from "@get-bb/plugin-sdk";
 import type {
+  EnvironmentProviderRequirements,
   EnvironmentProviderCreateContext,
   EnvironmentProviderInputsSchema,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
+import {
+  createFakePluginHost,
+  startPlugin,
+  type ExperimentalFakeHostRpcCall,
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
+import type { JsonValue } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";

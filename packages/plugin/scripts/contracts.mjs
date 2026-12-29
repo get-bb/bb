@@ -11,33 +11,111 @@ import { fileURLToPath } from "node:url";
 import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import ts from "typescript";
 
+const plainFields = "the fields have no experimental_ in their names";
+const oneSnapshot =
+  "every value that can be followed has the shape of Snapshot";
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sdkRoot = join(root, "..", "plugin-sdk");
-const archives = join(root, "contracts");
-const entries = ["index", "server", "app", "host", "experimental"];
+const pluginsRoot = join(root, "..", "plugins");
+const slashes = (path) => path.replaceAll("\\", "/");
+// What a plugin runs with. Test helpers and the parts for bb's own plugins are not a promise.
+const promised = (key) =>
+  !/^\.\/(?:bb-only|internal|testing)(?:\/|$)/u.test(key);
 
-// What changed on purpose after a preview. A released 1.0 gets no exceptions.
-const accepted = {
-  "1.0.0-rc.1": {
+const api = {
+  name: "@get-bb/plugin",
+  archives: join(root, "contracts"),
+  workspace: sdkRoot,
+  current: currentDeclarations,
+  services: ["."],
+  usage: join(root, "src/__tests__/contract-usage.tsx"),
+  types: (scope) => `${scope}/plugin/dist/contract`,
+  // What changed on purpose after a preview. A released 1.0 gets no exceptions.
+  accepted: {
     "app.Shell":
       "a tab's action gets its own input, and bb's services from ctx",
+    "@get-bb/plugin/server: matchFileName": "it is in @get-bb/plugin",
+    "@get-bb/plugin/server: sliceUtf16Head": "it is in @get-bb/plugin",
+    "@get-bb/plugin/server: threadDisplayTitle": "it is in @get-bb/plugin",
+    "@get-bb/plugin/host: sliceUtf16Head": "it is in @get-bb/plugin",
+    "@get-bb/plugin/host: sliceUtf16Tail": "it is in @get-bb/plugin",
+    "app.Shell.newThreadPanelAction": "shell.tab does the same",
+    "app.ThreadsView": "threadsView.contextItem took the place of three slots",
+    "app.ThreadsView.contextSegment": "threadsView.contextItem does the same",
+    "app.ThreadsView.contextCardRow": "threadsView.contextItem does the same",
+    "app.ThreadsView.contextCardSection":
+      "threadsView.contextItem does the same",
+    "@get-bb/plugin/experimental": "it is called @get-bb/plugin/bb-only",
+    "@get-bb/plugin/app: AppPlugin": "it does not show the old app definition",
+    "@get-bb/plugin/server: MentionSearchContext": plainFields,
+    "@get-bb/plugin/server: DispatchContext": plainFields,
+    "server.Providers.states": plainFields,
+    "server.Providers.state": plainFields,
+    "server.Threads.timeline.list": plainFields,
+    "server.Threads.timeline.turnSummary": plainFields,
+    "app.Providers.state": plainFields,
+    "app.Providers.state().getSnapshot": plainFields,
+    "app.Providers.states": plainFields,
+    "app.Threads": plainFields,
+    "app.ThreadsView.messageAction.add": plainFields,
+    "app.ThreadsView.rowMetadata.add": plainFields,
+    "@get-bb/plugin: StreamSnapshot": "it is called Snapshot",
+    "app.Environments": oneSnapshot,
+    "app.Environments.observe().getSnapshot": oneSnapshot,
+    "app.Hosts": oneSnapshot,
+    "app.Hosts.observe().getSnapshot": oneSnapshot,
+    "app.Preferences": oneSnapshot,
+    "app.Preferences.observe().getSnapshot": oneSnapshot,
+    "app.Projects": oneSnapshot,
+    "app.Projects.observe().getSnapshot": oneSnapshot,
+    "app.Providers.models": oneSnapshot,
+    "app.Providers.models().getSnapshot": oneSnapshot,
+    "app.Providers.usage": oneSnapshot,
+    "app.Providers.usage().getSnapshot": oneSnapshot,
+    "app.Providers.observe().getSnapshot": oneSnapshot,
+    "app.System": oneSnapshot,
+    "app.System.observe().getSnapshot": oneSnapshot,
+    "app.Terminals": oneSnapshot,
+    "app.Terminals.observe().getSnapshot": oneSnapshot,
+    "app.Threads.observe().getSnapshot": oneSnapshot,
+    "app.Workspace.thread": oneSnapshot,
+    "app.Workspace.thread().tabs.observe().getSnapshot": oneSnapshot,
   },
 };
-export const unexpected = (version, problems) =>
-  problems.filter(
-    (problem) =>
-      !Object.keys(accepted[version] ?? {}).some((path) =>
-        problem.startsWith(`${path} `),
-      ),
-  );
+/** The services of bb's own plugins. */
+export const plugins = {
+  name: "@get-bb/plugins",
+  archives: join(pluginsRoot, "contracts"),
+  workspace: pluginsRoot,
+  current: currentPluginDeclarations,
+  types: () =>
+    slashes(join(pluginsRoot, "node_modules/@get-bb/plugin/dist/contract")),
+  accepted: {},
+};
+
+export const unexpected = (version, problems, kit = api) =>
+  version.includes("-")
+    ? problems.filter(
+        (problem) =>
+          !Object.keys(kit.accepted).some((path) =>
+            problem.startsWith(`${path} `),
+          ),
+      )
+    : problems;
 
 export async function currentDeclarations() {
   const files = {};
-  const pending = entries.map((name) => ({
-    from: root,
-    to: "plugin",
-    path: `dist/${name}.d.ts`,
-  }));
+  const { exports } = JSON.parse(
+    await readFile(join(root, "package.json"), "utf8"),
+  );
+  const pending = Object.entries(exports)
+    .filter(([key]) => promised(key))
+    .map(([, { types }]) => ({
+      from: root,
+      to: "plugin",
+      path: posix.normalize(types),
+    }));
   const sdk = JSON.parse(await readFile(join(sdkRoot, "package.json"), "utf8"));
   for (const { from, to, path } of pending) {
     const name = posix.join(to, path);
@@ -84,6 +162,31 @@ export async function currentDeclarations() {
   return files;
 }
 
+export async function currentPluginDeclarations() {
+  const files = {};
+  const dist = join(pluginsRoot, "dist");
+  for (const name of (await readdir(dist)).sort())
+    if (name.endsWith(".d.ts"))
+      files[`plugins/dist/${name}`] = withoutComments(
+        await readFile(join(dist, name), "utf8"),
+      );
+  const manifest = JSON.parse(
+    await readFile(join(pluginsRoot, "package.json"), "utf8"),
+  );
+  files["plugins/package.json"] = JSON.stringify({
+    name: manifest.name,
+    version: manifest.version,
+    type: "module",
+    exports: Object.fromEntries(
+      Object.entries(manifest.exports).map(([key, { types }]) => [
+        key,
+        { types },
+      ]),
+    ),
+  });
+  return files;
+}
+
 function withoutComments(text) {
   return ts
     .createPrinter({ removeComments: true })
@@ -92,30 +195,57 @@ function withoutComments(text) {
     );
 }
 
-export async function releasedVersions(major) {
-  return (await readdir(archives))
+export async function releasedVersions(major, kit = api) {
+  return (await readdir(kit.archives))
     .filter((name) => name.endsWith(".json.br"))
     .map((name) => name.slice(0, -".json.br".length))
     .filter((name) => name.split(".")[0] === major);
 }
 
-export async function readArchive(version) {
+export async function readArchive(version, kit = api) {
   return JSON.parse(
     brotliDecompressSync(
-      await readFile(join(archives, `${version}.json.br`)),
+      await readFile(join(kit.archives, `${version}.json.br`)),
     ).toString(),
   );
 }
 
+const folder = (kit) => kit.name.slice("@get-bb/".length);
+/** Each import that the archive has the types of. An archive from before 1.0.0-rc.4 has only some. */
+function entriesOf(files, kit) {
+  const { exports } = JSON.parse(files[`${folder(kit)}/package.json`]);
+  return new Map(
+    Object.entries(exports).flatMap(([key, { types }]) => {
+      const path = posix.join(folder(kit), types);
+      return promised(key) && files[path] !== undefined ? [[key, path]] : [];
+    }),
+  );
+}
+/** Two copies of a unique symbol are different types. With a name for each, the copies compare. */
+function comparable(text) {
+  const brands = [...text.matchAll(/const ([\w$]+): unique symbol/gu)];
+  return brands.reduce(
+    (result, [, name]) =>
+      result.replaceAll(
+        `[${name}]`,
+        JSON.stringify(`~${name.replace(/\$\d+$/u, "")}`),
+      ),
+    text,
+  );
+}
 function distinct(text, side) {
   const manifest = JSON.parse(text);
   return JSON.stringify({ ...manifest, name: `${manifest.name}-${side}` });
 }
 
-export async function compareDeclarations(before, after) {
+export async function compareDeclarations(before, after, kit = api) {
   const dir = await mkdtemp(
-    join(sdkRoot, "node_modules", ".bb-plugin-contracts-"),
+    join(kit.workspace, "node_modules", ".bb-plugin-contracts-"),
   );
+  const names = {
+    before: entriesOf(before, kit),
+    after: entriesOf(after, kit),
+  };
   try {
     for (const [side, files] of Object.entries({ before, after })) {
       const scope = join(dir, side, "node_modules", "@get-bb");
@@ -123,24 +253,41 @@ export async function compareDeclarations(before, after) {
         await mkdir(dirname(join(scope, name)), { recursive: true });
         await writeFile(
           join(scope, name),
-          name.endsWith("package.json") ? distinct(text, side) : text,
+          name.endsWith("package.json")
+            ? distinct(text, side)
+            : comparable(text),
         );
       }
     }
-    const base = dir.replaceAll("\\", "/");
-    const file = (side, entry) =>
-      `${base}/${side}/node_modules/@get-bb/plugin/dist/${entry}.d.ts`;
+    const base = slashes(dir);
+    const scope = (side) => `${base}/${side}/node_modules/@get-bb`;
+    const file = (side, entry) => `${scope(side)}/${names[side].get(entry)}`;
+    const services = (side) => kit.services ?? [...names[side].keys()];
     const probe = (side) => `${base}/${side}/probe.ts`;
+    const usage = (side) => `${base}/${side}/usage.tsx`;
+    const used = kit.usage && (await readFile(kit.usage, "utf8"));
+    if (used)
+      for (const side of ["before", "after"])
+        await writeFile(usage(side), used);
     for (const side of ["before", "after"])
       await writeFile(
         probe(side),
-        `import type * as contracts from "${file(side, "index")}";
-import type { Client, EventTable, NativeEvent, NativeHook, Service } from "${file(side, "contract")}";
-type Contracts = typeof contracts;
+        `${services(side)
+          .map(
+            (entry, index) =>
+              `import type * as contracts${index} from "${file(side, entry)}";`,
+          )
+          .join("\n")}
+import type { Client, Event, EventTable, Hook, NativeEvent, NativeHook, Service } from "${kit.types(scope(side))}.d.ts";
+type Contracts = ${services(side)
+          .map((_, index) => `typeof contracts${index}`)
+          .join(" & ")};
 type Named = { [K in keyof Contracts as Contracts[K] extends Service ? K : never]: Contracts[K] };
 export type Server = { [K in keyof Named]: Named[K] extends Service<string, infer _M, "server"> ? Client<Named[K]> : {} };
 export type App = { [K in keyof Named]: Client<Named[K], "app"> };
-type Handler<E> = E extends { member: infer M } ? M extends NativeEvent<infer F> | NativeHook<infer F> ? F : never : never;
+type In<S> = S extends { readonly "~standard": { readonly types?: infer T } } ? NonNullable<T> extends { readonly input: infer I } ? I : never : never;
+type Out<S> = S extends { readonly "~standard": { readonly types?: infer T } } ? NonNullable<T> extends { readonly output: infer O } ? O : never : never;
+type Handler<E> = E extends { member: infer M } ? M extends NativeEvent<infer F> | NativeHook<infer F> ? F : M extends Event<infer P> ? (payload: Out<P>) => void : M extends Hook<infer I, infer O> ? (input: Out<I>) => In<O> : never : never;
 export type Events = { [K in keyof Named]: Named[K] extends Service
   ? { [E in keyof EventTable<readonly [Named[K]]>]: Handler<EventTable<readonly [Named[K]]>[E]> } : {} };
 `,
@@ -160,13 +307,19 @@ export type Events = { [K in keyof Named]: Named[K] extends Service
     const program = ts.createProgram(
       ["before", "after"].flatMap((side) => [
         probe(side),
-        ...entries.map((entry) => file(side, entry)),
+        ...(used ? [usage(side)] : []),
+        ...[...names[side].keys()].map((entry) => file(side, entry)),
       ]),
       options,
     );
     const unresolved = program
       .getSourceFiles()
-      .filter(({ fileName }) => fileName.startsWith(base))
+      .filter(
+        ({ fileName }) =>
+          fileName.startsWith(base) &&
+          fileName !== usage("before") &&
+          fileName !== usage("after"),
+      )
       .flatMap(({ fileName, text }) =>
         ts
           .preProcessFile(text)
@@ -193,7 +346,14 @@ export type Events = { [K in keyof Named]: Named[K] extends Service
           )
           .join("\n"),
       );
-    return new Comparison(program, file, probe).run();
+    const comparison = new Comparison(program, file, probe, used ?? "");
+    if (used) comparison.usage(usage);
+    for (const entry of names.before.keys()) {
+      const label = kit.name + entry.slice(".".length);
+      if (names.after.has(entry)) comparison.exports(label, entry);
+      else comparison.problems.push(`${label} was removed`);
+    }
+    return comparison.run();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -203,22 +363,115 @@ class Comparison {
   problems = [];
   seen = new Set();
 
-  constructor(program, file, probe) {
+  constructor(program, file, probe, used) {
     this.program = program;
     this.checker = program.getTypeChecker();
     this.file = file;
     this.probe = probe;
+    this.used = used;
+  }
+
+  /** What compiled against the old version has to compile against the new one. */
+  usage(path) {
+    const [before, after] = ["before", "after"].map((side) => {
+      const source = this.program.getSourceFile(path(side));
+      return new Map(
+        this.program
+          .getSemanticDiagnostics(source)
+          .map(({ start, messageText }) => [
+            source.getLineAndCharacterOfPosition(start).line,
+            ts.flattenDiagnosticMessageText(messageText, " "),
+          ]),
+      );
+    });
+    const lines = this.used.split("\n");
+    for (const [line, message] of after)
+      if (!before.has(line))
+        this.problems.push(
+          `"${lines[line].trim()}" no longer compiles: ${message.slice(0, 200)}`,
+        );
+  }
+
+  exports(name, entry) {
+    const after = new Map(
+      this.exportsOf(this.file("after", entry)).map((symbol) => [
+        symbol.name,
+        this.target(symbol),
+      ]),
+    );
+    for (const symbol of this.exportsOf(this.file("before", entry))) {
+      const where = `${name}: ${symbol.name}`;
+      const old = this.target(symbol);
+      const next = after.get(symbol.name);
+      if (next === undefined) this.problems.push(`${where} was removed`);
+      else if (old.flags & ts.SymbolFlags.Value)
+        this.exported(where, old, next);
+      else this.named(where, old, next);
+    }
+  }
+
+  target(symbol) {
+    return symbol.flags & ts.SymbolFlags.Alias
+      ? this.checker.getAliasedSymbol(symbol)
+      : symbol;
+  }
+
+  exported(where, old, next) {
+    const [before, after] = [old, next].map((symbol) => this.typeOf(symbol));
+    // The views below compare a service by what a plugin gets from it.
+    if (this.checker.getPropertyOfType(before, "members")) return;
+    if (this.checker.getPropertyOfType(before, "~standard"))
+      this.schema(where, before, after);
+    else if (this.isGeneric(before) && this.isUsed(where)) return;
+    else this.value(where, before, after);
+  }
+
+  isGeneric(type) {
+    return type.getCallSignatures().some((call) => call.typeParameters?.length);
+  }
+
+  isUsed(where) {
+    const [entry, name] = where.split(": ");
+    const module = new RegExp(`import \\* as (\\w+) from "${entry}"`, "u");
+    const namespace = module.exec(this.used)?.[1];
+    return (
+      namespace !== undefined &&
+      new RegExp(`\\b${namespace}\\.${name}\\b`, "u").test(this.used)
+    );
+  }
+
+  /** What a schema takes and gives. Its own methods come from another package. */
+  schema(where, before, after) {
+    const [old, next] = [before, after].map((type) =>
+      ["_input", "_output"].map((name) => {
+        const symbol = this.checker.getPropertyOfType(type, name);
+        return symbol && this.checker.getTypeOfSymbol(symbol);
+      }),
+    );
+    if (next.includes(undefined)) {
+      this.problems.push(`${where} is not a schema any more`);
+      return;
+    }
+    this.data(`${where} input`, old[0], next[0]);
+    this.data(`${where} output`, next[1], old[1]);
+  }
+
+  /** A type that has a new field fits one way. A type that lost or renamed one fits neither way. */
+  named(where, old, next) {
+    const generic = (symbol) =>
+      symbol.declarations?.some((node) => node.typeParameters?.length);
+    if (generic(old) || generic(next)) return;
+    const [before, after] = [old, next].map((symbol) =>
+      this.checker.getDeclaredTypeOfSymbol(symbol),
+    );
+    if (
+      !this.checker.isTypeAssignableTo(before, after) &&
+      !this.checker.isTypeAssignableTo(after, before)
+    )
+      this.problems.push(`${where} is no longer ${this.print(before)}`);
   }
 
   run() {
-    for (const entry of entries.filter((name) => name !== "experimental")) {
-      const after = new Set(
-        this.exportsOf(this.file("after", entry)).map(({ name }) => name),
-      );
-      for (const { name } of this.exportsOf(this.file("before", entry)))
-        if (!after.has(name))
-          this.problems.push(`@get-bb/plugin/${entry}: ${name} was removed`);
-    }
     for (const view of ["Server", "App"])
       this.members(view.toLowerCase(), ...this.views(view));
     this.events(...this.views("Events"));
@@ -295,7 +548,7 @@ class Comparison {
       else this.data(where, after, before);
       return;
     }
-    if (calls.some((call) => call.typeParameters?.length)) {
+    if (this.isGeneric(before)) {
       this.data(where, after, before);
       return;
     }
@@ -304,10 +557,15 @@ class Comparison {
       const attempts = next.map((candidate) =>
         this.call(where, call, candidate),
       );
-      if (!attempts.some((problems) => problems.length === 0))
-        this.problems.push(
-          ...(attempts[0] ?? [`${where} is not a function any more`]),
-        );
+      if (attempts.some((problems) => problems.length === 0)) continue;
+      const closest = next.findIndex(
+        ({ parameters }) => parameters.length === call.parameters.length,
+      );
+      this.problems.push(
+        ...(attempts[Math.max(closest, 0)] ?? [
+          `${where} is not a function any more`,
+        ]),
+      );
     }
   }
 
@@ -331,10 +589,14 @@ class Comparison {
     const [old, now] = [before, after].map((call) =>
       this.checker.getReturnTypeOfSignature(call),
     );
-    if (this.hasCalls(old) && !this.isAwaitable(old))
+    if (this.checker.isTypeAssignableTo(now, old)) return problems;
+    if (this.hasCalls(old) && !this.isAwaitable(old)) {
+      // Another overload can still fit, so these are not final yet.
+      const found = this.problems;
+      this.problems = problems;
       this.members(`${where}()`, old, now);
-    else if (!this.checker.isTypeAssignableTo(now, old))
-      problems.push(`${where} no longer returns ${this.print(old)}`);
+      this.problems = found;
+    } else problems.push(`${where} no longer returns ${this.print(old)}`);
     return problems;
   }
 
@@ -363,37 +625,41 @@ class Comparison {
 }
 
 async function main(args) {
-  const files = await currentDeclarations();
-  const { version } = JSON.parse(files["plugin/package.json"]);
+  const kit = args.includes("--plugins") ? plugins : api;
+  const files = await kit.current();
+  const { version } = JSON.parse(
+    files[`${kit.name.slice("@get-bb/".length)}/package.json`],
+  );
   if (args.includes("--archive")) {
-    await mkdir(archives, { recursive: true });
+    await mkdir(kit.archives, { recursive: true });
     await writeFile(
-      join(archives, `${version}.json.br`),
+      join(kit.archives, `${version}.json.br`),
       brotliCompressSync(JSON.stringify(files), {
         params: {
           [constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
         },
       }),
     );
-    console.log(`Archived the contracts of @get-bb/plugin ${version}.`);
+    console.log(`Archived the contracts of ${kit.name} ${version}.`);
     return;
   }
-  const released = await releasedVersions(version.split(".")[0]);
+  const released = await releasedVersions(version.split(".")[0], kit);
   if (released.length === 0)
     throw new Error(`No archived contracts for ${version}`);
   let failed = false;
   for (const name of released) {
     const problems = unexpected(
       name,
-      await compareDeclarations(await readArchive(name), files),
+      await compareDeclarations(await readArchive(name, kit), files, kit),
+      kit,
     );
     if (problems.length === 0) {
-      console.log(`@get-bb/plugin ${name}: compatible`);
+      console.log(`${kit.name} ${name}: compatible`);
       continue;
     }
     failed = true;
     console.error(
-      `A plugin written for @get-bb/plugin ${name} would break:\n${problems.map((problem) => `  ${problem}`).join("\n")}`,
+      `A plugin written for ${kit.name} ${name} would break:\n${problems.map((problem) => `  ${problem}`).join("\n")}`,
     );
   }
   if (failed) {

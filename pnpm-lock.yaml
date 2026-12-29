@@ -3072,12 +3072,27 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      bb-plugin-account-pool:
+        specifier: workspace:*
+        version: link:../../plugins/account-pool
       bb-plugin-bb--git:
         specifier: workspace:*
         version: link:../../plugins/git
       bb-plugin-bb--github-pr-status:
         specifier: workspace:*
         version: link:../../plugins/github-pr-status
+      bb-plugin-bb--provider-usage:
+        specifier: workspace:*
+        version: link:../../plugins/provider-usage
+      bb-plugin-bb--skills:
+        specifier: workspace:*
+        version: link:../../plugins/skills
+      bb-plugin-bb-account:
+        specifier: workspace:*
+        version: link:../../plugins/bb-account
+      bb-plugin-provider-retry:
+        specifier: workspace:*
+        version: link:../../plugins/provider-retry
       bb-plugin-tasks:
         specifier: workspace:*
         version: link:../../plugins/tasks
@@ -3887,6 +3902,12 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-bb--provider-usage:
+        specifier: workspace:*
+        version: link:../provider-usage
+      bb-plugin-provider-retry:
+        specifier: workspace:*
+        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -4116,6 +4137,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -4134,9 +4158,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
-      bb-plugin-provider-retry:
-        specifier: workspace:*
-        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -4247,6 +4268,9 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      bb-plugin-bb-account:
+        specifier: workspace:*
+        version: link:../bb-account
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
@@ -4389,6 +4413,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-account-pool:
+        specifier: workspace:*
+        version: link:../account-pool
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
@@ -5444,6 +5471,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -5830,6 +5860,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@modelcontextprotocol/client':
         specifier: ^2.4.0
         version: 2.4.0
@@ -6480,6 +6513,9 @@ importers:
       '@get-bb/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6556,6 +6592,9 @@ importers:
       '@get-bb/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6623,6 +6662,9 @@ importers:
       '@get-bb/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -6750,9 +6792,9 @@ importers:
 
   plugins/provider-retry:
     dependencies:
-      valibot:
-        specifier: ^1.6.0
-        version: 1.6.0(@typescript/typescript6@6.0.2)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@bb/plugin-build':
         specifier: workspace:*
@@ -7476,6 +7518,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -7494,9 +7539,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
-      bb-plugin-tasks:
-        specifier: workspace:*
-        version: link:../tasks
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -7606,6 +7648,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      bb-plugin-bb--github-pr-status:
+        specifier: workspace:*
+        version: link:../github-pr-status
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -7922,6 +7967,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -7940,9 +7988,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
-      bb-plugin-provider-retry:
-        specifier: workspace:*
-        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -7970,51 +8015,6 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
-
-  tests/cordis-trial:
-    devDependencies:
-      '@bb/tsconfig':
-        specifier: workspace:*
-        version: link:../../packages/tsconfig
-      '@get-bb/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../packages/plugin-sdk
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@types/node':
-        specifier: ^22.20.5
-        version: 22.20.5
-      '@types/react':
-        specifier: ^19.3.3
-        version: 19.3.3
-      cordis:
-        specifier: 4.0.0-rc.15
-        version: 4.0.0-rc.15
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      jsdom:
-        specifier: ^29.1.1
-        version: 29.1.1(@noble/hashes@2.4.0)
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-      tsrs:
-        specifier: 0.18.0-ts7.1.0-dev.20260929
-        version: 0.18.0-ts7.1.0-dev.20260929
-      typescript:
-        specifier: npm:@typescript/typescript6@^6.0.2
-        version: '@typescript/typescript6@6.0.2'
-      valibot:
-        specifier: ^1.6.0
-        version: 1.6.0(@typescript/typescript6@6.0.2)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@22.20.5)(@typescript/typescript6@6.0.2))(vite@8.4.1(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
@@ -14171,24 +14171,6 @@ packages:
     resolution: {integrity: sha512-8BIbcC6tPZMv2/PD4PrB3CtKks7LmAWhA7FRZK/6/b/WJ2RUz00KCga7gq50S4/RhZ22kxefRFGgsuts0v3eoA==}
     engines: {node: '>= 0.8'}
 
-  cordis@4.0.0-rc.15:
-    resolution: {integrity: sha512-D7pza5IUWDdwk5lPwCOm+xnd5HfDEDEfY8d58ap/bEG2+/FjeuvSa4+3yrLMPo3sJADGkNrEHvgq0sfsN/dnqg==}
-    hasBin: true
-    peerDependencies:
-      '@cordisjs/fs': ^2.0.0-rc.2
-      '@cordisjs/fs-node': ^1.0.0-rc.0
-      '@cordisjs/include': ^2.0.0-rc.2
-      '@cordisjs/spec': ^1.0.0-rc.0
-    peerDependenciesMeta:
-      '@cordisjs/fs':
-        optional: true
-      '@cordisjs/fs-node':
-        optional: true
-      '@cordisjs/include':
-        optional: true
-      '@cordisjs/spec':
-        optional: true
-
   core-js-compat@3.51.0:
     resolution: {integrity: sha512-52r6fkXgxv4GLMjmFcMWRx7X9bw071xTTdrDcdyPGRqU2oE+9pCG0bAOMifSBdLw0JRBZKEF0q3B55qPlLuE8g==}
     engines: {node: '>=6.4.0'}
@@ -14208,9 +14190,6 @@ packages:
 
   cose-base@2.2.0:
     resolution: {integrity: sha512-AzlgcsCbUMymkADOJtQm3wO9S3ltPfYOFD5033keQn9NJzIbtnZj+UdBJe7DYml/8TdbtHJW3j58SOnKhWY/5g==}
-
-  cosmokit@1.8.1:
-    resolution: {integrity: sha512-PDBv4l90xZKrUsZ0vtoycgZpO/j4iFsqJXrAxsyBDsnQRI7ZMJXIjgDJsKNjd5L8jnVnnlrDCdhkFbTncgCVjQ==}
 
   create-require@1.1.1:
     resolution: {integrity: sha512-dcKFX3jn0MpIaXjisoRvexIJVEKzaq7z2rZKxf+MSr9TkdmHmsU4m2lcLojrj/FHl8mk5VxMmYA+ftRkP/3oKQ==}
@@ -26481,11 +26460,6 @@ snapshots:
       depd: 2.0.0
       keygrip: 1.1.0
 
-  cordis@4.0.0-rc.15:
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-      cosmokit: 1.8.1
-
   core-js-compat@3.51.0:
     dependencies:
       browserslist: 4.29.5
@@ -26506,8 +26480,6 @@ snapshots:
   cose-base@2.2.0:
     dependencies:
       layout-base: 2.0.1
-
-  cosmokit@1.8.1: {}
 
   create-require@1.1.1: {}
 

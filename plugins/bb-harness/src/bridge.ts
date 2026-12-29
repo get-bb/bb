@@ -15,10 +15,7 @@ import type {
   SubmissionId,
   TaskId,
 } from "@earendil-works/pi-durable";
-import type {
-  ServerBridge,
-  ServerBridgeHost,
-} from "@get-bb/plugin/experimental";
+import type { ServerBridge, ServerBridgeHost } from "@get-bb/plugin";
 import {
   isStandaloneBuiltinCompactCommand,
   type ThreadDelta,
@@ -1060,7 +1057,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
     },
 
-    async experimental_backgroundScriptStop(params) {
+    async backgroundScriptStop(params) {
       const conversation = await server.conversationOf(params.threadId);
       if (conversation === undefined || args.jobs === undefined) {
         return { stopped: false };

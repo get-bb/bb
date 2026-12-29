@@ -1,10 +1,10 @@
 import {
   CollapsibleStackCard,
   useThreadExtensionState,
-} from "@get-bb/plugin/experimental-ui";
+  useComposer,
+} from "@get-bb/plugin/ui";
 import { Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { useComposer } from "@get-bb/plugin/ui";
 import { Icon } from "@/components/ui/icon";
 import {
   codexGoalStateSchema,

@@ -7,7 +7,7 @@ import {
   projects,
   threads,
   type PluginDatabase,
-} from "../tables.js";
+} from "../bb-only/tables.js";
 import { fakeService, type FakeService } from "./index.js";
 
 export interface TestDatabase {

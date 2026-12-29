@@ -1,15 +1,14 @@
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
 import type {
+  EnvironmentProviderRequirements,
   EnvironmentProviderCreateContext,
   EnvironmentProviderInputsSchema,
   EnvironmentProviderProgress,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import plugin from "./server.js";
 type Project = EnvironmentProviderCreateContext["project"];

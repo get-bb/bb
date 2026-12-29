@@ -1,9 +1,9 @@
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
-import { Tasks } from "bb-plugin-tasks/contract";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import { Tasks } from "@get-bb/plugins/tasks";
 import { afterEach, describe, expect, it } from "vitest";
 import { TaskDependencies } from "./contract.js";
 import plugin from "./server.js";

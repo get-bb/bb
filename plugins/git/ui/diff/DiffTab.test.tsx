@@ -3,18 +3,17 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  EnvironmentState,
-  LiveFileTarget,
-  ThreadState,
-  ThreadTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import type { LiveFileTarget, ThreadTabProps } from "@get-bb/plugin/ui";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import {
   makeEnvironment,
   makeThreadWithRuntime,
 } from "@bb/test-helpers/domain-fixtures";
-import type { JsonValue } from "@get-bb/plugin-sdk";
+import type {
+  ExperimentalEnvironmentState as EnvironmentState,
+  ExperimentalThreadState as ThreadState,
+  JsonValue,
+} from "@get-bb/plugin-sdk";
 import {
   makeWorkspaceStatus,
   makeWorkspaceWorkingTree,

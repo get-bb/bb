@@ -463,6 +463,7 @@ export interface ScriptJobNotices {
     text: string,
   ): Promise<void>;
   busy(conversationId: ConversationId): boolean | Promise<boolean>;
+  held(conversationId: ConversationId): boolean | Promise<boolean>;
 }
 
 export interface JobSummary {
@@ -547,6 +548,7 @@ export interface ScriptJobs {
   ): Promise<JobSummary | undefined>;
   stopAll(conversationId: ConversationId): Promise<void>;
   show(conversationId: ConversationId): Promise<void>;
+  tellHeld(conversationId: ConversationId): void;
   dispose(): void;
   read(
     harness: Harness,
@@ -1047,6 +1049,9 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
 
   async function pump(conversationId: ConversationId): Promise<void> {
     if (disposed || args.notices === undefined) {
+      return;
+    }
+    if (await args.notices.held(conversationId)) {
       return;
     }
     const harness = await args.harness(conversationId);
@@ -1780,6 +1785,10 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
     },
 
     show,
+
+    tellHeld(conversationId) {
+      pumpLater(conversationId, graceMs);
+    },
 
     dispose() {
       disposed = true;

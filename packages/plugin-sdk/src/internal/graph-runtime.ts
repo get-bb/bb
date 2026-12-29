@@ -15,6 +15,7 @@ import {
   aliased,
   contextKey,
   envelope,
+  onceOf,
   rpcContract,
   stateTag,
   valueTags,
@@ -523,6 +524,41 @@ export function createProvider(
       );
   }
 
+  type Answering = ReturnType<typeof active>[number];
+  const id = (name: string) => `${service.id}/${name}`;
+  function asked(name: string, waterfall: boolean): GraphMember {
+    const member = owned(name, "hook");
+    if ((member.waterfall ?? false) !== waterfall)
+      throw new Error(
+        waterfall
+          ? `"${id(name)}" is not a waterfall. Declare it with hook({ waterfall: true, … }).`
+          : `"${id(name)}" is a waterfall, so ask it with waterfall().`,
+      );
+    return member;
+  }
+  /** Whether the listener stopped since the question started. */
+  const gone = ({ consumer, signal }: Answering) =>
+    signal.aborted || !consumer.live();
+  const answerOf = (name: string, member: GraphMember, answer: unknown) =>
+    member.output
+      ? validate(service, name, member.output, answer, "output")
+      : answer;
+  async function ask(
+    name: string,
+    member: GraphMember,
+    { consumer, listener }: Answering,
+    input: unknown,
+    ...next: (() => Promise<unknown>)[]
+  ): Promise<unknown> {
+    const value = member.input
+      ? await validate(service, name, member.input, input, "input")
+      : input;
+    const answer = await consumer.invoke(id(name), () =>
+      Reflect.apply(listener, undefined, [value, ...next]),
+    );
+    return answerOf(name, member, answer);
+  }
+
   const provider: GraphProvider = {
     service,
     client,
@@ -567,26 +603,56 @@ export function createProvider(
       env.whenLive(() => void deliver());
     },
     listeners(name: string) {
-      const member = owned(name, "hook");
+      const member = asked(name, false);
       return Object.freeze(
-        active(name).map(({ consumer, listener }) =>
-          Object.assign(
-            async (input: unknown) => {
-              const value = member.input
-                ? await validate(service, name, member.input, input, "input")
-                : input;
-              const answer = await consumer.invoke(
-                `${service.id}/${name}`,
-                () => Reflect.apply(listener, undefined, [value]),
-              );
-              return member.output
-                ? validate(service, name, member.output, answer, "output")
-                : answer;
-            },
-            { plugin: consumer.plugin },
-          ),
+        active(name).map((entry) =>
+          Object.assign((input: unknown) => ask(name, member, entry, input), {
+            plugin: entry.consumer.plugin,
+          }),
         ),
       );
+    },
+    async serial(name: string, input: unknown) {
+      const member = asked(name, false);
+      for (const entry of active(name)) {
+        if (gone(entry)) continue;
+        const answer = await ask(name, member, entry, input);
+        if (answer !== null && answer !== undefined) return answer;
+      }
+      return undefined;
+    },
+    async parallel(name: string, input: unknown) {
+      const member = asked(name, false);
+      const results = await Promise.allSettled(
+        active(name).map((entry) => ask(name, member, entry, input)),
+      );
+      const errors = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason as unknown] : [],
+      );
+      if (errors.length)
+        throw new AggregateError(
+          errors,
+          `${errors.length} of ${results.length} listeners of "${id(name)}" failed`,
+        );
+      return results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+    },
+    async waterfall(name: string, input: unknown, last: () => unknown) {
+      const member = asked(name, true);
+      const entries = active(name);
+      async function from(place: number): Promise<unknown> {
+        const entry = entries[place];
+        if (!entry) return answerOf(name, member, await last());
+        if (gone(entry)) return from(place + 1);
+        let called = false;
+        return ask(name, member, entry, input, async () => {
+          if (called) throw new Error(`"${id(name)}": next() ran twice`);
+          called = true;
+          return from(place + 1);
+        });
+      }
+      return from(0);
     },
     refresh(name: string, ...at: unknown[]) {
       const member = owned(name, "state");
@@ -777,7 +843,7 @@ function bindServices(
       stop.abort();
     };
   }
-  return { clients, on };
+  return { clients, on, once: onceOf(on) };
 }
 
 const inspected = new Set(["then", "toJSON", "constructor", "nodeType"]);
@@ -828,7 +894,7 @@ export async function applyGraphEntry(
         );
     });
   }
-  const { clients, on } = bindServices(entry.inject, env, env.resolve);
+  const { clients, on, once } = bindServices(entry.inject, env, env.resolve);
   const optional = new Set(entry.optional.map(({ id }) => id));
   const ctx = {
     ...clients,
@@ -839,6 +905,7 @@ export async function applyGraphEntry(
     saveSettings: env.saveSettings,
     onSettingsChange: env.onSettingsChange,
     on,
+    once,
     provide(service: GraphService, implementation: unknown) {
       if (!registering)
         throw new Error(`"${service.id}" must be provided during apply`);
@@ -874,6 +941,7 @@ export async function applyGraphEntry(
             ...child.clients,
             signal,
             on: child.on,
+            once: child.once,
             effect: (start: () => Cleanup | void) => effect(start, signal),
           }),
         ]);

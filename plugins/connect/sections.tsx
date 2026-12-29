@@ -11,10 +11,13 @@ import { Navigate } from "@get-bb/plugin";
 import type {
   SetupFailureDetail,
   SetupGuideSectionProps,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only";
 import { CallError, useEvent, useService } from "@get-bb/plugin/app";
-import { UrlLink, useRealtimeConnectionState } from "@get-bb/plugin/ui";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import {
+  UrlLink,
+  useRealtimeConnectionState,
+  copyToClipboard,
+} from "@get-bb/plugin/ui";
 import { mobileAppDownloads } from "@bb/domain";
 import {
   encodeMobilePairingPayload,

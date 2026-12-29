@@ -1,4 +1,4 @@
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { describe, expect, it } from "vitest";
 import { SignInError } from "./errors.js";
 import { createOrigins } from "./origins.js";

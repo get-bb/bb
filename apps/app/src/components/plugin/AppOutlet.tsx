@@ -42,8 +42,9 @@ function contributionsTo(
     .sort((a, b) => a.order - b.order);
 }
 
-function useSlotEntries(id: string) {
-  const target = usePluginId() + ":" + id;
+function useSlotEntries(id: string, owner: string | undefined) {
+  const pluginId = usePluginId();
+  const target = (owner ?? pluginId) + ":" + id;
   const slots = usePluginSlotKind("appSlots");
   return useMemo(
     () =>
@@ -60,6 +61,7 @@ function useSlotEntries(id: string) {
 function createReplaceableOutlet(
   id: string,
   token: symbol,
+  owner: string | undefined,
 ): (props: Parameters<ReturnType<CreateAppOutlet>>[0]) => ReactNode {
   return function ReplaceableOutlet({ input, children }) {
     const pluginId = usePluginId();
@@ -67,7 +69,7 @@ function createReplaceableOutlet(
     const revealing = useContext(PluginSlotRevealingContext);
     const slots = usePluginSlotKind("appSlots");
     const ancestors = useContext(Ancestors);
-    const target = pluginId + ":" + id;
+    const target = (owner ?? pluginId) + ":" + id;
     const pick = useAtomValue(pluginPartPickAtom(target));
     const replacement = useExclusiveResolution(
       slots
@@ -117,23 +119,22 @@ function createListOutlet(
   id: string,
   token: symbol,
   mode: "single" | "list",
+  owner: string | undefined,
 ): (props: Parameters<ReturnType<CreateAppOutlet>>[0]) => ReactNode {
-  return function AppOutlet({ input, exclude, only, children }) {
+  return function AppOutlet({ input, only, children }) {
     const pluginId = usePluginId();
     const slots = usePluginSlotKind("appSlots");
     const ancestors = useContext(Ancestors);
-    const owner = slots.find(
+    const outlet = slots.find(
       (slot) =>
         slot.kind === "outlet" &&
         slot.token === token &&
         slot.pluginId === pluginId,
     );
-    if (!owner || ancestors.includes(token)) return null;
-    const target = pluginId + ":" + id;
+    if (!outlet || ancestors.includes(token)) return null;
+    const target = (owner ?? pluginId) + ":" + id;
     const contributions = contributionsTo(slots, target).filter(
-      (slot) =>
-        !exclude?.includes(slot.pluginId) &&
-        (only === undefined || entryKey(slot) === only),
+      (slot) => only === undefined || entryKey(slot) === only,
     );
     if (!contributions.length) return children ?? null;
     const active =
@@ -152,7 +153,7 @@ function createListOutlet(
               pluginId={contributor}
               slotKind={"app:" + target}
               slotId={slotId}
-              crashResetKey={owner.generation + ":" + generation}
+              crashResetKey={outlet.generation + ":" + generation}
               crashFallback={null}
             >
               <Component {...input} />
@@ -167,12 +168,13 @@ function createListOutlet(
 export const createAppOutlet: CreateAppOutlet = ({
   id,
   mode,
+  owner,
   replaceable,
   token,
 }) =>
   Object.assign(
     replaceable
-      ? createReplaceableOutlet(id, token)
-      : createListOutlet(id, token, mode),
-    { useEntries: () => useSlotEntries(id) },
+      ? createReplaceableOutlet(id, token, owner)
+      : createListOutlet(id, token, mode, owner),
+    { useEntries: () => useSlotEntries(id, owner) },
   );

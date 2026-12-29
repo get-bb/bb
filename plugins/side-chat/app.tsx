@@ -3,15 +3,16 @@ import { toast } from "sonner";
 import { Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
-import { Markdown, ThreadChat } from "@get-bb/plugin/ui";
-import type {
-  MessageAction,
-  MessageActionItemInput,
-  ThreadTabActionContext,
-  PanelController,
-  ThreadActionTabProps,
-  ThreadChatMessageAction,
-} from "@get-bb/plugin/experimental-ui";
+import {
+  Markdown,
+  ThreadChat,
+  type MessageAction,
+  type MessageActionItemInput,
+  type ThreadTabActionContext,
+  type PanelController,
+  type ThreadActionTabProps,
+  type ThreadChatMessageAction,
+} from "@get-bb/plugin/ui";
 import { SideChat } from "./contract.js";
 
 const PANEL_ACTION_ID = "side-chat";
@@ -239,7 +240,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
       id: "send-to-main",
       title: "Send to main thread",
       icon: "ArrowTurnBackward",
-      experimental_item: ({ message }) =>
+      item: ({ message }) =>
         message.role === "assistant"
           ? { label: "Send to main thread", run: () => sendToMain(message) }
           : null,
@@ -255,7 +256,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
         permissionPolicy="editable"
         className="min-h-0 flex-1"
         leadingContent={<ReplyingTo anchorText={parsed.sourceMessageText} />}
-        experimental_messageActions={messageActions}
+        messageActions={messageActions}
       />
     </div>
   );

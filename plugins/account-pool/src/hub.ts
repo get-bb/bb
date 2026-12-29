@@ -1,8 +1,8 @@
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 import {
   retryAvailabilitySchema,
   type RetryAvailability,
-} from "./retry-contract.js";
+} from "bb-plugin-provider-retry/contract";
 import { HUB_TOKEN_HEADER } from "./parent-pool.js";
 import type {
   Account,

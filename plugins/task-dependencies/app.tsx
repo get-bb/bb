@@ -5,7 +5,7 @@ import {
   useObserve,
   useService,
 } from "@get-bb/plugin/app";
-import { Tasks, TasksView } from "bb-plugin-tasks/contract";
+import { Tasks, TasksView } from "@get-bb/plugins/tasks";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -89,7 +89,7 @@ function Dependencies({ taskId }: { taskId: string }) {
     setKey("");
   }
   return (
-    <section aria-label="Dependencies" className="mt-6 flex flex-col gap-2">
+    <section aria-label="Dependencies" className="flex flex-col gap-2">
       <TaskLinks
         label="Blocked by"
         tasks={blockedBy}

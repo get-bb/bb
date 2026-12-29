@@ -100,9 +100,10 @@ the current engine values and the entries for its generated surfaces.
   plugin-owned icon asset, then a named manifest icon, then a contribution's
   local `icon` hint, then Zap. Branding changes are picked up on
   `bb plugin reload`.
-- `bb.branding.experimental_icons` (optional) — the plugin's own icon
-  vocabulary for timeline rows, tool presentations, and provider marks: a map
-  of declared name → plugin-relative SVG, such as
+- `bb.branding.icons` (optional; `experimental_icons` before plugin SDK 0.6.345,
+  still accepted) — the plugin's own icon vocabulary for timeline rows, tool
+  presentations, and provider marks: a map of declared name → plugin-relative
+  SVG, such as
   `{ "receipt": "./icons/receipt.svg" }`. Names start with a lowercase letter
   or digit and then use lowercase letters, digits, or `-` (≤ 48 characters,
   ≤ 64 entries); each file is a `.svg` inside the plugin directory, at most

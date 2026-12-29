@@ -1,45 +1,31 @@
-import type { PluginAppBuilder } from "../app-contract.js";
 import type {
-  MessageActionRegistration,
-  NewThreadPanelActionRegistration,
-} from "../slot-contracts.js";
+  PluginAppBuilder,
+  PluginMessageActionRegistration,
+} from "../app-contract.js";
+import type { MessageActionRegistration } from "../slot-contracts.js";
+import { withPlainNames } from "./preview-names.js";
 import { requireFunction } from "./composer-customization-validation.js";
 import { activeComposer } from "./composer-api.js";
 
-export function registerPanelAction(
-  slots: PluginAppBuilder["slots"],
-  { id, title, icon, layout, component, run }: NewThreadPanelActionRegistration,
-) {
-  if (run !== undefined) requireFunction("slots.register", "run", run);
-  slots.experimental_newThreadPanelAction({
-    id,
-    title,
-    icon,
-    layout,
-    component,
-    ...(run === undefined
-      ? {}
-      : {
-          run: ({ projectId, panel }) => run({ projectId, panel }),
-        }),
-  });
-}
 export function registerMessageAction(
   slots: PluginAppBuilder["slots"],
-  {
-    id,
-    title,
-    icon,
-    placement,
-    surfaces,
-    group,
-    order,
-    useData,
-    item,
-    selectionItem,
-    run,
-  }: MessageActionRegistration<unknown>,
+  registration: MessageActionRegistration<unknown>,
 ) {
+  slots.messageAction<unknown>(nativeMessageAction(registration));
+}
+export function nativeMessageAction({
+  id,
+  title,
+  icon,
+  placement,
+  surfaces,
+  group,
+  order,
+  useData,
+  item,
+  selectionItem,
+  run,
+}: MessageActionRegistration<unknown>): PluginMessageActionRegistration<unknown> {
   for (const [name, value] of Object.entries({
     useData,
     item,
@@ -48,7 +34,7 @@ export function registerMessageAction(
   })) {
     if (value !== undefined) requireFunction("slots.register", name, value);
   }
-  slots.messageAction<unknown>({
+  return {
     id,
     title,
     icon,
@@ -74,7 +60,7 @@ export function registerMessageAction(
             composer,
           }) =>
             item({
-              message,
+              message: withPlainNames(message),
               requestEdit,
               data,
               panel,
@@ -93,7 +79,7 @@ export function registerMessageAction(
             selection,
           }) =>
             selectionItem({
-              message,
+              message: withPlainNames(message),
               requestEdit,
               data,
               panel,
@@ -107,11 +93,11 @@ export function registerMessageAction(
           run: ({ threadId, message, selectedText, composer, panel }) =>
             run({
               threadId,
-              message,
+              message: withPlainNames(message),
               selectedText,
               composer: activeComposer(composer),
               panel,
             }),
         }),
-  });
+  };
 }

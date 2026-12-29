@@ -14,18 +14,14 @@ import {
   focusManager,
 } from "@tanstack/react-query";
 import type { SkillSummary } from "@bb/server-contract";
-import { createBrowserBbSdk } from "@bb/sdk/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MarketplacePage } from "./Marketplace";
 import {
   buildRegistrySkillReferencePrompt,
   type RegistrySkill,
 } from "./skills-registry";
+import { skillsService } from "./test-skills";
 
-const sdk = createBrowserBbSdk({
-  baseUrl: "http://localhost",
-  fetch: (...args) => fetch(...args),
-});
 const composer = { open: vi.fn() };
 const skillsView = {
   openRegistrySkill: vi.fn(),
@@ -33,8 +29,6 @@ const skillsView = {
 };
 vi.mock("@get-bb/plugin/ui", () => ({
   Markdown: ({ content }: { content: string }) => <div>{content}</div>,
-}));
-vi.mock("@get-bb/plugin/experimental-ui", () => ({
   useCanOpenFileExternally: () => false,
 }));
 
@@ -44,7 +38,7 @@ function renderMarketplace(registrySkillId: string | null = null) {
   const services: Record<string, object> = {
     composer,
     navigate: {},
-    skills: sdk.skills,
+    skills: skillsService,
     "bb--skills/view": skillsView,
     system: { observe: () => store },
     hosts: { observe: () => store },
@@ -154,7 +148,7 @@ function stubRegistryFetch(
 describe("browsing the registry", () => {
   it("lists the registry once and starts a skill from one of its skills", async () => {
     const registrySkill = makeRegistrySkill();
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     const fetchMock = stubRegistryFetch(registrySkill, { list: true });
     const view = renderMarketplace();
     const fork = () =>
@@ -201,7 +195,9 @@ describe("browsing the registry", () => {
       manageable: true,
       registrySkillId: registrySkill.id,
     };
-    const list = vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    const list = vi
+      .spyOn(skillsService, "list")
+      .mockResolvedValue({ skills: [] });
     stubRegistryFetch(registrySkill, { list: true });
     const details = { name: "View details for Useful skill" };
     renderMarketplace();
@@ -217,7 +213,7 @@ describe("browsing the registry", () => {
 
   it("shows the lifetime install count, not the trending window the list ranks by", async () => {
     const trendingEntry = makeRegistrySkill({ installs: 42, summary: null });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     stubRegistryFetch(trendingEntry, {
       list: true,
       entry: makeRegistrySkill({ installs: 9_000 }),
@@ -230,7 +226,7 @@ describe("browsing the registry", () => {
 
   it("shows no install count rather than the window count when the entry lookup fails", async () => {
     const trendingEntry = makeRegistrySkill({ installs: 42, summary: null });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     stubRegistryFetch(trendingEntry, { list: true, entryFails: true });
     renderMarketplace();
 
@@ -249,7 +245,7 @@ describe("browsing the registry", () => {
       summary: null,
       stars: null,
     });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = requestPath(input);
       if (url.startsWith("/api/v1/skills-registry?")) {
@@ -295,7 +291,7 @@ describe("browsing the registry", () => {
     const starsResponse = new Promise<Response>((resolve) => {
       resolveStars = resolve;
     });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = requestPath(input);
       if (url.startsWith("/api/v1/skills-registry?")) {
@@ -365,7 +361,7 @@ describe("browsing the registry", () => {
     const entriesResponse = new Promise<Response>((resolve) => {
       resolveEntries = resolve;
     });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = requestPath(input);
       if (url.startsWith("/api/v1/skills-registry?")) {
@@ -426,7 +422,7 @@ describe("browsing the registry", () => {
 describe("all-time ranking", () => {
   it("keeps the list's own count on the all-time ranking", async () => {
     const listed = makeRegistrySkill({ installs: 42, summary: null });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     stubRegistryFetch(listed, {
       list: true,
       ranking: "all-time",
@@ -486,7 +482,7 @@ describe("paging through the registry", () => {
       skillId: "alpha",
       name: "Alpha",
     });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = requestPath(input);
       if (url.startsWith("/api/v1/skills-registry?")) {
@@ -539,7 +535,7 @@ describe("paging through the registry", () => {
       skillId: "bravo",
       name: "Bravo",
     });
-    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [] });
+    vi.spyOn(skillsService, "list").mockResolvedValue({ skills: [] });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = requestPath(input);
       if (url.startsWith("/api/v1/skills-registry?")) {

@@ -1,3 +1,4 @@
+import { timelineOutputPreview } from "@bb/server-contract";
 import {
   MAX_INLINE_OUTPUT_CHARS,
   type StoredTimelineRow,
@@ -134,12 +135,10 @@ export function showTimelineRow(
       ? view.row
       : {
           ...view.row,
-          outputPreview: {
-            experimental_fullOutputAvailability: available
-              ? ("available" as const)
-              : ("retention-expired" as const),
-            totalChars: retention.totalChars,
-          },
+          outputPreview: timelineOutputPreview(
+            available ? "available" : "retention-expired",
+            retention.totalChars,
+          ),
         };
   return {
     expiresAt: available ? retention.expiresAt : null,

@@ -1,13 +1,12 @@
 import type { BbNavigate } from "@get-bb/plugin-sdk";
+import type { LiveFileTarget } from "./internal/plain-names.js";
 
 type Preview = Parameters<BbNavigate["experimental_openFilePreview"]>[0];
-type PlainTarget<T> = T extends { kind: "workspace" }
-  ? Omit<T, "experimental_ref"> & { ref?: string }
-  : T;
-export type LiveFileTarget = PlainTarget<Preview["target"]>;
+export type { LiveFileTarget };
 export type FilePreviewOptions = Omit<Preview, "target"> & {
   target: LiveFileTarget;
 };
+export type FileOpenOptions = Omit<FilePreviewOptions, "opener">;
 /** bb's own Archive and Delete, for any threads. */
 export interface ThreadRequests {
   /**
@@ -21,7 +20,7 @@ export interface ThreadRequests {
 
 export interface Navigation {
   openFilePreview(options: FilePreviewOptions): boolean;
-  openFileExternally(options: Omit<FilePreviewOptions, "opener">): boolean;
+  openFileExternally(options: FileOpenOptions): boolean;
   openTerminal: BbNavigate["experimental_openTerminal"];
   toThread: BbNavigate["toThread"];
   toProject: BbNavigate["toProject"];

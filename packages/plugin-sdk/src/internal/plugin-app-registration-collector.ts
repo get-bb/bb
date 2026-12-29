@@ -5,6 +5,7 @@ import {
 } from "./app-slots.js";
 import type { ClientBinding } from "../client.js";
 import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
+import type { GraphService } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
 import type { ComponentType, ReactNode } from "react";
@@ -756,28 +757,6 @@ function collectPanelAction<C, Run>(
   };
 }
 
-function directClient(client: ClientBinding): ClientBinding {
-  const products = Object.fromEntries(
-    Object.entries(client.products ?? {}).map(([key, product]) => {
-      if (!("byId" in product)) return [key, product];
-      const { byId: _, ...methods } = product;
-      return [key, methods];
-    }),
-  );
-  return {
-    products,
-    get threads() {
-      const threads = client.threads;
-      return { observe: (id: string) => threads.observe(id) };
-    },
-    bindPlugin: client.bindPlugin,
-    events: client.events,
-    service: client.service,
-    provide: client.provide,
-    observe: client.observe,
-  };
-}
-
 export function collectPluginAppRegistrations(
   definition: PluginAppDefinition,
   onWarning: (message: string) => void = (message) => console.warn(message),
@@ -792,6 +771,11 @@ export function collectPluginAppRegistrations(
     pluginId: string;
     capture(context: object): void;
     realtime?(pluginId: string): AppRealtime;
+    available?(service: GraphService): boolean;
+    serves?(service: GraphService): boolean;
+    published?: boolean;
+    added?: (slot: string, entry: object) => void;
+    faked?: (service: string) => object | undefined;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -1941,32 +1925,7 @@ export function collectPluginAppRegistrations(
       },
     },
   };
-  if (
-    "apiVersion" in definition &&
-    definition.apiVersion === "context-preview.1"
-  ) {
-    const setup: (
-      builder: PluginAppBuilder,
-      slots: ReturnType<typeof collectAppSlots>,
-      transport?: Transport,
-      client?: ClientBinding,
-      capture?: (context: object) => void,
-    ) => void = definition.setup;
-    setup(
-      builder,
-      collectAppSlots(
-        collected.appSlots,
-        createOutlet,
-        builder,
-        scope?.pluginId,
-      ),
-      transport,
-      client && "direct" in definition && definition.direct === true
-        ? directClient(client)
-        : client,
-      scope?.capture,
-    );
-  } else if ("apiVersion" in definition) {
+  if ("apiVersion" in definition) {
     const entry = parseGraphAppEntry(definition);
     if (!scope?.realtime || !transport || !client)
       throw new Error("This plugin needs a newer version of bb");
@@ -1981,8 +1940,13 @@ export function collectPluginAppRegistrations(
           scope.pluginId,
         ),
         transport,
-        client: directClient(client),
+        client,
         realtime: (id) => scope.realtime!(id),
+        available: (service) => scope.available?.(service) ?? true,
+        published: scope.published ?? false,
+        ...(scope.added && { added: scope.added }),
+        ...(scope.faked && { faked: scope.faked }),
+        serves: (service) => scope.serves?.(service) ?? true,
       }),
     );
   } else {

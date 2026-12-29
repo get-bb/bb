@@ -7,8 +7,7 @@ import type {
   RegistrySkillsPage,
 } from "@bb/server-contract";
 import { RESOURCE_GRID_PAGE_SIZE } from "@bb/shared-ui/resource-pagination";
-import type { Client } from "@get-bb/plugin";
-import type { Skills } from "@get-bb/plugin/experimental";
+import type { Client, Skills } from "@get-bb/plugin";
 
 type Registry = Client<typeof Skills, "app">["registry"];
 
@@ -41,9 +40,8 @@ export async function fetchRegistrySkillDetail(
     signal?: AbortSignal;
   },
 ): Promise<RegistrySkillDetail> {
-  return registry.detail({
+  return registry.detail(args.skillId, {
     source: args.source,
-    skillId: args.skillId,
     signal: args.signal,
   });
 }
@@ -53,7 +51,7 @@ export async function fetchRegistrySkillEntry(
   id: string,
   signal?: AbortSignal,
 ): Promise<RegistrySkill> {
-  return registry.get({ registrySkillId: id, signal });
+  return registry.get(id, { signal });
 }
 
 export async function fetchRegistrySkillEntries(
@@ -66,9 +64,7 @@ export async function fetchRegistrySkillEntries(
     chunks.push(ids.slice(start, start + REGISTRY_ENTRY_BATCH_LIMIT));
   }
   const responses = await Promise.all(
-    chunks.map((chunk) =>
-      registry.entries({ registrySkillIds: chunk, signal }),
-    ),
+    chunks.map((chunk) => registry.entries(chunk, { signal })),
   );
   return responses.flatMap((response) => response.entries);
 }
@@ -78,7 +74,7 @@ export async function fetchRegistryRepositoryStars(
   source: string,
   signal?: AbortSignal,
 ): Promise<number> {
-  return (await registry.repositoryStars({ source, signal })).stars;
+  return (await registry.repositoryStars(source, { signal })).stars;
 }
 
 export function resolveInstalledRegistrySkill(

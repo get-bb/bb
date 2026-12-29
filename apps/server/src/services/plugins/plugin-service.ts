@@ -793,6 +793,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     describeContext,
     restartsFor,
     describeServices,
+    providedServices,
     outdatedExperiments,
     serviceRequest,
     serviceProvider,
@@ -1249,6 +1250,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     const manifest =
       loadedPlugin?.manifest ?? identities.get(row.id)?.manifest ?? null;
     const brandingSet = brandingAssetSetFor(row.id);
+    const app = appBundles.get(row.id)?.state ?? {
+      hasApp: false,
+      bundle: null,
+    };
     return {
       id: row.id,
       source: row.source,
@@ -1265,7 +1270,11 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       status: runtime.status,
       statusDetail: runtime.detail,
       hasSettings: Object.keys(settingDescriptors(row.id) ?? {}).length > 0,
-      app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
+      app:
+        describeContext(row.id)?.state === "standby"
+          ? { ...app, bundle: null }
+          : app,
+      provides: providedServices(row.id),
       logoUrl: brandingSet?.logo?.url ?? null,
       logoDarkUrl: brandingSet?.logoDark?.url ?? null,
       icons: Object.fromEntries(

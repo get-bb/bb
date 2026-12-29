@@ -2,9 +2,9 @@ import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { attachmentDownloadUrl } from "../shared/attachments";
 import { rpc } from "../shared/contract";
@@ -16,7 +16,12 @@ import {
   taskTag,
 } from "../shared/tags";
 import plugin from "../server";
-import { withServices, refreshedTags } from "../test-services";
+import {
+  fakePullRequests,
+  refreshedTags,
+  withServices,
+  type PullRequestLookup,
+} from "../test-services";
 import { createComment, createStore } from ".";
 
 describe("Tasks RPC domain API", () => {
@@ -1363,13 +1368,13 @@ describe("Tasks RPC domain API", () => {
             });
           },
         },
-        plugins: githubPrStatusRpc(
-          (environmentId) => pullRequestsByEnvironment[environmentId]!,
-        ),
       },
     });
+    const github = fakePullRequests(
+      (environmentId) => pullRequestsByEnvironment[environmentId]!,
+    );
     const store = createStore(bb.storage.database());
-    await startPlugin(plugin, { bb });
+    await startPlugin(plugin, { bb, services: [github.service] });
     const project = store.tasks.createProject({
       name: "PRs",
       prefix: "PR",
@@ -1420,9 +1425,7 @@ describe("Tasks RPC domain API", () => {
       },
     ]);
     expect(result.unavailableThreadIds).toEqual(["thr_deleted00"]);
-    expect(pullRequestKeys(harness)).toEqual([
-      ["env_merged", "env_no_pr", "env_shared"],
-    ]);
+    expect(github.keys).toEqual([["env_merged", "env_no_pr", "env_shared"]]);
 
     await harness.dispose();
   });
@@ -1464,13 +1467,13 @@ describe("Tasks RPC domain API", () => {
                   workEnvironmentIds: ["env_other"],
                 }),
         },
-        plugins: githubPrStatusRpc(
-          (environmentId) => pullRequestsByEnvironment[environmentId]!,
-        ),
       },
     });
+    const github = fakePullRequests(
+      (environmentId) => pullRequestsByEnvironment[environmentId]!,
+    );
     const store = createStore(bb.storage.database());
-    await startPlugin(plugin, { bb });
+    await startPlugin(plugin, { bb, services: [github.service] });
     const project = store.tasks.createProject({
       name: "PRs",
       prefix: "PR",
@@ -1503,7 +1506,7 @@ describe("Tasks RPC domain API", () => {
       { number: 13, threadIds: ["thr_harness00"] },
     ]);
     expect(result.unavailableThreadIds).toEqual([]);
-    expect(pullRequestKeys(harness)).toEqual([
+    expect(github.keys).toEqual([
       ["env_made", "env_made_again", "env_other", "env_own"],
     ]);
 
@@ -1526,20 +1529,20 @@ describe("Tasks RPC domain API", () => {
                     : "env_no_auth",
             }),
         },
-        plugins: githubPrStatusRpc((environmentId) => {
-          if (environmentId === "env_absent") return { outcome: "absent" };
-          if (environmentId === "env_crash") {
-            return { outcome: "unavailable", message: "Host is suspended" };
-          }
-          return {
-            outcome: "unavailable",
-            message: "gh pr view failed: authentication required",
-          };
-        }),
       },
     });
+    const github = fakePullRequests((environmentId) => {
+      if (environmentId === "env_absent") return { outcome: "absent" };
+      if (environmentId === "env_crash") {
+        return { outcome: "unavailable", message: "Host is suspended" };
+      }
+      return {
+        outcome: "unavailable",
+        message: "gh pr view failed: authentication required",
+      };
+    });
     const store = createStore(bb.storage.database());
-    await startPlugin(plugin, { bb });
+    await startPlugin(plugin, { bb, services: [github.service] });
     const project = store.tasks.createProject({
       name: "PRs",
       prefix: "PR",
@@ -1585,11 +1588,6 @@ describe("Tasks RPC domain API", () => {
           get: async ({ threadId }: { threadId: string }) =>
             makeThreadResponse({ id: threadId, environmentId: "env_a" }),
         },
-        plugins: {
-          callRpc: async () => {
-            throw new Error("Plugin bb--github-pr-status is disabled");
-          },
-        },
       },
     });
     const store = createStore(bb.storage.database());
@@ -1633,16 +1631,16 @@ describe("Tasks RPC domain API", () => {
               environmentId: threadId === "thr_beta00000" ? "env_b" : "env_a",
             }),
         },
-        plugins: githubPrStatusRpc(
-          (environmentId) =>
-            new Promise<PullRequestLookup>((resolve) => {
-              resolvers.set(environmentId, resolve);
-            }),
-        ),
       },
     });
+    const github = fakePullRequests(
+      (environmentId) =>
+        new Promise<PullRequestLookup>((resolve) => {
+          resolvers.set(environmentId, resolve);
+        }),
+    );
     const store = createStore(bb.storage.database());
-    await startPlugin(plugin, { bb });
+    await startPlugin(plugin, { bb, services: [github.service] });
     const project = store.tasks.createProject({
       name: "PRs",
       prefix: "PR",
@@ -1672,7 +1670,7 @@ describe("Tasks RPC domain API", () => {
     await vi.waitFor(() => {
       expect([...resolvers.keys()].sort()).toEqual(["env_a", "env_b"]);
     });
-    expect(pullRequestKeys(harness)).toEqual([["env_a", "env_b"]]);
+    expect(github.keys).toEqual([["env_a", "env_b"]]);
 
     resolvers.get("env_a")!({
       outcome: "available",
@@ -1690,7 +1688,7 @@ describe("Tasks RPC domain API", () => {
       "thr_alpha0000",
       "thr_alpha0001",
     ]);
-    expect(pullRequestKeys(harness)).toEqual([["env_a", "env_b"]]);
+    expect(github.keys).toEqual([["env_a", "env_b"]]);
 
     await harness.dispose();
   });
@@ -1729,13 +1727,13 @@ describe("Tasks RPC domain API", () => {
                 threadId === "thr_stale0000" ? "env_stale" : "env_fresh",
             }),
         },
-        plugins: githubPrStatusRpc(
-          (environmentId) => lookupByEnvironment[environmentId]!,
-        ),
       },
     });
+    const github = fakePullRequests(
+      (environmentId) => lookupByEnvironment[environmentId]!,
+    );
     const store = createStore(bb.storage.database());
-    await startPlugin(plugin, { bb });
+    await startPlugin(plugin, { bb, services: [github.service] });
     const project = store.tasks.createProject({
       name: "PRs",
       prefix: "PR",
@@ -1777,47 +1775,6 @@ describe("Tasks RPC domain API", () => {
     await harness.dispose();
   });
 });
-
-type PullRequestLookup =
-  | { outcome: "available"; pullRequest: ReturnType<typeof makePullRequest> }
-  | { outcome: "absent" }
-  | { outcome: "unavailable"; message: string };
-
-function githubPrStatusRpc(
-  lookup: (
-    environmentId: string,
-  ) => PullRequestLookup | Promise<PullRequestLookup>,
-) {
-  return {
-    async callRpc<TOutput>(args: {
-      pluginId: string;
-      method: string;
-      input?: unknown;
-      outputSchema: { parse(value: unknown): TOutput };
-    }): Promise<TOutput> {
-      expect([args.pluginId, args.method]).toEqual([
-        "bb--github-pr-status",
-        "pullRequests",
-      ]);
-      const { keys } = args.input as { keys: string[] };
-      return args.outputSchema.parse(
-        Object.fromEntries(
-          await Promise.all(keys.map(async (key) => [key, await lookup(key)])),
-        ),
-      );
-    },
-  };
-}
-
-function pullRequestKeys(harness: {
-  sdk: { callsTo(path: string): unknown[][] };
-}) {
-  return harness.sdk
-    .callsTo("plugins.callRpc")
-    .map(([input]) =>
-      [...(input as { input: { keys: string[] } }).input.keys].sort(),
-    );
-}
 
 function makePullRequest(
   overrides: Partial<{

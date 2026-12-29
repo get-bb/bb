@@ -1,5 +1,7 @@
-import type { MachineBootstrapRequest } from "@get-bb/plugin/experimental";
-import type { MachineProviderResource } from "@get-bb/plugin/experimental";
+import type {
+  MachineBootstrapRequest,
+  MachineProviderResource,
+} from "@get-bb/plugin";
 import type { ModalContext } from "../context.js";
 import { errorMessage } from "../error-message.js";
 import type { SandboxBackend } from "./sandbox-backend.js";

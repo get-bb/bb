@@ -16,7 +16,7 @@ import {
   ProviderModelPicker,
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@/components/ui/hover-reveal";
 import { DelayedLoading } from "@/components/ui/delayed-loading";

@@ -2,11 +2,10 @@ import { ProviderRetry, type RetryAvailability } from "./contract.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
-  makeQueueEntry,
-  makeTurnFailedEvent,
-  startPlugin,
   type CreateFakePluginHostOptions,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { makeQueueEntry, makeTurnFailedEvent } from "@get-bb/plugin/testing";
 import type { PluginTurnFailedEvent } from "@get-bb/plugin-sdk";
 import entry from "./server.js";
 import {

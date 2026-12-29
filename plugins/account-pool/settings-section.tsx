@@ -23,7 +23,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import { copyToClipboard } from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";

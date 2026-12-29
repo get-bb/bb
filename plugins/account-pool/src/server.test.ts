@@ -1,19 +1,23 @@
 import {
-  retryAvailabilityMethod,
-  type RetryAvailability,
-} from "./retry-contract.js";
-import {
+  UsageSources,
   usageMeasurementSchema,
-  usageResourceListSchema,
-  usageListMethod,
-  usageFetchMethod,
-} from "./usage-contract.js";
+} from "bb-plugin-bb--provider-usage/contract";
+import {
+  ProviderRetry,
+  type RetryAvailability,
+} from "bb-plugin-provider-retry/contract";
+import { retryAvailabilityMethod } from "./retry-contract.js";
+import { usageListMethod, usageFetchMethod } from "./usage-contract.js";
 import fs from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
@@ -31,7 +35,7 @@ import {
 } from "./contracts.js";
 import { z } from "zod";
 import { PARENT_TOKEN_ENV, PARENT_URL_ENV } from "./parent-pool.js";
-import { pluginRouteMethod, pluginRouteSchema } from "./plugin-route.js";
+import { pluginRouteMethod, pluginRouteSchema } from "../contract.js";
 import { AccountStore, HubTokenStore } from "./store.js";
 import {
   createAccountPoolPlugin,
@@ -8777,7 +8781,7 @@ it("publishes pooled subscription usage without a display plugin and does not in
     },
   });
   const apiKeyAccount = await addApiAccount(fixture, "sk-pay-as-you-go");
-  const inventory = usageResourceListSchema.parse(
+  const inventory = UsageSources.members.list.output.parse(
     await fixture.host.harness.behavior.callRpc(usageListMethod, {}),
   );
   expect(inventory.label).toBe("Account Pooler");
@@ -8812,6 +8816,39 @@ it("publishes pooled subscription usage without a display plugin and does not in
       (entry) => entry.method,
     ),
   ).toEqual(expect.arrayContaining([usageListMethod, usageFetchMethod]));
+});
+
+it("answers Provider Usage and Provider Retry when those plugins are on", async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bb-asked-pool-"));
+  const host = createFakePluginHost({
+    pluginId: "account-pool",
+    dataDir,
+    sdk: sdkStubs(),
+  });
+  const usage = fakeService(UsageSources);
+  const retry = fakeService(ProviderRetry);
+  try {
+    await startPlugin(createAccountPoolPlugin(), {
+      bb: host.bb,
+      services: [usage, retry],
+    });
+    const [list] = usage.listeners("list");
+    await expect(list!({})).resolves.toEqual({
+      label: "Account Pooler",
+      resources: [],
+    });
+    const [read] = usage.listeners("read");
+    await expect(
+      read!({ resourceId: "removed", refresh: false }),
+    ).rejects.toThrow("no longer exists");
+    const [availability] = retry.listeners("availability");
+    await expect(
+      availability!({ threadId: "thread", requestId: "request" }),
+    ).resolves.toEqual({ kind: "not-routed" });
+  } finally {
+    await host.harness.lifecycle.dispose();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
 });
 
 it("publishes an empty shared usage group before any accounts or settings are configured", async () => {

@@ -1,10 +1,9 @@
 import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  makeHostResponse,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
 import { startHost } from "@get-bb/plugin/testing/host";
 import { type BbPluginApi } from "@get-bb/plugin-sdk";
 import { execFileSync, spawn } from "node:child_process";

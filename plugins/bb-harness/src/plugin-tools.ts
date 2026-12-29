@@ -13,10 +13,7 @@ import {
   type ToolNamespace,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import type {
-  ServerBridge,
-  ServerBridgeHost,
-} from "@get-bb/plugin/experimental";
+import type { ServerBridge, ServerBridgeHost } from "@get-bb/plugin";
 import { PI_CONTEXT } from "./harness.js";
 import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 

@@ -31,15 +31,14 @@ describe("bb plugin migrate --api", () => {
     await migration.apply();
     expect(await readFile(join(dir!, "app.tsx"), "utf8")).toBe(
       [
-        'import { Icon } from "@get-bb/plugin/experimental-ui";',
-        'import { type NavPanelProps, Markdown } from "@get-bb/plugin/ui";',
+        'import { Icon, type NavPanelProps, Markdown } from "@get-bb/plugin/ui";',
         'import { definePluginApp } from "@get-bb/plugin-sdk/app";',
         "export const Page = (props: NavPanelProps) => <Icon name={props.path} />;",
         "export default definePluginApp(() => {});",
       ].join("\n"),
     );
     expect(summary(migration.steps)).toEqual([
-      "3 definePluginApp → definePlugin from @get-bb/plugin/app",
+      "2 definePluginApp → definePlugin from @get-bb/plugin/app",
     ]);
   });
 
@@ -55,10 +54,10 @@ describe("bb plugin migrate --api", () => {
     await migration.apply();
     expect(await readFile(join(dir!, "app.tsx"), "utf8")).toBe(
       [
-        'import { Icon as experimental_Icon } from "@get-bb/plugin/experimental-ui";',
+        'import { Icon as experimental_Icon } from "@get-bb/plugin/ui";',
         'import { Icon } from "./icon";',
         "export const icons = [experimental_Icon, Icon];",
-        'export { Icon as BbIcon } from "@get-bb/plugin/experimental-ui";',
+        'export { Icon as BbIcon } from "@get-bb/plugin/ui";',
       ].join("\n"),
     );
   });
@@ -81,7 +80,7 @@ describe("bb plugin migrate --api", () => {
         'import { spawnHostProcess as spawn } from "@get-bb/plugin/process";',
         'import { type HostPaths } from "@get-bb/plugin/host";',
         'import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";',
-        'import type { MachineProviderDefinition } from "@get-bb/plugin/experimental";',
+        'import type { MachineProviderDefinition } from "@get-bb/plugin";',
         "export const bridge = defineProviderBridge(isRecord, spawn);",
       ].join("\n"),
     );
@@ -107,11 +106,9 @@ describe("bb plugin migrate --api", () => {
         "    .threads.list({});",
         "};",
       ].join("\n"),
-      "preview.ts": 'import { threads } from "@get-bb/plugin-sdk/next";',
     });
     expect(files).toEqual([]);
     expect(summary(steps)).toEqual([
-      "1 @get-bb/plugin-sdk/next → @get-bb/plugin",
       "1 BbPluginApi → the ctx argument of apply",
       '4 events.on("thread.idle") → ctx.on("threads/idle", …)',
       '5 experimental_hooks.on("message.dispatch") → ctx.on("threads/beforeDispatch", …)',

@@ -1,7 +1,4 @@
-import {
-  DetailRow,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+import { DetailRow, type ThreadInfoProps } from "@get-bb/plugin/ui";
 import {
   describePullRequestStatus,
   getPullRequestNextStep,

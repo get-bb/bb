@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { experimental_createProcessLifeline } from "@get-bb/plugin/testing";
+import { createProcessLifeline } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { execute, supervise } from "./process.js";
 
@@ -134,7 +134,7 @@ try {
     12_000,
   );
   it("worker death closes the supervisor pipe and kills its child", async () => {
-    const lifeline = await experimental_createProcessLifeline();
+    const lifeline = await createProcessLifeline();
     const childCode = `process.on("SIGTERM", () => {}); ${lifeline.holdSource("child")} setInterval(() => {}, 1000);`;
     const code = `import { supervise } from ${JSON.stringify(new URL("./process.ts", import.meta.url).href)}; supervise(process.execPath, ["-e", ${JSON.stringify(childCode)}], process.env); setInterval(() => {}, 1000);`;
     const worker = spawn(
@@ -153,7 +153,7 @@ try {
     }
   }, 12_000);
   it("kills a TERM-resistant child group without touching another session", async () => {
-    const lifeline = await experimental_createProcessLifeline();
+    const lifeline = await createProcessLifeline();
     const code = (label: string) =>
       `process.on("SIGTERM", () => {}); ${lifeline.holdSource(label)} setInterval(() => {}, 1000);`;
     const a = supervise(process.execPath, ["-e", code("a")], process.env);

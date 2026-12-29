@@ -123,10 +123,7 @@ describe("builtin host artifacts", () => {
       const imported: unknown = await import(
         `${pathToFileURL(built.jsPath).href}?test=${Date.now()}`
       );
-      const bridge = Reflect.get(
-        Object(imported),
-        "experimental_providerBridge",
-      );
+      const bridge = Reflect.get(Object(imported), "providerBridge");
       expect(isBuiltProviderBridge(bridge)).toBe(true);
       const entry = Reflect.get(Object(imported), "default");
       const contract = Reflect.get(Object(entry), "contract");

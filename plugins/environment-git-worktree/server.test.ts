@@ -4,15 +4,15 @@ import type {
   EnvironmentProviderInputsSchema,
   EnvironmentProviderProgress,
   EnvironmentProviderRestoreContext,
-} from "@get-bb/plugin/experimental";
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
+  EnvironmentProviderRequirements,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
   type FakePluginHarness,
   type FakeSdkOverrides,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { WorktreeHost } from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";

@@ -17,12 +17,10 @@ those the same way they use bb's.
 | `@get-bb/plugin`                 | everywhere    | `defineService`, its members, and bb's stable services |
 | `@get-bb/plugin/server`          | the bb server | state, rules, commands, agent tools                    |
 | `@get-bb/plugin/app`             | the bb app    | `definePlugin` for the page, and the hooks             |
-| `@get-bb/plugin/ui`              | the bb app    | bb's own components                                    |
-| `@get-bb/plugin/experimental-ui` | the bb app    | components that may still change                       |
+| `@get-bb/plugin/ui`              | the bb app    | bb's own components and view hooks                     |
 | `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
 | `@get-bb/plugin/process`         | each machine  | start programs that bb finds on the user's PATH        |
 | `@get-bb/plugin/provider-bridge` | each machine  | connect a model provider, also `/acp` and `/testing`   |
-| `@get-bb/plugin/experimental`    | the server    | services that may still change                         |
 | `@get-bb/plugin/testing`         | your tests    | `startPlugin`, `fakeService`                           |
 
 Declare `@get-bb/plugin` in `dependencies`. Git installs leave out
@@ -89,7 +87,7 @@ export const Notes = defineService("notes", {
   written: event(z.object({ id: z.string() })),
   beforeWrite: hook({
     input: z.object({ id: z.string(), text: z.string() }),
-    output: z.object({ refuse: z.string().optional() }),
+    output: z.object({ refuse: z.string() }).nullable(),
   }),
 });
 ```
@@ -132,7 +130,7 @@ const Notes = defineService("notes", {
   written: event(z.object({ id: z.string() })),
   beforeWrite: hook({
     input: z.object({ id: z.string(), text: z.string() }),
-    output: z.object({ refuse: z.string().optional() }),
+    output: z.object({ refuse: z.string() }).nullable(),
   }),
 });
 
@@ -143,10 +141,8 @@ export default definePlugin({
     const notes = ctx.provide(Notes, {
       text: async (id) => (await ctx.storage.kv.get<string>(id)) ?? null,
       async write(id, { text }) {
-        for (const ask of notes.listeners("beforeWrite")) {
-          const { refuse } = await ask({ id, text });
-          if (refuse) throw new Refusal({ code: "conflict", message: refuse });
-        }
+        const no = await notes.serial("beforeWrite", { id, text });
+        if (no) throw new Refusal({ code: "conflict", message: no.refuse });
         await ctx.storage.kv.set(id, text);
         notes.refresh("text", id);
         await notes.emit("written", { id });
@@ -156,8 +152,8 @@ export default definePlugin({
 });
 ```
 
-- `ctx.provide` returns `refresh`, `refreshTags`, `emit` and `listeners`. To
-  call one of your own members from elsewhere in the plugin, write it as a
+- `ctx.provide` returns `refresh`, `refreshTags`, `emit` and four ways to
+  [ask a hook](ask-plugins.md). To call one of your own members from elsewhere in the plugin, write it as a
   function and use that in both places.
 - `refresh(name, …)` tells followers to read again: one value, all values
   under an ID, or every value of that state.
@@ -173,15 +169,13 @@ export default definePlugin({
 - Throw `Refusal` to say no. The caller gets the code and message, and bb does
   not count it as a crash.
 - An event sent while the plugin is still starting is held until it is live.
-- `listeners` gives you each answer to a hook in install order. You write the
-  loop, so you decide whether one "no" stops it.
+- `serial` stops at the first plugin that answers.
 - Pass a function to `ctx.provide` to give each caller its own implementation:
   `ctx.provide(Notes, (caller) => …)` with `caller.plugin`.
 
 ### Version a service
 
-A service starts at `"1.0"`. Its version is separate from the version in your
-`package.json`, and only a server service has one.
+A service starts at `"1.0"`, separate from the version in your `package.json`.
 
 - You add a member, an optional input or an output field: raise the second
   number, `"1.1"`.
@@ -222,7 +216,8 @@ export const Notes = defineService("notes", {
 ## Use another plugin's service
 
 Import its contract and inject it. Bundled plugins have theirs in `@get-bb/plugins`
-(`npm install @get-bb/plugins@next`): `/tasks`, `/git` and `/github-pr-status`. bb
+(`npm install @get-bb/plugins@next`): `/tasks`, `/git`, `/github-pr-status`,
+`/provider-retry`, `/provider-usage`, `/skills`, `/account` and `/account-pool`. bb
 checks the [version](#version-a-service) of the contract, so you declare no range.
 
 ```ts
@@ -244,12 +239,14 @@ export default definePlugin({
 
 `optional` services never make the plugin wait. The setup in `ctx.inject` runs
 each time all of them are available, and is cleaned up when one goes away.
+An app entry has `optional` too, and bb applies the whole entry again when one comes
+or goes. In a component, `useOptionalService(Tasks)` is undefined without it.
 
 Several plugins can provide one service. The plugin the service is named after
 is active, and the others stand by. Without that plugin, bb keeps the provider
 that is in use. If none is and several plugins offer the service, bb waits
-until the user chooses. The user chooses with
-`bb plugin use <service> <plugin-id>`. `bb plugin services` lists them all, and
+until the user chooses: with `bb plugin use <service> <plugin-id>`, or for a UI
+service in Settings → Appearance. `bb plugin services` lists the server's, and
 `bb plugin call <service> <member>` calls one from a shell.
 
 ## App entry
@@ -316,6 +313,7 @@ export default definePlugin({
   the component needs from each. `refreshing` is true while any is read again.
 - `useEvent(Notes, "added", handler)` runs a function on each event while the
   component is shown. `ctx.on` does so for as long as the app is open.
+- To draw bb's composer, thread list or navigation yourself: [replace-parts.md](replace-parts.md).
 - UI goes into `Shell`, `ThreadsView` and `Composer`: for example
   `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
 - The input of an action, such as a command's `run`, has what the person clicked and
@@ -353,16 +351,17 @@ If the page had this slot before, `slot({ alias: "toolbar" })` also accepts what
 older plugins add under that name.
 
 Another plugin injects `NotesView` in its app entry and calls
-`ctx.notesView.toolbar.add({ id, component })`.
+`ctx.notesView.toolbar.add({ id, component })`. Its UI waits until yours is there.
+Add an `order` to change the place: the lowest comes first, and the default is 0.
 
 To list what other plugins added and draw one at a time, such as for tabs or a
-settings page, let the entries carry data. This may still change, so it comes from
-the experimental imports:
+settings page, let the entries carry data. Only the plugins that ship with bb can
+rely on this, because it may still change:
 
 ```tsx
 import { defineService } from "@get-bb/plugin";
-import { slot } from "@get-bb/plugin/experimental";
-import { Outlet, useSlotEntries } from "@get-bb/plugin/experimental-ui";
+import { slot } from "@get-bb/plugin/bb-only";
+import { Outlet, useSlotEntries } from "@get-bb/plugin/bb-only/app";
 
 export const NotesTabs = defineService(
   "notes/tabs",
@@ -429,27 +428,27 @@ machine.
 
 ## Services from bb
 
-Stable, from `@get-bb/plugin`: `Agents`, `Background`, `Cli`, `Environments`,
-`Files`, `Hosts`, `Http`, `Interactions`, `Mentions`, `Preferences`,
-`Projects`, `Providers`, `Server`, `Storage`, `System`, `Terminals`, `Threads`
-and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
+From `@get-bb/plugin`: `Access`, `Agents`, `AiServices`, `Background`, `Cli`,
+`DesktopBrowsers`, `EnvironmentProviders`, `Environments`, `Files`, `Hosts`, `Http`,
+`Interactions`, `Lifecycle`, `MachineProviders`, `Mentions`, `Plugins`, `Preferences`,
+`Projects`, `PromptHistory`, `Providers`, `Server`, `ServerAccess`, `ServerMove`,
+`Skills`, `Storage`, `System`, `Terminals`, `Theme`, `ThreadSections`, `Threads` and
+`Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 
-May still change, from `@get-bb/plugin/experimental`: `Access`, `AgentSkills`, `AiServices`,
-`DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
-`Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `ServerAccess`, `ServerMove`, `Sidebar`,
-`SkillRegistry`, `Skills`, `Status`, `SystemSettings`, `Theme` and `ThreadSections`.
+`@get-bb/plugin/bb-only` is for the plugins that ship with bb. It can change in any
+release, so bb refuses a plugin that uses it and was installed from npm, Git or a
+marketplace.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.
 Methods take the ID first: `ctx.threads.send(id, "Continue")`.
 
 An app entry makes the same calls as a server entry. The exceptions are the
-services that only make sense on the server: `Agents`, `AgentSkills`, `Background`,
-`Cli`, `EnvironmentProviders`, `HostConnections`, `Http`, `Lifecycle`,
-`MachineProviders`, `Mentions`, `Server`, `ServerAccess`, `SkillRegistry` and
-`Storage`. Inject the service, then call
+services that only make sense on the server: `Agents`, `Background`, `Cli`,
+`EnvironmentProviders`, `Http`, `Lifecycle`, `MachineProviders`, `Mentions`, `Server`,
+`ServerAccess` and `Storage`. Inject the service, then call
 `useService(Threads).send(id, "Continue")`. To show a value that stays current, use
-`observe`: `useObserve(useService(Threads).observe(id))`. Only a server entry
+`observe`: `useObserve(useService(Threads).observe(id))`. `Hosts` and `Projects` give
+the whole list when you leave out the ID ([what it returns](common-jobs.md#show-a-value-that-stays-current)). Only a server entry
 listens to events and hooks, registers a provider, and follows a thread's events.
 
 A hook of bb's answers in the order plugins were installed.

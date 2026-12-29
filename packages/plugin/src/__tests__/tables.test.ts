@@ -13,7 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openTables } from "../internal/tables.js";
 import { definePlugin } from "../server.js";
-import { Database, projects, tablesOf, threads } from "../tables.js";
+import { Database, projects, tablesOf, threads } from "../bb-only/tables.js";
 import { startPlugin } from "../testing/index.js";
 import { testDatabase } from "../testing/tables.js";
 

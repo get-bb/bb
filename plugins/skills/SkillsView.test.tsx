@@ -27,8 +27,6 @@ const sdk = createBrowserBbSdk({
 const navigate = { toCompose: vi.fn(), toPluginPanel: vi.fn() };
 vi.mock("@get-bb/plugin/ui", () => ({
   Markdown: ({ content }: { content: string }) => <div>{content}</div>,
-}));
-vi.mock("@get-bb/plugin/experimental-ui", () => ({
   ProviderIcon: ({ provider }: { provider: { id: string } }) => (
     <svg data-provider-logo={provider.id} />
   ),

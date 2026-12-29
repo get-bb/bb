@@ -1,4 +1,4 @@
-import type { ComposerDecorationSource } from "@get-bb/plugin/experimental-ui";
+import type { ComposerDecorationSource } from "@get-bb/plugin/ui";
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {

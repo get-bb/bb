@@ -1,6 +1,14 @@
 import { definePlugin } from "@get-bb/plugin/server";
-import { startPlugin, type createFakePluginHost } from "@get-bb/plugin/testing";
-import { required, type TasksServices } from "./services";
+import {
+  startPlugin,
+  type createFakePluginHost,
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import {
+  PullRequestStatus,
+  type EnvironmentPullRequest,
+} from "bb-plugin-bb--github-pr-status/contract";
+import { optional, required, type TasksServices } from "./services";
 import { taskChangedTags } from "./shared/tags";
 
 export async function withServices(
@@ -11,6 +19,7 @@ export async function withServices(
   await startPlugin(
     definePlugin({
       inject: required,
+      optional,
       apply(ctx) {
         services = {
           ...ctx,
@@ -48,4 +57,27 @@ export function refreshedTags({
       (tags) => tags && [...new Set(tags)].filter((tag) => !/^svc\./.test(tag)),
     )
     .filter((tags) => tags === null || tags.length > 0);
+}
+
+export type PullRequestLookup = EnvironmentPullRequest;
+
+export function fakePullRequests(
+  lookup: (
+    environmentId: string,
+  ) => PullRequestLookup | Promise<PullRequestLookup>,
+) {
+  const keys: string[][] = [];
+  return {
+    keys,
+    service: fakeService(PullRequestStatus, {
+      async pullRequests(input) {
+        keys.push([...input.keys].sort());
+        return Object.fromEntries(
+          await Promise.all(
+            input.keys.map(async (key) => [key, await lookup(key)] as const),
+          ),
+        );
+      },
+    }),
+  };
 }

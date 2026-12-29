@@ -5,7 +5,7 @@ import {
   defineCli,
   definePlugin,
 } from "@get-bb/plugin/server";
-import { Tasks, type Task } from "bb-plugin-tasks/contract";
+import { Tasks, type Task } from "@get-bb/plugins/tasks";
 import { TaskDependencies, type LinkedTask } from "./contract.js";
 import { createLinks } from "./links.js";
 

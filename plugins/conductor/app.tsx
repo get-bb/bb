@@ -8,14 +8,16 @@ import {
   Terminals,
   Threads,
   ThreadsView,
+  Providers,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
   useSidebarThreads,
   type PageTitle,
   type ThreadHeaderRowProps,
-} from "@get-bb/plugin/experimental-ui";
-import type { NavPanelProps, ThreadListProps } from "@get-bb/plugin/ui";
+  type NavPanelProps,
+  type ThreadListProps,
+} from "@get-bb/plugin/ui";
 import { Git } from "@get-bb/plugins/git";
 import { PullRequestStatus } from "@get-bb/plugins/github-pr-status";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -111,14 +113,14 @@ export default definePlugin({
     Composer,
     Environments,
     Files,
-    Git,
     Navigate,
-    PullRequestStatus,
+    Providers,
     Shell,
     Terminals,
     Threads,
     ThreadsView,
   ],
+  optional: [Git, PullRequestStatus],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "workspaces",

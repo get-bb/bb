@@ -8,6 +8,7 @@ import {
   v1Entries,
   v1HostExports,
   v1Hooks,
+  v1RootExports,
   v1ServerExports,
   v1UiExports,
   type V1Replacement,
@@ -52,6 +53,12 @@ const moved = new Map<string, ImportEdit>(
 );
 /** Where an export of a V1 module is now, when only its module and name changed. */
 function movedTo(module: string, name: string): ImportEdit | undefined {
+  if (name in v1RootExports)
+    return {
+      from: name,
+      to: v1RootExports[name as keyof typeof v1RootExports],
+      module: "@get-bb/plugin",
+    };
   if (module === `${sdk}/app`) return moved.get(name);
   const entry = Object.entries(v1Entries).find(([from]) => from === module);
   return entry === undefined || name in v1HostExports
@@ -174,16 +181,7 @@ function findSteps(file: string, source: string): ManualStep[] {
     });
 
   for (const match of text.matchAll(statements)) {
-    const [whole, , , list = "", , specifier = ""] = match;
-    if (/\/plugin-sdk\/next(?:\/|$)/u.test(specifier)) {
-      add(
-        match.index,
-        specifier,
-        "@get-bb/plugin",
-        "Preview API. Services now start with a capital letter: threads is Threads.",
-      );
-      continue;
-    }
+    const [whole, , , list = ""] = match;
     for (const item of list.split(",")) {
       const name =
         item

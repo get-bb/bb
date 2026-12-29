@@ -400,8 +400,10 @@ keys, the picks are `diff.provider`, `sourceCode.provider`, `terminal.provider` 
 `threadHeader.titleProvider` (each also takes `__builtin__` for bb's own), and
 the JSON maps `fileOpener.byExtension`, `fileOpener.byFilename` (for files
 an opener claims by whole name, such as `dockerfile` or `.env`),
-`codeFence.byLanguage` and `messageDirective.byName`, where a missing key
-means Automatic. A message
+`codeFence.byLanguage`, `messageDirective.byName` and `pluginPart.byName` (parts
+and UI services of plugins), where a missing key means Automatic. For a UI
+service, Automatic is the plugin it is named after;
+`{"tasks/view":"team-tasks/tasks/view"}` uses another one. A message
 directive several plugins claim has no automatic winner: it shows a plugin
 picker in the message until you pick one there or, for example, with
 `bb settings ui set messageDirective.byName '{"task":"tasks/task"}'`. Each

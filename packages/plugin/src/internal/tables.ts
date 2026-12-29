@@ -7,7 +7,7 @@ import {
   type SQLiteTable,
 } from "drizzle-orm/sqlite-core";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import type { DatabaseApi, PluginDatabase } from "../tables.js";
+import type { DatabaseApi, PluginDatabase } from "../bb-only/tables.js";
 import { tablePrefix } from "./table-names.js";
 
 type Connection = BetterSQLite3Database<Record<string, unknown>>;

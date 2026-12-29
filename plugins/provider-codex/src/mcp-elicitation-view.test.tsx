@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { PendingInteractionProps } from "@get-bb/plugin/ui";
 import { parseCodexMcpElicitation } from "./mcp-elicitation.js";
 import type { CodexMcpPermissionResponse } from "./mcp-elicitation-permission.js";

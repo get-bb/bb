@@ -7,14 +7,10 @@ import {
   Providers,
   Storage,
   Threads,
-} from "@get-bb/plugin";
-import {
-  AgentSkills,
   AiServices,
-  Plugins,
-  Sdk,
   Skills,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
+import { AgentSkills, Sdk } from "@get-bb/plugin/bb-only";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
@@ -35,6 +31,7 @@ import {
   type Rest,
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
+import { PoolRoute } from "bb-plugin-account-pool/contract";
 import { followCatalog, liveCatalog } from "./src/remote-catalog.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
@@ -79,14 +76,13 @@ const inject = [
   Environments,
   Hosts,
   MachineHost,
-  Plugins,
   Providers,
   Sdk,
   Skills,
   Storage,
   Threads,
 ] as const;
-const optional = [AgentSkills, AiServices] as const;
+const optional = [AgentSkills, AiServices, PoolRoute] as const;
 const provides = [SignInsService] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
@@ -127,7 +123,7 @@ function apply(
     directory,
     agentName: "bb",
     log,
-    accountPool: accountPoolFrom(ctx.plugins),
+    accountPool: accountPoolFrom(ctx),
   });
   const provided = ctx.provide(SignInsService, signInsService(signIns));
   signIns.store.onChange(() => provided.refreshTags([SIGN_INS_TAG]));
@@ -200,6 +196,13 @@ function apply(
         return (
           threadId !== undefined &&
           [...bridges].some((bridge) => bridge.working(threadId))
+        );
+      },
+      held: async (conversationId) => {
+        const threadId = await threadOf(conversationId);
+        return (
+          threadId !== undefined &&
+          (await ctx.threads.get(threadId)).archivedAt !== null
         );
       },
     },
@@ -366,6 +369,17 @@ function apply(
         }),
       ),
     );
+  });
+  ctx.on("threads/unarchived", async ({ thread }) => {
+    if (thread.providerId !== providerDeclaration.id) {
+      return;
+    }
+    for (const harness of harnesses) {
+      const conversation = await harness.conversationOf(thread.id);
+      if (conversation !== undefined) {
+        jobs.tellHeld(conversation.id);
+      }
+    }
   });
   const registered = ctx.providers.register({
     ...providerDeclaration,

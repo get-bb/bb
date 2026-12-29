@@ -30,8 +30,7 @@ import { ProvenancePill } from "./ProvenancePill";
 import { SkillDetailView } from "./SkillDetailView";
 import { skillScopeLabel } from "./skill-taxonomy";
 import type { ProviderInfo } from "@bb/domain";
-import { ProviderIcon } from "@get-bb/plugin/experimental-ui";
-import type { MarkdownProps } from "@get-bb/plugin/ui";
+import { ProviderIcon, type MarkdownProps } from "@get-bb/plugin/ui";
 
 type ResourceProviderFilter =
   | "owner:bb"
@@ -664,7 +663,7 @@ interface SkillDetailDialogViewProps {
   canDelete: boolean;
   canOpenInEditor: boolean;
   isDeleting: boolean;
-  markdownDocument?: MarkdownProps["experimental_document"];
+  markdownDocument?: MarkdownProps["document"];
   onEdit: () => void;
   onRetry: () => void;
   onDelete: () => void;

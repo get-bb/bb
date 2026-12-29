@@ -77,6 +77,7 @@ interface ServerOptions {
   graceMs?: number;
   wakeEveryMs?: number;
   busy?: boolean;
+  held?: () => boolean;
   deliver?: "bridge" | "record";
 }
 
@@ -147,6 +148,7 @@ function startServer(
         }
       },
       busy: () => options.busy ?? bridgeOf?.working(THREAD) === true,
+      held: () => options.held?.() === true,
     },
   });
   const jobTools = createJobTools(jobs);
@@ -1173,6 +1175,32 @@ describe(
       );
     });
 
+    it("keeps what its scripts have to say while the thread is held, also over a restart, and tells it once when it no longer is", async () => {
+      const first = boot({ held: () => true });
+      const jobId = await background(first, `return "kept";`);
+      await endOf(first, jobId);
+      await pauseTest(400);
+      expect(first.delivered).toEqual([]);
+      await crash(first);
+
+      let held = true;
+      const second = boot({ held: () => held });
+      await second.bridge.recoverThreads?.({ threads: [] } as never);
+      await pauseTest(400);
+      expect(second.delivered).toEqual([]);
+
+      held = false;
+      const conversation = (await second.harness.conversationOf(THREAD))!;
+      second.jobs.tellHeld(conversation.id);
+      second.jobs.tellHeld(conversation.id);
+      await until("the notice's turn to end", () => boundaries(second) === 1);
+      await pauseTest(400);
+      expect(second.delivered.map((notice) => notice.key)).toEqual([
+        `${jobId}:ended`,
+      ]);
+      expect(providerInputs(second)[0]).toContain("kept");
+    });
+
     it("passes on what a script says at once while a turn is running", async () => {
       const server = boot({ deliver: "record", busy: true });
       const jobId = await background(
@@ -1389,7 +1417,7 @@ describe(
         server,
         `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
       );
-      const stop = server.bridge.experimental_backgroundScriptStop;
+      const stop = server.bridge.backgroundScriptStop;
       expect(await stop?.({ threadId: THREAD, jobId })).toEqual({
         stopped: true,
       });

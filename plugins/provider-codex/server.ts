@@ -5,9 +5,10 @@ import {
   Storage,
   System,
   Threads,
+  AiServices,
 } from "@get-bb/plugin";
-import { AiServices } from "@get-bb/plugin/experimental";
 import { definePlugin } from "@get-bb/plugin/server";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { CodexAi } from "./src/ai/host-contract.js";
 import { createCodexAiService } from "./src/ai-service.js";
 import { registerAsyncQuestions } from "./src/async-questions.js";
@@ -18,7 +19,7 @@ import { createUsageSource } from "./src/usage-source.js";
 
 export default definePlugin({
   inject: [CodexAi, Hosts, Interactions, Providers, Storage, System, Threads],
-  optional: [AiServices],
+  optional: [AiServices, UsageSources],
   provides: [UsageSource],
   settings: {
     memoryEnabled: {
@@ -39,7 +40,12 @@ export default definePlugin({
     },
   },
   apply(ctx) {
-    ctx.provide(UsageSource, createUsageSource(ctx));
+    const usage = createUsageSource(ctx);
+    ctx.provide(UsageSource, usage);
+    ctx.inject([UsageSources], (child) => {
+      child.on("bb--provider-usage/list", usage.listResources);
+      child.on("bb--provider-usage/read", usage.getResource);
+    });
     ctx.inject([AiServices], ({ aiServices }) => {
       aiServices.register(createCodexAiService(ctx));
     });
@@ -91,7 +97,7 @@ export default definePlugin({
         {
           id: "persistent",
           label: "Persistent",
-          experimental_icon: "Infinity",
+          icon: "Infinity",
           description: "Keep working on long-running tasks",
         },
       ],
@@ -101,11 +107,11 @@ export default definePlugin({
         {
           id: "ultrafast",
           label: "Ultrafast",
-          experimental_icon: "provider-codex/ultrafast",
+          icon: "provider-codex/ultrafast",
         },
       ],
       composerActions: ["plan", "goal"],
-      internal_DO_NOT_USE_guidedSignIn: true,
+      guidedSignIn: true,
       deriveProviderOptions(context) {
         return {
           memoryEnabled: context.settings.memoryEnabled !== false,

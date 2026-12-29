@@ -3,9 +3,10 @@ import type {
   StandardSchemaV1InferInput as In,
   StandardSchemaV1InferOutput as Out,
 } from "@get-bb/plugin-sdk";
-import type { Observable, StreamSnapshot } from "@get-bb/plugin-sdk/next";
+import type { Observable } from "@get-bb/plugin-sdk/internal/graph-types";
+import type { Snapshot } from "@get-bb/plugin-sdk/internal/plain-names";
 
-export type { Observable, StreamSnapshot };
+export type { Observable, Snapshot };
 export type Schema<I = unknown, O = I> = StandardSchemaV1<I, O>;
 export type Runtime = "server" | "app" | "host";
 
@@ -51,6 +52,13 @@ export interface Hook<I extends Schema = Schema, O extends Schema = Schema> {
   readonly kind: "hook";
   readonly input: I;
   readonly output: O;
+}
+/** A hook whose listeners wrap the ones after them, and what the owner does last. */
+export interface WaterfallHook<
+  I extends Schema = Schema,
+  O extends Schema = Schema,
+> extends Hook<I, O> {
+  readonly waterfall: true;
 }
 export interface Slot<Props extends object = object> {
   readonly kind: "slot";
@@ -187,12 +195,25 @@ export function event<S extends Schema>(
   return Object.freeze({ ...options, kind: "event", payload });
 }
 
-/** Ask listeners before acting. The provider decides how their answers count. */
-export function hook<I extends Schema, O extends Schema>(options: {
-  input: I;
-  output: O;
-  description?: string;
-}): Hook<I, O> {
+interface HookOptions<I extends Schema, O extends Schema> {
+  readonly input: I;
+  readonly output: O;
+  readonly description?: string;
+}
+/**
+ * Ask listeners before acting. The provider decides how their answers count. With
+ * `waterfall`, each listener also gets `next`: it can change what comes back from
+ * it, or answer without it.
+ */
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O> & { readonly waterfall: true },
+): WaterfallHook<I, O>;
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O>,
+): Hook<I, O>;
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O>,
+): Hook<I, O> {
   return Object.freeze({ ...options, kind: "hook" });
 }
 
@@ -232,8 +253,6 @@ const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 interface Described {
   /** What the service is for. `bb plugin services` and RPC discovery show it. */
   readonly description?: string;
-}
-interface ServerOptions extends Described {
   /**
    * The version of this contract, as "MAJOR.MINOR". It is separate from the
    * version of your package. Raise the second number when you add to the contract,
@@ -242,15 +261,7 @@ interface ServerOptions extends Described {
    * Defaults to "1.0".
    */
   readonly version?: string;
-  /**
-   * Service names from the preview SDK that this service still answers. Each old
-   * member names a method here, or a V1 method that one of them has as an alias.
-   */
-  readonly formerly?: Readonly<
-    Record<string, Readonly<Record<string, string>>>
-  >;
 }
-
 /**
  * Name a contract. The id is the owning plugin's id, or that id with a suffix:
  * `tasks`, `tasks/view`. Export the result so other plugins can import it.
@@ -258,7 +269,7 @@ interface ServerOptions extends Described {
 export function defineService<const Id extends string, const M extends Members>(
   id: Id,
   members: M,
-  options?: ServerOptions,
+  options?: Described,
 ): Service<Id, M, "server">;
 export function defineService<
   const Id extends string,
@@ -272,7 +283,7 @@ export function defineService<
 export function defineService(
   id: string,
   members: Members,
-  options?: ServerOptions & { readonly on?: Runtime },
+  options?: Described & { readonly on?: Runtime },
 ): Service {
   if (typeof id !== "string" || !idPattern.test(id))
     throw new TypeError(
@@ -280,9 +291,6 @@ export function defineService(
     );
   const on = options?.on ?? "server";
   const names = Object.keys(members);
-  const methods = new Set(
-    names.filter((name) => members[name]!.kind === "method"),
-  );
   if (!names.length) throw new TypeError(`Service "${id}" has no members`);
   for (const name of names) {
     if (
@@ -329,13 +337,8 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" needs an alias id exactly when it has an id`,
       );
-    methods.add(typeof alias === "string" ? alias : alias.method);
   }
-  const { description, formerly } = options ?? {};
-  if (on !== "server" && options?.version !== undefined)
-    throw new TypeError(
-      `"${id}" cannot have a version. Only a service that runs on the server has one.`,
-    );
+  const { description } = options ?? {};
   const version = options?.version ?? "1.0";
   if (typeof version !== "string" || !versionPattern.test(version))
     throw new TypeError(
@@ -343,22 +346,12 @@ export function defineService(
     );
   if (description !== undefined && !description.trim())
     throw new TypeError(`Service "${id}" has an empty description`);
-  for (const [key, old] of Object.entries(formerly ?? {})) {
-    if (!key.startsWith(id.split("/")[0] + ":"))
-      throw new TypeError(`"${id}" cannot answer for "${key}"`);
-    for (const target of Object.values(old))
-      if (!methods.has(target))
-        throw new TypeError(
-          `"${key}" needs a method or an alias of "${id}", not "${target}"`,
-        );
-  }
   return Object.freeze({
     id,
     on,
-    ...(on === "server" ? { version } : {}),
+    version,
     members: Object.freeze({ ...members }),
     ...(description === undefined ? {} : { description }),
-    ...(formerly === undefined ? {} : { formerly }),
   });
 }
 
@@ -395,8 +388,7 @@ export interface HostRequestOptions extends RequestOptions {
 }
 
 /** Await it to read once, or pass it to `useObserve` to follow it. */
-export interface Live<T>
-  extends PromiseLike<T>, Observable<StreamSnapshot<T>> {}
+export interface Live<T> extends PromiseLike<T>, Observable<Snapshot<T>> {}
 
 type CallMember<M, On, R> = On extends "host"
   ? R extends "host"
@@ -547,6 +539,15 @@ type Named<S, Kind extends string> = {
     : never;
 }[keyof MembersOf<S>] &
   string;
+type HookName<S, Waterfall extends boolean> = {
+  [K in Named<S, "hook">]: MembersOf<S>[K] extends { readonly waterfall: true }
+    ? Waterfall extends true
+      ? K
+      : never
+    : Waterfall extends true
+      ? never
+      : K;
+}[Named<S, "hook">];
 type PayloadIn<M> =
   M extends Event<infer P>
     ? In<P>
@@ -566,6 +567,8 @@ type HookOut<M> =
       ? Out<O>
       : never;
 
+type HookAnswer<M> = M extends Hook<Schema, infer O> ? In<O> : never;
+
 /** One plugin's answer to a hook. */
 export interface HookListener<I, O> {
   (input: I): Promise<O>;
@@ -580,8 +583,24 @@ export interface Provided<S> {
       ? [payload?: PayloadIn<MembersOf<S>[K]>]
       : [payload: PayloadIn<MembersOf<S>[K]>]
   ): Promise<void>;
-  /** Listeners in install order. Write the loop: stop at the first "no", collect every answer, or pass a value along. */
-  listeners<K extends Named<S, "hook">>(
+  /** Ask one plugin after another, in install order. The first answer that is not null or undefined counts, and the rest are not asked. */
+  serial<K extends HookName<S, false>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+  ): Promise<NonNullable<HookOut<MembersOf<S>[K]>> | undefined>;
+  /** Ask every plugin at once, and get the answers in install order. When some fail, it fails after all of them are done. */
+  parallel<K extends HookName<S, false>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+  ): Promise<HookOut<MembersOf<S>[K]>[]>;
+  /** Let each listener wrap the next one, the first to be installed outermost. `last` is what you do yourself. */
+  waterfall<K extends HookName<S, true>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+    last: () => Maybe<HookAnswer<MembersOf<S>[K]>>,
+  ): Promise<HookOut<MembersOf<S>[K]>>;
+  /** Listeners in install order, each with its plugin. Use it when you need to know who answers, or to go on after one fails. */
+  listeners<K extends HookName<S, false>>(
     name: K,
   ): readonly HookListener<HookIn<MembersOf<S>[K]>, HookOut<MembersOf<S>[K]>>[];
   /**
@@ -641,9 +660,11 @@ type HandlerFor<E> = E extends { member: infer M; on: infer On }
       ? On extends "host"
         ? (payload: Out<P>, from: { readonly hostId: string }) => Maybe<void>
         : (payload: Out<P>) => Maybe<void>
-      : M extends Hook<infer I, infer O>
-        ? (input: Out<I>) => Maybe<In<O>>
-        : never
+      : M extends WaterfallHook<infer I, infer O>
+        ? (input: Out<I>, next: () => Promise<Out<O>>) => Maybe<In<O>>
+        : M extends Hook<infer I, infer O>
+          ? (input: Out<I>) => Maybe<In<O>>
+          : never
   : never;
 type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
   ? unknown extends O
@@ -652,13 +673,25 @@ type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
       ? [options?: O & RequestOptions]
       : [options: O & RequestOptions]
   : [options?: RequestOptions];
-export type On<D extends readonly Service[]> = <
-  K extends keyof EventTable<D> & string,
->(
+type Listen<Table> = <K extends keyof Table & string>(
   name: K,
-  handler: HandlerFor<EventTable<D>[K]>,
-  ...options: ListenOptions<EventTable<D>[K]>
+  handler: HandlerFor<Table[K]>,
+  ...options: ListenOptions<Table[K]>
 ) => () => void;
+export type On<D extends readonly Service[]> = Listen<EventTable<D>>;
+type FromPlugins<Table> = {
+  [
+    K in keyof Table as Table[K] extends { member: { readonly native: true } }
+      ? never
+      : Table[K] extends { member: { readonly kind: "event" } }
+        ? K
+        : never
+  ]: Table[K];
+};
+/** The events of plugins. bb's own events, and every hook, are only for a server entry. */
+export type OnInApp<D extends readonly Service[]> = Listen<
+  FromPlugins<EventTable<D>>
+>;
 
 // ---- ctx --------------------------------------------------------------------
 

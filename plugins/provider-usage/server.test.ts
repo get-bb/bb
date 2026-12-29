@@ -1,15 +1,16 @@
 import { expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
+import { UsageSources } from "./contract.js";
 import entry from "./server.js";
 import {
   usageListMethod,
   usageFetchMethod,
   usageFetchInputSchema,
-} from "./usage-source-contract.js";
+} from "./usage-source-schema.js";
 
 it("resumes an interrupted refresh in inventory order even after discovery order changes", async () => {
   const controller = new AbortController();
@@ -707,4 +708,109 @@ it("keeps getUsage input validation and forwards caller cancellation without leg
   } finally {
     await harness.lifecycle.dispose();
   }
+});
+
+it("asks plugins that listen, and older ones by their V1 methods", async () => {
+  const callRpc = vi.fn(async () => ({ label: "Old pool", resources: [] }));
+  const host = createFakePluginHost({
+    pluginId: "bb--provider-usage",
+    sdk: {
+      system: { config: async () => null },
+      hosts: { list: async () => [] },
+      providers: { catalog: async () => [] },
+      plugins: {
+        experimental_discoverRpc: async () =>
+          ["pool", "old-pool"].map((pluginId) => ({
+            pluginId,
+            displayName: pluginId,
+            method: usageListMethod,
+          })),
+        callRpc,
+      },
+    },
+  });
+  const started = await startPlugin(entry, { bb: host.bb });
+  const read = vi.fn(() => ({
+    observedAt: 1,
+    usage: {
+      status: "ok" as const,
+      accountEmail: "a@example.com",
+      planLabel: "Max",
+      windows: [],
+    },
+  }));
+  const on = started.listener(UsageSources, "pool");
+  on("bb--provider-usage/list", () => ({
+    label: "Pool",
+    resources: [
+      {
+        id: "a",
+        providerId: "codex",
+        label: "A",
+        scope: { kind: "shared" as const },
+      },
+    ],
+  }));
+  on("bb--provider-usage/read", read);
+  const request = {
+    force: true,
+    machineIds: null,
+    providerIds: ["codex"],
+    maxAgeMs: 0,
+  };
+  await expect(
+    host.harness.behavior.callRpc("getUsage", request),
+  ).resolves.toEqual({
+    machines: expect.arrayContaining([
+      expect.objectContaining({
+        id: "source:pool",
+        displayName: "Pool",
+        providers: [
+          expect.objectContaining({
+            usage: expect.objectContaining({ accountEmail: "a@example.com" }),
+          }),
+        ],
+      }),
+      expect.objectContaining({
+        id: "source:old-pool",
+        displayName: "Old pool",
+      }),
+    ]),
+  });
+  expect(read).toHaveBeenCalledExactlyOnceWith({
+    resourceId: "a",
+    refresh: true,
+  });
+  expect(callRpc).toHaveBeenCalledOnce();
+  await host.harness.dispose();
+});
+
+it("stops waiting for a plugin that never answers when the caller goes away", async () => {
+  const host = createFakePluginHost({
+    pluginId: "bb--provider-usage",
+    sdk: {
+      system: { config: async () => null },
+      hosts: { list: async () => [] },
+      providers: { catalog: async () => [] },
+      plugins: { experimental_discoverRpc: async () => [] },
+    },
+  });
+  const started = await startPlugin(entry, { bb: host.bb });
+  const caller = new AbortController();
+  const on = started.listener(UsageSources, "slow");
+  on("bb--provider-usage/list", () => {
+    caller.abort();
+    return new Promise<never>(() => {});
+  });
+  on("bb--provider-usage/read", () => {
+    throw new Error("nothing is listed");
+  });
+  await expect(
+    host.harness.behavior.callRpc(
+      "getUsage",
+      { force: false, machineIds: null, providerIds: [], maxAgeMs: 0 },
+      { signal: caller.signal },
+    ),
+  ).rejects.toMatchObject({ code: "handler_error" });
+  await host.harness.dispose();
 });

@@ -11,8 +11,6 @@ import {
   useAppPanel,
   type FileLinkProps,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import {
   useComposer,
   type FileOpenerProps,
   type MessageDirectiveProps,

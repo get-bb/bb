@@ -1,6 +1,5 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
-import type { Client } from "@get-bb/plugin";
-import type { Skills } from "@get-bb/plugin/experimental";
+import type { Client, Skills } from "@get-bb/plugin";
 
 export type SkillCalls = Client<typeof Skills, "app">;
 

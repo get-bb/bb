@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Icon } from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";

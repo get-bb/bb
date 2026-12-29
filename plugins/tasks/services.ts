@@ -11,8 +11,8 @@ import {
   System,
   Threads,
 } from "@get-bb/plugin";
-import { Plugins } from "@get-bb/plugin/experimental";
 import type { ServerContext } from "@get-bb/plugin/server";
+import { PullRequestStatus } from "bb-plugin-bb--github-pr-status/contract";
 
 export const required = [
   Cli,
@@ -21,7 +21,6 @@ export const required = [
   Hosts,
   Http,
   Mentions,
-  Plugins,
   Projects,
   Providers,
   Storage,
@@ -29,13 +28,15 @@ export const required = [
   Threads,
 ] as const;
 
+export const optional = [PullRequestStatus] as const;
+
 export interface TaskRef {
   id: string;
   projectId: string;
 }
 
 export interface TasksServices extends Omit<
-  ServerContext<typeof required>,
+  ServerContext<typeof required, readonly [], typeof optional>,
   "provide"
 > {
   refresh(tags: readonly string[]): void;

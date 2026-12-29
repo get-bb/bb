@@ -3,11 +3,11 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ThreadActionRegistrationInfo } from "@get-bb/plugin/experimental-ui";
+import type { ThreadActionRegistrationInfo } from "@get-bb/plugin/ui";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { threadRowActionsAtom } from "../preferences/atoms.js";
 
 installTestPluginRuntime();

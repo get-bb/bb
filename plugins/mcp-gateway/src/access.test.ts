@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import {
   Client,
   StreamableHTTPClientTransport,

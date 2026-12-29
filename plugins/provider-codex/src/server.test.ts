@@ -1,9 +1,10 @@
-import { AiServices } from "@get-bb/plugin/experimental";
+import { AiServices } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeHostResponse } from "@get-bb/plugin/testing";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { expect, it } from "vitest";
 import codexPlugin from "../server.js";
 
@@ -36,4 +37,42 @@ it("registers the Codex provider without the AI services plugin, and the AI serv
     ],
   });
   expect(registered).toEqual(["codex"]);
+});
+
+it("tells Provider Usage about its accounts when that plugin is on", async () => {
+  const usage = fakeService(UsageSources);
+  const { bb } = createFakePluginHost({
+    ...HOST,
+    sdk: {
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", status: "connected" }),
+        ],
+        get: async () => makeHostResponse({ id: "host", status: "connected" }),
+      },
+      providers: {
+        list: async () => [
+          { id: "codex", displayName: "Custom", pluginId: "provider-codex" },
+        ],
+      },
+      system: {
+        usageLimits: async () => ({
+          codex: {
+            status: "ok",
+            accountEmail: null,
+            planLabel: "Custom",
+            windows: [],
+          },
+        }),
+      },
+    },
+  });
+  await startPlugin(codexPlugin, { bb, services: [usage] });
+  const [list] = usage.listeners("list");
+  const listed = await list!({});
+  expect(listed.resources).toMatchObject([{ providerId: "codex" }]);
+  const [read] = usage.listeners("read");
+  await expect(
+    read!({ resourceId: listed.resources[0]!.id, refresh: false }),
+  ).resolves.toMatchObject({ usage: { status: "ok", planLabel: "Custom" } });
 });

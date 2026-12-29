@@ -1,18 +1,15 @@
-import { Terminals } from "@get-bb/plugin";
+import {
+  Terminals,
+  type MachineProviderCreateContext,
+  type MachineProviderProgress,
+} from "@get-bb/plugin";
 import { join, resolve } from "node:path";
 import { modalAllocations } from "./allocations.js";
 import { sweepModalAllocations } from "./allocation-sweep.js";
 import type { BbPluginApi, JsonValue } from "@get-bb/plugin-sdk";
-import type {
-  MachineProviderCreateContext,
-  MachineProviderProgress,
-} from "@get-bb/plugin/experimental";
-import {
-  createFakePluginHost,
-  fakeService,
-  makeThreadResponse,
-  startPlugin,
-} from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ModalSandboxClient,

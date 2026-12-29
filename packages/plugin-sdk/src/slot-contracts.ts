@@ -1,18 +1,18 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 import type {
+  PluginNewThreadPanelActionContext,
   PluginMessageActionRegistration,
   ExperimentalMessageActionItemInput,
   ExperimentalMessageActionSelectionInput,
   ExperimentalMessageAction,
   PluginMessageActionContext,
-  PluginNewThreadPanelActionContext,
   PluginComposerApi,
-  ExperimentalSidebarFooterDisclosureRegistration,
   ExperimentalSidebarFooterDisclosureProps,
   ExperimentalSidebarFooterDisclosureController,
   ExperimentalSidebarFooterActionRegistration,
   ExperimentalSidebarFooterActionContext,
   ComposerCustomization as NativeCustomization,
+  ComposerSubmitOptions as NativeSubmitOptions,
   ComposerPlusMenuItem,
   ExperimentalComposerActionContext,
   ExperimentalComposerCommandRegistration,
@@ -27,9 +27,13 @@ import type {
   PluginThreadActionItemInput,
   PluginThreadActionBulkItemInput,
   PluginThreadAction,
-  ExperimentalThreadRowMetadataRegistration,
   ExperimentalThreadTabActionContext,
 } from "@get-bb/plugin-sdk";
+import type {
+  ThreadChatMessageReference,
+  PageEntry,
+  Plain,
+} from "./internal/plain-names.js";
 
 export const browserToolbarAction = "@bb/browserToolbarAction";
 export const composerRenderer = "@bb/composerRenderer";
@@ -39,14 +43,10 @@ export const icon = "@bb/icon";
 export const machineProviderInputs = "@bb/machineProviderInputs";
 export const messageAction = "@bb/messageAction";
 export const messageMetadata = "@bb/messageMetadata";
-export const newThreadPanelAction = "@bb/newThreadPanelAction";
 export const providerIcon = "@bb/providerIcon";
 export const sidebarNavigation = "@bb/sidebarNavigation";
 export const sourceCodeRenderer = "@bb/sourceCodeRenderer";
 export const terminalRenderer = "@bb/terminalRenderer";
-export const threadContextCardRow = "@bb/threadContextCardRow";
-export const threadContextCardSection = "@bb/threadContextCardSection";
-export const threadContextSegment = "@bb/threadContextSegment";
 export const threadHeaderRow = "@bb/threadHeaderRow";
 export const threadHeaderTitle = "@bb/threadHeaderTitle";
 export const threadList = "@bb/threadList";
@@ -91,12 +91,6 @@ export const command = "@bb/command";
 export const threadAction = "@bb/threadAction";
 export const threadRowMetadata = "@bb/threadRowMetadata";
 
-type Plain<T> = T extends object
-  ? {
-      [K in keyof T as K extends `experimental_${infer Name}` ? Name : K]: T[K];
-    }
-  : never;
-
 type Native = PluginAppBuilder["slots"];
 export type MessageDirectiveProps = PluginMessageDirectiveProps;
 export type CodeFenceRendererProps = ExperimentalCodeFenceRendererProps;
@@ -114,6 +108,7 @@ export type FileOpenerRegistration = Omit<
  */
 export type ComposerApi = Omit<
   Plain<PluginComposerApi>,
+  | "submit"
   // Older ways to do what `replace` and `insert` do.
   | "setText"
   | "updateText"
@@ -121,7 +116,15 @@ export type ComposerApi = Omit<
   | "addQuote"
   | "insertMention"
   | "removeMention"
->;
+> & {
+  /**
+   * Send the draft, as the Send button does. `mode` says what happens when the
+   * thread is working, `data` goes to this plugin's `beforeDispatch`. Rejects
+   * when the composer cannot send.
+   */
+  submit(options?: ComposerSubmitOptions): Promise<void>;
+};
+export type ComposerSubmitOptions = Plain<NativeSubmitOptions>;
 export type CommandContext = Pick<
   PluginCommandContext,
   "threadId" | "projectId" | "panel"
@@ -212,20 +215,14 @@ export type NewThreadPanelActionContext = Pick<
   PluginNewThreadPanelActionContext,
   "projectId" | "panel"
 >;
-export type NewThreadPanelActionRegistration = Omit<
-  Registration<"experimental_newThreadPanelAction">,
-  "run"
-> & {
-  run?(input: NewThreadPanelActionContext): void | Promise<void>;
-};
 export type MessageActionItemInput<Data> = Pick<
   ExperimentalMessageActionItemInput<Data>,
-  "panel" | "message" | "data" | "requestEdit"
-> & { composer: ComposerApi | null };
+  "panel" | "data" | "requestEdit"
+> & { composer: ComposerApi | null; message: ThreadChatMessageReference };
 export type MessageActionSelectionInput<Data> = Pick<
   ExperimentalMessageActionSelectionInput<Data>,
-  "panel" | "message" | "data" | "requestEdit" | "selection"
-> & { composer: ComposerApi | null };
+  "panel" | "data" | "requestEdit" | "selection"
+> & { composer: ComposerApi | null; message: ThreadChatMessageReference };
 /** What a callback of V1 gets on top of its own input. Here, inject the service instead. */
 type InjectedInstead = "sdk" | "navigate" | "threadRequests" | "composer";
 type TabInput<Context> = Omit<Context, InjectedInstead>;
@@ -239,7 +236,9 @@ type WithTabRun<T> = T extends {
       run?(input: TabInput<Context>): void | Promise<void>;
     }
   : T;
-type TabRegistration = WithTabRun<Plain<Registration<"experimental_tab">>>;
+type TabRegistration = PageEntry<
+  WithTabRun<Plain<Registration<"experimental_tab">>>
+>;
 export type MessageActionRegistration<Data = undefined> = Omit<
   Plain<PluginMessageActionRegistration<Data>>,
   "item" | "selectionItem" | "run"
@@ -251,8 +250,8 @@ export type MessageActionRegistration<Data = undefined> = Omit<
   run?(
     input: Pick<
       PluginMessageActionContext,
-      "panel" | "threadId" | "message" | "selectedText"
-    > & { composer: ComposerApi | null },
+      "panel" | "threadId" | "selectedText"
+    > & { composer: ComposerApi | null; message: ThreadChatMessageReference },
   ): void | Promise<void>;
 };
 
@@ -265,14 +264,10 @@ export interface SlotRegistrations {
   [icon]: Parameters<PluginAppBuilder["experimental_icons"]["register"]>[0];
   [machineProviderInputs]: Registration<"experimental_machineProviderInputs">;
   [messageMetadata]: Registration<"experimental_messageMetadata">;
-  [newThreadPanelAction]: NewThreadPanelActionRegistration;
   [providerIcon]: Registration<"experimental_providerIcon">;
   [sidebarNavigation]: View<"experimental_sidebarNavigation">;
   [sourceCodeRenderer]: Registration<"experimental_sourceCodeRenderer">;
   [terminalRenderer]: Registration<"experimental_terminalRenderer">;
-  [threadContextCardRow]: Registration<"experimental_threadContextCardRow">;
-  [threadContextCardSection]: Registration<"experimental_threadContextCardSection">;
-  [threadContextSegment]: Registration<"experimental_threadContextSegment">;
   [threadHeaderRow]: Registration<"experimental_threadHeaderRow">;
   [threadHeaderTitle]: Registration<"experimental_threadHeaderTitle">;
   [threadList]: View<"experimental_threadList">;
@@ -287,7 +282,7 @@ export interface SlotRegistrations {
   [messageDirective]: Parameters<Native["messageDirective"]>[0];
   [codeFenceRenderer]: Parameters<Native["experimental_codeFenceRenderer"]>[0];
   [fileOpener]: FileOpenerRegistration;
-  [navigation]: Plain<Parameters<Native["navPanel"]>[0]>;
+  [navigation]: PageEntry<Plain<Parameters<Native["navPanel"]>[0]>>;
   [settingsSection]: Plain<Parameters<Native["settingsSection"]>[0]>;
   [homepageSection]: Plain<Parameters<Native["homepageSection"]>[0]>;
   [tab]: TabRegistration;
@@ -304,32 +299,6 @@ export interface SlotRegistrations {
   >;
 }
 
-type Target = `${string}:${string}`;
-/** A child outlet contract shared by owner and contributors, independent of bundle identity. */
-export interface Slot<Props extends object> {
-  readonly key: Target;
-  readonly props?: Props;
-}
-
-export function defineSlot<Props extends object>(key: Target): Slot<Props> {
-  if (!/^[a-z0-9-]+:[a-zA-Z0-9_-]+$/.test(key))
-    throw new Error("Expected plugin-id:slot-id");
-  return Object.freeze({ key });
-}
-
-/** A child outlet owned by this entry. Exclude contributors by plugin id before choosing a winner. */
-export type AppOutlet<Props extends object> = (props: {
-  input: Props;
-  exclude?: readonly string[];
-  children?: ReactNode;
-}) => ReactNode;
-
-type Contribution<Props extends object> = {
-  id: string;
-  order?: number;
-  component: ComponentType<Props>;
-};
-
 import type { Interaction } from "./interactions.js";
 import type {
   PluginPendingInteractionProps,
@@ -345,44 +314,3 @@ export type InteractionProps<D extends Interaction> = Pick<
   };
   submit(value: StandardSchemaV1InferInput<D["output"]>): Promise<void>;
 };
-export interface AppSlots {
-  register(
-    target: typeof sidebarFooter,
-    registration: ExperimentalSidebarFooterDisclosureRegistration,
-  ): SidebarFooterController;
-  register<D extends Interaction>(
-    target: D,
-    registration: {
-      component: ComponentType<InteractionProps<NoInfer<D>>>;
-      invalid?: ComponentType<Pick<PluginPendingInteractionProps, "cancel">>;
-    },
-  ): void;
-  declare<Props extends object>(
-    name: string | Slot<Props>,
-    options?: { mode: "single" | "list" },
-  ): AppOutlet<Props>;
-  register<K extends keyof SlotRegistrations>(
-    target: K,
-    registration: SlotRegistrations[NoInfer<K>],
-  ): void;
-  register<Data = undefined>(
-    target: typeof messageAction,
-    registration: MessageActionRegistration<Data>,
-  ): void;
-  register<Data = undefined>(
-    target: typeof threadAction,
-    registration: ThreadActionRegistration<Data>,
-  ): void;
-  register<Data = undefined>(
-    target: typeof threadRowMetadata,
-    registration: ExperimentalThreadRowMetadataRegistration<Data>,
-  ): void;
-  register<Props extends object>(
-    target: Slot<Props>,
-    registration: Contribution<NoInfer<Props>>,
-  ): void;
-  register<Props extends object>(
-    target: Target,
-    registration: Contribution<Props>,
-  ): void;
-}

@@ -1,7 +1,11 @@
-import type { Implementation } from "@get-bb/plugin";
+import type {
+  UsageMeasurement,
+  UsageResourceList,
+} from "bb-plugin-bb--provider-usage/contract";
 import { accountPlan, type AccountSummary } from "./contracts.js";
 import type { AccountPoolHub } from "./hub.js";
-import type { PoolUsage, UsageResource } from "./usage-contract.js";
+
+type UsageResource = UsageResourceList["resources"][number] & UsageMeasurement;
 
 export function usageWindowLabel(
   minutes: number | null,
@@ -36,7 +40,7 @@ async function subscriptionAccounts(
 export function createUsageSource(
   hub: AccountPoolHub,
   now: () => number = () => Date.now(),
-): Implementation<typeof PoolUsage> {
+) {
   return {
     async listResources() {
       const accounts = await subscriptionAccounts(hub);
@@ -53,7 +57,13 @@ export function createUsageSource(
         })),
       };
     },
-    async getResource({ resourceId, refresh }) {
+    async getResource({
+      resourceId,
+      refresh,
+    }: {
+      resourceId: string;
+      refresh: boolean;
+    }): Promise<UsageMeasurement> {
       if (
         !(await subscriptionAccounts(hub)).some(
           (account) => account.id === resourceId,

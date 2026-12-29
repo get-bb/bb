@@ -4,11 +4,12 @@ import {
   Hosts,
   Navigate,
   Projects,
+  Providers,
   Threads,
   ThreadsView,
+  ThreadSections,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { ThreadSections } from "@get-bb/plugin/experimental";
 import type { ThreadListProps } from "@get-bb/plugin/ui";
 import { Layout } from "./shared/layout.js";
 import { CompactViewportOverrideProvider } from "@/components/ui/hooks/use-compact-viewport";
@@ -57,6 +58,7 @@ export default definePlugin({
     Layout,
     Navigate,
     Projects,
+    Providers,
     Threads,
     ThreadSections,
     ThreadsView,

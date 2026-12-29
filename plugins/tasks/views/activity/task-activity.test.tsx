@@ -6,10 +6,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import {
-  createFakePluginHost,
-  makeThreadResponse,
-} from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComment, createStore } from "../../api/index.js";
 import { withServices } from "../../test-services.js";

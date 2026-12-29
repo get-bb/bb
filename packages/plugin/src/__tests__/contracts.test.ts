@@ -13,8 +13,10 @@ interface Contracts {
 const script = fileURLToPath(
   new URL("../../scripts/contracts.mjs", import.meta.url),
 );
-const threads = "plugin-sdk/bundled-types/bb-plugin-sdk-next.d.ts";
+const threads =
+  "plugin-sdk/bundled-types/bb-plugin-sdk-internal-graph-types.d.ts";
 const root = "plugin-sdk/bundled-types/bb-plugin-sdk.d.ts";
+const bridge = "plugin-sdk/bundled-types/bb-plugin-sdk-provider-bridge.d.ts";
 let contracts: Contracts;
 let current: Files;
 
@@ -34,7 +36,7 @@ async function change(file: string, from: string, to: string) {
 
 describe(
   "the check that keeps released contracts working",
-  { timeout: 60_000 },
+  { timeout: 180_000 },
   () => {
     const send =
       "send(threadId: string, input: ThreadInput, options?: SendOptions): ReturnType<Api";
@@ -72,7 +74,10 @@ describe(
     it("rejects a removed or renamed member", async () => {
       expect(
         await change(threads, send, send.replace("send(", "post(")),
-      ).toEqual(["server.Threads.send was removed"]);
+      ).toEqual([
+        "server.Threads.send was removed",
+        "app.Threads is no longer ThreadsInApp",
+      ]);
     });
 
     it("rejects a new required argument, and an argument that takes less", async () => {
@@ -91,6 +96,7 @@ describe(
         ),
       ).toEqual([
         "server.Threads.send no longer accepts argument 2: ThreadInput",
+        "app.Threads is no longer ThreadsInApp",
       ]);
     });
 
@@ -118,9 +124,52 @@ describe(
       ).toEqual([]);
     });
 
+    it("rejects a component, a hook or a schema that takes less or gives something else", async () => {
+      const ui = "plugin/dist/ui-parts.d.ts";
+      expect(
+        await change(
+          ui,
+          "Diff(props: DiffProps)",
+          "Diff(props: { id: string })",
+        ),
+      ).toEqual([
+        expect.stringMatching(
+          /^@get-bb\/plugin\/ui: Diff no longer accepts argument 1/,
+        ),
+      ]);
+      expect(
+        await change(
+          ui,
+          "useCanOpenFileExternally(target: LiveFileTarget): boolean",
+          "useCanOpenFileExternally(target: LiveFileTarget): string",
+        ),
+      ).toEqual([
+        "@get-bb/plugin/ui: useCanOpenFileExternally no longer returns boolean",
+      ]);
+      expect(
+        await change(
+          bridge,
+          "declare const providerHealthSchema: z.ZodObject<{\n    accountEmail:",
+          "declare const providerHealthSchema: z.ZodObject<{\n    email:",
+        ),
+      ).toContainEqual(
+        expect.stringMatching(
+          /^@get-bb\/plugin\/provider-bridge: providerHealthSchema output is no longer/,
+        ),
+      );
+    });
+
+    it("rejects a changed call whose types follow from what a plugin passes", async () => {
+      expect(
+        await change("plugin/dist/server.d.ts", "optional?:", "maybe?:"),
+      ).toContainEqual(
+        expect.stringMatching(/^"optional: \[Tags\]," no longer compiles/),
+      );
+    });
+
     it("refuses to compare when an import cannot be found", async () => {
       await expect(
-        change(threads, 'from "zod/v4/core"', 'from "zod/v4/gone"'),
+        change(root, 'from "zod/v4/core"', 'from "zod/v4/gone"'),
       ).rejects.toThrow("imports zod/v4/gone, which was not found");
     });
 

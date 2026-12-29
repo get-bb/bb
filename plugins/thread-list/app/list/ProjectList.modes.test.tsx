@@ -29,7 +29,7 @@ import {
   loadPluginApp,
   type PluginSdkTestFakes,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   collapsedSidebarSectionIdsAtom,
   sidebarCollapsedMachinesAtom,
@@ -242,7 +242,7 @@ function renderMachineMode(
               ? {
                   id: thread.host.id,
                   name: hosts[thread.host.id] ?? "",
-                  experimental_icon: thread.host.experimental_icon,
+                  icon: thread.host.icon,
                 }
               : null,
         })),
@@ -334,7 +334,7 @@ describe("sidebar organization mode sections", () => {
           host: {
             id: "host_rename",
             name: "host_rename",
-            experimental_icon: "machine:unknown",
+            icon: "machine:unknown",
           },
         }),
       ],

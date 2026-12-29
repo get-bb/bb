@@ -2,13 +2,11 @@ import type {
   MachineExecutor,
   MachineValidateDecision,
   ServerAccessRouteKind,
-} from "@get-bb/plugin/experimental";
-import type { StandardSchemaV1 } from "@get-bb/plugin/ui";
-import type {
   MachineProviderAvailability,
   MachineProviderProgress,
   MachineProviderResource,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
+import type { StandardSchemaV1 } from "@get-bb/plugin/ui";
 
 export interface SandboxOperationContext {
   report: MachineProviderProgress;

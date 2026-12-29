@@ -1,10 +1,14 @@
 // The calls that core services have in the app: the same ones as on the server,
 // made with the app's SDK, next to the live values that the app reads.
-import type { PluginBbSdk } from "@get-bb/plugin-sdk";
-import type { AppThreads, AppProducts, Observable } from "../client.js";
-import type { AppSidebar, Sidebar } from "../sidebar.js";
+import type { ExperimentalThread, PluginBbSdk } from "@get-bb/plugin-sdk";
+import type { AppProducts, Observable } from "../client.js";
 import type { AppWorkspace, Workspace, WorkspaceThread } from "../workspace.js";
-import type { PromptHistory } from "./graph-types.js";
+import type {
+  MoreOfHosts,
+  MoreOfProjects,
+  MoreOfThreads,
+  PromptHistory,
+} from "./graph-types.js";
 import type { Files } from "../files.js";
 import type {
   AppProviders,
@@ -15,8 +19,6 @@ import type {
 import type { AppPreferences, Preferences } from "../preferences.js";
 import type {
   AppEnvironments,
-  AppHosts,
-  AppProjects,
   Environments,
   Hosts,
   Projects,
@@ -32,14 +34,22 @@ import {
   projectResources,
   type ResolveSdk,
 } from "./resources.js";
-import { preferenceService, systemService } from "./system.js";
-import { wrapAppAction } from "./app-actions.js";
 import {
-  aiServiceClient,
-  machineEnvironmentService,
-  platformService,
-  systemSettingsService,
-} from "./next-system.js";
+  moreOfSystem,
+  preferenceService,
+  systemService,
+  type MoreOfSystem,
+} from "./system.js";
+import { wrapAppAction } from "./app-actions.js";
+import { follow, observed, type Snapshot } from "./snapshot.js";
+import {
+  accessCalls,
+  pluginCalls,
+  skillCalls,
+  themeCalls,
+  threadSectionCalls,
+} from "./more-services.js";
+import { aiServiceClient } from "./system-services.js";
 import { serverMoveService } from "./server-move.js";
 import { terminalService } from "./terminals.js";
 import { threadService } from "./threads.js";
@@ -53,51 +63,108 @@ type ThreadCalls = Omit<Calls<Threads>, "events" | "queue"> & {
 type Followed<Value, Call extends (...args: never[]) => unknown> = Value &
   PromiseLike<Awaited<ReturnType<Call>>>;
 
-export type ThreadsInApp = ThreadCalls & AppThreads;
-export type ProjectsInApp = Calls<Projects> & AppProjects;
-export type EnvironmentsInApp = Calls<Environments> & AppEnvironments;
-export type HostsInApp = Calls<Hosts> & AppHosts;
-export type SystemInApp = Omit<Calls<System>, "guide"> & AppSystem;
-export type SidebarInApp = Sidebar & AppSidebar;
-export interface WorkspaceInApp extends Omit<AppWorkspace, "thread"> {
-  thread(
-    id: string,
-  ): ReturnType<AppWorkspace["thread"]> &
-    Pick<WorkspaceThread, "pane" | "tabs">;
+type Data<S extends Observable<unknown>> =
+  ReturnType<S["getSnapshot"]> extends infer Old
+    ? Old extends { status: "ready"; data: infer T }
+      ? T
+      : never
+    : never;
+type InOneShape<F extends (...args: never[]) => Observable<unknown>> =
+  Observable<Snapshot<Data<ReturnType<F>>>>;
+/** Every value, or one by its ID. */
+interface AllOrOne<All, One> {
+  observe(): Observable<Snapshot<All>>;
+  observe(id: string): Observable<Snapshot<One>>;
 }
-export type PreferencesInApp = Preferences & AppPreferences;
-export type TerminalsInApp = Terminals & AppTerminals;
+type ListOf<F extends (...args: never[]) => Promise<unknown>> = Readonly<
+  Awaited<ReturnType<F>>
+>;
+
+export type ThreadsInApp = ThreadCalls &
+  MoreOfThreads & {
+    /** Follow a thread. bb's sidebar and thread page share what is read. */
+    observe(threadId: string): Observable<Snapshot<ExperimentalThread>>;
+  };
+export type ProjectsInApp = Calls<Projects> &
+  MoreOfProjects &
+  AllOrOne<
+    ListOf<PluginBbSdk["projects"]["list"]>,
+    Awaited<ReturnType<PluginBbSdk["projects"]["get"]>>
+  >;
+export type EnvironmentsInApp = Calls<Environments> & {
+  observe(id: string): InOneShape<AppEnvironments["observe"]>;
+};
+export interface HostsInApp
+  extends
+    Calls<Hosts>,
+    AllOrOne<
+      ListOf<PluginBbSdk["hosts"]["list"]>,
+      Awaited<ReturnType<PluginBbSdk["hosts"]["list"]>>[number]
+    > {
+  /** Open this computer's own folder dialog. */
+  pickFolder(
+    hostId: string,
+    options?: { signal?: AbortSignal },
+  ): ReturnType<MoreOfHosts["pickFolder"]>;
+}
+export type SystemInApp = Omit<Calls<System>, "guide"> &
+  MoreOfSystem & { observe(): InOneShape<AppSystem["observe"]> };
+export interface WorkspaceInApp extends Omit<AppWorkspace, "thread"> {
+  thread(id: string): Omit<ReturnType<AppWorkspace["thread"]>, "tabs"> &
+    Pick<WorkspaceThread, "pane"> & {
+      readonly tabs: WorkspaceThread["tabs"] & {
+        observe(): InOneShape<
+          ReturnType<AppWorkspace["thread"]>["tabs"]["observe"]
+        >;
+      };
+    };
+}
+export type PreferencesInApp = Preferences & {
+  observe(): InOneShape<AppPreferences["observe"]>;
+};
+export type TerminalsInApp = Terminals & {
+  observe(terminalId: string): InOneShape<AppTerminals["observe"]>;
+};
 export type FilesInApp = Files;
 /** Await `models`, `state` and `usage` to read once, or follow them with `useObserve`. */
-export interface ProvidersInApp
-  extends
-    Pick<Providers, "catalog" | "list" | "states" | "setEnabled">,
-    Pick<AppProviders, "observe"> {
+export interface ProvidersInApp extends Pick<
+  Providers,
+  "catalog" | "list" | "states" | "setEnabled"
+> {
+  observe(): InOneShape<AppProviders["observe"]>;
   models(
     providerId: string,
     options?: AppProviderModelsOptions,
-  ): Followed<ReturnType<AppProviders["models"]>, Providers["models"]>;
+  ): Followed<InOneShape<AppProviders["models"]>, Providers["models"]>;
   state(
     providerId: string,
     options?: AppProviderRoute,
-  ): Followed<ReturnType<AppProviders["state"]>, Providers["state"]>;
+  ): Followed<InOneShape<AppProviders["state"]>, Providers["state"]>;
   usage(
     providerId: string,
     options?: { hostId?: string },
-  ): Followed<ReturnType<AppProviders["usage"]>, Providers["usage"]>;
+  ): Followed<InOneShape<AppProviders["usage"]>, Providers["usage"]>;
 }
 
 const onServer = () => {
   throw new Error("Only a server entry can do this");
 };
-function threads(sdk: ResolveSdk, signal: AbortSignal): ThreadCalls {
+function threads(
+  sdk: ResolveSdk,
+  signal: AbortSignal,
+): ThreadCalls & MoreOfThreads {
   const {
     onChange: _,
     events: { follow: _follow, ...events },
     queue: { recheck: _recheck, ...queue },
     ...calls
-  } = threadService(sdk, signal, true, { follow: onServer, recheck: onServer });
-  return { ...calls, events, queue };
+  } = threadService(sdk, signal, { follow: onServer, recheck: onServer });
+  return {
+    ...calls,
+    events,
+    queue,
+    sidebarPage: async (options) => sdk().threads.sidebarPage(options),
+  };
 }
 function withoutListeners<T extends object>(service: T): Calls<T> {
   const {
@@ -138,10 +205,7 @@ function providers(
     (name: "models" | "state" | "usage") => (id: string, options?: object) =>
       followed(
         "providers." + name,
-        (live[name] as (id: string, options?: object) => Observable<unknown>)(
-          id,
-          options,
-        ),
+        follow(live[name](id, options)),
         [id, options],
         () =>
           (reads[name] as (id: string, options?: object) => Promise<unknown>)(
@@ -179,26 +243,32 @@ const area =
 const calls: Readonly<Record<string, Make>> = {
   threads,
   projects: (sdk, signal) =>
-    withoutListeners(projectResources(sdk, signal, true)),
+    ({
+      ...withoutListeners(projectResources(sdk, signal)),
+      sidebarBootstrap: async (options) =>
+        sdk().projects.sidebarBootstrap(options),
+    }) satisfies Calls<Projects> & MoreOfProjects,
   environments: (sdk, signal) =>
-    withoutListeners(environmentResources(sdk, signal, true)),
-  hosts: (sdk, signal) => withoutListeners(hostResources(sdk, signal, true)),
+    withoutListeners(environmentResources(sdk, signal)),
+  hosts: (sdk, signal, products) =>
+    ({
+      ...withoutListeners(hostResources(sdk, signal)),
+      async pickFolder(hostId, options) {
+        const dialogs = products["@bb/dialogs"];
+        if (!dialogs)
+          throw new Error("The folder dialog is not available in this app");
+        return dialogs.pickFolder({ ...options, hostId });
+      },
+    }) satisfies Omit<HostsInApp, "observe">,
   providers: (sdk, signal, products) =>
     providers(sdk, signal, products["@bb/providers"]),
   files: fileService,
-  terminals: (sdk, signal) => terminalService(sdk, signal, true),
+  terminals: (sdk, signal) => terminalService(sdk, signal),
   system(sdk, signal) {
     const { guide: _, ...system } = systemService(sdk, signal);
-    return withoutListeners(system);
+    return { ...withoutListeners(system), ...moreOfSystem(sdk, signal) };
   },
   workspace: workspaceService,
-  sidebar: (sdk): Sidebar => ({
-    bootstrap: async (options) => sdk().projects.sidebarBootstrap(options),
-    page: async (options) => sdk().threads.sidebarPage(options),
-  }),
-  platform: platformService,
-  "system-settings": systemSettingsService,
-  "machine-environment": machineEnvironmentService,
   "ai-services": aiServiceClient,
   "server-move": serverMoveService,
   "prompt-history": (sdk): PromptHistory => ({
@@ -208,14 +278,13 @@ const calls: Readonly<Record<string, Make>> = {
     ofThread: async (threadId, options) =>
       sdk().threads.promptHistory({ ...options, threadId }),
   }),
-  theme: area("theme"),
-  status: area("status"),
-  access: area("experimental_access"),
+  theme: themeCalls,
+  access: accessCalls,
   "desktop-browsers": area("experimental_desktopBrowsers"),
   preferences: preferenceService,
-  plugins: area("plugins"),
-  skills: area("skills"),
-  "thread-sections": area("threadSections"),
+  plugins: pluginCalls,
+  skills: skillCalls,
+  "thread-sections": threadSectionCalls,
 };
 
 /** The app's own way to open a thread, with the panes and tabs of the server next to it. */
@@ -229,7 +298,11 @@ export function workspaceInApp(
       thread(id: string) {
         const thread = inner.thread(id);
         const { pane, tabs } = calls.thread(id);
-        return { ...thread, pane, tabs: { ...tabs, ...thread.tabs } };
+        return {
+          ...thread,
+          pane,
+          tabs: { ...tabs, ...observed(thread.tabs) },
+        };
       },
     }),
   ) as WorkspaceInApp;

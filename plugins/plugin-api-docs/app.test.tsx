@@ -30,7 +30,10 @@ describe("loadPluginReferences", () => {
       { list, catalog: { search } } as never,
       new AbortController().signal,
     );
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ query: "" }));
+    expect(search).toHaveBeenCalledWith(
+      "",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect([...references.keys()].sort()).toEqual(["docs", "github", "tasks"]);
     expect(references.get("github")).toEqual({
       id: "github",

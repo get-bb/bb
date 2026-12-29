@@ -1,4 +1,4 @@
-import { useObserveKeys, useService } from "@get-bb/plugin/app";
+import { useObserveKeys, useOptionalService } from "@get-bb/plugin/app";
 import { Git } from "@get-bb/plugins/git";
 import {
   PullRequestStatus,
@@ -31,7 +31,7 @@ export function useWorkspaceChanges(
   environmentIds: readonly string[],
 ): ReadonlyMap<string, WorkspaceChanges> {
   const keys = environmentIds.slice(0, MAX_KEYS);
-  const { data } = useObserveKeys(useService(Git).status, keys);
+  const { data } = useObserveKeys(useOptionalService(Git)?.status, keys);
   const rows = new Map<string, WorkspaceChanges>();
   for (const [environmentId, row] of Object.entries(data)) {
     if (row.outcome !== "available") continue;
@@ -49,7 +49,7 @@ export function useWorkspacePullRequests(
 ): ReadonlyMap<string, WorkspacePullRequest> {
   const keys = environmentIds.slice(0, MAX_KEYS);
   const { data } = useObserveKeys(
-    useService(PullRequestStatus).pullRequests,
+    useOptionalService(PullRequestStatus)?.pullRequests,
     keys,
   );
   const rows = new Map<string, WorkspacePullRequest>();

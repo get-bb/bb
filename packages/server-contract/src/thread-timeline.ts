@@ -273,15 +273,25 @@ const timelineRowPresentationField = {
   presentation: timelineRowPresentationSchema.optional(),
 };
 
+const fullOutputAvailabilitySchema = z.enum([
+  "available",
+  "detail-limit",
+  "retention-expired",
+]);
 export const timelineOutputPreviewSchema = z.object({
-  experimental_fullOutputAvailability: z.enum([
-    "available",
-    "detail-limit",
-    "retention-expired",
-  ]),
+  fullOutputAvailability: fullOutputAvailabilitySchema.optional(),
+  experimental_fullOutputAvailability: fullOutputAvailabilitySchema,
   totalChars: z.number().int().nonnegative(),
 });
 export type TimelineOutputPreview = z.infer<typeof timelineOutputPreviewSchema>;
+export const timelineOutputPreview = (
+  availability: z.infer<typeof fullOutputAvailabilitySchema>,
+  totalChars: number,
+): TimelineOutputPreview => ({
+  fullOutputAvailability: availability,
+  experimental_fullOutputAvailability: availability,
+  totalChars,
+});
 
 export const timelineCommandWorkRowSchema = timelineWorkRowBaseSchema.extend({
   workKind: z.literal("command"),

@@ -9,13 +9,40 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Client } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeThreadResponse } from "@get-bb/plugin/testing";
+import {
+  PullRequestStatus,
+  type PullRequest,
+} from "@get-bb/plugins/github-pr-status";
 import plugin from "./server";
 import { installFakeGh } from "./testing/fake-gh";
+
+const pullRequest: PullRequest = {
+  number: 42,
+  title: "Cache mutations",
+  state: "open",
+  url: "https://github.com/acme/widgets/pull/42",
+  baseRefName: "main",
+  headRefName: "cache",
+  updatedAt: "2026-12-28T00:00:00.000Z",
+  autoMerge: false,
+  inMergeQueue: null,
+  checks: {
+    state: "no_checks",
+    totalCount: 0,
+    passedCount: 0,
+    failedCount: 0,
+    pendingCount: 0,
+  },
+  review: { state: "none", reviewRequestCount: 0 },
+  mergeability: { state: "unknown", mergeStateStatus: null, mergeable: null },
+  attention: "none",
+};
 
 let binDir: string;
 let callLog: string;
@@ -371,11 +398,13 @@ describe("github plugin RPC behavior", () => {
   });
 
   it("finds a thread's pull request in the environments it works in when it has none of its own", async () => {
-    const rowsByEnvironment: Record<string, unknown> = {
+    const rowsByEnvironment: Awaited<
+      ReturnType<Client<typeof PullRequestStatus>["pullRequests"]>
+    > = {
       env_absent: { outcome: "absent" },
       env_made: {
         outcome: "available",
-        pullRequest: { url: "https://github.com/acme/widgets/pull/42" },
+        pullRequest,
       },
       env_own: { outcome: "absent" },
     };
@@ -392,23 +421,21 @@ describe("github plugin RPC behavior", () => {
               workEnvironmentIds: ["env_absent", "env_made"],
             }),
         },
-        plugins: {
-          async callRpc<TOutput>(args: {
-            input?: unknown;
-            outputSchema: { parse(value: unknown): TOutput };
-          }): Promise<TOutput> {
-            const { keys } = args.input as { keys: string[] };
-            requestedKeys.push(keys);
-            return args.outputSchema.parse(
-              Object.fromEntries(
-                keys.map((key) => [key, rowsByEnvironment[key]]),
-              ),
-            );
-          },
-        },
       },
     });
-    await startPlugin(plugin, { bb: host.bb });
+    await startPlugin(plugin, {
+      bb: host.bb,
+      services: [
+        fakeService(PullRequestStatus, {
+          pullRequests({ keys }) {
+            requestedKeys.push(keys);
+            return Object.fromEntries(
+              keys.map((key) => [key, rowsByEnvironment[key]!]),
+            );
+          },
+        }),
+      ],
+    });
 
     await expect(
       host.harness.callRpc("pullForThread", { threadId: "thr-harness" }),

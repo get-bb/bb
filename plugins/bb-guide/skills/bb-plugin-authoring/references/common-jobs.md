@@ -143,6 +143,14 @@ export default definePlugin({
 `{ action: "reject", message }` refuses it. bb asks again when you call
 `ctx.threads.recheckQueue()`.
 
+To keep a copy of a deleted thread, answer `threads/beforePurge`. bb keeps the
+thread's rows while you return `{ action: "wait" }`, and asks again by itself.
+
+### Set something up once
+
+`ctx.lifecycle.onInstall(handler)` of `Lifecycle` runs after a person installs the
+plugin, not after an update or a restart.
+
 ## In the app
 
 Each `add` takes an `id` that is unique in your plugin.
@@ -204,6 +212,28 @@ export default definePlugin({
 });
 ```
 
+### Show a value that stays current
+
+`useObserve` returns the same shape for every value: a state of a plugin, and
+what `observe` of a bb service gives. `useEnvironment` and `useThreadStorageFiles`
+return it too.
+
+```tsx
+import { Threads } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
+
+function ThreadTitle({ threadId }: { threadId: string }) {
+  const thread = useObserve(useService(Threads).observe(threadId));
+  if (thread.status === "loading") return <p>Loading</p>;
+  if (thread.status === "notFound") return <p>This thread is gone</p>;
+  if (thread.status === "error") return <p>{thread.error.message}</p>;
+  return <p>{thread.data.title}</p>;
+}
+```
+
+`data` is undefined while there is no value. A state of a plugin keeps its last
+value next to an `error`. The type of a snapshot is `Snapshot<T>`.
+
 ## Test a page against its server
 
 ```tsx
@@ -212,7 +242,7 @@ import { Shell, defineService, method, state } from "@get-bb/plugin";
 import * as App from "@get-bb/plugin/app";
 import * as Server from "@get-bb/plugin/server";
 import { startPlugin } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { fireEvent } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { z } from "zod";
@@ -258,7 +288,7 @@ it("counts", async () => {
   const started = await startPlugin(server);
   const loaded = await loadPluginApp(app, { pluginId: "counter" });
   const page = renderSlot(
-    loaded.navPanels[0]!,
+    addedTo(loaded, Shell, "navPanel")[0]!,
     { subPath: "" },
     { services: started.services },
   );
@@ -269,5 +299,71 @@ it("counts", async () => {
 ```
 
 Pass `services: [fakeService(Counter, { value: () => 3 })]` to test the page
-alone. `bb plugin new --preview-api` writes a page test and the
+alone. A fake checks values like the real service, so an ID needs the right form.
+
+`addedTo` returns the entries of a slot as your app wrote them. It also finds
+what your app adds to another plugin's page:
+
+```ts
+import { fakeService } from "@get-bb/plugin/testing";
+import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { Tasks, TasksView } from "@get-bb/plugins/tasks";
+import app from "./app";
+
+const loaded = await loadPluginApp(app, { pluginId: "my-plugin" });
+renderSlot(
+  addedTo(loaded, TasksView, "detailSection")[0]!,
+  { taskId: "01HZZZZZZZZZZZZZZZZZZZZZZ1" },
+  { services: [fakeService(Tasks, { get: () => null })] },
+);
+```
+
+More helpers from the same import:
+
+- `loadPluginApp(app, { core: [fakeInApp(Navigate, { toThread })] })` stands in
+  for one of bb's own services.
+- `rendererOf(loaded, question)` finds how your app shows an interaction.
+- `startEffects(loaded, { pluginId })` runs what you passed to `ctx.effect`.
+
+`bb plugin new --preview-api` writes a page test and the
 `vitest.config.ts` that it needs.
+
+## Test a command, a route or a schedule
+
+`started.host` does what a person, an agent or bb would do, and shows the result.
+
+```ts
+import { Background, Cli, Storage } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { createFakeHost, startPlugin } from "@get-bb/plugin/testing";
+import { expect, it } from "vitest";
+
+const plugin = definePlugin({
+  inject: [Background, Cli, Storage],
+  apply({ background, cli, storage }) {
+    background.schedule("tidy", "0 * * * *", () => storage.kv.delete("notes"));
+    cli.register({
+      name: "notes",
+      summary: "Show the notes",
+      run: async () => ({
+        exitCode: 0,
+        stdout: (await storage.kv.get<string>("notes")) ?? "none",
+      }),
+    });
+  },
+});
+
+it("shows and tidies the notes", async () => {
+  const host = createFakeHost();
+  await host.storage.kv.set("notes", "Ship it");
+  await startPlugin(plugin, { host });
+  expect(await host.behavior.runCli([])).toMatchObject({ stdout: "Ship it" });
+  await host.behavior.runSchedule("tidy");
+  expect(await host.behavior.runCli([])).toMatchObject({ stdout: "none" });
+  await host.dispose();
+});
+```
+
+`host.behavior` also has `fetchHttp`, `callAgentTool`, `setSettings`,
+`submitInteraction` and more. `host.inspection` has the log, what the plugin
+registered, and the interactions that wait for an answer.

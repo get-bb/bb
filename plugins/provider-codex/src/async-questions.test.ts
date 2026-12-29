@@ -3,10 +3,10 @@ import { Interactions, Storage, Threads } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { registerAsyncQuestions } from "./async-questions.js";
 import { CODEX_ASYNC_QUESTION_RENDERER_ID } from "./async-question-form.js";
 

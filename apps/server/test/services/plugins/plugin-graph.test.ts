@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { eq } from "drizzle-orm";
 import {
   getOwnerUserId,
+  installedPlugins,
   setExperiments,
   setPluginSettingsValues,
   type DbConnection,
@@ -63,6 +65,14 @@ const clock = (time: string, extra = "") => `${head}
     },
   });
 `;
+const at = (version: string, source: string) =>
+  source
+    .replace(
+      "export default",
+      `const Versioned = { ...Clock, version: "${version}" }; export default`,
+    )
+    .replaceAll("[Clock]", "[Versioned]")
+    .replace("(Clock,", "(Versioned,");
 const clockReader = `${head}
   export default definePlugin({
     inject: [Clock],
@@ -444,43 +454,6 @@ describe("plugin service graph", () => {
     expect(service.getRpcHandler("notes", "addNote").outcome).toBe("found");
   });
 
-  it("lets a preview plugin pass one object to a member that takes an id now", async () => {
-    await install(
-      "shelf",
-      `${head}
-        import { z } from "zod";
-        const Shelf = core.defineService("shelf", {
-          find: core.state({
-            id: z.string(),
-            input: z.object({ row: z.number() }),
-            output: z.string(),
-            alias: { method: "find", id: "bookId" },
-          }),
-        }, { formerly: { "shelf:reader": { find: "find" } } });
-        export default definePlugin({
-          provides: [Shelf],
-          apply(ctx) {
-            ctx.provide(Shelf, { find: (id, { row }) => id + " in row " + row });
-          },
-        });
-      `,
-    );
-    await install(
-      "preview",
-      `
-        import { definePlugin, defineService, local } from "@get-bb/plugin-sdk/next";
-        export default definePlugin({
-          inject: { shelf: defineService("shelf:reader", { find: local() }) },
-          async apply(ctx) {
-            globalThis.__bbTrace.push(await ctx.shelf.find({ bookId: "b1", row: 2 }));
-          },
-        });
-      `,
-    );
-    expect(status("preview")).toEqual(["running", null]);
-    expect(trace).toEqual(["b1 in row 2"]);
-  });
-
   it("waits for a required setting, and applies again when one changes", async () => {
     await install(
       "keyed",
@@ -738,6 +711,37 @@ describe("plugin service graph", () => {
     );
   });
 
+  it("refuses the bb-only parts in a plugin installed from elsewhere", async () => {
+    const plugin = (uses: string) => `${head}
+      import { PluginUse, Sdk } from "@get-bb/plugin/bb-only";
+      export default definePlugin({ ${uses}, apply(ctx) {
+        trace.push("applied");
+        ctx.inject([PluginUse], () => void trace.push("counted"));
+      } });`;
+    await install("own", plugin("inject: [Sdk], optional: [PluginUse]"));
+    expect(status("own")).toEqual(["running", null]);
+    await vi.waitFor(() => expect(trace).toEqual(["applied", "counted"]));
+
+    const publish = (id: string) =>
+      db
+        .update(installedPlugins)
+        .set({ sourceKind: "git" })
+        .where(eq(installedPlugins.id, id))
+        .run();
+    publish("own");
+    await service.reload("own").catch(() => {});
+    expect(status("own")[1]).toContain(
+      '"sdk" is only for plugins that ship with bb',
+    );
+    trace.length = 0;
+    await install("copy", plugin("optional: [PluginUse]"));
+    publish("copy");
+    trace.length = 0;
+    await service.reload("copy");
+    expect(status("copy")).toEqual(["running", null]);
+    expect(trace).toEqual(["applied"]);
+  });
+
   it("names a dependency cycle instead of waiting forever", async () => {
     await install(
       "clock",
@@ -802,15 +806,6 @@ describe("plugin service graph", () => {
   });
 
   describe("contract versions", () => {
-    const at = (version: string, source: string) =>
-      source
-        .replace(
-          "export default",
-          `const Versioned = { ...Clock, version: "${version}" }; export default`,
-        )
-        .replaceAll("[Clock]", "[Versioned]")
-        .replace("(Clock,", "(Versioned,");
-
     it("waits for a version that fits, whichever plugin provides it", async () => {
       await install("sundial", at("2.1", clock("sun")));
       await install("reader", at("2.2", clockReader));
@@ -932,6 +927,27 @@ describe("plugin service graph", () => {
       await service.setEnabled("hourglass", false);
       await restart(null);
       expect(trace).toEqual(["start sun", "read sun"]);
+    });
+
+    it("tells the app which services run, and which plugin provides each", async () => {
+      const provided = () =>
+        Object.fromEntries(
+          service
+            .shellSummary()
+            .plugins.map(({ id, provides }) => [
+              id,
+              provides?.map(({ id: name, version }) => `${name} ${version}`),
+            ]),
+        );
+      await install("clock", at("1.1", clock("official")));
+      await install("sundial", clock("sun"));
+      expect(provided()).toEqual({ clock: ["clock 1.1"], sundial: [] });
+      await service.useProvider("clock", "sundial");
+      expect(provided()).toEqual({ clock: [], sundial: ["clock 1.0"] });
+      await service.setEnabled("sundial", false);
+      await vi.waitFor(() =>
+        expect(provided()).toEqual({ clock: ["clock 1.1"], sundial: [] }),
+      );
     });
 
     it("goes back to the provider that was in use before a choice", async () => {

@@ -7,8 +7,14 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { createStore, Provider as JotaiProvider } from "jotai";
-import { afterEach, describe, expect, it } from "vitest";
+import { defineService, slot } from "@get-bb/plugin";
+import { createStore, getDefaultStore, Provider as JotaiProvider } from "jotai";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  publishUiServiceChoices,
+  readUiServicePicks,
+  subscribeUiServicePicks,
+} from "@/lib/plugin-ui-service-choices";
 import {
   codeFencePicksAtom,
   messageDirectivePicksAtom,
@@ -83,6 +89,40 @@ describe("plugin choice settings", () => {
         SHELLS.map((language) => [language, "inline-terminal/run"]),
       ),
     );
+  });
+
+  it("lets the user choose which plugin provides a UI service", async () => {
+    const entry = {
+      inject: [],
+      provides: [defineService("board/view", { note: slot() }, { on: "app" })],
+    };
+    const store = getDefaultStore();
+    const listener = vi.fn();
+    const stop = subscribeUiServicePicks(listener);
+    render(
+      <JotaiProvider store={store}>
+        <PluginSlotChoiceRows />
+      </JotaiProvider>,
+    );
+    act(() => publishUiServiceChoices(new Map([["board", entry]])));
+    expect(screen.queryByRole("button", { name: /board\/view$/u })).toBeNull();
+    act(() =>
+      publishUiServiceChoices(
+        new Map([
+          ["board", entry],
+          ["team", entry],
+        ]),
+      ),
+    );
+    const row = screen.getByRole("button", { name: "board: board/view" });
+    expect(row.textContent).toContain("Automatic");
+    await choose(row, /^team/u);
+    expect(readUiServicePicks()).toEqual(new Map([["board/view", "team"]]));
+    expect(listener).toHaveBeenCalledTimes(1);
+    await choose(row, /^Automatic/u);
+    expect(readUiServicePicks()).toEqual(new Map());
+    stop();
+    act(() => publishUiServiceChoices(new Map()));
   });
 
   it("lets the user choose who draws a part of another plugin", async () => {

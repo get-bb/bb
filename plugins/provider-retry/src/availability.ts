@@ -1,6 +1,4 @@
-import type { Client, Provided } from "@get-bb/plugin";
-import type { Plugins } from "@get-bb/plugin/experimental";
-import * as v from "valibot";
+import type { Client, Provided, Plugins } from "@get-bb/plugin";
 import {
   retryAvailabilitySchema,
   type ProviderRetry,
@@ -13,9 +11,6 @@ export type AvailabilitySource = (request: {
 }) => Promise<RetryAvailability>;
 
 const V1_METHOD = "provider-retry.v1.availability";
-const outputSchema = {
-  parse: (value: unknown) => v.parse(retryAvailabilitySchema, value),
-};
 
 export async function availabilitySources(
   hooks: Pick<Provided<typeof ProviderRetry>, "listeners">,
@@ -23,7 +18,7 @@ export async function availabilitySources(
 ): Promise<AvailabilitySource[]> {
   const listeners = hooks.listeners("availability");
   const answered = new Set(listeners.map(({ plugin }) => plugin));
-  const published = await plugins.experimental_discoverRpc({
+  const published = await plugins.discoverRpc({
     method: V1_METHOD,
   });
   return [
@@ -33,11 +28,10 @@ export async function availabilitySources(
       .map(
         ({ pluginId }): AvailabilitySource =>
           (request) =>
-            plugins.callRpc({
-              pluginId,
+            plugins.callRpc(pluginId, {
               method: V1_METHOD,
               input: request,
-              outputSchema,
+              outputSchema: retryAvailabilitySchema,
               signal: AbortSignal.timeout(5_000),
             }),
       ),

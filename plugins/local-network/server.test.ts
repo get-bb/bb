@@ -1,4 +1,7 @@
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { expect, it } from "vitest";
 import plugin from "./server.js";
 

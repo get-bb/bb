@@ -1293,7 +1293,7 @@ function piSessionPaths(): {
   return { env: process.env, bridgeDataDir };
 }
 
-export const experimental_providerBridge = defineProviderBridge({
+export const providerBridge = defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeDataDir = context.dataDir;

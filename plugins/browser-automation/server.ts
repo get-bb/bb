@@ -7,8 +7,8 @@ import {
   Storage,
   Threads,
   type Implementation,
+  DesktopBrowsers,
 } from "@get-bb/plugin";
-import { DesktopBrowsers } from "@get-bb/plugin/experimental";
 import {
   definePlugin,
   resolveHostPath,

@@ -13,6 +13,8 @@ import { invalidateTags, pluginTagScope } from "@bb/query-tags";
 import {
   createRpcQueryHooks,
   RPC_READ_TIMEOUT_MS,
+  watchRpcStream,
+  type RpcQueryHost,
 } from "../../internal/rpc-query-host.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -818,4 +820,113 @@ it("abandons a keyed read whose response never arrives and rereads for changes i
     probe.unmount();
     client.clear();
   }
+});
+
+function streamHost({
+  unwatched = vi.fn(),
+  call = vi.fn<RpcQueryHost["call"]>(async () => 1),
+  watch = vi.fn<NonNullable<RpcQueryHost["watch"]>>(() => unwatched),
+} = {}) {
+  const released = vi.fn();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  const host = {
+    pluginId: null,
+    queryClient,
+    call,
+    subscribe: () => released,
+    watch,
+  } satisfies RpcQueryHost;
+  return { host, released, unwatched };
+}
+const total = {
+  pluginId: "tasks",
+  method: "total",
+  input: { list: "all" },
+  schema: { input: z.object({ list: z.string() }), output: z.number() },
+};
+const batch = {
+  pluginId: "tasks",
+  method: "batch",
+  input: { keys: ["one", "one", "two"] },
+  keyed: true,
+  schema: {
+    input: z.object({ keys: z.array(z.string()) }),
+    output: z.unknown(),
+  },
+};
+
+it("shares one read between followers in different plugins, and watches it for each", async () => {
+  const { host, released, unwatched } = streamHost();
+  const [first, second] = [new AbortController(), new AbortController()];
+  const publish = vi.fn();
+  await watchRpcStream(host, total, first.signal, publish);
+  await watchRpcStream(host, total, second.signal, publish);
+  await waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
+  expect(publish).toHaveBeenCalledWith({ status: "ready", data: 1 });
+  expect(host.call).toHaveBeenCalledOnce();
+  expect(host.watch.mock.calls).toEqual([
+    ["tasks", "total", { input: total.input }],
+    ["tasks", "total", { input: total.input }],
+  ]);
+  first.abort();
+  expect(unwatched).toHaveBeenCalledOnce();
+  await invalidateTags(host.queryClient, pluginTagScope("tasks"), [
+    readTag("total", total.input),
+  ]);
+  expect(host.call).toHaveBeenCalledTimes(2);
+  second.abort();
+  expect(unwatched).toHaveBeenCalledTimes(2);
+  expect(released).toHaveBeenCalledTimes(2);
+  await invalidateTags(host.queryClient, pluginTagScope("tasks"), null);
+  expect(host.call).toHaveBeenCalledTimes(2);
+});
+
+it("watches each key of a followed batch once, and refreshes the batches that have a key", async () => {
+  const call = vi.fn(async () => ({}));
+  const { host, unwatched } = streamHost({ call });
+  const owner = new AbortController();
+  await watchRpcStream(host, batch, owner.signal, vi.fn());
+  await watchRpcStream(
+    host,
+    { ...batch, input: { keys: ["two", "three"] } },
+    owner.signal,
+    vi.fn(),
+  );
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  expect(host.watch.mock.calls).toEqual([
+    ["tasks", "batch", { key: "one" }],
+    ["tasks", "batch", { key: "two" }],
+    ["tasks", "batch", { key: "two" }],
+    ["tasks", "batch", { key: "three" }],
+  ]);
+  const refresh = (key: string) =>
+    invalidateTags(host.queryClient, pluginTagScope("tasks"), [
+      readTag("batch", key),
+    ]);
+  await refresh("three");
+  expect(call).toHaveBeenCalledTimes(3);
+  await refresh("two");
+  expect(call).toHaveBeenCalledTimes(5);
+  owner.abort();
+  expect(unwatched).toHaveBeenCalledTimes(4);
+});
+
+it("lets go of the keys it already watches when watching another one fails", async () => {
+  const unwatched = vi.fn();
+  const watch = vi.fn<NonNullable<RpcQueryHost["watch"]>>(
+    (_plugin, _method, read) => {
+      if ("key" in read && read.key === "two") throw new Error("Cannot watch");
+      return unwatched;
+    },
+  );
+  const { host, released } = streamHost({ watch });
+  const { signal } = new AbortController();
+  await expect(watchRpcStream(host, batch, signal, vi.fn())).rejects.toThrow(
+    "Cannot watch",
+  );
+  expect(unwatched).toHaveBeenCalledOnce();
+  expect(released).toHaveBeenCalledOnce();
+  expect(host.call).not.toHaveBeenCalled();
 });

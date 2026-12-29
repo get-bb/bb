@@ -51,6 +51,7 @@ export interface Runtime {
 export interface ViewScope {
   on?(name: string, listener: (payload: never) => void): () => void;
   service?(service: Service): unknown;
+  optionalService?(service: Service): unknown;
   Outlet?: (props: {
     service: Service;
     slot: string;

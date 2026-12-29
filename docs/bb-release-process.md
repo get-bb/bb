@@ -330,12 +330,14 @@ The second command keeps a copy of the released types. A test compares every
 copy of the same major version with the current types, and fails when a plugin
 written for an older release would no longer compile: a removed service member,
 event or export, a new required argument, or a narrower result. Keep the old
-call next to the new one instead. Services in `@get-bb/plugin/experimental` are
-not compared.
+call next to the new one instead. Parts in `@get-bb/plugin/bb-only` are not
+compared: only plugins that ship with bb may use them.
 
 It also publishes `@get-bb/plugins`, the services of bb's own plugins. Each file
 in `packages/plugins/src` lists what one plugin offers to others. When one of
-them changes, raise the version in `packages/plugins/package.json`.
+them changes, raise the version in `packages/plugins/package.json`, and keep a
+copy of the types with `contracts.mjs --plugins --archive`. The same test runs
+for them.
 
 Because a published version is never republished, an already-released version's
 published content must never change underneath it. `check-npm-version-guard.mjs`

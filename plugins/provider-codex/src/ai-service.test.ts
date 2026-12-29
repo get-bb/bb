@@ -1,11 +1,10 @@
-import { System } from "@get-bb/plugin";
-import type { AiServiceDeclaration } from "@get-bb/plugin/experimental";
+import { System, type AiServiceDeclaration } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { describe, expect, it } from "vitest";
 import { createCodexAiService } from "./ai-service.js";
 import { CodexAi, type CodexAiTextResult } from "./ai/host-contract.js";

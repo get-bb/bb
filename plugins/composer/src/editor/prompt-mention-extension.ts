@@ -9,7 +9,7 @@ import { parsePromptEditorMentionAttrs } from "./prompt-editor-serialization";
 import {
   describePromptMention,
   promptMentionClipboardAttributes,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 
 interface MentionRenderArgs {
   node: Pick<ProseMirrorNode, "attrs">;

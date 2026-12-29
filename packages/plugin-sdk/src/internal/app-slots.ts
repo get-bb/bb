@@ -3,7 +3,7 @@ import type {
   ExperimentalPluginActionContext,
   ExperimentalSidebarFooterDisclosureRegistration,
 } from "../app-contract.js";
-import { registerMessageAction, registerPanelAction } from "./action-slots.js";
+import { registerMessageAction } from "./action-slots.js";
 import { composerCommand, composerCustomization } from "./composer-slots.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
@@ -13,7 +13,6 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
   requireSlotId,
   requireFunction,
@@ -30,6 +29,8 @@ export interface AppSlotDeclaration {
   id: string;
   mode: "single" | "list";
   token: symbol;
+  /** The plugin that the slot is named after, when another plugin provides it. */
+  owner?: string;
   /** One plugin draws it, or its owner. The person picks which. */
   replaceable?: ReplaceablePart;
 }
@@ -40,13 +41,23 @@ export interface AppSlotEntry {
   readonly pluginId: string;
   readonly data: unknown;
 }
+/** Draws what other plugins added to a slot that this entry owns. */
+export type AppOutlet<Props extends object> = (props: {
+  input: Props;
+  children?: ReactNode;
+}) => ReactNode;
 export interface AppOutletEntries {
   useEntries(): readonly AppSlotEntry[];
 }
-export interface CollectingAppSlots extends AppSlots {
+export interface CollectingAppSlots {
+  register(target: string | targets.Interaction, registration: object): unknown;
   declare<Props extends object>(
-    name: string | targets.Slot<Props>,
-    options?: { mode: "single" | "list"; replaceable?: ReplaceablePart },
+    name: string,
+    options?: {
+      mode: "single" | "list";
+      owner?: string;
+      replaceable?: ReplaceablePart;
+    },
   ): AppOutlet<Props> & AppOutletEntries;
 }
 
@@ -68,7 +79,6 @@ export type CreateAppOutlet = (
   declaration: AppSlotDeclaration,
 ) => ((props: {
   input: object;
-  exclude?: readonly string[];
   only?: string;
   children?: ReactNode;
 }) => ReactNode) &
@@ -85,9 +95,6 @@ const builtins = {
   [targets.sidebarNavigation]: "experimental_sidebarNavigation",
   [targets.sourceCodeRenderer]: "experimental_sourceCodeRenderer",
   [targets.terminalRenderer]: "experimental_terminalRenderer",
-  [targets.threadContextCardRow]: "experimental_threadContextCardRow",
-  [targets.threadContextCardSection]: "experimental_threadContextCardSection",
-  [targets.threadContextSegment]: "experimental_threadContextSegment",
   [targets.threadHeaderRow]: "experimental_threadHeaderRow",
   [targets.threadHeaderTitle]: "experimental_threadHeaderTitle",
   [targets.threadList]: "experimental_threadList",
@@ -177,11 +184,6 @@ export function collectAppSlots(
   return {
     declare(name, options) {
       const kind = "slots.declare";
-      if (typeof name !== "string") {
-        if (!pluginId || !name.key.startsWith(pluginId + ":"))
-          throw new Error("Expected an owned slot: " + name.key);
-        name = name.key.slice(pluginId.length + 1);
-      }
       const id = requireSlotId(kind, name);
       requireUniqueId(kind, outlets, id);
       const mode = options === undefined ? "list" : options.mode;
@@ -192,6 +194,8 @@ export function collectAppSlots(
         id,
         mode,
         token: Symbol(id),
+        ...(options?.owner !== undefined &&
+          options.owner !== pluginId && { owner: options.owner }),
         ...(options?.replaceable && { replaceable: options.replaceable }),
       };
       collected.push(declaration);
@@ -200,15 +204,7 @@ export function collectAppSlots(
     register,
   };
   function register(
-    target: typeof targets.sidebarFooter,
-    registration: ExperimentalSidebarFooterDisclosureRegistration,
-  ): targets.SidebarFooterController;
-  function register(
-    target: string | targets.Slot<object> | targets.Interaction,
-    registration: object,
-  ): void;
-  function register(
-    target: string | targets.Slot<object> | targets.Interaction,
+    target: string | targets.Interaction,
     registration: {
       id?: string;
       order?: number;
@@ -222,13 +218,6 @@ export function collectAppSlots(
     const kind = "slots.register";
     if (target === targets.icon) {
       icons.register(registration as Parameters<typeof icons.register>[0]);
-      return;
-    }
-    if (target === targets.newThreadPanelAction) {
-      registerPanelAction(
-        core,
-        registration as targets.NewThreadPanelActionRegistration,
-      );
       return;
     }
     if (target === targets.messageAction) {
@@ -400,7 +389,6 @@ export function collectAppSlots(
       });
       return;
     }
-    if (typeof target === "object" && target) target = target.key;
     if (
       typeof target !== "string" ||
       !/^[a-z0-9][a-z0-9-]*:[a-zA-Z0-9_-]+$/.test(target)

@@ -4,7 +4,7 @@ import {
   loadPluginApp,
   type RenderSlotOptions,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   act,
   waitFor,
@@ -94,7 +94,7 @@ const THREADS = [
     host: {
       id: "host_laptop",
       name: "Laptop",
-      experimental_icon: "machine:unknown",
+      icon: "machine:unknown",
     },
     environment: {
       id: "env_web",
@@ -179,7 +179,7 @@ describe("thread-list plugin", () => {
             projects: PROJECTS,
             sections: SECTIONS,
             threads: THREADS,
-            experimental_page: {
+            page: {
               hasNextPage: true,
               isFetchingNextPage: false,
               isFetchNextPageError: false,
@@ -362,7 +362,7 @@ describe("thread-list plugin", () => {
           projects: PROJECTS,
           sections: SECTIONS,
           threads: THREADS,
-          experimental_hosts: [
+          hosts: [
             { id: "host_laptop", name: "Laptop" },
             { id: "host_empty", name: "Studio Mac" },
           ],

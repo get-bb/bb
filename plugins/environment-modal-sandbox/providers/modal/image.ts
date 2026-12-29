@@ -1,4 +1,4 @@
-import type { MachineProviderProgress } from "@get-bb/plugin/experimental";
+import type { MachineProviderProgress } from "@get-bb/plugin";
 import { ModalClient, NotFoundError } from "modal";
 import { z } from "zod";
 import { readStandardImage } from "../../standard-image.js";

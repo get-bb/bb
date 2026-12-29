@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import type { TerminalRecord } from "@get-bb/plugin/experimental";
+import type { TerminalRecord } from "@get-bb/plugin/bb-only";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createTerminalStore,

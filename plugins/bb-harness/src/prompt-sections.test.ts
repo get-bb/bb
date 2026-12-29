@@ -329,6 +329,7 @@ function buildRealBuiltInTools(): {
     notices: {
       deliver: () => Promise.resolve(),
       busy: () => Promise.resolve(false),
+      held: () => false,
     },
     views: { show: () => Promise.resolve() },
   });

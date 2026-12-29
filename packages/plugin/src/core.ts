@@ -3,7 +3,6 @@ import type {
   PluginThreadEventName,
   PluginThreadEventPayloads,
 } from "@get-bb/plugin-sdk";
-import type * as Next from "@get-bb/plugin-sdk/next";
 import type * as Graph from "@get-bb/plugin-sdk/internal/graph-types";
 import type {
   ChangeEvents,
@@ -103,10 +102,11 @@ type ThreadMembers = {
 /** Threads, their messages, queue, timeline and history. */
 export const Threads: CoreService<
   "threads",
-  Next.Threads & {
-    /** Try every held message again, for example when a limit frees up. */
-    recheckQueue(): Promise<void>;
-  },
+  Graph.Threads &
+    Graph.MoreOfThreads & {
+      /** Try every held message again, for example when a limit frees up. */
+      recheckQueue(): Promise<void>;
+    },
   ThreadMembers,
   Graph.ThreadsInApp
 > = core("threads", {
@@ -133,14 +133,14 @@ export const Threads: CoreService<
 
 export const Projects: CoreService<
   "projects",
-  Next.Projects,
+  Graph.Projects & Graph.MoreOfProjects,
   { changed: Changed<"project", "projectId"> },
   Graph.ProjectsInApp
 > = core("projects", { changed: "event" });
 
 export const Environments: CoreService<
   "environments",
-  Next.Environments,
+  Graph.Environments,
   {
     changed: Changed<"environment", "environmentId">;
     removed: Happened<"experimental_environment.removed">;
@@ -151,7 +151,7 @@ export const Environments: CoreService<
 /** Connected machines. */
 export const Hosts: CoreService<
   "hosts",
-  Next.Hosts,
+  Graph.Hosts & Graph.MoreOfHosts,
   {
     /** Read again after `reconnected`: bb may have missed changes while it was disconnected. */
     changed: Changed<"host", "hostId">;
@@ -163,7 +163,7 @@ export const Hosts: CoreService<
 /** Tools, instructions and MCP servers for agents. */
 export const Agents: CoreService<
   "agents",
-  Next.Agents,
+  Graph.Agents,
   {
     configure: NativeHook<DecisionEvents["agent/configure"]>;
     instructions: NativeHook<DecisionEvents["agent/instructions"]>;
@@ -179,7 +179,7 @@ type ForProvider = { readonly providerId: string };
 /** Model providers: register one, read the catalog, and add to a provider's environment. */
 export const Providers: CoreService<
   "providers",
-  Next.Providers,
+  Graph.Providers,
   {
     environment: NativeHook<
       DecisionEvents["provider/environment"],
@@ -196,18 +196,18 @@ export const Providers: CoreService<
 /** Panes and tabs in the user's window. */
 export const Workspace: CoreService<
   "workspace",
-  Next.Workspace,
+  Graph.Workspace,
   {},
   Graph.WorkspaceInApp
 > = core("workspace", {});
 
-export const Files: CoreService<"files", Next.Files, {}, Graph.FilesInApp> =
+export const Files: CoreService<"files", Graph.Files, {}, Graph.FilesInApp> =
   core("files", {});
 
 /** Shells in bb. The bundled Terminals plugin provides this, so put it in `optional` when your plugin also works without terminals. */
 export const Terminals: CoreService<
   "terminals",
-  Next.Terminals,
+  Graph.Terminals,
   {
     /** Someone typed in a terminal. */
     typed: Happened<"experimental_terminal.input">;
@@ -215,20 +215,27 @@ export const Terminals: CoreService<
   Graph.TerminalsInApp
 > = core("terminals", { typed: "event" });
 
+/** bb itself: its version, updates, settings and what it is working on. */
 export const System: CoreService<
   "system",
-  Next.System,
+  Graph.System & Graph.MoreOfSystem,
   {
     changed: Changed<"system", never>;
     configChanged: Changed<"config", never>;
+    /** The connection that carries these `changed` events went away or came back. After `reconnected`, read again what you keep: a change may have been missed. */
+    connectionChanged: Changed<"connection", never>;
   },
   Graph.SystemInApp
-> = core("system", { changed: "event", configChanged: "event" });
+> = core("system", {
+  changed: "event",
+  configChanged: "event",
+  connectionChanged: "event",
+});
 
 /** UI preferences that sync between the user's devices. */
 export const Preferences: CoreService<
   "preferences",
-  Next.Preferences,
+  Graph.Preferences,
   {},
   Graph.PreferencesInApp
 > = core("preferences", {});
@@ -247,7 +254,7 @@ export interface StorageApi {
 export const Storage: CoreService<"storage", StorageApi> = core("storage", {});
 
 /** Long-running services that restart after a crash, and cron schedules. Register them during `apply`. */
-export const Background: CoreService<"background", Next.Background> = core(
+export const Background: CoreService<"background", Graph.Background> = core(
   "background",
   {},
 );
@@ -264,7 +271,7 @@ export const Http: CoreService<
 /** Facts about the running server. */
 export const Server: CoreService<
   "server",
-  import("@get-bb/plugin-sdk/internal/graph-types").Server
+  import("@get-bb/plugin-sdk/internal/graph-types").Server & Graph.MoreOfServer
 > = core("server", {});
 
 /** Things a user can @-mention in a message. */

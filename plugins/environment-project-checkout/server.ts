@@ -1,12 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { Environments, Threads } from "@get-bb/plugin";
-import { EnvironmentProviders } from "@get-bb/plugin/experimental";
+import {
+  Environments,
+  Threads,
+  EnvironmentProviders,
+  type EnvironmentProviderCreateContext,
+  type EnvironmentProviderCreateResult,
+  type EnvironmentProviderProgress,
+} from "@get-bb/plugin";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
-import type {
-  EnvironmentProviderCreateContext,
-  EnvironmentProviderCreateResult,
-  EnvironmentProviderProgress,
-} from "@get-bb/plugin/experimental";
 import { reportHostProgress } from "bb-environment-provider-host/progress";
 import { z } from "zod";
 import {

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Markdown, UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
 import {
+  Markdown,
+  UrlLink,
+  type NavPanelProps,
   Diff,
   FileLink,
   copyToClipboard,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Navigate, Shell, Workspace, type Client } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {

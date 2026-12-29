@@ -12,14 +12,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import { createStore } from "../api";
 import plugin from "../server";
-import { withServices, refreshedTags } from "../test-services";
+import {
+  fakePullRequests,
+  refreshedTags,
+  withServices,
+} from "../test-services";
 import { registerTasksCli } from "./index";
 import { attachmentsChangedTags } from "../shared/tags";
 
@@ -1621,39 +1625,41 @@ describe("bb tasks CLI", () => {
             workEnvironmentIds: [],
           }),
         },
-        plugins: githubPrStatusRpc((environmentId) =>
-          environmentId === "env_absent"
-            ? { outcome: "absent" }
-            : {
-                outcome: "available",
-                pullRequest: {
-                  number: 12,
-                  title: "BB-15 Show PRs in tasks",
-                  state: "draft",
-                  url: "https://github.com/acme/bb/pull/12",
-                  baseRefName: "main",
-                  headRefName: "bb/bb-15",
-                  updatedAt: "2026-07-16T10:00:00.000Z",
-                  checks: {
-                    state: "pending",
-                    totalCount: 1,
-                    passedCount: 0,
-                    failedCount: 0,
-                    pendingCount: 1,
-                  },
-                  review: { state: "none", reviewRequestCount: 0 },
-                  mergeability: {
-                    state: "draft",
-                    mergeStateStatus: null,
-                    mergeable: null,
-                  },
-                  attention: "draft",
-                },
-              },
-        ),
       },
     });
-    await startPlugin(plugin, { bb });
+    const github = fakePullRequests((environmentId) =>
+      environmentId === "env_absent"
+        ? { outcome: "absent" }
+        : {
+            outcome: "available",
+            pullRequest: {
+              number: 12,
+              title: "BB-15 Show PRs in tasks",
+              state: "draft",
+              url: "https://github.com/acme/bb/pull/12",
+              baseRefName: "main",
+              headRefName: "bb/bb-15",
+              updatedAt: "2026-07-16T10:00:00.000Z",
+              autoMerge: false,
+              inMergeQueue: null,
+              checks: {
+                state: "pending",
+                totalCount: 1,
+                passedCount: 0,
+                failedCount: 0,
+                pendingCount: 1,
+              },
+              review: { state: "none", reviewRequestCount: 0 },
+              mergeability: {
+                state: "draft",
+                mergeStateStatus: null,
+                mergeable: null,
+              },
+              attention: "draft",
+            },
+          },
+    );
+    await startPlugin(plugin, { bb, services: [github.service] });
     stdout(
       await harness.runCli([
         "project",
@@ -1720,13 +1726,13 @@ describe("bb tasks CLI", () => {
             environmentId: "env_down",
           }),
         },
-        plugins: githubPrStatusRpc(() => ({
-          outcome: "unavailable",
-          message: "gh pr view failed: authentication required",
-        })),
       },
     });
-    await startPlugin(plugin, { bb });
+    const github = fakePullRequests(() => ({
+      outcome: "unavailable",
+      message: "gh pr view failed: authentication required",
+    }));
+    await startPlugin(plugin, { bb, services: [github.service] });
     stdout(
       await harness.runCli([
         "project",
@@ -2402,17 +2408,3 @@ describe("bb tasks CLI", () => {
     await harness.dispose();
   });
 });
-
-function githubPrStatusRpc(lookup: (environmentId: string) => unknown) {
-  return {
-    async callRpc<TOutput>(args: {
-      input?: unknown;
-      outputSchema: { parse(value: unknown): TOutput };
-    }): Promise<TOutput> {
-      const { keys } = args.input as { keys: string[] };
-      return args.outputSchema.parse(
-        Object.fromEntries(keys.map((key) => [key, lookup(key)])),
-      );
-    },
-  };
-}

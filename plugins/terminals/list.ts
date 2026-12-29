@@ -1,12 +1,12 @@
-import type { Client, Terminals } from "@get-bb/plugin";
+import { type Client, type Terminals, sliceUtf16Head } from "@get-bb/plugin";
 import type {
   TerminalEnd,
   TerminalKeeper,
   TerminalRecord,
   TerminalScope,
   TerminalShells,
-} from "@get-bb/plugin/experimental";
-import { HttpError, sliceUtf16Head } from "@get-bb/plugin/server";
+} from "@get-bb/plugin/bb-only";
+import { HttpError } from "@get-bb/plugin/server";
 import type { TerminalStore } from "./store.js";
 
 type Api = Client<typeof Terminals>;

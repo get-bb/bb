@@ -91,7 +91,7 @@ starterFiles.sort((a, b) => {
 });
 function usePluginPackage(target, content) {
   const next = content
-    .replaceAll("@get-bb/plugin-sdk/app", "@get-bb/plugin/experimental-ui")
+    .replaceAll("@get-bb/plugin-sdk/app", "@get-bb/plugin/ui")
     .replaceAll(/\bexperimental_Icon,/g, "Icon as BbIcon,")
     .replaceAll(/\bexperimental_Icon\b/g, "BbIcon")
     .replaceAll("type ExperimentalIconProps,", "type IconProps as BbIconProps,")

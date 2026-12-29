@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { fakeService } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { Git, type WorkspaceStatus } from "@get-bb/plugins/git";
 import {
   PullRequestStatus,
@@ -65,7 +65,8 @@ it("reads changes and pull requests for each workspace and skips the ones that h
   const app = await loadPluginApp(
     async () => ({
       default: definePlugin({
-        inject: [Git, PullRequestStatus, Shell],
+        inject: [Shell],
+        optional: [Git, PullRequestStatus],
         apply(ctx) {
           ctx.shell.navPanel.add({
             id: "rows",

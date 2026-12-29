@@ -1,22 +1,26 @@
 import { toast } from "sonner";
-import type { Environments, Navigate, Threads } from "@get-bb/plugin";
-import type { AppContext } from "@get-bb/plugin/app";
 import {
-  useProviders,
-  useThread,
+  Providers,
+  Threads,
+  type Environments,
+  type Navigate,
+} from "@get-bb/plugin";
+import { useObserve, useService, type AppContext } from "@get-bb/plugin/app";
+import {
   type MessageActionDataInput,
   type MessageActionItemInput,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
 export function useForkable({ threadId }: MessageActionDataInput): boolean {
-  const { thread } = useThread(threadId);
-  const { providers } = useProviders();
+  const { data: thread } = useObserve(useService(Threads).observe(threadId));
+  const { data: providers } = useObserve(useService(Providers).observe());
   return (
-    thread !== null &&
+    thread !== undefined &&
     thread.environmentId !== null &&
     thread.archivedAt === null &&
+    providers !== undefined &&
     providers.some(
       (provider) =>
         provider.id === thread.providerId && provider.capabilities.supportsFork,

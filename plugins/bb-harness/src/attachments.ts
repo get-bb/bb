@@ -22,7 +22,7 @@ import type {
   ServerBridgeAttachmentWriteRequest as AttachmentWriteRequest,
   ServerBridgeHost as BridgeHost,
   ServerBridgeTurnStartParams as TurnStartParams,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import { pictureType } from "./picture-type.js";
 import { pictureSize, PROVIDER_MAX_EDGE } from "./pictures.js";
 

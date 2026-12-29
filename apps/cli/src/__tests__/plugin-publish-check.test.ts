@@ -304,14 +304,11 @@ describe("bb plugin publish --check", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("checks the Next SDK range and production dependency even offline", async () => {
-    await writePlugin(root, {
-      engines: { bbPluginSdk: ">=0.6.263" },
-      dependencies: { "@get-bb/plugin-sdk": "0.6.263" },
-    });
+  it("checks the SDK range and the dependency on the plugin API even offline", async () => {
+    await writePlugin(root, { engines: { bbPluginSdk: ">=0.6.263" } });
     await writeFile(
       join(root, "server.ts"),
-      'import { defineRemote as remote } from "@get-bb/plugin-sdk/next";',
+      'import { definePlugin } from "@get-bb/plugin/server";',
     );
     await initRepo(root, "git@github.com:acme/bb-plugin-notes.git");
     const report = await runPublishCheck({
@@ -321,25 +318,27 @@ describe("bb plugin publish --check", () => {
       environment: fakeEnvironment(world),
     });
     expect(report.ok).toBe(false);
-    expect(report.findings.filter((item) => item.code === "next-sdk")).toEqual([
-      expect.objectContaining({
-        severity: "error",
-        message: expect.stringContaining("0.6.264"),
-      }),
+    expect(
+      report.findings.filter((item) => item.code === "plugin-api"),
+    ).toEqual([
       expect.objectContaining({
         severity: "error",
         message: expect.stringContaining("dependencies"),
       }),
+      expect.objectContaining({
+        severity: "error",
+        message: expect.stringContaining("engines.bbPluginSdk"),
+      }),
     ]);
   });
-  it("rejects a local SDK tarball as a Next release dependency", async () => {
+  it("rejects the parts that only bb's own plugins may use", async () => {
     await writePlugin(root, {
-      engines: { bbPluginSdk: ">=0.6.266" },
-      dependencies: { "@get-bb/plugin-sdk": "file:../sdk.tgz" },
+      engines: { bbPluginSdk: ">=0.6.330" },
+      dependencies: { "@get-bb/plugin": "1.0.0-rc.4" },
     });
     await writeFile(
       join(root, "server.ts"),
-      'export {definePlugin} from "@get-bb/plugin-sdk/next";',
+      'import { Sdk } from "@get-bb/plugin/bb-only";',
     );
     await initRepo(root, "git@github.com:acme/bb-plugin-notes.git");
     const report = await runPublishCheck({
@@ -348,7 +347,14 @@ describe("bb plugin publish --check", () => {
       offline: true,
       environment: fakeEnvironment(world),
     });
-    expect(codes(report)).toContain("error:next-sdk");
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        message: expect.stringContaining(
+          "server.ts imports @get-bb/plugin/bb-only",
+        ),
+      }),
+    );
   });
   it("passes an untagged GitHub root plugin and prints topic and tag steps", async () => {
     await writePlugin(root);

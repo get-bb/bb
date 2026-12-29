@@ -221,7 +221,7 @@ plugin wins and yours is dropped with the reason in your status detail.
 pending and completed states (each limited to 80 characters; a longer label
 rejects the registration), `icon` a host glyph name or one of this plugin's
 declared icons as `{ glyph: "<pluginId>/<name>" }` (see
-`bb.branding.experimental_icons` in quickstart.md; another plugin's id or an
+`bb.branding.icons` in quickstart.md; another plugin's id or an
 undeclared name rejects the registration), `suppress` collapses low-value rows
 by default, and `tint` accents the row per theme. BB stamps it on every call's
 timeline row, whichever provider runs the thread; it needs no frontend bundle.

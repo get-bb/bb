@@ -244,7 +244,7 @@ export const uiPreferenceDefinitions = {
   "pluginPart.byName": defineUiPreference(
     pickMapSchema,
     {},
-    `Which plugin draws each replaceable part of another plugin's UI, as JSON such as {"tasks:view_header":"team-tasks/header"}: a plugin key or __builtin__ for the owner's own part. A part that is not listed uses Automatic: the first replacement from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then the owner's part. ${EXCLUSIVE_PICK_RULE}`,
+    `Which plugin draws each replaceable part of another plugin's UI, as JSON such as {"tasks:view_header":"team-tasks/header"}: a plugin key or __builtin__ for the owner's own part. A part that is not listed uses Automatic: the first replacement from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then the owner's part. A UI service is listed by its id, such as {"tasks/view":"team-tasks/tasks/view"}: <pluginId>/<service id>. A service that is not listed comes from the plugin it is named after. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "threadContextCard.pinned": defineUiPreference(
     z.boolean(),

@@ -5,13 +5,12 @@ import { afterEach, expect, it } from "vitest";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { makePluginProject, makeSidebarThread } from "../model/fixtures.js";
 import { resetPreferencesSyncForTest } from "../preferences/preferences-sync.js";
 
 installTestPluginRuntime();
-const { ThreadActionsContextMenu } =
-  await import("@get-bb/plugin/experimental-ui");
+const { ThreadActionsContextMenu } = await import("@get-bb/plugin/ui");
 const { useThreadSelectionMenu } = await import("./useThreadSelectionMenu.js");
 const {
   ThreadSelectionProvider,
@@ -38,7 +37,7 @@ function Selection() {
         {...(menu === null
           ? {}
           : {
-              experimental_bulkThreads: menu.selection,
+              bulkThreads: menu.selection,
               inline: menu.inline,
               onEscapeKeyDown: menu.onEscapeKeyDown,
               onCloseAutoFocus: menu.onCloseAutoFocus,

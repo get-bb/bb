@@ -2,7 +2,7 @@ import {
   environments,
   threads,
   type PluginDatabase,
-} from "@get-bb/plugin/tables";
+} from "@get-bb/plugin/bb-only/tables";
 import {
   and,
   between,

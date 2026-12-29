@@ -1,11 +1,11 @@
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   makePluginAgentConfigurationContext,
   startPlugin,
-} from "@get-bb/plugin/testing";
-import type { HttpCaller } from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
+import type { HttpCaller } from "@get-bb/plugin";
 import {
   Client,
   StreamableHTTPClientTransport,

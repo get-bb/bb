@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { fakeService } from "@get-bb/plugin/testing";
 import { IDLE_MS } from "./app";
 import { GitHubStar, type ClaimOutcome } from "./contract";

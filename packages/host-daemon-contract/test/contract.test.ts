@@ -11,6 +11,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as contract from "../src/index.js";
+import { providerHealthSchema } from "@bb/provider-bridge-protocol";
 import {
   HOST_ARTIFACT_MAX_BYTES,
   HOST_DAEMON_PROTOCOL_VERSION,
@@ -3940,5 +3941,32 @@ describe("dynamic tool fields added after protocol 297", () => {
       description: "Docs: Echo text back.",
       inputSchema: { type: "object" },
     });
+  });
+});
+
+describe("the setup plan label added after protocol 297", () => {
+  it("passes through a daemon that does not know it, and is optional for one that does not send it", () => {
+    const health = {
+      status: "ready",
+      statusMessage: null,
+      accountEmail: null,
+      planLabel: null,
+      installedVersion: "1.0.0",
+      minimumSupportedVersion: null,
+      canInstall: false,
+      canUpdate: false,
+      loginCommand: null,
+    };
+    const shipped = providerHealthSchema
+      .omit({ setupPlanLabel: true })
+      .passthrough();
+    expect(shipped.parse({ ...health, setupPlanLabel: "Pro" })).toMatchObject({
+      setupPlanLabel: "Pro",
+    });
+    expect(providerHealthSchema.safeParse(health).success).toBe(true);
+    const previous = { internal_DO_NOT_USE_setupGuidePlanLabel: "Pro" };
+    expect(
+      providerHealthSchema.parse({ ...health, ...previous }),
+    ).toMatchObject(previous);
   });
 });

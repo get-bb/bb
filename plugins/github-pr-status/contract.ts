@@ -290,9 +290,6 @@ export const PullRequestStatus = defineService(
   {
     description: "GitHub pull request status and actions for bb environments.",
     version: "2.0",
-    formerly: {
-      "bb--github-pr-status:status": { pullRequests: "pullRequests" },
-    },
   },
 );
 

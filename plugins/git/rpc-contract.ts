@@ -357,14 +357,5 @@ export const GitService = defineService(
   {
     description,
     version,
-    formerly: {
-      "bb--git:workingTree": {
-        status: "status",
-        files: "files",
-        diff: "diff",
-        repos: "repos",
-        otherRepoChanges: "otherRepoChanges",
-      },
-    },
   },
 );

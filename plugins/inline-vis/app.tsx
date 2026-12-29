@@ -5,13 +5,11 @@ import {
   type FileOpenerProps,
   type FileOpenerSource,
   Markdown,
-} from "@get-bb/plugin/ui";
-import {
   type CodeFenceRendererProps,
   FilePreview,
   WideBlock,
   useExperiment,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   useEffect,
   useLayoutEffect,
@@ -747,7 +745,7 @@ function InlineVisDirective({
     >
       <Markdown
         content={state.content}
-        experimental_document={{
+        document={{
           threadId: message.threadId,
           rootPath: state.rootPath,
           target: state.target,

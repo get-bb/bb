@@ -152,7 +152,7 @@ function SendLaterPicker() {
     setError(null);
     try {
       await composer.submit({
-        experimental_mode: "queue-if-active",
+        mode: "queue-if-active",
         sendAt: at,
       });
       closeSendLater();
