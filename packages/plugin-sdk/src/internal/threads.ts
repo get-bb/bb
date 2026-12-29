@@ -42,7 +42,6 @@ export function threadService(
     return { ...options, signal: scoped(lifetime, options) };
   }
   function created(initial: CreatedThread["initial"]): CreatedThread {
-    lifetime.throwIfAborted();
     return { id: resourceId(initial.id), initial };
   }
   function request<T extends Read | undefined>(threadId: string, options: T) {
