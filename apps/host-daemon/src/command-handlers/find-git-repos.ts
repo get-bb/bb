@@ -4,6 +4,7 @@ import type { HostDaemonOnlineRpcResult } from "@bb/host-daemon-contract";
 import { runGit } from "bb-environment-provider-host/workspace-git";
 import {
   CommandDispatchError,
+  ExpectedCommandDispatchError,
   type CommandOf,
 } from "../command-dispatch-support.js";
 import { isFsErrorWithCode } from "../fs-errors.js";
@@ -19,44 +20,87 @@ const SKIPPED_DIRECTORY_NAMES = new Set([
 ]);
 const GIT_TOP_LEVEL_TIMEOUT_MS = 5_000;
 const WALK_CONCURRENCY = 16;
+const LISTING_CONCURRENCY = 8;
+const STUCK_READ_MS = 2_000;
+const SCAN_BUDGET_MS = 10_000;
 
 type FoundFolder =
   HostDaemonOnlineRpcResult<"host.find_git_repos">["folders"][number];
 type FoundRepo = FoundFolder["repos"][number];
 
-function isMissingError(error: unknown): boolean {
-  return (
-    isFsErrorWithCode(error, "ENOENT") || isFsErrorWithCode(error, "ENOTDIR")
+interface FolderScan {
+  folderPath: string;
+  maxDepth: number;
+  maxRepos: number;
+  deadline: number;
+  signal: AbortSignal;
+  truncated: boolean;
+}
+
+function isUnreadableError(error: unknown): boolean {
+  return ["ENOENT", "ENOTDIR", "EACCES", "EPERM"].some((code) =>
+    isFsErrorWithCode(error, code),
   );
 }
 
-async function isDirectory(directoryPath: string): Promise<boolean> {
+async function readInTime<T>(
+  scan: FolderScan,
+  read: () => Promise<T>,
+): Promise<T | null> {
+  if (scan.signal.aborted) {
+    throw new ExpectedCommandDispatchError(
+      "cancelled",
+      "Repository search was cancelled",
+    );
+  }
+  const waitMs = Math.min(STUCK_READ_MS, scan.deadline - Date.now());
+  if (waitMs <= 0) {
+    scan.truncated = true;
+    return null;
+  }
+  let timer: NodeJS.Timeout | undefined;
   try {
-    return (await fs.stat(directoryPath)).isDirectory();
+    return await Promise.race([
+      read(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+          scan.truncated = true;
+          resolve(null);
+        }, waitMs);
+      }),
+    ]);
   } catch (error) {
-    if (isMissingError(error) || isFsErrorWithCode(error, "EACCES")) {
-      return false;
-    }
+    if (isUnreadableError(error)) return null;
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-async function hasGitMarker(directoryPath: string): Promise<boolean> {
-  try {
-    await fs.lstat(path.join(directoryPath, ".git"));
-    return true;
-  } catch (error) {
-    if (isMissingError(error) || isFsErrorWithCode(error, "EACCES")) {
-      return false;
-    }
-    throw error;
-  }
+async function isDirectory(
+  scan: FolderScan,
+  directoryPath: string,
+): Promise<boolean> {
+  const stats = await readInTime(scan, () => fs.stat(directoryPath));
+  return stats?.isDirectory() ?? false;
 }
 
-async function readGitTopLevel(folderPath: string): Promise<string | null> {
+async function hasGitMarker(
+  scan: FolderScan,
+  directoryPath: string,
+): Promise<boolean> {
+  const marker = path.join(directoryPath, ".git");
+  return (await readInTime(scan, () => fs.lstat(marker))) !== null;
+}
+
+async function readGitTopLevel(
+  folderPath: string,
+  signal: AbortSignal,
+): Promise<string | null> {
   const result = await runGit(["rev-parse", "--show-toplevel"], {
     cwd: folderPath,
     allowFailure: true,
+    signal,
     timeoutMs: GIT_TOP_LEVEL_TIMEOUT_MS,
   });
   const topLevel = result.stdout.trim();
@@ -65,26 +109,16 @@ async function readGitTopLevel(folderPath: string): Promise<string | null> {
     : null;
 }
 
-async function listChildDirectories(directoryPath: string): Promise<string[]> {
-  let names: string[];
-  try {
-    names = await fs.readdir(directoryPath);
-  } catch (error) {
-    if (isMissingError(error) || isFsErrorWithCode(error, "EACCES")) {
-      return [];
-    }
-    throw error;
-  }
-  const candidates = names
-    .filter(
-      (name) => !name.startsWith(".") && !SKIPPED_DIRECTORY_NAMES.has(name),
-    )
-    .sort()
-    .map((name) => path.join(directoryPath, name));
+async function selectDirectories(
+  scan: FolderScan,
+  candidates: readonly string[],
+): Promise<string[]> {
   const directories: string[] = [];
   for (let index = 0; index < candidates.length; index += WALK_CONCURRENCY) {
     const batch = candidates.slice(index, index + WALK_CONCURRENCY);
-    const checks = await Promise.all(batch.map(isDirectory));
+    const checks = await Promise.all(
+      batch.map((candidate) => isDirectory(scan, candidate)),
+    );
     batch.forEach((candidate, batchIndex) => {
       if (checks[batchIndex]) directories.push(candidate);
     });
@@ -92,24 +126,43 @@ async function listChildDirectories(directoryPath: string): Promise<string[]> {
   return directories;
 }
 
-async function findReposInside(args: {
-  folderPath: string;
-  maxDepth: number;
-  maxRepos: number;
-}): Promise<{ repos: FoundRepo[]; truncated: boolean }> {
+async function listChildDirectories(
+  scan: FolderScan,
+  level: readonly string[],
+): Promise<string[]> {
+  const listings = await Promise.all(
+    level.map((directory) => readInTime(scan, () => fs.readdir(directory))),
+  );
+  return selectDirectories(
+    scan,
+    level.flatMap((directory, index) =>
+      (listings[index] ?? [])
+        .filter(
+          (name) => !name.startsWith(".") && !SKIPPED_DIRECTORY_NAMES.has(name),
+        )
+        .sort()
+        .map((name) => path.join(directory, name)),
+    ),
+  );
+}
+
+async function findReposInside(scan: FolderScan): Promise<FoundRepo[]> {
   const repos: FoundRepo[] = [];
-  const visited = new Set<string>([await fs.realpath(args.folderPath)]);
-  let level = [args.folderPath];
-  for (let depth = 1; depth <= args.maxDepth && level.length > 0; depth += 1) {
+  const rootPath = await readInTime(scan, () => fs.realpath(scan.folderPath));
+  const visited = new Set([rootPath]);
+  let level = [scan.folderPath];
+  for (let depth = 1; depth <= scan.maxDepth && level.length > 0; depth += 1) {
     const next: string[] = [];
-    for (const directory of level) {
-      for (const child of await listChildDirectories(directory)) {
-        const realPath = await fs.realpath(child);
-        if (visited.has(realPath)) continue;
+    for (let index = 0; index < level.length; index += LISTING_CONCURRENCY) {
+      const batch = level.slice(index, index + LISTING_CONCURRENCY);
+      for (const child of await listChildDirectories(scan, batch)) {
+        const realPath = await readInTime(scan, () => fs.realpath(child));
+        if (realPath === null || visited.has(realPath)) continue;
         visited.add(realPath);
-        if (await hasGitMarker(child)) {
-          if (repos.length === args.maxRepos) {
-            return { repos, truncated: true };
+        if (await hasGitMarker(scan, child)) {
+          if (repos.length === scan.maxRepos) {
+            scan.truncated = true;
+            return repos;
           }
           repos.push({ path: child, gitRoot: realPath });
         } else {
@@ -119,58 +172,42 @@ async function findReposInside(args: {
     }
     level = next;
   }
-  return { repos, truncated: false };
+  return repos;
 }
 
-async function inspectFolder(args: {
-  folderPath: string;
-  maxDepth: number;
-  maxRepos: number;
-}): Promise<FoundFolder> {
-  if (!path.isAbsolute(args.folderPath)) {
+async function inspectFolder(scan: FolderScan): Promise<FoundFolder> {
+  const folder = { path: scan.folderPath, gitRoot: null, repos: [] };
+  if (!path.isAbsolute(scan.folderPath)) {
     throw new CommandDispatchError(
       "invalid_path",
       "folderPaths entries must be absolute",
     );
   }
-  if (!(await isDirectory(args.folderPath))) {
-    return {
-      path: args.folderPath,
-      exists: false,
-      gitRoot: null,
-      repos: [],
-      truncated: false,
-    };
+  if (!(await isDirectory(scan, scan.folderPath))) {
+    return { ...folder, exists: false, truncated: scan.truncated };
   }
-  const gitRoot = await readGitTopLevel(args.folderPath);
+  const gitRoot = await readGitTopLevel(scan.folderPath, scan.signal);
   if (gitRoot !== null) {
-    return {
-      path: args.folderPath,
-      exists: true,
-      gitRoot,
-      repos: [],
-      truncated: false,
-    };
+    return { ...folder, exists: true, gitRoot, truncated: false };
   }
-  const found = await findReposInside(args);
-  return {
-    path: args.folderPath,
-    exists: true,
-    gitRoot: null,
-    repos: found.repos,
-    truncated: found.truncated,
-  };
+  const repos = await findReposInside(scan);
+  return { ...folder, exists: true, repos, truncated: scan.truncated };
 }
 
 export async function findGitRepos(
   command: CommandOf<"host.find_git_repos">,
+  signal: AbortSignal,
 ): Promise<HostDaemonOnlineRpcResult<"host.find_git_repos">> {
+  const deadline = Date.now() + SCAN_BUDGET_MS;
   const folders = await Promise.all(
     command.folderPaths.map((folderPath) =>
       inspectFolder({
         folderPath,
         maxDepth: command.maxDepth,
         maxRepos: command.maxRepos,
+        deadline,
+        signal,
+        truncated: false,
       }),
     ),
   );
