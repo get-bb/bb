@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ThreadEvent } from "@bb/domain";
+import type { DynamicTool, ThreadEvent } from "@bb/domain";
 import { promptTextInput } from "./test/prompt-input.js";
 import type { AgentRuntimeMcpServer } from "./types.js";
 import {
@@ -340,6 +340,106 @@ describe("createAgentRuntime command contracts", () => {
       expect(
         events.filter((event) => event.type === "provider/warning"),
       ).toEqual([]);
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
+  it("gives a live session changed plugin tools before its next turn, and leaves an unchanged one alone", async () => {
+    const events: ThreadEvent[] = [];
+    const { record, runtime } = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      onEvent: (event) => events.push(event),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+    });
+    const tool = (name: string, description = name) => ({
+      name,
+      description,
+      inputSchema: { type: "object" },
+    });
+    const viaGateway = {
+      ...tool("docs__echo"),
+      mcpFallback: { plugin: "gateway" },
+    };
+    const mcpServers = [
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: {},
+        source: { plugin: "gateway" },
+      },
+    ];
+    const resumes = () =>
+      record.read().filter((entry) => entry.method === "thread/resume");
+    let completedTurns = 0;
+    const turn = async (
+      clientRequestId: string,
+      text: string,
+      dynamicTools: DynamicTool[],
+    ) => {
+      await runtime.runTurn({
+        additionalDirectories: [],
+        additionalWorkspaceWriteRoots: [],
+        clientRequestId,
+        threadId: "t-tools",
+        input: [promptTextInput({ text })],
+        options: fullRuntimeOptions,
+        dynamicTools,
+        mcpServers,
+      });
+      completedTurns += 1;
+      await vi.waitFor(() =>
+        expect(
+          events.filter((event) => event.type === "turn/completed"),
+        ).toHaveLength(completedTurns),
+      );
+    };
+
+    try {
+      const { providerThreadId } = await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-tools",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        dynamicTools: [tool("a"), tool("b"), viaGateway],
+        mcpServers,
+      });
+
+      await turn("creq_222222227a", "same", [tool("b"), tool("a")]);
+      expect(resumes()).toEqual([]);
+
+      await turn("creq_222222227b", "changed", [tool("a", "new"), tool("c")]);
+      expect(resumes()).toHaveLength(1);
+      expect(resumes()[0]?.params).toMatchObject({
+        providerThreadId,
+        dynamicTools: [tool("a", "new"), tool("c")],
+      });
+      expect(
+        record
+          .read()
+          .slice(-2)
+          .map((entry) => entry.method),
+      ).toEqual(["thread/resume", "turn/start"]);
+
+      await turn("creq_222222227c", "bg_task", [tool("a", "new"), tool("c")]);
+      expect(resumes()).toHaveLength(1);
+
+      await turn("creq_222222227d", "held", []);
+      await turn("creq_222222227e", "bg_task_done", []);
+      expect(resumes()).toHaveLength(1);
+      expect(
+        events.filter((event) => event.type === "provider/warning"),
+      ).toMatchObject([
+        { category: "config", summary: expect.stringContaining("old ones") },
+      ]);
+
+      await vi.waitFor(() =>
+        expect(runtime.hasOpenBackgroundWork()).toBe(false),
+      );
+      await turn("creq_222222227f", "after", []);
+      expect(resumes()).toHaveLength(2);
+      expect(resumes()[1]?.params).toMatchObject({ dynamicTools: [] });
     } finally {
       await runtime.shutdown();
     }

@@ -392,6 +392,8 @@ async function runSubmittedTurn(
     options: command.options,
     contributedEnv: command.resumeContext.contributedEnv,
     instructions: command.resumeContext.instructions,
+    dynamicTools: command.resumeContext.dynamicTools,
+    mcpServers: command.resumeContext.mcpServers,
   });
   if (result.status === "unconfirmed") {
     throw new CommandDispatchError(

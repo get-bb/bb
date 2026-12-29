@@ -2146,9 +2146,10 @@ export interface PluginAgents {
    * thread may use. `list` runs where `configure` runs (`thread.start` and
    * `turn.submit`) with the same context, and its tools join the thread's
    * dynamic tools as if registered with {@link registerTool}: a running
-   * session keeps the tools it started with, and bb harness takes a changed
-   * list at its next turn. A call of one of them goes to `execute` with the
-   * tool's name; bb routes it by the list it last got for that thread.
+   * session takes a changed list at its next turn. bb rebuilds the session
+   * for that, unless it still has background work. A call of one of them goes
+   * to `execute` with the tool's name; bb routes it by the list it last got
+   * for that thread.
    *
    * Never both: a tool is not given to an agent session that also gets an MCP
    * server from the same plugin through

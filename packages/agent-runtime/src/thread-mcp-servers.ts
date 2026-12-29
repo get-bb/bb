@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { DynamicTool } from "@bb/domain";
 import type { BridgeMcpServer } from "@bb/provider-bridge-protocol";
 import type {
@@ -73,6 +74,15 @@ export function resolveThreadMcpServers(
     plugins.add(server.source.plugin);
   }
   return { servers, dropped, plugins };
+}
+
+export function sameTools(
+  left: readonly DynamicTool[] = [],
+  right: readonly DynamicTool[] = [],
+): boolean {
+  const byName = (tools: readonly DynamicTool[]) =>
+    new Map(tools.map((tool) => [tool.name, tool]));
+  return isDeepStrictEqual(byName(left), byName(right));
 }
 
 export function toolsForSession(

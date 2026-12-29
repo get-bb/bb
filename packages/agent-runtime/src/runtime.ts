@@ -78,6 +78,7 @@ import {
 import {
   localAccessEnvironment,
   resolveThreadMcpServers,
+  sameTools,
   toolsForSession,
   type DroppedThreadMcpServer,
 } from "./thread-mcp-servers.js";
@@ -291,6 +292,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
   const threadCreationRequestTimeoutMs =
     options.threadCreation?.requestTimeoutMs ??
     DEFAULT_THREAD_CREATION_REQUEST_TIMEOUT_MS;
+  const threadsKeepingOldTools = new Set<string>();
   const threadsAwaitingBridgeRestart = new Map<
     string,
     AgentRuntimeProviderRecoveryHint
@@ -758,6 +760,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
   }
 
   function clearThreadRuntimeConfig(threadId: string): void {
+    threadsKeepingOldTools.delete(threadId);
     threadsAwaitingBridgeRestart.delete(threadId);
     threadsRetryingBridgeRestartOnIdle.delete(threadId);
     idleProviderSessionSinceMsByThreadId.delete(threadId);
@@ -1121,6 +1124,72 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
         );
       }
     }
+  }
+
+  async function rebuildSessionIfToolsChanged(args: {
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[] | undefined;
+    dynamicTools: DynamicTool[] | undefined;
+    instructions: string | undefined;
+    mcpServers: readonly AgentRuntimeMcpServer[] | undefined;
+    options: AgentRuntimeExecutionOptions;
+    threadId: string;
+  }): Promise<void> {
+    const { dynamicTools, threadId } = args;
+    const currentConfig = threadRuntimeConfigs.get(threadId);
+    if (currentConfig === undefined || dynamicTools === undefined) {
+      return;
+    }
+    const sessionTools = (tools: DynamicTool[] | undefined) =>
+      toolsForSession(
+        tools,
+        resolveSessionMcpServers({
+          adapter: requireProviderProcessForThread(threadId).adapter,
+          mcpServers: currentConfig.mcpServers,
+          providerId: currentConfig.providerId,
+          threadId,
+        }).plugins,
+      );
+    if (
+      sameTools(currentConfig.dynamicTools, dynamicTools) ||
+      sameTools(
+        sessionTools(currentConfig.dynamicTools),
+        sessionTools(dynamicTools),
+      )
+    ) {
+      threadsKeepingOldTools.delete(threadId);
+      return;
+    }
+    const providerThreadId = requireProviderThreadId(threadId);
+    if (backgroundWorkState.hasOpenThreadWork(threadId)) {
+      if (!threadsKeepingOldTools.has(threadId)) {
+        threadsKeepingOldTools.add(threadId);
+        options.onEvent({
+          type: "provider/warning",
+          threadId,
+          providerThreadId,
+          category: "config",
+          summary:
+            "Plugin tools changed, but this session keeps its old ones for now.",
+          details:
+            "The session has background work that a restart would stop. The new tools load with the first message after that work ends.",
+          scope: { kind: "thread" },
+        });
+      }
+      return;
+    }
+    await resumeThreadFromConfig({
+      currentConfig: {
+        ...currentConfig,
+        contributedEnv: args.contributedEnv ?? currentConfig.contributedEnv,
+        dynamicTools,
+        mcpServers: args.mcpServers ?? currentConfig.mcpServers,
+      },
+      instructions: args.instructions,
+      options: args.options,
+      providerThreadId,
+      threadId,
+    });
+    threadsKeepingOldTools.delete(threadId);
   }
 
   async function resumeThreadFromConfig(args: {
@@ -2197,6 +2266,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       options: execOpts,
       contributedEnv,
       instructions,
+      dynamicTools,
+      mcpServers,
     }) {
       return runThreadOperation({
         threadId,
@@ -2208,6 +2279,14 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
             options: execOpts,
             instructions,
+          });
+          await rebuildSessionIfToolsChanged({
+            contributedEnv,
+            dynamicTools,
+            instructions,
+            mcpServers,
+            options: execOpts,
+            threadId,
           });
           const proc = requireProviderProcessForThread(threadId);
           assertProviderSupportsExecutionOptions({

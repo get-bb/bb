@@ -239,10 +239,13 @@ such as a question tool. Other agents list every tool either way.
 `configure` and `contributeInstructions` are synchronous, may each be
 registered once per factory execution, and run whenever BB resolves a
 thread's configuration (`thread.start` and `turn.submit`), so keep them fast.
-Prefer `skills/` for standing knowledge. Resolved tools and instructions take
-effect only when the provider session is next constructed; BB never
-hot-mutates a running session. A busy environment keeps its current staged
-skill catalog until a safe relaunch. Side chats also run both callbacks.
+Prefer `skills/` for standing knowledge. Resolved instructions take effect only
+when the provider session is next constructed. When a thread's resolved tools
+change, for example after a plugin reload, BB rebuilds its session before the
+next turn and keeps the conversation; while the session has background work it
+keeps the old tools and the thread shows a warning. Return the same tools while
+nothing changed. A busy environment keeps its current staged skill catalog
+until a safe relaunch. Side chats also run both callbacks.
 
 `configure`'s context has required, plain-data `thread`, `project`,
 `environment`, `host`, and `provider` objects. The `provider` object includes

@@ -224,6 +224,8 @@ export interface RunTurnArgs {
   options: AgentRuntimeExecutionOptions;
   contributedEnv?: readonly AgentRuntimeContributedEnvEntry[];
   instructions?: string;
+  dynamicTools?: DynamicTool[];
+  mcpServers?: readonly AgentRuntimeMcpServer[];
 }
 
 export type RunTurnResult = { status: "started" } | { status: "unconfirmed" };

@@ -581,6 +581,9 @@ describe("dispatchCommand", () => {
     expect(result).toEqual({ trace: { spans: [] } });
     expect(runtime.waitForActiveTurn).not.toHaveBeenCalled();
     expect(runtime.runTurn).toHaveBeenCalledOnce();
+    expect(runtime.runTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ dynamicTools: [], mcpServers: [] }),
+    );
   });
 
   it("rejects auto input when a pending turn still has no id after the wait", async () => {
