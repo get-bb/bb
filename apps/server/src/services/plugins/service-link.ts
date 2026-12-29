@@ -8,6 +8,8 @@ export interface ServiceLink<Api extends object> {
   pluginsStarted(): void;
   /** Resolves once a plugin provides the service, or once all plugins have started. */
   ready(): Promise<void>;
+  /** The service right now, for a call that cannot wait. */
+  current(): Api | undefined;
   use<T>(call: (service: Api) => Promise<T>, whenOff?: () => T): Promise<T>;
 }
 
@@ -39,6 +41,7 @@ export function createServiceLink<Api extends object>(
     },
     pluginsStarted: () => settle(),
     ready: () => started,
+    current: () => service,
     async use(call, whenOff) {
       await started;
       if (service === undefined) {

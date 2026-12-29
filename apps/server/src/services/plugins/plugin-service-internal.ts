@@ -2,6 +2,7 @@ import type { PromptHistory } from "../prompt-history.js";
 import type { EnvironmentRemoval, DynamicToolNamespace } from "@bb/domain";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
 import type { AiServices } from "../ai/ai-services.js";
+import type { MessageQueue } from "../threads/message-queue.js";
 import type { ThreadTitles } from "../threads/thread-titles.js";
 import type { AgentSkills } from "../skills/agent-skills.js";
 import type { SkillRegistry } from "../skills/skill-registry.js";
@@ -100,6 +101,7 @@ export interface PluginServiceDeps {
   skillRegistry?: Pick<SkillRegistry, "connect">;
   promptHistory?: Pick<PromptHistory, "connect">;
   threadTitles?: Pick<ThreadTitles, "connect">;
+  messageQueue?: Pick<MessageQueue, "connect" | "delivery">;
   terminalSessions?: Pick<TerminalSessions, "connect" | "shellsFor">;
   onSettingsChanged?: (pluginId: string) => void;
   onPluginsChanged?: () => void;

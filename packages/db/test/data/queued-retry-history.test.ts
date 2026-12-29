@@ -3,16 +3,12 @@ import { encodeClientTurnRequestIdNumber } from "@bb/domain";
 import { expect, it } from "vitest";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
-import {
-  createQueuedThreadMessage,
-  getQueuedThreadMessage,
-  supersedeQueuedRetriesInTransaction,
-} from "../../src/data/queued-thread-messages.js";
 import { createThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
+import { createQueuedThreadMessage, getQueuedThreadMessage, supersedeQueuedRetriesInTransaction } from "../../../../plugins/threads/queue/store.js";
 it("supersedes an unaccepted retry without repeatedly walking long request history", () => {
   const db = createMigratedConnection();
   try {

@@ -48,6 +48,7 @@ type Contracts = ServerContracts<typeof Stable> &
 const moved = [
   "agent-skills",
   "ai-services",
+  "message-queue",
   "prompt-history",
   "skill-registry",
   "terminals",
@@ -146,6 +147,7 @@ const services: CoreServices = {
   "machine-providers": ({ products }) => products["@bb/machineProviders"],
   "server-access": ({ api }) => api.experimental_serverAccess,
   "terminal-shells": ({ api }) => api.internal_DO_NOT_USE_terminalShells,
+  "message-delivery": ({ api }) => api.internal_DO_NOT_USE_messageDelivery,
   lifecycle: ({ api }) => ({
     onInstall: (handler) => api.onInstall(handler),
     experiment: (key) => api.experimental_experiment(key),

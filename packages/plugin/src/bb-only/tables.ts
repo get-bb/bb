@@ -31,6 +31,9 @@ export const threads = sqliteTable("threads", {
   id: text("id").primaryKey(),
   projectId: text("project_id").notNull(),
   environmentId: text("environment_id"),
+  providerId: text("provider_id").notNull(),
+  status: text("status").notNull(),
+  archivedAt: integer("archived_at"),
   /** When the thread was deleted. Its rows stay until bb has cleaned up. */
   deletedAt: integer("deleted_at"),
 });
@@ -40,6 +43,17 @@ export const projects = sqliteTable("projects", {
 export const environments = sqliteTable("environments", {
   id: text("id").primaryKey(),
   hostId: text("host_id").notNull(),
+  status: text("status").notNull(),
+});
+/** What happened in a thread, in order. `data` is JSON, and depends on `type`. */
+export const events = sqliteTable("events", {
+  id: text("id").primaryKey(),
+  threadId: text("thread_id").notNull(),
+  sequence: integer("sequence").notNull(),
+  type: text("type").notNull(),
+  parentToolCallId: text("parent_tool_call_id"),
+  data: text("data").notNull(),
+  createdAt: integer("created_at").notNull(),
 });
 
 type Queries = Pick<
@@ -68,6 +82,7 @@ export const Database: CoreService<"database", DatabaseApi> = core(
 
 export type MessageSent = Core.MessageSent;
 export type ThreadRewound = Core.ThreadRewound;
+export type TurnRequested = Core.TurnRequested;
 /**
  * What happens to a thread, as part of saving it. Whatever a listener writes to
  * its own tables is saved together with the change, or not at all. So a listener
@@ -81,5 +96,10 @@ export const ThreadWrites: CoreService<
   {
     messageSent: NativeEvent<(message: MessageSent) => void>;
     rewound: NativeEvent<(rewind: ThreadRewound) => void>;
+    turnRequested: NativeEvent<(request: TurnRequested) => void>;
   }
-> = core("thread-writes", { messageSent: "event", rewound: "event" });
+> = core("thread-writes", {
+  messageSent: "event",
+  rewound: "event",
+  turnRequested: "event",
+});

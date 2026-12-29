@@ -1,9 +1,9 @@
 import {
   promptInputSchema,
+  resolveDispatchAuthor,
   queuedMessageSystemNoticeSchema,
   queuedMessageWaitingOnSchema,
   threadQueuedMessageSchema,
-  resolveDispatchAuthor,
 } from "@bb/domain";
 import type {
   PermissionMode,
@@ -18,8 +18,13 @@ import type {
   ThreadQueuedMessage,
   ThreadCreateOrigin,
 } from "@bb/domain";
+import { HttpError } from "@get-bb/plugin/server";
 import { z } from "zod";
-import { ApiError } from "../../errors.js";
+
+function malformed(message: string): HttpError {
+  const code = "internal_error";
+  return new HttpError({ status: 500, code, message, body: { code, message } });
+}
 
 interface StoredQueuedThreadMessageRow {
   origin: ThreadCreateOrigin | null;
@@ -56,18 +61,14 @@ function parseStoredQueuedThreadMessageContent(
   try {
     content = JSON.parse(row.content);
   } catch {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} is not valid JSON`,
     );
   }
 
   const parsed = z.array(promptInputSchema).safeParse(content);
   if (!parsed.success) {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} is malformed`,
     );
   }
@@ -84,18 +85,14 @@ export function parseStoredQueuedThreadMessageWaitingOn(
   try {
     waitingOn = JSON.parse(row.waitingOn);
   } catch {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} has a malformed wait`,
     );
   }
 
   const parsed = queuedMessageWaitingOnSchema.safeParse(waitingOn);
   if (!parsed.success) {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} has a malformed wait`,
     );
   }
@@ -114,21 +111,13 @@ export function parseStoredQueuedThreadMessageSystemNotice(
   }
   const parsed = queuedMessageSystemNoticeSchema.safeParse(notice);
   if (!parsed.success) {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} has a malformed system notice`,
     );
   }
   return parsed.data;
 }
 
-/**
- * The requester a queued dispatch was written with, so a drained re-attempt
- * resolves the same author its first attempt did. The two columns are written
- * together; half a pair would silently demote an agent's dispatch to a user's,
- * so it fails rather than degrading to null.
- */
 export function storedQueuedThreadMessageRequestedBy(
   row: Pick<
     StoredQueuedThreadMessageRow,
@@ -139,9 +128,7 @@ export function storedQueuedThreadMessageRequestedBy(
     return null;
   }
   if (row.requestedByInitiator === null || row.requestedByThreadId === null) {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} has half a requester`,
     );
   }
@@ -151,11 +138,6 @@ export function storedQueuedThreadMessageRequestedBy(
   };
 }
 
-/**
- * Assemble the row's retry columns into the payload union. A `retry` row that
- * is missing either column is a write-side bug, not a shape a reader should
- * paper over, so it fails loudly rather than degrading to `inline`.
- */
 function toQueuedMessagePayload(
   row: StoredQueuedThreadMessageRow,
 ): QueuedMessagePayload {
@@ -167,9 +149,7 @@ function toQueuedMessagePayload(
     row.retryAttempt === null ||
     row.retryReason === null
   ) {
-    throw new ApiError(
-      500,
-      "internal_error",
+    throw malformed(
       `Stored queued message ${row.id} for thread ${row.threadId} is a retry with no original request`,
     );
   }
@@ -211,8 +191,6 @@ export function toThreadQueuedMessage(
     failureReason: row.failureReason,
     payload: toQueuedMessagePayload(row),
     systemNotice: parseStoredQueuedThreadMessageSystemNotice(row),
-    // An `inline` draft stops being editable the moment the drain claims it:
-    // the row is on its way to a provider and a rewrite would be lost.
     editable:
       row.payloadKind === "inline" &&
       row.state !== "claimed" &&

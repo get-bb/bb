@@ -68,11 +68,6 @@ import { getDatabaseMaintenanceActivity } from "../src/data/maintenance.js";
 import { replaceStoredProviderModelCatalog } from "../src/data/provider-model-catalogs.js";
 import { openSession } from "../src/data/sessions.js";
 import {
-  listDueScheduledQueuedThreadMessages,
-  listRetryableFailedQueuedThreadMessages,
-  listQueuedThreadMessagesByWaitHolder,
-} from "../src/data/queued-thread-messages.js";
-import {
   createEnvironment,
   listEnvironments,
 } from "../src/data/environments.js";
@@ -87,6 +82,11 @@ import {
 } from "../src/data/threads.js";
 
 import { getOwnerUserId } from "../src/data/users.js";
+import {
+  listDueScheduledQueuedThreadMessages,
+  listRetryableFailedQueuedThreadMessages,
+  listQueuedThreadMessagesByWaitHolder,
+} from "../../../plugins/threads/queue/store.js";
 type SqliteParameter = string | number | bigint | Buffer | null;
 type LoggedSqlPredicate = (fields: SlowDbQueryLogFields) => boolean;
 type CloseSessionAtParameters = ["closed", number, number, string];

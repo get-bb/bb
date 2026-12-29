@@ -1,12 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
-import {
-  events,
-  getHost,
-  getThread,
-  listQueuedThreadMessagesWaitingOnKind,
-  updateHost,
-} from "@bb/db";
+import { events, getHost, getThread, updateHost } from "@bb/db";
 import { maintainMachine } from "../../../src/services/machines/lifecycle.js";
 import { requestMachineSuspension } from "../../../src/services/machines/provider-orchestration.js";
 import { setPluginMachineProviderBridge } from "../../../src/services/plugins/plugin-machine-provider-registry.js";
@@ -23,6 +17,7 @@ import {
 } from "../../helpers/seed.js";
 import { textInput } from "../../helpers/prompt-input.js";
 import { withTestHarness } from "../../helpers/test-app.js";
+import { listQueuedThreadMessagesWaitingOnKind } from "../../helpers/message-queue.js";
 
 afterEach(() => {
   vi.useRealTimers();

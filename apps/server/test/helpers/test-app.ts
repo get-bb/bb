@@ -2,6 +2,8 @@ import { createThreadTitles } from "../../src/services/threads/thread-titles.js"
 import { createPromptHistory } from "../../src/services/prompt-history.js";
 import { createStoredTimelines } from "../../src/services/threads/stored-timelines.js";
 import { createTestPromptHistory } from "./prompt-history.js";
+import { createMessageQueue } from "../../src/services/threads/message-queue.js";
+import { createTestMessageQueue } from "./message-queue.js";
 import { createTestThreadTitles } from "./thread-titles.js";
 import { installDefaultEnvironmentProviders } from "./environment-provider.js";
 import { registerTestHarnessWarmup } from "./test-harness-warmup.js";
@@ -325,6 +327,9 @@ export async function createTestAppHarness(
   const threadTitles = threadsPlugin
     ? createTestThreadTitles(aiServices)
     : createThreadTitles();
+  const messageQueue = threadsPlugin
+    ? createTestMessageQueue(db)
+    : createMessageQueue(db);
   const pendingInteractions = new PendingInteractionLifecycle({
     config,
     db,
@@ -440,6 +445,7 @@ export async function createTestAppHarness(
     aiServices,
     agentSkills,
     threadTitles,
+    messageQueue,
     skillTreeRegistry,
     telemetry,
     skillRegistry: createTestSkillRegistry(),

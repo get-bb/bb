@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   acquireProjectAttachmentOwnership,
   claimProjectAttachments,
-  deleteQueuedThreadMessage,
   ensureProjectAttachmentBackfill,
   events,
   getProjectAttachment,
@@ -18,7 +17,6 @@ import {
   promptHistoryEntries,
   queuedThreadMessages,
   threads,
-  updateQueuedThreadMessage,
   listSweepItemFailures,
 } from "@bb/db";
 import {
@@ -47,6 +45,10 @@ import {
   seedThreadFixture,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  deleteQueuedThreadMessage,
+  updateQueuedThreadMessage,
+} from "../helpers/message-queue.js";
 
 const UNTIMED_BACKFILL_LIMITS = {
   elapsedBudgetMs: Number.POSITIVE_INFINITY,

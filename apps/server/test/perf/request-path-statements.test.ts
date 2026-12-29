@@ -94,7 +94,7 @@ const EXECUTE_METHODS = ["run", "get", "all", "iterate"] as const;
 const originalPrepare = Database.prototype.prepare;
 const activeRecordings = new WeakMap<Database.Database, StatementRecording>();
 const SOURCE_FRAME =
-  /^\s*at (?:async )?(?:\S+\.)?(\S+) \(.*?\/((?:apps|packages)\/[^:]+\.ts):\d+:\d+\)$/;
+  /^\s*at (?:async )?(?:\S+\.)?(\S+) \(.*?\/((?:apps|packages|plugins)\/[^:]+\.ts):\d+:\d+\)$/;
 
 function sourceCaller(): string {
   const previousLimit = Error.stackTraceLimit;
@@ -415,7 +415,7 @@ function streamedIntoLiveTurn(server: SizedServer): HostDaemonEventEnvelope[] {
 const VARYING_SHAPE_QUERIES: Readonly<Record<string, string>> = {
   "packages/db/src/data/events.ts#queryBatch":
     "Placeholder count follows the size of each batch",
-  "packages/db/src/data/queued-thread-messages.ts#queryBatch":
+  "plugins/threads/queue/store.ts#listQueuedThreadMessageCountsByThreadIds":
     "Placeholder count follows the size of each batch",
   "packages/db/src/data/retained-event-outputs.ts#queryBatch":
     "Placeholder count follows the size of each batch",

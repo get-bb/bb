@@ -1,3 +1,4 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import {
   appendStoredThreadEventsInTransaction,
   createEventId,
@@ -13,7 +14,6 @@ import {
   listStoredTurnStartedKeys,
   noopNotifier,
   setMemberThreadState,
-  supersedeQueuedRetriesInTransaction,
   updateThread,
   type StoredTurnRequestEventRow,
 } from "@bb/db";
@@ -570,20 +570,17 @@ export function appendPreparedClientTurnRequestedEventWithNotificationInTransact
     db,
     buildClientTurnRequestedEventArgs(args),
   );
-  const supersededRetries = supersedeQueuedRetriesInTransaction(db, {
+  emitThreadWrite(db, "turnRequested", () => ({
     threadId: args.threadId,
-    retryOfTurnRequestId: args.retryOf?.requestId ?? null,
-  });
+    retryOf: args.retryOf?.requestId ?? null,
+  }));
   const notificationChanges = buildAppendThreadEventNotificationChanges(
     result.readStateUpdate,
   );
   return {
     requestId: args.requestId,
     sequence: result.sequence,
-    notificationChanges:
-      supersededRetries > 0
-        ? [...notificationChanges, "queue-changed"]
-        : notificationChanges,
+    notificationChanges,
     notificationMetadata: buildAppendThreadEventNotificationMetadata({
       sequence: result.sequence,
       readStateUpdate: result.readStateUpdate,

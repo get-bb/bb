@@ -4,7 +4,6 @@ import {
   getThread,
   getHighWaterMarks,
   getLastStoredProviderThreadId,
-  listQueuedThreadMessages,
 } from "@bb/db";
 import { threadScope, turnScope } from "@bb/domain";
 import {
@@ -36,6 +35,7 @@ import {
 import { createTestAppHarness } from "../helpers/test-app.js";
 import type { TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 interface PostEventBatchArgs {
   harness: TestAppHarness;

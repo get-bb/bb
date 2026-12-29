@@ -1,10 +1,4 @@
-import {
-  getFirstUnclaimedQueuedRetry,
-  getThreadFailureKind,
-  hasQueuedRetryOfTurnRequest,
-  updateQueuedThreadMessage,
-  type QueuedThreadMessageRow,
-} from "@bb/db";
+import { getThreadFailureKind } from "@bb/db";
 import { permissionModeSchema } from "@bb/domain";
 import type {
   ClientTurnRequestId,
@@ -20,9 +14,9 @@ import type {
 } from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
-import { emitPluginMessageQueued } from "../plugins/plugin-thread-events.js";
+import { threadWritesHeard } from "../plugins/plugin-thread-writes.js";
 import { attemptDispatch } from "./dispatch-attempt.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import { queueOf } from "./message-queue.js";
 import {
   loadFailedTurn,
   retryChain,
@@ -43,10 +37,12 @@ function hasQueuedRetryFor(
   deps: Pick<TurnRetryDeps, "db">,
   args: { threadId: string; originalRequestId: string },
 ): boolean {
-  return hasQueuedRetryOfTurnRequest(deps.db, {
-    threadId: args.threadId,
-    retryOfTurnRequestId: args.originalRequestId,
-  });
+  return (
+    queueOf(deps.db)?.hasRetryOf({
+      threadId: args.threadId,
+      turnRequestId: args.originalRequestId,
+    }) ?? false
+  );
 }
 
 type FailedTurnLookup =
@@ -232,43 +228,15 @@ function retryExecution(failed: FailedTurnRecord): {
   };
 }
 
-function moveWaitingRetry(
-  deps: Pick<TurnRetryDeps, "db" | "hub">,
-  args: { waiting: QueuedThreadMessageRow; sendAt: number },
-): QueuedThreadMessageRow | null {
-  const { waiting, sendAt } = args;
-  if (waiting.state !== "scheduled" || waiting.sendAt === sendAt) {
-    return waiting;
-  }
-  const result = updateQueuedThreadMessage(deps.db, deps.hub, {
-    content: null,
-    execution: null,
-    reschedule: { sendAt },
-    expectedUpdatedAt: waiting.updatedAt,
-    id: waiting.id,
-    threadId: waiting.threadId,
-  });
-  if (result.kind !== "updated") {
-    return null;
-  }
-  emitPluginMessageQueued(toThreadQueuedMessage(result.queuedMessage));
-  return result.queuedMessage;
-}
-
 function joinWaitingRetry(
   deps: TurnRetryDeps,
   args: { thread: Thread; sendAt: number },
 ): RetryTurnResponse | null {
-  const waiting = getFirstUnclaimedQueuedRetry(deps.db, args.thread.id);
-  if (waiting === null) {
-    return null;
-  }
-  const moved = moveWaitingRetry(deps, { waiting, sendAt: args.sendAt });
-  if (moved === null) {
-    return null;
-  }
-  const entry = toThreadQueuedMessage(moved);
-  if (entry.payload.kind !== "retry") {
+  const entry = queueOf(deps.db)?.moveRetry({
+    threadId: args.thread.id,
+    sendAt: args.sendAt,
+  });
+  if (entry?.payload.kind !== "retry") {
     return null;
   }
   return {
@@ -306,6 +274,7 @@ export async function retryFailedTurn(
   deps: TurnRetryDeps,
   args: RetryFailedTurnArgs,
 ): Promise<RetryTurnResponse> {
+  await threadWritesHeard(deps.db);
   const failed = requireFailedTurn(deps, {
     thread: args.thread,
     turnRequestId: args.request.turnRequestId,
@@ -321,6 +290,7 @@ export async function retryTurnAfterRestart(
   deps: TurnRetryDeps,
   args: RetryFailedTurnArgs & { continuation: string },
 ): Promise<RetryTurnResponse> {
+  await threadWritesHeard(deps.db);
   if (args.thread.status === "idle") {
     const latest = loadFailedTurn(deps.db, args.thread.id);
     if (latest === null) {

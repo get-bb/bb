@@ -1,9 +1,7 @@
 import {
   createPendingInteraction,
   setPendingInteractionInterrupted,
-  createQueuedThreadMessage,
   getOwnerUserId,
-  getQueuedThreadMessage,
   threads,
 } from "@bb/db";
 import { listEvents } from "@bb/db/testing";
@@ -24,6 +22,10 @@ import {
   startTestServer,
   type RunningTestServer,
 } from "../helpers/test-app.js";
+import {
+  createQueuedThreadMessage,
+  getQueuedThreadMessage,
+} from "../helpers/message-queue.js";
 
 let server: RunningTestServer;
 let owner: TestCaller;
@@ -209,6 +211,20 @@ it("lists what agents wait for, and whose message it is about", async () => {
   expect(await questions(sam)).toEqual([
     expect.objectContaining({ threadId: thread, personId: sam.id }),
   ]);
+});
+
+it("lists waiting messages only of the threads that someone can see", async () => {
+  sam = addPerson(server, "Sam");
+  const id = queue(getOwnerUserId(server.db), "Not for everyone");
+  const listed = async (from: TestCaller) => {
+    const { status, body } = await from.call("GET", "/queued-messages");
+    expect(status).toBe(200);
+    return body.map((message: { id: string }) => message.id);
+  };
+  expect(await listed(owner)).toEqual([id]);
+  expect(await listed(sam)).toEqual([]);
+  give(server.db, sam.id, "project", project, "viewer");
+  expect(await listed(sam)).toEqual([id]);
 });
 
 it("lets only the author or an Admin change a waiting message", async () => {

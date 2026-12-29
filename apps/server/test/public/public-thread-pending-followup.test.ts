@@ -1,7 +1,6 @@
 import {
   getThread,
   getThreadExecutionOverride,
-  listQueuedThreadMessages,
   upsertProjectExecutionDefaults,
 } from "@bb/db";
 import { threadSchema } from "@bb/domain";
@@ -17,6 +16,7 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 describe("scheduled pending thread follow-ups", () => {
   it.each(["defaults", "explicit"] as const)(

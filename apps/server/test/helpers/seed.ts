@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import {
   createEnvironment,
-  createQueuedThreadMessage,
   deriveStoredEventItemFields,
   getLatestThreadSequence,
   hasStoredTurnStarted,
@@ -46,6 +45,7 @@ import type {
 import type { AppDeps } from "../../src/types.js";
 import { ARCHIVE_UNDO_GRACE_MS } from "../../src/constants.js";
 import { registerTestHostRpcCapture } from "./commands.js";
+import { createQueuedThreadMessage } from "./message-queue.js";
 
 interface SeedEventArgs<TType extends ThreadEventType> {
   createdAt?: number;

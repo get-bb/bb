@@ -4,13 +4,9 @@ import {
   getHost,
   getSessionById,
   updateHost,
-  getQueuedThreadMessage,
   getThread,
-  listQueuedThreadMessages,
   markThreadDeleted,
   setAppSettings,
-  setQueuedThreadMessageFailureReason,
-  setQueuedThreadMessageGroupBoundary,
 } from "@bb/db";
 import type { EnvironmentRow } from "@bb/db";
 import {
@@ -35,12 +31,7 @@ import * as queuedDispatch from "../../src/services/threads/queued-message-dispa
 import * as threadEvents from "../../src/services/threads/thread-events.js";
 import * as threadCommands from "../../src/services/threads/thread-commands.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
-import {
-  createAutomaticQueuedMessageGroupEligibility,
-  createQueuedMessageForThread,
-  sendQueuedMessage,
-  sendQueuedMessageNow,
-} from "../../src/services/threads/queued-messages.js";
+import { createQueuedMessageForThread } from "../../src/services/threads/queued-messages.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
 import { handleUpdateEnvironmentDirectoryToolCall } from "../../src/services/threads/thread-environment-directory.js";
@@ -72,6 +63,15 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  getQueuedThreadMessage,
+  listQueuedThreadMessages,
+  setQueuedThreadMessageFailureReason,
+  setQueuedThreadMessageGroupBoundary,
+  createAutomaticQueuedMessageGroupEligibility,
+  sendQueuedMessage,
+  sendQueuedMessageNow,
+} from "../helpers/message-queue.js";
 
 interface IdleThreadFixture {
   environment: EnvironmentRow;

@@ -72,6 +72,7 @@ import { createProviderLiveCommandsCache } from "../../../apps/server/src/servic
 import { createBbAppManagedConfigReloader } from "../../../apps/server/src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../../apps/server/src/services/system/telemetry.js";
 import { createTestAgentSkills } from "../../../apps/server/test/helpers/agent-skills.js";
+import { createTestMessageQueue } from "../../../apps/server/test/helpers/message-queue.js";
 import { createTestPromptHistory } from "../../../apps/server/test/helpers/prompt-history.js";
 import { createTestThreadTitles } from "../../../apps/server/test/helpers/thread-titles.js";
 import { createTestSkillRegistry } from "../../../apps/server/test/helpers/skill-registry.js";
@@ -292,6 +293,7 @@ async function startIntegrationServer(
     hub.notifySystem(["config-changed"]),
   );
   const threadTitles = createTestThreadTitles(aiServices);
+  const messageQueue = createTestMessageQueue(db);
   const pendingInteractions = new PendingInteractionLifecycle({
     config,
     db,
@@ -400,6 +402,7 @@ async function startIntegrationServer(
     sharedPorts,
     agentSkills,
     threadTitles,
+    messageQueue,
     skillTreeRegistry,
     telemetry,
     skillRegistry: createTestSkillRegistry(),

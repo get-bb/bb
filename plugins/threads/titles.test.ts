@@ -105,7 +105,7 @@ describe("thread titles", () => {
 
   it("asks nobody when the message needs no title", async () => {
     const complete = vi.fn();
-    const titles = createTitles({ complete });
+    const titles = createTitles(() => ({ complete }));
     for (const [text, reason] of [
       ["", "no-text"],
       ["fix bug", "too-short"],
@@ -116,6 +116,15 @@ describe("thread titles", () => {
     expect(complete).not.toHaveBeenCalled();
   });
 
+  it("says so when AI services are off", async () => {
+    expect(
+      await createTitles(() => undefined).suggest({
+        threadId: "thr_1",
+        input: [textInput("fix the flaky login bug")],
+      }),
+    ).toMatchObject({ ok: false, reason: "off" });
+  });
+
   it("asks for a new title of a thread that a short message started", async () => {
     const complete = vi.fn(async (_input: { prompt: string }) => ({
       ok: true as const,
@@ -123,7 +132,7 @@ describe("thread titles", () => {
       service: { pluginId: "ai", serviceId: "ai", displayName: "AI" },
       durationMs: 1,
     }));
-    const suggested = await createTitles({ complete }).suggest({
+    const suggested = await createTitles(() => ({ complete })).suggest({
       threadId: "thr_1",
       input: [textInput("fix bug")],
       later: {

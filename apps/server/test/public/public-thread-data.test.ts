@@ -1,22 +1,16 @@
 import { and, eq } from "drizzle-orm";
 import {
-  claimQueuedThreadMessageGroup,
   createQueuedThreadMessageId,
   createThreadSection,
-  deleteQueuedThreadMessage,
   deleteThreadEventSuffixInTransaction,
   environments,
   events,
   getEnvironment,
   getPreparingEnvironment,
-  getQueuedThreadMessage,
   hosts,
   insertEvents,
-  listQueuedThreadMessages,
   getThread,
   queuedThreadMessages,
-  reorderQueuedThreadMessage,
-  setQueuedThreadMessageGroupBoundary,
   setThreadExecutionOverride,
   threads as threadRows,
 } from "@bb/db";
@@ -78,6 +72,14 @@ import {
 } from "../helpers/seed.js";
 import { installFakeEnvironmentProvider } from "../helpers/environment-provider.js";
 import { withTestHarness } from "../helpers/test-app.js";
+import {
+  claimQueuedThreadMessageGroup,
+  deleteQueuedThreadMessage,
+  getQueuedThreadMessage,
+  listQueuedThreadMessages,
+  reorderQueuedThreadMessage,
+  setQueuedThreadMessageGroupBoundary,
+} from "../helpers/message-queue.js";
 
 const queuedMessageIdResponseSchema = z.object({
   id: z.string(),

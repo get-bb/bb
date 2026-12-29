@@ -2632,6 +2632,8 @@ export interface BbPluginApi {
   internal_DO_NOT_USE_recordPluginUse(): void;
   /** Internal: the shells behind bb's terminals, for the plugin that lists them. */
   readonly internal_DO_NOT_USE_terminalShells: import("./terminals.js").TerminalShells;
+  /** Internal: sends queued messages, for the plugin that keeps the queue. */
+  readonly internal_DO_NOT_USE_messageDelivery: import("./message-queue.js").MessageDelivery;
   /** Internal: who uses this bb. `People` from `@get-bb/plugin` is the way to it. */
   readonly internal_DO_NOT_USE_people: import("./people.js").People;
   /** Internal: opens this plugin's tables in bb's database. `@get-bb/plugin/bb-only/tables` has its type. */

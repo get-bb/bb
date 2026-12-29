@@ -1,3 +1,4 @@
+import { queueOf } from "./message-queue.js";
 import {
   getEnvironment,
   getSessionById,
@@ -32,7 +33,6 @@ import type { NotificationHub } from "../../ws/hub.js";
 import { isHostDisconnectHidden } from "../hosts/host-disconnect-display.js";
 import { resolveProviderPlanCommand } from "../providers/provider-plan-command.js";
 import type { ProviderRegistryService } from "../providers/provider-registry.js";
-import { listQueuedThreadMessageCountsByThreadIds } from "@bb/db";
 import { resolveEnvironmentWorkspaceDisplayKind } from "../environments/environment-response.js";
 import { canThreadSpawnChild } from "./thread-parent.js";
 import { canRestoreThreadEnvironment } from "./thread-environment-restore.js";
@@ -365,10 +365,7 @@ export function toThreadResponseFromThread(
     canEditMessages: canThreadEditMessages(deps, args.thread),
     canSpawnChild: canThreadSpawnChild(deps, { thread: args.thread }),
     failedTurn: loadThreadFailedTurn(deps, args.thread),
-    queuedMessageCount:
-      listQueuedThreadMessageCountsByThreadIds(deps.db, {
-        threadIds: [args.thread.id],
-      })[0]?.queuedMessageCount ?? 0,
+    queuedMessageCount: queueOf(deps.db)?.counts([args.thread.id])[0]?.all ?? 0,
     workEnvironmentIds:
       listWorkEnvironmentIdsByThreadIds(deps.db, {
         threadIds: [args.thread.id],
@@ -528,12 +525,11 @@ function buildThreadQueuedWorkByThreadId(
   threads: readonly Thread[],
 ): Map<string, ThreadQueuedWork> {
   const result = new Map<string, ThreadQueuedWork>();
-  for (const counts of listQueuedThreadMessageCountsByThreadIds(deps.db, {
-    threadIds: threads.map((thread) => thread.id),
-  })) {
-    if (counts.failedQueuedMessageCount > 0) {
+  const counted = queueOf(deps.db)?.counts(threads.map(({ id }) => id));
+  for (const counts of counted ?? []) {
+    if (counts.failed > 0) {
       result.set(counts.threadId, "failed");
-    } else if (counts.userQueuedMessageCount > 0) {
+    } else if (counts.fromPeople > 0) {
       result.set(counts.threadId, "waiting");
     }
   }

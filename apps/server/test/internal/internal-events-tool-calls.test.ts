@@ -9,7 +9,6 @@ import {
   getLatestThreadSequence,
   getThread,
   listEnvironments,
-  listQueuedThreadMessages,
   threads,
 } from "@bb/db";
 import {
@@ -54,6 +53,7 @@ import { setPluginAgentContributions } from "../../src/services/plugins/plugin-a
 import type { PluginAgentToolRecord } from "../../src/services/plugins/plugin-api.js";
 import { runEnvironmentProvisioningSweep } from "../../src/services/system/periodic-sweeps.js";
 import { resumeEnvironmentProvisioningForHost } from "../../src/services/environments/environment-engine.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 async function postEventBatch(args: {
   acceptEncoding?: string;

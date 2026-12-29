@@ -1,5 +1,4 @@
 import { insertPromptHistoryEntry } from "../helpers/prompt-history.js";
-import { listQueuedThreadMessages } from "@bb/db";
 import { promptHistoryListResponseSchema } from "@bb/server-contract";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +14,7 @@ import {
   seedThread,
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 describe("public prompt history list route", () => {
   it.each(["localImage", "localFile"] as const)(

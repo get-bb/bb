@@ -1,9 +1,3 @@
-import {
-  claimQueuedThreadMessageGroup,
-  getQueuedThreadMessage,
-  listQueuedThreadMessages,
-  setQueuedThreadMessageFailureReason,
-} from "@bb/db";
 import { turnRequestEventDataSchema } from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { describe, expect, it } from "vitest";
@@ -19,9 +13,7 @@ import {
 import { noteDispatchRequeued } from "../../src/services/threads/dispatch-hooks.js";
 import { QUEUED_MESSAGE_RETRY_DELAYS_MS } from "../../src/services/lib/persisted-retry.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
-import { recordQueuedMessageDrainFailure } from "../../src/services/threads/queue-drain-failure.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import {
   listQueuedThreadCommands,
   waitForQueuedCommand,
@@ -39,6 +31,14 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  claimQueuedThreadMessageGroup,
+  getQueuedThreadMessage,
+  listQueuedThreadMessages,
+  setQueuedThreadMessageFailureReason,
+  recordQueuedMessageDrainFailure,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/queue-drain-failure-project";
 

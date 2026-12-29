@@ -11,7 +11,6 @@ import {
 
 export interface LifecycleDedupers {
   providerModelCatalogs: ProviderModelCatalogStore;
-  queuedMessageDispatch: AsyncRerunner<string>;
   threadProvisionAdvance: AsyncRerunner<string>;
 }
 
@@ -22,7 +21,6 @@ export function createLifecycleDedupers(): LifecycleDedupers {
       pushCoalesceMs: PROVIDER_MODEL_CATALOG_PUSH_COALESCE_MS,
       memoryEntryLimit: PROVIDER_MODEL_CATALOG_MEMORY_ENTRY_LIMIT,
     }),
-    queuedMessageDispatch: createAsyncRerunner<string>(),
     threadProvisionAdvance: createAsyncRerunner<string>(),
   };
 }

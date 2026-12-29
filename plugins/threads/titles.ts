@@ -126,9 +126,9 @@ export function titlePrompt({ input, later }: Request): string | null {
   });
 }
 
-export function createTitles(
-  ai: Pick<Client<typeof AiServices>, "complete">,
-): Service {
+export type TitleAi = Pick<Client<typeof AiServices>, "complete">;
+
+export function createTitles(aiServices: () => TitleAi | undefined): Service {
   return {
     async suggest(request) {
       const prompt = titlePrompt(request);
@@ -144,6 +144,9 @@ export function createTitles(
           reason: "too-short",
           message: "The message is short enough to be its own title",
         };
+      const ai = aiServices();
+      if (!ai)
+        return { ok: false, reason: "off", message: "AI services are off" };
       const reply = await ai.complete({
         task: "thread-title",
         label: request.later

@@ -16,6 +16,7 @@ import type { TelemetryService } from "./services/system/telemetry.js";
 import type { AgentSkills } from "./services/skills/agent-skills.js";
 import type { SkillRegistry } from "./services/skills/skill-registry.js";
 import type { TerminalSessions } from "./services/terminals/terminal-sessions.js";
+import type { MessageQueue } from "./services/threads/message-queue.js";
 import type { TerminalShells } from "./services/terminals/terminal-shells.js";
 import type { LifecycleDedupers } from "./lifecycle-dedupers.js";
 import type { NotificationHub } from "./ws/hub.js";
@@ -65,6 +66,7 @@ export interface AppDeps {
   aiServices: AiServices;
   agentSkills: AgentSkills;
   threadTitles: ThreadTitles;
+  messageQueue: MessageQueue;
   skillRegistry: SkillRegistry;
   promptHistory: PromptHistory;
   storedTimelines: StoredTimelines;

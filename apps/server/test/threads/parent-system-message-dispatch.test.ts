@@ -1,4 +1,4 @@
-import { getThread, listQueuedThreadMessages } from "@bb/db";
+import { getThread } from "@bb/db";
 import { turnRequestEventDataSchema, turnScope } from "@bb/domain";
 import { groupHostDaemonEvents } from "@bb/host-daemon-contract";
 import { createDeferredPromise } from "@bb/test-helpers";
@@ -20,6 +20,7 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 afterEach(() => vi.restoreAllMocks());
 

@@ -1,7 +1,7 @@
 import { setPluginAgentContributions } from "../../src/services/plugins/plugin-agent-contributions.js";
 import type { PluginAgentToolRecord } from "../../src/services/plugins/plugin-api.js";
 import { eq } from "drizzle-orm";
-import { events, listQueuedThreadMessages } from "@bb/db";
+import { events } from "@bb/db";
 import { describe, expect, it, vi } from "vitest";
 import { internalAuthHeaders } from "../helpers/commands.js";
 import { readJson } from "../helpers/json.js";
@@ -21,6 +21,7 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 describe("internal tool-call regressions", () => {
   it("rejects tool calls for threads owned by a different host", async () => {

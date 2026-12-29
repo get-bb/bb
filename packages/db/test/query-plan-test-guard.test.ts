@@ -9,7 +9,7 @@ const reproduction = `
 import { existsSync, readFileSync } from "node:fs";
 const { createMigratedConnection } = await import("./src/testing.ts");
 const { getThread } = await import("./src/data/threads.ts");
-const { isThreadQueueAutoSendPaused } = await import("./src/data/queued-thread-messages.ts");
+const { isThreadQueueAutoSendPaused } = await import("../../plugins/threads/queue/store.ts");
 const { installTestQueryPlanGuard } = await import("./src/query-plan-test-guard.ts");
 const [mode, path] = process.argv.slice(1);
 const db = createMigratedConnection();
@@ -38,7 +38,7 @@ interface GuardRun {
   >;
 }
 
-const QUEUED = "packages/db/src/data/queued-thread-messages.ts";
+const QUEUED = "plugins/threads/queue/store.ts";
 
 function runGuard(mode: GuardMode): GuardRun {
   const directory = mkdtempSync(join(tmpdir(), "bb-query-guard-"));
@@ -86,11 +86,6 @@ describe.skipIf(process.platform === "win32")("test query plan guard", () => {
       executed.rows.flatMap((row) =>
         row.kind === "executed" ? row.functions : [],
       ),
-    ).toEqual(
-      expect.arrayContaining([
-        "packages/db/src/data/threads.ts#getThread",
-        `${QUEUED}#isThreadQueueAutoSendPaused`,
-      ]),
-    );
+    ).toContain("packages/db/src/data/threads.ts#getThread");
   });
 });

@@ -9,11 +9,9 @@ import {
   getEnvironment,
   getOwnerUserId,
   getThread,
-  listQueuedThreadMessages,
   pinThread,
   projectAttachmentThreads,
   threads,
-  setQueuedThreadMessageGroupBoundary,
   setThreadExecutionOverride,
 } from "@bb/db";
 import {
@@ -40,9 +38,7 @@ import { storeAttachment } from "../../src/services/projects/attachments.js";
 import { createAppUpdateSendHold } from "../../src/services/system/app-update-send-hold.js";
 import * as placement from "../../src/services/threads/thread-environment-placement.js";
 import { appendClientTurnEventInTransaction } from "../../src/services/threads/thread-events.js";
-import { sendQueuedMessage } from "../../src/services/threads/queued-messages.js";
 import { sendThreadMessage } from "../../src/services/threads/thread-send.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import {
   listQueuedCommands,
   listQueuedThreadCommands,
@@ -71,6 +67,12 @@ import {
   type TestAppHarness,
 } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  listQueuedThreadMessages,
+  setQueuedThreadMessageGroupBoundary,
+  sendQueuedMessage,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 function seedForkSource(
   harness: TestAppHarness,

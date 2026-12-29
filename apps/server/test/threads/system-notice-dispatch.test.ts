@@ -1,10 +1,4 @@
-import {
-  claimQueuedThreadMessageGroup,
-  listQueuedThreadMessages,
-  setThreadExecutionOverride,
-  updateQueuedThreadMessage,
-  getOwnerUserId,
-} from "@bb/db";
+import { setThreadExecutionOverride, getOwnerUserId } from "@bb/db";
 import {
   turnRequestEventDataSchema,
   type TurnRequestEventData,
@@ -23,13 +17,9 @@ import {
 import { queueChildThreadTurnNotificationBestEffort } from "../../src/services/threads/child-thread-notifications.js";
 import { queueChildThreadNeedsAttentionNotificationBestEffort } from "../../src/services/threads/child-thread-notifications.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
-import {
-  createQueuedMessageForThread,
-  releaseOrphanedQueuedMessageDispatchClaims,
-} from "../../src/services/threads/queued-messages.js";
+import { createQueuedMessageForThread } from "../../src/services/threads/queued-messages.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import { createThreadFromRequest } from "../../src/services/threads/thread-create.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { onDaemonSocketOpen } from "../../src/ws/daemon-protocol.js";
 import {
   listQueuedThreadCommands,
@@ -53,6 +43,13 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  claimQueuedThreadMessageGroup,
+  listQueuedThreadMessages,
+  updateQueuedThreadMessage,
+  releaseOrphanedQueuedMessageDispatchClaims,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/system-notice-project";
 

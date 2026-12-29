@@ -1,7 +1,7 @@
 import type { QueryPlanAllowlistEntry } from "./query-plan-guard.js";
 
 const EVENTS = "packages/db/src/data/events.ts";
-const QUEUED = "packages/db/src/data/queued-thread-messages.ts";
+const QUEUED = "plugins/threads/queue/store.ts";
 const THREADS = "packages/db/src/data/threads.ts";
 
 function acceptedEventsIndex(

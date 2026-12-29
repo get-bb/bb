@@ -1,11 +1,4 @@
-import {
-  createPerson,
-  createQueuedThreadMessage,
-  getOwnerUserId,
-  listQueuedThreadMessages,
-  threads,
-  users,
-} from "@bb/db";
+import { createPerson, getOwnerUserId, threads, users } from "@bb/db";
 import { listEvents } from "@bb/db/testing";
 import {
   turnRequestEventDataSchema,
@@ -20,6 +13,10 @@ import { readJson } from "../helpers/json.js";
 import { textInput } from "../helpers/prompt-input.js";
 import { seedThreadFixture, seedThreadRuntimeState } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+} from "../helpers/message-queue.js";
 
 function seedIdleThread(harness: TestAppHarness, hostId: string) {
   const fixture = seedThreadFixture(harness, {

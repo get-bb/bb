@@ -4,13 +4,10 @@ import {
 } from "../helpers/prompt-history.js";
 import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
 import {
-  claimQueuedThreadMessageGroup,
-  createQueuedThreadMessage,
   createPendingInteraction,
   getThread,
   listActiveBackgroundTaskCountsByThreadIds,
   listOpenBackgroundTaskItemRowsForThread,
-  listQueuedThreadMessages,
 } from "@bb/db";
 import {
   encodeClientTurnRequestIdNumber,
@@ -44,6 +41,11 @@ import {
 import { readJson } from "../helpers/json.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  claimQueuedThreadMessageGroup,
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+} from "../helpers/message-queue.js";
 
 const MESSAGE_EDIT_PROVIDERS = ["codex", "pi", "claude-code"] as const;
 const MESSAGE_EDIT_SCENARIOS = [

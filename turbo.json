@@ -690,6 +690,21 @@
     "typecheck": {
       "dependsOn": ["topo"]
     },
+    "@bb/db#test": {
+      "env": ["BB_QUERY_PLAN_EXECUTED", "BB_QUERY_PLAN_REPORT"],
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "topo",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/vitest*.ts",
+        "$TURBO_ROOT$/plugins/threads/queue/*.ts"
+      ],
+      "outputs": [".query-plan/**"]
+    },
     "@bb/db#typecheck": {
       "dependsOn": [
         "topo",
@@ -701,6 +716,7 @@
         "$TURBO_ROOT$/plugins/account-pool/src/**",
         "$TURBO_ROOT$/plugins/automations/src/**",
         "$TURBO_ROOT$/plugins/prompt-history/*.ts",
+        "$TURBO_ROOT$/plugins/threads/queue/*.ts",
         "$TURBO_ROOT$/plugins/workflows/src/**"
       ]
     },

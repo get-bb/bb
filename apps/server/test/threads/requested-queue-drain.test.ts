@@ -1,10 +1,3 @@
-import {
-  claimNextQueuedThreadMessageGroup,
-  createQueuedThreadMessage,
-  listQueuedThreadMessages,
-  setQueuedThreadMessageFailureReason,
-  setQueuedThreadMessageGroupBoundary,
-} from "@bb/db";
 import { turnRequestEventDataSchema } from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +28,14 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  restartTestMessageQueue,
+  claimNextQueuedThreadMessageGroup,
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+  setQueuedThreadMessageFailureReason,
+  setQueuedThreadMessageGroupBoundary,
+} from "../helpers/message-queue.js";
 
 function runTimeWake(harness: TestAppHarness, now: number): Promise<void> {
   return runQueuedMessageDispatch(harness.deps, { kind: "time-reached", now });
@@ -930,11 +931,13 @@ describe("queue recovery", () => {
         },
       });
 
+      vi.spyOn(
+        harness.pluginService,
+        "isPluginExpectedToRun",
+      ).mockImplementation((pluginId) => pluginId !== "missing");
       await runQueuedMessageDispatch(harness.deps, {
         kind: "orphaned-plugin-recovery",
-        plugins: {
-          isPluginExpectedToRun: (pluginId) => pluginId !== "missing",
-        },
+        now: Date.now(),
       });
 
       expect(listQueuedThreadMessages(harness.db, missing.id)).toEqual([]);
@@ -972,6 +975,7 @@ describe("queue recovery", () => {
       expect(await listedIds()).toEqual([]);
 
       await runStartupRecoverySweep(harness.deps);
+      restartTestMessageQueue(harness.deps);
 
       expect(await listedIds()).toEqual([queued.id]);
       await runQueuedMessageDispatch(harness.deps, {

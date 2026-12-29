@@ -35,7 +35,6 @@ export * from "./project-sources.js";
 export * from "./project-source-folders.js";
 export * from "./projects.js";
 export * from "./provider-model-catalogs.js";
-export * from "./queued-thread-messages.js";
 export * from "./retained-event-outputs.js";
 export * from "./thread-files.js";
 export * from "./server-move.js";

@@ -12,10 +12,10 @@ import {
 export function createTestThreadTitles(aiServices: AiServices): ThreadTitles {
   const { provider } = createProvider(
     Contract as unknown as GraphService,
-    createTitles({
+    createTitles(() => ({
       complete: ({ label = "", log, ...input }, options) =>
         aiServices.complete({ ...input, label, log }, options),
-    }),
+    })),
     {
       plugin: "bb--threads",
       signal: new AbortController().signal,

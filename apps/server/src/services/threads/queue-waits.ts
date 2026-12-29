@@ -1,15 +1,4 @@
-import {
-  moveQueuedThreadMessageToFrontInTransaction,
-  clearQueuedThreadMessageWaitingOn,
-  createQueuedThreadMessageInTransaction,
-  getThread,
-  requeueClaimedQueuedThreadMessages,
-  type ClaimedQueuedThreadMessageRow,
-  type DbConnection,
-  type DbNotifier,
-  type DbQueryConnection,
-  type QueuedThreadMessageRow,
-} from "@bb/db";
+import { getThread, type DbQueryConnection } from "@bb/db";
 import type {
   PromptInput,
   QueuedMessageDeliveryMode,
@@ -22,46 +11,23 @@ import type {
   ThreadCreateOrigin,
   ThreadQueuedMessage,
 } from "@bb/domain";
+import type { ClaimedMessage } from "@get-bb/plugin/bb-only";
 import { ApiError } from "../../errors.js";
-import {
-  emitPluginMessageDispatched,
-  emitPluginMessageQueued,
-} from "../plugins/plugin-thread-events.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import { emitPluginMessageDispatched } from "../plugins/plugin-thread-events.js";
+import { queueOf, requireQueue } from "./message-queue.js";
 import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
 import { ensureThreadQueueIsWritable } from "./thread-send.js";
-
-type QueueWaitDeps = { db: DbQueryConnection; hub: DbNotifier };
 
 export const QUEUED_MESSAGE_CLAIM_LOST_CODE = "queued_message_claim_lost";
 export const QUEUED_MESSAGE_AUTO_SEND_PAUSED_CODE =
   "queued_message_auto_send_paused";
 
-export function createQueuedMessageClaimLostError(): ApiError {
+function claimLostError(): ApiError {
   return new ApiError(
     409,
     QUEUED_MESSAGE_CLAIM_LOST_CODE,
     "Queued message claim expired before it could be sent",
   );
-}
-
-export function createQueuedMessageAutoSendPausedError(): ApiError {
-  return new ApiError(
-    409,
-    QUEUED_MESSAGE_AUTO_SEND_PAUSED_CODE,
-    "Queued message auto-send was paused by a manual stop",
-  );
-}
-
-/**
- * A settling row, for the plugin event its transition raises.
- *
- * A wait is narrated by the queue rows above the composer, which read the
- * row's own columns — so a settle has nothing to write down, only somebody to
- * tell.
- */
-export interface SettleQueueRowArgs {
-  rows: readonly QueuedThreadMessageRow[];
 }
 
 /** The message a queued row will carry, as the queueing site supplies it. */
@@ -81,7 +47,7 @@ export interface QueuedDispatchMessage {
   /** Non-null only when core is queueing one of its own system notices. */
   systemNotice: QueuedMessageSystemNotice | null;
   deliveryMode: QueuedMessageDeliveryMode;
-  executionInputSources: QueuedThreadMessageRow["executionInputSources"];
+  executionInputSources: ClaimedMessage["executionSources"];
   compactFirst: boolean;
 }
 
@@ -91,134 +57,109 @@ export interface RecordQueuedMessageWaitArgs {
   placement: "back" | "front";
   waitingOn: QueuedMessageWaitingOn;
   /**
-   * The sender's time, while it is still ahead, for the row this call CREATES
-   * (`claimed` is null). Only the sender's time lives here, so whatever the
-   * row waits on, it never dispatches before it. Ignored on a re-queue: each
-   * claimed row keeps its own time (see `preserveSchedule`), because the rows
-   * of a group can carry different times and one shared value would overwrite
-   * them.
+   * The sender's time, while it is still ahead, for a message that is not in
+   * the queue yet. A message that goes back keeps its own time.
    */
   sendAt: number | null;
   recheckAt: number | null;
-  /**
-   * Rows already claimed from the queue that this call is RETURNING rather
-   * than creating. Present on every drain re-attempt; absent when an inline
-   * send is queued for the first time.
-   */
-  claimed: readonly ClaimedQueuedThreadMessageRow[] | null;
-  /**
-   * On a re-queue (`claimed` present), whether each claimed row keeps its own
-   * time while that time is still ahead. False for an explicit Send now, which
-   * clears it. Ignored when the row is created.
-   */
+  /** The messages that go back. Null for one that is not in the queue yet. */
+  claimed: readonly ClaimedMessage[] | null;
+  /** Whether messages that go back keep a time that is still ahead. */
   preserveSchedule: boolean;
 }
 
 /**
- * Records that a dispatch is waiting: the single place a queued row comes into
- * existence or has its wait rewritten.
- *
- * Creating and re-queueing are one function because they are one concept —
- * "this message is waiting, and here is why" — and because every caller reaches
- * it from the same place in {@link attemptDispatch}. The difference is only
- * whether a row already exists: a drain re-attempt hands back the rows it
- * claimed, an inline attempt has none yet.
- *
- * Returns the row the wait now sits on, or null when a re-queue lost its row
- * (deleted under the drain), which the caller treats as "nothing to do".
+ * Puts a message that cannot go now in the queue, or back in it. Returns null
+ * when a message that should go back is no longer there.
  */
 export function recordQueuedMessageWait(
-  deps: QueueWaitDeps,
+  deps: { db: DbQueryConnection },
   args: RecordQueuedMessageWaitArgs,
 ): ThreadQueuedMessage | null {
-  const claimed = args.claimed ?? [];
-  const leadClaim = claimed[0];
-  let rows: QueuedThreadMessageRow[];
-
-  if (leadClaim === undefined) {
-    const queued = deps.db.transaction(
-      (tx) => {
-        const currentThread = getThread(tx, args.thread.id);
-        if (!currentThread) {
-          throw new ApiError(404, "thread_not_found", "Thread not found");
-        }
-        ensureThreadQueueIsWritable(currentThread);
-        assertThreadHostAcceptsWork(tx, args.thread);
-        const created = createQueuedThreadMessageInTransaction(tx, {
-          threadId: args.thread.id,
-          content: args.message.input,
-          senderThreadId: args.message.senderThreadId,
-          senderUserId: args.message.senderUserId,
-          origin: args.message.origin,
-          originPluginId: args.message.originPluginId,
-          requestedBy: args.message.requestedBy,
-          model: args.message.execution.model,
-          reasoningLevel: args.message.execution.reasoningLevel,
-          permissionMode: args.message.execution.permissionMode,
-          serviceTier: args.message.execution.serviceTier,
-          waitingOn: args.waitingOn,
-          sendAt: args.sendAt,
-          ...(args.recheckAt === null ? {} : { recheckAt: args.recheckAt }),
-          payload: args.message.payload,
-          systemNotice: args.message.systemNotice,
-          deliveryMode: args.message.deliveryMode,
-          executionInputSources: args.message.executionInputSources,
-          compactFirst: args.message.compactFirst,
-        });
-        return args.placement === "front"
-          ? moveQueuedThreadMessageToFrontInTransaction(tx, created)
-          : created;
-      },
-      { behavior: "immediate" },
-    );
-    rows = [queued];
-  } else {
-    rows = requeueClaimedQueuedThreadMessages(deps.db, deps.hub, {
-      claims: claimed.map((claim) => ({
-        id: claim.id,
-        claimToken: claim.claimToken,
-      })),
-      threadId: args.thread.id,
+  const { claimed, message, thread } = args;
+  if (claimed !== null && claimed.length > 0) {
+    const queue = queueOf(deps.db);
+    if (queue === undefined) throw claimLostError();
+    const [lead] = queue.putBack({
+      claims: claimed,
+      threadId: thread.id,
       waitingOn: args.waitingOn,
-      preserveSchedule: args.preserveSchedule,
+      keepTime: args.preserveSchedule,
       recheckAt: args.recheckAt,
-      compactFirstDone: !args.message.compactFirst,
+      compacted: !message.compactFirst,
     });
+    return lead ?? null;
   }
-
-  const entries = rows.map(toThreadQueuedMessage);
-  const entry = entries[0];
-  if (entry === undefined) {
-    // The claim no longer holds: the row was deleted under the drain, or a
-    // stale-claim sweep reclaimed it. Either way there is no row left to queue.
-    return null;
-  }
-  for (const queued of entries) emitPluginMessageQueued(queued);
-  deps.hub.notifyThread(args.thread.id, ["queue-changed"]);
-  return entry;
+  const queue = requireQueue(deps.db);
+  return deps.db.transaction(
+    (tx) => {
+      const currentThread = getThread(tx, thread.id);
+      if (!currentThread) {
+        throw new ApiError(404, "thread_not_found", "Thread not found");
+      }
+      ensureThreadQueueIsWritable(currentThread);
+      assertThreadHostAcceptsWork(tx, thread);
+      return queue.add({
+        threadId: thread.id,
+        content: message.input,
+        senderThreadId: message.senderThreadId,
+        senderUserId: message.senderUserId,
+        origin: message.origin,
+        originPluginId: message.originPluginId,
+        requestedBy: message.requestedBy,
+        execution: {
+          model: message.execution.model,
+          reasoningLevel: message.execution.reasoningLevel,
+          permissionMode: message.execution.permissionMode,
+          serviceTier: message.execution.serviceTier,
+        },
+        executionSources: message.executionInputSources,
+        payload: message.payload,
+        systemNotice: message.systemNotice,
+        deliveryMode: message.deliveryMode,
+        compactFirst: message.compactFirst,
+        waitingOn: args.waitingOn,
+        sendAt: args.sendAt,
+        recheckAt: args.recheckAt,
+        first: args.placement === "front",
+      });
+    },
+    { behavior: "immediate" },
+  );
 }
 
 /**
- * Records that a queued row's waits all cleared and it dispatched. Called
- * AFTER the row is consumed, so a plugin listening on `message.dispatched` sees
- * the row leave the queue rather than a row that is about to.
+ * Takes the messages out of the queue in the same transaction that appends the
+ * turn request, so each is sent exactly once: whoever loses the claim finds
+ * nothing to take.
  */
-export function settleQueueRowDispatched(args: SettleQueueRowArgs): void {
-  for (const row of args.rows) {
-    emitPluginMessageDispatched(toThreadQueuedMessage(row));
-  }
-}
-
-/**
- * Drops a row's wait so the next drain re-attempts it. The row stays exactly
- * where it is in the queue; only its eligibility changes.
- */
-export function clearQueuedMessageWait(
-  deps: { db: DbConnection; hub: DbNotifier },
-  args: { queuedMessageId: string; threadId: string },
-): QueuedThreadMessageRow | null {
-  return clearQueuedThreadMessageWaitingOn(deps.db, deps.hub, {
-    id: args.queuedMessageId,
+export function takeQueuedMessages(
+  db: DbQueryConnection,
+  args: {
+    claimed: readonly ClaimedMessage[];
+    threadId: string;
+    respectManualStopPause: boolean;
+  },
+): void {
+  const taken = queueOf(db)?.take({
+    claims: args.claimed,
     threadId: args.threadId,
+    unlessStopped: args.respectManualStopPause,
   });
+  if (taken === "taken") return;
+  if (taken === "stopped") {
+    throw new ApiError(
+      409,
+      QUEUED_MESSAGE_AUTO_SEND_PAUSED_CODE,
+      "Queued message auto-send was paused by a manual stop",
+    );
+  }
+  throw claimLostError();
+}
+
+/** Called after the messages left the queue, so a plugin sees them gone. */
+export function tellQueuedMessagesDispatched(
+  claimed: readonly ClaimedMessage[],
+): void {
+  for (const { message } of claimed) emitPluginMessageDispatched(message);
 }

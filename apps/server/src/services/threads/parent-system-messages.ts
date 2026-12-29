@@ -1,17 +1,18 @@
-import { createQueuedThreadMessageInTransaction, getThread } from "@bb/db";
+import { getThread } from "@bb/db";
 import type {
   PromptInput,
   PromptMentionResource,
   PromptTextMention,
   SystemMessageKind,
   Thread,
+  ThreadQueuedMessage,
   SystemMessageSubject,
 } from "@bb/domain";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { buildExecutionOptions } from "./thread-commands.js";
-import { attemptQueuedMessageNow } from "./queued-message-dispatch.js";
-import { emitPluginMessageQueued } from "../plugins/plugin-thread-events.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import { queueOf, queueReady } from "./message-queue.js";
+import { runQueuedMessageDispatch } from "./queued-message-dispatch.js";
+import { sendNoticeWithoutQueue } from "./unqueued-notice.js";
 
 export interface ParentSystemMessageTaxonomy {
   systemMessageKind: SystemMessageKind;
@@ -150,9 +151,15 @@ export async function queueParentSystemMessage(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: QueueParentSystemMessageArgs,
 ): Promise<boolean> {
-  const row = await insertParentSystemMessage(deps, args);
-  if (row === null) return false;
-  await attemptQueuedMessageNow(deps, row);
+  const message = await insertParentSystemMessage(deps, args);
+  if (message === null) return false;
+  if (message !== "sent") {
+    await runQueuedMessageDispatch(deps, {
+      kind: "message-ready",
+      queuedMessageId: message.id,
+      threadId: message.threadId,
+    });
+  }
   return true;
 }
 
@@ -166,43 +173,45 @@ export async function queueParentSystemMessageWithoutDispatch(
 async function insertParentSystemMessage(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: QueueParentSystemMessageArgs,
-) {
-  if (!isWritableParent(getThread(deps.db, args.parentThreadId))) {
+): Promise<ThreadQueuedMessage | "sent" | null> {
+  const threadId = args.parentThreadId;
+  if (!isWritableParent(getThread(deps.db, threadId))) {
     return null;
   }
-  const execution = await buildExecutionOptions(
-    deps,
-    {},
-    { threadId: args.parentThreadId },
-  );
-  const row = deps.db.transaction(
-    (tx) => {
-      if (!isWritableParent(getThread(tx, args.parentThreadId))) return null;
-      return createQueuedThreadMessageInTransaction(tx, {
-        threadId: args.parentThreadId,
-        content: args.input,
-        senderThreadId: null,
-        senderUserId: null,
-        model: execution.model,
-        reasoningLevel: execution.reasoningLevel,
-        permissionMode: execution.permissionMode,
-        serviceTier: execution.serviceTier,
-        waitingOn: null,
-        sendAt: null,
-        payload: { kind: "inline" },
-        systemNotice: {
-          kind: args.systemMessageKind,
-          subject: args.systemMessageSubject,
-        },
-        deliveryMode: "steer-if-supported",
-      });
-    },
+  const { model, reasoningLevel, permissionMode, serviceTier } =
+    await buildExecutionOptions(deps, {}, { threadId });
+  await queueReady(deps.db);
+  const systemNotice = {
+    kind: args.systemMessageKind,
+    subject: args.systemMessageSubject,
+  };
+  const queue = queueOf(deps.db);
+  if (queue === undefined) {
+    const sent = await sendNoticeWithoutQueue(deps, {
+      input: args.input,
+      notice: systemNotice,
+      threadId,
+    });
+    return sent ? "sent" : null;
+  }
+  return deps.db.transaction(
+    (tx) =>
+      isWritableParent(getThread(tx, threadId))
+        ? queue.add({
+            threadId,
+            content: args.input,
+            senderThreadId: null,
+            senderUserId: null,
+            execution: { model, reasoningLevel, permissionMode, serviceTier },
+            waitingOn: null,
+            sendAt: null,
+            payload: { kind: "inline" },
+            systemNotice,
+            deliveryMode: "steer-if-supported",
+          })
+        : null,
     { behavior: "immediate" },
   );
-  if (row === null) return null;
-  emitPluginMessageQueued(toThreadQueuedMessage(row));
-  deps.hub.notifyThread(args.parentThreadId, ["queue-changed"]);
-  return row;
 }
 
 function isWritableParent(thread: Thread | null): thread is Thread {

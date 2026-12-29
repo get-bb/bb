@@ -26,7 +26,6 @@ import {
   parentSystemThreadLabel,
   type ParentSystemInputSegment,
 } from "./parent-system-messages.js";
-import { requestQueuedMessageDispatchAt } from "./queued-message-dispatch.js";
 import { systemMessageKindForTemplate } from "./system-message-kind.js";
 import { buildExecutionOptions } from "./thread-commands.js";
 import {
@@ -216,7 +215,7 @@ function postThreadOwnershipNotice(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: PostThreadOwnershipNoticeArgs,
 ): void {
-  const row = postCoalescedSystemNotice<ThreadOwnershipNoticeEntry[]>(deps, {
+  postCoalescedSystemNotice<ThreadOwnershipNoticeEntry[]>(deps, {
     coalesceKey: THREAD_OWNERSHIP_NOTICE_COALESCE_KEY,
     execution: args.execution,
     merge: (previous) =>
@@ -226,9 +225,6 @@ function postThreadOwnershipNotice(
     threadId: args.parentThreadId,
     windowMs: THREAD_OWNERSHIP_NOTICE_WINDOW_MS,
   });
-  if (row !== null && row.state === "scheduled" && row.sendAt !== null) {
-    requestQueuedMessageDispatchAt(deps, row.sendAt);
-  }
 }
 
 function getWritableParent(

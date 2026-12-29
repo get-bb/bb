@@ -51,6 +51,14 @@ export const AgentSkills: CoreService<"agent-skills", Core.AgentSkills> = core(
 /** What to call a thread. The bundled Threads plugin provides it. */
 export const ThreadTitles: CoreService<"thread-titles", Core.ThreadTitles> =
   core("thread-titles", {});
+/** The messages that wait for a thread. The bundled Threads plugin provides it. */
+export const MessageQueue: CoreService<"message-queue", Core.MessageQueue> =
+  core("message-queue", {});
+/** Sends the messages that a plugin's `MessageQueue` hands over. */
+export const MessageDelivery: CoreService<
+  "message-delivery",
+  Core.MessageDelivery
+> = core("message-delivery", {});
 /** Where bb finds skills to install. The bundled Skills marketplace plugin provides it from skills.sh. */
 export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
   core("skill-registry", {});
@@ -77,6 +85,17 @@ export type {
   SetupFailureDetail,
   SetupFailureStage,
   SetupGuideSectionProps,
+} from "@get-bb/plugin-sdk/internal/graph-types";
+export type {
+  ClaimedMessage,
+  DeliveryFailure,
+  QueueChange,
+  QueuedExecution,
+  QueuedExecutionSources,
+  QueuedMessageCounts,
+  QueuedMessageDraft,
+  QueuedMessageRef,
+  QueueWake,
 } from "@get-bb/plugin-sdk/internal/graph-types";
 export type {
   TerminalEnd,

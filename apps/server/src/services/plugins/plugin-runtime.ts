@@ -578,6 +578,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   contexts.follow("prompt-history", (provider) =>
     deps.promptHistory?.connect(provider),
   );
+  contexts.follow("message-queue", (provider) =>
+    deps.messageQueue?.connect(provider),
+  );
   contexts.follow("thread-titles", (provider) =>
     deps.threadTitles?.connect(provider),
   );
@@ -2209,6 +2212,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       bundled: row.sourceKind === "builtin",
       terminalShells: (onDispose) =>
         deps.terminalSessions?.shellsFor(row.id, onDispose),
+      messageDelivery: () => deps.messageQueue?.delivery,
       pluginId: row.id,
       pluginLog,
       db: deps.db,

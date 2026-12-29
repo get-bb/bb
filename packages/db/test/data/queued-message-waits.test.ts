@@ -13,16 +13,6 @@
 import { describe, expect, it } from "vitest";
 import type { PromptInput } from "@bb/domain";
 import { noopNotifier } from "../../src/notifier.js";
-import {
-  claimQueuedThreadMessageGroup,
-  clearQueuedThreadMessageWaitingOn,
-  createQueuedThreadMessage,
-  getQueuedThreadMessage,
-  listDueScheduledQueuedThreadMessages,
-  listQueuedThreadMessagesByWaitHolder,
-  listQueuedThreadMessagesWaitingOnKind,
-  setQueuedThreadMessageWaitingOn,
-} from "../../src/data/queued-thread-messages.js";
 import { createProject } from "../../src/data/projects.js";
 import {
   archiveThread,
@@ -33,6 +23,7 @@ import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
+import { claimQueuedThreadMessageGroup, clearQueuedThreadMessageWaitingOn, createQueuedThreadMessage, getQueuedThreadMessage, listDueScheduledQueuedThreadMessages, listQueuedThreadMessagesByWaitHolder, listQueuedThreadMessagesWaitingOnKind, setQueuedThreadMessageWaitingOn } from "../../../../plugins/threads/queue/store.js";
 function textInput(text: string): PromptInput[] {
   return [{ type: "text", text, mentions: [] }];
 }

@@ -5,7 +5,6 @@ import {
   getLatestSessionForHost,
   getNonDestroyedHostByLaunchKey,
   getThread,
-  listQueuedThreadMessages,
   setProjectGitRemoteUrlIfMissing,
   getOwnerUserId,
 } from "@bb/db";
@@ -39,6 +38,7 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 afterEach(() => {
   clearAllThreadProvisionSchedules();

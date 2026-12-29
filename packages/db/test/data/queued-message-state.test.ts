@@ -1,21 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { PERSONAL_PROJECT_ID, type QueuedMessageWaitingOn } from "@bb/domain";
 import { noopNotifier } from "../../src/notifier.js";
-import {
-  claimQueuedThreadMessageGroup,
-  clearQueuedThreadMessageWaitingOn,
-  createQueuedThreadMessage,
-  getQueuedThreadMessage,
-  releaseQueuedMessageClaim,
-  releaseStaleQueuedMessageClaims,
-  requeueClaimedQueuedThreadMessages,
-  setQueuedThreadMessageFailureReason,
-  setQueuedThreadMessageWaitingOn,
-} from "../../src/data/queued-thread-messages.js";
 import { createThread } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
+import { claimQueuedThreadMessageGroup, clearQueuedThreadMessageWaitingOn, createQueuedThreadMessage, getQueuedThreadMessage, releaseQueuedMessageClaim, releaseStaleQueuedMessageClaims, requeueClaimedQueuedThreadMessages, setQueuedThreadMessageFailureReason, setQueuedThreadMessageWaitingOn } from "../../../../plugins/threads/queue/store.js";
 const RETRY_DELAYS_MS = [10, 20] as const;
 
 function setup() {

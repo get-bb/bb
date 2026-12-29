@@ -3,7 +3,6 @@ import {
   createConnection,
   getLatestThreadSequence,
   getThread,
-  listQueuedThreadMessages,
   getAppSettings,
   setAppSettings,
   threads,
@@ -28,7 +27,6 @@ import { moveThreadStatus } from "../helpers/thread-status.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
 import { retryFailedTurn } from "../../src/services/threads/turn-retry.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import {
   internalAuthHeaders,
   registerTestHostRpcCapture,
@@ -53,6 +51,10 @@ import {
   type TestAppHarness,
 } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  listQueuedThreadMessages,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const HOST_ID = "host-restart";
 const RESUMED_WHILE_WORKING = expect.stringContaining(

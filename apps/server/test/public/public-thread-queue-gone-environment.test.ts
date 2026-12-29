@@ -1,11 +1,4 @@
-import {
-  archiveThread,
-  getEnvironment,
-  getThread,
-  listIdleThreadsWithQueuedMessages,
-  listQueuedThreadMessages,
-  updateHost,
-} from "@bb/db";
+import { archiveThread, getEnvironment, getThread, updateHost } from "@bb/db";
 import { applyEnvironmentLifecycleEvent } from "@bb/db/internal-environment-lifecycle";
 import {
   encodeClientTurnRequestIdNumber,
@@ -25,6 +18,10 @@ import {
   seedTurnStarted,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  listIdleThreadsWithQueuedMessages,
+  listQueuedThreadMessages,
+} from "../helpers/message-queue.js";
 
 const earlierTurnEventData = {
   direction: "outbound",

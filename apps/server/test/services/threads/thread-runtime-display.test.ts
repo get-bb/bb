@@ -6,14 +6,11 @@ import {
   closeSession,
   createEnvironment,
   createProject,
-  createQueuedThreadMessage,
   createThread,
   hostDaemonSessions,
-  listQueuedThreadMessages,
   listThreadsWithPendingInteractionState,
   noopNotifier,
   openSession,
-  setQueuedThreadMessageFailureReason,
   upsertHost,
   updateThread,
   type DbConnection,
@@ -42,6 +39,12 @@ import {
 } from "../../../src/services/threads/thread-runtime-display.js";
 import { NotificationHub } from "../../../src/ws/hub.js";
 import { createTestProviderRegistry } from "../../helpers/provider-registry.js";
+import {
+  createTestMessageQueue,
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+  setQueuedThreadMessageFailureReason,
+} from "../../helpers/message-queue.js";
 
 const providerRegistry = await createTestProviderRegistry();
 
@@ -131,6 +134,7 @@ function turnRequestData({
 
 function setup(): SetupResult {
   const db = createMigratedConnection();
+  createTestMessageQueue(db);
   const hub = new NotificationHub();
   const host = upsertHost(db, noopNotifier, {
     id: "host-runtime-display",

@@ -1,23 +1,12 @@
-import {
-  afterCommit,
-  createQueuedThreadMessageInTransaction,
-  getThread,
-  deleteCoalescedQueuedThreadMessageInTransaction,
-  getPendingCoalescedQueuedThreadMessage,
-  updateCoalescedQueuedThreadMessageInTransaction,
-  type QueuedThreadMessageRow,
-} from "@bb/db";
+import { afterCommit } from "@bb/db";
 import type {
   PromptInput,
   QueuedMessageSystemNotice,
   ResolvedThreadExecutionOptions,
 } from "@bb/domain";
-import type { AppDeps } from "../../types.js";
-import {
-  emitPluginMessageCancelled,
-  emitPluginMessageQueued,
-} from "../plugins/plugin-thread-events.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
+import { queueOf } from "./message-queue.js";
+import { sendNoticeWithoutQueue } from "./unqueued-notice.js";
 
 export interface CoalescedNotice<State> {
   input: PromptInput[];
@@ -34,89 +23,40 @@ export interface PostCoalescedSystemNoticeArgs<State> {
   windowMs: number;
 }
 
-type CoalescedNoticeWrite =
-  | { kind: "created"; row: QueuedThreadMessageRow }
-  | { kind: "merged"; row: QueuedThreadMessageRow }
-  | { kind: "withdrawn"; row: QueuedThreadMessageRow }
-  | { kind: "none" };
-
 export function postCoalescedSystemNotice<State>(
-  deps: Pick<AppDeps, "db" | "hub">,
+  deps: LoggedPendingInteractionWorkSessionDeps,
   args: PostCoalescedSystemNoticeArgs<State>,
-): QueuedThreadMessageRow | null {
-  const sendAt = Date.now() + args.windowMs;
-  const write = deps.db.transaction(
-    (tx): CoalescedNoticeWrite => {
-      const thread = getThread(tx, args.threadId);
-      if (
-        thread === null ||
-        thread.archivedAt !== null ||
-        thread.deletedAt !== null
-      )
-        return { kind: "none" };
-      const pending = getPendingCoalescedQueuedThreadMessage(tx, {
-        coalesceKey: args.coalesceKey,
+): void {
+  const queue = queueOf(deps.db);
+  if (queue === undefined) {
+    const next = args.merge(null);
+    if (next === null) return;
+    afterCommit(deps.db, () => {
+      void sendNoticeWithoutQueue(deps, {
+        input: next.input,
+        notice: next.notice,
         threadId: args.threadId,
       });
+    });
+    return;
+  }
+  const { model, reasoningLevel, permissionMode, serviceTier } = args.execution;
+  queue.notice({
+    threadId: args.threadId,
+    key: args.coalesceKey,
+    windowMs: args.windowMs,
+    execution: { model, reasoningLevel, permissionMode, serviceTier },
+    merge(earlier) {
       const next = args.merge(
-        pending?.coalesceState == null
-          ? null
-          : args.parseState(pending.coalesceState),
+        earlier === null ? null : args.parseState(earlier),
       );
-      if (next === null) {
-        const withdrawn =
-          pending === null
-            ? null
-            : deleteCoalescedQueuedThreadMessageInTransaction(tx, pending);
-        return withdrawn === null
-          ? { kind: "none" }
-          : { kind: "withdrawn", row: withdrawn };
-      }
-      const merged =
-        pending === null
-          ? null
-          : updateCoalescedQueuedThreadMessageInTransaction(tx, {
-              coalesceState: JSON.stringify(next.state),
-              content: next.input,
-              id: pending.id,
-              systemNotice: next.notice,
-              threadId: args.threadId,
-              windowEndsAt: sendAt,
-            });
-      if (merged !== null) return { kind: "merged", row: merged };
-      return {
-        kind: "created",
-        row: createQueuedThreadMessageInTransaction(tx, {
-          threadId: args.threadId,
+      return (
+        next && {
           content: next.input,
-          senderThreadId: null,
-          senderUserId: null,
-          model: args.execution.model,
-          reasoningLevel: args.execution.reasoningLevel,
-          permissionMode: args.execution.permissionMode,
-          serviceTier: args.execution.serviceTier,
-          waitingOn: { kind: "time" },
-          sendAt,
-          payload: { kind: "inline" },
-          systemNotice: next.notice,
-          deliveryMode: "steer-if-supported",
-          coalesce: {
-            key: args.coalesceKey,
-            state: JSON.stringify(next.state),
-          },
-        }),
-      };
+          notice: next.notice,
+          state: JSON.stringify(next.state),
+        }
+      );
     },
-    { behavior: "immediate" },
-  );
-  if (write.kind === "none") return null;
-  afterCommit(deps.db, () => {
-    if (write.kind === "created") {
-      emitPluginMessageQueued(toThreadQueuedMessage(write.row));
-    } else if (write.kind === "withdrawn") {
-      emitPluginMessageCancelled(toThreadQueuedMessage(write.row));
-    }
-    deps.hub.notifyThread(args.threadId, ["queue-changed"]);
   });
-  return write.kind === "withdrawn" ? null : write.row;
 }

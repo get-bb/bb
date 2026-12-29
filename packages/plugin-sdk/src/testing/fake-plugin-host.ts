@@ -1658,6 +1658,9 @@ function createFakePluginHostInternal(
       throw new Error("Pass fakeService(ThreadWrites) in services");
     },
     internal_DO_NOT_USE_people: fakePeople.service,
+    get internal_DO_NOT_USE_messageDelivery(): never {
+      throw new Error("Pass fakeService(MessageDelivery, ...) in services");
+    },
     get internal_DO_NOT_USE_terminalShells(): never {
       throw new Error("Pass fakeService(TerminalShells, ...) in services");
     },

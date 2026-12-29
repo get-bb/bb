@@ -1,4 +1,3 @@
-import { listQueuedThreadMessages } from "@bb/db";
 import {
   IDEMPOTENCY_KEY_HEADER,
   sendMessageResponseSchema,
@@ -15,6 +14,7 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 function seedIdleThread(harness: TestAppHarness, value: string) {
   const { host } = seedHostSession(harness.deps, {

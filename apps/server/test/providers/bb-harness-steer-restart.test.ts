@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  environments,
-  hosts,
-  listQueuedThreadMessages,
-  readThreadRunState,
-} from "@bb/db";
+import { environments, hosts, readThreadRunState } from "@bb/db";
 import { deliverDetachedToolResult } from "../../src/services/plugins/detached-tool-result-delivery.js";
 import {
   runPeriodicSweeps,
@@ -45,6 +40,7 @@ import {
   createTestAppHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 const SLOW = 40_000;
 vi.setConfig({ testTimeout: 60_000 });

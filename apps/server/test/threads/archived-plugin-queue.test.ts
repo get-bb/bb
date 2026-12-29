@@ -1,4 +1,4 @@
-import { getOwnerUserId, listQueuedThreadMessages } from "@bb/db";
+import { getOwnerUserId } from "@bb/db";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -11,6 +11,7 @@ import { createThreadFromRequest } from "../../src/services/threads/thread-creat
 import { textInput } from "../helpers/prompt-input.js";
 import { seedHostSession, seedProjectWithSource } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 describe("plugin-held first messages on archived threads", () => {
   it("leaves the queued message untouched when the plugin rechecks an archived thread", async () => {

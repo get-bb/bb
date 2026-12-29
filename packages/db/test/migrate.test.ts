@@ -35,7 +35,6 @@ import {
 } from "./helpers/rewind.js";
 import { defaultAppSettings } from "@bb/domain";
 import {
-  createQueuedThreadMessage,
   createThread,
   createConnection,
   createProject,
@@ -53,6 +52,7 @@ import {
 } from "../src/testing.js";
 
 import { getOwnerUserId } from "../src/data/users.js";
+import { createQueuedThreadMessage } from "../../../plugins/threads/queue/store.js";
 type InsertMigrationParameters = [string, number];
 type DeleteMigrationParameters = [number];
 type DeleteMigrationsParameters = [number, number, number, number];

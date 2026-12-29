@@ -1,13 +1,8 @@
-import {
-  createQueuedThreadMessage,
-  getLastStoredProviderThreadId,
-  listQueuedThreadMessages,
-} from "@bb/db";
+import { getLastStoredProviderThreadId } from "@bb/db";
 import { createDeferredPromise } from "@bb/test-helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as mentions from "../../src/services/plugins/plugin-mentions.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
-import { sendNextQueuedMessageIfPresent } from "../../src/services/threads/queued-messages.js";
 import {
   type HostRpcHandlerResult,
   registerHostRpcResponder,
@@ -23,6 +18,11 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+  sendNextQueuedMessageIfPresent,
+} from "../helpers/message-queue.js";
 
 afterEach(() => vi.restoreAllMocks());
 

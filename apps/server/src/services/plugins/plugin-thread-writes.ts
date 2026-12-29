@@ -1,3 +1,4 @@
+import { queueStarted } from "../threads/message-queue.js";
 import {
   rootConnectionOf,
   type DbConnection,
@@ -7,11 +8,13 @@ import {
 import type {
   MessageSent,
   ThreadRewound,
+  TurnRequested,
 } from "@get-bb/plugin-sdk/internal/graph-types";
 
 interface ThreadWriteEvents {
   messageSent: MessageSent;
   rewound: ThreadRewound;
+  turnRequested: TurnRequested;
 }
 
 interface ThreadWriteListener {
@@ -40,6 +43,7 @@ export function holdMessagesUntil(db: DbConnection, ready: Promise<void>) {
 
 export async function threadWritesHeard(db: DbConnection): Promise<void> {
   await startingOf.get(db);
+  await queueStarted(db);
 }
 
 export function emitThreadWrite<E extends keyof ThreadWriteEvents>(

@@ -33,12 +33,24 @@ export function testDatabase(
   const db = drizzle({ client: sqlite });
   sqlite.exec(`
     CREATE TABLE projects (id TEXT PRIMARY KEY);
-    CREATE TABLE environments (id TEXT PRIMARY KEY, host_id TEXT NOT NULL);
+    CREATE TABLE environments (id TEXT PRIMARY KEY, host_id TEXT NOT NULL, status TEXT NOT NULL);
     CREATE TABLE threads (
       id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       environment_id TEXT REFERENCES environments(id) ON DELETE SET NULL,
+      provider_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      archived_at INTEGER,
       deleted_at INTEGER
+    );
+    CREATE TABLE events (
+      id TEXT PRIMARY KEY,
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      sequence INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      parent_tool_call_id TEXT,
+      data TEXT NOT NULL,
+      created_at INTEGER NOT NULL
     );
   `);
   return {
@@ -57,8 +69,18 @@ export function testDatabase(
       db.insert(projects).values({ id: projectId }).onConflictDoNothing().run();
       const environmentId = hostId === undefined ? null : "env_" + id;
       if (hostId !== undefined && environmentId !== null)
-        db.insert(environments).values({ id: environmentId, hostId }).run();
-      db.insert(threads).values({ id, projectId, environmentId }).run();
+        db.insert(environments)
+          .values({ id: environmentId, hostId, status: "ready" })
+          .run();
+      db.insert(threads)
+        .values({
+          id,
+          projectId,
+          environmentId,
+          providerId: "test",
+          status: "idle",
+        })
+        .run();
     },
     close: () => void sqlite.close(),
   };

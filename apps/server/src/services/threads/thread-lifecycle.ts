@@ -1,3 +1,5 @@
+import { recoverOnceQueueStarts } from "./message-queue.js";
+import { isParentNotifiableChildThread } from "./thread-parent.js";
 import { SERVER_PLACEMENT_HOST_ID } from "../providers/server-bridge-runtime.js";
 import {
   advanceEnvironmentProvisioning,
@@ -1331,8 +1333,23 @@ export async function recoverThreadLifecyclesAfterRestart(
   deps: LoggedPendingInteractionWorkSessionDeps,
 ): Promise<number> {
   const threadIds = listThreadIdsAwaitingTurnRequestAnswers(deps.db);
-  for (const threadId of threadIds) {
-    await runThreadLifecycle(deps, threadId, { type: "server.restarted" });
+  const settle = async (ids: readonly string[]) => {
+    for (const threadId of ids) {
+      await runThreadLifecycle(deps, threadId, { type: "server.restarted" });
+    }
+  };
+  // Settling a child and telling its parent are one write, which needs the queue.
+  const children = new Set(
+    threadIds.filter((threadId) => {
+      const thread = getThread(deps.db, threadId);
+      return (
+        thread !== null && isParentNotifiableChildThread(thread, "interrupted")
+      );
+    }),
+  );
+  if (children.size > 0) {
+    recoverOnceQueueStarts(deps.db, () => settle([...children]));
   }
+  await settle(threadIds.filter((threadId) => !children.has(threadId)));
   return threadIds.length;
 }

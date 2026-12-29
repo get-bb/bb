@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listQueuedThreadMessages } from "@bb/db";
 import { builtinPluginSource } from "../../src/services/plugins/builtin-registry.js";
 import { requirePluginToolCallRegistry } from "../../src/services/plugins/plugin-tool-calls.js";
 import { runPeriodicSweeps } from "../../src/services/system/periodic-sweeps.js";
@@ -45,6 +44,7 @@ import {
   createTestAppHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 const SLOW = 40_000;
 const MODES: ToolMode[] = ["code-only", "both", "direct"];

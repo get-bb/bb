@@ -8,16 +8,12 @@ import {
   isMachineWaitingForExecution,
 } from "../machines/lifecycle.js";
 import {
-  deleteClaimedQueuedThreadMessageBatchInTransaction,
   getEnvironment,
   getAppSettings,
-  hasLiveQueuedRetry,
   isAppUpdateSendHoldSet,
   type EnvironmentRow,
   getThread,
-  isThreadQueueAutoSendPaused,
   listRunningThreads,
-  type ClaimedQueuedThreadMessageRow,
   type RunningThreadRow,
   FORK_HISTORY_COPY_MARK,
 } from "@bb/db";
@@ -39,6 +35,7 @@ import {
   type DispatchAuthor,
 } from "@bb/domain";
 import type { SendMessageRequest } from "@bb/server-contract";
+import type { ClaimedMessage } from "@get-bb/plugin/bb-only";
 import type {
   MessageDispatchHookContext,
   PluginDispatchEnvironmentIntent,
@@ -62,10 +59,9 @@ import {
   type DispatchAttemptKind,
 } from "./dispatch-hooks.js";
 import {
-  createQueuedMessageAutoSendPausedError,
-  createQueuedMessageClaimLostError,
   recordQueuedMessageWait,
-  settleQueueRowDispatched,
+  takeQueuedMessages,
+  tellQueuedMessagesDispatched,
   type QueuedDispatchMessage,
 } from "./queue-waits.js";
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
@@ -99,7 +95,7 @@ import {
   toThreadResponseFromThread,
 } from "./thread-runtime-display.js";
 import { addSenderName } from "./sender-name.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import { queueOf } from "./message-queue.js";
 import { isPreStartThreadStatus } from "./thread-status.js";
 import { queueInputForStartingTurn } from "./thread-turn-starting.js";
 import {
@@ -241,7 +237,7 @@ export type DispatchAttemptSource =
   | { kind: "inline" }
   | {
       kind: "drain";
-      claimed: ClaimedQueuedThreadMessageRow[];
+      claimed: readonly ClaimedMessage[];
       respectManualStopPause: boolean;
       /**
        * Send-now. Bypasses every plugin wait AND the row's own `sendAt`; core
@@ -485,7 +481,7 @@ async function runDispatchAttempt(
     args.executionDefaults ?? { threadId: thread.id },
   );
   const executionInputSources =
-    claimed?.[0]?.executionInputSources ?? payload.executionInputSources ?? {};
+    claimed?.[0]?.executionSources ?? payload.executionInputSources ?? {};
   const { compactFirst: _compactFirst, ...messagePayload } = payload;
   const resolvedPayload = resolveExecutionIntoPayload(
     messagePayload,
@@ -567,7 +563,7 @@ async function runDispatchAttempt(
       !sendNow &&
       args.queuePayload.kind !== "retry" &&
       retriesGoFirst &&
-      hasLiveQueuedRetry(deps.db, thread.id)
+      queueOf(deps.db)?.hasRetry(thread.id)
     ) {
       continued.outcome = waitOn({ kind: "thread-busy" });
       return;
@@ -752,7 +748,7 @@ async function runDispatchAttempt(
       originPluginId: args.originPluginId,
       startedOnBehalfOf: args.startedOnBehalfOf,
       parentThreadId: thread.parentThreadId,
-      queuedMessages: claimed?.map(toThreadQueuedMessage) ?? [],
+      queuedMessages: claimed?.map(({ message }) => message) ?? [],
       pluginSubmission: args.pluginSubmission,
       continueAfterHooks: continueThroughCoreWaits,
     });
@@ -799,7 +795,11 @@ async function runDispatchAttempt(
       throw new DispatchThreadChangedError();
     }
     if (claimed !== null) {
-      consumeClaimedRows(claimed, thread.id, respectManualStopPause)({ tx });
+      takeQueuedMessages(tx, {
+        claimed,
+        threadId: thread.id,
+        respectManualStopPause,
+      });
     }
   };
 
@@ -870,7 +870,7 @@ async function runDispatchAttempt(
       );
     }
     if (claimed !== null) {
-      settleQueueRowDispatched({ rows: claimed });
+      tellQueuedMessagesDispatched(claimed);
     }
     return { kind: "dispatched", messageSequence };
   }
@@ -919,7 +919,7 @@ async function runDispatchAttempt(
     );
   }
   if (claimed !== null) {
-    settleQueueRowDispatched({ rows: claimed });
+    tellQueuedMessagesDispatched(claimed);
   }
   return { kind: "dispatched", messageSequence };
 }
@@ -969,33 +969,9 @@ async function reattemptDispatchForThreadChange(
   );
 }
 
-/**
- * Consumes the rows a drain claimed, inside the same transaction that appends
- * the turn request. This is the exactly-once guarantee: the claim CAS picked
- * one winner, and the delete makes the dispatch and the consumption atomic, so
- * a double drain dispatches once and the loser finds nothing to claim.
- */
-function consumeClaimedRows(
-  claimed: readonly ClaimedQueuedThreadMessageRow[],
-  threadId: string,
-  respectManualStopPause: boolean,
-): SendThreadMessageTransactionPreflight {
-  return ({ tx }) => {
-    if (respectManualStopPause && isThreadQueueAutoSendPaused(tx, threadId)) {
-      throw createQueuedMessageAutoSendPausedError();
-    }
-    const consumed = deleteClaimedQueuedThreadMessageBatchInTransaction(tx, {
-      queuedMessages: claimed,
-    });
-    if (!consumed) {
-      throw createQueuedMessageClaimLostError();
-    }
-  };
-}
-
 interface AdmitPendingThreadArgs {
   author: DispatchAuthor;
-  claimed: ClaimedQueuedThreadMessageRow[] | null;
+  claimed: readonly ClaimedMessage[] | null;
   originPluginId: string | null;
   payload: SendMessageRequest & { inputGroups?: PromptInput[][] };
   respectManualStopPause: boolean;
@@ -1007,7 +983,7 @@ interface AdmitPendingThreadArgs {
 }
 
 interface PendingThreadAdmission {
-  claimedRows: readonly ClaimedQueuedThreadMessageRow[];
+  claimedRows: readonly ClaimedMessage[];
   messageSequence: number;
   startingThread: Thread;
 }
@@ -1071,11 +1047,11 @@ async function admitPendingThread(
         // so the row stays claimed for the caller to hand back rather than
         // being deleted under a message that never dispatched.
         if (args.claimed !== null && args.claimed.length > 0) {
-          consumeClaimedRows(
-            args.claimed,
-            args.thread.id,
-            args.respectManualStopPause,
-          )({ tx });
+          takeQueuedMessages(tx, {
+            claimed: args.claimed,
+            threadId: args.thread.id,
+            respectManualStopPause: args.respectManualStopPause,
+          });
         }
         const prepared = runThreadLifecycleInTransaction(
           { db: tx, hub: deps.hub, logger: deps.logger },
@@ -1137,7 +1113,7 @@ async function launchAdmittedThread(
   admission: PendingThreadAdmission,
 ): Promise<void> {
   const { claimedRows, startingThread } = admission;
-  settleQueueRowDispatched({ rows: claimedRows });
+  tellQueuedMessagesDispatched(claimedRows);
   scheduleThreadProvisioningAdvance(deps, startingThread.id);
 }
 

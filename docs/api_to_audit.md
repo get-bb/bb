@@ -2220,6 +2220,17 @@ shared tables, decide what removing a plugin does with its tables (bb keeps
 them, like the plugin's other data), and decide whether Drizzle's types may be
 part of the stable API.
 
+## `bb.internal_DO_NOT_USE_messageDelivery`
+
+Internal to bb's bundled Threads plugin, which reaches it as the experimental
+service `MessageDelivery` from `@get-bb/plugin/bb-only`. The plugin keeps the
+messages that wait for a thread and decides which goes next, as the service
+`MessageQueue`. bb sends them: it runs the turn, and has the plugin take the
+messages out of the queue in the write that saves the turn.
+
+**Audit before stabilizing.** Decide whether another plugin may keep the queue.
+It would hold every message that someone sent and that has not gone out yet.
+
 ## `bb.internal_DO_NOT_USE_onThreadWrite`
 
 Internal to plugins that ship with bb, which reach it as the events of the

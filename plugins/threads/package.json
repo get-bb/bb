@@ -3,21 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Titles your threads",
+  "description": "Keeps the messages that wait for a thread, sends them in order, and titles your threads.",
   "engines": {
     "bb": ">=0.0",
     "bbPluginSdk": ">=0.6.340"
   },
   "bb": {
     "name": "Threads",
-    "description": "Titles your threads",
+    "description": "Keeps the messages that wait for a thread, sends them in order, and titles your threads.",
     "branding": {
       "icon": "MessageSquare"
     },
     "server": "./server.ts"
   },
   "exports": {
-    "./titles": "./titles.ts"
+    "./titles": "./titles.ts",
+    "./queue": "./queue/queue.ts",
+    "./queue/context": "./queue/context.ts",
+    "./queue/send": "./queue/send.ts",
+    "./queue/catch-up": "./queue/catch-up.ts",
+    "./queue/rows": "./queue/rows.ts",
+    "./queue/store": "./queue/store.ts",
+    "./queue/table": "./queue/table.ts"
   },
   "keywords": [
     "bb-plugin"
@@ -32,13 +39,17 @@
   "dependencies": {
     "@bb/domain": "workspace:*",
     "@bb/templates": "workspace:*",
-    "@bb/text-utils": "workspace:*"
+    "@bb/text-utils": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
+    "better-sqlite3": "13.0.3",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2"

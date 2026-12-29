@@ -1,4 +1,3 @@
-import { listQueuedThreadMessages } from "@bb/db";
 import { describe, expect, it, vi } from "vitest";
 import { attributeToVerifiedCaller } from "../../src/request-context.js";
 import { textInput } from "../helpers/prompt-input.js";
@@ -8,6 +7,7 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 describe("caller attribution", () => {
   it("records a verified agent as the sender even when its request names another thread", async () => {

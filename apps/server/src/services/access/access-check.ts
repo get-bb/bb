@@ -11,7 +11,6 @@ import {
   getLatestSessionForHost,
   getOwnerUserId,
   getProject,
-  getQueuedThreadMessage,
   getThreadPlace,
   isMachineOfOthers,
   isPersonalProject,
@@ -35,6 +34,7 @@ import {
   SHARING_OFF_ERROR_CODE,
 } from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
+import { requireQueue } from "../threads/message-queue.js";
 import { requiresAuthenticatedAccess } from "../../request-access.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
 import type { ClientViewer } from "../../ws/hub.js";
@@ -286,9 +286,10 @@ export function requireQueuedMessageAuthor(
   args: { threadId: string; queuedMessageId: string },
 ): void {
   if (!caller.limited) return;
-  const message = getQueuedThreadMessage(db, args.queuedMessageId);
+  const queue = requireQueue(db);
+  const message = queue.get(args.queuedMessageId);
   if (message === null || message.threadId !== args.threadId) return;
-  const { senderUserId } = message;
+  const senderUserId = queue.writerOf(message.id);
   if (
     senderUserId === null ||
     (caller.principal.kind !== "agent" &&

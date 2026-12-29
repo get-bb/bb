@@ -1,10 +1,4 @@
-import {
-  claimQueuedThreadMessageGroup,
-  createQueuedThreadMessage,
-  getQueuedThreadMessage,
-  getThread,
-  setQueuedThreadMessageGroupBoundary,
-} from "@bb/db";
+import { getThread } from "@bb/db";
 import {
   threadQueuedMessageSchema,
   turnRequestEventDataSchema,
@@ -36,6 +30,12 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  claimQueuedThreadMessageGroup,
+  createQueuedThreadMessage,
+  getQueuedThreadMessage,
+  setQueuedThreadMessageGroupBoundary,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/queued-message-update";
 const HOUR_MS = 3_600_000;

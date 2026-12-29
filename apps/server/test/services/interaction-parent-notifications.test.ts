@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { listQueuedThreadMessages } from "@bb/db";
 import type {
   PendingInteractionCreate,
   Thread,
@@ -31,6 +30,7 @@ import {
   seedTurnStarted,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 const NOTICE_SETTLE_MS = 100;
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");

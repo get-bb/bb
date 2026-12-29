@@ -1,7 +1,7 @@
-import {
-  getOrCreateServerId,
-  listThreadIdsWithProvisioningQueueWaitsForProvider,
-} from "@bb/db";
+import { toApiError } from "./services/plugins/service-errors.js";
+import { createMessageDelivery } from "./services/threads/message-delivery.js";
+import { queueOf } from "./services/threads/message-queue.js";
+import { getOrCreateServerId } from "@bb/db";
 import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
   refreshServerAccessOrigins,
@@ -618,7 +618,10 @@ export function createApp(
     }
     throw new ApiError(401, "unauthenticated", UNAUTHENTICATED_MESSAGE);
   });
-  app.onError(createServerErrorHandler(deps.logger));
+  const respondToError = createServerErrorHandler(deps.logger);
+  app.onError((error, context) =>
+    respondToError(toApiError(error) as Error, context),
+  );
   app.get("/health", async (context) => {
     const serverMove = await readServerMoveHealth({
       dataDir: deps.config.dataDir,
@@ -871,10 +874,9 @@ export function createApp(
       registered: (providerId) => {
         void recoverServerPlacedThreads(deps, providerId)
           .then(() => {
-            for (const threadId of listThreadIdsWithProvisioningQueueWaitsForProvider(
-              deps.db,
+            for (const threadId of queueOf(deps.db)?.threadsWaitingFor({
               providerId,
-            )) {
+            }) ?? []) {
               requestQueuedMessageDispatch(deps, {
                 kind: "workspace-ready",
                 threadId,
@@ -895,6 +897,7 @@ export function createApp(
     skillRegistry: deps.skillRegistry,
     promptHistory: deps.promptHistory,
     threadTitles: deps.threadTitles,
+    messageQueue: deps.messageQueue,
     terminalSessions: deps.terminalSessions,
     ensureSharedPortTunnel: (hostId) =>
       deps.sharedPorts.ensureTunnelIdentity(hostId, () =>
@@ -932,6 +935,9 @@ export function createApp(
     watchBuiltinPluginSources:
       process.env.BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD === "1",
   });
+  deps.messageQueue.deliverWith(
+    createMessageDelivery({ ...deps, plugins: pluginService }),
+  );
   // Messages queued while a thread awaited user interaction stop waiting once
   // that interaction settles (#1650); the idle drain then delivers them.
   deps.pendingInteractions.setThreadInteractionSettledListener((threadId) => {

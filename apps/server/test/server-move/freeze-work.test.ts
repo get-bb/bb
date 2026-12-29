@@ -1,4 +1,4 @@
-import { threads, listQueuedThreadMessages } from "@bb/db";
+import { threads } from "@bb/db";
 import { sendMessageResponseSchema } from "@bb/server-contract";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +28,7 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 async function queueOfflineFollowUp(harness: TestAppHarness) {
   const host = seedHost(harness.deps, { id: "host-frozen", name: "M5" });

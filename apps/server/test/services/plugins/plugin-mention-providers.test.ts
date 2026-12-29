@@ -12,7 +12,6 @@ import {
   type PluginService,
 } from "../../../src/services/plugins/plugin-service.js";
 import type { PluginMentionSearchGroup } from "../../../src/services/plugins/plugin-service-internal.js";
-import { sendQueuedMessage } from "../../../src/services/threads/queued-messages.js";
 import { sendThreadMessage } from "../../../src/services/threads/thread-send.js";
 import {
   listQueuedThreadCommands,
@@ -32,6 +31,7 @@ import {
   type TestAppHarness,
 } from "../../helpers/test-app.js";
 import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
+import { sendQueuedMessage } from "../../helpers/message-queue.js";
 
 const BASE = "http://127.0.0.1:3334";
 const EVIL_ORIGIN = "https://evil.example";

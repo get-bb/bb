@@ -1,6 +1,9 @@
 import { withHostCleanup } from "../hosts/cleanup-context.js";
 import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
-import { requestQueuedMachineReadiness } from "../threads/queued-message-dispatch.js";
+import {
+  hasMessagesWaitingForHost,
+  requestQueuedMachineReadiness,
+} from "../threads/queued-message-dispatch.js";
 import {
   createHostId,
   getFailedTeardownEnvironmentOnHost,
@@ -23,7 +26,6 @@ import {
   listEnvironments,
   listProjectSourcesByHost,
   listProviderMachines,
-  listThreadIdsWithHostOfflineQueueWaits,
   markHostEnvironmentsDestroyed,
   machineHasLiveThreadLaunch,
   machineHasStartingThreadLaunch,
@@ -878,7 +880,7 @@ export async function requestMachineSuspension(
 ): Promise<void> {
   requireActiveSuspendableMachine(deps, hostId);
   await suspendMachine(deps, hostId, true);
-  if (listThreadIdsWithHostOfflineQueueWaits(deps.db, hostId).length > 0) {
+  if (hasMessagesWaitingForHost(deps, hostId)) {
     requestQueuedMachineReadiness(deps, hostId);
   }
 }
@@ -1434,7 +1436,7 @@ export async function sweepProviderMachine(
   if (
     row.phase !== "removing" &&
     row.suspendedAt !== null &&
-    listThreadIdsWithHostOfflineQueueWaits(deps.db, hostId).length > 0
+    hasMessagesWaitingForHost(deps, hostId)
   ) {
     await resumeMachine(deps, hostId);
     return;

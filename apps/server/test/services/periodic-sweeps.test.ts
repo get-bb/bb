@@ -8,7 +8,6 @@ import {
   noopNotifier,
   getEnvironment,
   hostDaemonSessions,
-  listQueuedThreadMessages,
   RETAINED_EVENT_OUTPUT_TARGETS,
   retainedEventOutputs,
   threads,
@@ -48,6 +47,7 @@ import {
   type TestAppHarness,
 } from "../helpers/test-app.js";
 import { defineSingleItemSweep } from "../../src/services/system/item-sweep.js";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 type ReleaseCallback = () => void;
 

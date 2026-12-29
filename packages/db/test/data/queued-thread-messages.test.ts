@@ -2,28 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { threadScope, type PromptInput } from "@bb/domain";
 import { noopNotifier } from "../../src/notifier.js";
 import { insertEvents } from "../../src/data/events.js";
-import {
-  claimNextQueuedThreadMessageGroup,
-  claimQueuedThreadMessageGroup,
-  clearQueuedThreadMessageWaitingOn,
-  createQueuedThreadMessage,
-  QueuedMessageThreadUnavailableError,
-  deleteClaimedQueuedThreadMessageBatchInTransaction,
-  deleteQueuedThreadMessage,
-  getQueuedThreadMessage,
-  holdQueuedThreadMessageForEdit,
-  listDueScheduledQueuedThreadMessages,
-  listIdleThreadsWithQueuedMessages,
-  listQueuedThreadMessages,
-  releaseQueuedMessageClaim,
-  releaseQueuedThreadMessageEditHold,
-  releaseStaleQueuedMessageClaims,
-  reorderQueuedThreadMessage,
-  requeueClaimedQueuedThreadMessages,
-  setQueuedThreadMessageFailureReason,
-  setQueuedThreadMessageGroupBoundary,
-  updateQueuedThreadMessage,
-} from "../../src/data/queued-thread-messages.js";
 import { createProject } from "../../src/data/projects.js";
 import {
   archiveThread,
@@ -34,6 +12,7 @@ import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
+import { claimNextQueuedThreadMessageGroup, claimQueuedThreadMessageGroup, clearQueuedThreadMessageWaitingOn, createQueuedThreadMessage, QueuedMessageThreadUnavailableError, deleteClaimedQueuedThreadMessageBatchInTransaction, deleteQueuedThreadMessage, getQueuedThreadMessage, holdQueuedThreadMessageForEdit, listDueScheduledQueuedThreadMessages, listIdleThreadsWithQueuedMessages, listQueuedThreadMessages, releaseQueuedMessageClaim, releaseQueuedThreadMessageEditHold, releaseStaleQueuedMessageClaims, reorderQueuedThreadMessage, requeueClaimedQueuedThreadMessages, setQueuedThreadMessageFailureReason, setQueuedThreadMessageGroupBoundary, updateQueuedThreadMessage } from "../../../../plugins/threads/queue/store.js";
 function textInput(text: string): PromptInput[] {
   return [{ type: "text", text, mentions: [] }];
 }

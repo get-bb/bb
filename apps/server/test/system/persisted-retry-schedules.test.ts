@@ -5,7 +5,6 @@ import {
   environments,
   getEnvironment,
   getHost,
-  getQueuedThreadMessage,
   hosts,
   listSweepItemFailures,
 } from "@bb/db";
@@ -26,7 +25,6 @@ import {
 import { setPluginMachineProviderBridge } from "../../src/services/plugins/plugin-machine-provider-registry.js";
 import { defineItemSweep } from "../../src/services/system/item-sweep.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { readJson } from "../helpers/json.js";
 import { installMachineProvider } from "../helpers/machine-provider.js";
 import { textInput } from "../helpers/prompt-input.js";
@@ -38,6 +36,10 @@ import {
   seedThread,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  getQueuedThreadMessage,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const SCHEDULE_COLUMN = /(^|_)(retry|retire|next_attempt)_at$/u;
 const MAX_ROUNDS = 40;

@@ -78,18 +78,8 @@ import {
   archiveUndoGraceKeepsTurnRunning,
 } from "../threads/archive-undo-grace.js";
 import { advanceThreadProvisioning } from "../threads/thread-provisioning.js";
-import {
-  dueScheduledQueueSweep,
-  failedQueueRetrySweep,
-  idleThreadQueueSweep,
-  orphanedPluginWaitSweep,
-  type QueueWaitPluginDirectory,
-} from "../threads/queued-message-dispatch.js";
+import { queueOf, type MessageQueueApi } from "../threads/message-queue.js";
 import { deliverLegacyDeferredThreadMessages } from "../threads/legacy-deferred-messages.js";
-import {
-  releaseOrphanedQueuedMessageDispatchClaims,
-  releaseStaleQueuedMessageDispatchClaims,
-} from "../threads/queued-messages.js";
 import { runEventLoopWork, runEventLoopWorkSync } from "./event-loop-work.js";
 import type { OpenPluginDatabase } from "../plugins/plugin-service.js";
 import type Database from "better-sqlite3";
@@ -111,8 +101,7 @@ interface PluginScheduleSweeper {
 type PeriodicSweepDeps = LoggedPendingInteractionWorkSessionDeps &
   Pick<AppDeps, "storedTimelines" | "walCheckpointer"> & {
     pluginSchedules: PluginScheduleSweeper;
-    /** Liveness directory for `plugin:<id>` wait holders. */
-    plugins: QueueWaitPluginDirectory & PluginDatabaseDirectory;
+    plugins: PluginDatabaseDirectory;
   };
 
 interface PluginDatabaseDirectory {
@@ -648,6 +637,18 @@ export function createThreadEventPruningJob(
   };
 }
 
+type QueueWake = Parameters<MessageQueueApi["run"]>[0];
+
+function queueSweep(
+  name: string,
+  kind: Extract<QueueWake, { now: number }>["kind"],
+): PeriodicSweepJob["sweep"] {
+  return (deps) => ({
+    name,
+    run: async (_deps, now) => queueOf(deps.db)?.run({ kind, now }),
+  });
+}
+
 export const PERIODIC_SWEEP_JOBS: readonly PeriodicSweepJob[] = [
   {
     cadenceMs: 0,
@@ -786,39 +787,35 @@ export const PERIODIC_SWEEP_JOBS: readonly PeriodicSweepJob[] = [
     category: "durable-intent-retry",
     name: "queued-message-claim-release",
     background: false,
-    sweep: (deps, now) =>
-      defineSingleItemSweep({
-        name: "queued-message-claim-release",
-        process: () => releaseStaleQueuedMessageDispatchClaims(deps, now),
-      }),
+    sweep: queueSweep("queued-message-claim-release", "release-claims"),
   },
   {
     cadenceMs: 0,
     category: "durable-intent-retry",
     name: "queued-message-auto-send",
     background: false,
-    sweep: idleThreadQueueSweep,
+    sweep: queueSweep("queued-message-auto-send", "idle-recovery"),
   },
   {
     cadenceMs: 0,
     category: "durable-intent-retry",
     name: "due-scheduled-queue-dispatch",
     background: false,
-    sweep: dueScheduledQueueSweep,
+    sweep: queueSweep("due-scheduled-queue-dispatch", "time-reached"),
   },
   {
     cadenceMs: 0,
     category: "durable-intent-retry",
     name: "failed-queue-message-retry",
     background: false,
-    sweep: failedQueueRetrySweep,
+    sweep: queueSweep("failed-queue-message-retry", "failed-retry"),
   },
   {
     cadenceMs: 0,
     category: "durable-intent-retry",
     name: "orphaned-queue-wait-clear",
     background: false,
-    sweep: (deps) => orphanedPluginWaitSweep(deps, deps.plugins),
+    sweep: queueSweep("orphaned-queue-wait-clear", "orphaned-plugin-recovery"),
   },
   {
     cadenceMs: 0,
@@ -924,19 +921,7 @@ export async function runStartupRecoverySweep(
       );
     }
   });
-  await runStartupRecoveryStep(deps, "release-queued-message-claims", () => {
-    const releasedClaims = releaseOrphanedQueuedMessageDispatchClaims(
-      deps,
-      Date.now(),
-    );
-    if (releasedClaims > 0) {
-      deps.logger.info(
-        { releasedClaims },
-        "Released queued message claims left by the previous server process",
-      );
-    }
-  });
-  await runStartupRecoveryStep(deps, "legacy-deferred-messages", () =>
+  void runStartupRecoveryStep(deps, "legacy-deferred-messages", () =>
     deliverLegacyDeferredThreadMessages(deps),
   );
   await runStartupRecoveryStep(deps, "environment-provisioning", () =>

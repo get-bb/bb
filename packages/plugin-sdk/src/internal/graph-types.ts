@@ -42,6 +42,19 @@ export type {
   TerminalSize,
   TerminalStarted,
 } from "../terminals.js";
+export type {
+  ClaimedMessage,
+  DeliveryFailure,
+  MessageDelivery,
+  MessageQueue,
+  QueueChange,
+  QueuedExecution,
+  QueuedExecutionSources,
+  QueuedMessageCounts,
+  QueuedMessageDraft,
+  QueuedMessageRef,
+  QueueWake,
+} from "../message-queue.js";
 export type { Interaction, Interactions } from "../interactions.js";
 export type {
   ProviderDeclaration,
@@ -435,7 +448,13 @@ export interface MessageSent {
   /** The machine that the thread runs on, or will run on when bb already knows it. */
   readonly hostId: string | null;
 }
-/** Someone edited a message, so bb is removing it and what followed. */
+/** A thread asks its agent for a turn. */
+export interface TurnRequested {
+  readonly threadId: string;
+  /** The first try, when this repeats a turn that failed. */
+  readonly retryOf: string | null;
+}
+/** Someone edited a message, so bb is about to remove it and what followed. */
 export interface ThreadRewound {
   readonly threadId: string;
   /** The first and the last place in the thread's history that go. */

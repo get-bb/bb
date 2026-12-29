@@ -5,25 +5,18 @@ import {
 import { refreshProviderRetirement } from "../../services/environments/environment-engine.js";
 import { refreshThreadOwnedRetirement } from "../../services/threads/thread-environment-providers.js";
 import {
-  deleteQueuedThreadMessage,
   getEnvironment,
-  getQueuedThreadMessage,
   getThread,
   listActiveVisiblePinnedThreadRootsWithPendingInteractionState,
   pinMemberThread,
   pinThread,
   reorderMemberPinnedThread,
   reorderPinnedThread,
-  reorderQueuedThreadMessage,
   setMemberThreadState,
-  setQueuedThreadMessageGroupBoundary,
   unarchiveThread,
   unpinThread,
-  updateQueuedThreadMessage,
   updateThread,
   type ReorderPinnedThreadResult,
-  type ReorderQueuedThreadMessageResult,
-  type SetQueuedThreadMessageGroupBoundaryResult,
 } from "@bb/db";
 import {
   IDEMPOTENCY_KEY_HEADER,
@@ -34,6 +27,7 @@ import {
   type ThreadOpenFile,
   type PublicApiSchema,
 } from "@bb/server-contract";
+import type { QueueChange } from "@get-bb/plugin/bb-only";
 import type { Hono } from "hono";
 import {
   getRelativeHostPathSegments,
@@ -50,12 +44,8 @@ import {
   type CallerReader,
 } from "../../services/access/access-check.js";
 import { toOwnThreadResponse } from "../../services/threads/own-thread-response.js";
-import {
-  emitPluginMessageCancelled,
-  emitPluginMessageQueued,
-  emitPluginThreadUnarchived,
-} from "../../services/plugins/plugin-thread-events.js";
-import { toThreadQueuedMessage } from "../../services/threads/thread-queued-messages.js";
+import { emitPluginThreadUnarchived } from "../../services/plugins/plugin-thread-events.js";
+import { requireQueue } from "../../services/threads/message-queue.js";
 import { retryFailedTurn } from "../../services/threads/turn-retry.js";
 import { regenerateThreadTitle } from "../../services/threads/title-generation.js";
 import {
@@ -69,13 +59,8 @@ import {
 } from "../../services/threads/dispatch-attempt.js";
 import {
   createQueuedMessageForThread,
-  holdQueuedMessageForEdit,
-  releaseQueuedMessageEditHold,
-  requestEditReleasedQueuedMessageDispatch,
   resolveQueuedMessageExecutionChange,
-  sendQueuedMessageNow,
 } from "../../services/threads/queued-messages.js";
-import { requestQueuedMessageDispatch } from "../../services/threads/queued-message-dispatch.js";
 import {
   ensureThreadIsNotAwaitingUserInteraction,
   ensureThreadIsWritable,
@@ -123,82 +108,33 @@ import {
   runLiveHostCommand,
 } from "../../services/hosts/live-command.js";
 
-function toQueuedMessageOrderResponse(
-  result: ReorderQueuedThreadMessageResult,
-): ThreadQueuedMessage[] {
-  switch (result.kind) {
-    case "reordered":
-    case "unchanged":
-      return result.queuedMessages.map(toThreadQueuedMessage);
-    case "not_found":
-      throw new ApiError(404, "invalid_request", "Queued message not found");
-    case "claimed":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message is already being sent",
-      );
-    case "stale_neighbor":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message order changed",
-      );
-    case "invalid_neighbor_order":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message order is invalid",
-      );
-    case "invalid_sender":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued messages from different senders cannot be grouped",
-      );
-    case "invalid_execution_options":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued messages with different execution options cannot be grouped",
-      );
-  }
+const QUEUE_REFUSALS: Record<
+  Exclude<QueueChange["kind"], "changed" | "unchanged">,
+  readonly [404 | 409, string]
+> = {
+  not_found: [404, "Queued message not found"],
+  claimed: [409, "Queued message is already being sent"],
+  stale_neighbor: [409, "Queued message order changed"],
+  invalid_neighbor_order: [409, "Queued message order is invalid"],
+  invalid_sender: [
+    409,
+    "Queued messages from different senders cannot be grouped",
+  ],
+  invalid_execution_options: [
+    409,
+    "Queued messages with different execution options cannot be grouped",
+  ],
+};
+
+function refuseQueueChange(kind: keyof typeof QUEUE_REFUSALS): never {
+  const [status, message] = QUEUE_REFUSALS[kind];
+  throw new ApiError(status, "invalid_request", message);
 }
 
-function toQueuedMessageGroupBoundaryResponse(
-  result: SetQueuedThreadMessageGroupBoundaryResult,
-): ThreadQueuedMessage[] {
-  switch (result.kind) {
-    case "updated":
-    case "unchanged":
-      return result.queuedMessages.map(toThreadQueuedMessage);
-    case "not_found":
-      throw new ApiError(404, "invalid_request", "Queued message not found");
-    case "claimed":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message is already being sent",
-      );
-    case "stale_neighbor":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message order changed",
-      );
-    case "invalid_sender":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued messages from different senders cannot be grouped",
-      );
-    case "invalid_execution_options":
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued messages with different execution options cannot be grouped",
-      );
-  }
+function toQueueResponse(change: QueueChange): ThreadQueuedMessage[] {
+  return "messages" in change
+    ? [...change.messages]
+    : refuseQueueChange(change.kind);
 }
 
 function buildActivePinnedThreadRootListResponse(
@@ -328,27 +264,42 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadQueueIsWritable(thread);
     ensureThreadIsNotAwaitingUserInteraction(deps, thread.id);
-    const result = await sendQueuedMessageNow(deps, {
-      queuedMessageId: context.req.param("queuedMessageId"),
+    const result = await requireQueue(deps.db).sendNow({
+      id: context.req.param("queuedMessageId"),
       mode: payload.mode,
-      threadId: context.req.param("id"),
+      threadId: thread.id,
     });
-    return context.json({ ok: true, ...result });
+    switch (result.kind) {
+      case "sent":
+        return context.json({ ok: true, delivery: "sent" });
+      case "queued":
+        return context.json({
+          ok: true,
+          delivery: "queued",
+          queuedMessage: result.message,
+        });
+      case "waiting":
+        throw new ApiError(
+          409,
+          "queued_message_still_waiting",
+          `This message cannot be sent yet: ${result.reason}.`,
+        );
+      default:
+        return refuseQueueChange(result.kind);
+    }
   });
 
   patch(routes.reorderQueuedMessage, (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadQueueIsWritable(thread);
     return context.json(
-      toQueuedMessageOrderResponse(
-        reorderQueuedThreadMessage({
-          db: deps.db,
-          notifier: deps.hub,
+      toQueueResponse(
+        requireQueue(deps.db).move({
           threadId: thread.id,
-          queuedMessageId: context.req.param("queuedMessageId"),
-          previousQueuedMessageId: payload.previousQueuedMessageId,
-          nextQueuedMessageId: payload.nextQueuedMessageId,
-          groupBoundaryQueuedMessageId: payload.groupBoundaryQueuedMessageId,
+          id: context.req.param("queuedMessageId"),
+          after: payload.previousQueuedMessageId,
+          before: payload.nextQueuedMessageId,
+          groupUpTo: payload.groupBoundaryQueuedMessageId,
         }),
       ),
     );
@@ -358,14 +309,11 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadQueueIsWritable(thread);
     return context.json(
-      toQueuedMessageGroupBoundaryResponse(
-        setQueuedThreadMessageGroupBoundary({
-          db: deps.db,
-          notifier: deps.hub,
+      toQueueResponse(
+        requireQueue(deps.db).group({
           threadId: thread.id,
-          expectedGroupedPrefixQueuedMessageIds:
-            payload.expectedGroupedPrefixQueuedMessageIds,
-          groupBoundaryQueuedMessageId: payload.groupBoundaryQueuedMessageId,
+          expected: payload.expectedGroupedPrefixQueuedMessageIds,
+          upTo: payload.groupBoundaryQueuedMessageId,
         }),
       ),
     );
@@ -396,8 +344,8 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
         "sendAt must be in the future; pass null to clear the send time",
       );
     }
-    const existingQueuedMessage = getQueuedThreadMessage(
-      deps.db,
+    const queue = requireQueue(deps.db);
+    const existingQueuedMessage = queue.get(
       context.req.param("queuedMessageId"),
     );
     if (
@@ -427,7 +375,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       request: payload,
       thread,
     });
-    const result = updateQueuedThreadMessage(deps.db, deps.hub, {
+    const result = queue.update({
       content,
       execution,
       reschedule:
@@ -436,64 +384,43 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       id: context.req.param("queuedMessageId"),
       threadId: thread.id,
     });
-    if (result.kind === "not_found") {
-      throw new ApiError(404, "invalid_request", "Queued message not found");
+    switch (result.kind) {
+      case "updated":
+        return context.json(result.message);
+      case "stale":
+        throw new ApiError(
+          409,
+          "invalid_request",
+          "Queued message changed since editing began",
+        );
+      case "invalid_execution_options":
+        throw new ApiError(
+          409,
+          "invalid_request",
+          "This queued message is grouped with messages that use different execution options; ungroup it first",
+        );
+      default:
+        return refuseQueueChange(result.kind);
     }
-    if (result.kind === "claimed") {
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message is already being sent",
-      );
-    }
-    if (result.kind === "stale") {
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "Queued message changed since editing began",
-      );
-    }
-    if (result.kind === "invalid_execution_options") {
-      throw new ApiError(
-        409,
-        "invalid_request",
-        "This queued message is grouped with messages that use different execution options; ungroup it first",
-      );
-    }
-    const queuedMessage = toThreadQueuedMessage(result.queuedMessage);
-    if (result.rescheduled) {
-      emitPluginMessageQueued(queuedMessage);
-    }
-    if (result.releasedEditHold) {
-      requestEditReleasedQueuedMessageDispatch(deps, {
-        queuedMessageId: queuedMessage.id,
-        threadId: thread.id,
-      });
-    } else if (result.rescheduled && queuedMessage.sendAt === null) {
-      requestQueuedMessageDispatch(deps, {
-        kind: "thread-ready",
-        threadId: thread.id,
-      });
-    }
-    return context.json(queuedMessage);
   });
 
   post(routes.holdQueuedMessageForEdit, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadQueueIsWritable(thread);
     requireAuthor(context);
-    return context.json(
-      holdQueuedMessageForEdit(deps, {
-        queuedMessageId: context.req.param("queuedMessageId"),
-        threadId: thread.id,
-      }),
-    );
+    const result = requireQueue(deps.db).hold({
+      id: context.req.param("queuedMessageId"),
+      threadId: thread.id,
+    });
+    return result.kind === "held"
+      ? context.json({ leaseMs: result.leaseMs })
+      : refuseQueueChange(result.kind);
   });
 
   del(routes.releaseQueuedMessageEditHold, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    releaseQueuedMessageEditHold(deps, {
-      queuedMessageId: context.req.param("queuedMessageId"),
+    requireQueue(deps.db).release({
+      id: context.req.param("queuedMessageId"),
       threadId: thread.id,
     });
     return context.json(operationComplete());
@@ -501,22 +428,11 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   del(routes.deleteQueuedMessage, (context) => {
     requireAuthor(context);
-    const queuedMessage = getQueuedThreadMessage(
-      deps.db,
-      context.req.param("queuedMessageId"),
-    );
-    if (!queuedMessage || queuedMessage.threadId !== context.req.param("id")) {
-      throw new ApiError(404, "invalid_request", "Queued message not found");
-    }
-    const deleted = deleteQueuedThreadMessage(
-      deps.db,
-      deps.hub,
-      context.req.param("queuedMessageId"),
-    );
-    if (!deleted) {
-      throw new ApiError(404, "invalid_request", "Queued message not found");
-    }
-    emitPluginMessageCancelled(toThreadQueuedMessage(queuedMessage));
+    const removed = requireQueue(deps.db).remove({
+      id: context.req.param("queuedMessageId"),
+      threadId: context.req.param("id"),
+    });
+    if (!removed) return refuseQueueChange("not_found");
     return context.json(operationComplete());
   });
 

@@ -1,8 +1,4 @@
-import {
-  getThread,
-  isThreadQueueAutoSendPaused,
-  listQueuedThreadMessages,
-} from "@bb/db";
+import { getThread } from "@bb/db";
 import {
   encodeClientTurnRequestIdNumber,
   threadScope,
@@ -38,6 +34,10 @@ import {
   stopThreadForCurrentState,
 } from "../../src/services/threads/thread-lifecycle.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  isThreadQueueAutoSendPaused,
+  listQueuedThreadMessages,
+} from "../helpers/message-queue.js";
 
 describe("thread runtime stop", () => {
   it("releases and dismisses a question when the runtime ends during a failed interrupt", async () => {

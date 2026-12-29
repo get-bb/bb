@@ -1,9 +1,4 @@
-import {
-  closeSession,
-  getThread,
-  hostDaemonSessions,
-  listQueuedThreadMessages,
-} from "@bb/db";
+import { closeSession, getThread, hostDaemonSessions } from "@bb/db";
 import { eq } from "drizzle-orm";
 import { HOST_RECONNECT_GRACE_MS } from "../../src/constants.js";
 import {
@@ -48,6 +43,7 @@ import {
 import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 const HOST_DISCONNECTED_FOR_MS = 10 * 60_000;
 

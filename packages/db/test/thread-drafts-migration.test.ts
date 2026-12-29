@@ -4,7 +4,6 @@ import { expect, it } from "vitest";
 import { PERSONAL_PROJECT_ID, type PromptInput } from "@bb/domain";
 import {
   createConnection,
-  createQueuedThreadMessage,
   createThread,
   migrate,
   noopNotifier,
@@ -39,6 +38,7 @@ import {
 } from "./helpers/rewind.js";
 
 import { getOwnerUserId } from "../src/data/users.js";
+import { createQueuedThreadMessage } from "../../../plugins/threads/queue/store.js";
 const THREAD_DRAFTS_MIGRATION_TIMESTAMP = 1790322211064;
 const originalMigration = readFileSync(
   new URL("./fixtures/0132_thread_drafts_original.sql", import.meta.url),

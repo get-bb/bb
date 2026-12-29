@@ -1,4 +1,6 @@
 import {
+  createOrderKeyAfter,
+  createOrderKeyBetween,
   encodeClientTurnRequestIdNumber,
   threadScope,
   turnScope,
@@ -14,11 +16,12 @@ import {
 } from "./data/events.js";
 import { upsertHost } from "./data/hosts.js";
 import { createProject } from "./data/projects.js";
-import { createQueuedThreadMessage } from "./data/queued-thread-messages.js";
 import { createThread } from "./data/threads.js";
-import { noopNotifier } from "./notifier.js";
-
 import { getOwnerUserId } from "./data/users.js";
+import { createQueuedThreadMessageId } from "./ids.js";
+import { noopNotifier } from "./notifier.js";
+import { queuedThreadMessages } from "./schema.js";
+
 const TURNS_PER_BATCH = 250;
 
 export interface HistoryTurn {
@@ -943,34 +946,41 @@ export function buildHistoryFixture(
       ]),
     { behavior: "immediate" },
   );
-  const execution = {
-    model: "gpt-5",
-    reasoningLevel: "medium",
-    permissionMode: "full" as const,
-    serviceTier: "default",
-    sendAt: null,
-    systemNotice: null,
-  };
-  const retry = createQueuedThreadMessage(db, noopNotifier, {
-    senderUserId: null,
-    ...execution,
-    threadId: thread.id,
+  const queue = (
+    sortKey: string,
+    message: Pick<
+      typeof queuedThreadMessages.$inferInsert,
+      "payloadKind" | "retryAttempt" | "retryOfTurnRequestId" | "retryReason"
+    > & { content: PromptInput[] },
+  ) =>
+    db
+      .insert(queuedThreadMessages)
+      .values({
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        state: "queued",
+        ...message,
+        id: createQueuedThreadMessageId(),
+        threadId: thread.id,
+        content: JSON.stringify(message.content),
+        sortKey,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      .returning()
+      .get();
+  const firstKey = createOrderKeyBetween({ previousKey: null, nextKey: null });
+  const retry = queue(firstKey, {
     content: requestInput(historyTurns + 1),
-    waitingOn: null,
-    payload: {
-      kind: "retry",
-      retryOfTurnRequestId: pendingRequestId,
-      attempt: 2,
-      reason: "Rate limited",
-    },
+    payloadKind: "retry",
+    retryOfTurnRequestId: pendingRequestId,
+    retryAttempt: 2,
+    retryReason: "Rate limited",
   });
-  const queued = createQueuedThreadMessage(db, noopNotifier, {
-    senderUserId: null,
-    ...execution,
-    threadId: thread.id,
+  const queued = queue(createOrderKeyAfter({ previousKey: firstKey }), {
     content: [{ type: "text", text: "Then update the docs.", mentions: [] }],
-    waitingOn: null,
-    payload: { kind: "inline" },
   });
   if (latestSequence === undefined) {
     throw new Error("Expected the pending request sequence");

@@ -2,7 +2,6 @@ import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   deleteThreadEventSuffixInTransaction,
-  deleteQueuedRetriesForThreadEventSuffixInTransaction,
   findLastRootStoredTurnStarted,
   findLatestEditableUserTurnRequestRow,
   findStoredEditMessageOperationRow,
@@ -10,7 +9,6 @@ import {
   getActivePendingInteractionForThread,
   getHighWaterMarks,
   getThread,
-  hasClaimedQueuedThreadMessages,
   hasRootStoredTurnStarted,
   listStoredTurnCompletedRowsByTurnIds,
   listStoredTurnInputAcceptedRowsByClientRequestIds,
@@ -20,7 +18,6 @@ import {
   listThreadEventSuffixBackgroundSettlementRows,
   type AppendStoredThreadEventArgs,
   type DbQueryConnection,
-  type QueuedThreadMessageRow,
 } from "@bb/db";
 import {
   threadScope,
@@ -59,8 +56,7 @@ import {
 } from "../hosts/live-command.js";
 import { resolveMessageSenderThreadId } from "./thread-send.js";
 import { attemptDispatch } from "./dispatch-attempt.js";
-import { emitPluginMessageCancelled } from "../plugins/plugin-thread-events.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import { queueOf } from "./message-queue.js";
 import {
   requestThreadStopForCurrentState,
   stopThreadForCurrentState,
@@ -448,7 +444,7 @@ export async function editThreadMessage(
   ) {
     conflict("Resolve the pending interaction before editing the message");
   }
-  if (hasClaimedQueuedThreadMessages(deps.db, args.thread.id)) {
+  if (queueOf(deps.db)?.isSending(args.thread.id)) {
     conflict("Wait for queued messages being sent before editing a message");
   }
   const initialThread = getThread(deps.db, args.thread.id);
@@ -565,7 +561,6 @@ export async function editThreadMessage(
     expectedRequestSequence: _expectedRequestSequence,
     ...sendPayload
   } = args.payload;
-  let cancelledRetries: QueuedThreadMessageRow[] = [];
   try {
     await attemptDispatch(deps, {
       thread: editableThread,
@@ -583,7 +578,7 @@ export async function editThreadMessage(
               "Resolve the pending interaction before editing the message",
             );
           }
-          if (hasClaimedQueuedThreadMessages(tx, editableThread.id)) {
+          if (queueOf(tx)?.isSending(editableThread.id)) {
             conflict(
               "Wait for queued messages being sent before editing a message",
             );
@@ -633,22 +628,16 @@ export async function editThreadMessage(
               },
             },
           });
-          cancelledRetries =
-            deleteQueuedRetriesForThreadEventSuffixInTransaction(tx, {
-              cutoffSequence: target.requestSequence,
-              oldMaxSequence: target.oldMaxSequence,
-              threadId: editableThread.id,
-            });
-          deleteThreadEventSuffixInTransaction(tx, {
-            cutoffSequence: target.requestSequence,
-            oldMaxSequence: target.oldMaxSequence,
-            threadId: editableThread.id,
-          });
           emitThreadWrite(tx, "rewound", () => ({
             threadId: editableThread.id,
             from: target.requestSequence,
             to: target.oldMaxSequence,
           }));
+          deleteThreadEventSuffixInTransaction(tx, {
+            cutoffSequence: target.requestSequence,
+            oldMaxSequence: target.oldMaxSequence,
+            threadId: editableThread.id,
+          });
           appendThreadEventsInTransaction(tx, carriedSettlements);
         },
         historyReplacement: {
@@ -667,16 +656,9 @@ export async function editThreadMessage(
       startedOnBehalfOf: null,
       trigger: "user",
     });
-    deps.hub.notifyThread(
-      editableThread.id,
-      [
-        "history-rewritten",
-        ...(cancelledRetries.length > 0 ? ["queue-changed" as const] : []),
-      ],
-      {
-        projectId: editableThread.projectId,
-      },
-    );
+    deps.hub.notifyThread(editableThread.id, ["history-rewritten"], {
+      projectId: editableThread.projectId,
+    });
   } catch (error) {
     await discardStagedRewind?.();
     const concurrentCommit = findCommittedOperation(deps.db, {
@@ -691,9 +673,6 @@ export async function editThreadMessage(
       operationId: args.payload.operationId,
       requestSequence: concurrentCommit.requestSequence,
     };
-  }
-  for (const retry of cancelledRetries) {
-    emitPluginMessageCancelled(toThreadQueuedMessage(retry));
   }
   return {
     ok: true,

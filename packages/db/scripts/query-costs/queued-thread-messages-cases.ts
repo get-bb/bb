@@ -1,6 +1,10 @@
 import { encodeClientTurnRequestIdNumber } from "@bb/domain";
 import { inArray } from "drizzle-orm";
 import type { DbConnection } from "../../src/connection.js";
+import { noopNotifier } from "../../src/notifier.js";
+import { threads } from "../../src/schema.js";
+import type { QueryCostCase } from "./case.js";
+import type { HistoryFixture, HistoryTurn } from "../../src/history-fixture.js";
 import {
   claimNextQueuedThreadMessageGroup,
   claimQueuedThreadMessageGroup,
@@ -22,6 +26,7 @@ import {
   isThreadQueueAutoSendPaused,
   listDueScheduledQueuedThreadMessages,
   listIdleThreadsWithQueuedMessages,
+  listQueuedThreadMessageWaits,
   listQueuedThreadMessageCountsByThreadIds,
   listQueuedThreadMessagePluginWaitRefs,
   listQueuedThreadMessages,
@@ -42,19 +47,16 @@ import {
   setQueuedThreadMessageFailureReason,
   setQueuedThreadMessageGroupBoundary,
   setQueuedThreadMessageWaitingOn,
+  settleQueuedRetriesMissedInTransaction,
   supersedeQueuedRetriesInTransaction,
   updateCoalescedQueuedThreadMessageInTransaction,
   updateQueuedThreadMessage,
   type ClaimedQueuedThreadMessageRow,
   type CreateQueuedThreadMessageInput,
   type QueuedThreadMessageRow,
-} from "../../src/data/queued-thread-messages.js";
-import { noopNotifier } from "../../src/notifier.js";
-import { threads } from "../../src/schema.js";
-import type { QueryCostCase } from "./case.js";
-import type { HistoryFixture, HistoryTurn } from "../../src/history-fixture.js";
+} from "../../../../plugins/threads/queue/store.js";
 
-const QUEUED = "packages/db/src/data/queued-thread-messages.ts";
+const QUEUED = "plugins/threads/queue/store.ts";
 const QUEUE_DEPTH = 20;
 const NEIGHBOR_QUEUE_DEPTH = 3;
 const GROUP_SIZE = 5;
@@ -585,6 +587,18 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
     },
     run: (db, fixture) =>
       deleteQueuedThreadMessage(db, noopNotifier, fixture.queuedMessageId),
+  },
+  {
+    name: `${QUEUED}#settleQueuedRetriesMissedInTransaction`,
+    run: (db) =>
+      db.transaction((tx) => settleQueuedRetriesMissedInTransaction(tx)),
+  },
+  {
+    name: `${QUEUED}#listQueuedThreadMessageWaits`,
+    prepare: (db, fixture) => {
+      fillQueues(db, fixture);
+    },
+    run: (db) => listQueuedThreadMessageWaits(db),
   },
   {
     name: `${QUEUED}#createQueuedThreadMessage`,

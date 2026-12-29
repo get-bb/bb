@@ -1,12 +1,4 @@
-import {
-  createQueuedThreadMessage,
-  getThread,
-  listQueuedThreadMessages,
-  listQueuedThreadMessagesForApi,
-  listRunningThreads,
-  setQueuedThreadMessageGroupBoundary,
-  getOwnerUserId,
-} from "@bb/db";
+import { getThread, listRunningThreads, getOwnerUserId } from "@bb/db";
 import {
   turnRequestEventDataSchema,
   type StartedOnBehalfOf,
@@ -24,19 +16,13 @@ import {
   setPluginHookProvider,
   type PluginHookRegistration,
 } from "../../src/services/plugins/plugin-hook-registry.js";
-import {
-  createAutomaticQueuedMessageGroupEligibility,
-  createQueuedMessageForThread,
-  sendNextQueuedMessageIfPresent,
-  sendQueuedMessage,
-} from "../../src/services/threads/queued-messages.js";
+import { createQueuedMessageForThread } from "../../src/services/threads/queued-messages.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
 import { attemptDispatch } from "../../src/services/threads/dispatch-attempt.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import { createThreadFromRequest } from "../../src/services/threads/thread-create.js";
 import { moveThreadStatus } from "../helpers/thread-status.js";
 import { createClientTurnRequestId } from "../../src/services/threads/thread-events.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { textInput } from "../helpers/prompt-input.js";
 import {
   listQueuedThreadCommands,
@@ -53,6 +39,16 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+  listQueuedThreadMessagesForApi,
+  setQueuedThreadMessageGroupBoundary,
+  createAutomaticQueuedMessageGroupEligibility,
+  sendNextQueuedMessageIfPresent,
+  sendQueuedMessage,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/dispatch-hooks-project";
 

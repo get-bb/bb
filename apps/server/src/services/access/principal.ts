@@ -1,3 +1,4 @@
+import { shareMessageQueue } from "../threads/message-queue.js";
 import {
   agentReach,
   createViewerConnections,
@@ -142,5 +143,7 @@ export function viewOf<Deps extends { db: DbConnection }>(
     principal.kind === "agent"
       ? `agent:${principal.threadId}`
       : `person:${principal.userId}`;
-  return { ...deps, db: viewers.open(key, reach) };
+  const db = viewers.open(key, reach);
+  shareMessageQueue(deps.db, db);
+  return { ...deps, db };
 }

@@ -1,3 +1,4 @@
+import { queueOf } from "../message-queue.js";
 import {
   getLatestThreadStopAim,
   getThread,
@@ -144,7 +145,7 @@ async function runEffect(
         return;
       }
       const { notice } = effect;
-      await queueChildThreadTurnNotificationBestEffort(deps, {
+      const told = queueChildThreadTurnNotificationBestEffort(deps, {
         childThread: thread,
         parentThreadId: thread.parentThreadId,
         turnStatus: notice.turnStatus,
@@ -163,6 +164,7 @@ async function runEffect(
             }
           : {}),
       });
+      if (queueOf(deps.db) !== undefined) await told;
       return;
     }
     case "prune-idle":

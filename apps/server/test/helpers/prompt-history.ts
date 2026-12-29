@@ -1,6 +1,5 @@
 import {
   getOwnerUserId,
-  listQueuedThreadMessages,
   promptHistoryEntries,
   type DbConnection,
 } from "@bb/db";
@@ -21,7 +20,10 @@ import {
   type PromptHistory,
 } from "../../src/services/prompt-history.js";
 import { listenToThreadWrites } from "../../src/services/plugins/plugin-thread-writes.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
+import {
+  listQueuedThreadMessages,
+  toThreadQueuedMessage,
+} from "./message-queue.js";
 
 const stopOf = new WeakMap<DbConnection, () => void>();
 

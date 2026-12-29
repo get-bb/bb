@@ -1,4 +1,4 @@
-import { getThread, listQueuedThreadMessages, updateThread } from "@bb/db";
+import { getThread, updateThread } from "@bb/db";
 import {
   turnRequestEventDataSchema,
   type ThreadParentNotifications,
@@ -15,6 +15,7 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/thread-ownership-notices";
 

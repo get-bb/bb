@@ -1,9 +1,4 @@
-import {
-  getQueuedThreadMessage,
-  listQueuedThreadMessages,
-  setQueuedThreadMessageGroupBoundary,
-  getOwnerUserId,
-} from "@bb/db";
+import { getOwnerUserId } from "@bb/db";
 import {
   THREAD_CONTEXT_CLEAR_OPERATION,
   turnRequestEventDataSchema,
@@ -21,17 +16,12 @@ import {
   setPluginHookProvider,
   type PluginHookRegistration,
 } from "../../src/services/plugins/plugin-hook-registry.js";
-import {
-  createQueuedMessageForThread,
-  releaseStaleQueuedMessageDispatchClaims,
-  sendNextQueuedMessageIfPresent,
-} from "../../src/services/threads/queued-messages.js";
+import { createQueuedMessageForThread } from "../../src/services/threads/queued-messages.js";
 import { moveThreadStatus } from "../helpers/thread-status.js";
 import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
 import { recordQueuedMessageEvents } from "../helpers/plugin-thread-events.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import { createThreadFromRequest } from "../../src/services/threads/thread-create.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
 import { buildTurnFailedEvent } from "../../src/services/threads/turn-failed.js";
 import { listQueuedThreadCommands } from "../helpers/commands.js";
@@ -51,6 +41,14 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  getQueuedThreadMessage,
+  listQueuedThreadMessages,
+  setQueuedThreadMessageGroupBoundary,
+  releaseStaleQueuedMessageDispatchClaims,
+  sendNextQueuedMessageIfPresent,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/dispatcher-paths-project";
 

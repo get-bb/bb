@@ -6,7 +6,6 @@ import {
   patchThreadPluginMetadata,
   getLatestThreadSequence,
   getLatestStoredConversationOutlineSequence,
-  listQueuedThreadMessages,
 } from "@bb/db";
 import type { Hono } from "hono";
 import {
@@ -31,7 +30,7 @@ import { ApiError } from "../../errors.js";
 import { requirePublicThread } from "../../services/lib/entity-lookup.js";
 import { callHostRetryableOnlineRpc } from "../../services/hosts/online-rpc.js";
 import { requireThreadStorageTarget } from "../../services/threads/thread-storage.js";
-import { toThreadQueuedMessage } from "../../services/threads/thread-queued-messages.js";
+import { queueOf, queueReady } from "../../services/threads/message-queue.js";
 import { isCompactionOfferEnabled } from "../../services/threads/compaction-offer.js";
 import {
   readThreadContextWindowUsage,
@@ -390,12 +389,11 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     });
   });
 
-  get(routes.queuedMessages, (context) => {
+  get(routes.queuedMessages, async (context) => {
     const threadId = context.req.param("id");
     requirePublicThread(deps.db, threadId);
-    return context.json(
-      listQueuedThreadMessages(deps.db, threadId).map(toThreadQueuedMessage),
-    );
+    await queueReady(deps.db);
+    return context.json(queueOf(deps.db)?.ofThread(threadId) ?? []);
   });
 
   get(routes.promptHistory, async (context, query) => {

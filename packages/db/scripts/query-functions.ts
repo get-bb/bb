@@ -7,6 +7,7 @@ export const PLUGIN_QUERY_MODULES: readonly string[] = [
   "plugins/account-pool/src/store.ts",
   "plugins/automations/src/data.ts",
   "plugins/prompt-history/store.ts",
+  "plugins/threads/queue/store.ts",
   "plugins/workflows/src/data.ts",
 ];
 const QUERY_METHODS = new Set([

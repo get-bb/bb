@@ -1,4 +1,5 @@
 import { holdMessagesUntil } from "./services/plugins/plugin-thread-writes.js";
+import { createMessageQueue } from "./services/threads/message-queue.js";
 import { createThreadTitles } from "./services/threads/thread-titles.js";
 import { createPromptHistory } from "./services/prompt-history.js";
 import { createStoredTimelines } from "./services/threads/stored-timelines.js";
@@ -300,6 +301,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const threadTitles = createThreadTitles();
   const skillRegistry = createSkillRegistry();
   const promptHistory = createPromptHistory();
+  const messageQueue = createMessageQueue(db);
   holdMessagesUntil(db, promptHistory.ready());
   const storedTimelines = createStoredTimelines({
     config: runtimeConfig,
@@ -459,6 +461,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       storedTimelines,
       agentSkills,
       threadTitles,
+      messageQueue,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -644,6 +647,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       skillRegistry.pluginsStarted();
       promptHistory.pluginsStarted();
       threadTitles.pluginsStarted();
+      messageQueue.pluginsStarted();
     } else {
       void startServerPlugins({
         dataDir: serverConfig.BB_DATA_DIR,
@@ -656,6 +660,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         skillRegistry.pluginsStarted();
         promptHistory.pluginsStarted();
         threadTitles.pluginsStarted();
+        messageQueue.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
       });
@@ -678,6 +683,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     skillRegistry.pluginsStarted();
     promptHistory.pluginsStarted();
     threadTitles.pluginsStarted();
+    messageQueue.pluginsStarted();
   }
 
   let shutdownPromise: Promise<void> | null = null;

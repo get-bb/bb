@@ -1,4 +1,4 @@
-import { getAppSettings, getQueuedThreadStartMessage, getThread } from "@bb/db";
+import { getAppSettings, getThread } from "@bb/db";
 import {
   DEFAULT_SERVICE_TIER,
   isStandardReasoningLevel,
@@ -27,7 +27,7 @@ import {
   type ThreadExecutionDefaults,
 } from "./thread-default-policy.js";
 import { getLastExecutionOptions } from "./thread-events.js";
-import { toThreadQueuedMessage } from "./thread-queued-messages.js";
+import { queueOf } from "./message-queue.js";
 import { getSupportedReasoningLevelsForProvider } from "./thread-reasoning-policy.js";
 
 interface ExecutionPlanFieldInput<TValue> {
@@ -87,9 +87,8 @@ function getStoredThreadExecutionOptions(
   if (lastExecution !== null || thread.status !== "pending") {
     return lastExecution;
   }
-  const queuedStart = getQueuedThreadStartMessage(deps.db, thread.id);
-  if (queuedStart === null) return null;
-  const queued = toThreadQueuedMessage(queuedStart);
+  const queued = queueOf(deps.db)?.opening(thread.id);
+  if (!queued) return null;
   return {
     model: queued.model,
     reasoningLevel: queued.reasoningLevel,

@@ -1,8 +1,7 @@
 import { sql } from "drizzle-orm";
-import { listQueuedThreadMessages, markThreadDeleted } from "@bb/db";
+import { markThreadDeleted } from "@bb/db";
 import { describe, expect, it } from "vitest";
 import { deliverLegacyDeferredThreadMessages } from "../../src/services/threads/legacy-deferred-messages.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import {
   seedEnvironment,
   seedHostSession,
@@ -12,6 +11,10 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  listQueuedThreadMessages,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/legacy-deferred-project";
 

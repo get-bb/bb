@@ -1,11 +1,5 @@
 import { eq } from "drizzle-orm";
-import {
-  createProject,
-  environments,
-  getQueuedThreadMessage,
-  projectSources,
-  threads,
-} from "@bb/db";
+import { createProject, environments, projectSources, threads } from "@bb/db";
 import { describe, expect, it } from "vitest";
 import { readJson } from "../helpers/json.js";
 import { textInput } from "../helpers/prompt-input.js";
@@ -18,6 +12,7 @@ import {
   seedThread,
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
+import { getQueuedThreadMessage } from "../helpers/message-queue.js";
 
 describe("public authorization regressions", () => {
   it("does not delete a project source through another project route", async () => {

@@ -1,4 +1,3 @@
-import { createQueuedThreadMessage, listQueuedThreadMessages } from "@bb/db";
 import {
   turnScope,
   USER_QUESTION_MAX_FREE_TEXT_LENGTH,
@@ -40,6 +39,10 @@ import {
 import { withTestHarness } from "../helpers/test-app.js";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
 import { appendThreadEvent } from "../../src/services/threads/thread-events.js";
+import {
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+} from "../helpers/message-queue.js";
 
 function registerPendingInteraction(
   deps: Pick<AppDeps, "db" | "hub">,

@@ -561,6 +561,7 @@ export function experimentValue(db: DbConnection, key: string): boolean {
 
 const TABLES_FROM_CORE: Readonly<Record<string, readonly string[]>> = {
   "bb--prompt-history": ["prompt_history_entries"],
+  "bb--threads": ["queued_thread_messages"],
 };
 
 export function createPluginApi(options: {
@@ -570,6 +571,9 @@ export function createPluginApi(options: {
   terminalShells: (
     onDispose: (dispose: () => void) => void,
   ) => BbPluginApi["internal_DO_NOT_USE_terminalShells"] | undefined;
+  messageDelivery: () =>
+    | BbPluginApi["internal_DO_NOT_USE_messageDelivery"]
+    | undefined;
   pluginId: string;
   pluginLog: PluginEventLog;
   db: DbConnection;
@@ -1518,6 +1522,12 @@ export function createPluginApi(options: {
       return stop;
     },
     internal_DO_NOT_USE_people: createPluginPeople(db, assertLive),
+    get internal_DO_NOT_USE_messageDelivery() {
+      assertLive();
+      const delivery = options.messageDelivery();
+      if (delivery === undefined) throw new Error("This bb sends no messages");
+      return delivery;
+    },
     get internal_DO_NOT_USE_terminalShells() {
       assertLive();
       const shells = options.terminalShells((dispose) => {

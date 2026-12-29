@@ -1,4 +1,39 @@
-import { acquireProjectAttachmentOwnership } from "./project-attachments.js";
+import { randomInt } from "node:crypto";
+import {
+  GENERATED_ID_ALPHABET,
+  GENERATED_ID_SUFFIX_LENGTH,
+  QUEUED_MESSAGE_AUTOMATICALLY_DRAINABLE_STATES,
+  QUEUED_MESSAGE_FAILED_STATES,
+  QUEUED_MESSAGE_PLUGIN_WAIT_HOLDER_PREFIX,
+  createOrderKeyAfter,
+  createOrderKeyBetween,
+  evaluateQueuedMessageTransition,
+  isQueuedMessageFailedState,
+  nextPersistedRetryAt,
+  queuedMessageStateFor,
+  queuedMessageWaitingOnSchema,
+} from "@bb/domain";
+import type {
+  QueuedMessageDeliveryMode,
+  QueuedMessageLifecycleEventType,
+  QueuedMessageLifecycleFrom,
+  QueuedMessageState,
+  PermissionMode,
+  PromptInput,
+  QueuedMessagePayload,
+  QueuedMessageSystemNotice,
+  StartedOnBehalfOf,
+  ThreadCreateOrigin,
+  QueuedMessageWaitHolder,
+  QueuedMessageWaitingOn,
+  QueuedMessageWaitingOnKind,
+} from "@bb/domain";
+import {
+  environments,
+  events,
+  threads,
+  type PluginDatabase,
+} from "@get-bb/plugin/bb-only/tables";
 import {
   and,
   asc,
@@ -21,76 +56,62 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { QUEUED_MESSAGE_AUTOMATICALLY_DRAINABLE_STATES, QUEUED_MESSAGE_FAILED_STATES, QUEUED_MESSAGE_PLUGIN_WAIT_HOLDER_PREFIX, evaluateQueuedMessageTransition, isQueuedMessageFailedState, projectAttachmentPaths, queuedMessageStateFor, queuedMessageWaitingOnSchema, createOrderKeyAfter, createOrderKeyBetween, nextPersistedRetryAt } from "@bb/domain";
-import type {
-  QueuedMessageDeliveryMode,
-  QueuedMessageLifecycleEventType,
-  QueuedMessageLifecycleFrom,
-  QueuedMessageState,
-  PermissionMode,
-  PromptInput,
-  QueuedMessagePayload,
-  QueuedMessageSystemNotice,
-  StartedOnBehalfOf,
-  ThreadCreateOrigin,
-  ThreadEventType,
-  QueuedMessageWaitHolder,
-  QueuedMessageWaitingOn,
-  QueuedMessageWaitingOnKind,
-} from "@bb/domain";
-import type {
-  DbConnection,
-  DbQueryConnection,
-  DbTransaction,
-} from "../connection.js";
-import { prepareCachedQuery } from "../connection.js";
-import type { DbNotifier } from "../notifier.js";
-import {
-  environments,
-  events,
-  queuedThreadMessages,
-  threads,
-} from "../schema.js";
-import {
-  createQueuedThreadMessageClaimToken,
-  createQueuedThreadMessageId,
-} from "../ids.js";
-import { queryInSqliteVariableBatches } from "./sqlite-variable-batches.js";
-import { liveThread } from "./threads.js";
+import { queuedThreadMessages } from "./table.js";
+
+export interface QueueNotifier {
+  notifyThread(threadId: string, changes: ["queue-changed"]): void;
+}
+
+const MAX_THREADS_PER_QUERY = 30_000;
+
+const createId = (prefix: string) =>
+  `${prefix}_${Array.from(
+    { length: GENERATED_ID_SUFFIX_LENGTH },
+    () => GENERATED_ID_ALPHABET[randomInt(GENERATED_ID_ALPHABET.length)],
+  ).join("")}`;
+
+const roots = new WeakMap<PluginDatabase, PluginDatabase>();
+const preparedQueries = new WeakMap<PluginDatabase, Map<unknown, unknown>>();
+
+export function transact<T>(
+  db: PluginDatabase,
+  work: (tx: PluginDatabase) => T,
+): T {
+  return db.transaction((tx) => {
+    roots.set(tx, roots.get(db) ?? db);
+    return work(tx);
+  });
+}
+
+function prepared<Query>(
+  db: PluginDatabase,
+  build: (db: PluginDatabase) => Query,
+): Query {
+  const root = roots.get(db) ?? db;
+  const queries = preparedQueries.get(root) ?? new Map<unknown, unknown>();
+  preparedQueries.set(root, queries);
+  if (!queries.has(build)) queries.set(build, build(root));
+  return queries.get(build) as Query;
+}
+
+const liveThread = and(isNull(threads.archivedAt), isNull(threads.deletedAt));
 
 export interface CreateQueuedThreadMessageInput {
   threadId: string;
   content: PromptInput[];
   senderThreadId?: string | null;
   senderUserId: string | null;
-  /**
-   * How the dispatch this row is queued from was requested, and the plugin
-   * that requested it, so a drained re-attempt carries the provenance its
-   * first attempt had. Both null for everything but a thread's first dispatch.
-   */
   origin?: ThreadCreateOrigin | null;
   originPluginId?: string | null;
-  /**
-   * The thread that asked for this dispatch, when one did. Distinct from
-   * `senderThreadId`, which is the sender of a message TO an existing thread:
-   * a thread-start has a requester and no message sender.
-   */
   requestedBy?: StartedOnBehalfOf | null;
   model: string;
   reasoningLevel: string;
   permissionMode: PermissionMode;
   serviceTier: string;
-  /**
-   * Why the row is queued, written in the SAME insert rather than by a
-   * follow-up update: a row that existed with no wait for even one statement
-   * could be claimed by a concurrent drain, which is exactly the dispatch the
-   * wait exists to prevent.
-   */
   waitingOn: QueuedMessageWaitingOn | null;
   sendAt: number | null;
   recheckAt?: number;
   payload: QueuedMessagePayload;
-  /** Non-null only for one of core's own system notices. */
   systemNotice: QueuedMessageSystemNotice | null;
   deliveryMode?: QueuedMessageDeliveryMode;
   coalesce?: { key: string; state: string } | null;
@@ -246,7 +267,7 @@ function requireQueuedMessageTransition(args: {
 }
 
 function transitionQueuedMessage(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   args: TransitionQueuedMessageArgs,
 ): QueuedThreadMessageRow | null {
   const patch = queuedMessageTransitionPatch(
@@ -284,20 +305,20 @@ export interface QueuedMessageThreadRow {
 }
 
 export interface ReorderQueuedThreadMessageArgs {
-  db: DbConnection;
+  db: PluginDatabase;
   groupBoundaryQueuedMessageId?: string;
   nextQueuedMessageId: string | null;
-  notifier: DbNotifier;
+  notifier: QueueNotifier;
   previousQueuedMessageId: string | null;
   queuedMessageId: string;
   threadId: string;
 }
 
 export interface SetQueuedThreadMessageGroupBoundaryArgs {
-  db: DbConnection;
+  db: PluginDatabase;
   expectedGroupedPrefixQueuedMessageIds: readonly string[];
   groupBoundaryQueuedMessageId: string;
-  notifier: DbNotifier;
+  notifier: QueueNotifier;
   threadId: string;
 }
 
@@ -449,16 +470,6 @@ function collectLeadGroupIds(
   return ids;
 }
 
-/**
- * A thread's live queue split into its groups: each maximal `groupWithNext`
- * chain with a matching envelope, in queue order.
- *
- * Grouping is computed over ALL live rows, never over an eligibility-filtered
- * subset. A filtered list has holes, and walking `groupWithNext` across a hole
- * either splits a group (dispatching a tail without the head that a re-queue
- * left waiting) or staples an unrelated later row onto it. Membership is one
- * question, eligibility another; callers apply eligibility to whole groups.
- */
 function partitionQueuedMessageGroups(
   queuedMessages: readonly QueuedThreadMessageRow[],
 ): QueuedThreadMessageRow[][] {
@@ -472,21 +483,8 @@ function partitionQueuedMessageGroups(
   return groups;
 }
 
-/**
- * The waits that mean "this row is only behind the turn that is running". The
- * manual-stop queue pause exists to hold exactly these back, because a user
- * who stopped a thread did not thereby ask for whatever was lined up behind
- * it.
- */
 const ORDINARY_TURN_END_WAIT_KINDS = ["thread-busy", "turn-starting"] as const;
 
-/**
- * Every wait an idle thread clears by being idle. `stopping` joins the
- * ordinary two rather than replacing them: it is drainable for the same
- * reason, and deliberately outside {@link ORDINARY_TURN_END_WAIT_KINDS} so the
- * manual-stop pause lets it through — a row acquires it only from an action
- * the user took after requesting the stop.
- */
 const IDLE_DRAINABLE_WAIT_KINDS = [
   ...ORDINARY_TURN_END_WAIT_KINDS,
   "stopping",
@@ -510,11 +508,6 @@ export function isOrdinaryTurnEndQueuedMessage(
   return row.systemNotice === null && hasOrdinaryTurnEndWait(row);
 }
 
-/**
- * The JS mirror of {@link drainableQueuedThreadMessage}'s wait condition, for
- * deciding whole-group eligibility over rows already in hand. Kept next to a
- * pointer at the SQL so the two cannot drift silently.
- */
 function isIdleDrainableQueuedMessage(row: QueuedThreadMessageRow): boolean {
   if (isQueuedMessageFailedState(row.state)) return false;
   if (row.waitingOn === null) return true;
@@ -585,7 +578,7 @@ function requireClaimedQueuedThreadMessage(
   };
 }
 
-const prepareListQueuedThreadMessages = (db: DbQueryConnection) =>
+const prepareListQueuedThreadMessages = (db: PluginDatabase) =>
   db
     .select()
     .from(queuedThreadMessages)
@@ -599,16 +592,16 @@ const prepareListQueuedThreadMessages = (db: DbQueryConnection) =>
     .prepare();
 
 export function listQueuedThreadMessages(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): QueuedThreadMessageRow[] {
-  return prepareCachedQuery(db, prepareListQueuedThreadMessages).all({
+  return prepared(db, prepareListQueuedThreadMessages).all({
     threadId,
   });
 }
 
 export function getQueuedThreadStartMessage(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): QueuedThreadMessageRow | null {
   return (
@@ -628,7 +621,7 @@ export function getQueuedThreadStartMessage(
 }
 
 function getLastQueuedThreadMessage(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): QueuedThreadMessageRow | null {
   return (
@@ -646,7 +639,7 @@ function getLastQueuedThreadMessage(
 }
 
 function getPreviousUnclaimedQueuedThreadMessage(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   queuedMessage: QueuedThreadMessageRow,
 ): QueuedThreadMessageRow | null {
   return (
@@ -676,7 +669,7 @@ function getPreviousUnclaimedQueuedThreadMessage(
 }
 
 function clearPreviousQueuedMessageGroupEdgeInTransaction(
-  db: DbTransaction,
+  db: PluginDatabase,
   queuedMessage: QueuedThreadMessageRow,
   now = Date.now(),
 ): void {
@@ -692,7 +685,7 @@ function clearPreviousQueuedMessageGroupEdgeInTransaction(
 }
 
 function clearQueuedMessageGroupEdgeInTransaction(
-  db: DbTransaction,
+  db: PluginDatabase,
   queuedMessage: QueuedThreadMessageRow,
   now = Date.now(),
 ): void {
@@ -704,7 +697,7 @@ function clearQueuedMessageGroupEdgeInTransaction(
 }
 
 function resolveQueuedThreadMessageNeighbor(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   args: ResolveQueuedThreadMessageNeighborArgs,
 ): QueuedThreadMessageRow | null | false {
   if (args.neighborQueuedMessageId === null) {
@@ -726,7 +719,7 @@ function resolveQueuedThreadMessageNeighbor(
 }
 
 function applyQueuedThreadMessageGroupBoundary(
-  db: DbTransaction,
+  db: PluginDatabase,
   expectedGroupedPrefixQueuedMessageIds: readonly string[] | null,
   threadId: string,
   groupBoundaryQueuedMessageId: string,
@@ -803,7 +796,7 @@ function applyQueuedThreadMessageGroupBoundary(
 }
 
 function applyPreservedLeadGroupAfterReorder(
-  db: DbTransaction,
+  db: PluginDatabase,
   threadId: string,
   originalLeadGroupIds: readonly string[],
 ): QueuedThreadMessageRow[] {
@@ -845,7 +838,7 @@ export class QueuedMessageThreadUnavailableError extends Error {
 }
 
 function assertThreadAcceptsQueuedMessage(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   threadId: string,
 ): void {
   const thread = tx
@@ -862,17 +855,12 @@ function assertThreadAcceptsQueuedMessage(
 }
 
 export function createQueuedThreadMessageInTransaction(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   input: CreateQueuedThreadMessageInput,
 ) {
   assertThreadAcceptsQueuedMessage(tx, input.threadId);
   const now = Date.now();
-  acquireProjectAttachmentOwnership(
-    tx,
-    input.threadId,
-    projectAttachmentPaths(input.content),
-  );
-  const id = createQueuedThreadMessageId();
+  const id = createId("qmsg");
   const lastQueuedMessage = getLastQueuedThreadMessage(tx, input.threadId);
   const sortKey = lastQueuedMessage
     ? createOrderKeyAfter({ previousKey: lastQueuedMessage.sortKey })
@@ -945,7 +933,7 @@ export function createQueuedThreadMessageInTransaction(
 }
 
 export function getPendingCoalescedQueuedThreadMessage(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   args: { coalesceKey: string; threadId: string },
 ): QueuedThreadMessageRow | null {
   return (
@@ -966,15 +954,10 @@ export function getPendingCoalescedQueuedThreadMessage(
 }
 
 export function updateCoalescedQueuedThreadMessageInTransaction(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   input: UpdateCoalescedQueuedThreadMessageInput,
 ): QueuedThreadMessageRow | null {
   const now = Date.now();
-  acquireProjectAttachmentOwnership(
-    tx,
-    input.threadId,
-    projectAttachmentPaths(input.content),
-  );
   return (
     tx
       .update(queuedThreadMessages)
@@ -998,7 +981,7 @@ export function updateCoalescedQueuedThreadMessageInTransaction(
 }
 
 export function deleteCoalescedQueuedThreadMessageInTransaction(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   pending: QueuedThreadMessageRow,
 ): QueuedThreadMessageRow | null {
   const deleted =
@@ -1020,20 +1003,19 @@ export function deleteCoalescedQueuedThreadMessageInTransaction(
 }
 
 export function createQueuedThreadMessage(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   input: CreateQueuedThreadMessageInput,
 ) {
-  const row = db.transaction(
-    (tx) => createQueuedThreadMessageInTransaction(tx, input),
-    { behavior: "immediate" },
+  const row = transact(db, (tx) =>
+    createQueuedThreadMessageInTransaction(tx, input),
   );
   notifier.notifyThread(input.threadId, ["queue-changed"]);
   return row;
 }
 
 function executionFitsQueuedMessageGroup(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   row: QueuedThreadMessageRow,
   execution: QueuedThreadMessageExecution,
 ): boolean {
@@ -1092,85 +1074,75 @@ function hasTimeWait(row: QueuedThreadMessageRow): boolean {
 }
 
 export function updateQueuedThreadMessage(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   input: UpdateQueuedThreadMessageInput,
 ): UpdateQueuedThreadMessageResult {
-  const result = db.transaction(
-    (tx): UpdateQueuedThreadMessageResult => {
-      const existing = getQueuedThreadMessage(tx, input.id);
-      if (!existing || existing.threadId !== input.threadId) {
-        return { kind: "not_found" };
-      }
-      if (isQueuedThreadMessageClaimed(existing)) {
-        return { kind: "claimed" };
-      }
-      if (existing.updatedAt !== input.expectedUpdatedAt) {
-        return { kind: "stale" };
-      }
+  const result = transact(db, (tx): UpdateQueuedThreadMessageResult => {
+    const existing = getQueuedThreadMessage(tx, input.id);
+    if (!existing || existing.threadId !== input.threadId) {
+      return { kind: "not_found" };
+    }
+    if (isQueuedThreadMessageClaimed(existing)) {
+      return { kind: "claimed" };
+    }
+    if (existing.updatedAt !== input.expectedUpdatedAt) {
+      return { kind: "stale" };
+    }
 
-      if (
-        input.execution !== null &&
-        !executionFitsQueuedMessageGroup(tx, existing, input.execution)
-      ) {
-        return { kind: "invalid_execution_options" };
-      }
-      const now = Date.now();
-      const contentPatch =
-        input.content === null
-          ? {}
-          : { content: JSON.stringify(input.content), editHeldUntil: null };
-      if (input.content !== null) {
-        acquireProjectAttachmentOwnership(
-          tx,
-          input.threadId,
-          projectAttachmentPaths(input.content),
-        );
-      }
-      const transition =
-        input.reschedule === null
-          ? null
-          : rescheduleTransition(existing, input.reschedule.sendAt);
-      const schedulePatch =
-        transition === null
-          ? {}
-          : queuedMessageTransitionPatch(existing, transition, now);
-      const state =
-        transition === null
-          ? existing.state
-          : requireQueuedMessageTransition({
-              event: transition.event,
-              from: existing.state,
-              id: existing.id,
-              to: queuedMessageStateOf({ ...existing, ...schedulePatch }),
-            });
-      const queuedMessage = tx
-        .update(queuedThreadMessages)
-        .set({
-          ...contentPatch,
-          ...(input.execution ?? {}),
-          ...schedulePatch,
-          coalesceKey: null,
-          coalesceState: null,
-          state,
-          updatedAt: Math.max(now, existing.updatedAt + 1),
-        })
-        .where(eq(queuedThreadMessages.id, input.id))
-        .returning()
-        .get();
-      if (!queuedMessage) {
-        return { kind: "not_found" };
-      }
-      return {
-        kind: "updated",
-        queuedMessage,
-        releasedEditHold:
-          input.content !== null && existing.editHeldUntil !== null,
-        rescheduled: transition !== null,
-      };
-    },
-    { behavior: "immediate" },
-  );
+    if (
+      input.execution !== null &&
+      !executionFitsQueuedMessageGroup(tx, existing, input.execution)
+    ) {
+      return { kind: "invalid_execution_options" };
+    }
+    const now = Date.now();
+    const contentPatch =
+      input.content === null
+        ? {}
+        : { content: JSON.stringify(input.content), editHeldUntil: null };
+    const transition =
+      input.reschedule === null
+        ? null
+        : rescheduleTransition(existing, input.reschedule.sendAt);
+    const schedulePatch =
+      transition === null
+        ? {}
+        : queuedMessageTransitionPatch(existing, transition, now);
+    const state =
+      transition === null
+        ? existing.state
+        : requireQueuedMessageTransition({
+            event: transition.event,
+            from: existing.state,
+            id: existing.id,
+            to: queuedMessageStateOf({ ...existing, ...schedulePatch }),
+          });
+    const queuedMessage = tx
+      .update(queuedThreadMessages)
+      .set({
+        ...contentPatch,
+        ...(input.execution ?? {}),
+        ...schedulePatch,
+        coalesceKey: null,
+        coalesceState: null,
+        state,
+        updatedAt: Math.max(now, existing.updatedAt + 1),
+      })
+      .where(eq(queuedThreadMessages.id, input.id))
+      .returning()
+      .get();
+    if (!queuedMessage) {
+      return { kind: "not_found" };
+    }
+    return {
+      kind: "updated",
+      queuedMessage,
+      releasedEditHold:
+        input.content !== null && existing.editHeldUntil !== null,
+      rescheduled: transition !== null,
+    };
+  });
 
   if (result.kind === "updated") {
     notifier.notifyThread(input.threadId, ["queue-changed"]);
@@ -1179,30 +1151,27 @@ export function updateQueuedThreadMessage(
 }
 
 export function holdQueuedThreadMessageForEdit(
-  db: DbConnection,
+  db: PluginDatabase,
   args: HoldQueuedThreadMessageForEditArgs,
 ): HoldQueuedThreadMessageForEditResult {
-  return db.transaction(
-    (tx): HoldQueuedThreadMessageForEditResult => {
-      const existing = getQueuedThreadMessage(tx, args.id);
-      if (!existing || existing.threadId !== args.threadId) {
-        return { kind: "not_found" };
-      }
-      if (isQueuedThreadMessageClaimed(existing)) {
-        return { kind: "claimed" };
-      }
-      tx.update(queuedThreadMessages)
-        .set({ editHeldUntil: args.heldUntil })
-        .where(eq(queuedThreadMessages.id, args.id))
-        .run();
-      return { kind: "held" };
-    },
-    { behavior: "immediate" },
-  );
+  return transact(db, (tx): HoldQueuedThreadMessageForEditResult => {
+    const existing = getQueuedThreadMessage(tx, args.id);
+    if (!existing || existing.threadId !== args.threadId) {
+      return { kind: "not_found" };
+    }
+    if (isQueuedThreadMessageClaimed(existing)) {
+      return { kind: "claimed" };
+    }
+    tx.update(queuedThreadMessages)
+      .set({ editHeldUntil: args.heldUntil })
+      .where(eq(queuedThreadMessages.id, args.id))
+      .run();
+    return { kind: "held" };
+  });
 }
 
 export function releaseQueuedThreadMessageEditHold(
-  db: DbConnection,
+  db: PluginDatabase,
   args: QueuedThreadMessageEditHoldArgs,
 ): boolean {
   return (
@@ -1220,7 +1189,7 @@ export function releaseQueuedThreadMessageEditHold(
   );
 }
 
-export function getQueuedThreadMessage(db: DbQueryConnection, id: string) {
+export function getQueuedThreadMessage(db: PluginDatabase, id: string) {
   return (
     db
       .select()
@@ -1230,7 +1199,7 @@ export function getQueuedThreadMessage(db: DbQueryConnection, id: string) {
   );
 }
 
-const prepareHasClaimedQueuedThreadMessages = (db: DbQueryConnection) =>
+const prepareHasClaimedQueuedThreadMessages = (db: PluginDatabase) =>
   db
     .select({ id: queuedThreadMessages.id })
     .from(queuedThreadMessages)
@@ -1244,18 +1213,18 @@ const prepareHasClaimedQueuedThreadMessages = (db: DbQueryConnection) =>
     .prepare();
 
 export function hasClaimedQueuedThreadMessages(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): boolean {
   return (
-    prepareCachedQuery(db, prepareHasClaimedQueuedThreadMessages).get({
+    prepared(db, prepareHasClaimedQueuedThreadMessages).get({
       threadId,
     }) !== undefined
   );
 }
 
 export function deleteQueuedRetriesForThreadEventSuffixInTransaction(
-  db: DbTransaction,
+  db: PluginDatabase,
   args: {
     cutoffSequence: number;
     oldMaxSequence: number;
@@ -1296,11 +1265,11 @@ export function deleteQueuedRetriesForThreadEventSuffixInTransaction(
 }
 
 function hasAcceptedQueuedRetryInput(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   retry: QueuedThreadMessageRow,
 ): boolean {
   if (retry.retryOfTurnRequestId === null) return false;
-  const requestType = "client/turn/requested" satisfies ThreadEventType;
+  const requestType = "client/turn/requested";
   const origin = db
     .select({ sequence: sql<number>`${events.sequence}` })
     .from(sql`${events} INDEXED BY events_thread_type_sequence_idx`)
@@ -1353,7 +1322,7 @@ function hasAcceptedQueuedRetryInput(
 }
 
 export function supersedeQueuedRetriesInTransaction(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   args: { threadId: string; retryOfTurnRequestId: string | null },
 ): number {
   const overtaken = tx
@@ -1402,6 +1371,85 @@ export function supersedeQueuedRetriesInTransaction(
   return overtaken.length;
 }
 
+export function settleQueuedRetriesMissedInTransaction(
+  tx: PluginDatabase,
+): void {
+  const waiting = tx
+    .select()
+    .from(queuedThreadMessages)
+    .where(
+      and(
+        eq(queuedThreadMessages.payloadKind, "retry"),
+        liveQueuedThreadMessage(),
+        notSupersededQueuedThreadMessage(),
+      ),
+    )
+    .all();
+  for (const retry of waiting) {
+    const requests = and(
+      eq(events.threadId, retry.threadId),
+      eq(events.type, "client/turn/requested"),
+    );
+    const latest = tx
+      .select({
+        createdAt: events.createdAt,
+        retryOf: sql<
+          string | null
+        >`json_extract(${events.data}, '$.retryOfRequestId')`,
+      })
+      .from(events)
+      .where(requests)
+      .orderBy(desc(events.sequence))
+      .limit(1)
+      .get();
+    if (
+      latest !== undefined &&
+      (latest.createdAt <= retry.createdAt ||
+        latest.retryOf === retry.retryOfTurnRequestId)
+    )
+      continue;
+    const original = tx
+      .select({ sequence: events.sequence })
+      .from(events)
+      .where(
+        and(
+          requests,
+          sql`json_extract(${events.data}, '$.requestId') = ${retry.retryOfTurnRequestId}`,
+        ),
+      )
+      .limit(1)
+      .get();
+    if (original !== undefined) {
+      supersedeQueuedRetriesInTransaction(tx, {
+        threadId: retry.threadId,
+        retryOfTurnRequestId: latest?.retryOf ?? null,
+      });
+      continue;
+    }
+    clearPreviousQueuedMessageGroupEdgeInTransaction(tx, retry);
+    tx.delete(queuedThreadMessages)
+      .where(eq(queuedThreadMessages.id, retry.id))
+      .run();
+  }
+}
+
+export function listQueuedThreadMessageWaits(db: PluginDatabase): {
+  threadId: string;
+  status: string;
+  kind: QueuedMessageWaitingOnKind | null;
+}[] {
+  return db
+    .selectDistinct({
+      threadId: queuedThreadMessages.threadId,
+      status: threads.status,
+      kind: sql<QueuedMessageWaitingOnKind | null>`json_extract(${queuedThreadMessages.waitingOn}, '$.kind')`,
+    })
+    .from(queuedThreadMessages)
+    .innerJoin(threads, eq(threads.id, queuedThreadMessages.threadId))
+    .where(liveThread)
+    .all();
+}
+
 function notSupersededQueuedThreadMessage() {
   return or(
     isNull(queuedThreadMessages.waitingOn),
@@ -1410,7 +1458,7 @@ function notSupersededQueuedThreadMessage() {
 }
 
 function manuallyStoppedQueuePauseQuery(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string | typeof threads.id | ReturnType<typeof placeholder>,
 ) {
   const interruption = alias(events, "queue_pause_interruption");
@@ -1468,25 +1516,20 @@ function manuallyStoppedQueuePauseQuery(
     .limit(1);
 }
 
-const prepareIsThreadQueueAutoSendPaused = (db: DbQueryConnection) =>
+const prepareIsThreadQueueAutoSendPaused = (db: PluginDatabase) =>
   manuallyStoppedQueuePauseQuery(db, placeholder("threadId")).prepare();
 
 export function isThreadQueueAutoSendPaused(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): boolean {
   return (
-    prepareCachedQuery(db, prepareIsThreadQueueAutoSendPaused).get({
+    prepared(db, prepareIsThreadQueueAutoSendPaused).get({
       threadId,
     }) !== undefined
   );
 }
 
-/**
- * The SQL mirror of {@link isOrdinaryTurnEndQueuedMessage}, negated: the rows
- * the manual-stop queue pause does not apply to. Kept beside the JS predicate
- * it mirrors so the two cannot drift silently.
- */
 function notOrdinaryTurnEndQueuedThreadMessage() {
   return or(
     isNotNull(queuedThreadMessages.systemNotice),
@@ -1501,7 +1544,7 @@ function notOrdinaryTurnEndQueuedThreadMessage() {
 }
 
 export function listReadySystemNoticesOnBusyThreads(
-  db: DbQueryConnection,
+  db: PluginDatabase,
 ): QueuedThreadMessageRow[] {
   return db
     .select({ row: queuedThreadMessages })
@@ -1521,16 +1564,8 @@ export function listReadySystemNoticesOnBusyThreads(
     .map(({ row }) => row);
 }
 
-/**
- * Threads a drain could move right now.
- *
- * `pending` is included alongside `idle`, and the environment join is a LEFT
- * join because of it: a `pending` thread has never provisioned, so it has no
- * environment row to join to, and an inner join silently dropped exactly the
- * threads whose first message is waiting to start them.
- */
 export function listIdleThreadsWithQueuedMessages(
-  db: DbConnection,
+  db: PluginDatabase,
 ): QueuedMessageThreadRow[] {
   return db
     .select({
@@ -1549,10 +1584,6 @@ export function listIdleThreadsWithQueuedMessages(
           notOrdinaryTurnEndQueuedThreadMessage(),
         ),
         or(isNull(threads.environmentId), ne(environments.status, "destroyed")),
-        // Only rows an idle thread actually unblocks. A thread whose only
-        // queued row is waiting on a clock or a plugin is not a drain
-        // candidate, and listing it would re-run the whole send pipeline
-        // every sweep tick for a row that cannot move.
         drainableQueuedThreadMessage(),
       ),
     )
@@ -1562,13 +1593,13 @@ export function listIdleThreadsWithQueuedMessages(
 }
 
 function claimQueuedThreadMessagesInTransaction(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   rows: readonly QueuedThreadMessageRow[],
 ): ClaimedQueuedThreadMessageRow[] | null {
   if (rows.length === 0) return null;
 
   const now = Date.now();
-  const claimToken = createQueuedThreadMessageClaimToken();
+  const claimToken = createId("qclaim");
   const claimedRows: ClaimedQueuedThreadMessageRow[] = [];
   for (const row of rows) {
     const claimed = requireClaimedQueuedThreadMessage(
@@ -1592,12 +1623,6 @@ export type QueuedThreadMessageGroupClaimPolicy =
   | {
       kind: "automatic";
       isGroupEligible: QueuedThreadMessageGroupEligibility;
-      /**
-       * True only for the retry the row's own `next_attempt_at` booked. A recorded
-       * failure hides a row from every other automatic claim — otherwise the
-       * idle drain would re-run a failing send every sweep tick — and the one
-       * claim that must see through it is the retry of that failure.
-       */
       retryingFailure: boolean;
     }
   | { kind: "explicit-send" };
@@ -1618,54 +1643,51 @@ function isAutomaticQueuedThreadMessageGroupClaimAllowed(
 }
 
 export function claimQueuedThreadMessageGroup(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   id: string,
   policy: QueuedThreadMessageGroupClaimPolicy,
 ): ClaimedQueuedThreadMessageRow[] | null {
-  const claimedQueuedMessages = db.transaction(
-    (tx) => {
-      const existing = getQueuedThreadMessage(tx, id);
-      if (!existing || isQueuedThreadMessageClaimed(existing)) {
-        return null;
-      }
+  const claimedQueuedMessages = transact(db, (tx) => {
+    const existing = getQueuedThreadMessage(tx, id);
+    if (!existing || isQueuedThreadMessageClaimed(existing)) {
+      return null;
+    }
 
-      if (
-        policy.kind === "automatic" &&
-        hasClaimedQueuedThreadMessages(tx, existing.threadId)
-      ) {
-        return null;
-      }
-      const queuedMessages = listQueuedThreadMessages(tx, existing.threadId);
-      const group =
-        partitionQueuedMessageGroups(queuedMessages).find((rows) =>
-          rows.some((row) => row.id === id),
-        ) ?? null;
-      if (group === null) {
-        return null;
-      }
-      if (
-        (policy.kind === "automatic" &&
-          !isAutomaticQueuedThreadMessageGroupClaimAllowed(
-            group,
-            isThreadQueueAutoSendPaused(tx, existing.threadId),
-            policy.retryingFailure,
-            Date.now(),
-          )) ||
-        (policy.kind === "automatic" && !policy.isGroupEligible(group))
-      ) {
-        return null;
-      }
-      if (policy.kind === "explicit-send" && group[0]?.id !== id) {
-        const now = Date.now();
-        clearPreviousQueuedMessageGroupEdgeInTransaction(tx, existing, now);
-        clearQueuedMessageGroupEdgeInTransaction(tx, existing, now);
-        return claimQueuedThreadMessagesInTransaction(tx, [existing]);
-      }
-      return claimQueuedThreadMessagesInTransaction(tx, group);
-    },
-    { behavior: "immediate" },
-  );
+    if (
+      policy.kind === "automatic" &&
+      hasClaimedQueuedThreadMessages(tx, existing.threadId)
+    ) {
+      return null;
+    }
+    const queuedMessages = listQueuedThreadMessages(tx, existing.threadId);
+    const group =
+      partitionQueuedMessageGroups(queuedMessages).find((rows) =>
+        rows.some((row) => row.id === id),
+      ) ?? null;
+    if (group === null) {
+      return null;
+    }
+    if (
+      (policy.kind === "automatic" &&
+        !isAutomaticQueuedThreadMessageGroupClaimAllowed(
+          group,
+          isThreadQueueAutoSendPaused(tx, existing.threadId),
+          policy.retryingFailure,
+          Date.now(),
+        )) ||
+      (policy.kind === "automatic" && !policy.isGroupEligible(group))
+    ) {
+      return null;
+    }
+    if (policy.kind === "explicit-send" && group[0]?.id !== id) {
+      const now = Date.now();
+      clearPreviousQueuedMessageGroupEdgeInTransaction(tx, existing, now);
+      clearQueuedMessageGroupEdgeInTransaction(tx, existing, now);
+      return claimQueuedThreadMessagesInTransaction(tx, [existing]);
+    }
+    return claimQueuedThreadMessagesInTransaction(tx, group);
+  });
 
   if (claimedQueuedMessages && claimedQueuedMessages.length > 0) {
     notifier.notifyThread(claimedQueuedMessages[0]!.threadId, [
@@ -1676,52 +1698,42 @@ export function claimQueuedThreadMessageGroup(
 }
 
 export function claimNextQueuedThreadMessageGroup(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   threadId: string,
   isGroupEligible: QueuedThreadMessageGroupEligibility,
 ): ClaimedQueuedThreadMessageRow[] | null {
-  const claimedQueuedMessages = db.transaction(
-    (tx) => {
-      // The idle drain takes the first group whose EVERY member it may act
-      // on. A group with one waiting member is skipped whole — dispatching
-      // its drainable tail alone would split a batch the sender composed as
-      // one prompt — and skipping it does not block the independent rows
-      // behind it: the queue is a queue, not a pipeline. The one exception is
-      // a group someone is editing: the drainable rows behind it wait for the
-      // edit, so it still goes first once it is saved or cancelled.
-      if (hasClaimedQueuedThreadMessages(tx, threadId)) {
-        return null;
-      }
-      const queuedMessages = listQueuedThreadMessages(tx, threadId);
-      const pauseOrdinaryMessages = isThreadQueueAutoSendPaused(tx, threadId);
-      const now = Date.now();
-      const drainableGroups = partitionQueuedMessageGroups(
-        queuedMessages,
-      ).filter((rows) => rows.some(isIdleDrainableQueuedMessage));
-      const editHeldIndex = drainableGroups.findIndex((rows) =>
-        isQueuedThreadMessageGroupEditHeld(rows, now),
-      );
-      const group =
-        drainableGroups
-          .slice(0, editHeldIndex === -1 ? undefined : editHeldIndex)
-          .find(
-            (rows) =>
-              isGroupEligible(rows) &&
-              isAutomaticQueuedThreadMessageGroupClaimAllowed(
-                rows,
-                pauseOrdinaryMessages,
-                false,
-                now,
-              ),
-          ) ?? null;
-      if (group === null) {
-        return null;
-      }
-      return claimQueuedThreadMessagesInTransaction(tx, group);
-    },
-    { behavior: "immediate" },
-  );
+  const claimedQueuedMessages = transact(db, (tx) => {
+    if (hasClaimedQueuedThreadMessages(tx, threadId)) {
+      return null;
+    }
+    const queuedMessages = listQueuedThreadMessages(tx, threadId);
+    const pauseOrdinaryMessages = isThreadQueueAutoSendPaused(tx, threadId);
+    const now = Date.now();
+    const drainableGroups = partitionQueuedMessageGroups(queuedMessages).filter(
+      (rows) => rows.some(isIdleDrainableQueuedMessage),
+    );
+    const editHeldIndex = drainableGroups.findIndex((rows) =>
+      isQueuedThreadMessageGroupEditHeld(rows, now),
+    );
+    const group =
+      drainableGroups
+        .slice(0, editHeldIndex === -1 ? undefined : editHeldIndex)
+        .find(
+          (rows) =>
+            isGroupEligible(rows) &&
+            isAutomaticQueuedThreadMessageGroupClaimAllowed(
+              rows,
+              pauseOrdinaryMessages,
+              false,
+              now,
+            ),
+        ) ?? null;
+    if (group === null) {
+      return null;
+    }
+    return claimQueuedThreadMessagesInTransaction(tx, group);
+  });
 
   if (claimedQueuedMessages && claimedQueuedMessages.length > 0) {
     notifier.notifyThread(threadId, ["queue-changed"]);
@@ -1740,104 +1752,49 @@ export function reorderQueuedThreadMessage({
 }: ReorderQueuedThreadMessageArgs): ReorderQueuedThreadMessageResult {
   let result: ReorderQueuedThreadMessageResult;
   try {
-    result = db.transaction(
-      (tx): ReorderQueuedThreadMessageResult => {
-        const movedQueuedMessage = getQueuedThreadMessage(tx, queuedMessageId);
-        if (!movedQueuedMessage || movedQueuedMessage.threadId !== threadId) {
-          return { kind: "not_found" };
-        }
-        if (isQueuedThreadMessageClaimed(movedQueuedMessage)) {
-          return { kind: "claimed" };
-        }
+    result = transact(db, (tx): ReorderQueuedThreadMessageResult => {
+      const movedQueuedMessage = getQueuedThreadMessage(tx, queuedMessageId);
+      if (!movedQueuedMessage || movedQueuedMessage.threadId !== threadId) {
+        return { kind: "not_found" };
+      }
+      if (isQueuedThreadMessageClaimed(movedQueuedMessage)) {
+        return { kind: "claimed" };
+      }
 
-        const previousQueuedMessage = resolveQueuedThreadMessageNeighbor(tx, {
-          movedQueuedMessageId: queuedMessageId,
-          neighborQueuedMessageId: previousQueuedMessageId,
-          threadId,
-        });
-        const nextQueuedMessage = resolveQueuedThreadMessageNeighbor(tx, {
-          movedQueuedMessageId: queuedMessageId,
-          neighborQueuedMessageId: nextQueuedMessageId,
-          threadId,
-        });
-        if (previousQueuedMessage === false || nextQueuedMessage === false) {
-          return { kind: "stale_neighbor" };
-        }
-        if (
-          previousQueuedMessage !== null &&
-          nextQueuedMessage !== null &&
-          previousQueuedMessage.sortKey >= nextQueuedMessage.sortKey
-        ) {
-          return { kind: "invalid_neighbor_order" };
-        }
+      const previousQueuedMessage = resolveQueuedThreadMessageNeighbor(tx, {
+        movedQueuedMessageId: queuedMessageId,
+        neighborQueuedMessageId: previousQueuedMessageId,
+        threadId,
+      });
+      const nextQueuedMessage = resolveQueuedThreadMessageNeighbor(tx, {
+        movedQueuedMessageId: queuedMessageId,
+        neighborQueuedMessageId: nextQueuedMessageId,
+        threadId,
+      });
+      if (previousQueuedMessage === false || nextQueuedMessage === false) {
+        return { kind: "stale_neighbor" };
+      }
+      if (
+        previousQueuedMessage !== null &&
+        nextQueuedMessage !== null &&
+        previousQueuedMessage.sortKey >= nextQueuedMessage.sortKey
+      ) {
+        return { kind: "invalid_neighbor_order" };
+      }
 
-        const currentQueuedMessages = listQueuedThreadMessages(tx, threadId);
-        const originalLeadGroupIds = collectLeadGroupIds(currentQueuedMessages);
-        const currentIndex = currentQueuedMessages.findIndex(
-          (queuedMessage) => queuedMessage.id === queuedMessageId,
-        );
-        const currentPreviousQueuedMessageId =
-          currentQueuedMessages[currentIndex - 1]?.id ?? null;
-        const currentNextQueuedMessageId =
-          currentQueuedMessages[currentIndex + 1]?.id ?? null;
-        if (
-          currentPreviousQueuedMessageId === previousQueuedMessageId &&
-          currentNextQueuedMessageId === nextQueuedMessageId
-        ) {
-          if (groupBoundaryQueuedMessageId !== undefined) {
-            const groupResult = applyQueuedThreadMessageGroupBoundary(
-              tx,
-              null,
-              threadId,
-              groupBoundaryQueuedMessageId,
-            );
-            if (groupResult.kind === "not_found") {
-              return { kind: "stale_neighbor" };
-            }
-            if (groupResult.kind === "claimed") {
-              return { kind: "claimed" };
-            }
-            if (groupResult.kind === "stale_neighbor") {
-              return { kind: "stale_neighbor" };
-            }
-            if (groupResult.kind === "invalid_sender") {
-              return { kind: "invalid_sender" };
-            }
-            if (groupResult.kind === "invalid_execution_options") {
-              return { kind: "invalid_execution_options" };
-            }
-            if (groupResult.kind === "updated") {
-              return {
-                kind: "reordered",
-                queuedMessages: groupResult.queuedMessages,
-              };
-            }
-          }
-          return {
-            kind: "unchanged",
-            queuedMessages: currentQueuedMessages,
-          };
-        }
-
-        const sortKey = createOrderKeyBetween({
-          previousKey: previousQueuedMessage?.sortKey ?? null,
-          nextKey: nextQueuedMessage?.sortKey ?? null,
-        });
-        const updated = tx
-          .update(queuedThreadMessages)
-          .set({ sortKey, updatedAt: Date.now() })
-          .where(
-            and(
-              eq(queuedThreadMessages.id, queuedMessageId),
-              liveQueuedThreadMessage(),
-            ),
-          )
-          .returning({ id: queuedThreadMessages.id })
-          .get();
-        if (!updated) {
-          return { kind: "stale_neighbor" };
-        }
-
+      const currentQueuedMessages = listQueuedThreadMessages(tx, threadId);
+      const originalLeadGroupIds = collectLeadGroupIds(currentQueuedMessages);
+      const currentIndex = currentQueuedMessages.findIndex(
+        (queuedMessage) => queuedMessage.id === queuedMessageId,
+      );
+      const currentPreviousQueuedMessageId =
+        currentQueuedMessages[currentIndex - 1]?.id ?? null;
+      const currentNextQueuedMessageId =
+        currentQueuedMessages[currentIndex + 1]?.id ?? null;
+      if (
+        currentPreviousQueuedMessageId === previousQueuedMessageId &&
+        currentNextQueuedMessageId === nextQueuedMessageId
+      ) {
         if (groupBoundaryQueuedMessageId !== undefined) {
           const groupResult = applyQueuedThreadMessageGroupBoundary(
             tx,
@@ -1846,27 +1803,19 @@ export function reorderQueuedThreadMessage({
             groupBoundaryQueuedMessageId,
           );
           if (groupResult.kind === "not_found") {
-            throw new ReorderQueuedThreadMessageRollback({
-              kind: "stale_neighbor",
-            });
+            return { kind: "stale_neighbor" };
           }
           if (groupResult.kind === "claimed") {
-            throw new ReorderQueuedThreadMessageRollback({ kind: "claimed" });
+            return { kind: "claimed" };
           }
           if (groupResult.kind === "stale_neighbor") {
-            throw new ReorderQueuedThreadMessageRollback({
-              kind: "stale_neighbor",
-            });
+            return { kind: "stale_neighbor" };
           }
           if (groupResult.kind === "invalid_sender") {
-            throw new ReorderQueuedThreadMessageRollback({
-              kind: "invalid_sender",
-            });
+            return { kind: "invalid_sender" };
           }
           if (groupResult.kind === "invalid_execution_options") {
-            throw new ReorderQueuedThreadMessageRollback({
-              kind: "invalid_execution_options",
-            });
+            return { kind: "invalid_execution_options" };
           }
           if (groupResult.kind === "updated") {
             return {
@@ -1874,24 +1823,84 @@ export function reorderQueuedThreadMessage({
               queuedMessages: groupResult.queuedMessages,
             };
           }
-        } else {
+        }
+        return {
+          kind: "unchanged",
+          queuedMessages: currentQueuedMessages,
+        };
+      }
+
+      const sortKey = createOrderKeyBetween({
+        previousKey: previousQueuedMessage?.sortKey ?? null,
+        nextKey: nextQueuedMessage?.sortKey ?? null,
+      });
+      const updated = tx
+        .update(queuedThreadMessages)
+        .set({ sortKey, updatedAt: Date.now() })
+        .where(
+          and(
+            eq(queuedThreadMessages.id, queuedMessageId),
+            liveQueuedThreadMessage(),
+          ),
+        )
+        .returning({ id: queuedThreadMessages.id })
+        .get();
+      if (!updated) {
+        return { kind: "stale_neighbor" };
+      }
+
+      if (groupBoundaryQueuedMessageId !== undefined) {
+        const groupResult = applyQueuedThreadMessageGroupBoundary(
+          tx,
+          null,
+          threadId,
+          groupBoundaryQueuedMessageId,
+        );
+        if (groupResult.kind === "not_found") {
+          throw new ReorderQueuedThreadMessageRollback({
+            kind: "stale_neighbor",
+          });
+        }
+        if (groupResult.kind === "claimed") {
+          throw new ReorderQueuedThreadMessageRollback({ kind: "claimed" });
+        }
+        if (groupResult.kind === "stale_neighbor") {
+          throw new ReorderQueuedThreadMessageRollback({
+            kind: "stale_neighbor",
+          });
+        }
+        if (groupResult.kind === "invalid_sender") {
+          throw new ReorderQueuedThreadMessageRollback({
+            kind: "invalid_sender",
+          });
+        }
+        if (groupResult.kind === "invalid_execution_options") {
+          throw new ReorderQueuedThreadMessageRollback({
+            kind: "invalid_execution_options",
+          });
+        }
+        if (groupResult.kind === "updated") {
           return {
             kind: "reordered",
-            queuedMessages: applyPreservedLeadGroupAfterReorder(
-              tx,
-              threadId,
-              originalLeadGroupIds,
-            ),
+            queuedMessages: groupResult.queuedMessages,
           };
         }
-
+      } else {
         return {
           kind: "reordered",
-          queuedMessages: listQueuedThreadMessages(tx, threadId),
+          queuedMessages: applyPreservedLeadGroupAfterReorder(
+            tx,
+            threadId,
+            originalLeadGroupIds,
+          ),
         };
-      },
-      { behavior: "immediate" },
-    );
+      }
+
+      return {
+        kind: "reordered",
+        queuedMessages: listQueuedThreadMessages(tx, threadId),
+      };
+    });
   } catch (error) {
     if (error instanceof ReorderQueuedThreadMessageRollback) {
       result = error.result;
@@ -1913,15 +1922,13 @@ export function setQueuedThreadMessageGroupBoundary({
   notifier,
   threadId,
 }: SetQueuedThreadMessageGroupBoundaryArgs): SetQueuedThreadMessageGroupBoundaryResult {
-  const result = db.transaction(
-    (tx) =>
-      applyQueuedThreadMessageGroupBoundary(
-        tx,
-        expectedGroupedPrefixQueuedMessageIds,
-        threadId,
-        groupBoundaryQueuedMessageId,
-      ),
-    { behavior: "immediate" },
+  const result = transact(db, (tx) =>
+    applyQueuedThreadMessageGroupBoundary(
+      tx,
+      expectedGroupedPrefixQueuedMessageIds,
+      threadId,
+      groupBoundaryQueuedMessageId,
+    ),
   );
 
   if (result.kind === "updated") {
@@ -1931,7 +1938,6 @@ export function setQueuedThreadMessageGroupBoundary({
 }
 
 export interface RequeueClaimedQueuedThreadMessagesArgs {
-  /** Every row the drain claimed, lead first. */
   claims: readonly ClaimedQueuedThreadMessageMutationArgs[];
   threadId: string;
   waitingOn: QueuedMessageWaitingOn;
@@ -1941,60 +1947,57 @@ export interface RequeueClaimedQueuedThreadMessagesArgs {
 }
 
 export function requeueClaimedQueuedThreadMessages(
-  db: DbQueryConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   args: RequeueClaimedQueuedThreadMessagesArgs,
 ): QueuedThreadMessageRow[] {
   const lead = args.claims[0];
   if (lead === undefined) return [];
-  const queued = db.transaction(
-    (tx) => {
-      const now = Date.now();
-      const requeued: QueuedThreadMessageRow[] = [];
-      for (const claim of args.claims) {
-        const current = getQueuedThreadMessage(tx, claim.id);
-        if (!current || current.threadId !== args.threadId) continue;
-        const ownsClaim = current.claimToken === claim.claimToken;
-        if (
-          !ownsClaim &&
-          (claim !== lead || isQueuedThreadMessageClaimed(current))
-        )
-          continue;
-        const row =
-          args.compactFirstDone && current.compactFirst
-            ? tx
-                .update(queuedThreadMessages)
-                .set({ compactFirst: false, updatedAt: now })
-                .where(eq(queuedThreadMessages.id, current.id))
-                .returning()
-                .get()
-            : current;
-        const sendAt =
-          args.preserveSchedule &&
-          row.sendAt !== null &&
-          row.sendAt > now &&
-          (!ownsClaim || !hasTimeWait(row))
-            ? row.sendAt
-            : null;
-        const updated = transitionQueuedMessage(tx, {
-          now,
-          row,
-          transition: {
-            event: "dispatch.requeued",
-            sendAt,
-            recheckAt: args.recheckAt,
-            waitingOn:
-              sendAt === null && args.waitingOn.kind === "time"
-                ? null
-                : args.waitingOn,
-          },
-        });
-        if (updated !== null) requeued.push(updated);
-      }
-      return requeued[0]?.id === lead.id ? requeued : [];
-    },
-    { behavior: "immediate" },
-  );
+  const queued = transact(db, (tx) => {
+    const now = Date.now();
+    const requeued: QueuedThreadMessageRow[] = [];
+    for (const claim of args.claims) {
+      const current = getQueuedThreadMessage(tx, claim.id);
+      if (!current || current.threadId !== args.threadId) continue;
+      const ownsClaim = current.claimToken === claim.claimToken;
+      if (
+        !ownsClaim &&
+        (claim !== lead || isQueuedThreadMessageClaimed(current))
+      )
+        continue;
+      const row =
+        args.compactFirstDone && current.compactFirst
+          ? tx
+              .update(queuedThreadMessages)
+              .set({ compactFirst: false, updatedAt: now })
+              .where(eq(queuedThreadMessages.id, current.id))
+              .returning()
+              .get()
+          : current;
+      const sendAt =
+        args.preserveSchedule &&
+        row.sendAt !== null &&
+        row.sendAt > now &&
+        (!ownsClaim || !hasTimeWait(row))
+          ? row.sendAt
+          : null;
+      const updated = transitionQueuedMessage(tx, {
+        now,
+        row,
+        transition: {
+          event: "dispatch.requeued",
+          sendAt,
+          recheckAt: args.recheckAt,
+          waitingOn:
+            sendAt === null && args.waitingOn.kind === "time"
+              ? null
+              : args.waitingOn,
+        },
+      });
+      if (updated !== null) requeued.push(updated);
+    }
+    return requeued[0]?.id === lead.id ? requeued : [];
+  });
   if (queued.length > 0) {
     notifier.notifyThread(args.threadId, ["queue-changed"]);
   }
@@ -2002,28 +2005,25 @@ export function requeueClaimedQueuedThreadMessages(
 }
 
 export function releaseQueuedMessageClaim(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   args: ReleaseQueuedMessageClaimArgs,
 ): boolean {
-  const released = db.transaction(
-    (tx) => {
-      const existing = getQueuedThreadMessage(tx, args.id);
-      if (
-        !existing ||
-        !isQueuedThreadMessageClaimed(existing) ||
-        existing.claimToken !== args.claimToken
-      ) {
-        return null;
-      }
-      return transitionQueuedMessage(tx, {
-        now: Date.now(),
-        row: existing,
-        transition: { event: "claim.released" },
-      });
-    },
-    { behavior: "immediate" },
-  );
+  const released = transact(db, (tx) => {
+    const existing = getQueuedThreadMessage(tx, args.id);
+    if (
+      !existing ||
+      !isQueuedThreadMessageClaimed(existing) ||
+      existing.claimToken !== args.claimToken
+    ) {
+      return null;
+    }
+    return transitionQueuedMessage(tx, {
+      now: Date.now(),
+      row: existing,
+      transition: { event: "claim.released" },
+    });
+  });
   if (!released) {
     return false;
   }
@@ -2033,43 +2033,40 @@ export function releaseQueuedMessageClaim(
 }
 
 export function releaseStaleQueuedMessageClaims(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   args: ReleaseStaleQueuedMessageClaimsArgs,
 ): number {
   const protectedClaimTokens = [...args.protectedClaimTokens];
-  const released = db.transaction(
-    (tx) => {
-      const staleRows = tx
-        .select()
-        .from(queuedThreadMessages)
-        .where(
-          and(
-            eq(queuedThreadMessages.state, "claimed"),
-            lt(queuedThreadMessages.claimedAt, args.claimedBefore),
-            ...(protectedClaimTokens.length > 0
-              ? [
-                  notInArray(
-                    queuedThreadMessages.claimToken,
-                    protectedClaimTokens,
-                  ),
-                ]
-              : []),
-          ),
-        )
-        .all();
-      const now = Date.now();
-      return staleRows.flatMap((row) => {
-        const updated = transitionQueuedMessage(tx, {
-          now,
-          row,
-          transition: { event: "claim.released" },
-        });
-        return updated ? [updated] : [];
+  const released = transact(db, (tx) => {
+    const staleRows = tx
+      .select()
+      .from(queuedThreadMessages)
+      .where(
+        and(
+          eq(queuedThreadMessages.state, "claimed"),
+          lt(queuedThreadMessages.claimedAt, args.claimedBefore),
+          ...(protectedClaimTokens.length > 0
+            ? [
+                notInArray(
+                  queuedThreadMessages.claimToken,
+                  protectedClaimTokens,
+                ),
+              ]
+            : []),
+        ),
+      )
+      .all();
+    const now = Date.now();
+    return staleRows.flatMap((row) => {
+      const updated = transitionQueuedMessage(tx, {
+        now,
+        row,
+        transition: { event: "claim.released" },
       });
-    },
-    { behavior: "immediate" },
-  );
+      return updated ? [updated] : [];
+    });
+  });
 
   for (const threadId of new Set(released.map((row) => row.threadId))) {
     notifier.notifyThread(threadId, ["queue-changed"]);
@@ -2079,7 +2076,7 @@ export function releaseStaleQueuedMessageClaims(
 }
 
 export function deleteClaimedQueuedThreadMessageBatchInTransaction(
-  db: DbTransaction,
+  db: PluginDatabase,
   args: DeleteClaimedQueuedThreadMessageBatchInTransactionArgs,
 ): boolean {
   if (args.queuedMessages.length === 0) return false;
@@ -2142,12 +2139,6 @@ export function deleteClaimedQueuedThreadMessageBatchInTransaction(
   return true;
 }
 
-/**
- * A row is live while no drain worker holds it. Queueing, re-queueing and
- * clearing a wait are all lost updates against a row that is already being
- * dispatched, so every wait mutation is gated on liveness in the same
- * statement that performs it.
- */
 function liveQueuedThreadMessage() {
   return ne(queuedThreadMessages.state, "claimed");
 }
@@ -2158,20 +2149,6 @@ function automaticallyDrainableQueuedThreadMessage() {
   ]);
 }
 
-/**
- * Rows the IDLE drain may claim: a row with no wait at all, or one waiting
- * on the thread being busy or its turn starting — waits an idle thread
- * clears.
- *
- * Every other wait belongs to a different drain and must be invisible here, or
- * the idle sweep would dispatch a message scheduled for 9am the moment the
- * thread went quiet. That is also why an ineligible row does not BLOCK the
- * ones behind it: the queue is a queue, not a pipeline, so a row queued
- * on a plugin for an hour is overtaken by the follow-up the user sent after
- * it rather than stalling the whole thread. Plain queued rows are all
- * `thread-busy`, so among themselves they keep strict FIFO order, which is
- * what makes today's queue behaviour unchanged.
- */
 function drainableQueuedThreadMessage() {
   return and(
     automaticallyDrainableQueuedThreadMessage(),
@@ -2190,13 +2167,8 @@ export interface ListQueuedThreadMessagesForApiArgs {
   waitHolder?: QueuedMessageWaitHolder;
 }
 
-/**
- * The cross-thread queued-row list behind `GET /queued-messages`. Both filters
- * are genuinely absent by default: unfiltered means every live row in the
- * workspace, which is what a whole-workspace pending view asks for.
- */
 export function listQueuedThreadMessagesForApi(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   args: ListQueuedThreadMessagesForApiArgs,
 ): QueuedThreadMessageRow[] {
   return db
@@ -2220,64 +2192,47 @@ export function listQueuedThreadMessagesForApi(
 export interface QueuedThreadMessageCounts {
   threadId: string;
   queuedMessageCount: number;
-  /**
-   * How many of those rows last failed to dispatch. Counted in the same pass
-   * as the total because both answers come from the same rows, and the thread
-   * list needs them together: a thread with queued work shows a clock, and one
-   * whose queued work failed shows the failure instead.
-   */
   failedQueuedMessageCount: number;
   userQueuedMessageCount: number;
 }
 
-/**
- * How many live rows each of these threads has queued, and how many of those
- * failed. One grouped query rather than one per thread: the thread list renders
- * a glyph per row and would otherwise issue a query per visible thread.
- *
- * Batched over the SQLite variable limit because the thread list is unbounded —
- * a workspace with tens of thousands of threads builds its sidebar from one
- * call.
- */
 export function listQueuedThreadMessageCountsByThreadIds(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   args: { threadIds: readonly string[] },
 ): QueuedThreadMessageCounts[] {
-  return queryInSqliteVariableBatches({
-    dedupeKey: (threadId) => threadId,
-    fixedVariableCount: 1 + QUEUED_MESSAGE_FAILED_STATES.length,
-    variableCountPerValue: 1,
-    values: args.threadIds,
-    queryBatch: (threadIds) =>
-      db
-        .select({
-          threadId: queuedThreadMessages.threadId,
-          queuedMessageCount: count(queuedThreadMessages.id),
-          failedQueuedMessageCount: count(
-            sql`CASE WHEN ${inArray(queuedThreadMessages.state, [...QUEUED_MESSAGE_FAILED_STATES])} THEN 1 END`,
-          ),
-          userQueuedMessageCount: count(
-            sql`CASE WHEN ${isNull(queuedThreadMessages.systemNotice)} THEN 1 END`,
-          ),
-        })
-        .from(queuedThreadMessages)
-        .where(
-          and(
-            inArray(queuedThreadMessages.threadId, [...threadIds]),
-            liveQueuedThreadMessage(),
-          ),
-        )
-        .groupBy(queuedThreadMessages.threadId)
-        .all(),
-  });
+  const threadIds = [...new Set(args.threadIds)];
+  const batches = Array.from(
+    { length: Math.ceil(threadIds.length / MAX_THREADS_PER_QUERY) },
+    (_, index) =>
+      threadIds.slice(
+        index * MAX_THREADS_PER_QUERY,
+        (index + 1) * MAX_THREADS_PER_QUERY,
+      ),
+  );
+  return batches.flatMap((batch) =>
+    db
+      .select({
+        threadId: queuedThreadMessages.threadId,
+        queuedMessageCount: count(queuedThreadMessages.id),
+        failedQueuedMessageCount: count(
+          sql`CASE WHEN ${inArray(queuedThreadMessages.state, [...QUEUED_MESSAGE_FAILED_STATES])} THEN 1 END`,
+        ),
+        userQueuedMessageCount: count(
+          sql`CASE WHEN ${isNull(queuedThreadMessages.systemNotice)} THEN 1 END`,
+        ),
+      })
+      .from(queuedThreadMessages)
+      .where(
+        and(
+          inArray(queuedThreadMessages.threadId, batch),
+          liveQueuedThreadMessage(),
+        ),
+      )
+      .groupBy(queuedThreadMessages.threadId)
+      .all(),
+  );
 }
 
-/**
- * The single place `wait_holder` is derived from `waiting_on`. Keeping it here
- * — rather than letting callers pass a holder — is what makes the
- * denormalization safe: the two columns are always written together, from the
- * same value.
- */
 function waitHolderFor(
   waitingOn: QueuedMessageWaitingOn | null,
 ): QueuedMessageWaitHolder | null {
@@ -2300,16 +2255,14 @@ function clearedWaitTransition(
     : { event: "wait.cleared" };
 }
 
-/**
- * A `time` wait names its instant. Any other wait keeps the sender's time the
- * row already carries while that time is still ahead, so re-queueing a
- * scheduled row on another wait never sends it early.
- */
 export type SetQueuedThreadMessageWaitingOnArgs = {
   id: string;
   threadId: string;
 } & (
-  | { waitingOn: Extract<QueuedMessageWaitingOn, { kind: "time" }>; sendAt: number }
+  | {
+      waitingOn: Extract<QueuedMessageWaitingOn, { kind: "time" }>;
+      sendAt: number;
+    }
   | { waitingOn: Exclude<QueuedMessageWaitingOn, { kind: "time" }> }
 );
 
@@ -2323,44 +2276,37 @@ export interface ListQueuedThreadMessagesWaitingOnKindArgs {
   threadId: string;
 }
 
-/**
- * Queue a live row on a typed wait. Returns the updated row, or null when the
- * row is gone, belongs to another thread, or has already been claimed.
- */
 export function setQueuedThreadMessageWaitingOn(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   args: SetQueuedThreadMessageWaitingOnArgs,
 ): QueuedThreadMessageRow | null {
-  const updated = db.transaction(
-    (tx) => {
-      const existing = getQueuedThreadMessage(tx, args.id);
-      if (
-        !existing ||
-        existing.threadId !== args.threadId ||
-        isQueuedThreadMessageClaimed(existing)
-      ) {
-        return null;
-      }
-      const now = Date.now();
-      return transitionQueuedMessage(tx, {
-        now,
-        row: existing,
-        transition: {
-          event: "wait.recorded",
-          sendAt:
-            "sendAt" in args
-              ? args.sendAt
-              : existing.sendAt !== null && existing.sendAt > now
-                ? existing.sendAt
-                : null,
-          recheckAt: null,
-          waitingOn: args.waitingOn,
-        },
-      });
-    },
-    { behavior: "immediate" },
-  );
+  const updated = transact(db, (tx) => {
+    const existing = getQueuedThreadMessage(tx, args.id);
+    if (
+      !existing ||
+      existing.threadId !== args.threadId ||
+      isQueuedThreadMessageClaimed(existing)
+    ) {
+      return null;
+    }
+    const now = Date.now();
+    return transitionQueuedMessage(tx, {
+      now,
+      row: existing,
+      transition: {
+        event: "wait.recorded",
+        sendAt:
+          "sendAt" in args
+            ? args.sendAt
+            : existing.sendAt !== null && existing.sendAt > now
+              ? existing.sendAt
+              : null,
+        recheckAt: null,
+        waitingOn: args.waitingOn,
+      },
+    });
+  });
 
   if (updated) {
     notifier.notifyThread(args.threadId, ["queue-changed"]);
@@ -2373,57 +2319,33 @@ export interface SetQueuedThreadMessageFailureReasonArgs {
   threadId: string;
   failureReason: string;
   now: number;
-  /**
-   * How long to wait before each further automatic attempt, indexed by the
-   * failures already recorded. Running off the end is what makes a failure
-   * terminal, so the caller decides how many attempts a row gets and how far
-   * apart — the policy is the server's, the counting is this row's.
-   */
   retryDelaysMs: readonly number[];
 }
 
-/**
- * Records why a drain attempt on this row failed outright.
- *
- * Only the drain writes this: an inline attempt has a caller still listening
- * and reports to them instead. The row's wait is deliberately untouched — it
- * is still waiting on whatever it was waiting on, and the failure is a separate
- * fact about the last attempt rather than a new reason to wait. A later
- * successful re-queue clears it (see `requeueClaimedQueuedThreadMessages`).
- *
- * Recording a failure also spends one of the row's attempts and books the next
- * one. What failed a dispatch is usually a condition with an end — a provider
- * whose plugin is still loading, a workspace mid-rebuild — so the row is owed
- * another try before anybody is asked to look at it. It is terminal only once
- * `retryDelaysMs` runs out, which is the `failed_exhausted` state.
- */
 export function setQueuedThreadMessageFailureReason(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   args: SetQueuedThreadMessageFailureReasonArgs,
 ): QueuedThreadMessageRow | null {
-  const updated = db.transaction(
-    (tx): QueuedThreadMessageRow | null => {
-      const existing = getQueuedThreadMessage(tx, args.id);
-      if (
-        !existing ||
-        existing.threadId !== args.threadId ||
-        isQueuedThreadMessageClaimed(existing)
-      ) {
-        return null;
-      }
-      return transitionQueuedMessage(tx, {
-        now: args.now,
-        row: existing,
-        transition: {
-          event: "drain.failed",
-          failureReason: args.failureReason,
-          retryDelaysMs: args.retryDelaysMs,
-        },
-      });
-    },
-    { behavior: "immediate" },
-  );
+  const updated = transact(db, (tx): QueuedThreadMessageRow | null => {
+    const existing = getQueuedThreadMessage(tx, args.id);
+    if (
+      !existing ||
+      existing.threadId !== args.threadId ||
+      isQueuedThreadMessageClaimed(existing)
+    ) {
+      return null;
+    }
+    return transitionQueuedMessage(tx, {
+      now: args.now,
+      row: existing,
+      transition: {
+        event: "drain.failed",
+        failureReason: args.failureReason,
+        retryDelaysMs: args.retryDelaysMs,
+      },
+    });
+  });
 
   if (updated) {
     notifier.notifyThread(args.threadId, ["queue-changed"]);
@@ -2431,18 +2353,8 @@ export function setQueuedThreadMessageFailureReason(
   return updated;
 }
 
-/**
- * Every live row whose booked retry has come due, oldest first.
- *
- * Deliberately not filtered by wait: the retry is not the wait's wake firing
- * again, it is core re-asking the whole question from scratch, which is the
- * only thing that can move a row whose wait went stale while it sat failed
- * (a `host-offline` row whose host came back during the failure, say). Rows
- * on archived or deleted threads are excluded for the same reason the due
- * sweep excludes them: nobody is waiting for those to send.
- */
 export function listRetryableFailedQueuedThreadMessages(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   now: number,
 ): QueuedThreadMessageRow[] {
   return db
@@ -2457,10 +2369,7 @@ export function listRetryableFailedQueuedThreadMessages(
             .select({ live: sql`1` })
             .from(threads)
             .where(
-              and(
-                eq(threads.id, queuedThreadMessages.threadId),
-                liveThread,
-              ),
+              and(eq(threads.id, queuedThreadMessages.threadId), liveThread),
             ),
         ),
       ),
@@ -2472,36 +2381,27 @@ export function listRetryableFailedQueuedThreadMessages(
     .all();
 }
 
-/**
- * Drop a live row's wait, leaving it an ordinary queued row eligible at the
- * next drain. A sender's time still ahead outlives the wait it rode on: the
- * row waits on that time instead, so dropping a plugin's hold never sends a
- * scheduled message early.
- */
 export function clearQueuedThreadMessageWaitingOn(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   args: ClearQueuedThreadMessageWaitingOnArgs,
 ): QueuedThreadMessageRow | null {
-  const updated = db.transaction(
-    (tx) => {
-      const existing = getQueuedThreadMessage(tx, args.id);
-      if (
-        !existing ||
-        existing.threadId !== args.threadId ||
-        isQueuedThreadMessageClaimed(existing)
-      ) {
-        return null;
-      }
-      const now = Date.now();
-      return transitionQueuedMessage(tx, {
-        now,
-        row: existing,
-        transition: clearedWaitTransition(existing, now),
-      });
-    },
-    { behavior: "immediate" },
-  );
+  const updated = transact(db, (tx) => {
+    const existing = getQueuedThreadMessage(tx, args.id);
+    if (
+      !existing ||
+      existing.threadId !== args.threadId ||
+      isQueuedThreadMessageClaimed(existing)
+    ) {
+      return null;
+    }
+    const now = Date.now();
+    return transitionQueuedMessage(tx, {
+      now,
+      row: existing,
+      transition: clearedWaitTransition(existing, now),
+    });
+  });
 
   if (updated) {
     notifier.notifyThread(args.threadId, ["queue-changed"]);
@@ -2509,21 +2409,8 @@ export function clearQueuedThreadMessageWaitingOn(
   return updated;
 }
 
-/**
- * Rows a drain may act on now because an instant has arrived, oldest-due
- * first: a scheduled row's `sendAt`, or the `recheckAt` a plugin holding the
- * row asked to be re-asked at. Threads that are archived or deleted are excluded here
- * rather than by the caller, so a scheduled send into a thread the user threw
- * away never wakes the sweep every cycle (the #1789 shape).
- *
- * The thread check is a correlated EXISTS rather than a join on purpose. A
- * join lets SQLite drive from `threads` — scanning every live thread to find
- * the few with a due row — which throws away the state due index entirely.
- * EXISTS forces the queue table to be the outer loop, so the sweep costs one
- * index range scan plus a primary-key probe per hit.
- */
 export function listDueScheduledQueuedThreadMessages(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   now: number,
 ): QueuedThreadMessageRow[] {
   return db
@@ -2546,10 +2433,7 @@ export function listDueScheduledQueuedThreadMessages(
             .select({ live: sql`1` })
             .from(threads)
             .where(
-              and(
-                eq(threads.id, queuedThreadMessages.threadId),
-                liveThread,
-              ),
+              and(eq(threads.id, queuedThreadMessages.threadId), liveThread),
             ),
         ),
       ),
@@ -2563,19 +2447,8 @@ export function listDueScheduledQueuedThreadMessages(
     .all();
 }
 
-/**
- * Every live row a given wait owner holds, in queue order. Asked when one
- * plugin's waits must be cleared at once, on its disable or uninstall —
- * clearing by holder is what `wait_holder`'s indexed equality lookup exists
- * for.
- *
- * Ordered by `createdAt` for the same reason as
- * {@link listQueuedThreadMessagesWithPluginWait}: `id` is a random suffix, so
- * it sorts nothing, and one holder's rows span threads so `sortKey` alone
- * cannot order them either.
- */
 export function listQueuedThreadMessagesByWaitHolder(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   waitHolder: QueuedMessageWaitHolder,
 ): QueuedThreadMessageRow[] {
   return db
@@ -2595,35 +2468,14 @@ export function listQueuedThreadMessagesByWaitHolder(
     .all();
 }
 
-/** The columns the plugin-wait walkers act on; see the query below. */
 export interface QueuedThreadMessagePluginWaitRef {
   id: string;
   threadId: string;
   waitHolder: QueuedMessageWaitHolder;
 }
 
-/**
- * Every live row on SOME plugin's wait, across every thread, in queue order.
- *
- * The orphan sweep asks this once per tick and then filters by which plugins
- * are loaded, rather than asking per plugin: the set of holders is not known
- * up front (it is whichever plugins happen to be holding something), and the
- * partial wait index covers exactly these rows, so one range scan answers it.
- *
- * Deliberately a projection, not full rows: both walkers only clear waits or
- * re-attempt by id, so returning prompt bodies here would ship every held
- * message's content on a ten-second timer for nothing.
- *
- * Ordered by `createdAt` and NOT by `id`: row ids are random suffixes, so
- * sorting by them is sorting by nothing. It matters because the requested
- * drain re-offers these rows to the dispatch hook in this order, and a full
- * pool is supposed to drain in the order it filled. `sortKey` cannot do the
- * job either — its fractional keys are seeded per thread, so they order a
- * thread's own rows and are meaningless between threads; it breaks a
- * same-millisecond tie within one thread, and `id` makes the sort total.
- */
 export function listQueuedThreadMessagePluginWaitRefs(
-  db: DbQueryConnection,
+  db: PluginDatabase,
 ): QueuedThreadMessagePluginWaitRef[] {
   return db
     .select({
@@ -2649,13 +2501,7 @@ export function listQueuedThreadMessagePluginWaitRefs(
     );
 }
 
-/**
- * A thread's live rows on one kind of wait, in queue order. Read
- * straight out of the stored JSON so the kind has exactly one home; the
- * thread predicate is what makes this selective, so no index on the extracted
- * kind is warranted.
- */
-const prepareListQueuedThreadMessagesWaitingOnKind = (db: DbQueryConnection) =>
+const prepareListQueuedThreadMessagesWaitingOnKind = (db: PluginDatabase) =>
   db
     .select()
     .from(queuedThreadMessages)
@@ -2670,26 +2516,17 @@ const prepareListQueuedThreadMessagesWaitingOnKind = (db: DbQueryConnection) =>
     .prepare();
 
 export function listQueuedThreadMessagesWaitingOnKind(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   args: ListQueuedThreadMessagesWaitingOnKindArgs,
 ): QueuedThreadMessageRow[] {
-  return prepareCachedQuery(
-    db,
-    prepareListQueuedThreadMessagesWaitingOnKind,
-  ).all({ threadId: args.threadId, kind: args.kind });
+  return prepared(db, prepareListQueuedThreadMessagesWaitingOnKind).all({
+    threadId: args.threadId,
+    kind: args.kind,
+  });
 }
 
-/**
- * Whether a retry of this original turn request already exists on the queue.
- *
- * Claimed rows count on purpose: a retry a drain has claimed and is deciding
- * about is as live as a waiting one, and the window between its claim and its
- * dispatch is exactly when a second retry of the same turn would otherwise
- * slip past. Targeted on the retry column rather than loading the thread's
- * rows to inspect their payloads.
- */
 export function hasQueuedRetryOfTurnRequest(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   args: { threadId: string; retryOfTurnRequestId: string },
 ): boolean {
   return (
@@ -2711,7 +2548,7 @@ export function hasQueuedRetryOfTurnRequest(
 }
 
 export function hasLiveQueuedRetry(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): boolean {
   return (
@@ -2732,7 +2569,7 @@ export function hasLiveQueuedRetry(
 }
 
 export function moveQueuedThreadMessageToFrontInTransaction(
-  tx: DbTransaction,
+  tx: PluginDatabase,
   row: QueuedThreadMessageRow,
 ): QueuedThreadMessageRow {
   const first = tx
@@ -2765,7 +2602,7 @@ export function moveQueuedThreadMessageToFrontInTransaction(
 }
 
 export function getFirstUnclaimedQueuedRetry(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   threadId: string,
 ): QueuedThreadMessageRow | null {
   return (
@@ -2786,16 +2623,8 @@ export function getFirstUnclaimedQueuedRetry(
   );
 }
 
-/**
- * Threads on one host with live rows parked on a `host-offline` wait.
- *
- * Joined through the thread's environment by host ID rather than matched on
- * the wait's stored `hostName`: the name on the wait is display text captured
- * at failure time, and a renamed host would orphan every row that matched on
- * it.
- */
 export function listThreadIdsWithHostOfflineQueueWaits(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   hostId: string,
 ): string[] {
   return db
@@ -2815,11 +2644,8 @@ export function listThreadIdsWithHostOfflineQueueWaits(
     .map((row) => row.threadId);
 }
 
-/**
- * Threads of one provider with live rows parked on a `provisioning` wait.
- */
 export function listThreadIdsWithProvisioningQueueWaitsForProvider(
-  db: DbQueryConnection,
+  db: PluginDatabase,
   providerId: string,
 ): string[] {
   return db
@@ -2839,7 +2665,7 @@ export function listThreadIdsWithProvisioningQueueWaitsForProvider(
 }
 
 export function listThreadIdsWithAppUpdateQueueWaits(
-  db: DbQueryConnection,
+  db: PluginDatabase,
 ): string[] {
   return db
     .selectDistinct({ threadId: queuedThreadMessages.threadId })
@@ -2855,22 +2681,19 @@ export function listThreadIdsWithAppUpdateQueueWaits(
 }
 
 export function deleteQueuedThreadMessage(
-  db: DbConnection,
-  notifier: DbNotifier,
+  db: PluginDatabase,
+  notifier: QueueNotifier,
   id: string,
 ) {
-  const existing = db.transaction(
-    (tx) => {
-      const existing = getQueuedThreadMessage(tx, id);
-      if (!existing) return null;
-      clearPreviousQueuedMessageGroupEdgeInTransaction(tx, existing);
-      tx.delete(queuedThreadMessages)
-        .where(eq(queuedThreadMessages.id, id))
-        .run();
-      return existing;
-    },
-    { behavior: "immediate" },
-  );
+  const existing = transact(db, (tx) => {
+    const existing = getQueuedThreadMessage(tx, id);
+    if (!existing) return null;
+    clearPreviousQueuedMessageGroupEdgeInTransaction(tx, existing);
+    tx.delete(queuedThreadMessages)
+      .where(eq(queuedThreadMessages.id, id))
+      .run();
+    return existing;
+  });
   if (!existing) return false;
   notifier.notifyThread(existing.threadId, ["queue-changed"]);
   return true;

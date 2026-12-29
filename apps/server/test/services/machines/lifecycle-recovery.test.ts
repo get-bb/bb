@@ -17,7 +17,6 @@ import {
   getHost,
   getThread,
   hosts,
-  listThreadIdsWithHostOfflineQueueWaits,
   updateHost,
 } from "@bb/db";
 import { createTerminalSession } from "../../helpers/terminals.js";
@@ -47,6 +46,7 @@ import {
 } from "../../helpers/seed.js";
 import { advanceUntilSettled } from "../../helpers/fake-timers.js";
 import { withTestHarness } from "../../helpers/test-app.js";
+import { listThreadIdsWithHostOfflineQueueWaits } from "../../helpers/message-queue.js";
 
 afterEach(() => {
   vi.restoreAllMocks();

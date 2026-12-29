@@ -1,3 +1,4 @@
+import { queueOf } from "../message-queue.js";
 import {
   getActiveStoredTurnId,
   getEnvironment,
@@ -319,6 +320,7 @@ function persistParentInterruption(
     return outcome;
   const effect = effects.find((item) => item.kind === "notify-parent");
   if (effect?.notice.turnStatus !== "interrupted") return outcome;
+  if (queueOf(deps.db) === undefined) return outcome;
   const { turnId, interruption } = effect.notice;
   const { parentThreadId } = thread;
   try {

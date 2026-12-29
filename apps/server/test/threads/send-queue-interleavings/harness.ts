@@ -1,12 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  getEnvironment,
-  getLatestThreadSequence,
-  getThread,
-  isThreadQueueAutoSendPaused,
-  listQueuedThreadMessages,
-  type QueuedThreadMessageRow,
-} from "@bb/db";
+import { getEnvironment, getLatestThreadSequence, getThread } from "@bb/db";
 import {
   queuedMessageWaitingOnSchema,
   turnScope,
@@ -33,10 +26,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../src/errors.js";
 import { requestQueuedMessageDispatch } from "../../../src/services/threads/queued-message-dispatch.js";
-import {
-  createQueuedMessageForThread,
-  sendQueuedMessageNow,
-} from "../../../src/services/threads/queued-messages.js";
+import { createQueuedMessageForThread } from "../../../src/services/threads/queued-messages.js";
 import {
   setPluginHookProvider,
   type PluginHookRegistration,
@@ -64,6 +54,12 @@ import {
   withTestHarness,
   type TestAppHarness,
 } from "../../helpers/test-app.js";
+import {
+  isThreadQueueAutoSendPaused,
+  listQueuedThreadMessages,
+  type QueuedThreadMessageRow,
+  sendQueuedMessageNow,
+} from "../../helpers/message-queue.js";
 
 type SendMode = Extract<
   SendMessageRequest["mode"],

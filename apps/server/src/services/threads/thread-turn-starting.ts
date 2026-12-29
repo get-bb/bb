@@ -1,14 +1,14 @@
-import { getThread, type ClaimedQueuedThreadMessageRow } from "@bb/db";
+import { getThread } from "@bb/db";
 import type { Thread, ThreadQueuedMessage } from "@bb/domain";
+import type { ClaimedMessage } from "@get-bb/plugin/bb-only";
 import type { AppDeps } from "../../types.js";
-import { NotificationBuffer } from "../lib/notification-buffer.js";
 import {
   recordQueuedMessageWait,
   type QueuedDispatchMessage,
 } from "./queue-waits.js";
 import { getActiveTurnId } from "./thread-events.js";
 
-type TurnStartingDeps = Pick<AppDeps, "db" | "hub" | "logger">;
+type TurnStartingDeps = Pick<AppDeps, "db" | "logger">;
 
 export type QueueInputForStartingTurnResult =
   | { kind: "dispatched"; messageSequence: null }
@@ -18,7 +18,7 @@ export type QueueInputForStartingTurnResult =
 export function queueInputForStartingTurn(
   deps: TurnStartingDeps,
   args: {
-    claimed: readonly ClaimedQueuedThreadMessageRow[] | null;
+    claimed: readonly ClaimedMessage[] | null;
     input: QueuedDispatchMessage;
     preserveSchedule: boolean;
     threadId: string;
@@ -26,7 +26,6 @@ export function queueInputForStartingTurn(
 ): QueueInputForStartingTurnResult {
   if (args.input.input.length === 0)
     return { kind: "dispatched", messageSequence: null };
-  const notifications = new NotificationBuffer();
   const outcome: QueueInputForStartingTurnResult = deps.db.transaction(
     (tx) => {
       const thread = getThread(tx, args.threadId);
@@ -42,7 +41,7 @@ export function queueInputForStartingTurn(
         return { kind: "retry", thread };
       }
       const entry = recordQueuedMessageWait(
-        { db: tx, hub: notifications },
+        { db: tx },
         {
           thread,
           message: args.input,
@@ -60,7 +59,6 @@ export function queueInputForStartingTurn(
     },
     { behavior: "immediate" },
   );
-  notifications.flushInto(deps.hub);
   if (outcome.kind === "queued") {
     deps.logger.info(
       { queuedMessageId: outcome.entry.id, threadId: args.threadId },

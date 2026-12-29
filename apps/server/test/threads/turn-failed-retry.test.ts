@@ -8,13 +8,11 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
-  claimQueuedThreadMessageGroup,
   environments,
   queuedThreadMessages,
   threads,
   getLatestThreadSequence,
   getThread,
-  listQueuedThreadMessages,
   setThreadExecutionOverride,
 } from "@bb/db";
 import { threadSchema, type ThreadQueuedMessage } from "@bb/domain";
@@ -28,9 +26,7 @@ import {
 import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
 import { moveThreadStatus } from "../helpers/thread-status.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
-import { sendQueuedMessageNow } from "../../src/services/threads/queued-messages.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
-import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { readThreadProvisionContext } from "../../src/services/threads/thread-startup-store.js";
 import { buildTurnFailedEvent } from "../../src/services/threads/turn-failed.js";
 import { retryFailedTurn } from "../../src/services/threads/turn-retry.js";
@@ -51,6 +47,12 @@ import {
 } from "../helpers/commands.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import {
+  claimQueuedThreadMessageGroup,
+  listQueuedThreadMessages,
+  sendQueuedMessageNow,
+  toThreadQueuedMessage,
+} from "../helpers/message-queue.js";
 
 const WORKSPACE_PATH = "/tmp/turn-failed-project";
 

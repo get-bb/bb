@@ -1,4 +1,3 @@
-import { listQueuedThreadMessages } from "@bb/db";
 import { threadScope, turnScope, type PromptInput } from "@bb/domain";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/errors.js";
@@ -26,6 +25,7 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
+import { listQueuedThreadMessages } from "../helpers/message-queue.js";
 
 const OWN_SESSION = "session-alpha";
 const FOREIGN_SESSION = "session-beta";

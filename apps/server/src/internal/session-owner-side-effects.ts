@@ -28,6 +28,7 @@ import {
   planRestartResumes,
   queueRestartResumes,
 } from "../services/threads/restart-resume.js";
+import { queueStarted } from "../services/threads/message-queue.js";
 import { interruptEnvironmentProvisioningForHost } from "../services/environments/environment-engine.js";
 
 const DAEMON_RESTARTED_PENDING_INTERACTION_REASON =
@@ -108,6 +109,7 @@ export async function handleHostSessionOpened(
   }
 
   await deps.providerRegistry.whenRegistrationsSettled();
+  await queueStarted(deps.db);
   if (
     getSessionById(deps.db, { sessionId: args.openedSession.id })?.status !==
     "active"

@@ -6,17 +6,13 @@ import {
   type ThreadEventTurnStatus,
   type ChildThreadOutcome,
 } from "@bb/domain";
-import {
-  afterCommit,
-  getThread,
-  listActiveBackgroundTaskCountsByThreadIds,
-} from "@bb/db";
+import { getThread, listActiveBackgroundTaskCountsByThreadIds } from "@bb/db";
 import { renderTemplate } from "@bb/templates";
 import { z } from "zod";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
-import { requestQueuedMessageDispatchAt } from "./queued-message-dispatch.js";
 import { resolveExistingThreadExecutionPlanSync } from "./thread-execution-plan.js";
 import { postCoalescedSystemNotice } from "./coalesced-system-notices.js";
+import { queueReady } from "./message-queue.js";
 import {
   buildParentSystemInputFromTemplateSlot,
   buildParentSystemThreadMention,
@@ -502,36 +498,26 @@ export function queueChildThreadTurnNotificationBatchItem(
       input: {},
       threadId: parentThread.id,
     });
-  const row = postCoalescedSystemNotice<ChildThreadTurnNotificationBatchItem[]>(
-    deps,
-    {
-      coalesceKey: CHILD_THREAD_TURN_NOTIFICATION_COALESCE_KEY,
-      execution,
-      merge: (previous) => {
-        const items = mergeChildThreadTurnNotificationItem(
-          previous ?? [],
-          item,
-        );
-        const taxonomy = childThreadTurnStatusBatchTaxonomy(items);
-        return {
-          input: buildChildThreadTurnStatusBatchInput({ items }),
-          notice: {
-            kind: taxonomy.systemMessageKind,
-            subject: taxonomy.systemMessageSubject,
-          },
-          state: items,
-        };
-      },
-      parseState: (stored) =>
-        childThreadTurnNotificationBatchSchema.parse(JSON.parse(stored)),
-      threadId: parentThread.id,
-      windowMs: CHILD_THREAD_TURN_NOTIFICATION_BATCH_DELAY_MS,
+  postCoalescedSystemNotice<ChildThreadTurnNotificationBatchItem[]>(deps, {
+    coalesceKey: CHILD_THREAD_TURN_NOTIFICATION_COALESCE_KEY,
+    execution,
+    merge: (previous) => {
+      const items = mergeChildThreadTurnNotificationItem(previous ?? [], item);
+      const taxonomy = childThreadTurnStatusBatchTaxonomy(items);
+      return {
+        input: buildChildThreadTurnStatusBatchInput({ items }),
+        notice: {
+          kind: taxonomy.systemMessageKind,
+          subject: taxonomy.systemMessageSubject,
+        },
+        state: items,
+      };
     },
-  );
-  if (row !== null && row.state === "scheduled" && row.sendAt !== null) {
-    const { sendAt } = row;
-    afterCommit(deps.db, () => requestQueuedMessageDispatchAt(deps, sendAt));
-  }
+    parseState: (stored) =>
+      childThreadTurnNotificationBatchSchema.parse(JSON.parse(stored)),
+    threadId: parentThread.id,
+    windowMs: CHILD_THREAD_TURN_NOTIFICATION_BATCH_DELAY_MS,
+  });
 }
 
 export async function queueChildThreadTurnNotificationBestEffort(
@@ -539,6 +525,7 @@ export async function queueChildThreadTurnNotificationBestEffort(
   args: QueueChildThreadTurnNotificationArgs,
 ): Promise<void> {
   try {
+    await queueReady(deps.db);
     queueChildThreadTurnNotificationBatchItem(deps, args);
   } catch (error) {
     deps.logger.error(

@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import { listQueuedThreadMessagesForApi } from "@bb/db";
+import { getThread } from "@bb/db";
 import {
   publicApiRoutes,
   typedRoutes,
@@ -8,7 +8,7 @@ import {
 import { ApiError } from "../errors.js";
 import type { AppDeps } from "../types.js";
 import { viewDeps } from "../services/access/access-check.js";
-import { toThreadQueuedMessage } from "../services/threads/thread-queued-messages.js";
+import { queueOf, queueReady } from "../services/threads/message-queue.js";
 
 /**
  * The cross-thread queue list.
@@ -25,14 +25,24 @@ export function registerQueueRoutes(app: Hono, deps: AppDeps): void {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
   });
 
-  get(publicApiRoutes.queue.list, (context, query) => {
-    return context.json(
-      listQueuedThreadMessagesForApi(viewDeps(context, deps).db, {
+  get(publicApiRoutes.queue.list, async (context, query) => {
+    await queueReady(deps.db);
+    const messages =
+      queueOf(deps.db)?.list({
         ...(query.threadId !== undefined ? { threadId: query.threadId } : {}),
         ...(query.waitHolder !== undefined
           ? { waitHolder: query.waitHolder }
           : {}),
-      }).map(toThreadQueuedMessage),
+      }) ?? [];
+    const { db } = viewDeps(context, deps);
+    if (db === deps.db) return context.json(messages);
+    const visible = new Map<string, boolean>();
+    return context.json(
+      messages.filter(({ threadId }) => {
+        const seen = visible.get(threadId) ?? getThread(db, threadId) !== null;
+        visible.set(threadId, seen);
+        return seen;
+      }),
     );
   });
 }
