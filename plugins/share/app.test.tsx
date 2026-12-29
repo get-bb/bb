@@ -10,6 +10,7 @@ import {
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
 import { closeShare, openShare } from "./dialog";
+import { closeNote, toggleNote } from "./notes";
 import type { Access, Me, Person, SharingClient } from "./people";
 import { describeChange } from "./ui/AccessLog";
 import { describeHere } from "./ui/WhoIsHere";
@@ -17,6 +18,7 @@ import { describeHere } from "./ui/WhoIsHere";
 const app = await loadPluginApp(() => import("./app"));
 const overlay = app.appOverlays[0]!;
 const page = app.settingsSections[0]!;
+const noteBox = app.composerCustomizations[0]!.banners![0]!;
 
 const person = (id: string, name: string, isOwner = false): Person => ({
   id,
@@ -79,6 +81,7 @@ function sharing(over: Partial<Record<keyof SharingClient, unknown>> = {}) {
     setPrivate: vi.fn(async () => thread),
     shareMachine: vi.fn(async () => ({ ok: true, progress: "complete" })),
     setPluginAudience: vi.fn(async () => ({ ok: true, progress: "complete" })),
+    writeNote: vi.fn(async () => ({ ok: true, progress: "complete" })),
     createInvite: vi.fn(async () => ({
       invite: {
         id: "inv_1",
@@ -109,6 +112,14 @@ function show(
     {
       appContext: app,
       experiments,
+      composer: {
+        scope: {
+          kind: "thread",
+          threadId: "thr_1",
+          projectId: "proj_1",
+          environmentId: null,
+        },
+      },
       sdk: {
         experimental_people: people as never,
         system: {
@@ -132,6 +143,7 @@ const choose = async (button: HTMLElement, item: RegExp) => {
 
 afterEach(() => {
   act(closeShare);
+  act(() => closeNote("thr_1"));
   cleanup();
 });
 
@@ -290,6 +302,42 @@ it("puts everything the owner can share on one page", async () => {
       audience: "everyone",
     }),
   );
+});
+
+it("writes to the people in a thread from its own box", async () => {
+  const people = sharing();
+  const slot = show(noteBox, people);
+  expect(slot.container.textContent).toBe("");
+  act(() => toggleNote("thr_1"));
+  const input = screen.getByLabelText("Write to the people in this thread");
+  fireEvent.change(input, { target: { value: "Is this ok?" } });
+  fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+  expect(people.writeNote).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() =>
+    expect(people.writeNote).toHaveBeenCalledWith({
+      threadId: "thr_1",
+      text: "Is this ok?",
+    }),
+  );
+  await waitFor(() =>
+    expect((input as HTMLTextAreaElement).value).toBe(""),
+  );
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(slot.container.textContent).toBe("");
+  expect(people.access).not.toHaveBeenCalled();
+});
+
+it("tells someone who may only read a thread, and locks the composer", async () => {
+  const slot = show(
+    noteBox,
+    sharing({
+      me: async () => ({ ...owner, person: sam, role: null }),
+      access: async () => ({ ...thread, role: "viewer" }),
+    }),
+  );
+  await screen.findByText(/You can read this thread, but not write in it/);
+  expect(slot.inspection.composer.inputLocked).toBe(true);
 });
 
 it("asks for sign-in before anybody can be invited", async () => {

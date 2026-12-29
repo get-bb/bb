@@ -1,4 +1,11 @@
-import { Navigate, Projects, Shell, System, ThreadsView } from "@get-bb/plugin";
+import {
+  Composer,
+  Navigate,
+  Projects,
+  Shell,
+  System,
+  ThreadsView,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
   THREAD_ACTION_GROUPS as GROUPS,
@@ -9,21 +16,26 @@ import { useEffect } from "react";
 import { Share } from "./contract";
 import { openShare } from "./dialog";
 import { refreshLive } from "./live";
+import { toggleNote } from "./notes";
 import { useMe, useWhoIsHere } from "./people";
+import { PeopleNoteBox } from "./ui/PeopleNoteBox";
 import { PeoplePage } from "./ui/PeoplePage";
 import { ShareDialog } from "./ui/ShareDialog";
 import { describeHere, WhoIsHere } from "./ui/WhoIsHere";
 
 const PERSONAL_PROJECT = "proj_personal";
 
-// A command asks without a component, so the overlay keeps the answer here.
+// A command asks without a component, so the overlay keeps the answers here.
 let sharingIsOn = false;
+let several = false;
 
 function ShareOverlay() {
   const on = useExperiment("sharing");
+  const others = useMe()?.several === true;
   useEffect(() => {
     sharingIsOn = on;
-  }, [on]);
+    several = others;
+  }, [on, others]);
   return on ? <ShareDialog /> : null;
 }
 
@@ -34,7 +46,7 @@ function useMayShare(): boolean {
 }
 
 export default definePlugin({
-  inject: [Navigate, Projects, Share, Sharing, Shell, System, ThreadsView],
+  inject: [Composer, Navigate, Projects, Share, Sharing, Shell, System, ThreadsView],
   apply(ctx) {
     ctx.on("bb--share/changed", refreshLive);
     ctx.shell.appOverlay.add({ id: "share", component: ShareOverlay });
@@ -50,6 +62,14 @@ export default definePlugin({
       isAvailable: ({ threadId }) => sharingIsOn && threadId !== null,
       run({ threadId }) {
         if (threadId !== null) openShare({ threadId });
+      },
+    });
+    ctx.shell.command.add({
+      id: "write-to-people",
+      title: "Write to the people in this thread",
+      isAvailable: ({ threadId }) => several && threadId !== null,
+      run({ threadId }) {
+        if (threadId !== null) toggleNote(threadId);
       },
     });
     ctx.shell.command.add({
@@ -101,6 +121,27 @@ export default definePlugin({
           run: () => openShare({ threadId: thread.id }),
         };
       },
+    });
+    ctx.composer.customization.add({
+      id: "people-note",
+      scopes: ["thread"],
+      banners: [{ id: "write", component: PeopleNoteBox }],
+    });
+    ctx.threadsView.action.add({
+      id: "write-to-people",
+      title: "Write to people here",
+      icon: "SideChat",
+      group: GROUPS.open,
+      placement: "header",
+      useData: () => useMe()?.several === true,
+      item: ({ data: others, thread }) =>
+        others && !thread.isHidden
+          ? {
+              label: "Write to people here",
+              icon: "SideChat",
+              run: () => toggleNote(thread.id),
+            }
+          : null,
     });
     ctx.threadsView.rowMetadata.add({
       id: "who-is-here",

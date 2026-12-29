@@ -527,6 +527,26 @@ export function registerPeopleCommands(
     );
 
   group
+    .command("say <text>")
+    .description(
+      "Write to the people in a thread. The agent isn't started, and reads it with the next message to it",
+    )
+    .requiredOption("--thread <id>", "The thread")
+    .option(...json)
+    .action(
+      action(
+        async (text: string, opts: JsonOptions & { thread: string }) => {
+          const result = await people(createCliBbSdk(getUrl())).writeNote({
+            threadId: opts.thread,
+            text,
+          });
+          if (outputJson(opts, result)) return;
+          console.log("Written for the people in this thread.");
+        },
+      ),
+    );
+
+  group
     .command("shared")
     .description(
       "List the machines and plugins, and whether other people can use them",

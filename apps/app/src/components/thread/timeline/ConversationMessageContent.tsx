@@ -178,7 +178,7 @@ interface CollapsibleMessageTextProps {
   mutePrefixLength?: number;
 }
 
-function CollapsibleMessageText({
+export function CollapsibleMessageText({
   linkRouting,
   mentions,
   resolveMentionLink,

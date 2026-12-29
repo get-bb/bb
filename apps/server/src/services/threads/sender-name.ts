@@ -6,6 +6,7 @@ import {
 } from "@bb/db";
 import type { PromptInput } from "@bb/domain";
 import type { PromptWithGroups } from "./deferred-first-turn-context.js";
+import { addMissedNotes } from "./people-notes.js";
 
 /**
  * Tells the agent who wrote a message, once somebody else wrote in the thread
@@ -20,8 +21,9 @@ export function addSenderName(
     threadId: string;
   },
 ): PromptWithGroups {
-  const { prompt, senderUserId, threadId } = args;
-  if (senderUserId === null || !hasOtherPeople(db)) return prompt;
+  const { senderUserId, threadId } = args;
+  if (senderUserId === null || !hasOtherPeople(db)) return args.prompt;
+  const prompt = addMissedNotes(db, threadId, args.prompt);
   const first = prompt.input.find(({ type }) => type === "text");
   if (first?.type !== "text" || first.text.trimStart().startsWith("/"))
     return prompt;

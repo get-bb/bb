@@ -6,6 +6,7 @@ import {
 } from "@bb/server-contract";
 import type { Hono } from "hono";
 import { ApiError } from "../errors.js";
+import { writePeopleNote } from "../services/threads/people-notes.js";
 import {
   accessCookieName,
   getRequestAccess,
@@ -40,7 +41,7 @@ const done = { ok: true, progress: "complete" } as const;
 
 export function registerPeopleRoutes(
   app: Hono,
-  deps: Pick<ServerAppDeps, "access" | "config">,
+  deps: Pick<ServerAppDeps, "access" | "config" | "db" | "hub">,
   people: PeopleService,
   plugins: Pick<
     PluginService,
@@ -177,6 +178,17 @@ export function registerPeopleRoutes(
   });
   put(routes.shareMachine, (context, change) => {
     people.shareMachine(getCaller(context), context.req.param("id"), change);
+    return context.json(done);
+  });
+  post(routes.writeNote, (context, { text, threadId }) => {
+    const { principal } = getCaller(context);
+    if (principal.kind !== "person")
+      throw new ApiError(
+        403,
+        "access_denied",
+        "Only people write to each other. An agent answers in its thread.",
+      );
+    writePeopleNote(deps, { senderUserId: principal.userId, text, threadId });
     return context.json(done);
   });
   put(routes.setPluginAudience, (context, { audience }) => {

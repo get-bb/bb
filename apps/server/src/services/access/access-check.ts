@@ -11,6 +11,7 @@ import {
   getLatestSessionForHost,
   getOwnerUserId,
   getProject,
+  getQueuedThreadMessage,
   getThreadPlace,
   isMachineOfOthers,
   isPersonalProject,
@@ -268,6 +269,26 @@ export function requireSourceRole(
     "project",
     projectId,
   );
+}
+
+/** Someone's words wait in the queue: only they or an Admin change them. */
+export function requireQueuedMessageAuthor(
+  db: DbConnection,
+  caller: Caller,
+  args: { threadId: string; queuedMessageId: string },
+): void {
+  if (!caller.limited) return;
+  const message = getQueuedThreadMessage(db, args.queuedMessageId);
+  if (message === null || message.threadId !== args.threadId) return;
+  const { senderUserId } = message;
+  if (
+    senderUserId === null ||
+    (caller.principal.kind !== "agent" &&
+      senderUserId === caller.principal.userId) ||
+    roleOn(db, caller.reach, "thread", args.threadId) === "admin"
+  )
+    return;
+  throw forbiddenError(caller, "whoever wrote the message, or an Admin");
 }
 
 /** What the live updates of this caller's window may be about. */

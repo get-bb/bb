@@ -117,6 +117,7 @@ const ARGUMENTS_BY_COMMAND: Record<string, readonly string[]> = {
   "people invite": ["--role", "viewer"],
   "people give": ["person", "viewer"],
   "people private": ["on", "--thread", IDS.thread],
+  "people say": ["hello", "--thread", IDS.thread],
   "people share-machine": [IDS.host, "on"],
   "people share-plugin": [IDS.plugin, "everyone"],
   "settings experiment": ["serverRoutes", "on"],

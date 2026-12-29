@@ -97,6 +97,7 @@ import {
   type TimelineTitleActionResolver,
 } from "./TimelineTitleView.js";
 import { WorkRowBody } from "./TimelineRowDetails.js";
+import { PeopleNoteRow } from "./PeopleNoteRow.js";
 import { ToolCallDetailBlock } from "./ToolCallDetailBlock.js";
 import { TimelineDetailScroll } from "./TimelineDetailScroll.js";
 import { Button } from "@bb/shared-ui/button";
@@ -1682,6 +1683,21 @@ function TimelineRowView({
         isStreamingMessage={isStreamingMessage}
         row={row}
         showAssistantMessageActions={showAssistantMessageActions}
+      />
+    );
+  }
+
+  if (
+    row.kind === "system" &&
+    row.systemKind === "operation" &&
+    row.operationKind === "generic" &&
+    row.senderUserId !== undefined
+  ) {
+    return (
+      <PeopleNoteRow
+        senderUserId={row.senderUserId}
+        text={row.detail ?? ""}
+        timestamp={row.startedAt}
       />
     );
   }

@@ -98,6 +98,11 @@ export interface ExperimentalPeopleArea {
   shareMachine(
     args: { hostId: string } & ShareMachineRequest,
   ): Promise<OperationResponse>;
+  /** Writes to the people in a thread. The agent gets it with the next message to it. */
+  writeNote(args: {
+    threadId: string;
+    text: string;
+  }): Promise<OperationResponse>;
   setPluginAudience(args: {
     pluginId: string;
     audience: "owner" | "everyone";
@@ -247,6 +252,13 @@ export function createPeopleArea(
             param: { id: hostId },
             json: change,
           }),
+        ),
+      );
+    },
+    async writeNote({ text, threadId }) {
+      return operationResponseSchema.parse(
+        await transport.readJson(
+          people().notes.$post({ json: { text, threadId } }),
         ),
       );
     },

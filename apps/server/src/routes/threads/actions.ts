@@ -45,6 +45,7 @@ import { ApiError } from "../../errors.js";
 import {
   getCaller,
   memberOf,
+  requireQueuedMessageAuthor,
   viewDeps,
   type CallerReader,
 } from "../../services/access/access-check.js";
@@ -370,9 +371,20 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
+  const requireAuthor = (
+    context: CallerReader & {
+      req: { param(name: string): string | undefined };
+    },
+  ) =>
+    requireQueuedMessageAuthor(deps.db, getCaller(context), {
+      threadId: context.req.param("id") ?? "",
+      queuedMessageId: context.req.param("queuedMessageId") ?? "",
+    });
+
   patch(routes.updateQueuedMessage, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadQueueIsWritable(thread);
+    requireAuthor(context);
     if (
       payload.sendAt !== undefined &&
       payload.sendAt !== null &&
@@ -469,6 +481,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   post(routes.holdQueuedMessageForEdit, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     ensureThreadQueueIsWritable(thread);
+    requireAuthor(context);
     return context.json(
       holdQueuedMessageForEdit(deps, {
         queuedMessageId: context.req.param("queuedMessageId"),
@@ -487,6 +500,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   });
 
   del(routes.deleteQueuedMessage, (context) => {
+    requireAuthor(context);
     const queuedMessage = getQueuedThreadMessage(
       deps.db,
       context.req.param("queuedMessageId"),
