@@ -377,7 +377,10 @@ function ProjectListNavigationLoadingRow({
 export function ProjectListShell({ children }: ProjectListShellProps) {
   return (
     <ThreadRowNavigationProvider>
-      <SidebarStickyStack data-sidebar-sticky-density="compact-actions">
+      <SidebarStickyStack
+        data-sidebar-sticky-density="compact-actions"
+        className="pb-6"
+      >
         <SidebarGroupContent>{children}</SidebarGroupContent>
       </SidebarStickyStack>
     </ThreadRowNavigationProvider>

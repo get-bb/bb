@@ -117,6 +117,7 @@ const THREADS = [
 ];
 
 const scrollElement = document.createElement("div");
+document.body.append(scrollElement);
 
 function props(): PluginThreadListProps {
   return {
@@ -165,6 +166,16 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
+  it("puts the Archived drawer below the scroll area, where bb still routes its links", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    renderList({});
+    const drawer = await screen.findByTestId("sidebar-archived-drawer");
+    expect(scrollElement.nextElementSibling?.contains(drawer)).toBe(true);
+    expect(drawer.closest("[data-bb-portaled-overlay]")).not.toBeNull();
+    cleanup();
+    expect(scrollElement.nextElementSibling).toBeNull();
+  });
+
   it("lists archived threads in a drawer that starts closed, latest first", async () => {
     setPreferencesMirrorStorageForTest(null);
     const fetchNextPage = vi.fn(async () => {});
