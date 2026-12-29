@@ -976,7 +976,6 @@ const emptyThreads = {
     getSnapshot: () => NOT_FOUND_THREAD,
     subscribe: () => () => {},
   }),
-  byId: (id: string) => ({ id, observe: emptyThreads.observe }),
 };
 const NOT_FOUND_THREAD: ExperimentalThreadState = Object.freeze({
   status: "notFound",

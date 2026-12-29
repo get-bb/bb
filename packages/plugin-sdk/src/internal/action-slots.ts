@@ -2,32 +2,11 @@ import type {
   PluginAppBuilder,
   PluginMessageActionRegistration,
 } from "../app-contract.js";
-import type {
-  MessageActionRegistration,
-  NewThreadPanelActionRegistration,
-} from "../slot-contracts.js";
+import type { MessageActionRegistration } from "../slot-contracts.js";
 import { withPlainNames } from "./preview-names.js";
 import { requireFunction } from "./composer-customization-validation.js";
 import { activeComposer } from "./composer-api.js";
 
-export function registerPanelAction(
-  slots: PluginAppBuilder["slots"],
-  { id, title, icon, layout, component, run }: NewThreadPanelActionRegistration,
-) {
-  if (run !== undefined) requireFunction("slots.register", "run", run);
-  slots.experimental_newThreadPanelAction({
-    id,
-    title,
-    icon,
-    layout,
-    component,
-    ...(run === undefined
-      ? {}
-      : {
-          run: ({ projectId, panel }) => run({ projectId, panel }),
-        }),
-  });
-}
 export function registerMessageAction(
   slots: PluginAppBuilder["slots"],
   registration: MessageActionRegistration<unknown>,

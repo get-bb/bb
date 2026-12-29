@@ -352,6 +352,7 @@ older plugins add under that name.
 
 Another plugin injects `NotesView` in its app entry and calls
 `ctx.notesView.toolbar.add({ id, component })`. Its UI waits until yours is there.
+Add an `order` to change the place: the lowest comes first, and the default is 0.
 
 To list what other plugins added and draw one at a time, such as for tabs or a
 settings page, let the entries carry data. Only the plugins that ship with bb can

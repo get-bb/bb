@@ -757,29 +757,6 @@ function collectPanelAction<C, Run>(
   };
 }
 
-function directClient(client: ClientBinding): ClientBinding {
-  const products = Object.fromEntries(
-    Object.entries(client.products ?? {}).map(([key, product]) => {
-      if (!("byId" in product)) return [key, product];
-      const { byId: _, ...methods } = product;
-      return [key, methods];
-    }),
-  );
-  return {
-    products,
-    get threads() {
-      const threads = client.threads;
-      return { observe: (id: string) => threads.observe(id) };
-    },
-    bindPlugin: client.bindPlugin,
-    events: client.events,
-    service: client.service,
-    provide: client.provide,
-    provideFor: client.provideFor,
-    observe: client.observe,
-  };
-}
-
 export function collectPluginAppRegistrations(
   definition: PluginAppDefinition,
   onWarning: (message: string) => void = (message) => console.warn(message),
@@ -1948,32 +1925,7 @@ export function collectPluginAppRegistrations(
       },
     },
   };
-  if (
-    "apiVersion" in definition &&
-    definition.apiVersion === "context-preview.1"
-  ) {
-    const setup: (
-      builder: PluginAppBuilder,
-      slots: ReturnType<typeof collectAppSlots>,
-      transport?: Transport,
-      client?: ClientBinding,
-      capture?: (context: object) => void,
-    ) => void = definition.setup;
-    setup(
-      builder,
-      collectAppSlots(
-        collected.appSlots,
-        createOutlet,
-        builder,
-        scope?.pluginId,
-      ),
-      transport,
-      client && "direct" in definition && definition.direct === true
-        ? directClient(client)
-        : client,
-      scope?.capture,
-    );
-  } else if ("apiVersion" in definition) {
+  if ("apiVersion" in definition) {
     const entry = parseGraphAppEntry(definition);
     if (!scope?.realtime || !transport || !client)
       throw new Error("This plugin needs a newer version of bb");
@@ -1988,7 +1940,7 @@ export function collectPluginAppRegistrations(
           scope.pluginId,
         ),
         transport,
-        client: directClient(client),
+        client,
         realtime: (id) => scope.realtime!(id),
         available: (service) => scope.available?.(service) ?? true,
         published: scope.published ?? false,

@@ -23,9 +23,7 @@ it("uses one host list watch, filters unrelated changes and releases on unload",
   const host = makeHost({ id: "h", name: "Desktop" });
   const list = vi.spyOn(sdk.hosts, "list").mockResolvedValue([host]);
   const hosts = createAppResources(client, scope.signal)["@bb/hosts"];
-  const oldHost = hosts.byId("h");
   const store = hosts.observe("h");
-  expect(oldHost.observe().getSnapshot()).toEqual(store.getSnapshot());
   const other = hosts.observe("h");
   expect(store.getSnapshot().status).toBe("loading");
   expect(list).not.toHaveBeenCalled();

@@ -3,9 +3,8 @@ import {
   platformService,
   aiServiceClient,
   machineEnvironmentService,
-} from "./next-system.js";
+} from "./system-services.js";
 import type { Sidebar, Dialogs } from "../sidebar.js";
-import { publisher } from "./channels.js";
 import { listen, resourceId, scopedRequest } from "./resources.js";
 import { mentionService, interactionService } from "./interactions.js";
 import { preferenceService, systemService } from "./system.js";
@@ -27,19 +26,6 @@ import {
   environmentResources,
   hostResources,
 } from "./resources.js";
-import {
-  preferences,
-  system,
-  terminals,
-  files,
-  workspace,
-  providers,
-  agents,
-  threads,
-  projects,
-  environments,
-  hosts,
-} from "../injection.js";
 import { scoped } from "../service.js";
 
 type Api = PluginBbSdk["threads"];
@@ -117,6 +103,7 @@ function follow(
   };
 }
 
+export type Products = ReturnType<ReturnType<typeof createProducts>["bind"]>;
 export function createProducts(
   sdk: () => PluginBbSdk,
   handlers: Handlers,
@@ -134,7 +121,7 @@ export function createProducts(
   >,
 ) {
   return {
-    bind(signal: AbortSignal, current: () => boolean, direct = false) {
+    bind(signal: AbortSignal, current: () => boolean) {
       return {
         "@bb/environmentProviders": {
           register(declaration) {
@@ -172,7 +159,6 @@ export function createProducts(
         "@bb/http": httpService(registrars.http, signal),
         "@bb/server": serverService(registrars.server, signal),
         "@bb/realtime": {
-          publish: publisher(registrars.realtime, signal),
           onConnection(listener, options) {
             return listen(signal, options, listener, (callback) =>
               sdk().subscribe({ event: "realtime:connection", callback }),
@@ -197,27 +183,27 @@ export function createProducts(
         } satisfies Dialogs,
         "@bb/mentions": mentionService(registrars.ui, signal),
         "@bb/interactions": interactionService(registrars.ui, signal),
-        [preferences]: preferenceService(sdk, signal),
+        "@bb/preferences": preferenceService(sdk, signal),
         "@bb/systemSettings": systemSettingsService(sdk, signal),
         "@bb/platform": platformService(sdk, signal),
         "@bb/aiServices": aiServiceClient(sdk, signal),
         "@bb/machineEnvironment": machineEnvironmentService(sdk, signal),
-        [system]: systemService(sdk, signal),
-        [terminals]: terminalService(sdk, signal, direct),
-        [files]: fileService(sdk, signal),
-        [workspace]: workspaceService(sdk, signal),
-        [providers]: providerService(registrars.providers, sdk, signal, direct),
-        [agents]: agentService(registrars.agents, signal, direct),
-        [threads]: threadService(sdk, signal, direct, {
+        "@bb/system": systemService(sdk, signal),
+        "@bb/terminals": terminalService(sdk, signal),
+        "@bb/files": fileService(sdk, signal),
+        "@bb/workspace": workspaceService(sdk, signal),
+        "@bb/providers": providerService(registrars.providers, sdk, signal),
+        "@bb/agents": agentService(registrars.agents, signal),
+        "@bb/threads": threadService(sdk, signal, {
           follow: (api, ...args) => follow(api, handlers, ...args),
           async recheck() {
             if (!current()) throw Error("Queue owner is not active");
             await registrars.experimental_hooks.recheck("message.dispatch");
           },
         }),
-        [environments]: environmentResources(sdk, signal, direct),
-        [projects]: projectResources(sdk, signal, direct),
-        [hosts]: hostResources(sdk, signal, direct),
+        "@bb/environments": environmentResources(sdk, signal),
+        "@bb/projects": projectResources(sdk, signal),
+        "@bb/hosts": hostResources(sdk, signal),
       };
     },
   };

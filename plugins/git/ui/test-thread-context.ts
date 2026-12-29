@@ -2,7 +2,7 @@ import type {
   AppEnvironments,
   AppThreads,
   Observable,
-} from "@get-bb/plugin-sdk/next";
+} from "@get-bb/plugin-sdk/internal/graph-types";
 import { fakeService } from "@get-bb/plugin/testing";
 import {
   loadPluginApp,

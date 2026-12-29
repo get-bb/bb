@@ -3,13 +3,13 @@ import type {
   MachineEnvironment,
   Platform,
   SystemSettings,
-} from "../next-system.js";
+} from "../system-services.js";
 import type { System } from "../system.js";
 import {
   machineEnvironmentService,
   platformService,
   systemSettingsService,
-} from "./next-system.js";
+} from "./system-services.js";
 import { listen, scopedRequest, type ResolveSdk } from "./resources.js";
 
 type Status = PluginBbSdk["status"]["get"];

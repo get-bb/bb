@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 
 import { settleLazyModules } from "@/test/lazy-modules";
-import {
-  definePlugin,
-  defineService,
-  legacy as legacyBuilder,
-  slots,
-} from "@get-bb/plugin-sdk/next";
 import * as graph from "@get-bb/plugin";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { getDefaultStore } from "jotai";
@@ -19,12 +13,6 @@ import * as graphApp from "@get-bb/plugin/app";
 import * as graphBbOnly from "@get-bb/plugin/bb-only";
 import * as graphEntries from "@get-bb/plugin/bb-only/app";
 import { z } from "zod";
-import { defineSlot, homepageSection } from "@get-bb/plugin-sdk/next/app";
-import {
-  usePluginContext,
-  useService,
-  useObserve,
-} from "@get-bb/plugin-sdk/next/react";
 import { PluginContext, usePluginId } from "@/components/plugin/plugin-context";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type {
@@ -33,7 +21,12 @@ import type {
   PluginContentScriptRegistration,
 } from "@get-bb/plugin-sdk";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { createElement, type ComponentType, type ReactElement } from "react";
+import {
+  createElement,
+  useMemo,
+  type ComponentType,
+  type ReactElement,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { act } from "@testing-library/react";
@@ -342,50 +335,52 @@ function reconcileHarness(
   return { state, deps, reconcile };
 }
 
-describe("Context child slots", () => {
-  it("switches live model subscriptions as an optional provider loads, reloads and disappears", async () => {
+describe("@get-bb/plugin app entries", () => {
+  it("follows the store of an optional UI service while its plugin loads, reloads and leaves", async () => {
     vi.stubGlobal("__bbPluginRuntime", undefined);
     installPluginRuntime();
-    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
-    const root = renderIntoBody(createElement(MountedHomepageSections));
-    const reader = candidate("reader", "1");
+    const Status = graph.defineService(
+      "owner/status",
+      { current: graph.local<() => graph.Observable<string>>() },
+      { on: "app" },
+    );
     const released: string[] = [];
-    const model = defineService<{
-      getSnapshot(): string;
-      subscribe(listener: () => void): () => void;
-    }>("owner:status");
-    const page = definePlugin({
-      runtime: "app",
-      inject: ["slots"],
+    const page = graphApp.definePlugin({
+      inject: [graph.Shell],
+      optional: [Status],
       apply(ctx) {
-        ctx.slots.register(homepageSection, {
+        ctx.shell.homepageSection.add({
           id: "status",
           title: "Status",
-          component: function Status() {
-            const current = useService(model);
-            return useObserve(current) ?? "offline";
+          component: function Page() {
+            const status = graphApp.useOptionalService(Status);
+            const source = useMemo(() => status?.current(), [status]);
+            return graphApp.useObserve(source) ?? "offline";
           },
         });
       },
     });
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
     deps.importModule.mockImplementation(async (url) => {
       const version = url.split("?h=")[1] ?? "";
       return {
         default: url.includes("/reader/")
           ? page
-          : definePlugin({
-              runtime: "app",
+          : graphApp.definePlugin({
+              provides: [Status],
               apply(ctx) {
-                ctx.provide(model, {
-                  getSnapshot: () => version,
-                  subscribe: () => () => {
-                    released.push(version);
-                  },
+                ctx.provide(Status, {
+                  current: () => ({
+                    getSnapshot: () => version,
+                    subscribe: () => () => void released.push(version),
+                  }),
                 });
               },
             }),
       };
     });
+    const reader = candidate("reader", "1");
     for (const version of ["", "first", "second", ""]) {
       await act(
         async () =>
@@ -398,112 +393,110 @@ describe("Context child slots", () => {
     expect(released).toEqual(["first", "second"]);
     await act(async () => await reconcile([]));
   });
-  it("rebinds late owners and hot contributions with their own identity, effects and cleanup", async () => {
-    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
-    const trace: string[] = [];
-    const root = renderIntoBody(createElement(MountedHomepageSections));
+
+  it("draws an entry as the plugin that added it, and replaces or drops it with that plugin", async () => {
     vi.stubGlobal("__bbPluginRuntime", undefined);
     installPluginRuntime();
-    const actions = defineSlot<{ message: string }>("owner:actions");
-    const versionModel = defineService<{ version: string }>("child:version");
-    const owner = candidate("owner", "1");
-    const child = candidate("child", "1");
-    const legacy = candidate("legacy", "1");
-    deps.importModule.mockImplementation(async (url) => {
-      if (url.includes("/legacy/")) return pluginModule("old");
-      if (url.includes("/owner/"))
-        return {
-          default: definePlugin({
-            runtime: "app",
-            inject: { legacy: legacyBuilder, slots },
-            apply(ctx) {
-              const Actions = ctx.slots.declare(actions);
-              ctx.slots.register(homepageSection, {
-                id: "root",
-                title: "Root",
-                component: () =>
-                  createElement(
-                    Actions,
-                    { input: { message: "hello" } },
-                    "empty",
-                  ),
-              });
-            },
-          }),
-        };
-      const version = url.split("?h=")[1];
-      return {
-        default: definePlugin({
-          runtime: "app",
-          inject: ["slots"],
-          apply(ctx) {
-            ctx.effect("first", ({ pluginId, signal }) => {
-              trace.push(pluginId + version);
-              return () => {
-                trace.push("first:" + signal.aborted);
-              };
+    const View = graph.defineService(
+      "owner/view",
+      { action: graph.slot<{ message: string }>() },
+      { on: "app" },
+    );
+    const trace: string[] = [];
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [View],
+      apply(ctx) {
+        ctx.shell.homepageSection.add({
+          id: "root",
+          title: "Root",
+          component: () =>
+            createElement(graphApp.Outlet<typeof View, "action">, {
+              of: View,
+              slot: "action",
+              props: { message: "hello" },
+              children: "empty",
+            }),
+        });
+      },
+    });
+    const child = (version: string) =>
+      graphApp.definePlugin({
+        optional: [View],
+        apply(ctx) {
+          ctx.inject([View], ({ ownerView }) => {
+            ctx.effect(() => {
+              trace.push("start " + version);
+              return () => void trace.push("stop first " + version);
             });
-            ctx.effect("second", () => {
-              if (version === "3") throw new Error("no mount");
-              return () => {
-                trace.push("second");
-              };
+            ctx.effect(() => {
+              if (version === "3") throw new Error("does not start");
+              return () => void trace.push("stop second " + version);
             });
-            ctx.provide(versionModel, { version: version ?? "" });
-            ctx.slots.register(actions, {
+            ownerView.action.add({
               id: "child",
               component: function Action({ message }) {
-                const pluginId = usePluginId();
-                const current = usePluginContext();
-                const model = useService(versionModel);
-                if (current !== ctx || "legacy" in current)
-                  return "wrong owner";
                 return createElement(
                   "span",
                   null,
-                  message + ":" + pluginId + model?.version,
+                  message + ":" + usePluginId() + version,
                 );
               },
             });
-          },
-        }),
-      };
-    });
-    const update = async (...next: PluginFrontendCandidate[]) => {
-      await act(async () => {
-        await reconcile(next);
+          });
+        },
       });
-    };
-    await update(child, legacy);
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) =>
+      url.includes("/older/")
+        ? pluginModule("old")
+        : {
+            default: url.includes("/owner/")
+              ? owner
+              : child(url.split("?h=")[1] ?? ""),
+          },
+    );
+    const older = candidate("older", "1");
+    const load = async (childVersion: string, ownerVersion?: string) =>
+      await act(
+        async () =>
+          await reconcile([
+            candidate("child", childVersion),
+            ...(ownerVersion ? [candidate("owner", ownerVersion)] : []),
+            older,
+          ]),
+      );
+    await load("1");
     expect(root.textContent).toBe("");
-    await update(child, owner, legacy);
+    await load("1", "1");
     expect(root.textContent).toBe("hello:child1");
     expect(
-      root
-        .querySelector("span")
-        ?.closest("[data-bb-plugin]")
-        ?.getAttribute("data-bb-plugin"),
-    ).toBe("child");
-    await update(child, legacy);
+      root.querySelector("span")?.closest("[data-bb-plugin]"),
+    ).toHaveProperty("dataset.bbPlugin", "child");
+    await load("1");
     expect(root.textContent).toBe("");
-    await update(child, candidate("owner", "2"), legacy);
+    await load("1", "2");
     expect(root.textContent).toBe("hello:child1");
-    expect(trace).toEqual(["child1"]);
-    await update(candidate("child", "2"), candidate("owner", "2"), legacy);
+    await load("2", "2");
     expect(root.textContent).toBe("hello:child2");
-    expect(trace).toEqual(["child1", "second", "first:true", "child2"]);
-    await update(candidate("child", "3"), candidate("owner", "2"), legacy);
+    expect(trace.slice(-3)).toEqual([
+      "stop second 1",
+      "stop first 1",
+      "start 2",
+    ]);
+    await load("3", "2");
     expect(root.textContent).toBe("empty");
     expect(trace.slice(-4)).toEqual([
-      "second",
-      "first:true",
-      "child3",
-      "first:true",
+      "stop second 2",
+      "stop first 2",
+      "start 3",
+      "stop first 3",
     ]);
     expect(
       getPluginSlotSnapshot().homepageSections.map((slot) => slot.pluginId),
-    ).toEqual(["legacy", "owner"]);
-    await update();
+    ).toEqual(["older", "owner"]);
+    await act(async () => await reconcile([]));
     expect(
       getPluginSlotSnapshot().appSlots.filter(
         ({ pluginId }) => pluginId !== CORE_PLUGIN_ID,
@@ -511,74 +504,63 @@ describe("Context child slots", () => {
     ).toEqual([]);
   });
 
-  it("orders ties by plugin then registration, excludes before single selection and blocks cycles", async () => {
+  it("orders entries by their order, their plugin and when they were added", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    const View = graph.defineService(
+      "owner/view",
+      { item: graph.slot() },
+      { on: "app" },
+    );
+    const Items = () =>
+      createElement(graphApp.Outlet<typeof View, "item">, {
+        of: View,
+        slot: "item",
+      });
+    const owner = graphApp.definePlugin({
+      inject: [graph.Shell],
+      provides: [View],
+      apply(ctx) {
+        ctx.shell.homepageSection.add({
+          id: "root",
+          title: "Root",
+          component: Items,
+        });
+      },
+    });
+    const items = (id: string) =>
+      graphApp.definePlugin({
+        inject: [View],
+        apply(ctx) {
+          for (const name of ["z", "a"])
+            ctx.ownerView.item.add({
+              id: name,
+              component: () => id + ":" + name + " ",
+            });
+          ctx.ownerView.item.add({
+            id: "early",
+            order: -1,
+            component: () => id + ":early ",
+          });
+        },
+      });
     const { deps, reconcile } = reconcileHarness([], { realSlots: true });
     const root = renderIntoBody(createElement(MountedHomepageSections));
     deps.importModule.mockImplementation(async (url) => {
-      const id = url.split("/plugins/")[1].split("/")[0];
-      return {
-        default: definePlugin({
-          runtime: "app",
-          inject: { legacy: legacyBuilder, slots },
-          apply(ctx) {
-            if (id === "owner") {
-              const List = ctx.slots.declare("list");
-              const Single = ctx.slots.declare("single", { mode: "single" });
-              ctx.legacy.slots.homepageSection({
-                id: "root",
-                title: "Root",
-                component: () =>
-                  createElement(
-                    "div",
-                    null,
-                    createElement(List, { input: {} }),
-                    "/",
-                    createElement(Single, { input: {}, exclude: ["a"] }),
-                  ),
-              });
-              ctx.slots.register("owner:list", {
-                id: "self",
-                component: () => createElement(List, { input: {} }),
-              });
-              return;
-            }
-            for (const suffix of ["z", "a"]) {
-              ctx.slots.register("owner:list", {
-                id: suffix,
-                component: () => id + ":" + suffix + " ",
-              });
-            }
-            ctx.slots.register("owner:list", {
-              id: "early",
-              order: -1,
-              component: () => id + ":early ",
-            });
-            ctx.slots.register("owner:single", {
-              id: "pick",
-              component: () => id,
-            });
-          },
-        }),
-      };
+      const id = /plugins\/([^/]+)\//.exec(url)?.[1] ?? "";
+      return { default: id === "owner" ? owner : items(id) };
     });
-    const a = candidate("a", "v1"),
-      b = candidate("b", "v1"),
-      owner = candidate("owner", "v1");
-    await act(async () => {
-      await reconcile([owner, b, a]);
-    });
-    expect(root.textContent).toBe("a:early b:early a:z a:a b:z b:a /b");
-    await act(async () => {
-      await reconcile([owner, a]);
-    });
-    expect(root.textContent).toBe("a:early a:z a:a /");
-    await act(async () => {
-      await reconcile([]);
-    });
+    const load = async (...ids: string[]) =>
+      await act(
+        async () => await reconcile(ids.map((id) => candidate(id, "1"))),
+      );
+    await load("owner", "b", "a");
+    expect(root.textContent).toBe("a:early b:early a:z a:a b:z b:a ");
+    await load("owner", "a");
+    expect(root.textContent).toBe("a:early a:z a:a ");
+    await load();
   });
-});
 
-describe("@get-bb/plugin app entries", () => {
   it("fills another plugin's slot, follows its state and calls it", async () => {
     vi.stubGlobal("__bbPluginRuntime", undefined);
     installPluginRuntime();

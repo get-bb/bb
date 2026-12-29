@@ -3,7 +3,7 @@ import type {
   StandardSchemaV1InferInput as In,
   StandardSchemaV1InferOutput as Out,
 } from "@get-bb/plugin-sdk";
-import type { Observable } from "@get-bb/plugin-sdk/next";
+import type { Observable } from "@get-bb/plugin-sdk/internal/graph-types";
 import type { Snapshot } from "@get-bb/plugin-sdk/internal/plain-names";
 
 export type { Observable, Snapshot };
@@ -262,16 +262,6 @@ interface Described {
    */
   readonly version?: string;
 }
-interface ServerOptions extends Described {
-  /**
-   * Service names from the preview SDK that this service still answers. Each old
-   * member names a method here, or a V1 method that one of them has as an alias.
-   */
-  readonly formerly?: Readonly<
-    Record<string, Readonly<Record<string, string>>>
-  >;
-}
-
 /**
  * Name a contract. The id is the owning plugin's id, or that id with a suffix:
  * `tasks`, `tasks/view`. Export the result so other plugins can import it.
@@ -279,7 +269,7 @@ interface ServerOptions extends Described {
 export function defineService<const Id extends string, const M extends Members>(
   id: Id,
   members: M,
-  options?: ServerOptions,
+  options?: Described,
 ): Service<Id, M, "server">;
 export function defineService<
   const Id extends string,
@@ -293,7 +283,7 @@ export function defineService<
 export function defineService(
   id: string,
   members: Members,
-  options?: ServerOptions & { readonly on?: Runtime },
+  options?: Described & { readonly on?: Runtime },
 ): Service {
   if (typeof id !== "string" || !idPattern.test(id))
     throw new TypeError(
@@ -301,9 +291,6 @@ export function defineService(
     );
   const on = options?.on ?? "server";
   const names = Object.keys(members);
-  const methods = new Set(
-    names.filter((name) => members[name]!.kind === "method"),
-  );
   if (!names.length) throw new TypeError(`Service "${id}" has no members`);
   for (const name of names) {
     if (
@@ -350,9 +337,8 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" needs an alias id exactly when it has an id`,
       );
-    methods.add(typeof alias === "string" ? alias : alias.method);
   }
-  const { description, formerly } = options ?? {};
+  const { description } = options ?? {};
   const version = options?.version ?? "1.0";
   if (typeof version !== "string" || !versionPattern.test(version))
     throw new TypeError(
@@ -360,22 +346,12 @@ export function defineService(
     );
   if (description !== undefined && !description.trim())
     throw new TypeError(`Service "${id}" has an empty description`);
-  for (const [key, old] of Object.entries(formerly ?? {})) {
-    if (!key.startsWith(id.split("/")[0] + ":"))
-      throw new TypeError(`"${id}" cannot answer for "${key}"`);
-    for (const target of Object.values(old))
-      if (!methods.has(target))
-        throw new TypeError(
-          `"${key}" needs a method or an alias of "${id}", not "${target}"`,
-        );
-  }
   return Object.freeze({
     id,
     on,
     version,
     members: Object.freeze({ ...members }),
     ...(description === undefined ? {} : { description }),
-    ...(formerly === undefined ? {} : { formerly }),
   });
 }
 

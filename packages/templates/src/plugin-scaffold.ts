@@ -267,7 +267,6 @@ async function assertInsidePlugin(
 }
 
 interface SetPluginSdkPinArgs {
-  minimumSdk?: string;
   addPluginPackage?: boolean;
   rootDir: string;
   sdkVersion: string;
@@ -299,7 +298,6 @@ export async function setPluginSdkPin(
   const { rootDir, sdkVersion, sdkInDependencies, dryRun = false } = args;
   const plan = await planManifest(rootDir, sdkVersion, {
     sdkInDependencies,
-    minimumSdk: args.minimumSdk,
     addPluginPackage: args.addPluginPackage ?? false,
     shimmedTypePins: "declared",
   });
@@ -334,7 +332,7 @@ async function planManifest(
   sdkVersion: string,
   options: {
     sdkInDependencies: boolean;
-    minimumSdk: string | undefined;
+    minimumSdk?: string;
     addPluginPackage?: boolean;
     shimmedTypePins: ShimmedTypePinPolicy;
   },

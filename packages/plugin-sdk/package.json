@@ -18,7 +18,6 @@
     "./dist/environment-provider.js",
     "./dist/index.js",
     "./dist/machine-provider.js",
-    "./dist/next*",
     "./dist/provider-bridge*",
     "./dist/replay-provider-child.mjs",
     "./dist/internal/**",
@@ -74,30 +73,6 @@
       "types": "./bundled-types/bb-plugin-sdk-machine-provider.d.ts",
       "import": "./dist/machine-provider.js",
       "default": "./dist/machine-provider.js"
-    },
-    "./next/system": {
-      "source": "./src/next-system.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next-system.d.ts",
-      "import": "./dist/next-system.js",
-      "default": "./dist/next-system.js"
-    },
-    "./next/app": {
-      "source": "./src/slot-contracts.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next-app.d.ts",
-      "import": "./dist/next-app.js",
-      "default": "./dist/next-app.js"
-    },
-    "./next/react": {
-      "source": "./src/next-react.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next-react.d.ts",
-      "import": "./dist/next-react.js",
-      "default": "./dist/next-react.js"
-    },
-    "./next": {
-      "source": "./src/next.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next.d.ts",
-      "import": "./dist/next.js",
-      "default": "./dist/next.js"
     },
     "./app": {
       "source": "./src/app.ts",

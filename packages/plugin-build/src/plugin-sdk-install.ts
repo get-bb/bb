@@ -13,9 +13,7 @@ export async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-export function installedPluginSdkDirectory(
-  fromDir: string,
-): Promise<string | null> {
+function installedPluginSdkDirectory(fromDir: string): Promise<string | null> {
   return installedPackageDirectory(fromDir, PLUGIN_SDK_PACKAGE_NAME);
 }
 

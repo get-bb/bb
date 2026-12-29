@@ -1,13 +1,12 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 import type {
+  PluginNewThreadPanelActionContext,
   PluginMessageActionRegistration,
   ExperimentalMessageActionItemInput,
   ExperimentalMessageActionSelectionInput,
   ExperimentalMessageAction,
   PluginMessageActionContext,
-  PluginNewThreadPanelActionContext,
   PluginComposerApi,
-  ExperimentalSidebarFooterDisclosureRegistration,
   ExperimentalSidebarFooterDisclosureProps,
   ExperimentalSidebarFooterDisclosureController,
   ExperimentalSidebarFooterActionRegistration,
@@ -28,7 +27,6 @@ import type {
   PluginThreadActionItemInput,
   PluginThreadActionBulkItemInput,
   PluginThreadAction,
-  ExperimentalThreadRowMetadataRegistration,
   ExperimentalThreadTabActionContext,
 } from "@get-bb/plugin-sdk";
 import type {
@@ -45,14 +43,10 @@ export const icon = "@bb/icon";
 export const machineProviderInputs = "@bb/machineProviderInputs";
 export const messageAction = "@bb/messageAction";
 export const messageMetadata = "@bb/messageMetadata";
-export const newThreadPanelAction = "@bb/newThreadPanelAction";
 export const providerIcon = "@bb/providerIcon";
 export const sidebarNavigation = "@bb/sidebarNavigation";
 export const sourceCodeRenderer = "@bb/sourceCodeRenderer";
 export const terminalRenderer = "@bb/terminalRenderer";
-export const threadContextCardRow = "@bb/threadContextCardRow";
-export const threadContextCardSection = "@bb/threadContextCardSection";
-export const threadContextSegment = "@bb/threadContextSegment";
 export const threadHeaderRow = "@bb/threadHeaderRow";
 export const threadHeaderTitle = "@bb/threadHeaderTitle";
 export const threadList = "@bb/threadList";
@@ -221,12 +215,6 @@ export type NewThreadPanelActionContext = Pick<
   PluginNewThreadPanelActionContext,
   "projectId" | "panel"
 >;
-export type NewThreadPanelActionRegistration = Omit<
-  Registration<"experimental_newThreadPanelAction">,
-  "run"
-> & {
-  run?(input: NewThreadPanelActionContext): void | Promise<void>;
-};
 export type MessageActionItemInput<Data> = Pick<
   ExperimentalMessageActionItemInput<Data>,
   "panel" | "data" | "requestEdit"
@@ -276,14 +264,10 @@ export interface SlotRegistrations {
   [icon]: Parameters<PluginAppBuilder["experimental_icons"]["register"]>[0];
   [machineProviderInputs]: Registration<"experimental_machineProviderInputs">;
   [messageMetadata]: Registration<"experimental_messageMetadata">;
-  [newThreadPanelAction]: NewThreadPanelActionRegistration;
   [providerIcon]: Registration<"experimental_providerIcon">;
   [sidebarNavigation]: View<"experimental_sidebarNavigation">;
   [sourceCodeRenderer]: Registration<"experimental_sourceCodeRenderer">;
   [terminalRenderer]: Registration<"experimental_terminalRenderer">;
-  [threadContextCardRow]: Registration<"experimental_threadContextCardRow">;
-  [threadContextCardSection]: Registration<"experimental_threadContextCardSection">;
-  [threadContextSegment]: Registration<"experimental_threadContextSegment">;
   [threadHeaderRow]: Registration<"experimental_threadHeaderRow">;
   [threadHeaderTitle]: Registration<"experimental_threadHeaderTitle">;
   [threadList]: View<"experimental_threadList">;
@@ -315,32 +299,6 @@ export interface SlotRegistrations {
   >;
 }
 
-type Target = `${string}:${string}`;
-/** A child outlet contract shared by owner and contributors, independent of bundle identity. */
-export interface Slot<Props extends object> {
-  readonly key: Target;
-  readonly props?: Props;
-}
-
-export function defineSlot<Props extends object>(key: Target): Slot<Props> {
-  if (!/^[a-z0-9-]+:[a-zA-Z0-9_-]+$/.test(key))
-    throw new Error("Expected plugin-id:slot-id");
-  return Object.freeze({ key });
-}
-
-/** A child outlet owned by this entry. Exclude contributors by plugin id before choosing a winner. */
-export type AppOutlet<Props extends object> = (props: {
-  input: Props;
-  exclude?: readonly string[];
-  children?: ReactNode;
-}) => ReactNode;
-
-type Contribution<Props extends object> = {
-  id: string;
-  order?: number;
-  component: ComponentType<Props>;
-};
-
 import type { Interaction } from "./interactions.js";
 import type {
   PluginPendingInteractionProps,
@@ -356,44 +314,3 @@ export type InteractionProps<D extends Interaction> = Pick<
   };
   submit(value: StandardSchemaV1InferInput<D["output"]>): Promise<void>;
 };
-export interface AppSlots {
-  register(
-    target: typeof sidebarFooter,
-    registration: ExperimentalSidebarFooterDisclosureRegistration,
-  ): SidebarFooterController;
-  register<D extends Interaction>(
-    target: D,
-    registration: {
-      component: ComponentType<InteractionProps<NoInfer<D>>>;
-      invalid?: ComponentType<Pick<PluginPendingInteractionProps, "cancel">>;
-    },
-  ): void;
-  declare<Props extends object>(
-    name: string | Slot<Props>,
-    options?: { mode: "single" | "list" },
-  ): AppOutlet<Props>;
-  register<K extends keyof SlotRegistrations>(
-    target: K,
-    registration: SlotRegistrations[NoInfer<K>],
-  ): void;
-  register<Data = undefined>(
-    target: typeof messageAction,
-    registration: MessageActionRegistration<Data>,
-  ): void;
-  register<Data = undefined>(
-    target: typeof threadAction,
-    registration: ThreadActionRegistration<Data>,
-  ): void;
-  register<Data = undefined>(
-    target: typeof threadRowMetadata,
-    registration: ExperimentalThreadRowMetadataRegistration<Data>,
-  ): void;
-  register<Props extends object>(
-    target: Slot<Props>,
-    registration: Contribution<NoInfer<Props>>,
-  ): void;
-  register<Props extends object>(
-    target: Target,
-    registration: Contribution<Props>,
-  ): void;
-}

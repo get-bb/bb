@@ -68,7 +68,6 @@ const EXTERNAL_DEPENDENCIES = [
   "react",
   "react-dom",
   "tailwind-merge",
-  "valibot",
   "vaul",
   "vitest",
   "zod",
@@ -114,76 +113,6 @@ describe("scaffold backend", () => {
     });
     await next.harness.lifecycle.dispose();
   });
-});
-`;
-
-const DECLARED_SERVICE_TEST = `
-import { it, expect, expectTypeOf, vi } from "vitest";
-import * as v from "valibot";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
-import {
-  defineService, state, observable, local, definePlugin, testFactory, type Observable, type StreamSnapshot,
-  type ServiceInstance,
-} from "@get-bb/plugin-sdk/next";
-
-const counter = defineService("counter:items", {
-  current: state({ input: v.null(), output: v.number() }),
-  increment: local<() => Promise<number>>(),
-}, { discoverable: true });
-
-it("uses the public declaration on both sides without publishing local methods", async () => {
-  const host = createFakePluginHost({ pluginId: "counter" });
-  try {
-    await testFactory(definePlugin({
-      apply(ctx) {
-        const current = observable(3);
-        ctx.provide(counter, {
-          current,
-          async increment() {
-            current.set(current.getSnapshot() + 1);
-            return current.getSnapshot();
-          },
-        });
-      },
-    }))(host.bb);
-    expect(host.harness.inspection.registrations.rpcMethods).toEqual(["items.current"]);
-    expect(host.harness.registrations.experimental_publishedRpcMethods).toMatchObject([
-      { method: "items.current", inputSchema: { type: "null" }, outputSchema: { type: "number" } },
-    ]);
-    let client: Observable<StreamSnapshot<number>> | undefined;
-    await loadPluginApp(definePlugin({
-      runtime: "app", inject: [counter],
-      apply(ctx) {
-        expectTypeOf(ctx.items).not.toHaveProperty("increment");
-        const current = ctx.items.current();
-        client = current;
-        expectTypeOf(current).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
-        const model = defineService<{current: typeof current}>("test-plugin:counter");
-        ctx.provide(model,{current});
-        expectTypeOf(ctx.service(model).getSnapshot()).toEqualTypeOf<{current:typeof current}|undefined>();
-      },
-    }), { remote: {
-      signal: new AbortController().signal,
-      call: (id, method, input) => {
-        expect(id).toBe("counter");
-        return host.harness.behavior.callRpc(method, input);
-      },
-    }});
-    const stop = client?.subscribe(() => {});
-    await vi.waitFor(() => expect(client?.getSnapshot()).toEqual({status: "ready", data: 3}));
-    stop?.();
-    const consumer = definePlugin({
-      inject: { counter },
-      apply(ctx) {
-        expectTypeOf(ctx.counter).toEqualTypeOf<ServiceInstance<typeof counter>>();
-        expectTypeOf(ctx.remote.connect(counter).current).returns.toEqualTypeOf<Promise<number>>();
-      },
-    });
-    expect(consumer.inject).toEqual({counter: "counter:items"});
-  } finally {
-    await host.harness.dispose();
-  }
 });
 `;
 
@@ -560,7 +489,6 @@ describe("external plugin scaffold types", () => {
     });
     await useInstalledNodeModules(dir);
     await writeFile(join(dir, "starter.test.tsx"), STARTER_APP_TEST);
-    await writeFile(join(dir, "service.test.ts"), DECLARED_SERVICE_TEST);
     await includeTestsInTypecheck(dir);
     await runTypecheck(dir);
     await runVitest(dir);

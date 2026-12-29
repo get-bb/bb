@@ -8,28 +8,6 @@ export function resourceId(id: string) {
     throw new TypeError("Expected a resource id");
   return id;
 }
-function bindMethods(methods: object, id: string): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  for (const key of Object.keys(methods)) {
-    const value: unknown = Reflect.get(methods, key);
-    if (typeof value === "function")
-      result[key] = (...args: unknown[]) =>
-        Reflect.apply(value, undefined, [id, ...args]);
-    else if (value && typeof value === "object")
-      result[key] = bindMethods(value, id);
-  }
-  return result;
-}
-
-export function legacyHandles<T extends object>(operations: T) {
-  return {
-    ...operations,
-    byId(id: string) {
-      return { id: resourceId(id), ...bindMethods(operations, id) };
-    },
-  };
-}
-
 export function scopedRequest(lifetime: AbortSignal) {
   return <T extends { signal?: AbortSignal } | undefined>(options: T) => ({
     ...options,
@@ -61,7 +39,6 @@ export function listen<T>(
 export function hostResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
-  direct: boolean,
 ): Hosts {
   const read = scopedRequest(lifetime);
   function sdk() {
@@ -176,7 +153,7 @@ export function hostResources(
     },
   };
   return {
-    ...(direct ? operations : legacyHandles(operations)),
+    ...operations,
     async list(options) {
       return api().list(read(options));
     },
@@ -226,7 +203,6 @@ export function hostResources(
 export function environmentResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
-  direct: boolean,
 ): Environments {
   const read = scopedRequest(lifetime);
   function api() {
@@ -271,7 +247,7 @@ export function environmentResources(
     },
   };
   return {
-    ...(direct ? operations : legacyHandles(operations)),
+    ...operations,
     onChange(listener, options) {
       return listen(lifetime, options, listener, (callback) =>
         resolve().subscribe({
@@ -300,7 +276,6 @@ export function environmentResources(
 export function projectResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
-  direct: boolean,
 ): Projects {
   const read = scopedRequest(lifetime);
   function api() {
@@ -440,7 +415,7 @@ export function projectResources(
     },
   };
   return {
-    ...(direct ? operations : legacyHandles(operations)),
+    ...operations,
     onChange(listener, options) {
       return listen(lifetime, options, listener, (callback) =>
         resolve().subscribe({

@@ -245,7 +245,7 @@ export async function startPlugin(
       `The setting "${unset}" is required, so bb waits for it before it starts this plugin`,
     );
 
-  const real = createServerEnv(entry, {
+  const real = createServerEnv({
     api: bb,
     signal,
     products: host.products(signal, live),

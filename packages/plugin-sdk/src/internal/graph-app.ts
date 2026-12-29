@@ -7,8 +7,11 @@ import type {
   Observable,
   StreamSnapshot,
 } from "../client.js";
-import type { AppOutlet } from "../next-app.js";
-import type { AppOutletEntries, CollectingAppSlots } from "./app-slots.js";
+import type {
+  AppOutlet,
+  AppOutletEntries,
+  CollectingAppSlots,
+} from "./app-slots.js";
 import { plainData } from "./plain-data.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
@@ -107,7 +110,6 @@ const coreSlots: Readonly<Record<string, string>> = {
   "shell.providerIcon": targets.providerIcon,
   "shell.environmentProviderInputs": targets.environmentProviderInputs,
   "shell.machineProviderInputs": targets.machineProviderInputs,
-  "shell.newThreadPanelAction": targets.newThreadPanelAction,
   "threads/view.action": targets.threadAction,
   "threads/view.messageAction": targets.messageAction,
   "threads/view.rowMetadata": targets.threadRowMetadata,
@@ -116,9 +118,6 @@ const coreSlots: Readonly<Record<string, string>> = {
   "threads/view.infoRow": targets.threadInfoRow,
   "threads/view.infoSection": targets.threadInfoSection,
   "threads/view.contextItem": targets.threadContextItem,
-  "threads/view.contextSegment": targets.threadContextSegment,
-  "threads/view.contextCardRow": targets.threadContextCardRow,
-  "threads/view.contextCardSection": targets.threadContextCardSection,
   "threads/view.headerRow": targets.threadHeaderRow,
   "threads/view.headerTitle": targets.threadHeaderTitle,
   "threads/view.rail": targets.threadRail,
@@ -347,7 +346,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
               throw new Error(
                 `"${service.id}.${name}" needs a title to show in Settings`,
               );
-            const target = { key: slotTarget(service, name) };
+            const target = slotTarget(service, name);
             if (!member.carriesData) return register(target, item);
             const label = `"${service.id}.${name}" entry "${String(item.id)}"`;
             register(target, { ...item, data: plainData(label, item.data) });

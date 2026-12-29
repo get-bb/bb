@@ -181,16 +181,7 @@ function findSteps(file: string, source: string): ManualStep[] {
     });
 
   for (const match of text.matchAll(statements)) {
-    const [whole, , , list = "", , specifier = ""] = match;
-    if (/\/plugin-sdk\/next(?:\/|$)/u.test(specifier)) {
-      add(
-        match.index,
-        specifier,
-        "@get-bb/plugin",
-        "Preview API. Services now start with a capital letter: threads is Threads.",
-      );
-      continue;
-    }
+    const [whole, , , list = ""] = match;
     for (const item of list.split(",")) {
       const name =
         item

@@ -37,8 +37,7 @@ import {
 } from "@bb/templates/plugin-scaffold";
 import {
   diagnosePlugin,
-  inspectNextContract,
-  minimumNextSdk,
+  inspectPluginPackage,
   readAuthorManifest,
 } from "../plugin-doctor.js";
 import { action, CliExitError } from "../action.js";
@@ -1392,30 +1391,17 @@ export function registerPluginCommands(
   plugin
     .command("graph")
     .description(
-      "Show active and waiting server Context entries and required services",
-    )
-    .option(
-      "--legacy",
-      "Only server Context entries that explicitly require @bb/legacy",
+      "Show which services each plugin provides, needs and still waits for",
     )
     .option("--json", "Output JSON")
     .action(
-      action(async (opts: JsonOutputOptions & { legacy?: boolean }) => {
+      action(async (opts: JsonOutputOptions) => {
         const { plugins } = await createCliBbSdk(getUrl()).plugins.list();
         const nodes = plugins
-          .flatMap(({ id, context }) =>
-            context && (!opts.legacy || context.requires.includes("@bb/legacy"))
-              ? [{ id, ...context }]
-              : [],
-          )
+          .flatMap(({ id, context }) => (context ? [{ id, ...context }] : []))
           .sort((a, b) => a.id.localeCompare(b.id));
         if (outputJson(opts, { nodes })) return;
-        if (!nodes.length)
-          console.log(
-            opts.legacy
-              ? "No server Context entries declare @bb/legacy."
-              : "No server Context entries reported.",
-          );
+        if (!nodes.length) console.log("No installed plugin uses services.");
         for (const node of nodes) {
           console.log(node.id + " (" + node.state + ")");
           for (const field of ["provides", "requires", "missing"] as const) {
@@ -1449,21 +1435,12 @@ export function registerPluginCommands(
               : [
                   `SDK: ${report.pin ?? "not declared"} (${report.layout}), bb: ${report.sdkVersion}`,
                 ]),
-            ...(report.linkedVersion
-              ? [
-                  `Local SDK ${report.linkedVersion}; use a registry pin in dependencies before release.`,
-                ]
-              : []),
             ...report.entries.flatMap(({ entry, file, imports }) => [
               `${entry}: ${file}`,
               ...imports.map(
-                ({ file, specifier, nextHelpers }) =>
-                  `  ${file}: ${specifier}${nextHelpers ? " (" + nextHelpers.join(", ") + ")" : ""}`,
+                ({ file, specifier }) => `  ${file}: ${specifier}`,
               ),
             ]),
-            ...(report.minimumNextSdk
-              ? ["Minimum detected Next SDK: " + report.minimumNextSdk]
-              : []),
             ...(report.ok ? ["No packaging problems found."] : report.problems),
           ],
           failure: report.ok
@@ -2073,7 +2050,6 @@ export function registerPluginCommands(
         if (layout.kind === "package") {
           const imports = await findPluginSdkInstallImports(rootDir);
           const [installImport] = imports;
-          const minimumSdk = minimumNextSdk(imports) ?? undefined;
           const sdkInDependencies = installImport !== undefined;
           if (opts.check) {
             console.log(describePackages(manifest, layout.pin));
@@ -2081,7 +2057,6 @@ export function registerPluginCommands(
               rootDir,
               sdkVersion: PLUGIN_SDK_VERSION,
               sdkInDependencies,
-              minimumSdk,
               dryRun: true,
             });
             if (pending === null) {
@@ -2117,7 +2092,6 @@ export function registerPluginCommands(
             rootDir,
             sdkVersion: PLUGIN_SDK_VERSION,
             sdkInDependencies,
-            minimumSdk,
           });
           if (changed === null) {
             console.log(
@@ -2255,7 +2229,7 @@ export function registerPluginCommands(
         const hasApp = manifest.bb.app !== undefined;
         const hasHost = manifest.bb.host !== undefined;
         await checkPluginSdkLayout(rootDir);
-        const { problems } = await inspectNextContract(
+        const { problems } = await inspectPluginPackage(
           rootDir,
           manifest,
           "local",

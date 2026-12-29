@@ -261,25 +261,3 @@ export const coreEvents: CoreEvents = {
   "system/configChanged": "system.configChanged",
   "system/connectionChanged": "connection.changed",
 };
-
-export function coreServiceOf(token: string): string | undefined {
-  const name = /^@bb\/([^/]+)(?:\/.+)?$/.exec(token)?.[1];
-  if (name === undefined) return undefined;
-  if (token.includes("/", 4))
-    return {
-      message: "threads",
-      thread: "threads",
-      agent: "agents",
-      provider: "providers",
-    }[name];
-  const joined = {
-    dialogs: "hosts",
-    machineEnvironment: "system",
-    platform: "system",
-    sidebar: "projects",
-    systemSettings: "system",
-  }[name];
-  if (joined !== undefined) return joined;
-  const id = name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
-  return coreServiceIds.has(id) ? id : undefined;
-}

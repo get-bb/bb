@@ -13,7 +13,8 @@ interface Contracts {
 const script = fileURLToPath(
   new URL("../../scripts/contracts.mjs", import.meta.url),
 );
-const threads = "plugin-sdk/bundled-types/bb-plugin-sdk-next.d.ts";
+const threads =
+  "plugin-sdk/bundled-types/bb-plugin-sdk-internal-graph-types.d.ts";
 const root = "plugin-sdk/bundled-types/bb-plugin-sdk.d.ts";
 const bridge = "plugin-sdk/bundled-types/bb-plugin-sdk-provider-bridge.d.ts";
 let contracts: Contracts;
@@ -73,7 +74,10 @@ describe(
     it("rejects a removed or renamed member", async () => {
       expect(
         await change(threads, send, send.replace("send(", "post(")),
-      ).toEqual(["server.Threads.send was removed"]);
+      ).toEqual([
+        "server.Threads.send was removed",
+        "app.Threads is no longer ThreadsInApp",
+      ]);
     });
 
     it("rejects a new required argument, and an argument that takes less", async () => {
@@ -92,6 +96,7 @@ describe(
         ),
       ).toEqual([
         "server.Threads.send no longer accepts argument 2: ThreadInput",
+        "app.Threads is no longer ThreadsInApp",
       ]);
     });
 
@@ -164,7 +169,7 @@ describe(
 
     it("refuses to compare when an import cannot be found", async () => {
       await expect(
-        change(threads, 'from "zod/v4/core"', 'from "zod/v4/gone"'),
+        change(root, 'from "zod/v4/core"', 'from "zod/v4/gone"'),
       ).rejects.toThrow("imports zod/v4/gone, which was not found");
     });
 
