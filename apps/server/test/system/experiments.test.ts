@@ -29,10 +29,9 @@ function putGeneralSettings(harness: TestAppHarness, body: object) {
 
 async function configExperiments(harness: TestAppHarness) {
   const response = await harness.app.request("/api/v1/system/config");
-  const { reasoningSlider, ...experiments } = systemConfigResponseSchema.parse(
-    await readJson(response),
-  ).experiments;
-  expect(reasoningSlider).toBe(true);
+  const { mcpGateway, reasoningSlider, ...experiments } =
+    systemConfigResponseSchema.parse(await readJson(response)).experiments;
+  expect({ mcpGateway, reasoningSlider }).toEqual(graduatedExperiments);
   return experiments;
 }
 
@@ -77,12 +76,24 @@ describe("experiments settings", () => {
 
   it.each([
     ["an unknown experiment", { futureExperiment: true }],
+    ["a graduated experiment", { mcpGateway: false }],
     ["a non-boolean value", { serverMove: "yes" }],
   ])("rejects %s", async (_label, body) => {
     await withTestHarness(async (harness) => {
       const response = await putExperiments(harness, body);
       expect(response.status).toBe(400);
       expect(getExperiments(harness.db)).toEqual(defaultExperiments);
+    });
+  });
+
+  it("reports a graduated experiment as on whatever an older server stored for it", async () => {
+    await withTestHarness(async (harness) => {
+      harness.db.$client
+        .prepare(
+          "INSERT INTO system_experiments (key, value, updated_at) VALUES ('mcpGateway', 0, 1)",
+        )
+        .run();
+      expect(await configExperiments(harness)).toEqual(defaultExperiments);
     });
   });
 

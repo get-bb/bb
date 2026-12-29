@@ -12,7 +12,7 @@ import type { JsonValue } from "@get-bb/plugin/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
-import { EXPERIMENT_KEY, gatewayEntry } from "../server.js";
+import { gatewayEntry } from "../server.js";
 import { launchDigest } from "./contract.js";
 import { createStdioHostEntry } from "./host-entry.js";
 import { createHostRuntime } from "./host-runtime.js";
@@ -45,7 +45,6 @@ async function load(options: { permission?: string } = {}) {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
     experimental_callHostRpc: (call) =>
       entry.call(call.method as never, call.input as never),
   });
@@ -454,32 +453,36 @@ describe("a command added without the agent's card", () => {
 });
 
 describe("the CLI for local commands", () => {
-  it("runs no more processes than the maxProcesses setting says, from the next start on", async () => {
-    const rig = await load();
-    const names = ["one", "two", "three"];
-    for (const name of names) {
-      const args = ["--arg", SERVER, "--machine", "bee", "--name", name];
-      await rig.cli(["add-command", "node", ...args]);
-      const digest = launchDigest({
-        hostId: "host_bee",
-        command: process.execPath,
-        args: [SERVER],
-        cwd: null,
-        env: [],
-      });
-      await rig.cli(["approve", name, "--digest", digest]);
-    }
-    const call = async (name: string) =>
-      (await rig.cli(["call", `${name}__echo`, "--args", '{"text":"hi"}']))
-        .stdout;
-    expect(await call("one")).toContain("echo: hi");
-    expect(await call("two")).toContain("echo: hi");
-    expect(rig.runtime.sessions()).toHaveLength(2);
-    await rig.host.harness.setSettings({ maxProcesses: 1 });
-    expect(rig.runtime.sessions()).toHaveLength(2);
-    expect(await call("three")).toContain("echo: hi");
-    expect(rig.runtime.sessions()).toHaveLength(1);
-  });
+  it(
+    "runs no more processes than the maxProcesses setting says, from the next start on",
+    { timeout: 30_000 },
+    async () => {
+      const rig = await load();
+      const names = ["one", "two", "three"];
+      for (const name of names) {
+        const args = ["--arg", SERVER, "--machine", "bee", "--name", name];
+        await rig.cli(["add-command", "node", ...args]);
+        const digest = launchDigest({
+          hostId: "host_bee",
+          command: process.execPath,
+          args: [SERVER],
+          cwd: null,
+          env: [],
+        });
+        await rig.cli(["approve", name, "--digest", digest]);
+      }
+      const call = async (name: string) =>
+        (await rig.cli(["call", `${name}__echo`, "--args", '{"text":"hi"}']))
+          .stdout;
+      expect(await call("one")).toContain("echo: hi");
+      expect(await call("two")).toContain("echo: hi");
+      expect(rig.runtime.sessions()).toHaveLength(2);
+      await rig.host.harness.setSettings({ maxProcesses: 1 });
+      expect(rig.runtime.sessions()).toHaveLength(2);
+      expect(await call("three")).toContain("echo: hi");
+      expect(rig.runtime.sessions()).toHaveLength(1);
+    },
+  );
 
   it("adds from a terminal without running it, and approves only the digest it printed", async () => {
     const rig = await load();

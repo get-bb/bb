@@ -79,7 +79,6 @@ import {
   createSessionTokens,
 } from "./tokens.js";
 
-export const EXPERIMENT_KEY = "mcpGateway";
 const VERSION = "0.1.0";
 const ROUTE_PATH = "/mcp";
 
@@ -167,7 +166,6 @@ const inject = [
 const provides = [McpGateway] as const;
 export function gatewayEntry(options: GatewayPluginOptions) {
   return definePlugin({
-    experiment: EXPERIMENT_KEY,
     inject,
     provides,
     settings: STDIO_SETTINGS,

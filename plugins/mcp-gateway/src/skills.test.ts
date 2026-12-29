@@ -7,7 +7,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { mentionId } from "./skill-tools.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import type { FakeServer } from "./testing/fake-server.js";
@@ -44,7 +44,6 @@ async function load(mode: "modern" | "legacy" = "modern") {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
     agentSkillIds: ["mcp-gateway"],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());

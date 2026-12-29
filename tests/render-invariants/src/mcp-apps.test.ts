@@ -187,7 +187,7 @@ describe("MCP Apps in threads", () => {
     harness = await createIntegrationHarness({
       staticDir: PROFILING_APP_DIST,
       builtinPlugins: UI_PLUGINS,
-      experiments: { mcpGateway: true, bbHarness: true },
+      experiments: { bbHarness: true },
     });
     setAppSettings(harness.db, {
       ...getAppSettings(harness.db),

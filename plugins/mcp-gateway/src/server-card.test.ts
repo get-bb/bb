@@ -6,7 +6,7 @@ import {
 import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Resolve } from "./oauth/guard.js";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import {
   CARD_MEDIA_TYPE,
   cardUrlFor,
@@ -564,7 +564,6 @@ describe("the connections.preview call", () => {
     const host = createFakePluginHost({
       pluginId: "bb--mcp-gateway",
       loopbackBaseUrl: "http://127.0.0.1:4000",
-      experiments: [EXPERIMENT_KEY],
     });
     cleanups.push(() => host.harness.lifecycle.dispose());
     host.harness.sdk.stub("projects.list", () => []);

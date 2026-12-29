@@ -225,7 +225,7 @@ export const BUILTIN_PLUGINS = [
   {
     name: "mcp-gateway",
     pluginId: "bb--mcp-gateway",
-    defaultEnabled: true,
+    defaultEnabled: false,
   },
   {
     name: "mcp",

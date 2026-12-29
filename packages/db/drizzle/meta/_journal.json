@@ -1303,6 +1303,13 @@
       "when": 1798531232508,
       "tag": "0185_turn_request_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "6",
+      "when": 1798571335223,
+      "tag": "0186_mcp_connections_plugin_choice",
+      "breakpoints": true
     }
   ]
 }
