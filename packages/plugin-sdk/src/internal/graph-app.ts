@@ -434,7 +434,9 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       const payload = event?.service.members[event.member]?.payload;
       if (!event || !payload)
         throw new Error(
-          `Cannot listen to "${name}". Add the service that declares it to inject.`,
+          entry.inject.some(({ id }) => name.startsWith(`${id}/`))
+            ? `Cannot listen to "${name}" in an app entry. It gets the events of plugins. For a value of bb, use useObserve.`
+            : `Cannot listen to "${name}". Add the service that declares it to inject.`,
         );
       return env.realtime(serviceOwner(event.service.id)).on(
         {
