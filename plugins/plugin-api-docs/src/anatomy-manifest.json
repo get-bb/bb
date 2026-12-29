@@ -186,16 +186,16 @@
             "data-thread-rail=\"\"",
             "slotKind=\"threadRailOutline\"",
             "slotKind=\"threadRail\"",
-            "<BuiltInThreadRailOutline {...props} />",
+            "<BuiltInThreadRailOutline slot={builtInOutline} {...props} />",
             "THREAD_RAIL_MIN_VISIBLE_WIDTH_PX = 56 * 16"
           ]
         },
         {
-          "path": "apps/app/src/core-contributions/thread-outline.tsx",
-          "anchors": ["app.slots.experimental_threadRailOutline"]
+          "path": "plugins/thread-page/app.tsx",
+          "anchors": ["threadsView.railOutline.add"]
         },
         {
-          "path": "apps/app/src/core-contributions/components/ThreadOutline.tsx",
+          "path": "plugins/thread-page/src/rail/ThreadOutline.tsx",
           "anchors": [
             "aria-label=\"Thread table of contents\"",
             "h-[3px] shrink-0 rounded-full",

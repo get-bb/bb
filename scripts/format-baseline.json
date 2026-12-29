@@ -13,7 +13,6 @@
   "apps/app/src/components/secondary-panel/NewTabPage.navigation.test.tsx",
   "apps/app/src/components/secondary-panel/secondaryPanelSizing.ts",
   "apps/app/src/components/thread/ThreadLifecycleFilter.tsx",
-  "apps/app/src/core-contributions/components/ThreadOutline.tsx",
   "apps/app/src/hooks/cache-owners/thread-detail-cache-owner.test.ts",
   "apps/app/src/hooks/cache-owners/thread-lifecycle-cache.test.ts",
   "apps/app/src/hooks/environment-cache-effects.test.ts",

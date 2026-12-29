@@ -1,11 +1,2 @@
-export { definePluginApp } from "@/lib/plugin-app-definition";
-export { lazyComponent as experimental_lazy } from "@/lib/lazy-component";
-export { useThreadTitleDisplayText as experimental_useThreadTitleDisplayText } from "@/components/thread/ThreadTitleMentions";
-export { useBbNavigate } from "@/lib/plugin-navigation-hooks";
-export { useThreadState as experimental_useThread } from "@/lib/thread-state";
-export { useConversationOutline as experimental_useConversationOutline } from "@/lib/conversation-outline";
-export { useTimelineViewport as experimental_useTimelineViewport } from "@/lib/timeline-viewport";
-export { ComposerMentionIcon as experimental_PromptMentionIcon } from "@/components/promptbox/mentions/PromptMentionIcon";
-export { describePromptMention as experimental_describePromptMention } from "@/components/promptbox/mentions/prompt-mention-pill";
 export { PluginIcon as experimental_PluginIcon } from "@/components/plugin/PluginIcon";
 export { PluginUrlLink as UrlLink } from "@/components/plugin/PluginUrlLink";

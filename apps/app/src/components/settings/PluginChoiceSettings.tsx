@@ -5,7 +5,10 @@ import {
   sourceCodeRendererProviderAtom,
 } from "@/components/code/codeRendererProvider";
 import { threadHeaderTitleProviderAtom } from "@/components/plugin/PluginThreadHeaderTitle";
-import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-outline-pick";
+import {
+  threadRailOutlineProviderAtom,
+  useInstalledThreadRailOutlines,
+} from "@/components/plugin/thread-rail-outline-pick";
 import { composerRendererProviderAtom } from "@/components/promptbox/composer-provider";
 import { sidebarNavigationProviderAtom } from "@/components/sidebar/sidebarNavigationProvider";
 import { threadListProviderAtom } from "@/components/sidebar/threadListProvider";
@@ -114,7 +117,7 @@ export function usePluginChoices(): PluginChoices {
   const sourceCodeRenderers = usePluginSlotKind("sourceCodeRenderers");
   const terminalRenderers = usePluginSlotKind("terminalRenderers");
   const threadHeaderTitles = usePluginSlotKind("threadHeaderTitles");
-  const threadRailOutlines = usePluginSlotKind("threadRailOutlines");
+  const threadRailOutlines = useInstalledThreadRailOutlines();
   const fileOpenerSlots = usePluginSlotKind("fileOpeners");
   const codeFenceRenderers = usePluginSlotKind("codeFenceRenderers");
   const messageDirectives = usePluginSlotKind("messageDirectives");

@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import type {
-  ExperimentalConversationOutlineItem,
-  ExperimentalThreadRailOutlineProps,
-  ExperimentalTimelineViewport,
-} from "@get-bb/plugin-sdk";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_describePromptMention,
-  experimental_PromptMentionIcon as PromptMentionIcon,
-  experimental_useConversationOutline as useConversationOutline,
-  experimental_useThread as useThread,
-  experimental_useThreadTitleDisplayText as useThreadTitleDisplayText,
-  experimental_useTimelineViewport as useTimelineViewport,
-  useBbNavigate,
-} from "@get-bb/plugin-sdk/app";
+  describePromptMention,
+  PromptMentionIcon,
+  useConversationOutline,
+  useThreadTitleDisplayText,
+  useTimelineViewport,
+  type ConversationOutlineItem,
+  type Thread,
+  type ThreadRailOutlineProps,
+  type TimelineViewport,
+} from "@get-bb/plugin/ui";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
+import { useThread } from "../use-thread.js";
 
 type OutlineTab = "user" | "agent";
 
@@ -22,7 +22,7 @@ const MIN_USER_MESSAGES = 3;
 const MAX_RAIL_TICKS = 20;
 
 function attachmentLabel(
-  summary: ExperimentalConversationOutlineItem["attachmentSummary"],
+  summary: ConversationOutlineItem["attachmentSummary"],
 ): string {
   if (summary === null) return "Message";
   const { imageCount, fileCount } = summary;
@@ -33,7 +33,7 @@ function attachmentLabel(
   return `${total} attachments`;
 }
 
-function itemLabel(item: ExperimentalConversationOutlineItem): string {
+function itemLabel(item: ConversationOutlineItem): string {
   if (item.preview) return item.preview;
   return item.senderThreadId === null
     ? attachmentLabel(item.attachmentSummary)
@@ -41,9 +41,9 @@ function itemLabel(item: ExperimentalConversationOutlineItem): string {
 }
 
 function selectRailItems(
-  items: readonly ExperimentalConversationOutlineItem[],
+  items: readonly ConversationOutlineItem[],
   activeId: string | null,
-): readonly ExperimentalConversationOutlineItem[] {
+): readonly ConversationOutlineItem[] {
   if (items.length <= MAX_RAIL_TICKS) return items;
   const maxIndex = items.length - 1;
   const activeIndex =
@@ -76,8 +76,8 @@ function selectRailItems(
 }
 
 function activeItemId(
-  items: readonly ExperimentalConversationOutlineItem[],
-  viewport: ExperimentalTimelineViewport | null,
+  items: readonly ConversationOutlineItem[],
+  viewport: TimelineViewport | null,
 ): string | null {
   if (viewport === null || items.length === 0) return null;
   const ids = new Set(items.map((item) => item.id));
@@ -85,11 +85,8 @@ function activeItemId(
   return (viewport.atLatest ? visible.at(-1) : visible[0]) ?? null;
 }
 
-function senderTitle(state: ReturnType<typeof useThread>): string | null {
-  if (state.status !== "ready") return null;
-  return (
-    state.thread.title?.trim() || state.thread.titleFallback?.trim() || null
-  );
+function senderTitle(thread: Thread | null): string | null {
+  return thread?.title?.trim() || thread?.titleFallback?.trim() || null;
 }
 
 function SenderMention({ threadId }: { threadId: string }) {
@@ -100,7 +97,7 @@ function SenderMention({ threadId }: { threadId: string }) {
   return (
     <span
       className={cn(
-        experimental_describePromptMention(mention).className,
+        describePromptMention(mention).className,
         "max-w-32 shrink-0 bg-surface-raised/50 text-foreground",
       )}
       title={`Thread: ${label}`}
@@ -114,7 +111,7 @@ function SenderMention({ threadId }: { threadId: string }) {
   );
 }
 
-function ItemPreview({ item }: { item: ExperimentalConversationOutlineItem }) {
+function ItemPreview({ item }: { item: ConversationOutlineItem }) {
   if (item.senderThreadId === null) {
     return <span className="line-clamp-2">{itemLabel(item)}</span>;
   }
@@ -157,9 +154,9 @@ interface OutlinePanelProps {
   visible: boolean;
   tab: OutlineTab;
   onTabChange: (tab: OutlineTab) => void;
-  userItems: readonly ExperimentalConversationOutlineItem[];
+  userItems: readonly ConversationOutlineItem[];
   activeUserId: string | null;
-  viewport: ExperimentalTimelineViewport | null;
+  viewport: TimelineViewport | null;
 }
 
 function OutlinePanel({
@@ -171,7 +168,7 @@ function OutlinePanel({
   activeUserId,
   viewport,
 }: OutlinePanelProps) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const agentItems = useConversationOutline(threadId, "assistant", {
     enabled: visible && tab === "agent",
   }).items;
@@ -293,7 +290,7 @@ function OutlinePanel({
 export default function ThreadOutline({
   threadId,
   visible,
-}: ExperimentalThreadRailOutlineProps) {
+}: ThreadRailOutlineProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<OutlineTab>("user");
   const userItems = useConversationOutline(threadId, "user", {
@@ -359,4 +356,3 @@ export default function ThreadOutline({
     </div>
   );
 }
-

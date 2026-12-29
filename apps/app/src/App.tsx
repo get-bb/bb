@@ -1,5 +1,4 @@
 import { appQueryClient } from "./lib/app-query-client";
-import { preloadCoreContributionParts } from "./lib/core-contribution-parts";
 import { environmentProvidersQueryOptions } from "./hooks/queries/environment-provider-queries";
 import { machineProvidersQueryOptions } from "./hooks/queries/machine-provider-queries";
 import { LazyThreadDetailView } from "./views/thread-detail/LazyThreadDetailView";
@@ -321,7 +320,6 @@ export function AppRoutes() {
     if (!isThreadView) return;
     void trackCriticalLoad(LazyThreadDetailView.preload());
     preloadMarkdownHtml();
-    preloadCoreContributionParts();
   }, [isThreadView]);
   useEffect(() => {
     if (!isRootComposeView) return;

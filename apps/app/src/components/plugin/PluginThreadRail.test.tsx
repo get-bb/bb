@@ -14,6 +14,7 @@ import { createStore, Provider as JotaiProvider } from "jotai";
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import type { ExperimentalThreadRailProps } from "@get-bb/plugin-sdk";
 import type { ThreadConversationOutlineItem } from "@bb/server-contract";
 import {
@@ -26,6 +27,8 @@ import {
 } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
 import {
+  getPluginSlotSnapshot,
+  removePluginSlotRegistrations,
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
@@ -33,6 +36,7 @@ import {
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
+import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
 import { TimelineViewportProvider } from "@/lib/timeline-viewport";
 import { TimelineViewportScrollSource } from "@/lib/timeline-viewport-scroll-source";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
@@ -71,8 +75,7 @@ vi.mock("@/hooks/queries/thread-panel-queries", async (importActual) => ({
   },
 }));
 
-import coreThreadOutline from "@/core-contributions/thread-outline";
-import { collectCoreContributionSlots } from "@/lib/core-contributions";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { lazyPartOf } from "@/lib/lazy-parts";
 import { PluginThreadRail } from "./PluginThreadRail";
 import { threadRailOutlineProviderAtom } from "./thread-rail-outline-pick";
@@ -102,10 +105,8 @@ class ResizeObserverMock implements ResizeObserver {
   disconnect: ResizeObserver["disconnect"] = vi.fn();
 }
 
-for (const { component } of collectCoreContributionSlots(
-  coreThreadOutline,
-  "threadRailOutlines",
-)) {
+registerThreadPagePlugin();
+for (const { component } of getPluginSlotSnapshot().threadRailOutlines) {
   await lazyPartOf(component)?.load();
 }
 
@@ -228,26 +229,28 @@ function renderRail({
       <JotaiProvider store={store}>
         <MemoryRouter initialEntries={[`/threads/${THREAD_ID}`]}>
           <RouteNavigationProvider>
-            <LocationProbe />
-            <TimelineViewportProvider
-              messageIds={messageIds}
-              threadId={THREAD_ID}
-            >
-              <AnchorHost>
-                <div
-                  ref={(node) => {
-                    if (!node) return;
-                    Object.defineProperty(node, "clientWidth", {
-                      configurable: true,
-                      value: hostWidth,
-                    });
-                  }}
-                  data-scroll-overlay=""
-                >
-                  {children}
-                </div>
-              </AnchorHost>
-            </TimelineViewportProvider>
+            <PluginActionContextProvider>
+              <LocationProbe />
+              <TimelineViewportProvider
+                messageIds={messageIds}
+                threadId={THREAD_ID}
+              >
+                <AnchorHost>
+                  <div
+                    ref={(node) => {
+                      if (!node) return;
+                      Object.defineProperty(node, "clientWidth", {
+                        configurable: true,
+                        value: hostWidth,
+                      });
+                    }}
+                    data-scroll-overlay=""
+                  >
+                    {children}
+                  </div>
+                </AnchorHost>
+              </TimelineViewportProvider>
+            </PluginActionContextProvider>
           </RouteNavigationProvider>
         </MemoryRouter>
       </JotaiProvider>
@@ -285,6 +288,7 @@ function activeTickIndexes(): number[] {
 }
 
 beforeEach(() => {
+  registerThreadPagePlugin();
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
   scrollElement = document.createElement("div");
   Object.defineProperty(scrollElement, "clientHeight", { value: 100 });
@@ -510,6 +514,17 @@ describe("thread outline pick", () => {
     renderRail({ store });
     expect(document.querySelector("[data-thread-toc]")).not.toBeNull();
     expect(screen.queryByTestId("threadline")).toBeNull();
+  });
+
+  it("shows only the rail items when the Thread page plugin is off", () => {
+    removePluginSlotRegistrations(THREAD_PAGE_PLUGIN_ID);
+    registerOutline(() => <div data-testid="threadline" />);
+    const store = createStore();
+    store.set(threadRailOutlineProviderAtom, "__builtin__");
+    renderRail({ store });
+    expect(document.querySelector("[data-thread-toc]")).toBeNull();
+    expect(screen.queryByTestId("threadline")).toBeNull();
+    expect(screen.getByTestId("strip")).toBeTruthy();
   });
 
   it("falls back to bb's outline when the picked one crashes", () => {

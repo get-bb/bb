@@ -198,6 +198,8 @@
     "the ThreadPage limits dropped by that. The shared reveal rule, the lazy",
     "helper and the core contribution registrations added 3.9 KB raw and",
     "1.2 KB brotli to boot, within its limits, so the boot limits did not change.",
+    "On 2026-12-29 these parts became the bundled Thread page plugin, so the",
+    "boundary is gone with them.",
     "",
     "On 2026-12-01 the boot payload dropped from 428,920 to 419,163 bytes",
     "brotli (1,708,056 to 1,668,548 raw). plugin-navigation-hooks read the",
@@ -486,11 +488,6 @@
     "src/components/ui/bottom-anchored-scroll-body.tsx": ["boot"],
     "src/lib/active-composer-handle.ts": ["boot"],
     "src/lib/plugin-composer-handle.ts": ["boot"],
-    "src/core-contributions/components/*": [
-      "boot",
-      "ThreadPage",
-      "NewThreadPage"
-    ],
     "src/components/ui/sidebar-mobile.tsx": [
       "boot",
       "ThreadPage",

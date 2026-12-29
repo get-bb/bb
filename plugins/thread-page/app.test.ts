@@ -14,6 +14,7 @@ it("keeps the ids that people saved, and the places of its parts", async () => {
   }) => [id, group, order].join(" ");
 
   expect(app.tabs.map(({ id }) => id)).toEqual(["info"]);
+  expect(app.threadRailOutlines.map(({ id }) => id)).toEqual(["outline"]);
   expect(app.messageMetadata.map(({ id }) => id)).toEqual(["time"]);
   expect(app.threadActions.map(place)).toMatchInlineSnapshot(`
     [

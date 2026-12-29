@@ -375,9 +375,9 @@ away what it knows. Roles are bb's own: a plugin can ask for one, and can't add 
 
 ## 26. The parts around a conversation are a plugin
 
-The Info tab, what a thread belongs to, and the actions of threads and messages came
-from `core-contributions` in the app: code that already filled the same slots as a
-plugin, but could not be turned off or copied. They are now the bundled Thread page
+The Info tab, the outline, what a thread belongs to, and the actions of threads and
+messages came from `core-contributions` in the app: code that already filled the same
+slots as a plugin, but could not be turned off or copied. They are now the bundled Thread page
 plugin. The rest of the thread page, the side panel and the composer will join it, so
 there is one plugin and not one for each part.
 

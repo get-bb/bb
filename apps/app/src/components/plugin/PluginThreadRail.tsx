@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import type { ExperimentalThreadRailProps } from "@get-bb/plugin-sdk";
 import { useAtomValue } from "jotai";
 import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
@@ -6,14 +7,15 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { compareGroupedPlacement } from "@/lib/grouped-placement";
 import { useOrderedReveal } from "@/lib/lazy-parts";
-import coreThreadOutline from "@/core-contributions/thread-outline";
-import { collectCoreContributionSlots } from "@/lib/core-contributions";
 import {
   REPLACEMENT_RULE,
   useExclusiveResolution,
   type ExclusiveResolution,
 } from "@/lib/plugin-replacement-preference";
-import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-outline-pick";
+import {
+  threadRailOutlineProviderAtom,
+  useInstalledThreadRailOutlines,
+} from "@/components/plugin/thread-rail-outline-pick";
 import {
   usePluginSlotKind,
   type PluginThreadRailOutlineSlot,
@@ -21,14 +23,6 @@ import {
 } from "@/lib/plugin-slots";
 
 export const THREAD_RAIL_MIN_VISIBLE_WIDTH_PX = 56 * 16;
-
-const [BUILT_IN_THREAD_RAIL_OUTLINE] = collectCoreContributionSlots(
-  coreThreadOutline,
-  "threadRailOutlines",
-);
-if (BUILT_IN_THREAD_RAIL_OUTLINE === undefined) {
-  throw new Error("core-contributions/thread-outline registers no outline");
-}
 
 function contentInlineSize(element: HTMLElement): number {
   const style = window.getComputedStyle(element);
@@ -66,29 +60,42 @@ function sortRailItems(
     .map(({ slot }) => slot);
 }
 
+function useBuiltInThreadRailOutline(): PluginThreadRailOutlineSlot | null {
+  return (
+    usePluginSlotKind("threadRailOutlines").find(
+      ({ pluginId }) => pluginId === THREAD_PAGE_PLUGIN_ID,
+    ) ?? null
+  );
+}
+
 export function usePluginThreadRailOutline(): ExclusiveResolution<PluginThreadRailOutlineSlot> {
   return useExclusiveResolution(
-    usePluginSlotKind("threadRailOutlines"),
+    useInstalledThreadRailOutlines(),
     useAtomValue(threadRailOutlineProviderAtom),
     REPLACEMENT_RULE,
   );
 }
 
-function useThreadRailOutline(): PluginThreadRailOutlineSlot | null {
+function useThreadRailOutline(
+  builtIn: PluginThreadRailOutlineSlot | null,
+): PluginThreadRailOutlineSlot | null {
   const resolution = usePluginThreadRailOutline();
   switch (resolution.kind) {
     case "plugin":
       return resolution.registration;
     case "builtin":
-      return BUILT_IN_THREAD_RAIL_OUTLINE;
+      return builtIn;
     case "loading":
     case "contested":
       return null;
   }
 }
 
-function BuiltInThreadRailOutline(props: ExperimentalThreadRailProps) {
-  const { pluginId, id, component: Component } = BUILT_IN_THREAD_RAIL_OUTLINE;
+function BuiltInThreadRailOutline({
+  slot,
+  ...props
+}: ExperimentalThreadRailProps & { slot: PluginThreadRailOutlineSlot }) {
+  const { pluginId, id, component: Component } = slot;
   return (
     <PluginSlotMount
       pluginId={pluginId}
@@ -125,7 +132,8 @@ export function PluginThreadRail({
 }: PluginThreadRailProps) {
   const [rootElement, setRootElement] = useState<HTMLElement | null>(null);
   const visible = useThreadRailVisible(rootElement);
-  const outline = useThreadRailOutline();
+  const builtInOutline = useBuiltInThreadRailOutline();
+  const outline = useThreadRailOutline(builtInOutline);
   const items = usePluginSlotKind("threadRails");
   const entries = useOrderedReveal<RailEntry>(
     [
@@ -164,8 +172,9 @@ export function PluginThreadRail({
             slotId={entry.slot.id}
             instanceId={threadId}
             crashFallback={
-              entry.slot === BUILT_IN_THREAD_RAIL_OUTLINE ? null : (
-                <BuiltInThreadRailOutline {...props} />
+              builtInOutline === null ||
+              entry.slot === builtInOutline ? null : (
+                <BuiltInThreadRailOutline slot={builtInOutline} {...props} />
               )
             }
           >
