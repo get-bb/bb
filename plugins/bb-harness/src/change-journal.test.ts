@@ -2,8 +2,11 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  lstat,
   readFile,
+  readlink,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,6 +43,45 @@ describe("a file change owned by its id on the machine", () => {
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "a change through a symbolic link changes the file it leads to and keeps the link",
+    async () => {
+      const link = join(directory, "link.txt");
+      const direct = join(directory, "links");
+      await writeFile(file, "one two\n", { encoding: "utf8", mode: 0o755 });
+      await symlink("notes.txt", link);
+      await symlink(directory, direct);
+
+      const changes = journal();
+      const outcomes = await Promise.all([
+        changes.edit({ id: "a", path: link, oldText: "one", newText: "ONE" }),
+        changes.edit({ id: "b", path: file, oldText: "two", newText: "TWO" }),
+        changes.edit({
+          id: "c",
+          path: join(direct, "link.txt"),
+          oldText: "\n",
+          newText: "!\n",
+        }),
+      ]);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual([
+        "applied",
+        "applied",
+        "applied",
+      ]);
+      expect(await readFile(file, "utf8")).toBe("ONE TWO!\n");
+      expect(await readlink(link)).toBe("notes.txt");
+      expect((await lstat(file)).mode & 0o777).toBe(0o755);
+
+      const dangling = join(directory, "later.txt");
+      await symlink("made.txt", dangling);
+      expect(
+        await changes.write({ id: "d", path: dangling, content: "new\n" }),
+      ).toMatchObject({ status: "applied", created: true });
+      expect(await readlink(dangling)).toBe("made.txt");
+      expect(await readFile(join(directory, "made.txt"), "utf8")).toBe("new\n");
+    },
+  );
 
   it("a write is made once, and asking again returns the first result without touching the file", async () => {
     const first = await journal().write({
