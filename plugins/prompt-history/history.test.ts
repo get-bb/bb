@@ -1,7 +1,11 @@
 import type { PromptInput } from "@bb/domain";
 import { ThreadWrites, type MessageSent } from "@get-bb/plugin/bb-only/tables";
 import { Threads, PromptHistory } from "@get-bb/plugin";
-import { fakeService, startPlugin } from "@get-bb/plugin/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { testDatabase } from "@get-bb/plugin/testing/tables";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import plugin from "./server.js";
@@ -26,7 +30,11 @@ async function setup() {
   });
   const writes = fakeService(ThreadWrites);
   const waiting = vi.fn(async (_threadId: string): Promise<object[]> => []);
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "prompt-history",
+  });
   const started = await startPlugin(plugin, {
+    bb,
     services: [
       database.service,
       writes,
@@ -61,6 +69,7 @@ async function setup() {
   database.addThread("thr_far", { projectId: "proj_2" });
   return {
     database,
+    people: harness.experimental_people,
     history: started.service(PromptHistory),
     rewind: (from: number, to: number) =>
       writes.emit("rewound", { threadId: "thr_1", from, to }),
@@ -99,6 +108,16 @@ describe("what it remembers", () => {
       "more",
       "start one",
     ]);
+  });
+
+  it("gives each person only what they wrote themselves", async () => {
+    const { history, people, send } = await setup();
+    const ann = people.add("Ann", { proj_1: "editor" });
+    await send("mine", { userId: people.owner.id });
+    await send("hers", { userId: ann.id });
+    const all = async () => texts((await history.list({})).entries);
+    expect(await all()).toEqual(["mine"]);
+    expect(await people.as(ann, all)).toEqual(["hers"]);
   });
 
   it("leaves out agents, child threads and hidden context", async () => {

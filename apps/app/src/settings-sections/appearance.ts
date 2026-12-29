@@ -3,6 +3,7 @@ import type { SettingsSectionData } from "@/lib/settings-slots";
 export const appearanceSection: SettingsSectionData = {
   label: "Appearance",
   icon: "Palette",
+  ownedByOwner: "most",
   search: {
     keywords: ["look", "interface"],
     settings: [

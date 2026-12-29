@@ -4,6 +4,7 @@ import {
   Cli,
   Environments,
   Files,
+  People,
   Providers,
   Storage,
   Threads,
@@ -11,7 +12,7 @@ import {
 import { definePlugin, type AgentToolResult } from "@get-bb/plugin/server";
 import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { z } from "zod";
-import { registerWorkflowCli } from "./cli.js";
+import { registerWorkflowCli, runAccess } from "./cli.js";
 import { migrations } from "./data.js";
 import { toJsonValue } from "./json-value.js";
 import { followRetryDecisions } from "./retry-handoff.js";
@@ -93,6 +94,7 @@ export default definePlugin({
     Cli,
     Environments,
     Files,
+    People,
     Providers,
     Storage,
     Threads,
@@ -118,7 +120,8 @@ export default definePlugin({
       db,
       ctx.settings,
     );
-    registerWorkflowCli(ctx.cli, sources, service);
+    const access = runAccess(ctx.people, service);
+    registerWorkflowCli(ctx.cli, sources, service, access);
 
     function workflowForThread(threadId: string, runId: string | null) {
       const run =
@@ -154,6 +157,7 @@ export default definePlugin({
 
     agents.tool({
       name: "bb_workflow_run",
+      access: "everyone",
       presentation: {
         label: { pending: "Starting workflow", completed: "Started workflow" },
         icon: { glyph: "Workflow" },
@@ -164,6 +168,7 @@ export default definePlugin({
       async execute(input, ctx) {
         try {
           const prepared = await prepareWorkflowSource(sources, ctx, input);
+          await access.require("viewer", input.resumeRunId);
           const run = await service.start({
             projectId: ctx.projectId,
             originThreadId: ctx.threadId,
@@ -188,6 +193,7 @@ export default definePlugin({
 
     agents.tool({
       name: "bb_workflow_result",
+      access: "everyone",
       presentation: {
         label: {
           pending: "Returning structured result",

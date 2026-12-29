@@ -1,4 +1,4 @@
-import { getExperiments, getRequireSignIn, setRequireSignIn } from "@bb/db";
+import { getRequireSignIn, setRequireSignIn } from "@bb/db";
 import {
   ACCESS_CREDENTIAL_LABEL_MAX_LENGTH,
   ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
@@ -16,6 +16,7 @@ import { ApiError } from "../errors.js";
 import {
   accessCookieName,
   getRequestAccess,
+  isAuthenticatedAccess,
   isHttpsRequest,
   requestOrigin,
   requestUrlForDpop,
@@ -23,8 +24,18 @@ import {
   type RequestAccessReader,
 } from "../request-access.js";
 import { getRequestUser, getTrustedRemoteAddress } from "../request-context.js";
+import {
+  forbiddenError,
+  getCaller,
+  getCallerIfAny,
+  type CallerReader,
+} from "../services/access/access-check.js";
 import type { AccessCredential } from "../services/access/access-service.js";
-import { isSignInRequired } from "../services/access/require-sign-in.js";
+import {
+  assertSignInMayEnd,
+  isSignInAvailable,
+  isSignInRequired,
+} from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
 
 const ACCESS_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
@@ -49,7 +60,7 @@ function requestCredential(context: RequestAccessReader): AccessCredential {
   );
 }
 
-function credentialResponse(
+export function credentialResponse(
   credential: AccessCredential,
   currentId: string | null,
 ): AccessCredentialResponse {
@@ -75,7 +86,12 @@ function sessionResponse(
     case "owner":
       return {
         authenticated: true,
-        via: access.via === "in-process" ? "local" : access.via,
+        via:
+          access.via === "in-process"
+            ? "local"
+            : access.via === "account"
+              ? "connect"
+              : access.via,
         credentialId: currentCredentialId(access),
         problem: null,
         requireSignIn,
@@ -107,6 +123,16 @@ function sessionResponse(
   }
 }
 
+/** Someone who was removed, or who the owner no longer shares with, is nobody. */
+export function knownAccess(
+  context: RequestAccessReader & CallerReader,
+): RequestAccess {
+  const access = getRequestAccess(context);
+  return isAuthenticatedAccess(access) && getCallerIfAny(context) === null
+    ? { kind: "anonymous", via: "direct", problem: null }
+    : access;
+}
+
 function clearAccessCookie(
   context: Pick<Context, "header">,
   cookieName: string,
@@ -118,9 +144,17 @@ function clearAccessCookie(
   );
 }
 
-function assertOwnerRequest(context: RequestAccessReader): void {
+/** Devices are signed in and out by a person, or by an agent that is trusted. */
+function assertPersonRequest(
+  context: RequestAccessReader & CallerReader,
+): void {
   const access = getRequestAccess(context);
-  if (access.kind === "owner") return;
+  if (access.kind === "owner") {
+    const caller = getCaller(context);
+    if (caller.principal.kind === "agent" && caller.limited)
+      throw forbiddenError(caller, "a person, not an agent");
+    return;
+  }
   if (access.kind === "machine") {
     throw new ApiError(
       403,
@@ -131,7 +165,7 @@ function assertOwnerRequest(context: RequestAccessReader): void {
   throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
 }
 
-function setAccessCookie(
+export function setAccessCookie(
   context: Pick<Context, "header">,
   cookieName: string,
   token: string,
@@ -169,7 +203,7 @@ export function changeRequireSignIn(
   if (access.kind !== "owner") {
     throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
   }
-  if (enabled && !getExperiments(deps.db).serverRoutes) {
+  if (enabled && !isSignInAvailable(deps.db)) {
     throw new ApiError(
       409,
       ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
@@ -183,29 +217,27 @@ export function changeRequireSignIn(
       "This device isn't signed in, so requiring sign-in would lock it out. Turn it on from Settings → Devices, which signs this browser in first, or run `bb access require-sign-in on`, which signs this CLI in first.",
     );
   }
+  if (!enabled) assertSignInMayEnd(deps.db);
   setRequireSignIn(deps.db, enabled);
   deps.hub.notifySystem(["config-changed"]);
   return { requireSignIn: isSignInRequired(deps.db) };
 }
 
-export function turnSignInOffIfServerRoutesFlips(
+export function turnSignInOffWithItsExperiments(
   context: RequestAccessReader,
   deps: AccessRouteDeps,
   write: () => void,
 ): void {
-  const before = getExperiments(deps.db).serverRoutes;
+  const before = isSignInAvailable(deps.db);
   deps.db.transaction(() => {
     write();
-    if (
-      getExperiments(deps.db).serverRoutes !== before &&
-      getRequireSignIn(deps.db)
-    ) {
+    if (isSignInAvailable(deps.db) !== before && getRequireSignIn(deps.db)) {
       changeRequireSignIn(context, deps, false);
     }
   });
 }
 
-function browserLabel(userAgent: string | undefined): string {
+export function browserLabel(userAgent: string | undefined): string {
   if (userAgent === undefined) return "Browser";
   const app = /\bbb-desktop\b|Electron\//u.test(userAgent)
     ? "bb desktop"
@@ -246,12 +278,12 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   get(routes.session, (context) => {
     context.header("cache-control", "no-store");
     return context.json(
-      sessionResponse(getRequestAccess(context), isSignInRequired(deps.db)),
+      sessionResponse(knownAccess(context), isSignInRequired(deps.db)),
     );
   });
 
   post(routes.createPairing, (context) => {
-    assertOwnerRequest(context);
+    assertPersonRequest(context);
     context.header("cache-control", "no-store");
     return context.json(
       deps.access.createPairing({ userId: getRequestUser(context) }),
@@ -447,19 +479,27 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   });
 
   get(routes.listCredentials, (context) => {
-    assertOwnerRequest(context);
+    assertPersonRequest(context);
     const currentId = currentCredentialId(getRequestAccess(context));
+    const userId = getRequestUser(context);
     return context.json({
       credentials: deps.access
         .listCredentials()
+        .filter((credential) => credential.userId === userId)
         .map((credential) => credentialResponse(credential, currentId)),
     });
   });
 
   del(routes.revokeCredential, (context) => {
-    assertOwnerRequest(context);
+    assertPersonRequest(context);
     const id = context.req.param("id");
-    if (!deps.access.revokeCredential(id)) {
+    const userId = getRequestUser(context);
+    const isOwn = deps.access
+      .listCredentials()
+      .some(
+        (credential) => credential.id === id && credential.userId === userId,
+      );
+    if (!isOwn || !deps.access.revokeCredential(id)) {
       throw new ApiError(
         404,
         "access_credential_not_found",

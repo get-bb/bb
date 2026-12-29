@@ -12,6 +12,8 @@ import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import ts from "typescript";
 
 const plainFields = "the fields have no experimental_ in their names";
+const accessProblems =
+  "problem can also say that sharing is off or that the person was removed";
 const oneSnapshot =
   "every value that can be followed has the shape of Snapshot";
 
@@ -50,6 +52,8 @@ const api = {
     "@get-bb/plugin/app: AppPlugin": "it does not show the old app definition",
     "@get-bb/plugin/server: MentionSearchContext": plainFields,
     "@get-bb/plugin/server: DispatchContext": plainFields,
+    "server.Access.session": accessProblems,
+    "app.Access.session": accessProblems,
     "server.Providers.states": plainFields,
     "server.Providers.state": plainFields,
     "server.Threads.timeline.list": plainFields,

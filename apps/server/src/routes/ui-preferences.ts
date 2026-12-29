@@ -17,6 +17,7 @@ import {
   writeUiPreference,
 } from "../services/system/ui-preferences.js";
 import type { AppDeps } from "../types.js";
+import { memberOf, viewDeps } from "../services/access/access-check.js";
 
 function requireUiPreferenceKey(key: string): UiPreferenceKey {
   if (isUiPreferenceKey(key)) return key;
@@ -33,9 +34,18 @@ export function registerUiPreferenceRoutes(app: Hono, deps: AppDeps): void {
       new ApiError(400, "invalid_request", message),
   });
   const routes = publicApiRoutes.system;
+  const tellOwnWindows = (userId: string | null): void => {
+    if (userId === null) deps.hub.notifySystem(["ui-preferences-changed"]);
+    else
+      deps.hub.notifyPerson(userId, {
+        type: "changed",
+        entity: "system",
+        changes: ["ui-preferences-changed"],
+      });
+  };
 
   get(routes.uiPreferences, (context) =>
-    context.json({ preferences: readUiPreferences(deps) }),
+    context.json({ preferences: readUiPreferences(viewDeps(context, deps)) }),
   );
 
   put(routes.updateUiPreference, (context, payload) => {
@@ -48,7 +58,9 @@ export function registerUiPreferenceRoutes(app: Hono, deps: AppDeps): void {
         `Invalid value for UI preference '${key}': ${parsed.message}`,
       );
     }
+    const userId = memberOf(context, deps.db);
     const result = writeUiPreference(deps, {
+      userId,
       expectedRevision: payload.expectedRevision,
       key,
       value: parsed.value,
@@ -61,14 +73,15 @@ export function registerUiPreferenceRoutes(app: Hono, deps: AppDeps): void {
         { details: { currentRevision: result.revision } },
       );
     }
-    deps.hub.notifySystem(["ui-preferences-changed"]);
+    tellOwnWindows(userId);
     return context.json({ key, ...result.entry });
   });
 
   del(routes.resetUiPreference, (context) => {
     const key = requireUiPreferenceKey(context.req.param("key"));
-    const entry = resetUiPreference(deps, key);
-    deps.hub.notifySystem(["ui-preferences-changed"]);
+    const userId = memberOf(context, deps.db);
+    const entry = resetUiPreference(deps, { key, userId });
+    tellOwnWindows(userId);
     return context.json({ key, ...entry });
   });
 }

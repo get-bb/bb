@@ -1339,6 +1339,12 @@ experiment you set yourself keeps your value either way.
   the thread and the field, and rebuilds that thread's timeline as before until
   the next restart. While it is off, timelines are rebuilt as before and kept
   rows are removed in the background.
+- `sharing` lets the owner invite other people to this bb with a link and choose
+  what each of them can see and do (Viewer, Editor or Admin on a thread, a project
+  or the whole bb). It needs Require sign-in, which can't be turned off while other
+  people use the bb. While the experiment is off, only the owner can use the bb: other
+  people's requests answer 401 `sharing_off`, and their roles are kept. See
+  `bb guide people`.
 - `bbHarness` (on for early adopters) turns on the bb harness plugin: an
   agent that runs inside the bb server and reaches machines only through its
   tools, so a thread needs no project, environment or machine. While it is

@@ -1,4 +1,5 @@
 import { testGraph } from "../internal/test-graph.js";
+import { createFakePeople, type FakePeople } from "./people.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import {
@@ -412,6 +413,8 @@ export interface FakePluginBehaviorDrivers {
     signal: string,
     payload: unknown,
   ): Promise<void>;
+  /** The other people who use this bb, for a plugin that serves them too. */
+  readonly experimental_people: FakePeople;
   submitInteraction(id: string, value: JsonValue): void;
   cancelInteraction(id: string): void;
   /**
@@ -1218,6 +1221,10 @@ function createFakePluginHostInternal(
       assertLive();
       return { header: "x-bb-tunnel-marker", value: "fake-tunnel-marker" };
     },
+    experimental_tunnelAccounts() {
+      assertLive();
+      return fakePeople.harness.tunnelAccounts;
+    },
     get experimental_dataDir(): string {
       assertLive();
       return dataDir;
@@ -1633,6 +1640,7 @@ function createFakePluginHostInternal(
     },
   };
 
+  const fakePeople = createFakePeople();
   const bb: BbPluginApi = {
     experimental_experiment(key) {
       assertLive();
@@ -1649,6 +1657,7 @@ function createFakePluginHostInternal(
     internal_DO_NOT_USE_onThreadWrite(): never {
       throw new Error("Pass fakeService(ThreadWrites) in services");
     },
+    internal_DO_NOT_USE_people: fakePeople.service,
     get internal_DO_NOT_USE_terminalShells(): never {
       throw new Error("Pass fakeService(TerminalShells, ...) in services");
     },
@@ -2009,7 +2018,12 @@ function createFakePluginHostInternal(
       if (!pending) throw new Error(`no pending interaction "${id}"`);
       clearTimeout(pending.timer);
       pendingInteractions.delete(id);
-      pending.resolve({ outcome: "submitted", value });
+      const person = fakePeople.asking();
+      pending.resolve({
+        outcome: "submitted",
+        value,
+        ...(person === undefined ? {} : { experimental_personId: person.id }),
+      });
     },
     cancelInteraction(id) {
       const pending = pendingInteractions.get(id);
@@ -2022,6 +2036,8 @@ function createFakePluginHostInternal(
     async setSettings(values) {
       await setSettingsValues(values);
     },
+
+    experimental_people: fakePeople.harness,
 
     experimental_watchRpc(method, read) {
       const producer = watchProducers.get(method);

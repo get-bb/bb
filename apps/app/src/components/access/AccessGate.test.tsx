@@ -63,6 +63,16 @@ afterEach(() => {
 });
 
 describe("AccessGate", () => {
+  it("tells someone who was removed so, and asks for no code at first", () => {
+    render(<PairingScreen reason="person_removed" />, {
+      wrapper: createQueryClientTestHarness().wrapper,
+    });
+    screen.getByRole("heading", { name: "You can't open this bb" });
+    expect(screen.queryByLabelText("Pairing code")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use a pairing code" }));
+    screen.getByLabelText("Pairing code");
+  });
+
   it("drops to the pairing screen when the server refuses a request, and a wrong code keeps it there", async () => {
     stubServer();
     const { wrapper } = createQueryClientTestHarness();

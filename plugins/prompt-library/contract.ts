@@ -156,6 +156,7 @@ export type SearchPromptsInput = z.infer<typeof searchPromptsInputSchema>;
 
 export const PromptLibrary = defineService("prompt-library", {
   search: method({
+    access: "own",
     input: searchPromptsInputSchema,
     output: z
       .object({
@@ -167,6 +168,7 @@ export const PromptLibrary = defineService("prompt-library", {
     alias: "search",
   }),
   star: method({
+    access: "own",
     input: z
       .object({
         title: promptTitleSchema.optional().default(null),
@@ -180,6 +182,7 @@ export const PromptLibrary = defineService("prompt-library", {
     alias: "star",
   }),
   setTitle: method({
+    access: "own",
     input: z
       .object({ id: z.string().min(1), title: promptTitleSchema })
       .strict(),
@@ -187,13 +190,15 @@ export const PromptLibrary = defineService("prompt-library", {
     alias: "setTitle",
   }),
   unstar: method({
+    access: "own",
     input: z.object({ id: z.string().min(1) }).strict(),
     output: z.object({ unstarred: z.boolean() }).strict(),
     alias: "unstar",
   }),
   markUsed: method({
+    access: "own",
     input: z.object({ id: z.string().min(1) }).strict(),
     alias: "markUsed",
   }),
-  recordInsertion: method({ alias: "recordInsertion" }),
+  recordInsertion: method({ access: "own", alias: "recordInsertion" }),
 });

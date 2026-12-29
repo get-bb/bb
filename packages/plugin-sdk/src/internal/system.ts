@@ -52,6 +52,11 @@ export function systemService(
         resolve().subscribe({ event: "system:changed", callback }),
       );
     },
+    onPeopleChange(listener, options) {
+      return listen(signal, options, listener, (callback) =>
+        resolve().subscribe({ event: "people:changed", callback }),
+      );
+    },
     onConfigChange(listener, options) {
       return listen(signal, options, listener, (callback) =>
         resolve().subscribe({ event: "system:config-changed", callback }),

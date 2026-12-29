@@ -143,6 +143,7 @@ export interface ChangeEvents {
   host: HostChange;
   system: ChangeEvent<"system:changed">;
   config: ChangeEvent<"system:config-changed">;
+  people: ChangeEvent<"people:changed">;
   connection: ChangeEvent<"realtime:connection">;
 }
 
@@ -164,6 +165,7 @@ export interface EnvironmentProviders {
   recheck: BbPluginApi["experimental_environments"]["recheck"];
 }
 export type MachineProviders = BbPluginApi["experimental_machines"];
+export type { People, PeopleInApp, Person, Place } from "../people.js";
 export type ServerAccess = BbPluginApi["experimental_serverAccess"];
 
 type FolderPicker = PluginBbSdk["hosts"]["pickFolder"];
@@ -399,6 +401,8 @@ export interface MessageSent {
   /** Whether this message starts the thread. */
   readonly opening: boolean;
   readonly initiator: "user" | "agent" | "system";
+  /** The person who wrote it. Null when an agent or bb sent it. */
+  readonly userId?: string | null;
   readonly input: PluginDispatchInput["blocks"];
   /** The machine that the thread runs on, or will run on when bb already knows it. */
   readonly hostId: string | null;
@@ -431,6 +435,12 @@ type AccessApi = PluginBbSdk["experimental_access"];
 /** Who may reach this bb: sign-in, paired devices and their credentials. */
 export interface Access extends Omit<AccessApi, "revokeCredential"> {
   revokeCredential: BoundCall<AccessApi["revokeCredential"], "id">;
+}
+/** People, roles and invites. */
+export type Sharing = PluginBbSdk["experimental_people"];
+export interface SharingOnServer extends Sharing {
+  /** Whom bb connect may let in besides the owner. */
+  tunnelAccounts: BbPluginApi["server"]["experimental_tunnelAccounts"];
 }
 export type ServerMove = PluginBbSdk["experimental_server"] & {
   /** Delete the old server's data on a machine that the server moved away from. */

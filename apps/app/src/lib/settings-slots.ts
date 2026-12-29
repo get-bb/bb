@@ -5,7 +5,8 @@ export interface SettingsSectionData {
   readonly label: string;
   readonly icon: IconName;
   readonly description?: string;
-  readonly experiment?: ExperimentKey;
+  readonly experiments?: readonly ExperimentKey[];
+  readonly ownedByOwner?: "all" | "most";
   readonly layout?: "page" | "own-header" | "full-width";
   readonly search: {
     readonly keywords: readonly string[];

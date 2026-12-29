@@ -1,6 +1,7 @@
-import type { Client, Threads } from "@get-bb/plugin";
+import type { Client, People, Threads } from "@get-bb/plugin";
 import {
   HttpError,
+  Refusal,
   type ServerContext,
   type ThreadSettledEvent,
 } from "@get-bb/plugin/server";
@@ -34,7 +35,10 @@ export type AgentThreads = Pick<
   Client<typeof Threads>,
   "spawn" | "get" | "send"
 >;
-export type AgentRunApi = Changes & { logger: ServerContext["log"] };
+export type AgentRunApi = Changes & {
+  logger: ServerContext["log"];
+  actAs?: Client<typeof People>["actAs"];
+};
 export type ReconcileApi = AgentRunApi & {
   threads: {
     get(threadId: string): Promise<unknown>;
@@ -79,6 +83,30 @@ function isProjectGoneError(error: unknown): boolean {
   );
 }
 
+function isNoLongerAllowed(automation: AutomationRow, error: unknown): boolean {
+  return (
+    automation.userId !== null &&
+    (error instanceof Refusal ||
+      (error instanceof HttpError && error.status === 403))
+  );
+}
+
+function threadsOf(bb: AgentRunApi, args: AgentRunArgs): AgentThreads {
+  const { threads } = args;
+  const { userId } = args.automation;
+  if (userId === null) return threads;
+  const act = <T>(run: () => Promise<T>): Promise<T> => {
+    if (bb.actAs === undefined)
+      throw new Error("Nobody can be found to run this automation for");
+    return bb.actAs(userId, run);
+  };
+  return {
+    get: (...input) => act(() => threads.get(...input)),
+    send: (...input) => act(() => threads.send(...input)),
+    spawn: (...input) => act(() => threads.spawn(...input)),
+  } as AgentThreads;
+}
+
 function renderAutomationDueMessage(args: {
   automationId: string;
   prompt: string;
@@ -112,8 +140,9 @@ interface AgentRunArgs {
 export async function executeAgentRun(
   bb: AgentRunApi,
   db: Db,
-  args: AgentRunArgs,
+  run: AgentRunArgs,
 ): Promise<void> {
+  const args = { ...run, threads: threadsOf(bb, run) };
   try {
     if (args.automation.targetThreadId !== null) {
       await reuseTargetThreadForRun(bb, db, {
@@ -160,7 +189,7 @@ function settleDispatchFailure(
   error: unknown,
 ): void {
   const message = errorMessage(error);
-  if (isProjectGoneError(error)) {
+  if (isProjectGoneError(error) || isNoLongerAllowed(args.automation, error)) {
     setAutomationEnabled(db, {
       projectId: args.automation.projectId,
       automationId: args.automation.id,

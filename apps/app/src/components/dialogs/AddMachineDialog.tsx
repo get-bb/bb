@@ -38,6 +38,7 @@ import {
   isAbortLikeError,
 } from "@/lib/mutation-errors";
 import { getSettingsTargetPath } from "@/lib/settings-sections";
+import { useIsMember } from "@/lib/membership";
 
 const MANUAL_MACHINE_PROVIDER_ID = "manual";
 
@@ -87,7 +88,18 @@ export function AddMachineContent({
 }) {
   const config = useSystemConfig();
   const hosts = useHosts();
+  const isMember = useIsMember();
   const accessReady = machineServerAccessReady(config.data?.serverAccess);
+  if (!accessReady && isMember && !config.isPending && !config.isError)
+    return (
+      <DialogHeader>
+        <DialogTitle>Add a machine</DialogTitle>
+        <DialogDescription>
+          Other machines can't reach this bb yet. Its owner sets that up in
+          Settings → Machines.
+        </DialogDescription>
+      </DialogHeader>
+    );
   if (!accessReady) {
     return (
       <MachineAccessGate
@@ -544,6 +556,7 @@ export function ManualMachineSetupView({
   onRegenerate: () => void;
   onOpenMachine: () => void;
 }) {
+  const isMember = useIsMember();
   return (
     <>
       <DialogHeader>
@@ -619,7 +632,9 @@ export function ManualMachineSetupView({
       ) : null}
       {errorMessage === null ? (
         <p className="text-xs text-subtle-foreground">
-          {serverMachineNotice(serverMachineName)}
+          {isMember
+            ? "Only you can use it until you share it, and the owner and Admins of this bb, whose server gives it its work."
+            : serverMachineNotice(serverMachineName)}
         </p>
       ) : null}
     </>

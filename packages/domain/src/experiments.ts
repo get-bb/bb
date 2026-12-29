@@ -12,6 +12,7 @@ export const experimentKeys = [
   "mcpGateway",
   "sidebarPagination",
   "storedTimeline",
+  "sharing",
 ] as const;
 export const experimentKeySchema = z.enum(experimentKeys);
 export type ExperimentKey = z.infer<typeof experimentKeySchema>;
@@ -45,6 +46,7 @@ export const defaultExperiments: Experiments = {
   mcpGateway: false,
   sidebarPagination: false,
   storedTimeline: false,
+  sharing: false,
 };
 
 export const earlyAdopterExperiments: Experiments = {
@@ -59,4 +61,5 @@ export const earlyAdopterExperiments: Experiments = {
   mcpGateway: true,
   sidebarPagination: true,
   storedTimeline: true,
+  sharing: false,
 };

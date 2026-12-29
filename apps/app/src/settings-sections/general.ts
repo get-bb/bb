@@ -3,6 +3,7 @@ import type { SettingsSectionData } from "@/lib/settings-slots";
 export const generalSection: SettingsSectionData = {
   label: "General",
   icon: "Settings",
+  ownedByOwner: "most",
   search: {
     keywords: ["preferences"],
     settings: [

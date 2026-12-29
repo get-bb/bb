@@ -35,4 +35,31 @@ describe("filterSettingsNavSections", () => {
       expect(ids).toContain("archived");
     },
   );
+
+  it("leaves out what only the owner can set for someone else", () => {
+    const listFor = (isMember: boolean) =>
+      filterSettingsNavSections({
+        sections: CORE_SETTINGS_SECTIONS,
+        hasDaemon: true,
+        accessState: "unavailable",
+        fileOpenerCount: 0,
+        experiments: { serverRoutes: true, sharing: true },
+        isMember,
+      }).map(({ id }) => id);
+    expect(listFor(false)).toContain("environment-variables");
+    expect(listFor(true)).toEqual([
+      "general",
+      "appearance",
+      "keyboard",
+      "browser",
+      "files",
+      "projects",
+      "machines",
+      "mobile",
+      "devices",
+      "people",
+      "community",
+      "archived",
+    ]);
+  });
 });

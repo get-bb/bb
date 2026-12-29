@@ -13,6 +13,7 @@ import { projectsSection } from "./projects";
 import { machinesSection } from "./machines";
 import { mobileSection } from "./mobile";
 import { devicesSection } from "./devices";
+import { peopleSection } from "./people";
 import { environmentVariablesSection } from "./environment-variables";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
@@ -61,6 +62,7 @@ const sections: Record<
     data: devicesSection,
     component: sectionView("DevicesSettingsSection"),
   },
+  people: { data: peopleSection, component: sectionView("PeopleSettings") },
   "environment-variables": {
     data: environmentVariablesSection,
     component: sectionView("MachineEnvironmentSettings"),

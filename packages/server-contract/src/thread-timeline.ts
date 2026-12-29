@@ -125,6 +125,7 @@ export const timelineUserConversationRowSchema =
     role: z.literal("user"),
     initiator: threadTurnInitiatorSchema,
     senderThreadId: z.string().nullable(),
+    senderUserId: z.string().optional(),
     systemMessageKind: systemMessageKindSchema,
     systemMessageSubject: systemMessageSubjectSchema.nullable(),
     turnRequest: timelineConversationTurnRequestSchema,
@@ -211,6 +212,8 @@ export const timelineGenericOperationSystemRowSchema =
     systemKind: z.literal("operation"),
     operationKind: timelineGenericSystemOperationKindSchema,
     reasoningId: z.string().optional(),
+    /** Set on a message that people wrote to each other, not to the agent. */
+    senderUserId: z.string().optional(),
     completedAt: z.number().nullable(),
     ...timelineContentDeferredField,
   });
@@ -530,6 +533,7 @@ export const timelineQuestionWorkRowSchema = timelineWorkRowBaseSchema.extend({
   lifecycle: z.enum(timelineQuestionLifecycleValues),
   questions: z.array(pendingInteractionUserQuestionQuestionSchema),
   answers: z.record(z.string(), pendingInteractionUserAnswerSchema).nullable(),
+  answeredByUserId: z.string().optional(),
   statusReason: z.string().nullable(),
 });
 export type TimelineQuestionWorkRow = z.infer<

@@ -65,7 +65,9 @@ Slot props contracts (versioned, additive-only):
 - `settingsSection` → `{}` (deliberately no props in V1). Rendered on the
   plugin detail page below the host-rendered declarative settings
   form for running, needs-configuration, and degraded plugins. Registration:
-  `{ id, title?, description?, component }`; `title` is an optional host-rendered
+  `{ id, title?, description?, experimental_access?, component }`; on a bb that
+  several people use only the owner sees it, unless `experimental_access` is
+  `"everyone"`; `title` is an optional host-rendered
   section heading and `description` is optional supporting copy rendered with
   that heading; put your heading there instead of your own `h3`. Build the
   body from `npx shadcn add @bb/settings-section`, the primitives bb's own

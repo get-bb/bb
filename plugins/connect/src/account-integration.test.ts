@@ -116,6 +116,7 @@ async function loadBoth(
   connectHost = createFakePluginHost({
     pluginId: "connect",
     sdk: {
+      subscribe: () => () => {},
       system: {
         config: async () =>
           ({

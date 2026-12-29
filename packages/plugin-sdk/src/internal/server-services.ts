@@ -10,6 +10,8 @@ export interface HttpRouteOptions {
   auth?: PluginHttpAuthMode;
   /** With `auth: "local"`: also accept an access token with this OAuth scope. */
   oauthScope?: string;
+  /** Who else may call it with auth "local". Only the owner without it. */
+  access?: "everyone";
 }
 export interface Http {
   route(
@@ -32,9 +34,10 @@ export function httpService(routes: Routes, signal: AbortSignal): Http {
   return {
     route(method, path, handler, options) {
       signal.throwIfAborted();
-      const { auth, oauthScope } = options ?? {};
+      const { auth, oauthScope, access } = options ?? {};
       routes.route(method, path, handler, {
         auth,
+        ...(access === undefined ? {} : { access }),
         experimental_oauthScope: oauthScope,
       });
     },

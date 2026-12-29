@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const SideChat = defineService("side-chat", {
   createSideChat: method({
+    access: "everyone",
     input: z
       .object({
         sourceThreadId: z.string().trim().min(1),

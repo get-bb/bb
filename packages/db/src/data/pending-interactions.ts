@@ -160,6 +160,17 @@ export function getPendingInteraction(
   );
 }
 
+/** Remembers whose answer a question got. */
+export function setPendingInteractionResolvedBy(
+  db: PendingInteractionWriteConnection,
+  args: { id: string; userId: string },
+): void {
+  db.update(pendingInteractions)
+    .set({ resolvedByUserId: args.userId })
+    .where(eq(pendingInteractions.id, args.id))
+    .run();
+}
+
 export function getPendingInteractionByProviderRequest(
   db: PendingInteractionReadConnection,
   args: PendingInteractionProviderRequestIdentity,

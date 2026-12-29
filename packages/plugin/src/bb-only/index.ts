@@ -31,6 +31,13 @@ export const Sdk: CoreService<"sdk", Core.Sdk, {}, Core.AppSdk> = core(
   "sdk",
   {},
 );
+/** Invite people, give them roles, and see who is here. `People` says who is asking. */
+export const Sharing: CoreService<
+  "sharing",
+  Core.SharingOnServer,
+  {},
+  Core.Sharing
+> = core("sharing", {});
 /** The shells behind bb's terminals, for a plugin that provides `Terminals`. */
 export const TerminalShells: CoreService<
   "terminal-shells",

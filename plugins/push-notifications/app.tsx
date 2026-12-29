@@ -182,6 +182,7 @@ export default definePlugin({
     });
     ctx.shell.settingsSection.add({
       id: "device",
+      access: "everyone",
       component: NotificationSettings,
     });
     ctx.threadsView.action.add(notificationsThreadAction);

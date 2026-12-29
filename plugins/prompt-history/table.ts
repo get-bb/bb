@@ -22,6 +22,7 @@ export const entries = sqliteTable(
     sequence: integer("request_sequence").notNull(),
     input: text("input").notNull(),
     createdAt: integer("created_at").notNull(),
+    userId: text("user_id"),
   },
   (row) => [
     uniqueIndex("prompt_history_entries_thread_request_idx").on(

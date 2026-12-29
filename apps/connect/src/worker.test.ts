@@ -136,6 +136,11 @@ vi.mock("./desktop-session.js", async (importOriginal) => ({
   verifyDesktopSessionCookie: vi.fn(),
 }));
 
+vi.mock("./members.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./members.js")>()),
+  isServerMember: vi.fn(async () => false),
+}));
+
 vi.mock("./machine-label.js", () => ({
   handleAssignMachineLabel: vi.fn(),
 }));
@@ -238,6 +243,7 @@ function resolvedServer(
       credentialHash: "abc",
       revokedAt: null,
       lastSeenAt: over.lastSeenAt ?? null,
+      acceptsJoins: false,
     },
   };
 }

@@ -86,6 +86,7 @@ export const Outbound = defineService(
   "push-notifications/outbound",
   {
     send: method({
+      access: "own",
       alias: { method: "notifications.send", discoverable: true },
       description:
         "Send a notification to every enabled channel: connected web and desktop clients and registered mobile devices. Title and body are cut to 80 and 180 characters. With threadId, a click opens that thread. Returns the channels it reached; an empty list means nothing was delivered.",
@@ -126,36 +127,43 @@ export const threadLevelTag = (threadId: string) => `thread:${threadId}`;
 
 export const Notifications = defineService("push-notifications/delivery", {
   acknowledge: method({
+    access: "own",
     alias: "notifications.received",
     input: z.object({ id: z.string().min(1) }).strict(),
     output: z.object({ ok: z.literal(true) }).strict(),
   }),
   touch: method({
+    access: "own",
     alias: "presence.touch",
     input: z.object({ channel: deliveryChannelSchema }).strict(),
     output: z.object({ ok: z.literal(true) }).strict(),
   }),
   test: method({
+    access: "own",
     alias: "notifications.test",
     input: z.object({ channel: clientChannelSchema }).strict(),
     output: z.object({ ok: z.literal(true) }).strict(),
   }),
   devices: method({
+    access: "own",
     alias: "pushSubscriptions.list",
     input: emptyInputSchema,
     output: listPushSubscriptionsOutputSchema,
   }),
   addDevice: method({
+    access: "own",
     alias: "pushSubscriptions.add",
     input: addPushSubscriptionInputSchema,
     output: z.object({ id: z.string().min(1), created: z.boolean() }).strict(),
   }),
   removeDevice: method({
+    access: "own",
     alias: "pushSubscriptions.remove",
     input: removePushSubscriptionInputSchema,
     output: z.object({ ok: z.literal(true) }).strict(),
   }),
   listLevels: method({
+    access: "own",
     alias: "threadNotifications.list",
     input: z
       .object({
@@ -172,20 +180,24 @@ export const Notifications = defineService("push-notifications/delivery", {
       .strict(),
   }),
   levels: state({
+    access: "own",
     alias: "threadNotifications.keyed",
     input: levelsInputSchema,
     output: levelsOutputSchema,
     keyTags: (key) => [threadLevelTag(key)],
   }),
   setLevel: method({
+    access: "own",
     alias: "threadNotifications.set",
     input: setLevelInputSchema,
     output: threadNotificationInputsSchema,
   }),
   received: event(clientNotificationSchema, {
+    access: "own",
     alias: CLIENT_NOTIFICATION_CHANNEL,
   }),
   dismissed: event(clientNotificationDismissalSchema, {
+    access: "own",
     alias: CLIENT_NOTIFICATION_DISMISS_CHANNEL,
   }),
 });

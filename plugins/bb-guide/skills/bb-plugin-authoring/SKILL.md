@@ -40,6 +40,8 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
    [references/replace-parts.md](references/replace-parts.md).
    To ask other plugins with a hook, read
    [references/ask-plugins.md](references/ask-plugins.md).
+   Who else than the owner may use it:
+   [references/several-people.md](references/several-people.md).
 2. Find where the app can be extended in the Plugin Guide, in bb or at
    https://getbb.app/plugin-guide. Then read only the references for the parts
    you change.

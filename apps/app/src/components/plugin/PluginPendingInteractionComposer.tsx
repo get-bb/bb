@@ -14,6 +14,7 @@ import {
   usePluginFrontendSettled,
   usePluginSlotKind,
 } from "@/lib/plugin-slots";
+import { useIsMember } from "@/lib/membership";
 import { sdk } from "@/lib/sdk";
 
 export interface PluginPendingInteractionRequest {
@@ -42,6 +43,7 @@ export function PluginPendingInteractionComposer({
   const pendingInteractions = usePluginSlotKind("pendingInteractions");
   const pluginName = usePluginDisplayName(request.pluginId);
   const pluginSettled = usePluginFrontendSettled(request.pluginId);
+  const isMember = useIsMember();
   const inline = useContext(InlinePendingInteractionContext) !== null;
   const { cancel: cancelInteraction } = usePendingInteractionCancel({
     interactionId: interaction.id,
@@ -144,6 +146,10 @@ export function PluginPendingInteractionComposer({
                 />
               </fieldset>
             </PluginSlotMount>
+          ) : pluginSettled && isMember ? (
+            <p className="text-sm text-muted-foreground">
+              Only the owner of this bb can answer this.
+            </p>
           ) : pluginSettled ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">

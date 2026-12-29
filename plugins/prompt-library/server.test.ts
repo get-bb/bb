@@ -102,6 +102,25 @@ function deferred<T>() {
 }
 
 describe("prompt library server", () => {
+  it("keeps the saved prompts of each person apart", async () => {
+    const { call, harness } = await setup([]);
+    const ann = harness.experimental_people.add("Ann");
+    const asAnn = <T>(run: () => Promise<T>) =>
+      harness.experimental_people.as(ann, run);
+    const titles = async () =>
+      (
+        (await call("search", { ...GLOBAL, query: "" })) as {
+          prompts: { title: string | null }[];
+        }
+      ).prompts.map(({ title }) => title);
+    await call("star", { title: "Mine", prompt: draft("my prompt") });
+    await asAnn(() =>
+      call("star", { title: "Hers", prompt: draft("her prompt") }),
+    );
+    expect(await titles()).toEqual(["Mine"]);
+    expect(await asAnn(titles)).toEqual(["Hers"]);
+  });
+
   it("warms history without a browser and serves saved and recent prompts while older pages are blocked", async () => {
     const first =
       deferred<Awaited<ReturnType<ReturnType<typeof historyList>>>>();

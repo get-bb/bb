@@ -249,6 +249,9 @@ until the user chooses: with `bb plugin use <service> <plugin-id>`, or for a UI
 service in Settings → Appearance. `bb plugin services` lists the server's, and
 `bb plugin call <service> <member>` calls one from a shell.
 
+When [several people use bb](several-people.md), a plugin is for its owner alone
+until you say otherwise.
+
 ## App entry
 
 ```tsx
@@ -430,7 +433,7 @@ machine.
 
 From `@get-bb/plugin`: `Access`, `Agents`, `AiServices`, `Background`, `Cli`,
 `DesktopBrowsers`, `EnvironmentProviders`, `Environments`, `Files`, `Hosts`, `Http`,
-`Interactions`, `Lifecycle`, `MachineProviders`, `Mentions`, `Plugins`, `Preferences`,
+`Interactions`, `Lifecycle`, `MachineProviders`, `Mentions`, `People`, `Plugins`, `Preferences`,
 `Projects`, `PromptHistory`, `Providers`, `Server`, `ServerAccess`, `ServerMove`,
 `Skills`, `Storage`, `System`, `Terminals`, `Theme`, `ThreadSections`, `Threads` and
 `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.

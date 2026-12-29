@@ -10,7 +10,7 @@ function taskOf(result: TaskMutationResult) {
 
 export function publicTasks(
   handlers: ReturnType<typeof registerHandlers>,
-): Implementation<typeof Tasks> {
+): Omit<Implementation<typeof Tasks>, "canEdit"> {
   return {
     get: (taskId) => handlers.getTask({ taskId }).task,
     byKey: (taskKey) => handlers.getTaskByKey({ taskKey }).task,

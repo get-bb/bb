@@ -3,10 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
-import { setExperiments, setRequireSignIn } from "@bb/db";
+import { createPerson, setExperiments, setRequireSignIn } from "@bb/db";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { resolveRequestAccess } from "../../src/request-access.js";
+import {
+  accessCookieName,
+  resolveRequestAccess,
+} from "../../src/request-access.js";
 import { createApp } from "../../src/server.js";
 import { createAccessService } from "../../src/services/access/access-service.js";
 import {
@@ -104,6 +107,29 @@ function sessionCookie(response: Response): string {
 }
 
 describe("who may reach the API", () => {
+  it("tells the page why someone who is known here can't come in", async () => {
+    const target = await createHarness();
+    const { config, deps } = target.harness;
+    setExperiments(deps.db, { sharing: true });
+    const { token } = deps.access.createBrowserSession({
+      userId: createPerson(deps.db, { displayName: "Mia" }).id,
+      label: "Mia",
+      origin: `http://${LAN_PEER}:3334`,
+      secureOnly: false,
+    });
+    const page = async () => {
+      const headers = {
+        cookie: `${accessCookieName(config.serverPort)}=${token}`,
+      };
+      return (await send(target, "/", { peer: LAN_PEER, headers })).text();
+    };
+    expect(await page()).toContain('{"authenticated":true}');
+    setExperiments(deps.db, { sharing: false });
+    expect(await page()).toContain(
+      '{"authenticated":false,"problem":"sharing_off"}',
+    );
+  });
+
   it("refuses a LAN peer without a credential, even when it claims a gate verdict", async () => {
     const target = await createHarness();
     const forged: Record<string, string>[] = [
@@ -469,8 +495,9 @@ describe("revoking", () => {
 
 describe("header sanitising on a real listener", () => {
   it("removes gate headers without the marker and the marker itself before any handler", async () => {
+    const db = createTestDb();
     const access = createAccessService({
-      db: createTestDb(),
+      db,
       localToken: "bbl_test",
       signingKey: "test-signing-key",
     });
@@ -479,6 +506,7 @@ describe("header sanitising on a real listener", () => {
       await resolveRequestAccess(
         context,
         {
+          db,
           access,
           config: { serverPort: 1 },
           machineAuth: { verifyDaemonHostKey: async () => null },

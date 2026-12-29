@@ -3,6 +3,7 @@ import type { SettingsSectionData } from "@/lib/settings-slots";
 export const experimentsSection: SettingsSectionData = {
   label: "Experiments",
   icon: "Beaker",
+  ownedByOwner: "all",
   search: {
     keywords: ["beta", "preview", "labs", "feature flags"],
     settings: [

@@ -31,7 +31,12 @@ import {
   revokeOAuthGrantFn,
   getDashboard,
 } from "@/server/fns";
-import type { IssuedCode, MachineSummary, ServerSummary } from "@/server/api";
+import type {
+  IssuedCode,
+  MachineSummary,
+  ServerSummary,
+  SharedServerSummary,
+} from "@/server/api";
 import type { OAuthGrantView } from "@/server/oauth";
 import { AppList, DeviceList } from "@/components/dashboard-devices";
 import { DASHBOARD_PATH, connectReturnTo } from "@/lib/connect-return-to";
@@ -178,11 +183,64 @@ function Home() {
       />
     );
   if (!data.handle)
-    return <ClaimView serverUrlTemplate={data.serverUrlTemplate} />;
+    return (
+      <ClaimView
+        serverUrlTemplate={data.serverUrlTemplate}
+        shared={data.shared}
+      />
+    );
   return <AccountDashboard state={data} />;
 }
 
-function ClaimView({ serverUrlTemplate }: { serverUrlTemplate: string }) {
+function SharedServerList({
+  servers,
+}: {
+  servers: readonly SharedServerSummary[];
+}) {
+  if (servers.length === 0) return null;
+  return (
+    <div className="mt-4 rounded-xl border border-border bg-card p-2 shadow-sm">
+      <h3 className="px-3 py-1.5 text-base font-semibold tracking-tight">
+        Shared with you
+      </h3>
+      {servers.map((server) => (
+        <a
+          key={server.id}
+          href={server.serverUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="grid grid-cols-[14px_1fr_26px] items-center gap-2.5 rounded-lg px-2 py-2.5 hover:bg-state-hover"
+        >
+          <span className="flex justify-center">
+            <StatusDot state={server.online ? "online" : "offline"} />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-mono text-sm font-medium leading-tight">
+              {server.serverUrl.replace(/^https?:\/\//u, "")}
+            </span>
+            <span className="mt-px block text-xs text-muted-foreground">
+              {server.owner} · {server.online ? "Online" : "Offline"}
+            </span>
+          </span>
+          <span
+            className="justify-self-center text-subtle-foreground"
+            aria-hidden
+          >
+            <HugeiconsIcon icon={ArrowUpRight01Icon} className="size-4" />
+          </span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function ClaimView({
+  serverUrlTemplate,
+  shared,
+}: {
+  serverUrlTemplate: string;
+  shared: readonly SharedServerSummary[];
+}) {
   const router = useRouter();
   return (
     <Shell>
@@ -212,6 +270,7 @@ function ClaimView({ serverUrlTemplate }: { serverUrlTemplate: string }) {
           }}
         />
       </WebCard>
+      <SharedServerList servers={shared} />
     </Shell>
   );
 }
@@ -824,6 +883,7 @@ function AccountDashboard({ state }: { state: ServerState }) {
           <ServerRow key={s.id} server={s} autoPair={single} />
         ))}
       </div>
+      <SharedServerList servers={state.shared} />
       <DeviceList
         machines={state.machines}
         serverUrlTemplate={state.serverUrlTemplate}

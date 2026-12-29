@@ -26,6 +26,7 @@ import {
   SETTINGS_DROPDOWN_CONTENT_CLASS,
 } from "@/components/settings/settings-dropdown";
 import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
+import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useIsDesktopLocalServerActive } from "@/hooks/useServerChoices";
 import { isDesktopBrowserAvailable } from "@/lib/bb-desktop";
@@ -451,6 +452,8 @@ export function GeneralSettings() {
   const generalSettings =
     systemConfigQuery.data?.generalSettings ?? defaultAppSettings;
   const updateGeneralSettingsMutation = useUpdateGeneralSettings();
+  const isMember = useIsMember();
+  const locked = isMember || systemConfigQuery.data === undefined;
   const [openLinksInAppBrowser, setOpenLinksInAppBrowser] =
     useOpenLinksInAppBrowserPreference();
   const [rewriteLocalhostLinks, setRewriteLocalhostLinks] =
@@ -497,7 +500,7 @@ export function GeneralSettings() {
           })
         }
         desktopBrowserAvailable={desktopBrowserAvailable}
-        generalSettingsDisabled={systemConfigQuery.data === undefined}
+        generalSettingsDisabled={locked}
         managedBranchPrefix={generalSettings.managedBranchPrefix}
         onManagedBranchPrefixChange={async (prefix) => {
           await updateGeneralSettingsMutation.mutateAsync({
@@ -524,8 +527,12 @@ export function GeneralSettings() {
           })
         }
       />
-      <CliCommandSettingsSection />
-      <CliSkillsSettingsSection />
+      {isMember ? null : (
+        <>
+          <CliCommandSettingsSection />
+          <CliSkillsSettingsSection />
+        </>
+      )}
       <VoiceInputSettingsSection />
       <PrivacySettingsSection
         telemetryEnabled={generalSettings.telemetryEnabled}
@@ -541,7 +548,7 @@ export function GeneralSettings() {
           })
         }
         enabled={generalSettings.showDiagnosticEvents}
-        disabled={systemConfigQuery.data === undefined}
+        disabled={locked}
         onEnabledChange={(enabled) =>
           updateGeneralSettingsMutation.mutate({
             showDiagnosticEvents: enabled,

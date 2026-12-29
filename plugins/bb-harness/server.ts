@@ -4,6 +4,7 @@ import {
   Agents,
   Environments,
   Hosts,
+  People,
   Providers,
   Storage,
   Threads,
@@ -65,7 +66,7 @@ import { createPluginTools } from "./src/plugin-tools.js";
 import { createPromptSections } from "./src/prompt-sections.js";
 import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
-import { waitTool, type AgentTool } from "./src/tools.js";
+import { asAgentOf, waitTool, type AgentTool } from "./src/tools.js";
 import { createWebSearchTool } from "./src/web-search.js";
 
 const SCRIPT_JOBS_DIRECTORY = "script-jobs";
@@ -76,6 +77,7 @@ const inject = [
   Environments,
   Hosts,
   MachineHost,
+  People,
   Providers,
   Sdk,
   Skills,
@@ -109,7 +111,17 @@ function apply(
   }));
   const directory = ctx.storage.directory();
   const echo = createEchoModels();
-  const machines = createMachines(() => ctx.hosts.list());
+  const machines = createMachines(async () => {
+    const all = await ctx.hosts.list();
+    if ((await ctx.people.role("bb")) === "admin") return all;
+    const roles = await Promise.all(
+      all.map(({ id }) => ctx.people.role({ machine: id })),
+    );
+    return all.filter((_, index) => {
+      const role = roles[index];
+      return role === "editor" || role === "admin";
+    });
+  });
   const log = (message: string, detail?: unknown): void => {
     ctx.log.warn(
       detail === undefined
@@ -325,7 +337,10 @@ function apply(
     outputs.tool,
     bbTool,
     skillTool,
-  ];
+  ].map((entry) => ({
+    ...entry,
+    tool: asAgentOf(threadOf, ctx.people.actAs, entry.tool),
+  }));
   const shownPictures = createShownPictures({
     write: (conversationId, picture) =>
       attachments.write(conversationId, picture),

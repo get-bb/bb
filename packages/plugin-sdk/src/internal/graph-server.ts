@@ -68,12 +68,17 @@ export interface ServerParts extends Pick<
   | "observe"
   | "whenLive"
   | "onStop"
+  | "actor"
+  | "own"
+  | "forCaller"
 > {
   readonly api: BbPluginApi;
   readonly signal: AbortSignal;
   readonly products: Products;
   readonly hooks: Omit<DecisionOwner, "registering" | "current">;
   readonly coreEvents: CoreEvents;
+  /** Without it, events go out as V1 signals. */
+  publish?: ServerEnv["publish"];
   registering(): boolean;
   live(): boolean;
   /** The active provider of a service that runs on the server. */
@@ -110,7 +115,12 @@ export function createServerEnv(parts: ServerParts): ServerEnv {
     whenLive: parts.whenLive,
     onStop: parts.onStop,
     invalidate: (tags) => api.rpc.experimental_invalidate(tags),
-    publish: (channel, payload) => api.realtime.publish(channel, payload),
+    publish:
+      parts.publish ??
+      ((channel, payload) => api.realtime.publish(channel, payload)),
+    ...(parts.actor === undefined ? {} : { actor: parts.actor }),
+    ...(parts.own === undefined ? {} : { own: parts.own }),
+    ...(parts.forCaller === undefined ? {} : { forCaller: parts.forCaller }),
     resolve: (service) =>
       service.on === "host"
         ? machineProvider(service, () => {
@@ -153,8 +163,11 @@ export function createServerEnv(parts: ServerParts): ServerEnv {
                     context.experimental_caller.kind === "plugin"
                       ? context.experimental_caller.pluginId
                       : "bb",
-                  user: context.experimental_user.id,
                   signal: context.experimental_signal,
+                  ...(parts.actor?.() ?? {
+                    user: context.experimental_user.id,
+                    thread: null,
+                  }),
                 }),
             ]),
           ),

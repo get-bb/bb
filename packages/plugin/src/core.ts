@@ -18,6 +18,8 @@ import {
   type Service,
 } from "./contract.js";
 
+export type { Person, Place } from "@get-bb/plugin-sdk/internal/graph-types";
+
 /** A server service whose calls bb validates at its own boundary. */
 export type CoreService<
   Id extends string,
@@ -273,6 +275,17 @@ export const Server: CoreService<
   "server",
   import("@get-bb/plugin-sdk/internal/graph-types").Server & Graph.MoreOfServer
 > = core("server", {});
+
+/** Who uses this bb, and what the caller may do. */
+export const People: CoreService<
+  "people",
+  import("@get-bb/plugin-sdk/internal/graph-types").People,
+  {
+    /** Someone joined, left, got another role or name, or opened a thread. */
+    changed: Changed<"people", never>;
+  },
+  import("@get-bb/plugin-sdk/internal/graph-types").PeopleInApp
+> = core("people", { changed: "event" });
 
 /** Things a user can @-mention in a message. */
 export const Mentions: CoreService<

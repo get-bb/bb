@@ -4,6 +4,7 @@ import {
   Cli,
   Files,
   Hosts,
+  People,
   Storage,
   Threads,
   type Implementation,
@@ -20,6 +21,7 @@ import { z } from "zod";
 import {
   BrowserAutomation,
   BrowserHost,
+  idSchema,
   listSchema,
   openSchema,
   outputSchema,
@@ -71,6 +73,7 @@ const hardDeadline = (session: Session) =>
     : session.createdAt + maxLifetimeMs;
 const previewWaitMs = 5_000;
 const runCallGraceMs = 10_000;
+const threadSchema = z.object({ threadId: idSchema });
 const keyFor = (threadId: string, sessionId: string) =>
   `sessions/${encodeURIComponent(threadId)}/${sessionId}`;
 
@@ -82,6 +85,7 @@ const inject = [
   DesktopBrowsers,
   Files,
   Hosts,
+  People,
   Storage,
   Threads,
 ] as const;
@@ -267,6 +271,10 @@ async function browserAutomation(
     signal = AbortSignal.any([signal, threadLifecycle.signal]);
     signal.throwIfAborted();
     await ctx.threads.get(input.threadId);
+    await ctx.people.require(
+      input.selection.backend === "desktop" ? "admin" : "editor",
+      { machine: input.selection.hostId },
+    );
     if (active.size >= 64)
       throw new Error(
         "Browser session limit reached; close an existing session",
@@ -528,12 +536,17 @@ async function browserAutomation(
     } satisfies Implementation<typeof BrowserAutomation>;
   }
   ctx.provide(BrowserAutomation, handlers(ctx.signal));
-  function dispatch(
+  async function dispatch(
     method: BrowserCliMethod,
     input: unknown,
     signal: AbortSignal,
   ) {
     const h = handlers(signal);
+    const { threadId } = threadSchema.parse(input);
+    await ctx.people.require(
+      method === "list" || method === "preview" ? "viewer" : "editor",
+      { thread: threadId },
+    );
     switch (method) {
       case "open":
         return h.open(openSchema.parse(input));

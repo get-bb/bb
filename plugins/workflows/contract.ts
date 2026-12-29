@@ -65,6 +65,7 @@ export const Workflows = defineService("workflows", {
   active: state({
     description: "The runs a thread started that have not finished.",
     id: threadId,
+    access: { thread: "viewer" },
     output: z.object({ runs: z.array(workflowRunViewSchema) }).strict(),
     tags,
     alias: { method: "workflowActiveRuns", id: "threadId" },
@@ -73,6 +74,7 @@ export const Workflows = defineService("workflows", {
     description:
       "One run of a thread with its phases and agent calls. A null runId means the latest run.",
     id: threadId,
+    access: { thread: "viewer" },
     input: z.object({ runId: runId.nullable() }).strict(),
     output: z.object({ run: workflowRunViewSchema.nullable() }).strict(),
     tags,
@@ -81,6 +83,7 @@ export const Workflows = defineService("workflows", {
   stop: method({
     description: "Stop a run and the agents it is waiting for.",
     id: threadId,
+    access: { thread: "editor" },
     input: z.object({ runId }).strict(),
     output: z
       .object({ stopped: z.boolean(), run: workflowRunViewSchema })

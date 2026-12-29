@@ -12,6 +12,7 @@ const blockerSchema = z.object({ blockerId: z.string() });
 
 export const TaskDependencies = defineService("bb--task-dependencies", {
   links: state({
+    access: "everyone",
     description: "The tasks that block a task, and the tasks that it blocks.",
     id: z.string(),
     output: z.object({
@@ -20,17 +21,20 @@ export const TaskDependencies = defineService("bb--task-dependencies", {
     }),
   }),
   blocked: state({
+    access: "everyone",
     description:
       "Every task with an open blocker, by task id, with the keys of its blockers.",
     output: z.record(z.string(), z.array(z.string())),
   }),
   add: method({
+    access: "everyone",
     description: "Mark a task as blocked by another task.",
     id: z.string(),
     input: blockerSchema,
     output: z.null(),
   }),
   remove: method({
+    access: "everyone",
     id: z.string(),
     input: blockerSchema,
     output: z.null(),

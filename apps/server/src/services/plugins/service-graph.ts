@@ -40,6 +40,7 @@ import {
   coreProvider,
   coreServiceIds,
 } from "@get-bb/plugin/internal/core-services";
+import { currentActor, runFor, type CurrentCall } from "./plugin-actor.js";
 import type { PluginRpcHandler } from "./plugin-api.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
@@ -110,6 +111,8 @@ interface Host {
   wake(id: string): void;
   loaded(id: string): LoadedPlugin | undefined;
   swapped(service: string): void;
+  /** Whom the running code works for. */
+  actor(): CurrentCall;
 }
 
 export type Selection = ReadonlyMap<string, string>;
@@ -883,13 +886,21 @@ export class ServiceGraph {
           },
           (child) => run(child, env.resolve),
         ),
+      actor: () => this.host.actor(),
+      own: (run) => runFor(null, run),
+      forCaller(run) {
+        const actor = currentActor();
+        return () => runFor(actor, run);
+      },
+      publish: (channel, payload, access) =>
+        handle.publishEvent(channel, payload, access),
       registerRpc: (contract, handlers, options) =>
         handle.registerRpc(contract, handlers, options),
       provided: (provider) =>
         void mount.graph.set(provider.service.id, provider),
       whenLive(run) {
         if (live() && !mount.draft)
-          void this.invoke("effect", run).catch(() => {});
+          void runFor(null, () => this.invoke("effect", run)).catch(() => {});
         else mount.starts.push(run);
       },
       onStop: (cleanup) => void handle.disposeHooks.push(cleanup),
@@ -941,6 +952,7 @@ export function machineRelay(
 ): PluginRpcHandler | undefined {
   if (plugin.hostArtifact === null) return undefined;
   return {
+    access: null,
     declarations: {},
     publication: null,
     inputSchema: anything,

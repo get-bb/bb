@@ -27,11 +27,13 @@ export const LAYOUT_TAG = "preferences";
 
 export const Layout = defineService(`${PLUGIN_ID}/layout`, {
   current: state({
+    access: "own",
     alias: "listPreferences",
     tags: () => [LAYOUT_TAG],
     output: z.object({ preferences: preferenceValuesSchema }).strict(),
   }),
   set: method({
+    access: "own",
     alias: "setPreference",
     input: z
       .object({
@@ -43,11 +45,13 @@ export const Layout = defineService(`${PLUGIN_ID}/layout`, {
     output: changeResult,
   }),
   reset: method({
+    access: "own",
     alias: "resetPreference",
     input: z.object({ key: preferenceKeySchema }).strict(),
     output: changeResult,
   }),
   changed: event(preferencesChangedSignalSchema, {
+    access: "own",
     alias: PREFERENCES_CHANGED_CHANNEL,
   }),
 });

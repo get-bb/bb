@@ -42,28 +42,39 @@ export const Tasks = defineService(
   "tasks",
   {
     get: state({
+      access: "everyone",
       description: "One task, or null when it does not exist.",
       id: idSchema,
       output: taskSchema.nullable(),
       tags: ({ output }) => taskReadTags(output),
     }),
     byKey: state({
+      access: "everyone",
       description: "One task by its key, such as ABC-12.",
       id: z.string().trim().min(1),
       output: taskSchema.nullable(),
       tags: ({ output }) => taskReadTags(output),
     }),
     list: state({
+      access: "everyone",
       description: "Every task that matches the filters.",
       input: taskFilterSchema,
       output: z.array(taskSchema),
       tags: ({ input }) => taskListTags(input),
     }),
+    canEdit: state({
+      access: "everyone",
+      description: "Whether the caller may change a task.",
+      id: idSchema,
+      output: z.boolean(),
+    }),
     create: method({
+      access: "everyone",
       input: createTaskInputSchema,
       output: taskSchema,
     }),
     update: method({
+      access: "everyone",
       description:
         "Change a task. Its activity names the plugin that made the change.",
       id: idSchema,
@@ -71,12 +82,14 @@ export const Tasks = defineService(
       output: taskSchema,
     }),
     projects: state({
+      access: "everyone",
       description:
         "The projects that tasks belong to: a task's projectId is the ID of one of these, not of a bb project. The prefix is ABC in ABC-12.",
       output: z.array(taskProjectSchema),
       tags: () => [PROJECTS_TAG],
     }),
     labels: state({
+      access: "everyone",
       description: "The labels of a task project.",
       id: idSchema,
       output: z.array(taskLabelSchema),

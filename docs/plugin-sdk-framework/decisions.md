@@ -353,6 +353,28 @@ service failed, and what it added to a missing plugin's slot was never drawn.
 
 **Checks:** [app loader tests][app-loader].
 
+## 25. A plugin says who else may use it, and works with their rights
+
+Several people can use one bb. A plugin whose author never thought of them must not
+show them anything. So a member without `access` is only for the owner of the bb, and
+the same goes for commands, tools, mentions, routes and events.
+
+A contract names a role on a place that the call is about, "everyone", or "own". bb
+checks it before the plugin runs, and sends an event only to people who may see it.
+The word is part of the contract, so a caller can read it too.
+
+Inside a call, everything the plugin asks of bb has the rights of whoever called.
+A plugin that only passes calls on needs no checks of its own, and can't give
+somebody more than they have by mistake. `ctx.ownWork` is the way out, and it is easy
+to find in a review. `People` gives the rest: who is asking, and may they do this.
+
+bb adds no sandbox. A plugin is code that the owner trusts, and it can still give
+away what it knows. Roles are bb's own: a plugin can ask for one, and can't add one.
+
+**Checks:** [plugin access tests][access], [bb's own plugins][bundled-access].
+
+[access]: ../../apps/server/test/access/plugin-access.test.ts
+[bundled-access]: ../../apps/server/test/access/bundled-plugins.test.ts
 [app-services]: ../../packages/plugin/src/__tests__/app.test.tsx
 [thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
 [tables]: ../../packages/plugin/src/__tests__/tables.test.ts

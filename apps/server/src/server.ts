@@ -45,6 +45,15 @@ import {
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { routePath } from "hono/route";
+import {
+  checkRouteAccess,
+  getCallerIfAny,
+  getRefusal,
+  type CallerReader,
+  getCaller,
+  requireTerminalRole,
+  viewerFor,
+} from "./services/access/access-check.js";
 import type { ServerAppDeps } from "./types.js";
 import { ApiError, createServerErrorHandler } from "./errors.js";
 import { registerEnvironmentRoutes } from "./routes/environments.js";
@@ -116,7 +125,10 @@ import {
   TUNNEL_MARKER_HEADER_NAME,
   UNAUTHENTICATED_MESSAGE,
 } from "./request-access.js";
-import { registerAccessRoutes } from "./routes/access.js";
+import { knownAccess, registerAccessRoutes } from "./routes/access.js";
+import { registerPeopleRoutes } from "./routes/people.js";
+import { closeViewers } from "./services/access/principal.js";
+import { createPeopleService } from "./services/access/people-service.js";
 import { trackCredentialSocket } from "./ws/credential-sockets.js";
 import { runEventLoopWork } from "./services/system/event-loop-work.js";
 import { runWithTelemetryRequest } from "./services/system/telemetry.js";
@@ -851,6 +863,7 @@ export function createApp(
       header: TUNNEL_MARKER_HEADER_NAME,
       value: deps.access.tunnelMarker,
     },
+    tunnelAccounts: () => people.tunnelAccounts(),
     sharedPorts: deps.sharedPorts,
     providerRegistry: deps.providerRegistry,
     serverBridges: {
@@ -998,6 +1011,7 @@ export function createApp(
     if (problem !== null) {
       throw new ApiError(problem.status, problem.code, problem.error);
     }
+    await checkRouteAccess(context, deps);
     return next();
   });
   const pluginCatalogService = createPluginCatalogService({
@@ -1019,7 +1033,15 @@ export function createApp(
   registerEnvironmentRoutes(publicApi, deps, pluginService);
   registerThreadRoutes(publicApi, deps);
   registerQueueRoutes(publicApi, deps);
+  const people = createPeopleService(deps);
   registerSystemRoutes(publicApi, deps, pluginService);
+  const stopSharingWatch = deps.hub.onChangedMessage((message) => {
+    if (
+      message.entity === "system" &&
+      message.changes.includes("config-changed")
+    )
+      people.sharingChanged();
+  });
   registerUiPreferenceRoutes(publicApi, deps);
   const pluginInstallJobs = createPluginInstallJobs({
     notifyChanged: () => deps.hub.notifySystem(["plugin-install-jobs-changed"]),
@@ -1046,6 +1068,7 @@ export function createApp(
   registerServerMoveRoutes(publicApi, deps, serverMove);
   registerServerSweepRoutes(publicApi, deps);
   registerAccessRoutes(publicApi, deps);
+  registerPeopleRoutes(publicApi, deps, people, pluginService);
   app.route("/api/v1", publicApi);
   app.use("/api/v1/*", () => {
     throw new ApiError(404, "not_found", "Not found");
@@ -1072,6 +1095,19 @@ export function createApp(
   registerInternalInteractiveRequestRoutes(internalApi, deps);
   app.route("/internal", internalApi);
 
+  const opensPlugin = (pluginId: string): boolean =>
+    pluginService.isOpenToEveryone(pluginId);
+
+  const shellSummaryFor = (context: CallerReader) => {
+    const summary = pluginService.shellSummary();
+    return getCallerIfAny(context)?.limited
+      ? {
+          ...summary,
+          plugins: summary.plugins.filter(({ id }) => opensPlugin(id)),
+        }
+      : summary;
+  };
+
   const assertBrowserWebSocketAllowed = (
     context: Parameters<typeof browserRequestProblem>[0],
   ): void => {
@@ -1086,9 +1122,11 @@ export function createApp(
     upgradeWebSocket((context) => {
       assertBrowserWebSocketAllowed(context);
       const credentialSocket = trackCredentialSocket(deps.access, context);
+      const viewer = viewerFor(deps.db, getCaller(context), opensPlugin);
       return {
         onOpen: (_event, socket) => {
           credentialSocket.opened(socket);
+          deps.hub.identify(socket, viewer);
           onClientSocketOpen(deps.hub, socket);
         },
         onMessage: (event, socket) =>
@@ -1103,7 +1141,7 @@ export function createApp(
 
   app.get(
     "/ws/terminals/:terminalId",
-    upgradeWebSocket((context) => {
+    upgradeWebSocket(async (context) => {
       assertBrowserWebSocketAllowed(context);
       declineSameMachineWebSocketCompression(context);
       const terminalId = context.req.param("terminalId");
@@ -1122,9 +1160,18 @@ export function createApp(
         );
       }
       const credentialSocket = trackCredentialSocket(deps.access, context);
+      const caller = getCaller(context);
+      if (caller.limited)
+        requireTerminalRole(
+          deps.db,
+          caller,
+          await deps.terminalSessions.getTerminal({ terminalId }),
+        );
+      const viewer = viewerFor(deps.db, caller, opensPlugin);
       return {
         onOpen: (_event, socket) => {
           credentialSocket.opened(socket);
+          deps.hub.identify(socket, viewer);
           onTerminalSocketOpen(deps, {
             outputAcks: query.data.outputAcks,
             socket,
@@ -1140,6 +1187,7 @@ export function createApp(
           }),
         onClose: (_event, socket) => {
           credentialSocket.closed();
+          deps.hub.forget(socket);
           onTerminalSocketClose(deps, {
             socket,
             terminalId,
@@ -1176,14 +1224,16 @@ export function createApp(
 
   if (options?.staticDir) {
     registerStaticAppRoutes(app, options.staticDir, (context) => {
-      const authenticated = isAuthenticatedAccess(getRequestAccess(context));
+      const authenticated = isAuthenticatedAccess(knownAccess(context));
+      const problem = getRefusal(context);
       const accessState = renderJsonScriptElement(APP_SHELL_ACCESS_ELEMENT_ID, {
         authenticated,
+        ...(problem === null ? {} : { problem }),
       } satisfies AppShellAccessState);
       return authenticated
         ? `${accessState}${renderJsonScriptElement(
             APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-            pluginService.shellSummary(),
+            shellSummaryFor(context),
           )}`
         : accessState;
     });
@@ -1194,6 +1244,9 @@ export function createApp(
   return {
     app,
     closeWebSockets: () => {
+      people.stop();
+      stopSharingWatch();
+      closeViewers(deps.db);
       endDaemonSessionChannels(
         deps.hub,
         WEB_SOCKET_SHUTDOWN_CODE,

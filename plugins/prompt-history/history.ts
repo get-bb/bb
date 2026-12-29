@@ -13,13 +13,14 @@ import type { Client, PromptHistory } from "@get-bb/plugin";
 import { HttpError } from "@get-bb/plugin/server";
 import type { MessageSent, ThreadRewound } from "@get-bb/plugin/bb-only/tables";
 import { z } from "zod";
-import type { HistoryStore, Position, Row } from "./store.js";
+import type { Asking, HistoryStore, Position, Row } from "./store.js";
 
 type Service = Client<typeof PromptHistory>;
 interface Waiting {
   readonly id: string;
   readonly createdAt: number;
   readonly content: readonly PromptInput[];
+  readonly senderUserId?: string | undefined;
 }
 interface Found {
   readonly id: string;
@@ -106,6 +107,7 @@ function bounded(
 export function createHistory(
   store: HistoryStore,
   waitingFor: (threadId: string) => Promise<readonly Waiting[]>,
+  whose: () => Promise<Asking>,
 ) {
   const recent = (limit: number) => limit + PROMPT_HISTORY_ENTRY_LIMIT;
 
@@ -149,6 +151,7 @@ export function createHistory(
         PROMPT_HISTORY_PAGE_DEFAULT_LIMIT,
       );
       const rows = store.page(
+        await whose(),
         cursor === undefined ? null : position(cursor),
         limit + 1,
       );
@@ -174,7 +177,7 @@ export function createHistory(
     },
     async ofProject(projectId, options) {
       const limit = bounded(options?.limit, PROMPT_HISTORY_ENTRY_LIMIT);
-      const rows = store.ofProject(projectId, recent(limit));
+      const rows = store.ofProject(await whose(), projectId, recent(limit));
       return present(
         readable(rows).map(({ found }) => found),
         limit,
@@ -185,7 +188,13 @@ export function createHistory(
       const limit = bounded(options?.limit, PROMPT_HISTORY_ENTRY_LIMIT);
       const thread = store.thread(threadId);
       if (!thread) return [];
-      const waiting = (await waitingFor(threadId)).map((message) =>
+      const person = await whose();
+      const messages = (await waitingFor(threadId)).filter(({ senderUserId }) =>
+        senderUserId === undefined
+          ? person.isOwner
+          : senderUserId === person.id,
+      );
+      const waiting = messages.map((message) =>
         found(
           {
             id: "queued-message:" + message.id,
@@ -195,9 +204,9 @@ export function createHistory(
           message.content,
         ),
       );
-      const sent = readable(store.ofThread(threadId, recent(limit))).map(
-        ({ found }) => found,
-      );
+      const sent = readable(
+        store.ofThread(person, threadId, recent(limit)),
+      ).map(({ found }) => found);
       const waits = new Set(waiting);
       const merged = [...waiting, ...sent].sort(
         (left, right) =>
@@ -225,6 +234,7 @@ export function createHistory(
         sequence: message.sequence,
         input: JSON.stringify(onMachine(input, message.hostId)),
         createdAt: Date.now(),
+        userId: message.userId ?? null,
       });
     },
     rewind({ threadId, from, to }: ThreadRewound) {

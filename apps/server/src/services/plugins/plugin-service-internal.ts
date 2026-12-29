@@ -136,6 +136,7 @@ export interface PluginServiceDeps {
   >;
   getAppUrl?: () => string | null;
   tunnelMarker?: { header: string; value: string };
+  tunnelAccounts?: () => { accountIds: string[]; acceptsJoins: boolean };
   dataDir: string;
   appVersion: string;
   bundledPlugins?: readonly BundledPluginRegistration[];

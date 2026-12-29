@@ -10,6 +10,7 @@ import type { PluginProviderIconRegistration } from "../app-contract.js";
 type ExpectedBbPluginApiKey =
   | "internal_DO_NOT_USE_database"
   | "internal_DO_NOT_USE_onThreadWrite"
+  | "internal_DO_NOT_USE_people"
   | "internal_DO_NOT_USE_recordPluginUse"
   | "internal_DO_NOT_USE_terminalShells"
   | "agents"
@@ -168,6 +169,9 @@ const EXPECTED_RPC_ROOT_TYPE_EXPORTS = [
   "ExperimentalPluginRpcUser",
   "ExperimentalRpcKeyedMethod",
   "ExperimentalRpcKeyedValue",
+  "PluginAccess",
+  "PluginAccessRole",
+  "PluginRpcAccess",
   "PluginRpcCallArgs",
   "PluginRpcContract",
   "PluginRpcError",

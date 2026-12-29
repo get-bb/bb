@@ -243,6 +243,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "share",
+    pluginId: "bb--share",
+    defaultEnabled: true,
+  },
+  {
     name: "agent-annotations",
     pluginId: "agent-annotations",
     defaultEnabled: false,

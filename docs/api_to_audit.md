@@ -381,7 +381,12 @@ Docs: `frontend-hooks-and-ui.md`.
 Before stabilization, verify split panes, side chat, inline queued-message
 editing, palette invocation from each, plugin reload, and rebinding.
 
-## `settingsSection.experimental_page`
+## `settingsSection.experimental_page` and `experimental_access`
+
+`experimental_page: "people"` mounts a section on Settings → People, and
+`experimental_access: "everyone"` shows a section to people other than the owner
+of a bb. Without it only the owner sees it, on whichever page it is. Callers:
+bb's own Share and Push notifications plugins.
 
 `experimental_page: "mobile"` mounts a plugin settings section only on
 Settings → Mobile, and only when that plugin owns the selected access
@@ -2226,6 +2231,15 @@ plugin gets an error and uses the events of `Threads`.
 plugin may hold up every write in bb, and whether a plugin needs a way to catch
 up with what happened while it was off.
 
+## `bb.internal_DO_NOT_USE_people`
+
+Internal: who uses this bb, and what the caller may do. The service `People`
+from `@get-bb/plugin` is the public way to it and its only caller. bb's own
+routes use the same check (`services/access/access-check.ts`).
+
+**Audit before stabilizing.** Nothing to stabilize here. `People` is stable, and
+this member goes away with the V1 API.
+
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental
@@ -2244,7 +2258,8 @@ Returns `{ header, value }`: the header name (`x-bb-tunnel-marker`) and a
 bb and tunnels what it admits to `loopbackBaseUrl` stamps it on every request
 it forwards. The server honours the `x-bb-gate-*` verdict only on requests
 carrying the current value: `x-bb-gate-auth: session` is the owner's browser,
-`machine` an enrolled machine (with `x-bb-gate-machine-id`), and `oauth` an
+`machine` an enrolled machine (with `x-bb-gate-machine-id`), `account` somebody else's
+bb account (with `x-bb-gate-account-id`), and `oauth` an
 OAuth client (with `x-bb-gate-oauth-scope`); a marked request without one of
 these is signed out. From every other request the server deletes the marker
 and every gate header before any handler or plugin sees them, so a gate
@@ -2257,9 +2272,23 @@ forwards (never on shared-port streams), while `@bb/tunnel-client` replaces any
 client-supplied copy.
 
 **Audit before stabilizing.** Whether the gate header vocabulary (`session`,
-`machine`, `oauth`, the machine id and scope headers) is the contract other
+`machine`, `account`, `oauth`, the machine id and scope headers) is the contract other
 tunnel plugins should target, whether two gates may run at once, and whether
 the value should rotate while the server runs.
+
+## `bb.server.experimental_tunnelAccounts`
+
+Returns `{ accountIds, acceptsJoins }`: the bb accounts of the people who use
+this bb besides its owner, and whether there is an open invite. A plugin that
+runs a gate in front of bb sends the whole list to it on connecting and on
+`people/changed`. The gate then lets these accounts through, and any account to
+the join page while an invite is open. bb checks every request itself, so a
+gate with an old list opens nothing. Core path: `PeopleService.tunnelAccounts`
+(`apps/server/src/services/access/people-service.ts`). Caller: bb connect
+(`plugins/connect/src/gate-members.ts`).
+
+**Audit before stabilizing.** Decide it together with the tunnel marker, and
+whether other identity providers than bb accounts belong in the list.
 
 ## `bb.http.route` option `experimental_oauthScope`
 
@@ -7218,3 +7247,44 @@ Before stabilization, decide whether the classification rules (chassis, battery,
 graphical session) belong to the server or should be a provider hook, whether
 `os` should name the marketing version (macOS "Tahoe"), and whether other
 attention kinds (cleanup failure) should be muted per machine too.
+
+## Who may use something of a plugin (`experimental_access`, `experimental_readers`)
+
+The V1 forms of what the plugin API calls `access`. `experimental_access` on an RPC
+method, a command, an agent tool, a mention provider and an HTTP route says who
+besides the owner may use it. Without it, only the owner can. `experimental_readers`
+of `agents.contributeInstructions` says who else can ask the agent for its
+instructions: it is left out while that is only the owner. The test harness has
+`experimental_people` to call a plugin as somebody else.
+
+Docs: `several-people.md` in the plugin authoring skill, decision 25 in
+`docs/plugin-sdk-framework/decisions.md`.
+
+Core callers: every contract of the new plugin API goes through it, and bb's own
+plugins.
+
+Before stabilization, decide whether V1 plugins need this at all: a plugin can move
+to the new API instead, where these words are stable.
+
+## Sharing a bb (`bb.sdk.experimental_people`, service `Sharing`, `people/changed`)
+
+What an owner or an Admin does to share a bb: invites, roles, private places, who is
+here, the log of who gave whom access, and who may use a machine or a plugin. The new
+plugin API has it as the experimental service `Sharing`. Plugins that only want to
+know who the caller is use `People`, which is stable and small on purpose.
+
+`writeNote` writes to the people in a thread without starting its agent. `questions`
+lists what agents wait for, and whose message each question is about.
+
+A plugin's form also says who answered it: `experimental_personId` on the submitted
+result of `bb.ui.requestInput`, and `personId` on that of `ctx.interactions.request`.
+A plugin that sends the answer on needs it, or the answer counts as the owner's.
+
+Docs: `bb guide people` (`packages/templates/src/templates/bb-guide-people.md`).
+
+Core callers: `bb people`, and bb's own Share plugin, which is the page People, the
+share dialog, the box to write to people and the faces in the sidebar.
+
+Before stabilization, decide whether outside plugins should give access at all, or
+only open bb's own share dialog. What a plugin calls here runs with the rights of
+whoever made the call, so it can't give more than that person could.

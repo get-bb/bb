@@ -337,6 +337,9 @@ function buildClientUserMessage({
       : { scope: decoded.scope }),
     initiator,
     senderThreadId,
+    ...(initiator === "user" && decoded.senderUserId
+      ? { senderUserId: decoded.senderUserId }
+      : {}),
     systemMessageKind: decoded.systemMessageKind ?? "unlabeled",
     systemMessageSubject: decoded.systemMessageSubject ?? null,
     turnRequest,

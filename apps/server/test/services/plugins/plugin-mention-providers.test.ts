@@ -200,7 +200,11 @@ async function resolvedContext(
   pluginId: string,
   itemId: string,
 ) {
-  const resolved = await service.resolveMention({ pluginId, itemId });
+  const resolved = await service.resolveMention({
+    pluginId,
+    itemId,
+    sender: null,
+  });
   return resolved.ok ? resolved.context : resolved.error;
 }
 
@@ -950,6 +954,7 @@ describe("mention search time box", () => {
       const release = await service.resolveMention({
         pluginId: "pending-search",
         itemId: `waiting:${settlement}`,
+        sender: null,
       });
       expect(release).toEqual({ ok: true, context: "released", images: [] });
       const recovered = await search();
@@ -1234,6 +1239,7 @@ describe("mention resolve time box", () => {
     const result = await service.resolveMention({
       pluginId: "slow-resolve",
       itemId: "stuck:one",
+      sender: null,
     });
     expect(result).toEqual({
       ok: false,

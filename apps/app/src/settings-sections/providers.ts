@@ -3,6 +3,7 @@ import type { SettingsSectionData } from "@/lib/settings-slots";
 export const providersSection: SettingsSectionData = {
   label: "Providers",
   icon: "Bot",
+  ownedByOwner: "all",
   search: {
     keywords: ["agents", "models"],
     settings: [

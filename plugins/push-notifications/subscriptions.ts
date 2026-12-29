@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Client, Storage } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
+import type { KeyValues } from "./scoped.js";
 import {
   pushSubscriptionSchema,
   type AddPushSubscriptionInput,
@@ -20,7 +20,7 @@ export interface PushSubscriptionStore {
 }
 
 export function createPushSubscriptionStore(
-  storage: Client<typeof Storage>,
+  storage: KeyValues,
   logger: ServerContext["log"],
   options: { now?: () => number; createId?: () => string } = {},
 ): PushSubscriptionStore {

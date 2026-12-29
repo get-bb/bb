@@ -7,6 +7,8 @@ import { SettingsSlotEntryMount } from "@/components/settings/SettingsSlotEntryM
 import { useSettingsNavState } from "@/components/settings/settings-nav";
 import { useRevealSettingsSearchTarget } from "@/components/settings/useRevealSettingsSearchTarget";
 import { PageShell } from "@/components/ui/page-shell.js";
+import { SettingsInfoNote } from "@/components/settings/SettingsInfoNote";
+import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useSettingsSections } from "@/hooks/useSettingsNavSections";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
@@ -16,6 +18,21 @@ import {
   type SettingsNavSection,
 } from "@/lib/settings-sections";
 import { SETTINGS_SLOTS } from "@/lib/settings-slots";
+
+function OwnerSetsNote({ section }: { section: SettingsNavSection }) {
+  if (!useIsMember() || section.ownedByOwner !== "most") return null;
+  return (
+    <SettingsInfoNote
+      ariaLabel="Set by the owner"
+      title="The owner sets most of these"
+    >
+      <p>
+        They count for everyone who uses this bb. You can change what is kept in
+        this browser.
+      </p>
+    </SettingsInfoNote>
+  );
+}
 
 function SettingsSectionContent({ section }: { section: SettingsNavSection }) {
   const content = (
@@ -27,7 +44,10 @@ function SettingsSectionContent({ section }: { section: SettingsNavSection }) {
   );
   if (section.layout === "own-header") return content;
   return (
-    <SettingsPage description={section.description}>{content}</SettingsPage>
+    <SettingsPage description={section.description}>
+      <OwnerSetsNote section={section} />
+      {content}
+    </SettingsPage>
   );
 }
 
@@ -38,9 +58,11 @@ function SettingsContent() {
   const { activePluginId, activeSection, hasUnknownSection } =
     useSettingsNavState();
   const section = sections.find((entry) => entry.id === activeSection);
+  const isMember = useIsMember();
   const switchedOff =
-    section?.experiment !== undefined &&
-    experiments?.[section.experiment] === false;
+    section?.experiments?.every((key) => experiments?.[key] === false) ===
+      true ||
+    (isMember && section?.ownedByOwner === "all");
   if (hasUnknownSection || switchedOff) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
   }

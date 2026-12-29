@@ -106,6 +106,7 @@ async function setup(
   const host = createFakePluginHost({
     pluginId: "connect",
     sdk: {
+      subscribe: () => () => {},
       hosts: {
         get:
           options.getHost ??

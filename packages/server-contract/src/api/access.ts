@@ -4,7 +4,11 @@ import { z } from "zod";
 export const APP_SHELL_ACCESS_ELEMENT_ID = "bb-access";
 
 export const appShellAccessStateSchema = z
-  .object({ authenticated: z.boolean() })
+  .object({
+    authenticated: z.boolean(),
+    /** Why somebody whose device is known can't come in, as an error code. */
+    problem: z.string().optional(),
+  })
   .strict();
 export type AppShellAccessState = z.infer<typeof appShellAccessStateSchema>;
 
@@ -13,7 +17,9 @@ export const ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE =
   "credential_requires_https";
 export const ACCESS_TOKEN_EXPIRED_ERROR_CODE = "access_token_expired";
 export const ACCESS_INVALID_DPOP_PROOF_ERROR_CODE = "invalid_dpop_proof";
+export const PERSON_REMOVED_ERROR_CODE = "person_removed";
 export const ACCESS_PROBLEM_CODES = [
+  PERSON_REMOVED_ERROR_CODE,
   ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE,
   ACCESS_TOKEN_EXPIRED_ERROR_CODE,
   ACCESS_INVALID_DPOP_PROOF_ERROR_CODE,

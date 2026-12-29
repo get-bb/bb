@@ -55,3 +55,7 @@ export * from "./thread-timelines.js";
 export * from "./threads.js";
 export * from "./ui-preferences.js";
 export * from "./users.js";
+export * from "./access-roles.js";
+export * from "./member-state.js";
+export * from "./people.js";
+export * from "./viewer-connection.js";

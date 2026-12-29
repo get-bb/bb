@@ -4,7 +4,7 @@ export const devicesSection: SettingsSectionData = {
   label: "Devices",
   icon: "SquareUnlock02",
   description: "Sign in other browsers, phones and computers to this bb.",
-  experiment: "serverRoutes",
+  experiments: ["serverRoutes", "sharing"],
   search: {
     keywords: [
       "sign in",

@@ -970,8 +970,16 @@ export interface PluginHomepageSectionRegistration {
 }
 
 export interface PluginSettingsSectionRegistration {
-  /** Render on Mobile settings instead of the plugin configuration page. */
-  experimental_page?: "mobile";
+  /**
+   * Render on bb's Mobile or People settings instead of the plugin
+   * configuration page.
+   */
+  experimental_page?: "mobile" | "people";
+  /**
+   * Who sees the section when several people use a bb. Omitted, only its owner
+   * does, as with a method that doesn't say who may call it.
+   */
+  experimental_access?: "everyone";
   /** Unique within the plugin; letters, digits, `-`, `_`. */
   id: string;
   /** Optional host-rendered section heading. */
@@ -6794,6 +6802,7 @@ export type ExperimentalSettingsSection =
   | "machines"
   | "mobile"
   | "devices"
+  | "people"
   | "environment-variables"
   | "updates"
   | "plugins"

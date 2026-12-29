@@ -8,6 +8,13 @@ import {
   serviceOwner,
   wireSubject,
 } from "@get-bb/plugin-sdk/internal/graph-contract";
+import type { ActingFor } from "../access/principal.js";
+import {
+  deniedToCaller,
+  eventAudience,
+  type PluginOpenness,
+} from "./plugin-access.js";
+import { currentActor, currentCallFor, runFor } from "./plugin-actor.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
   realtimeSubscriptionTargetKey,
@@ -17,6 +24,7 @@ import {
   parseNamespacedGlyph,
   PLUGIN_SDK_MAJOR,
   PLUGIN_SDK_VERSION,
+  type PluginAudience,
   type Thread,
   type ThreadQueuedMessage,
 } from "@bb/domain";
@@ -55,6 +63,8 @@ import {
 import { createNodeBbSdk, type BbSdk } from "@bb/sdk";
 import {
   getInstalledPlugin,
+  listPluginAudiences,
+  setPluginAudience,
   getPluginSafeMode,
   getPluginSettingsValues,
   getThread,
@@ -503,6 +513,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     deps.serviceRestartBaseMs ?? DEFAULT_SERVICE_RESTART_BASE_MS;
 
   const loaded = new Map<string, LoadedPlugin>();
+  let audiences: ReadonlyMap<string, PluginAudience> | undefined;
+  function openness(id: string): PluginOpenness {
+    audiences ??= listPluginAudiences(deps.db);
+    return { handle: loaded.get(id)?.handle, chosen: audiences.get(id) };
+  }
+  function chooseAudience(id: string, audience: PluginAudience): void {
+    setPluginAudience(deps.db, { pluginId: id, audience });
+    audiences = undefined;
+  }
   let serverBridgesHeldForLoadPass: string[] | null = null;
   const initializedSourceBuiltinIds = new Set<string>();
   deps.pendingInteractions?.setPluginDirectory({
@@ -516,7 +535,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const contexts = new ServiceGraph(
     {
       async invoke(owner, label, run) {
-        const result = await invokeWrapped(owner, label, run);
+        // Setup, or a call that one plugin makes to another for the same caller.
+        const actor = currentActor();
+        const result = await invokeWrapped(owner, label, run, undefined, actor);
         if (!result.ok) throw result.cause ?? new Error(result.error);
         return result.value;
       },
@@ -526,6 +547,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       retire: disposePluginInstance,
       wake: wakeContext,
       loaded: (id) => loaded.get(id),
+      actor: () => currentCallFor(deps.db),
       swapped(service) {
         deps.hub.notifyPluginChanged(serviceOwner(service), null);
         settingsChanged();
@@ -1137,6 +1159,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     label: string,
     run: (signal: AbortSignal) => T | Promise<T>,
     callerSignal?: AbortSignal,
+    /** Whose rights the code has. Without one it works on its own. */
+    actor: ActingFor | null = null,
   ): Promise<PluginInvocationOutcome<T>> {
     const id = instance.pluginId;
     const released = instance.released.signal;
@@ -1158,8 +1182,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     const stats = statsFor(id);
     const failureAtStart = baseStatuses.get(id)?.invocationFailure;
     const startedAt = performance.now();
-    const execution = pluginCodeContext.run(id, () =>
-      runEventLoopWork(`plugin:${id} ${label}`, () => run(signal)),
+    const execution = runFor(actor, () =>
+      pluginCodeContext.run(id, () =>
+        runEventLoopWork(`plugin:${id} ${label}`, () => run(signal)),
+      ),
     );
     const settled = execution.then(
       () => undefined,
@@ -1195,6 +1221,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       }
       return { ok: true, value };
     } catch (error) {
+      const denied = deniedToCaller(deps.db, actor, error);
+      if (denied !== null)
+        return { ok: false, error: denied.message, cause: error };
       const message = error instanceof Error ? error.message : String(error);
       stats.errorCount += 1;
       if (!reportStaleError(error)) {
@@ -2192,6 +2221,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       },
       getAppUrl: deps.getAppUrl ?? (() => null),
       tunnelMarker: deps.tunnelMarker ?? null,
+      tunnelAccounts:
+        deps.tunnelAccounts ??
+        (() => ({ accountIds: [], acceptsJoins: false })),
       getLoopbackBaseUrl: () => boundLoopbackBaseUrl,
       rpcCaller: rpcCallers.issue(row.id),
       invalidateRpc: (tags) => {
@@ -2240,12 +2272,19 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           active.clear();
         };
       },
-      publishSignal: (channel, payload) => {
+      publishSignal: (channel, payload, access) => {
         if (!preview || loaded.get(row.id) === plugin)
           deps.hub.notifyPluginSignal(
             wireOwner(channel) ?? row.id,
             channel,
             payload,
+            eventAudience(
+              deps.db,
+              currentActor(),
+              openness(row.id),
+              access,
+              payload,
+            ),
           );
       },
       settingsChanged: () => {
@@ -3030,6 +3069,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     hungServices,
     invokeOwned,
     invokeWrapped,
+    openness,
+    chooseAudience,
     isBuiltinPluginId,
     isSafeModeExemptRow,
     isSuppressedBySafeMode,

@@ -1,4 +1,6 @@
 import { MachineAccessSettings } from "@/components/machines/MachineAccessSettings";
+import { PluginPageSettingsSections } from "@/components/plugin/PluginSettingsSections";
+import { useIsMember } from "@/lib/membership";
 import { MachinesSettingsSection } from "./MachinesSettingsSection";
 
 export { AiServicesSettingsSection } from "./AiServicesSettingsSection";
@@ -19,10 +21,15 @@ export { GeneralSettings } from "./sections/general";
 export { InstalledPluginsSettings } from "./sections/installed-plugins";
 export { ProvidersSettings } from "./sections/providers";
 
+export function PeopleSettings() {
+  return <PluginPageSettingsSections page="people" />;
+}
+
 export function MachinesSettings() {
+  const isMember = useIsMember();
   return (
     <MachinesSettingsSection>
-      <MachineAccessSettings />
+      {isMember ? null : <MachineAccessSettings />}
     </MachinesSettingsSection>
   );
 }

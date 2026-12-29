@@ -3,6 +3,7 @@ import {
   Environments,
   Files,
   Hosts,
+  People,
   Storage,
   Threads,
 } from "@get-bb/plugin";
@@ -87,6 +88,7 @@ const inject = [
   Environments,
   Files,
   Hosts,
+  People,
   Storage,
   Threads,
   GitHost,
@@ -130,12 +132,21 @@ function registerGit(
   const generations = createReadGenerations((environmentId) =>
     watchedEnvironments.has(environmentId),
   );
-  const reads = createGitReads(ctx, generations.freshness);
+  const shared = <T extends object>(calls: T): T =>
+    Object.fromEntries(
+      Object.entries(calls).map(([name, call]) => [
+        name,
+        (...args: unknown[]) => ctx.ownWork(() => call(...args)),
+      ]),
+    ) as T;
+  const reads = shared(createGitReads(ctx, generations.freshness));
   const invalidator = createCoalescedInvalidator(publish);
-  const viewed = createGitViewed(ctx, (environmentId) => {
-    if (watchedEnvironments.has(environmentId))
-      invalidator.invalidate(environmentId, [gitViewedTag(environmentId)]);
-  });
+  const viewed = shared(
+    createGitViewed(ctx, (environmentId) => {
+      if (watchedEnvironments.has(environmentId))
+        invalidator.invalidate(environmentId, [gitViewedTag(environmentId)]);
+    }),
+  );
 
   let stopEnvironmentEvents: (() => void) | null = null;
   const threadEnvironments = new Map<string, readonly string[]>();
@@ -619,6 +630,9 @@ function registerGit(
         for (const raw of keys) {
           const key = parseGitPatchKey(raw);
           if (key === null) continue;
+          await ctx.people.require("viewer", {
+            environment: key.environmentId,
+          });
           const groupKey = patchGroupKey(key);
           const group = groups.get(groupKey);
           if (group === undefined) groups.set(groupKey, { key, raw: [raw] });
@@ -730,7 +744,11 @@ function registerGit(
     },
   });
 
-  ctx.cli.register(createGitCli(reads, viewed));
+  ctx.cli.register(
+    createGitCli(reads, viewed, (role, environment) =>
+      ctx.people.require(role, { environment }),
+    ),
+  );
   ctx.effect(() => () => {
     stopEnvironmentEvents?.();
     stopEnvironmentEvents = null;

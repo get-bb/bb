@@ -89,6 +89,7 @@ describe("thread provisioning state", () => {
         initiator: "user",
         input,
         hostId: host.id,
+        userId: null,
       },
     ]);
     expect(context.state.provisioningId).toMatch(/^tpv_/);

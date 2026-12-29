@@ -1,4 +1,4 @@
-import { Cli, Storage, Threads, Plugins } from "@get-bb/plugin";
+import { Cli, People, Storage, Threads, Plugins } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { ProviderRetry } from "./contract.js";
 import { availabilitySources, readAvailability } from "./src/availability.js";
@@ -17,7 +17,7 @@ const MAXIMUM_WAIT_MS = {
 } as const;
 
 export default definePlugin({
-  inject: [Cli, Plugins, Storage, Threads],
+  inject: [Cli, People, Plugins, Storage, Threads],
   provides: [ProviderRetry],
   settings: {
     maximumWait: {
@@ -71,6 +71,8 @@ export default definePlugin({
       });
     });
 
-    registerProviderRetryCli(cli, threads.queue, decision);
+    registerProviderRetryCli(cli, threads.queue, decision, (thread) =>
+      ctx.people.require("viewer", { thread }),
+    );
   },
 });

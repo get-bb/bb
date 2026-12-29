@@ -15,6 +15,7 @@ import {
   resolveServerCredential,
   rowsChanged,
   server,
+  serverMember,
   sha256Hex,
   user,
   first,
@@ -162,9 +163,19 @@ export interface ServerSummary {
   serverUrl: string;
 }
 
+/** Somebody else's bb that this account may open. */
+export interface SharedServerSummary {
+  id: string;
+  name: string;
+  owner: string;
+  online: boolean;
+  serverUrl: string;
+}
+
 export interface AccountState {
   handle: string | null;
   servers: ServerSummary[];
+  shared: SharedServerSummary[];
   appUrl: string;
   serverUrlTemplate: string;
   githubLogin: string | null;
@@ -244,6 +255,34 @@ export async function listServerSummaries(
   );
 }
 
+export async function listSharedServerSummaries(
+  deps: Pick<Deps, "db" | "serverUrlTemplate" | "tunnelConnected">,
+  userId: string,
+  now: number,
+): Promise<SharedServerSummary[]> {
+  const rows = await deps.db
+    .select({ server, owner: user.name })
+    .from(serverMember)
+    .innerJoin(server, eq(server.id, serverMember.serverId))
+    .innerJoin(user, eq(user.id, server.userId))
+    .where(and(eq(serverMember.userId, userId), isNull(server.revokedAt)))
+    .orderBy(serverMember.createdAt);
+  return Promise.all(
+    rows.map(async ({ server: row, owner }) => {
+      const { id, name, online, serverUrl } = toServerSummary(
+        row,
+        "",
+        deps.serverUrlTemplate,
+        now,
+        deps.tunnelConnected === null
+          ? null
+          : await deps.tunnelConnected(row.subdomain),
+      );
+      return { id, name, owner, online, serverUrl };
+    }),
+  );
+}
+
 async function resolveServer(
   db: ConnectDb,
   userId: string,
@@ -304,8 +343,15 @@ export async function getAccountState(
   }
   const activeMachines = machines.filter((row) => !isAbandonedPairing(row));
 
+  const shared = await listSharedServerSummaries(deps, userId, now);
   if (!prof) {
-    return { handle: null, machines: activeMachines, servers: [], ...base };
+    return {
+      handle: null,
+      machines: activeMachines,
+      servers: [],
+      shared,
+      ...base,
+    };
   }
 
   const serverRows = await db
@@ -315,7 +361,13 @@ export async function getAccountState(
 
   const servers = await listServerSummaries(deps, serverRows, prof.handle, now);
 
-  return { handle: prof.handle, machines: activeMachines, servers, ...base };
+  return {
+    handle: prof.handle,
+    machines: activeMachines,
+    servers,
+    shared,
+    ...base,
+  };
 }
 
 function isAbandonedPairing(row: MachineSummary): boolean {

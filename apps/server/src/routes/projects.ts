@@ -15,6 +15,13 @@ import {
 } from "../services/machines/environment-storage.js";
 import { isMachineRequest } from "../request-access.js";
 import {
+  getCaller,
+  requireRole,
+  requireSourceRole,
+  viewDeps,
+} from "../services/access/access-check.js";
+import { runForCaller } from "../services/plugins/plugin-actor.js";
+import {
   countProjectSources,
   findOrCreateProjectByLocalPathSource,
   getPersonalProject,
@@ -478,19 +485,20 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     const options: ProjectListOptions = {
       includePersonal: query.includePersonal === "true",
     };
+    const view = viewDeps(context, deps);
     if (includes.has("threads")) {
-      return context.json(buildProjectsWithThreadsResponse(deps, options));
+      return context.json(buildProjectsWithThreadsResponse(view, options));
     }
     return context.json(
       buildProjectResponsesFromRows(
-        deps,
-        listDiscoverableProjects(deps, options),
+        view,
+        listDiscoverableProjects(view, options),
       ),
     );
   });
 
   get(routes.sidebarBootstrap, (context, query) =>
-    context.json(buildSidebarBootstrapResponse(deps, query)),
+    context.json(buildSidebarBootstrapResponse(viewDeps(context, deps), query)),
   );
 
   post(routes.create, async (context, payload) => {
@@ -529,7 +537,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
 
   get(routes.get, (context) =>
     context.json(
-      buildProjectResponsesFromRows(deps, [
+      buildProjectResponsesFromRows(viewDeps(context, deps), [
         requirePublicProject(deps.db, context.req.param("id")),
       ])[0],
     ),
@@ -568,9 +576,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     });
 
     return context.json(
-      await deps.promptHistory.use<PromptHistoryEntry[]>(
-        (history) => history.ofProject(projectId, { limit }),
-        () => [],
+      await runForCaller(context, () =>
+        deps.promptHistory.use<PromptHistoryEntry[]>(
+          (history) => history.ofProject(projectId, { limit }),
+          () => [],
+        ),
       ),
     );
   });
@@ -624,6 +634,10 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   post(routes.createSource, async (context, payload) => {
     const projectId = context.req.param("id");
     const project = requirePublicStandardProject(deps.db, projectId);
+    requireSourceRole(deps.db, getCaller(context), {
+      projectId,
+      hostId: payload.hostId,
+    });
     requireNonDestroyedHostWithStatus(deps, payload.hostId);
     assertUsableHostId(deps, { hostId: payload.hostId });
     if (getProjectSourceByHost(deps.db, projectId, payload.hostId)) {
@@ -667,6 +681,9 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), existing);
+    if (payload.isDefault)
+      requireRole(deps.db, getCaller(context), "admin", "project", projectId);
     if (existing.type === "local_path") {
       assertUsableHostId(deps, { hostId: existing.hostId });
       if (payload.path) {
@@ -718,10 +735,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     if (project.kind !== "standard") {
       throw new ApiError(404, "project_not_found", "Project not found");
     }
-    requireProjectSource(deps, {
+    const source = requireProjectSource(deps, {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     const sourceCount = countProjectSources(deps.db, { projectId });
     if (sourceCount <= 1 && project.deletedAt === null) {
       throw new ApiError(
@@ -758,6 +776,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     assertUsableHostId(deps, { hostId: source.hostId });
     assertPathMatchesHostPlatform(deps, {
       hostId: source.hostId,
@@ -776,6 +795,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     assertUsableHostId(deps, { hostId: source.hostId });
     assertPathMatchesHostPlatform(deps, {
       hostId: source.hostId,
@@ -797,6 +817,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
       projectId,
       sourceId: context.req.param("sourceId"),
     });
+    requireSourceRole(deps.db, getCaller(context), source);
     const deleted = deleteProjectSourceFolder(deps.db, deps.hub, {
       projectId,
       projectSourceId: source.id,

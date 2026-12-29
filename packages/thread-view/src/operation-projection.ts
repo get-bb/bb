@@ -324,6 +324,9 @@ function mergeUserQuestionLifecycleMessage(
   existing.lifecycle = incoming.lifecycle;
   existing.questions = incoming.questions;
   existing.answers = incoming.answers;
+  if (incoming.answeredByUserId !== undefined) {
+    existing.answeredByUserId = incoming.answeredByUserId;
+  }
   existing.statusReason = incoming.statusReason;
 }
 

@@ -66,6 +66,16 @@ function later<T extends object>(open: () => T): T {
   });
 }
 
+function sharingOnServer(api: BbPluginApi): Client<typeof BbOnly.Sharing> {
+  const sharing = later(() => api.sdk.experimental_people);
+  return new Proxy(sharing as Client<typeof BbOnly.Sharing>, {
+    get: (target, key) =>
+      key === "tunnelAccounts"
+        ? () => api.server.experimental_tunnelAccounts()
+        : Reflect.get(target, key),
+  });
+}
+
 const services: CoreServices = {
   threads({ products }) {
     const threads = products["@bb/threads"];
@@ -127,6 +137,7 @@ const services: CoreServices = {
       },
     };
   },
+  people: ({ api }) => api.internal_DO_NOT_USE_people,
   mentions: ({ products }) => products["@bb/mentions"],
   interactions: ({ products }) => products["@bb/interactions"],
   "environment-providers": ({ products }) =>
@@ -148,6 +159,7 @@ const services: CoreServices = {
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
   access: ({ api }) => accessCalls(() => api.sdk),
+  sharing: ({ api }) => sharingOnServer(api),
   "server-move": ({ api }) => serverMoveService(() => api.sdk),
   sdk: ({ api }) => later(() => api.sdk),
 };
@@ -259,5 +271,6 @@ export const coreEvents: CoreEvents = {
   "terminals/typed": "experimental_terminal.input",
   "system/changed": "system.changed",
   "system/configChanged": "system.configChanged",
+  "people/changed": "people.changed",
   "system/connectionChanged": "connection.changed",
 };

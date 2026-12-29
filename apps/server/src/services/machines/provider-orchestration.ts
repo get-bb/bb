@@ -492,6 +492,8 @@ export function askMachineLaunch(
     key: string;
     lifetime: "thread" | "standalone";
     ownerThreadId?: string;
+    /** Whose machine it is, when that isn't the owner of this bb. */
+    ownerUserId?: string | null;
     record: PluginMachineProviderRecord;
     inputs: JsonValue | null;
   },
@@ -502,6 +504,8 @@ export function askMachineLaunch(
     row !== null &&
     (row.machineProviderId !== args.record.provider.id ||
       row.ownerThreadId !== (args.ownerThreadId ?? null) ||
+      (args.ownerUserId !== undefined &&
+        row.ownerUserId !== args.ownerUserId) ||
       (row.phase === "creating" &&
         JSON.stringify(row.inputs) !== JSON.stringify(args.inputs)))
   ) {
@@ -551,6 +555,10 @@ export function askMachineLaunch(
       machineOperationId: operationId,
       launchKey: args.key,
       ownerThreadId: args.ownerThreadId ?? null,
+      // Somebody's own machine is theirs alone until they share it.
+      ...(args.ownerUserId == null
+        ? {}
+        : { ownerUserId: args.ownerUserId, isShared: false }),
       inputs: args.inputs,
       attempt,
       phase: "creating",
@@ -596,6 +604,7 @@ export async function submitMachine(
     inputs: JsonValue | null;
     ownerThreadId?: string;
   },
+  ownerUserId: string | null = null,
 ): Promise<Host> {
   const key = args.key ?? `machine-${randomUUID()}`;
   if (args.ownerThreadId !== undefined) {
@@ -614,6 +623,7 @@ export async function submitMachine(
     ...(args.ownerThreadId === undefined
       ? {}
       : { ownerThreadId: args.ownerThreadId }),
+    ownerUserId,
     record: prepared.record,
     inputs: prepared.inputs,
   });

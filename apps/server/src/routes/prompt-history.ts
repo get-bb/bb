@@ -9,6 +9,7 @@ import {
   type PublicApiSchema,
 } from "@bb/server-contract";
 import { ApiError } from "../errors.js";
+import { runForCaller } from "../services/plugins/plugin-actor.js";
 import { parseBoundedPositiveOptionalInteger } from "../services/lib/validation.js";
 import type { AppDeps } from "../types.js";
 
@@ -26,8 +27,10 @@ export function registerPromptHistoryRoutes(app: Hono, deps: AppDeps): void {
       value: query.limit,
     });
     return context.json(
-      await deps.promptHistory.use((history) =>
-        history.list({ limit, cursor: query.cursor }),
+      await runForCaller(context, () =>
+        deps.promptHistory.use((history) =>
+          history.list({ limit, cursor: query.cursor }),
+        ),
       ),
     );
   });

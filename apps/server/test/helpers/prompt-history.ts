@@ -1,4 +1,5 @@
 import {
+  getOwnerUserId,
   listQueuedThreadMessages,
   promptHistoryEntries,
   type DbConnection,
@@ -38,6 +39,7 @@ export function createTestPromptHistory(db: DbConnection): PromptHistory {
     ),
     async (threadId) =>
       listQueuedThreadMessages(db, threadId).map(toThreadQueuedMessage),
+    async () => ({ id: getOwnerUserId(db), isOwner: true }),
   );
   const onError = (error: unknown) => {
     throw error;

@@ -1,6 +1,8 @@
 // Runtime half of a @get-bb/plugin contract: names, wire methods and call
 // envelopes. The server, the app and machine workers all use this one mapping.
 import type {
+  PluginAccess,
+  PluginRpcAccess,
   PluginRpcContract,
   StandardSchemaV1,
   StandardSchemaV1Issue,
@@ -20,6 +22,8 @@ export interface GraphMember {
   readonly output?: StandardSchemaV1;
   readonly payload?: StandardSchemaV1;
   readonly description?: string;
+  /** Who else may use it. Only the owner of the bb without one. */
+  readonly access?: PluginAccess;
   readonly tags?: (value: {
     readonly id: unknown;
     readonly input: unknown;
@@ -278,15 +282,57 @@ export function envelope(member: GraphMember): Envelope {
   return made;
 }
 
+const placeFields = {
+  thread: ["threadId", "threadIds"],
+  project: ["projectId", "projectIds"],
+  environment: ["environmentId", "environmentIds"],
+  machine: ["hostId", "hostIds"],
+} as const;
+
+/** The IDs under one of the names, or undefined when none of them is there. */
+function idsIn(value: unknown, names: readonly string[]): string[] | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const ids = names
+    .map((name) => Reflect.get(value, name) as unknown)
+    .filter((found) => found !== undefined && found !== null)
+    .flat();
+  return ids.length && ids.every((id) => typeof id === "string")
+    ? (ids as string[])
+    : undefined;
+}
+
+/** The places that a value names, for an `access` that asks for a role there. */
+export function namedPlaces(access: PluginAccess, value: unknown): string[] {
+  if (typeof access === "string") return [];
+  const place = Object.keys(access)[0] as keyof typeof placeFields;
+  return idsIn(value, placeFields[place]) ?? idsIn(value, ["keys"]) ?? [];
+}
+
+function accessOf(member: GraphMember): PluginRpcAccess | undefined {
+  const { access, id, input } = member;
+  if (access === undefined) return undefined;
+  return {
+    rule: access,
+    places(packed) {
+      const values = envelope(member).unpack(packed);
+      const named = namedPlaces(access, input && values[id ? 1 : 0]);
+      if (named.length || !id) return named;
+      return typeof values[0] === "string" ? [values[0]] : [];
+    },
+  };
+}
+
 /** The RPC contract behind a service's methods and states. */
 export function rpcContract(service: GraphService): PluginRpcContract {
   const contract: Record<string, PluginRpcContract[string]> = {};
   for (const [name, member] of Object.entries(service.members)) {
     if (member.kind !== "method" && member.kind !== "state") continue;
     const { input, output } = envelope(member);
+    const access = accessOf(member);
     contract[wireMethod(service.id, name)] = {
       input,
       output,
+      ...(access === undefined ? {} : { experimental_access: access }),
       ...(member.description === undefined
         ? {}
         : { experimental_description: member.description }),
@@ -375,6 +421,7 @@ const bbOnlyServices: ReadonlySet<string> = new Set([
   "plugin-use",
   "sdk",
   "setup-guide",
+  "sharing",
   "skill-registry",
   "terminal-shells",
   "thread-writes",

@@ -18,6 +18,7 @@ export default definePlugin({
     ctx.cli.register(
       defineCli({
         name: "bulk-reply",
+        access: "everyone",
         summary: "Send one message to several threads",
         commands: {
           send: cliCommand({

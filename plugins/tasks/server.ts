@@ -1,5 +1,6 @@
 import { definePlugin } from "@get-bb/plugin/server";
 
+import { createTasksAccess } from "./access";
 import { createStore, registerHandlers } from "./api";
 import { registerAttachments } from "./attachments";
 import { registerTasksCli } from "./cli";
@@ -38,26 +39,33 @@ export default definePlugin({
         for (const { id, projectId } of changed) announce({ id, projectId });
       },
     };
-    const store = createStore(ctx.storage.sqlite());
+    const access = createTasksAccess(ctx, createStore(ctx.storage.sqlite()));
+    const { store } = access;
     const handlers = registerHandlers(services, store);
     const ui = ctx.provide(TasksUi, {
-      ...handlers,
-      ...delegationHandlers(services, store),
+      ...access.handlers(handlers),
+      ...access.handlers(delegationHandlers(services, store)),
       ping: () => ({ ok: true as const, version: TASKS_PLUGIN_VERSION }),
     });
-    const tasks = ctx.provide(Tasks, publicTasks(handlers));
+    const tasks = ctx.provide(
+      Tasks,
+      access.handlers({
+        ...publicTasks(handlers),
+        canEdit: (taskId: string) => access.canEdit(taskId),
+      }),
+    );
     function announce(task: TaskRef) {
       void tasks.emit("changed", task).catch((error: unknown) => {
         ctx.log.warn(`Could not announce task ${task.id}: ${String(error)}`);
       });
     }
 
-    registerAttachments(services, store.tasks);
-    registerTasksCli(services, store, {
+    registerAttachments(services, store.tasks, { within: access.within });
+    registerTasksCli({ ...services, cli: access.cli }, store, {
       name: TASKS_PLUGIN_NAME,
       version: TASKS_PLUGIN_VERSION,
     });
-    registerMentions(services, store);
+    registerMentions(services, store, access);
     await registerLifecycle(services, store);
   },
 });

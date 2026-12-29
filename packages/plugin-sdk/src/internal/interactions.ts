@@ -82,7 +82,14 @@ export function interactionService(
           : result;
       if (signal.aborted) return cancelled();
       const value = await validate(contract.output, result.value, "output");
-      return signal.aborted ? cancelled() : { outcome: "submitted", value };
+      const personId = result.experimental_personId;
+      return signal.aborted
+        ? cancelled()
+        : {
+            outcome: "submitted",
+            value,
+            ...(personId === undefined ? {} : { personId }),
+          };
     },
   };
 }

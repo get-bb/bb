@@ -22,6 +22,7 @@
     "bb-plugin-custom-instructions": "workspace:*",
     "bb-plugin-drafts": "workspace:*",
     "bb-plugin-bulk-reply": "workspace:*",
+    "bb-plugin-bb--share": "workspace:*",
     "bb-plugin-environment-git-worktree": "workspace:*",
     "bb-plugin-environment-modal-sandbox": "workspace:*",
     "bb-plugin-environment-personal-workspace": "workspace:*",
