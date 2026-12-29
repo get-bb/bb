@@ -157,6 +157,7 @@ export default definePlugin({
 
     agents.tool({
       name: "bb_workflow_run",
+      alwaysListed: true,
       access: "everyone",
       presentation: {
         label: { pending: "Starting workflow", completed: "Started workflow" },
