@@ -16,7 +16,6 @@ export * from "./prompt/follow-up-submit-mode.js";
 export * from "./prompt/threadDetailPromptSubmission.js";
 export * from "./prompt/threadQueuedMessages.js";
 export * from "./prompt/effective-prompt-mode.js";
-export * from "./prompt/permission-mode-options.js";
 export * from "./prompt/mentions/plugin-mention-triggers.js";
 export * from "./prompt/mentions/types.js";
 export * from "./prompt/mentions/mention-candidates.js";

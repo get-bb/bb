@@ -25,7 +25,7 @@ import {
   invalidateSystemConfig,
 } from "@/hooks/cache-owners/system-cache-effects";
 import { machineEnvironmentQueryKey } from "@/hooks/queries/query-keys";
-import { SettingsInfoNote } from "./SettingsInfoNote";
+import { SettingsInfoNote } from "@bb/shared-ui/settings-info-note";
 
 const GLOBAL_SCOPE = "global";
 

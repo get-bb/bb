@@ -7,7 +7,7 @@ import { Input } from "@bb/shared-ui/input";
 import { Switch } from "@bb/shared-ui/switch";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { appToast } from "@/components/ui/app-toast";
-import { SettingsInfoNote } from "./SettingsInfoNote";
+import { SettingsInfoNote } from "@bb/shared-ui/settings-info-note";
 import {
   ConfirmDeleteDialog,
   ConfirmDeleteDialogContent,

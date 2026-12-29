@@ -2,7 +2,7 @@ import { useRef } from "react";
 import {
   ProjectRenameDialogContent,
   type ProjectRenameDialogTarget,
-} from "./ProjectRenameDialog";
+} from "@bb/shared-ui/project-rename-dialog";
 import { PROJECT_IDS, PROJECT_NAMES } from "../../../.ladle/story-fixtures";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 import { DialogStage } from "../../../.ladle/story-dialog-stage";

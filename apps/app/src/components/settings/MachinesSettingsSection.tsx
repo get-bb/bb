@@ -51,7 +51,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { getSettingsTargetPath } from "@/lib/settings-sections";
-import { SettingsInfoNote } from "./SettingsInfoNote";
+import { SettingsInfoNote } from "@bb/shared-ui/settings-info-note";
 
 const PERMISSION_MODE_PRESENTATION: Record<
   PermissionMode,

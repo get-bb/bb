@@ -1,14 +1,14 @@
 import { capitalize } from "@bb/thread-view";
 import { useId, useState, type FormEvent, type RefObject } from "react";
-import { Button } from "@bb/shared-ui/button";
+import { Button } from "./button";
 import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@bb/shared-ui/dialog";
-import { Input } from "@bb/shared-ui/input";
-import { useNameValidation } from "@bb/shared-ui/rename-dialog";
+} from "./dialog";
+import { Input } from "./input";
+import { useNameValidation } from "./rename-dialog";
 
 interface RenameDialogContentProps {
   entityLabel: string;
@@ -51,10 +51,7 @@ export function RenameDialogContent({
           Choose a new name for this {entityLabel}.
         </DialogDescription>
       </DialogHeader>
-      <form
-        className="space-y-4"
-        onSubmit={handleSubmit}
-      >
+      <form className="space-y-4" onSubmit={handleSubmit}>
         <div className="space-y-2">
           <Input
             ref={inputRef}

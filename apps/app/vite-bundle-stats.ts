@@ -115,7 +115,9 @@ export function computeBundleStats(
       imports: [...chunk.imports].sort(),
       appModules: chunk.moduleIds
         .map((id) => relative(appDir, id).split(sep).join("/"))
-        .filter((id) => id.startsWith("src/"))
+        .filter((id) =>
+          /^(src|\.\.\/\.\.\/packages\/shared-ui\/src)\//.test(id),
+        )
         .sort(),
       facade:
         chunk.facadeModuleId === null

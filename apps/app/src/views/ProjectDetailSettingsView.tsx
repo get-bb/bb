@@ -22,7 +22,7 @@ import { ProjectPathDialog } from "@/components/dialogs/ProjectPathDialog";
 import {
   ProjectDeleteDialog,
   type ProjectDeleteDialogTarget,
-} from "@/components/dialogs/ProjectDeleteDialog";
+} from "@bb/shared-ui/project-delete-dialog";
 import {
   ProjectMachineSetupDialog,
   type ProjectMachineSetupDialogTarget,
@@ -30,7 +30,7 @@ import {
 import {
   ProjectRenameDialog,
   type ProjectRenameDialogTarget,
-} from "@/components/dialogs/ProjectRenameDialog";
+} from "@bb/shared-ui/project-rename-dialog";
 import {
   ProjectSourceDeleteDialog,
   type ProjectSourceDeleteDialogTarget,

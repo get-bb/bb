@@ -415,6 +415,21 @@
       "types": "./src/components/ui/rename-dialog.tsx",
       "default": "./src/components/ui/rename-dialog.tsx"
     },
+    "./rename-dialog-content": {
+      "source": "./src/components/ui/rename-dialog-content.tsx",
+      "types": "./src/components/ui/rename-dialog-content.tsx",
+      "default": "./src/components/ui/rename-dialog-content.tsx"
+    },
+    "./project-rename-dialog": {
+      "source": "./src/components/ui/project-rename-dialog.tsx",
+      "types": "./src/components/ui/project-rename-dialog.tsx",
+      "default": "./src/components/ui/project-rename-dialog.tsx"
+    },
+    "./project-delete-dialog": {
+      "source": "./src/components/ui/project-delete-dialog.tsx",
+      "types": "./src/components/ui/project-delete-dialog.tsx",
+      "default": "./src/components/ui/project-delete-dialog.tsx"
+    },
     "./rename-session-dialog": {
       "source": "./src/components/ui/rename-session-dialog.tsx",
       "types": "./src/components/ui/rename-session-dialog.tsx",
@@ -629,6 +644,11 @@
       "source": "./src/components/ui/list-loading-placeholder.tsx",
       "types": "./src/components/ui/list-loading-placeholder.tsx",
       "default": "./src/components/ui/list-loading-placeholder.tsx"
+    },
+    "./settings-info-note": {
+      "source": "./src/components/ui/settings-info-note.tsx",
+      "types": "./src/components/ui/settings-info-note.tsx",
+      "default": "./src/components/ui/settings-info-note.tsx"
     },
     "./settings-section": {
       "source": "./src/components/ui/settings-section.tsx",

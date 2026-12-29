@@ -7,7 +7,7 @@ import { SettingsSlotEntryMount } from "@/components/settings/SettingsSlotEntryM
 import { useSettingsNavState } from "@/components/settings/settings-nav";
 import { useRevealSettingsSearchTarget } from "@/components/settings/useRevealSettingsSearchTarget";
 import { PageShell } from "@/components/ui/page-shell.js";
-import { SettingsInfoNote } from "@/components/settings/SettingsInfoNote";
+import { SettingsInfoNote } from "@bb/shared-ui/settings-info-note";
 import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useSettingsSections } from "@/lib/settings-section-memory";

@@ -1,7 +1,7 @@
 import {
   ConfirmDeleteDialog,
   ConfirmDeleteDialogContent,
-} from "@bb/shared-ui/confirm-delete-dialog";
+} from "./confirm-delete-dialog";
 
 export interface ProjectDeleteDialogTarget {
   id: string;

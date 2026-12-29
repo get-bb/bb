@@ -1,7 +1,7 @@
 import {
   ProjectDeleteDialogContent,
   type ProjectDeleteDialogTarget,
-} from "./ProjectDeleteDialog";
+} from "@bb/shared-ui/project-delete-dialog";
 import { PROJECT_IDS, PROJECT_NAMES } from "../../../.ladle/story-fixtures";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 import { DialogStage } from "../../../.ladle/story-dialog-stage";

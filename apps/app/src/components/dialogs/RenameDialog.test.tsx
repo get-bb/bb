@@ -3,7 +3,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RenameDialog } from "@bb/shared-ui/rename-dialog";
-import { RenameDialogContent } from "./RenameDialogContent";
+import { RenameDialogContent } from "@bb/shared-ui/rename-dialog-content";
 
 function RenameDialogHarness({ open }: { open: boolean }) {
   return (

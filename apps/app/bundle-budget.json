@@ -354,8 +354,12 @@
     "src/components/plugin/management/UpdatePluginDialog.tsx": ["boot"],
     "src/hooks/useLocalOpenTargets.ts": ["boot"],
     "src/components/dialogs/ProjectPathDialog.tsx": ["boot"],
-    "src/components/dialogs/ProjectRenameDialog.tsx": ["boot"],
-    "src/components/dialogs/ProjectDeleteDialog.tsx": ["boot"],
+    "../../packages/shared-ui/src/components/ui/project-rename-dialog.tsx": [
+      "boot"
+    ],
+    "../../packages/shared-ui/src/components/ui/project-delete-dialog.tsx": [
+      "boot"
+    ],
     "src/components/dialogs/ThreadDeleteDialog.tsx": ["boot"],
     "src/components/dialogs/ThreadArchiveDialog.tsx": ["boot"],
     "src/components/settings/SettingsSidebar.tsx": ["boot"],

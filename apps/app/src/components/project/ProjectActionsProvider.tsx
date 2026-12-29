@@ -22,11 +22,11 @@ import { LazyProjectPathDialog } from "@/components/dialogs/LazyProjectPathDialo
 import type {
   ProjectDeleteDialogProps,
   ProjectDeleteDialogTarget,
-} from "@/components/dialogs/ProjectDeleteDialog";
+} from "@bb/shared-ui/project-delete-dialog";
 import type {
   ProjectRenameDialogProps,
   ProjectRenameDialogTarget,
-} from "@/components/dialogs/ProjectRenameDialog";
+} from "@bb/shared-ui/project-rename-dialog";
 import { defineSplit } from "@/lib/define-split";
 import { getRootComposeRoutePath } from "@/lib/route-paths";
 
@@ -34,7 +34,7 @@ const ProjectRenameDialog = defineSplit<ProjectRenameDialogProps>({
   id: "project-rename-dialog",
   tier: "preload",
   load: () =>
-    import("@/components/dialogs/ProjectRenameDialog").then(
+    import("@bb/shared-ui/project-rename-dialog").then(
       (module) => module.ProjectRenameDialog,
     ),
   loading: () => null,
@@ -46,7 +46,7 @@ const ProjectDeleteDialog = defineSplit<ProjectDeleteDialogProps>({
   id: "project-delete-dialog",
   tier: "preload",
   load: () =>
-    import("@/components/dialogs/ProjectDeleteDialog").then(
+    import("@bb/shared-ui/project-delete-dialog").then(
       (module) => module.ProjectDeleteDialog,
     ),
   loading: () => null,
