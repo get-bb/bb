@@ -115,6 +115,7 @@ export interface ChangeEvents {
   host: HostChange;
   system: ChangeEvent<"system:changed">;
   config: ChangeEvent<"system:config-changed">;
+  connection: ChangeEvent<"realtime:connection">;
 }
 
 export interface AppInteractions {

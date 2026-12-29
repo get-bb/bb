@@ -28,6 +28,8 @@ export interface GraphMember {
   /** Set when the value is a record that callers follow one key at a time. */
   readonly keyTags?: (key: string) => readonly string[];
   readonly retryable?: boolean;
+  /** A hook whose listeners get `next` and wrap the ones after them. */
+  readonly waterfall?: boolean;
   readonly alias?: string | GraphAlias;
   /** A slot that shows one plugin at a time, or its owner's own part. */
   readonly replaceable?: {
@@ -395,4 +397,26 @@ export function refuseBbOnly(services: readonly GraphService[]): void {
     throw new Error(
       `"${service.id}" is only for plugins that ship with bb, because it can change in any release`,
     );
+}
+
+type ListenTo = (
+  name: string,
+  listener: unknown,
+  options?: unknown,
+) => () => void;
+/** The same as `on`, for one event. */
+export function onceOf(on: ListenTo): ListenTo {
+  return (name, listener, options) => {
+    if (typeof listener !== "function")
+      throw new TypeError(`ctx.once("${name}") needs a function`);
+    const stop = on(
+      name,
+      (...args: unknown[]) => {
+        stop();
+        return Reflect.apply(listener, undefined, args) as unknown;
+      },
+      options,
+    );
+    return stop;
+  };
 }
