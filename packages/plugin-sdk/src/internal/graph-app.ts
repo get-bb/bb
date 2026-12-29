@@ -469,6 +469,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           implementation,
         );
       provided.add(service.id);
+      return clients[contextKey(service.id)];
     },
     inject(
       services: readonly GraphService[],

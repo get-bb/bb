@@ -35,6 +35,17 @@ const Model = defineService(
 const component = () => null;
 
 describe("an app entry", () => {
+  it("adds to a slot of the service it provides", async () => {
+    const app = await loadPluginApp(
+      definePlugin({
+        provides: [View],
+        apply: (ctx) =>
+          ctx.provide(View, {}).footer.add({ id: "own", component }),
+      }),
+    );
+    expect(addedTo(app, View, "footer").map(({ id }) => id)).toEqual(["own"]);
+  });
+
   it("only adds during apply, and starts its effects later", async () => {
     const start = vi.fn();
     const services = [Shell, View] as const;

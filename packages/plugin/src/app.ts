@@ -40,11 +40,15 @@ export type AppContext<
   readonly on: OnInApp<D>;
   /** The same as `on`, but only for the first time. */
   readonly once: OnInApp<D>;
-  /** Provide a service with `local` members. A service with only slots needs no call. */
+  /**
+   * Provide a service with `local` members. A service with only slots needs no
+   * call. The result is the service as others see it, so that this entry can add
+   * to its own slots.
+   */
   provide<T extends P[number]>(
     service: T,
     implementation: Implementation<NoInfer<T>>,
-  ): void;
+  ): Client<T, "app">;
   /** Start work once this version is live, and clean it up when it is replaced. */
   effect(start: () => Cleanup | void): void;
   /**

@@ -135,5 +135,8 @@ export const app = App.definePlugin({
     ctx.on("notes/added", ({ text }) => {
       ctx.log.info(text.trim());
     });
+    ctx
+      .provide(NotesView, {} as never)
+      .header.add({ id: "own", component: () => null });
   },
 });
