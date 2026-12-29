@@ -8,6 +8,11 @@ import {
 import { Pill } from "@bb/shared-ui/pill";
 import { useRouteAnchorDelegate } from "@/components/ui/app-route-anchor";
 import { usePluginCss } from "@/lib/plugin-css";
+import {
+  recordPluginCrash,
+  removeSensitiveText,
+  type PluginCrash,
+} from "@/lib/plugin-crash-log";
 import { pluginRootProps } from "@/lib/portal-scope";
 import {
   PluginContext,
@@ -21,35 +26,20 @@ const crashedSlotInstances = new Map<string, string | undefined>();
 const PLUGIN_SLOT_CRASH_TEXT_LIMIT = 1_000;
 const PLUGIN_SLOT_CRASH_STACK_LIMIT = 4_000;
 
-export interface PluginSlotCrash {
-  name: string;
-  message: string;
-  stack: string | null;
-}
-
-interface RecordedPluginSlotCrash extends PluginSlotCrash {
-  slotKind: string;
-  slotId: string;
-}
-
-const lastSlotCrashByPlugin = new Map<string, RecordedPluginSlotCrash>();
-
-export function getLastPluginSlotCrash(
-  pluginId: string,
-): RecordedPluginSlotCrash | undefined {
-  return lastSlotCrashByPlugin.get(pluginId);
-}
-
 function readCrashText(read: () => unknown, limit: number): string | null {
   try {
     const value = read();
-    return typeof value === "string" ? value.slice(0, limit) : null;
+    return typeof value === "string"
+      ? removeSensitiveText(value.slice(0, limit))
+      : null;
   } catch {
     return null;
   }
 }
 
-function summarizeSlotCrash(error: unknown): PluginSlotCrash {
+function summarizeSlotCrash(
+  error: unknown,
+): Pick<PluginCrash, "name" | "message" | "stack"> {
   const field = (key: string, limit: number) =>
     typeof error === "object" && error !== null
       ? readCrashText(() => Reflect.get(error, key), limit)
@@ -126,7 +116,6 @@ export function resetCrashedPluginSlots(pluginId: string): void {
 
 export function resetAllCrashedPluginSlotsForTest(): void {
   crashedSlotInstances.clear();
-  lastSlotCrashByPlugin.clear();
 }
 
 function CrashedPluginChip({ pluginId }: { pluginId: string }) {
@@ -150,7 +139,7 @@ interface PluginSlotBoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
   resetKey?: string;
-  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
+  onCrash?: (pluginId: string) => void;
 }
 
 interface PluginSlotBoundaryState {
@@ -213,10 +202,16 @@ class PluginSlotBoundary extends Component<
     this.ownedStateReleases.clear();
     crashedSlotInstances.set(this.props.instanceKey, this.props.resetKey);
     const crash = summarizeSlotCrash(error);
-    lastSlotCrashByPlugin.set(this.props.pluginId, {
+    recordPluginCrash({
+      at: Date.now(),
+      pluginId: this.props.pluginId,
       slotKind: this.props.slotKind,
       slotId: this.props.slotId,
       ...crash,
+      componentStack: readCrashText(
+        () => info.componentStack,
+        PLUGIN_SLOT_CRASH_STACK_LIMIT,
+      ),
     });
     console.warn(
       this.props.resetKey === undefined
@@ -225,7 +220,7 @@ class PluginSlotBoundary extends Component<
       info.componentStack,
     );
     try {
-      this.props.onCrash?.(this.props.pluginId, crash);
+      this.props.onCrash?.(this.props.pluginId);
     } catch (notifyError) {
       console.warn(
         `[plugin:${this.props.pluginId}] slot crash notifier failed`,
@@ -280,7 +275,7 @@ interface PluginSlotMountProps {
   crashResetKey?: string;
   instanceId?: string;
   wrapRoot?: boolean;
-  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
+  onCrash?: (pluginId: string) => void;
 }
 
 export function PluginSlotMount({

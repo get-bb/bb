@@ -6,7 +6,7 @@ import {
 } from "react";
 import type { ExclusiveResolution } from "@/lib/plugin-replacement-preference";
 import type { ResolvedReplacement } from "@/lib/plugin-slot-resolvers";
-import { PluginSlotMount, type PluginSlotCrash } from "./PluginSlotMount";
+import { PluginSlotMount } from "./PluginSlotMount";
 
 interface PluginReplacementRegistration {
   id: string;
@@ -30,7 +30,7 @@ export function PluginReplacementSlot<
   slotKind,
 }: {
   children: (registration: Registration, Original: ComponentType) => ReactNode;
-  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
+  onCrash?: (pluginId: string) => void;
   original: ReactNode;
   replacement:
     | ResolvedReplacement<Registration>

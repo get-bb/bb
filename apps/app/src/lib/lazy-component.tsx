@@ -20,8 +20,7 @@ export function lazyComponent<T extends ComponentType<any>>(
   sequence += 1;
   const Split = defineSplit<P>({
     id: `lazy-component-${sequence}`,
-    load: () =>
-      load().then((module): ComponentType<P> => module.default),
+    load: () => load().then((module): ComponentType<P> => module.default),
     loading: NotYetLoaded,
     error: FailedToLoad,
     tier: "preload",

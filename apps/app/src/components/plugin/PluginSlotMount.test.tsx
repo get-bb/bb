@@ -5,12 +5,20 @@ import { lazy, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  getLastPluginSlotCrash,
   PluginSlotMount,
   resetAllCrashedPluginSlotsForTest,
   resetCrashedPluginSlots,
 } from "./PluginSlotMount";
+import {
+  forgetLoadedPluginCrashesForTest,
+  getPluginCrashes,
+} from "@/lib/plugin-crash-log";
 import { applyPluginCss, resetPluginCssForTest } from "@/lib/plugin-css";
+
+function storedCrash(pluginId: string) {
+  forgetLoadedPluginCrashesForTest();
+  return getPluginCrashes().find((crash) => crash.pluginId === pluginId);
+}
 
 function Bomb(): never {
   throw new Error("kaboom");
@@ -22,6 +30,7 @@ function Healthy() {
 
 describe("PluginSlotMount", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     resetAllCrashedPluginSlotsForTest();
     resetPluginCssForTest();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -87,14 +96,8 @@ describe("PluginSlotMount", () => {
       rejectChunk(new Error("Failed to fetch dynamically imported module"));
     });
 
-    expect(onCrash).toHaveBeenCalledWith("split", {
-      name: "Error",
-      message: "Failed to fetch dynamically imported module",
-      stack: expect.stringContaining(
-        "Failed to fetch dynamically imported module",
-      ),
-    });
-    expect(getLastPluginSlotCrash("split")).toMatchObject({
+    expect(onCrash).toHaveBeenCalledWith("split");
+    expect(storedCrash("split")).toMatchObject({
       slotKind: "threadPanelTab",
       slotId: "diff",
       message: "Failed to fetch dynamically imported module",
@@ -189,24 +192,13 @@ describe("PluginSlotMount", () => {
     expect(screen.getByText("healthy slot")).toBeDefined();
   });
 
-  it("passes the caught exception to onCrash and keeps it after the slot is reloaded", () => {
-    const onCrash = vi.fn();
+  it("keeps the caught exception after the slot and the page are reloaded", () => {
+    const before = Date.now();
     const first = render(
-      <PluginSlotMount
-        pluginId="broken"
-        slotKind="navPanel"
-        slotId="board"
-        onCrash={onCrash}
-      >
+      <PluginSlotMount pluginId="broken" slotKind="navPanel" slotId="board">
         <Bomb />
       </PluginSlotMount>,
     );
-    const crash = {
-      name: "Error",
-      message: "kaboom",
-      stack: expect.stringContaining("kaboom"),
-    };
-    expect(onCrash).toHaveBeenCalledWith("broken", crash);
 
     first.unmount();
     resetCrashedPluginSlots("broken");
@@ -217,11 +209,18 @@ describe("PluginSlotMount", () => {
     );
 
     expect(screen.getByText("healthy slot")).toBeDefined();
-    expect(getLastPluginSlotCrash("broken")).toEqual({
+    const crash = storedCrash("broken");
+    expect(crash).toEqual({
+      at: expect.any(Number),
+      pluginId: "broken",
       slotKind: "navPanel",
       slotId: "board",
-      ...crash,
+      name: "Error",
+      message: "kaboom",
+      stack: expect.stringContaining("kaboom"),
+      componentStack: expect.stringContaining("Bomb"),
     });
+    expect(crash?.at).toBeGreaterThanOrEqual(before);
   });
 
   it("caps the recorded stack and tolerates non-Error throws", () => {
@@ -233,33 +232,26 @@ describe("PluginSlotMount", () => {
     function StringBomb(): never {
       throw "plain string";
     }
-    const onCrash = vi.fn();
     render(
       <>
-        <PluginSlotMount
-          pluginId="long"
-          slotKind="homepageSection"
-          slotId="a"
-          onCrash={onCrash}
-        >
+        <PluginSlotMount pluginId="long" slotKind="homepageSection" slotId="a">
           <LongStackBomb />
         </PluginSlotMount>
         <PluginSlotMount
           pluginId="string"
           slotKind="homepageSection"
           slotId="b"
-          onCrash={onCrash}
         >
           <StringBomb />
         </PluginSlotMount>
       </>,
     );
 
-    const long = getLastPluginSlotCrash("long");
+    const long = storedCrash("long");
     expect(long?.name).toBe("TypeError");
     expect(long?.message).toBe("deep");
     expect(long?.stack?.length).toBeLessThanOrEqual(4_000);
-    expect(onCrash).toHaveBeenCalledWith("string", {
+    expect(storedCrash("string")).toMatchObject({
       name: "Error",
       message: "plain string",
       stack: null,
@@ -292,7 +284,6 @@ describe("PluginSlotMount", () => {
         stack: "TypeError: foreign",
       };
     }
-    const onCrash = vi.fn();
     render(
       <>
         {[
@@ -306,7 +297,6 @@ describe("PluginSlotMount", () => {
             pluginId={String(pluginId)}
             slotKind="homepageSection"
             slotId="a"
-            onCrash={onCrash}
           >
             {typeof Thrower === "function" ? <Thrower /> : null}
           </PluginSlotMount>
@@ -316,22 +306,22 @@ describe("PluginSlotMount", () => {
     );
 
     expect(screen.getByText("healthy slot")).toBeDefined();
-    expect(onCrash).toHaveBeenCalledWith("getter", {
+    expect(storedCrash("getter")).toMatchObject({
       name: "Error",
       message: "getter",
       stack: null,
     });
-    expect(onCrash).toHaveBeenCalledWith("nullproto", {
+    expect(storedCrash("nullproto")).toMatchObject({
       name: "Error",
       message: "Unknown error",
       stack: null,
     });
-    expect(onCrash).toHaveBeenCalledWith("objmsg", {
+    expect(storedCrash("objmsg")).toMatchObject({
       name: "Error",
       message: "Error: [object Object]",
       stack: expect.any(String),
     });
-    expect(onCrash).toHaveBeenCalledWith("foreign", {
+    expect(storedCrash("foreign")).toMatchObject({
       name: "TypeError",
       message: "foreign",
       stack: "TypeError: foreign",
