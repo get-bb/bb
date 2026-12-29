@@ -1,5 +1,8 @@
-import { QueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
+import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
+import { ThreadActionCollectors } from "@/lib/thread-actions/thread-action-registry";
 import { isPluginAppDefinition } from "@/lib/plugin-app-definition";
 import { installPluginRuntime } from "@/lib/plugin-frontend";
 import { setPluginSlotRegistrations } from "@/lib/plugin-slots";
@@ -28,5 +31,19 @@ export function registerThreadPagePlugin(
         queryClient,
       ),
     ),
+  );
+}
+
+export function ThreadPageActionCollectors({
+  requestRename,
+}: {
+  requestRename: (threadId: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  useState(() => registerThreadPagePlugin(queryClient));
+  return (
+    <PluginActionContextProvider>
+      <ThreadActionCollectors requestRename={requestRename} />
+    </PluginActionContextProvider>
   );
 }

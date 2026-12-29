@@ -3,10 +3,9 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setPluginSlotRegistrations } from "@/lib/plugin-slots";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
+import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
 import {
   resetThreadActionRegistryForTest,
-  ThreadActionCollectors,
   ThreadActionSurfaceVisibility,
 } from "@/lib/thread-actions/thread-action-registry";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
@@ -69,10 +68,7 @@ it("a hidden plugin thread list mounts no rows and subscribes no thread ids", as
   );
   const rendered = render(
     <SidebarThreadListHarness queryClient={seedSidebarQueryClient(250)}>
-      <ThreadActionCollectors
-        coreRegistrations={CORE_THREAD_ACTIONS}
-        requestRename={() => {}}
-      />
+      <ThreadPageActionCollectors requestRename={() => {}} />
       <ThreadActionSurfaceVisibility visible={false}>
         <SidebarThreadListContent
           replacement={replacement}

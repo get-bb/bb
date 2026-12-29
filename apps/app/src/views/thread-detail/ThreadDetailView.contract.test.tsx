@@ -237,10 +237,7 @@ async function mountThreadView(
         element: (
           <PluginActionContextProvider>
             <PluginActionContextBinderProbe />
-            <ThreadActionCollectors
-              coreRegistrations={[]}
-              requestRename={() => undefined}
-            />
+            <ThreadActionCollectors requestRename={() => undefined} />
             <DefaultPaneContextProvider
               paneId="main"
               onRequestClose={null}

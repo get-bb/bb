@@ -27,7 +27,7 @@ import {
   makeThreadListEntry,
 } from "@bb/test-helpers/domain-fixtures";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { appToast } from "@/components/ui/app-toast";
+import { toast } from "sonner";
 import {
   environmentQueryKey,
   threadQueryKey,
@@ -44,7 +44,7 @@ import {
 import type { SplitLayout } from "@/lib/split-layout";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
 import { threadRequestsAtom } from "@/lib/thread-requests";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
+import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
 import { holdSidebarThreads } from "@/test/fixtures/related-threads";
 import {
   ThreadActionCollectors,
@@ -327,10 +327,7 @@ function renderSurface(
       <Provider store={store}>
         <MemoryRouter initialEntries={[route]}>
           <CompactViewportOverrideProvider isCompactViewport={surface.compact}>
-            <ThreadActionCollectors
-              coreRegistrations={CORE_THREAD_ACTIONS}
-              requestRename={defaultRequestRename}
-            />
+            <ThreadPageActionCollectors requestRename={defaultRequestRename} />
             {surface.render(options)}
           </CompactViewportOverrideProvider>
         </MemoryRouter>
@@ -848,7 +845,9 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
     await surface.open();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
     await waitFor(() =>
-      expect(sdkThreads.pin).toHaveBeenCalledWith({ threadId: baseThread.id }),
+      expect(sdkThreads.pin).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: baseThread.id }),
+      ),
     );
 
     await surface.open();
@@ -856,9 +855,9 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
       await screen.findByRole("menuitem", { name: "Mark unread" }),
     );
     await waitFor(() =>
-      expect(sdkThreads.markUnread).toHaveBeenCalledWith({
-        threadId: baseThread.id,
-      }),
+      expect(sdkThreads.markUnread).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: baseThread.id }),
+      ),
     );
 
     await surface.open();
@@ -871,9 +870,9 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
       await screen.findByRole("menuitem", { name: "Regenerate title" }),
     );
     await waitFor(() =>
-      expect(sdkThreads.experimental_regenerateTitle).toHaveBeenCalledWith({
-        threadId: baseThread.id,
-      }),
+      expect(sdkThreads.experimental_regenerateTitle).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: baseThread.id }),
+      ),
     );
 
     await surface.open();
@@ -898,14 +897,14 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
       expect.objectContaining({ value: "sec_building" }),
     );
 
-    const copiedToast = vi.spyOn(appToast, "success");
+    const copiedToast = vi.spyOn(toast, "success");
     await surface.open();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
     expect(copyToClipboard).toHaveBeenCalledWith({
       text: `${window.location.origin}/projects/proj_a/threads/thr_target`,
     });
     await waitFor(() =>
-      expect(copiedToast).toHaveBeenCalledWith("Thread link copied", {}),
+      expect(copiedToast).toHaveBeenCalledWith("Thread link copied"),
     );
   });
 
@@ -1232,10 +1231,7 @@ describe("thread action target", () => {
     render(
       <QueryClientProvider client={sidebarQueryClient([baseThread, other])}>
         <MemoryRouter>
-          <ThreadActionCollectors
-            coreRegistrations={[]}
-            requestRename={defaultRequestRename}
-          />
+          <ThreadActionCollectors requestRename={defaultRequestRename} />
           <Header />
           <ThreadActionsContextMenu
             thread={{ id: baseThread.id }}
@@ -1306,10 +1302,7 @@ describe("thread action target outside the sidebar", () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
-          <ThreadActionCollectors
-            coreRegistrations={[]}
-            requestRename={defaultRequestRename}
-          />
+          <ThreadActionCollectors requestRename={defaultRequestRename} />
           <Row />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -1363,10 +1356,7 @@ describe("thread action data input", () => {
       return (
         <QueryClientProvider client={queryClient}>
           <MemoryRouter>
-            <ThreadActionCollectors
-              coreRegistrations={[]}
-              requestRename={defaultRequestRename}
-            />
+            <ThreadActionCollectors requestRename={defaultRequestRename} />
             <ThreadActionSurfaceVisibility visible={visible}>
               {ids.map((id, index) => (
                 <Row key={`${id}-${index}`} id={id} />
@@ -1435,10 +1425,7 @@ describe("thread action data input", () => {
         client={sidebarThreadsWithIds(["thr_row_a", "thr_row_b", "thr_open"])}
       >
         <MemoryRouter>
-          <ThreadActionCollectors
-            coreRegistrations={[]}
-            requestRename={defaultRequestRename}
-          />
+          <ThreadActionCollectors requestRename={defaultRequestRename} />
           <Row id="thr_row_a" />
           <Row id="thr_row_b" />
           <Header id="thr_open" />
@@ -1528,8 +1515,7 @@ describe.each([
         <Provider store={store}>
           <MemoryRouter>
             <CompactViewportOverrideProvider isCompactViewport={compact}>
-              <ThreadActionCollectors
-                coreRegistrations={CORE_THREAD_ACTIONS}
+              <ThreadPageActionCollectors
                 requestRename={defaultRequestRename}
               />
               <ThreadActionsContextMenu
@@ -1587,15 +1573,17 @@ describe.each([
     fireEvent.click(await screen.findByRole("menuitem", { name: "Mark read" }));
     await waitFor(() =>
       expect(sdkThreads.markRead.mock.calls).toEqual([
-        [{ threadId: "thr_read" }],
-        [{ threadId: "thr_unread" }],
+        [expect.objectContaining({ threadId: "thr_read" })],
+        [expect.objectContaining({ threadId: "thr_unread" })],
       ]),
     );
 
     open();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
     await waitFor(() =>
-      expect(sdkThreads.pin.mock.calls).toEqual([[{ threadId: "thr_read" }]]),
+      expect(sdkThreads.pin.mock.calls).toEqual([
+        [expect.objectContaining({ threadId: "thr_read" })],
+      ]),
     );
 
     open();
@@ -1659,7 +1647,12 @@ describe.each([
     fireEvent.click(await screen.findByRole("menuitem", { name: "Off" }));
     await waitFor(() =>
       expect(sdkThreads.update.mock.calls).toEqual([
-        [{ threadId: "thr_read", parentNotifications: "off" }],
+        [
+          expect.objectContaining({
+            threadId: "thr_read",
+            parentNotifications: "off",
+          }),
+        ],
       ]),
     );
   });
@@ -1675,8 +1668,8 @@ describe.each([
     );
     await waitFor(() =>
       expect(sdkThreads.unarchive.mock.calls).toEqual([
-        [{ threadId: "thr_read" }],
-        [{ threadId: "thr_unread" }],
+        [expect.objectContaining({ threadId: "thr_read" })],
+        [expect.objectContaining({ threadId: "thr_unread" })],
       ]),
     );
   });
@@ -1811,10 +1804,7 @@ describe("thread action rows", () => {
         client={sidebarThreadsWithIds(["thr_a", "thr_b", "thr_c"])}
       >
         <MemoryRouter>
-          <ThreadActionCollectors
-            coreRegistrations={[]}
-            requestRename={defaultRequestRename}
-          />
+          <ThreadActionCollectors requestRename={defaultRequestRename} />
           <Row id="thr_a" />
           <Row id="thr_b" />
           <Row id="thr_c" />

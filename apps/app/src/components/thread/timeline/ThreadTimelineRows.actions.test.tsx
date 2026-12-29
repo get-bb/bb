@@ -10,7 +10,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { AppNavigationHostProvider } from "@/lib/app-navigation-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -41,6 +45,7 @@ import { ForkableThread } from "@/test/fixtures/forkable-thread";
 import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { collectThreadChatMessageActions } from "@/lib/plugin-message-actions";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { sdk } from "@/lib/sdk";
 import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
@@ -79,6 +84,8 @@ function ThreadTimelineRows({
 }: ComponentProps<typeof TimelineRowsUnderTest> & { forkable?: boolean }) {
   const threadId =
     props.threadId ?? props.timelineRows[0]?.threadId ?? "thread-1";
+  const queryClient = useQueryClient();
+  useState(() => registerThreadPagePlugin(queryClient));
   return (
     <>
       {forkable ? (

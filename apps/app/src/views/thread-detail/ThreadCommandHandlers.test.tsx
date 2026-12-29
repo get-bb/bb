@@ -14,11 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { PaneContext, type PaneContextValue } from "./PaneContext";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
-import {
-  ThreadActionCollectors,
-  resetThreadActionRegistryForTest,
-} from "@/lib/thread-actions/thread-action-registry";
+import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
+import { resetThreadActionRegistryForTest } from "@/lib/thread-actions/thread-action-registry";
 import { PaneThreadActionCommandHandler } from "./PaneThreadActionCommandHandler";
 import { threadRequestsAtom } from "@/lib/thread-requests";
 import { holdSidebarThreads } from "@/test/fixtures/related-threads";
@@ -132,10 +129,7 @@ function SplitHandlers({
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <MemoryRouter>
-          <ThreadActionCollectors
-            coreRegistrations={CORE_THREAD_ACTIONS}
-            requestRename={() => {}}
-          />
+          <ThreadPageActionCollectors requestRename={() => {}} />
           <AppCommandProvider>
             <PaneContext.Provider
               value={paneContext(

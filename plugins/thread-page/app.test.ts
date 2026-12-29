@@ -15,6 +15,30 @@ it("keeps the ids that people saved, and the places of its parts", async () => {
 
   expect(app.tabs.map(({ id }) => id)).toEqual(["info"]);
   expect(app.messageMetadata.map(({ id }) => id)).toEqual(["time"]);
+  expect(app.threadActions.map(place)).toMatchInlineSnapshot(`
+    [
+      "split 1_open 10",
+      "newThreadInEnvironment 1_open 30",
+      "copyLink 1_open 20",
+      "read 1_state 30",
+      "pin 1_state 20",
+      "parentNotifications 1_state 60",
+      "rename 2_organize 10",
+      "regenerateTitle 2_organize 20",
+      "archive 4_lifecycle ",
+      "delete 4_lifecycle ",
+    ]
+  `);
+  expect(app.messageActions.map(({ id }) => id)).toMatchInlineSnapshot(`
+    [
+      "copyLink",
+      "copy",
+      "edit",
+      "addToChat",
+      "addSelectionToChat",
+      "fork",
+    ]
+  `);
   expect(app.threadInfoRows.map(place)).toMatchInlineSnapshot(`
     [
       "parent 1_thread 10",

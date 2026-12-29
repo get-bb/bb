@@ -375,25 +375,29 @@ away what it knows. Roles are bb's own: a plugin can ask for one, and can't add 
 
 ## 26. The parts around a conversation are a plugin
 
-The Info tab, what a thread belongs to and the time of a message came from
-`core-contributions` in the app: code that already filled the same slots as a
-plugin, but could not be turned off or copied. They are now the bundled Thread page plugin. The rest of the thread
-page, the side panel and the composer will join it, so there is one plugin and not
-one for each part.
+The Info tab, what a thread belongs to, and the actions of threads and messages came
+from `core-contributions` in the app: code that already filled the same slots as a
+plugin, but could not be turned off or copied. They are now the bundled Thread page
+plugin. The rest of the thread page, the side panel and the composer will join it, so
+there is one plugin and not one for each part.
 
-- **Saved data keeps its names.** Folded sections and the Info tab were saved under
-  `bb--core`. `savedPluginId` gives that name to this plugin's parts, so nothing has
-  to be converted and an older bb still finds them. Other plugins see the same
-  names, for example in `segments[].key`.
+- **Saved data keeps its names.** Folded sections, the Info tab and the quick actions
+  of the thread list were saved under `bb--core`. `savedPluginId` gives that name to
+  this plugin's parts, so nothing has to be converted and an older bb still finds
+  them. Other plugins see the same names, for example in `segments[].key` and as the key of a thread action.
 - **Its entries come first.** Entries with the same group and order kept the order
   "bb, then plugins". `plugin-slots.ts` sorts this plugin before the others.
 - **It loads first on a thread.** Like the composer and the thread list, it is among
   the plugins that bb loads before the rest.
-- With the plugin off, a thread opens without these parts.
+- With the plugin off, a thread opens without these parts. Its menu has no Pin or
+  Archive then, and those shortcuts do nothing. The CLI still has both. Once this
+  plugin draws the page itself, bb needs it, as it needs the thread list.
 
-**Checks:** [Info tab tests][thread-info], [context banner tests][thread-context].
+**Checks:** [Info tab tests][thread-info], [context banner tests][thread-context],
+[thread action tests][thread-actions].
 
 [thread-info]: ../../apps/app/src/components/secondary-panel/info/ThreadInfo.test.tsx
+[thread-actions]: ../../apps/app/src/components/thread/ThreadActionsMenu.test.tsx
 [thread-context]: ../../apps/app/src/components/promptbox/banner/ThreadPromptContextBanner.segments.test.tsx
 [access]: ../../apps/server/test/access/plugin-access.test.ts
 [bundled-access]: ../../apps/server/test/access/bundled-plugins.test.ts

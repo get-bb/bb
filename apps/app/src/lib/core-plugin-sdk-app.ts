@@ -1,11 +1,6 @@
 export { definePluginApp } from "@/lib/plugin-app-definition";
 export { lazyComponent as experimental_lazy } from "@/lib/lazy-component";
-export { copyToClipboard as experimental_copyToClipboard } from "@/lib/clipboard";
-export { appendQuoteToComposerDraft as experimental_appendQuoteToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
-export { showMutationErrorToast as experimental_showErrorToast } from "@/lib/mutation-errors";
 export { useThreadTitleDisplayText as experimental_useThreadTitleDisplayText } from "@/components/thread/ThreadTitleMentions";
-export { useBbContext } from "@/lib/plugin-bb-context";
-export { useSidebarSplitLayout } from "@/lib/plugin-split-layout";
 export { useBbNavigate } from "@/lib/plugin-navigation-hooks";
 export { useThreadState as experimental_useThread } from "@/lib/thread-state";
 export { useConversationOutline as experimental_useConversationOutline } from "@/lib/conversation-outline";
@@ -14,4 +9,3 @@ export { ComposerMentionIcon as experimental_PromptMentionIcon } from "@/compone
 export { describePromptMention as experimental_describePromptMention } from "@/components/promptbox/mentions/prompt-mention-pill";
 export { PluginIcon as experimental_PluginIcon } from "@/components/plugin/PluginIcon";
 export { PluginUrlLink as UrlLink } from "@/components/plugin/PluginUrlLink";
-export { useProviders as experimental_useProviders } from "@/lib/provider-directory-state";

@@ -1,30 +1,32 @@
+import { useMemo } from "react";
 import { toast } from "sonner";
 import {
-  experimental_MESSAGE_ACTION_GROUPS as GROUPS,
-  type ComposerAttachment,
-  type ExperimentalMessageActionDataInput,
-  type PluginComposerApi,
-  type ThreadChatMessageReference,
-} from "@get-bb/plugin-sdk";
+  Navigate,
+  Providers,
+  Threads,
+  type Client,
+  type ThreadsView,
+} from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import {
-  definePluginApp,
-  experimental_appendQuoteToDraft,
-  experimental_copyToClipboard,
-  experimental_showErrorToast,
-  experimental_useProviders as useProviders,
-  experimental_useThread as useThread,
-} from "@get-bb/plugin-sdk/app";
+  appendQuoteToDraft,
+  copyToClipboard,
+  MESSAGE_ACTION_GROUPS as GROUPS,
+  showErrorToast,
+  type ComposerApi,
+  type ComposerAttachment,
+  type MessageActionDataInput,
+  type ThreadChatMessageReference,
+} from "@get-bb/plugin/ui";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
+import { useThread } from "../use-thread.js";
 
 function copyableText(message: ThreadChatMessageReference): string {
   return message.role === "user" ? message.text.trim() : message.text;
 }
 
 function hasCopyableContent(message: ThreadChatMessageReference): boolean {
-  return (
-    copyableText(message).length > 0 ||
-    message.experimental_imageUrls.length > 0
-  );
+  return copyableText(message).length > 0 || message.imageUrls.length > 0;
 }
 
 async function copyMessage(
@@ -32,9 +34,9 @@ async function copyMessage(
   announceSuccess: boolean,
 ): Promise<boolean> {
   const text = copyableText(message);
-  const imageUrl = message.experimental_imageUrls[0];
+  const imageUrl = message.imageUrls[0];
   if (
-    await experimental_copyToClipboard(
+    await copyToClipboard(
       imageUrl === undefined ? { text } : { text, imageUrl },
     )
   ) {
@@ -44,7 +46,7 @@ async function copyMessage(
   if (
     imageUrl !== undefined &&
     text.length > 0 &&
-    (await experimental_copyToClipboard({ text }))
+    (await copyToClipboard({ text }))
   ) {
     toast.success("Copied text; image could not be copied");
     return true;
@@ -54,7 +56,7 @@ async function copyMessage(
 }
 
 function addToChat(
-  composer: PluginComposerApi,
+  composer: ComposerApi,
   text: string,
   attachments: readonly ComposerAttachment[] = [],
 ): void {
@@ -64,48 +66,55 @@ function addToChat(
   ) {
     document.activeElement.blur();
   }
-  composer.replace((current) =>
-    experimental_appendQuoteToDraft(current, text, attachments),
-  );
+  composer.replace((current) => appendQuoteToDraft(current, text, attachments));
   composer.focus();
 }
 
-function useForkable({ threadId }: ExperimentalMessageActionDataInput) {
-  const { thread } = useThread(threadId);
-  const { providers } = useProviders();
-  return (
+function useFork({ threadId }: MessageActionDataInput) {
+  const thread = useThread(threadId);
+  const navigate = useService(Navigate);
+  const providers = useObserve(useService(Providers).observe()).data ?? [];
+  const isForkable =
     thread !== null &&
     thread.environmentId !== null &&
     thread.archivedAt === null &&
     providers.some(
       (provider) =>
         provider.id === thread.providerId && provider.capabilities.supportsFork,
-    )
-  );
+    );
+  return useMemo(() => ({ isForkable, navigate }), [isForkable, navigate]);
 }
 
 const forksInFlight = new Set<string>();
 
-export default definePluginApp((app) => {
-  app.slots.messageAction({
+export function addMessageActions({
+  navigate,
+  threads,
+  threadsView,
+}: {
+  navigate: Client<typeof Navigate, "app">;
+  threads: Client<typeof Threads, "app">;
+  threadsView: Client<typeof ThreadsView, "app">;
+}): void {
+  threadsView.messageAction.add({
     id: "copyLink",
     title: "Copy link",
     icon: "Link",
-    experimental_placement: "menu",
-    experimental_group: GROUPS.copy,
-    experimental_order: 10,
-    experimental_item: ({ message, navigate }) =>
-      message.experimental_settled
+    placement: "menu",
+    group: GROUPS.copy,
+    order: 10,
+    item: ({ message }) =>
+      message.settled
         ? {
             label: "Copy link",
             async run() {
               const url = new URL(
-                navigate.experimental_threadHref(message.threadId, {
-                  messageSeq: message.experimental_messageSeq,
+                navigate.threadHref(message.threadId, {
+                  messageSeq: message.messageSeq,
                 }),
                 window.location.origin,
               ).toString();
-              if (await experimental_copyToClipboard({ text: url })) {
+              if (await copyToClipboard({ text: url })) {
                 toast.success("Message link copied");
               } else {
                 toast.error("Failed to copy message link");
@@ -114,13 +123,13 @@ export default definePluginApp((app) => {
           }
         : null,
   });
-  app.slots.messageAction({
+  threadsView.messageAction.add({
     id: "copy",
     title: "Copy message",
     icon: "Copy",
-    experimental_group: GROUPS.copy,
-    experimental_order: 20,
-    experimental_item: ({ message }) =>
+    group: GROUPS.copy,
+    order: 20,
+    item: ({ message }) =>
       hasCopyableContent(message)
         ? {
             label: "Copy message",
@@ -132,46 +141,41 @@ export default definePluginApp((app) => {
           }
         : null,
   });
-  app.slots.messageAction({
+  threadsView.messageAction.add({
     id: "edit",
     title: "Edit message",
     icon: "Edit",
-    experimental_group: GROUPS.edit,
-    experimental_order: 10,
-    experimental_item: ({ requestEdit }) =>
+    group: GROUPS.edit,
+    order: 10,
+    item: ({ requestEdit }) =>
       requestEdit === null
         ? null
         : { label: "Edit message", run: () => requestEdit() },
   });
-  app.slots.messageAction({
+  threadsView.messageAction.add({
     id: "addToChat",
     title: "Add to chat",
     icon: "MessageSquarePlus",
-    experimental_placement: "menu",
-    experimental_group: GROUPS.compose,
-    experimental_order: 10,
-    experimental_item: ({ message, composer }) =>
+    placement: "menu",
+    group: GROUPS.compose,
+    order: 10,
+    item: ({ message, composer }) =>
       composer !== null &&
-      (hasCopyableContent(message) ||
-        message.experimental_attachments.length > 0)
+      (hasCopyableContent(message) || message.attachments.length > 0)
         ? {
             label: "Add to chat",
             run: () =>
-              addToChat(
-                composer,
-                copyableText(message),
-                message.experimental_attachments,
-              ),
+              addToChat(composer, copyableText(message), message.attachments),
           }
         : null,
   });
-  app.slots.messageAction({
+  threadsView.messageAction.add({
     id: "addSelectionToChat",
     title: "Add to chat",
     icon: "MessageSquarePlus",
-    experimental_group: GROUPS.compose,
-    experimental_order: 10,
-    experimental_selectionItem: ({ selection, composer }) =>
+    group: GROUPS.compose,
+    order: 10,
+    selectionItem: ({ selection, composer }) =>
       composer === null
         ? null
         : {
@@ -179,16 +183,16 @@ export default definePluginApp((app) => {
             run: () => addToChat(composer, selection.markdown),
           },
   });
-  app.slots.messageAction({
+  threadsView.messageAction.add({
     id: "fork",
     title: "Fork into new thread",
     icon: "Fork",
-    experimental_placement: "menu",
-    experimental_group: GROUPS.branch,
-    experimental_order: 10,
-    experimental_useData: useForkable,
-    experimental_item: ({ message, composer, data: forkable, sdk, navigate }) =>
-      message.role !== "assistant" || composer === null || !forkable
+    placement: "menu",
+    group: GROUPS.branch,
+    order: 10,
+    useData: useFork,
+    item: ({ message, composer, data }) =>
+      message.role !== "assistant" || composer === null || !data.isForkable
         ? null
         : {
             label: "Fork into new thread",
@@ -197,14 +201,13 @@ export default definePluginApp((app) => {
               if (forksInFlight.has(threadId)) return;
               forksInFlight.add(threadId);
               try {
-                const fork = await sdk.threads.fork({
-                  sourceThreadId: threadId,
+                const fork = await threads.fork(threadId, {
                   sourceSeqEnd: message.sourceSeqEnd,
                   origin: "app",
                 });
-                navigate.toThread(fork.id);
+                data.navigate.toThread(fork.id);
               } catch (error) {
-                experimental_showErrorToast({
+                showErrorToast({
                   error,
                   fallbackMessage: "Failed to fork thread.",
                 });
@@ -214,4 +217,4 @@ export default definePluginApp((app) => {
             },
           },
   });
-});
+}

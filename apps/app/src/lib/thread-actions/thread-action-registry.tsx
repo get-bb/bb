@@ -21,6 +21,7 @@ import type {
   PluginThreadActionTarget,
   PluginThreadActionsOptions,
 } from "@get-bb/plugin-sdk";
+import { savedPluginId } from "@bb/domain";
 import { PluginContext } from "@/components/plugin/plugin-context";
 import {
   FocusedAppNavigationSurfaceProvider,
@@ -29,10 +30,7 @@ import {
 } from "@/lib/app-navigation-host";
 import { usePluginActionContextBinder } from "@/lib/plugin-navigation-hooks";
 import { compareGroupedPlacement } from "@/lib/grouped-placement";
-import {
-  usePluginSlotKind,
-  type PluginThreadActionSlot,
-} from "@/lib/plugin-slots";
+import { usePluginSlotKind } from "@/lib/plugin-slots";
 import {
   ThreadActionTargetLoaders,
   useStableThreadIds,
@@ -328,12 +326,10 @@ class ThreadActionCollectorBoundary extends Component<
   }
 }
 
-function useThreadActionRecords(
-  coreRegistrations: readonly PluginThreadActionSlot[],
-): readonly ThreadActionRegistrationRecord[] {
+function useThreadActionRecords(): readonly ThreadActionRegistrationRecord[] {
   const slots = usePluginSlotKind("threadActions");
-  const records = [...coreRegistrations, ...slots].map((slot) => ({
-    key: `${slot.pluginId}/${slot.id}`,
+  const records = slots.map((slot) => ({
+    key: `${savedPluginId(slot.pluginId)}/${slot.id}`,
     instanceKey: `${slot.pluginId}/${slot.id}/${slot.generation}`,
     pluginId: slot.pluginId,
     registration: slot,
@@ -355,13 +351,11 @@ function useThreadActionRecords(
 }
 
 export function ThreadActionCollectors({
-  coreRegistrations,
   requestRename,
 }: {
-  coreRegistrations: readonly PluginThreadActionSlot[];
   requestRename: (threadId: string) => void;
 }) {
-  const records = useThreadActionRecords(coreRegistrations);
+  const records = useThreadActionRecords();
   const threadIds = useSyncExternalStore(
     subscribeThreadIds,
     getSubscribedThreadIds,
@@ -467,7 +461,7 @@ function evaluateRecord(
     if (action === null) return null;
     return {
       key: record.key,
-      pluginId: record.pluginId,
+      pluginId: savedPluginId(record.pluginId),
       group: record.registration.group,
       action: bindThreadAction(record.key, action, requestRename),
     };
@@ -631,7 +625,7 @@ export function useThreadActionRegistrationInfos(): readonly PluginThreadActionR
     .filter((record) => hasPlacement(record, "menu"))
     .map((record) => ({
       key: record.key,
-      pluginId: record.pluginId,
+      pluginId: savedPluginId(record.pluginId),
       title: record.registration.title,
       icon: record.registration.icon,
     }));

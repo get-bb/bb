@@ -17,11 +17,8 @@ import {
 } from "@/components/thread/ThreadTitleMentions";
 import { patchThreadEntity } from "@/hooks/cache-owners/thread-entity-store";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
-import {
-  resetThreadActionRegistryForTest,
-  ThreadActionCollectors,
-} from "@/lib/thread-actions/thread-action-registry";
+import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
+import { resetThreadActionRegistryForTest } from "@/lib/thread-actions/thread-action-registry";
 import {
   loadPluginThreadListReplacement,
   seedSidebarQueryClient,
@@ -81,10 +78,7 @@ const replacement = await loadPluginThreadListReplacement({
 function ThreadList() {
   return (
     <AppTitleMentionResources>
-      <ThreadActionCollectors
-        coreRegistrations={CORE_THREAD_ACTIONS}
-        requestRename={() => {}}
-      />
+      <ThreadPageActionCollectors requestRename={() => {}} />
       <SidebarThreadListContent
         replacement={replacement}
         onNavigate={() => {}}

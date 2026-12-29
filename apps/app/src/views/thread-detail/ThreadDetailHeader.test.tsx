@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import {
   act,
   cleanup,
@@ -9,7 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { ReactElement, ReactNode, Ref } from "react";
+import { useState, type ReactElement, type ReactNode, type Ref } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { ThreadDetailHeader } from "./ThreadDetailHeader";
@@ -39,6 +39,7 @@ import type {
   ExperimentalThreadHeaderTitleProps,
   PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk";
+import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
@@ -176,16 +177,15 @@ function HeaderActionCollectors({
 }: {
   registrations?: readonly PluginThreadActionRegistration<unknown>[];
 }) {
+  useState(() =>
+    setPluginSlotRegistrations(
+      THREAD_PAGE_PLUGIN_ID,
+      makePluginRegistrationSet({ threadActions: registrations }),
+    ),
+  );
   return (
     <MemoryRouter>
-      <ThreadActionCollectors
-        coreRegistrations={registrations.map((registration) => ({
-          ...registration,
-          pluginId: CORE_PLUGIN_ID,
-          generation: 0,
-        }))}
-        requestRename={vi.fn()}
-      />
+      <ThreadActionCollectors requestRename={vi.fn()} />
     </MemoryRouter>
   );
 }

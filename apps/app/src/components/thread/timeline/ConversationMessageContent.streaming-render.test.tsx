@@ -24,7 +24,8 @@ import type { ThreadTimelineLocalFileLinkHandler } from "./types";
 import { ConversationMessageContent } from "./ConversationMessageContent";
 import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
 import { buildMessageActions } from "@/lib/plugin-message-actions";
-import { CORE_MESSAGE_ACTION_SLOTS } from "@/lib/message-action-surface";
+import { getPluginSlotSnapshot } from "@/lib/plugin-slots";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { ThreadTimelineNavigationProvider } from "./ThreadTimelineNavigationContext";
 
 const mentionedThread = makeThreadListEntry({
@@ -42,6 +43,8 @@ function Directive(props: PluginMessageDirectiveProps) {
   );
 }
 
+registerThreadPagePlugin();
+
 const registry = buildMessageDirectiveRegistry(
   [{ id: "inline-vis", pluginId: "test", generation: 1, component: Directive }],
   {
@@ -53,7 +56,7 @@ const registry = buildMessageDirectiveRegistry(
 
 function coreActions(text: string, streaming: boolean) {
   return buildMessageActions({
-    slots: CORE_MESSAGE_ACTION_SLOTS,
+    slots: getPluginSlotSnapshot().messageActions,
     data: new Map(),
     target: {
       message: {

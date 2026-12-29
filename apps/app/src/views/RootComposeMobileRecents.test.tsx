@@ -18,8 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { RootComposeMobileRecents } from "./RootComposeMobileRecents";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
-import { ThreadActionCollectors } from "@/lib/thread-actions/thread-action-registry";
+import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
 import { holdSidebarThreads } from "@/test/fixtures/related-threads";
 
 const threadActions = vi.hoisted(() => ({
@@ -61,10 +60,7 @@ function TestProviders({
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
-          <ThreadActionCollectors
-            coreRegistrations={CORE_THREAD_ACTIONS}
-            requestRename={() => {}}
-          />
+          <ThreadPageActionCollectors requestRename={() => {}} />
           {children}
         </MemoryRouter>
       </QueryClientProvider>

@@ -258,10 +258,7 @@ function mount(args: {
         path: "/",
         element: (
           <PluginActionContextProvider>
-            <ThreadActionCollectors
-              coreRegistrations={[]}
-              requestRename={() => undefined}
-            />
+            <ThreadActionCollectors requestRename={() => undefined} />
             <DefaultPaneContextProvider
               paneId="main"
               onRequestClose={null}

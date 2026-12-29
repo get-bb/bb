@@ -6,11 +6,16 @@ import {
   buildMessageActions,
   messageActionSlotKey,
 } from "@/lib/plugin-message-actions";
-import { type PluginMessageActionSlot } from "@/lib/plugin-slots";
-import { CORE_MESSAGE_ACTION_SLOTS } from "@/lib/message-action-surface";
+import {
+  usePluginSlotKind,
+  type PluginMessageActionSlot,
+} from "@/lib/plugin-slots";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { STORY_THREAD_ID } from "./StoryDraftPromptBox";
 import type { ThreadTimelineMessageAction } from "./types";
+
+registerThreadPagePlugin();
 
 interface StoryPluginAction {
   key: string;
@@ -52,7 +57,7 @@ export function useStoryMessageActions({
   const bind = useBindPluginActionContext();
   const host = useAppNavigationHost();
   const slots = [
-    ...CORE_MESSAGE_ACTION_SLOTS,
+    ...usePluginSlotKind("messageActions"),
     ...pluginActions.map(storyPluginSlot),
   ];
   return buildMessageActions({
@@ -60,7 +65,10 @@ export function useStoryMessageActions({
     data: new Map(
       slots
         .filter((slot) => slot.experimental_useData !== undefined)
-        .map((slot) => [messageActionSlotKey(slot), { data: canFork }]),
+        .map((slot) => [
+          messageActionSlotKey(slot),
+          { data: { isForkable: canFork } },
+        ]),
     ),
     target: {
       message: {

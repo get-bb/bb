@@ -57,7 +57,6 @@ import {
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
 import { lookupCachedThread, resolveThread } from "@/lib/cached-thread";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
 import { ThreadActionCollectors } from "@/lib/thread-actions/thread-action-registry";
 import { planThreadSelection } from "@/lib/thread-selection-plan";
 import type { ThreadCascadeAction } from "@bb/server-contract";
@@ -778,10 +777,7 @@ export function ThreadActionsProvider({
 
   return (
     <ThreadActionsContext.Provider value={value}>
-      <ThreadActionCollectors
-        coreRegistrations={CORE_THREAD_ACTIONS}
-        requestRename={requestRenameById}
-      />
+      <ThreadActionCollectors requestRename={requestRenameById} />
       <RenameControllerProvider controller={renameController}>
         {children}
       </RenameControllerProvider>

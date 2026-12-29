@@ -10,8 +10,7 @@ import type { ThreadListEntry } from "@bb/domain";
 import type { SidebarBootstrapResponse } from "@bb/server-contract";
 import { sidebarNavigationQueryKey } from "@/hooks/queries/query-keys";
 import { updateCachedThreadListStatusState } from "@/hooks/cache-owners/query-cache";
-import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
-import { ThreadActionCollectors } from "@/lib/thread-actions/thread-action-registry";
+import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";
 import {
   loadPluginThreadListReplacement,
   seedSidebarQueryClient,
@@ -372,10 +371,7 @@ describe.skipIf(!BENCH_ENABLED)("sidebar thread list benchmark", () => {
           "plugin",
           seedSidebarQueryClient(THREAD_COUNT),
           <>
-            <ThreadActionCollectors
-              coreRegistrations={CORE_THREAD_ACTIONS}
-              requestRename={() => {}}
-            />
+            <ThreadPageActionCollectors requestRename={() => {}} />
             <SidebarThreadListContent
               replacement={replacement}
               onNavigate={() => {}}

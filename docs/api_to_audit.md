@@ -558,8 +558,8 @@ thread in the app's cache before the caller navigates. bb's Add to chat is
 
 Core callers: bb's Copy link, Copy, Edit, Add to chat (an `item` and a
 `selectionItem` registration) and Fork are item registrations in
-`apps/app/src/core-contributions/message-actions.ts`, collected with the
-plugin registrations in `apps/app/src/lib/plugin-slots.ts` and resolved for
+`plugins/thread-page/src/messages/message-actions.ts`, in the bundled Thread
+page plugin, and resolved for
 every surface by `buildMessageActions`. The action row (`MessageActionBar`)
 and the selection menu (`TimelineSelectionMenu`) render only that resolved
 list. First-party plugin callers: Side chat ("Reply in side chat" is an
@@ -3581,7 +3581,7 @@ returning the same draft when nothing changes. Plugins pass it to
 
 **Core callers.** The implementation is `appendQuoteAndAttachmentsToDraft` in
 `packages/plugin-sdk/src/internal/composer-draft-transforms.ts`, the only copy:
-bb's message Add to chat (`apps/app/src/core-contributions/message-actions.ts`,
+bb's message Add to chat (`plugins/thread-page/src/messages/message-actions.ts`,
 through this export), the diff, file-preview and terminal selection Add to
 chat (`useThreadComposerAddToChat` in `ThreadScreen.tsx`), root compose's
 quote (`RootComposeView.tsx`) and the deprecated `composer.addQuote`. The test
@@ -3656,7 +3656,7 @@ mounted content scripts.
 **Core callers.** The export is `showMutationErrorToast` from
 `apps/app/src/lib/mutation-errors.ts`, which core's mutation hooks and error
 paths call directly. bb's thread actions
-(`apps/app/src/core-contributions/thread-actions.ts`: Mark read/unread, Pin,
+(`plugins/thread-page/src/actions/thread-actions.ts`: Mark read/unread, Pin,
 Notify parent, Regenerate title, Unarchive and the bulk forms) reach it
 through this export.
 
@@ -5244,9 +5244,8 @@ a row joining or leaving a selection does not remount. The SDK test fake
 takes `threadBulkActions` for the entries it lists.
 
 **Core callers.** bb's own actions are the core contribution
-`apps/app/src/core-contributions/thread-actions.ts`, built only from the
-public SDK and registry items (`bb/core-contribution-imports`) and collected
-as `CORE_THREAD_ACTIONS` under the reserved `bb--core` owner. The header menu (`ThreadDetailView` →
+`plugins/thread-page/src/actions/thread-actions.ts`, in the bundled Thread page
+plugin. Their keys stay `bb--core/<id>` (`savedPluginId`). The header menu (`ThreadDetailView` →
 `ThreadDetailHeader`), `RootComposeMobileRecents`, and
 `PaneThreadActionCommandHandler` read the same registry with the thread they
 show, and the thread list's and Conductor's row menus, quick actions and
@@ -5379,7 +5378,7 @@ Requires SDK 0.6.178.
   `usePluginActionContextBinder` binds every callback context's
   `threadRequests` to it and `useThreadRequests` binds the hook, so core and
   plugins share one path. Core's Archive and Delete thread actions
-  (`core-contributions/thread-actions.ts`, `item` and `experimental_bulkItem`) call
+  (`plugins/thread-page/src/actions/thread-actions.ts`, `item` and `bulkItem`) call
   `context.threadRequests.requestArchive` / `requestDelete`, which covers every thread
   menu, the thread list's selection menu, row quick actions and the
   `thread.archive` keyboard command. The superseded
