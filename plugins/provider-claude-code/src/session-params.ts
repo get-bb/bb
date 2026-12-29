@@ -60,9 +60,11 @@ function buildClaudeSkillConfigParams(
 function buildClaudeCodeConfig(
   envVars?: Record<string, string>,
 ): Record<string, unknown> | undefined {
-  return envVars === undefined
-    ? undefined
-    : { envVars: buildShellEnvOverrides(envVars) };
+  if (!envVars) {
+    return undefined;
+  }
+  const overrides = buildShellEnvOverrides(envVars);
+  return Object.keys(overrides).length > 0 ? { envVars: overrides } : undefined;
 }
 
 export type ClaudeSessionExecutionOptions = RuntimePermissionPolicy & {

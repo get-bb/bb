@@ -4800,7 +4800,7 @@ describe("bridge", () => {
           expect(queries[0]?.close).not.toHaveBeenCalled();
         }
 
-        const overrides: Record<string, string> = {};
+        const overrides: Record<string, string> = { BB_THREAD_ID: threadId };
         if (mode === "PATH") overrides.PATH = next.binDir;
         else if (mode !== "reset") overrides[key] = next.executablePath;
         await sendTurn(5, overrides);
