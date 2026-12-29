@@ -316,6 +316,7 @@ export default definePlugin({
   the component needs from each. `refreshing` is true while any is read again.
 - `useEvent(Notes, "added", handler)` runs a function on each event while the
   component is shown. `ctx.on` does so for as long as the app is open.
+- To draw bb's composer, thread list or navigation yourself: [replace-parts.md](replace-parts.md).
 - UI goes into `Shell`, `ThreadsView` and `Composer`: for example
   `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
 - The input of an action, such as a command's `run`, has what the person clicked and

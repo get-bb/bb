@@ -36,7 +36,9 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
 1. Read the plugin and the current SDK types. For a new plugin, read
    [references/quickstart.md](references/quickstart.md) first. Only for
    `@get-bb/plugin`, read [references/plugin-api.md](references/plugin-api.md)
-   and copy from [references/common-jobs.md](references/common-jobs.md).
+   and copy from [references/common-jobs.md](references/common-jobs.md). To draw
+   the composer, thread list or navigation yourself, read
+   [references/replace-parts.md](references/replace-parts.md).
 2. Find where the app can be extended in the Plugin Guide, in bb or at
    https://getbb.app/plugin-guide. Then read only the references for the parts
    you change.

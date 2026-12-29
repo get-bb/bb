@@ -5,6 +5,10 @@ files, diffs and branch lists. Copy the part of its contract you read;
 `bb plugin rpc inspect bb--git` prints every method's schema. Reads run git on
 the environment's machine and never wake a sleeping one.
 
+A plugin on `@get-bb/plugin` copies nothing. It imports `Git` from
+`@get-bb/plugins/git` and lists it in `inject`. The rest of this page is for the
+old API.
+
 - `status` is a keyed read: pass environment ids as `keys` and get one row per
   id, `available` with a `workspace`, `not_applicable` for a non-git
   environment, `unavailable` with a `failure`, or `failed` with a `message`.
