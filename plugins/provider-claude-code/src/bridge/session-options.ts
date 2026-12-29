@@ -5,7 +5,15 @@ import {
   type ServiceTier,
   type RuntimePermissionScope,
 } from "@get-bb/plugin/provider-bridge";
-import { accessSync, constants, statSync } from "node:fs";
+import {
+  accessSync,
+  closeSync,
+  constants,
+  openSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudePermissionMode } from "../interactive-contract.js";
@@ -226,6 +234,31 @@ export function resolveClaudeCodeExecutable(
     wellKnownClaudeExecutablePaths(args.env).find(isExecutableFile) ??
     null
   );
+}
+
+function isScriptFile(path: string): boolean {
+  if (/\.(?:bat|cmd|ps1)$/iu.test(path)) return true;
+  const start = Buffer.alloc(2);
+  const file = openSync(path, "r");
+  try {
+    readSync(file, start, 0, start.length, 0);
+  } finally {
+    closeSync(file);
+  }
+  return start.toString("latin1") === "#!";
+}
+
+export function isClaudeWrapper(executablePath: string | undefined): boolean {
+  if (executablePath === undefined) return false;
+  try {
+    const path = realpathSync(executablePath);
+    return (
+      isScriptFile(path) &&
+      !/[\\/]@anthropic-ai[\\/]claude-code[\\/]/u.test(path)
+    );
+  } catch {
+    return true;
+  }
 }
 
 export function buildSessionOptions(

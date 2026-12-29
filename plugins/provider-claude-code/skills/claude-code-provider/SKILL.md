@@ -28,6 +28,11 @@ unrelated thread, just to answer a question.
 "Restart" means bb restarts that thread's Claude process before its next turn
 and keeps the conversation.
 
+A model change applies without a restart, except when `claude` is a wrapper
+script, which may pick the account or endpoint from `--model`. bb then restarts
+Claude through the wrapper before the next turn; a message sent into a running
+turn keeps that turn's model.
+
 ### Notes
 
 - **Full Access** approves every request by default, so unattended threads never

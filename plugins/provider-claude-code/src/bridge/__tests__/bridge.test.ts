@@ -4741,6 +4741,127 @@ describe("bridge", () => {
     }
   });
 
+  it.each([
+    ["a wrapper script", '#!/bin/sh\nexec claude "$@"\n', true],
+    ["Claude's own binary", "\u007fELF", false],
+  ])(
+    "switches the model of a live session started through %s",
+    async (_name, content, relaunches) => {
+      const { executablePath } = createTempClaudeExecutable();
+      writeFileSync(executablePath, content);
+      const bridge = createBridgeJsonRpcTestHarness(handleLine);
+      const queries: ControlledClaudeQuery[] = [];
+      queryMock.mockImplementation(() => {
+        const query = createControlledClaudeQuery();
+        queries.push(query);
+        return query;
+      });
+      const threadId = `model-switch-${relaunches}`;
+      const options = (model: string) => ({
+        ...canonicalOptions(),
+        model,
+        envVars: { BB_CLAUDE_CODE_EXECUTABLE: executablePath },
+      });
+      const warnings = () =>
+        assembleCapturedThreadEvents(bridge.messages, "claude-code").filter(
+          (event) => event.type === "provider/warning",
+        );
+      try {
+        bridge.sendRequest(1, "thread/start", {
+          threadId,
+          cwd: "/tmp/worktree",
+          instructionMode: "append",
+          options: options("model-a"),
+        });
+        const providerThreadId = getProviderThreadIdFromResult(
+          await bridge.waitForResponse(1),
+        );
+        const send = async (
+          id: number,
+          method: "turn/start" | "turn/steer",
+          model: string,
+        ) => {
+          bridge.sendRequest(id, method, {
+            ...canonicalTurnParams({
+              threadId,
+              providerThreadId,
+              expectedTurnId: "active-turn",
+              input: [{ type: "text", text: `message ${id}` }],
+            }),
+            options: options(model),
+          });
+          await bridge.flushWork();
+          await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
+            `message ${id}`,
+          );
+          expect(await bridge.waitForResponse(id)).not.toHaveProperty("error");
+        };
+        await send(2, "turn/start", "model-a");
+        queries[0]?.emit(createSystemInitMessage(providerThreadId));
+
+        await send(3, "turn/steer", "model-b");
+        expect(queries).toHaveLength(1);
+        expect(queries[0]?.close).not.toHaveBeenCalled();
+        expect(queries[0]?.setModel.mock.calls).toEqual(
+          relaunches ? [] : [["model-b"]],
+        );
+        expect(warnings()).toHaveLength(relaunches ? 1 : 0);
+        queries[0]?.emit(createSuccessfulResultMessage(providerThreadId));
+        await bridge.flushWork();
+
+        await send(4, "turn/start", "model-c");
+        if (relaunches) {
+          expect(queries).toHaveLength(2);
+          expect(queries[0]?.close).toHaveBeenCalled();
+          expect(getLatestQueryOptions()).toMatchObject({
+            resume: providerThreadId,
+            model: "model-c",
+            pathToClaudeCodeExecutable: executablePath,
+          });
+          expect(queries[1]?.setModel).not.toHaveBeenCalled();
+        } else {
+          expect(queries).toHaveLength(1);
+          expect(queries[0]?.setModel).toHaveBeenLastCalledWith("model-c");
+        }
+        queries.at(-1)?.emit(createSuccessfulResultMessage(providerThreadId));
+        await bridge.flushWork();
+
+        await send(5, "turn/start", "model-c");
+        expect(queries).toHaveLength(relaunches ? 2 : 1);
+        expect(warnings()).toHaveLength(relaunches ? 1 : 0);
+        queries.at(-1)?.emit(createSuccessfulResultMessage(providerThreadId));
+        await bridge.flushWork();
+
+        bridge.sendRequest(6, "thread/resume", {
+          threadId,
+          providerThreadId,
+          cwd: "/tmp/worktree",
+          instructionMode: "append",
+          options: options("model-d"),
+        });
+        expect(await bridge.waitForResponse(6)).not.toHaveProperty("error");
+        if (relaunches) {
+          expect(queries).toHaveLength(3);
+          expect(getLatestQueryOptions()).toMatchObject({
+            resume: providerThreadId,
+            model: "model-d",
+          });
+        } else {
+          expect(queries).toHaveLength(1);
+          expect(queries[0]?.setModel).toHaveBeenLastCalledWith("model-d");
+        }
+        await stopBridgeThread({
+          bridge,
+          queries: queries.slice(-1),
+          threadId,
+        });
+      } finally {
+        queries.forEach((query) => query.finish());
+        bridge.restore();
+      }
+    },
+  );
+
   it("returns an existing live same-provider thread/resume session", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];

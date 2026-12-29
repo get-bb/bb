@@ -114,6 +114,7 @@ import {
   buildChromeExtraArgs,
   buildClaudeFeatureEnv,
   buildReadonlyDenialMessage,
+  isClaudeWrapper,
   buildMutableFlagSettings,
   buildSessionOptions,
   buildWorkspaceWriteDenialMessage,
@@ -479,6 +480,29 @@ function resolvePendingSessionWork(
   threadSession.contextUsageCollector.cancel();
   toolCallTracker.resolvePendingToolCalls(threadSession, message);
   resolvePendingInteractiveRequests(threadSession, message);
+}
+
+function wrapperNeedsRestartForModel(
+  attachment: ThreadAttachment,
+  model: string | undefined,
+): boolean {
+  return (
+    model !== undefined &&
+    attachment.residentSession !== null &&
+    attachment.liveSettings.model !== model &&
+    isClaudeWrapper(attachment.sessionOptions.pathToClaudeCodeExecutable)
+  );
+}
+
+function restartWithModel(attachment: ThreadAttachment, model: string): void {
+  attachment.liveSettings = { ...attachment.liveSettings, model };
+  attachment.sessionOptions.model = model;
+  if (attachment.residentSession) {
+    attachment.residentSession.restartBeforeNextTurn ??= {
+      reason: "Claude Code model changed",
+      showRuntimeNote: false,
+    };
+  }
 }
 
 function applyChromeSetting(
@@ -2894,6 +2918,7 @@ async function handleThreadResume(
     !existing.closing &&
     !existingSession?.streamEnded &&
     existing.providerThreadId === requestedProviderThreadId &&
+    !wrapperNeedsRestartForModel(existing, params.model) &&
     isDeepStrictEqual(
       existing.sessionConstructionConfig,
       sessionConstructionConfig,
@@ -3076,9 +3101,30 @@ async function runTurnInput(
     );
     return;
   }
+  const sessionIntent = permissionRestartRequired ? "new-turn" : intent;
+  let model = params.model;
+  if (
+    attachment &&
+    model !== undefined &&
+    wrapperNeedsRestartForModel(attachment, model)
+  ) {
+    if (sessionIntent === "new-turn") {
+      restartWithModel(attachment, model);
+    } else {
+      sendThreadDeltas(params.threadId, [
+        {
+          kind: "provider.warning",
+          category: "general",
+          summary: "The running turn keeps its model",
+          details: `Claude starts through a wrapper script, which may choose the account from the model. Send a message after this turn to switch to ${model}.`,
+        },
+      ]);
+      model = attachment.liveSettings.model;
+    }
+  }
   const threadSession = await getWritableThreadSession(
     params.threadId,
-    permissionRestartRequired ? "new-turn" : intent,
+    sessionIntent,
   );
   if (!threadSession) {
     sendError(id, -32000, "No active session");
@@ -3093,10 +3139,10 @@ async function runTurnInput(
     await applyLiveSessionSettings(
       threadSession,
       params.threadId,
-      withTurnLiveSessionSettings(
-        threadSession.attachment.liveSettings,
-        params,
-      ),
+      withTurnLiveSessionSettings(threadSession.attachment.liveSettings, {
+        ...params,
+        model,
+      }),
     );
     await enterPlanModeIfRequested(threadSession, params);
   } catch (error) {
