@@ -87,6 +87,24 @@ const script: TimelineWorkflowWorkRow[] = [
   }),
 ];
 
+const longScript: TimelineWorkflowWorkRow[] = [
+  runningScript({
+    id: "thr_fixture:bg:script-long",
+    description: "Merging the new uploader and testing the result",
+    startedAt: Date.now() - 200_000,
+    script: {
+      jobId: "j_44",
+      startedAt: null,
+      currentCall:
+        'bash {"machine":"bee","timeout_seconds":600,"command":"pnpm test"}',
+      lastNotice: null,
+      outputTail: null,
+      outputBytes: 0,
+      result: null,
+    },
+  }),
+];
+
 const quietScript: TimelineWorkflowWorkRow[] = [
   runningScript({
     id: "thr_fixture:bg:script-quiet",
@@ -184,6 +202,14 @@ export function Overview() {
         </ResponsiveStage>
       </StoryRow>
       <StoryRow
+        label="script with a long title (expanded)"
+        hint="the title and the call it waits for each truncate on one line, sharing a left edge with the header label"
+      >
+        <ResponsiveStage>
+          <ExpandableCard commands={longScript} startExpanded />
+        </ResponsiveStage>
+      </StoryRow>
+      <StoryRow
         label="script that printed nothing (expanded)"
         hint="says so instead of an empty box"
       >
@@ -201,7 +227,7 @@ export function Overview() {
       </StoryRow>
       <StoryRow
         label="long command (expanded)"
-        hint="compact rows clamp the command to two lines"
+        hint="rows truncate the command on one line at every width"
       >
         <ResponsiveStage>
           <ExpandableCard commands={longCommand} startExpanded />
