@@ -163,6 +163,7 @@ export class TerminalSessions implements ShellOwner {
       this.showChange({ ...terminal, connectionId, status: "running" });
     },
   };
+  private readonly runningOnDaemon = new Map<string, readonly string[]>();
   private keeper: TerminalKeeper = this.standIn;
   private api: Api | null = null;
   private connection = new AbortController();
@@ -498,6 +499,16 @@ export class TerminalSessions implements ShellOwner {
     this.disconnected(sessionId);
   }
 
+  recordRunningShells({
+    daemonSessionId,
+    terminalIds,
+  }: {
+    daemonSessionId: string;
+    terminalIds: readonly string[];
+  }): void {
+    this.runningOnDaemon.set(daemonSessionId, terminalIds);
+  }
+
   reconcileDisconnectedHostTerminals({
     daemonSessionId,
     hostId,
@@ -506,6 +517,7 @@ export class TerminalSessions implements ShellOwner {
     hostId: string;
   }): void {
     const { logger, shells } = this.options;
+    this.closeEndedShells(daemonSessionId);
     const instanceId = shells.daemonInstanceOf(daemonSessionId);
     for (const terminal of this.keeper.open()) {
       if (terminal.hostId !== hostId || terminal.status !== "disconnected") {
@@ -575,6 +587,7 @@ export class TerminalSessions implements ShellOwner {
           terminal.connectionId === daemonSessionId &&
           terminal.status !== "disconnected",
       );
+    this.runningOnDaemon.delete(daemonSessionId);
     shells.cancelCatchUps(daemonSessionId);
     for (const terminal of lost) {
       this.keeper.lost(terminal.id);
@@ -582,6 +595,25 @@ export class TerminalSessions implements ShellOwner {
       logger.info(
         { terminalId: terminal.id, sessionId: daemonSessionId },
         "Terminal session disconnected with daemon session",
+      );
+    }
+  }
+
+  private closeEndedShells(daemonSessionId: string): void {
+    if (this.keeper === this.standIn) return;
+    const terminalIds = this.runningOnDaemon.get(daemonSessionId) ?? [];
+    this.runningOnDaemon.delete(daemonSessionId);
+    for (const terminalId of terminalIds) {
+      const terminal = this.keeper.find(terminalId);
+      if (terminal !== null && terminal.status !== "exited") continue;
+      this.options.logger.info(
+        { terminalId, sessionId: daemonSessionId },
+        "Closing a shell whose terminal ended while its host was away",
+      );
+      this.options.shells.close(
+        daemonSessionId,
+        terminalId,
+        terminal?.closeReason ?? "user",
       );
     }
   }

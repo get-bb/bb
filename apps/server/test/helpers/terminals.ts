@@ -96,6 +96,14 @@ export function stopTestTerminalPlugin(db: DbConnection): void {
   terminalsOf(db).plugin.stop();
 }
 
+export function restartTestTerminalPlugin(
+  db: DbConnection,
+  sessions: TerminalSessions,
+): void {
+  const found = terminalsOf(db);
+  found.plugin = startTestTerminalPlugin(sessions, found.store);
+}
+
 export type TestTerminal = Omit<TerminalRecord, "connectionId"> & {
   daemonSessionId: string | null;
 };
