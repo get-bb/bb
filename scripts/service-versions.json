@@ -64,6 +64,19 @@
       "decision": "method e1ff68644fe9"
     }
   },
+  "bb--provider-usage": {
+    "version": "1.0",
+    "members": {
+      "list": "hook c9812d3028dc",
+      "read": "hook a76bfbff48d7"
+    }
+  },
+  "bb--provider-usage/usage": {
+    "version": "1.0",
+    "members": {
+      "getUsage": "method a200a8d73a5d"
+    }
+  },
   "bb--skills": {
     "version": "1.0",
     "members": {

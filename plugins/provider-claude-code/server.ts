@@ -1,11 +1,13 @@
 import { Hosts, Providers } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { CLAUDE_NATIVE_ROOTS_DECLARATION } from "./src/native-roots.js";
 import { UsageSource } from "./src/usage-contract.js";
 import { createUsageSource } from "./src/usage-source.js";
 
 export default definePlugin({
   inject: [Hosts, Providers],
+  optional: [UsageSources],
   provides: [UsageSource],
   settings: {
     memoryEnabled: {
@@ -81,7 +83,12 @@ export default definePlugin({
     },
   },
   apply(ctx) {
-    ctx.provide(UsageSource, createUsageSource(ctx));
+    const usage = createUsageSource(ctx);
+    ctx.provide(UsageSource, usage);
+    ctx.inject([UsageSources], (child) => {
+      child.on("bb--provider-usage/list", usage.listResources);
+      child.on("bb--provider-usage/read", usage.getResource);
+    });
 
     ctx.providers.register({
       id: "claude-code",

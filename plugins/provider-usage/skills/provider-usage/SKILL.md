@@ -27,6 +27,10 @@ and failed refreshes each say so; report them that way.
 
 ## From a plugin
 
+To report accounts from your own plugin, answer the hooks `list` and `read` of
+`UsageSources` from `@get-bb/plugins/provider-usage`; the plugin's README has the
+code. To read what others report:
+
 Claude Code, Codex, ACP agents, and Account Pooler each publish their accounts
 through the `provider-usage.v1` RPC contract. Find the sources, list a source's
 accounts with input `{}`, then read one with

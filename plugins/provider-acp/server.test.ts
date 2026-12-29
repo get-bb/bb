@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
+  fakeService,
   makeHostResponse,
   makeThreadResponse,
   startPlugin,
 } from "@get-bb/plugin/testing";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { z } from "zod";
 import { KNOWN_ACP_AGENTS } from "./src/known-agents.js";
 import acpProvidersPlugin from "./server.js";
@@ -588,4 +590,43 @@ describe("the ACP registry", () => {
       "Could not load the ACP registry: The ACP registry answered 503.",
     );
   });
+});
+
+it("tells Provider Usage about its accounts when that plugin is on", async () => {
+  const usage = fakeService(UsageSources);
+  const { bb } = createFakePluginHost({
+    pluginId: PLUGIN_ID,
+    experimental_declaredIconNames: DECLARED_ICON_NAMES,
+    sdk: {
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", status: "connected" }),
+        ],
+        get: async () => makeHostResponse({ id: "host", status: "connected" }),
+      },
+      providers: {
+        list: async () => [
+          { id: "agent", displayName: "Agent", pluginId: PLUGIN_ID },
+        ],
+      },
+      system: {
+        usageLimits: async () => ({
+          agent: {
+            status: "ok",
+            accountEmail: null,
+            planLabel: "Custom",
+            windows: [],
+          },
+        }),
+      },
+    },
+  });
+  await startPlugin(acpProvidersPlugin, { bb, services: [usage] });
+  const [list] = usage.listeners("list");
+  const listed = await list!({});
+  expect(listed.resources).toMatchObject([{ providerId: "agent" }]);
+  const [read] = usage.listeners("read");
+  await expect(
+    read!({ resourceId: listed.resources[0]!.id, refresh: false }),
+  ).resolves.toMatchObject({ usage: { status: "ok", planLabel: "Custom" } });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderOptionsContext } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  fakeService,
+  makeHostResponse,
+  startPlugin,
+} from "@get-bb/plugin/testing";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
 import claudeCodePlugin from "../server.js";
 import hostEntry from "./host.js";
@@ -66,4 +72,46 @@ describe("the Claude Code host entry", () => {
       await harness.experimental_dispose();
     }
   });
+});
+
+it("tells Provider Usage about its accounts when that plugin is on", async () => {
+  const usage = fakeService(UsageSources);
+  const { bb } = createFakePluginHost({
+    pluginId: "provider-claude-code",
+    sdk: {
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", status: "connected" }),
+        ],
+        get: async () => makeHostResponse({ id: "host", status: "connected" }),
+      },
+      providers: {
+        list: async () => [
+          {
+            id: "claude-code",
+            displayName: "Custom",
+            pluginId: "provider-claude-code",
+          },
+        ],
+      },
+      system: {
+        usageLimits: async () => ({
+          "claude-code": {
+            status: "ok",
+            accountEmail: null,
+            planLabel: "Custom",
+            windows: [],
+          },
+        }),
+      },
+    },
+  });
+  await startPlugin(claudeCodePlugin, { bb, services: [usage] });
+  const [list] = usage.listeners("list");
+  const listed = await list!({});
+  expect(listed.resources).toMatchObject([{ providerId: "claude-code" }]);
+  const [read] = usage.listeners("read");
+  await expect(
+    read!({ resourceId: listed.resources[0]!.id, refresh: false }),
+  ).resolves.toMatchObject({ usage: { status: "ok", planLabel: "Custom" } });
 });

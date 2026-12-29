@@ -3,7 +3,7 @@ import {
   normalizeUsageMeasurement,
   selectUsageResources,
 } from "./usage-normalization.js";
-import { usageMeasurementSchema } from "./usage-source-contract.js";
+import { usageMeasurementSchema } from "./usage-source-schema.js";
 
 it("merges only matching provider-issued identities, preferring shared observations without summing limits", () => {
   const host = {
