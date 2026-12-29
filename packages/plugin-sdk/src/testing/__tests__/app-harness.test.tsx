@@ -1237,6 +1237,33 @@ describe("loadPluginApp", () => {
     },
   );
 
+  it("keeps a provider icon's modelLabel and refuses one that is no function", async () => {
+    const registration = {
+      providerKind: "agent" as const,
+      providerId: "acme",
+      icon: () => null,
+    };
+    const captured = await loadPluginApp(
+      definePluginApp((builder) => {
+        builder.slots.experimental_providerIcon({
+          ...registration,
+          modelLabel: () => "Maker",
+        });
+      }),
+    );
+    expect(captured.providerIcons[0]?.modelLabel?.("maker/one")).toBe("Maker");
+    await expect(
+      loadPluginApp(
+        definePluginApp((builder) => {
+          builder.slots.experimental_providerIcon({
+            ...registration,
+            modelLabel: "Maker" as never,
+          });
+        }),
+      ),
+    ).rejects.toThrow('"modelLabel"');
+  });
+
   it("validates experimental_providerIcon registrations like the host", async () => {
     const captured = await loadPluginApp(
       definePluginApp((builder) => {

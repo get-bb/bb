@@ -268,3 +268,44 @@ it("allows a provider override to render another kind with the same id", () => {
     view.container.querySelector('[data-cross-kind="machine"]'),
   ).not.toBeNull();
 });
+
+it("gives a plugin's icon the thread's model and adds its label to the name", () => {
+  const Label = ({ id, model }: { id: string; model?: string | null }) =>
+    pluginSdkAppImplementation.experimental_useProviderIconLabel({
+      providerKind: "agent",
+      provider: { id, displayName: "Acme" },
+      model,
+    });
+  register((app) =>
+    app.slots.experimental_providerIcon({
+      providerKind: "agent",
+      providerId: "acme",
+      icon: ({ model }) => <svg data-model={model ?? "none"} />,
+      modelLabel: (model) => {
+        if (model === "broken") throw new Error("no label");
+        return model === "maker/one" ? "Maker" : null;
+      },
+    }),
+  );
+  const show = (id: string, model?: string | null) => {
+    const view = render(
+      <>
+        <ProviderIcon providerKind="agent" provider={{ id }} model={model} />
+        <Label id={id} model={model} />
+      </>,
+    );
+    const shown = [
+      view.container.querySelector("[data-model]")?.getAttribute("data-model"),
+      view.container.textContent,
+    ];
+    view.unmount();
+    return shown;
+  };
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(show("acme", "maker/one")).toEqual(["maker/one", "Acme, Maker"]);
+  expect(show("acme", "maker/two")).toEqual(["maker/two", "Acme"]);
+  expect(show("acme", null)).toEqual(["none", "Acme"]);
+  expect(show("acme", "broken")).toEqual(["broken", "Acme"]);
+  expect(show("other", "maker/one")).toEqual([undefined, "Acme"]);
+  logged.mockRestore();
+});

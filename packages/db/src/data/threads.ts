@@ -668,6 +668,9 @@ function threadWithPendingInteractionBaseQuery(db: DbQueryConnection) {
       environmentHostPhase: hosts.phase,
       environmentHostTeardownStatus: hosts.teardownStatus,
       environmentProviderId: environments.environmentProviderId,
+      lastModel: sql<
+        string | null
+      >`(SELECT json_extract(${events.data}, '$.execution.model') FROM ${events} WHERE ${events.threadId} = ${threads.id} AND ${events.type} = 'client/turn/requested' ORDER BY ${events.sequence} DESC LIMIT 1)`,
       hasPendingInteraction: sql<number>`EXISTS (SELECT 1 FROM ${pendingInteractions} WHERE ${pendingInteractions.threadId} = ${threads.id} AND ${pendingInteractions.status} = 'pending')`,
     })
     .from(threads)
@@ -712,6 +715,7 @@ export interface ThreadWithPendingInteractionState extends ThreadRow {
   environmentStatus: EnvironmentStatus | null;
   environmentHostLifecycle: EnvironmentHostLifecycle | null;
   environmentProviderId: string | null;
+  lastModel: string | null;
   hasPendingInteraction: boolean;
 }
 
@@ -726,6 +730,7 @@ interface ThreadWithPendingInteractionStateRow extends ThreadRow {
   environmentHostPhase: string | null;
   environmentHostTeardownStatus: string | null;
   environmentProviderId: string | null;
+  lastModel: string | null;
   hasPendingInteraction: number;
 }
 

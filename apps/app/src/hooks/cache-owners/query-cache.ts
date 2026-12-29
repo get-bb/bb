@@ -421,6 +421,7 @@ export function optimisticallyInsertThread(
     hasPendingInteraction: false,
     pinSortKey: null,
     queuedWork,
+    model: null,
   };
   const upsertThread = (threads: ThreadListEntry[]): ThreadListEntry[] => {
     const existingIndex = threads.findIndex(

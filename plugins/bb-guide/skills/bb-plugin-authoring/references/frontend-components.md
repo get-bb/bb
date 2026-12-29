@@ -448,8 +448,9 @@ builds it from a host's `kind` and `os` (as `useSdk().hosts` returns them);
 `experimental_useEnvironment().environment.host.icon` carry it already.
 
 `experimental_ProviderIcon` requires `providerKind` (`agent`, `machine`, or
-`environment`) and the existing provider record as `provider`, plus optional `fallback` (default `Code`), `className`, `aria-label`,
-and `aria-hidden`. It reads `id`, `logoUrl`, `icon` (agent `{ glyph }` or machine/environment
+`environment`) and the existing provider record as `provider`, plus optional `fallback` (default `Code`), `model`, `className`, `aria-label`,
+and `aria-hidden`. Pass a thread's `model` to let the provider's plugin draw its mark for it, and
+name the mark with `experimental_useProviderIconLabel({ providerKind, provider, model })`. It reads `id`, `logoUrl`, `icon` (agent `{ glyph }` or machine/environment
 string), and `strings.iconTint` without fetching. An id-only record resolves a
 frontend registration or fallback. For example:
 

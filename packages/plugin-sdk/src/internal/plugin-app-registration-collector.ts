@@ -1825,10 +1825,16 @@ export function collectPluginAppRegistrations(
           seenIds.providerIcon,
           `${providerKind}:${providerId}`,
         );
+        const modelLabel = optionalFunction(
+          kind,
+          "modelLabel",
+          registration.modelLabel,
+        );
         collected.providerIcons.push({
           providerKind,
           providerId,
           icon: requireComponent(kind, registration.icon),
+          ...(modelLabel === undefined ? {} : { modelLabel }),
         });
       },
       experimental_timelineRenderer(registration) {

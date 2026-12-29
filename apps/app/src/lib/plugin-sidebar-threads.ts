@@ -100,6 +100,7 @@ export function toPluginSidebarThread(
             workspaceDisplayKind: entry.environmentWorkspaceDisplayKind,
           },
     experimental_workEnvironmentIds: entry.workEnvironmentIds,
+    experimental_model: entry.model,
     host:
       entry.environmentHostId === null
         ? null

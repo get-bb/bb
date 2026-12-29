@@ -194,5 +194,6 @@ export const threadListEntrySchema = threadWithRuntimeSchema.extend({
   environmentIsWorktree: z.boolean().nullable(),
   environmentWorkspaceDisplayKind: environmentWorkspaceDisplayKindSchema,
   workEnvironmentIds: threadWorkEnvironmentIdsSchema,
+  model: z.string().nullable(),
 });
 export type ThreadListEntry = z.infer<typeof threadListEntrySchema>;
