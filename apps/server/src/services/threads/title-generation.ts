@@ -1,4 +1,3 @@
-import { renderTemplate } from "@bb/templates";
 import {
   getThread,
   listStoredTaskTurnRequestEvents,
@@ -6,72 +5,33 @@ import {
 } from "@bb/db";
 import {
   pathLooksRuntimeReadable,
-  removeCommandMentionsFromPromptInput,
+  promptInputText,
   type PromptInput,
-  type PromptMentionCommandTrigger,
   type Thread,
 } from "@bb/domain";
 import {
-  countWords,
   truncateWithEllipsis,
   truncateToWidthAtWordBoundary,
 } from "@bb/text-utils";
-import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
+import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
-import type { AiFailureReason } from "../ai/ai-services.js";
+import type { TitleRequest, TitleSuggestion } from "./thread-titles.js";
 import { readTextAttachmentPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";
 import { listLatestTurnFinalAgentReplies } from "./thread-data.js";
 import { syncThreadTitleToProvider } from "./thread-commands.js";
 
-const MIN_TITLE_GENERATION_WORDS = 5;
 const MAX_GENERATED_TITLE_WIDTH = 48;
 const MAX_TITLE_FALLBACK_WIDTH = 80;
-const MAX_TITLE_PROMPT_WIDTH = 4000;
 const MAX_BRANCH_SLUG_LENGTH = 48;
-const MAX_TITLE_TASK_WIDTH = 2000;
-const MAX_TITLE_FOLLOW_UP_WIDTH = 600;
 const TITLE_FOLLOW_UP_LIMIT = 8;
-const MAX_TITLE_AGENT_REPLY_WIDTH = 125;
 const TITLE_AGENT_REPLY_LIMIT = 32;
-const MAX_TITLE_ATTACHMENT_BYTES = MAX_TITLE_PROMPT_WIDTH * 4;
+const MAX_TITLE_ATTACHMENT_BYTES = 4000 * 4;
 
 interface ApplyGeneratedThreadTitleArgs {
   threadId: string;
   title: string;
-}
-
-interface ThreadMetadataGenerationArgs {
-  input: PromptInput[];
-  threadId: string;
-}
-
-interface GeneratedThreadMetadata {
-  title?: string;
-}
-
-type ThreadMetadataGenerationOutcomeReason =
-  | "empty-input"
-  | "failed"
-  | "inference-unavailable"
-  | "too-short"
-  | "timeout";
-
-export interface ThreadMetadataGenerationOutcome {
-  durationMs: number;
-  metadata: GeneratedThreadMetadata | null;
-  reason?: ThreadMetadataGenerationOutcomeReason;
-}
-
-function cleanPromptText(input: PromptInput[]): string {
-  return input
-    .filter((part) => part.type === "text")
-    .filter((part) => part.visibility !== "agent-only")
-    .map((part) => part.text.trim())
-    .join(" ")
-    .replace(/\s+/gu, " ")
-    .trim();
 }
 
 interface ReadTitleInputArgs {
@@ -110,7 +70,7 @@ export async function readTitleInput(
 }
 
 export function deriveTitleFallback(input: PromptInput[]): string | null {
-  const text = cleanPromptText(input);
+  const text = promptInputText(input);
   if (text.length === 0) {
     return null;
   }
@@ -131,68 +91,6 @@ export function deriveForkTitle(
     return `(1) ${sourceTitle}`;
   }
   return `(${BigInt(numbered[1]) + 1n}) ${numbered[2]}`;
-}
-
-interface InvokedPromptCommand {
-  name: string;
-  trigger: PromptMentionCommandTrigger;
-}
-
-export function collectInvokedPromptCommands(
-  input: PromptInput[],
-): InvokedPromptCommand[] {
-  const seen = new Set<string>();
-  return input.flatMap((part) =>
-    part.type === "text"
-      ? part.mentions.flatMap((mention) => {
-          if (mention.resource.kind !== "command") {
-            return [];
-          }
-          const { name, trigger } = mention.resource;
-          const key = `${trigger}${name}`;
-          if (seen.has(key)) {
-            return [];
-          }
-          seen.add(key);
-          return [{ name, trigger }];
-        })
-      : [],
-  );
-}
-
-function promptTextWithoutCommands(
-  input: PromptInput[],
-  commands: InvokedPromptCommand[],
-): string {
-  return cleanPromptText(
-    commands.reduce<PromptInput[]>(
-      (remaining, command) =>
-        removeCommandMentionsFromPromptInput(remaining, command),
-      input,
-    ),
-  );
-}
-
-function formatInvokedCommands(commands: InvokedPromptCommand[]): string {
-  return commands
-    .map((command) => `${command.trigger}${command.name}`)
-    .join(", ");
-}
-
-export function shouldGenerateThreadTitle(input: PromptInput[]): boolean {
-  const text = cleanPromptText(input);
-  if (text.length === 0) {
-    return false;
-  }
-
-  if (collectInvokedPromptCommands(input).length > 0) {
-    return true;
-  }
-
-  return (
-    countWords(text, { limit: MIN_TITLE_GENERATION_WORDS }) >=
-    MIN_TITLE_GENERATION_WORDS
-  );
 }
 
 export function sanitizeGeneratedTitle(value: string): string | null {
@@ -221,132 +119,6 @@ export function sanitizeGeneratedBranchSlug(value: string): string | null {
   return slug.length > 0 ? slug : null;
 }
 
-function titlePromptText(input: PromptInput[]): string {
-  const commands = collectInvokedPromptCommands(input);
-  const body = promptTextWithoutCommands(input, commands);
-  return body.length > 0 ? body : cleanPromptText(input);
-}
-
-function formatListItems(
-  texts: readonly string[],
-  maxWidth: number,
-): string | null {
-  const lines = texts.flatMap((text) => {
-    const normalized = text.replace(/\s+/gu, " ").trim();
-    return normalized.length > 0
-      ? [`- ${truncateWithEllipsis(normalized, maxWidth)}`]
-      : [];
-  });
-  return lines.length > 0 ? lines.join("\n") : null;
-}
-
-interface ThreadTitlePromptContext {
-  agentReplies: string | null;
-  currentTitle: string | null;
-  followUps: string | null;
-}
-
-function renderThreadTitlePrompt(
-  input: PromptInput[],
-  context: ThreadTitlePromptContext,
-): string | null {
-  if (!cleanPromptText(input)) {
-    return null;
-  }
-  const commands = collectInvokedPromptCommands(input);
-  const hasLaterMessages =
-    context.followUps !== null || context.agentReplies !== null;
-  return renderTemplate("generateThreadMetadata", {
-    cleanedPrompt: truncateWithEllipsis(
-      titlePromptText(input),
-      hasLaterMessages ? MAX_TITLE_TASK_WIDTH : MAX_TITLE_PROMPT_WIDTH,
-    ),
-    ...(commands.length > 0
-      ? { invokedCommands: formatInvokedCommands(commands) }
-      : {}),
-    ...(context.followUps === null ? {} : { followUps: context.followUps }),
-    ...(context.agentReplies === null
-      ? {}
-      : { agentReplies: context.agentReplies }),
-    ...(context.currentTitle === null
-      ? {}
-      : { currentTitle: context.currentTitle }),
-  });
-}
-
-export function buildThreadTitlePrompt(input: PromptInput[]): string | null {
-  return renderThreadTitlePrompt(input, {
-    agentReplies: null,
-    currentTitle: null,
-    followUps: null,
-  });
-}
-
-interface ThreadTitleRegenerationContext {
-  agentReplies: string[];
-  currentTitle: string | null;
-  followUps: PromptInput[][];
-  task: PromptInput[];
-}
-
-function buildThreadTitleRegenerationPrompt(
-  context: ThreadTitleRegenerationContext,
-): string | null {
-  return renderThreadTitlePrompt(context.task, {
-    agentReplies: formatListItems(
-      context.agentReplies,
-      MAX_TITLE_AGENT_REPLY_WIDTH,
-    ),
-    currentTitle: context.currentTitle,
-    followUps: formatListItems(
-      context.followUps.map(cleanPromptText),
-      MAX_TITLE_FOLLOW_UP_WIDTH,
-    ),
-  });
-}
-
-export async function generateThreadMetadataWithOutcome(
-  deps: LoggedWorkSessionDeps,
-  args: ThreadMetadataGenerationArgs,
-): Promise<ThreadMetadataGenerationOutcome> {
-  const startedAt = Date.now();
-  const complete = (
-    metadata: GeneratedThreadMetadata | null,
-    reason?: ThreadMetadataGenerationOutcomeReason,
-  ): ThreadMetadataGenerationOutcome => ({
-    durationMs: Date.now() - startedAt,
-    metadata,
-    ...(reason ? { reason } : {}),
-  });
-
-  const prompt = buildThreadTitlePrompt(args.input);
-  if (prompt === null) {
-    return complete(null, "empty-input");
-  }
-  if (!shouldGenerateThreadTitle(args.input)) {
-    return complete(null, "too-short");
-  }
-
-  const outcome = await deps.aiServices.complete({
-    task: "thread-title",
-    label: "Thread title generation",
-    log: { threadId: args.threadId },
-    prompt,
-  });
-  if (!outcome.ok) {
-    return complete(
-      null,
-      outcome.reason === "timeout"
-        ? "timeout"
-        : outcome.reason === "failed"
-          ? "failed"
-          : "inference-unavailable",
-    );
-  }
-  const title = sanitizeGeneratedTitle(outcome.text);
-  return title === null ? complete(null, "failed") : complete({ title });
-}
-
 export function applyGeneratedThreadTitle(
   deps: Pick<AppDeps, "db" | "hub">,
   args: ApplyGeneratedThreadTitleArgs,
@@ -368,6 +140,9 @@ export function applyGeneratedThreadTitle(
   return true;
 }
 
+const NO_TASK_MESSAGE =
+  "This thread has no task message to generate a title from";
+
 interface RegenerateThreadTitleArgs {
   thread: Thread;
 }
@@ -379,7 +154,7 @@ function visiblePromptInput(input: PromptInput[]): PromptInput[] {
 async function loadThreadTitleRegenerationContext(
   deps: Pick<AppDeps, "config" | "db">,
   thread: Thread,
-): Promise<ThreadTitleRegenerationContext | null> {
+): Promise<TitleRequest | null> {
   const [taskRow] = listStoredTaskTurnRequestEvents(deps.db, {
     threadId: thread.id,
     order: "oldest",
@@ -408,19 +183,20 @@ async function loadThreadTitleRegenerationContext(
     limit: TITLE_AGENT_REPLY_LIMIT,
   }).reverse();
   return {
-    agentReplies,
-    currentTitle: thread.title,
-    followUps,
-    task: await titleInput(parseStoredTurnRequestEvent(taskRow).input),
+    threadId: thread.id,
+    input: await titleInput(parseStoredTurnRequestEvent(taskRow).input),
+    later: { agentReplies, currentTitle: thread.title, followUps },
   };
 }
 
 function titleRegenerationError(
-  reason: AiFailureReason,
-  message: string,
+  suggestion: Extract<TitleSuggestion, { ok: false }>,
 ): ApiError {
-  const detail = `Could not regenerate the title, so the current title was kept: ${message}`;
-  switch (reason) {
+  const detail = `Could not regenerate the title, so the current title was kept: ${suggestion.message}`;
+  switch (suggestion.reason) {
+    case "no-text":
+    case "too-short":
+      return new ApiError(409, "invalid_request", NO_TASK_MESSAGE);
     case "off":
     case "unavailable":
       return new ApiError(501, "not_configured", detail);
@@ -437,33 +213,18 @@ export async function regenerateThreadTitle(
   deps: CommandResultSideEffectsDeps,
   args: RegenerateThreadTitleArgs,
 ): Promise<Thread> {
-  const context = await loadThreadTitleRegenerationContext(deps, args.thread);
-  const prompt =
-    context === null ? null : buildThreadTitleRegenerationPrompt(context);
-  if (prompt === null) {
-    throw new ApiError(
-      409,
-      "invalid_request",
-      "This thread has no task message to generate a title from",
-    );
+  const request = await loadThreadTitleRegenerationContext(deps, args.thread);
+  if (request === null) {
+    throw new ApiError(409, "invalid_request", NO_TASK_MESSAGE);
   }
-  const outcome = await deps.aiServices.complete({
-    task: "thread-title",
-    label: "Thread title regeneration",
-    log: { threadId: args.thread.id },
-    prompt,
-  });
-  if (!outcome.ok) {
-    throw titleRegenerationError(outcome.reason, outcome.message);
+  const suggestion = await deps.threadTitles.use((titles) =>
+    titles.suggest(request),
+  );
+  if (!suggestion.ok) {
+    throw titleRegenerationError(suggestion);
   }
-  const title = sanitizeGeneratedTitle(outcome.text);
-  if (title === null) {
-    throw titleRegenerationError(
-      "failed",
-      `${outcome.service.displayName} returned an empty title`,
-    );
-  }
-  if (title === args.thread.title) {
+  const title = sanitizeGeneratedTitle(suggestion.title);
+  if (title === null || title === args.thread.title) {
     return args.thread;
   }
   const thread = updateThread(deps.db, deps.hub, args.thread.id, { title });

@@ -1,4 +1,5 @@
 import { holdMessagesUntil } from "./services/plugins/plugin-thread-writes.js";
+import { createThreadTitles } from "./services/threads/thread-titles.js";
 import { createPromptHistory } from "./services/prompt-history.js";
 import { createStoredTimelines } from "./services/threads/stored-timelines.js";
 import { createDesktopAppUpdateService } from "./services/system/desktop-app-update.js";
@@ -296,6 +297,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   });
   const skillTreeRegistry = new SkillTreeRegistry();
   const agentSkills = createAgentSkills(logger);
+  const threadTitles = createThreadTitles();
   const skillRegistry = createSkillRegistry();
   const promptHistory = createPromptHistory();
   holdMessagesUntil(db, promptHistory.ready());
@@ -324,6 +326,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginHostArtifacts,
     aiServices,
     agentSkills,
+    threadTitles,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -359,6 +362,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginHostArtifacts,
     providerRegistry,
     agentSkills,
+    threadTitles,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -454,6 +458,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       promptHistory,
       storedTimelines,
       agentSkills,
+      threadTitles,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -489,6 +494,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       pluginHostArtifacts,
       aiServices,
       agentSkills,
+      threadTitles,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -522,6 +528,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     aiServices,
     sharedPorts,
     agentSkills,
+    threadTitles,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -540,6 +547,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginHostArtifacts,
     aiServices,
     agentSkills,
+    threadTitles,
     skillTreeRegistry,
     pluginSchedules: pluginService,
     plugins: pluginService,
@@ -635,6 +643,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       agentSkills.pluginsStarted();
       skillRegistry.pluginsStarted();
       promptHistory.pluginsStarted();
+      threadTitles.pluginsStarted();
     } else {
       void startServerPlugins({
         dataDir: serverConfig.BB_DATA_DIR,
@@ -646,6 +655,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         agentSkills.pluginsStarted();
         skillRegistry.pluginsStarted();
         promptHistory.pluginsStarted();
+        threadTitles.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
       });
@@ -667,6 +677,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     agentSkills.pluginsStarted();
     skillRegistry.pluginsStarted();
     promptHistory.pluginsStarted();
+    threadTitles.pluginsStarted();
   }
 
   let shutdownPromise: Promise<void> | null = null;

@@ -48,6 +48,9 @@ export const AgentSkills: CoreService<"agent-skills", Core.AgentSkills> = core(
   "agent-skills",
   {},
 );
+/** What to call a thread. The bundled Threads plugin provides it. */
+export const ThreadTitles: CoreService<"thread-titles", Core.ThreadTitles> =
+  core("thread-titles", {});
 /** Where bb finds skills to install. The bundled Skills marketplace plugin provides it from skills.sh. */
 export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
   core("skill-registry", {});

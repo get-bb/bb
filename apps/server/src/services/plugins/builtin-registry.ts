@@ -223,6 +223,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "threads",
+    pluginId: "bb--threads",
+    defaultEnabled: true,
+  },
+  {
     name: "prompt-library",
     pluginId: "bb--prompt-library",
     defaultEnabled: false,

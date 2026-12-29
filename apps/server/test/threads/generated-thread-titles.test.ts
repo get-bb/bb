@@ -1,5 +1,6 @@
 import { createThread, getThread, getOwnerUserId } from "@bb/db";
 import {
+  type PromptInput,
   type ResolvedThreadExecutionOptions,
   systemThreadProvisioningEventDataSchema,
   threadSchema,
@@ -40,7 +41,7 @@ import {
   advanceThreadProvisioning,
   requestThreadProvision,
 } from "../../src/services/threads/thread-provisioning.js";
-import { generateThreadMetadataWithOutcome } from "../../src/services/threads/title-generation.js";
+import { sanitizeGeneratedTitle } from "../../src/services/threads/title-generation.js";
 import { listEvents } from "@bb/db/testing";
 
 interface MockThreadMetadata {
@@ -98,6 +99,11 @@ function pendingThreadMetadata(): (metadata: MockThreadMetadata) => void {
     current.resolve(metadata);
   };
 }
+
+const suggestTitle = (
+  harness: TestAppHarness,
+  request: { input: PromptInput[]; threadId: string },
+) => harness.deps.threadTitles.use((titles) => titles.suggest(request));
 
 const THREAD_START_EXECUTION = {
   model: "gpt-5",
@@ -844,13 +850,13 @@ describe("generated thread titles", () => {
         selection: { mode: "off" },
       });
       await expect(
-        generateThreadMetadataWithOutcome(harness.deps, {
+        suggestTitle(harness, {
           input: textInput("Improve the generated title fallback path"),
           threadId: "thr_inference_unavailable",
         }),
       ).resolves.toMatchObject({
-        metadata: null,
-        reason: "inference-unavailable",
+        ok: false,
+        reason: "off",
       });
       expect(completeTitle).not.toHaveBeenCalled();
     });
@@ -861,11 +867,11 @@ describe("generated thread titles", () => {
       '<think>short and clear</think>\nTitle: "Make the generated branch names easier to read in the sidebar"',
     );
     await withTestHarness(async (harness) => {
-      const outcome = await generateThreadMetadataWithOutcome(harness.deps, {
+      const outcome = await suggestTitle(harness, {
         input: textInput("Make generated branch names easier to read"),
         threadId: "thr_chatty_title",
       });
-      expect(outcome.metadata?.title).toBe(
+      expect(outcome.ok && sanitizeGeneratedTitle(outcome.title)).toBe(
         "Make the generated branch names easier to read",
       );
     });
@@ -875,7 +881,7 @@ describe("generated thread titles", () => {
     mockThreadMetadata({ title: "Drop stale release branches" });
     await withTestHarness(async (harness) => {
       await expect(
-        generateThreadMetadataWithOutcome(harness.deps, {
+        suggestTitle(harness, {
           input: skillInput(
             "sync-repo",
             " and drop the stale release branches",
@@ -883,7 +889,8 @@ describe("generated thread titles", () => {
           threadId: "thr_skill_metadata",
         }),
       ).resolves.toMatchObject({
-        metadata: { title: "Drop stale release branches" },
+        ok: true,
+        title: "Drop stale release branches",
       });
       const prompt = sentPrompt();
       expect(prompt).toContain("and drop the stale release branches");
@@ -899,7 +906,7 @@ describe("generated thread titles", () => {
     await withTestHarness(async (harness) => {
       const task =
         'For the plan graph tooling, can we show in the background of the plan graph visualizer the "burndown" chart? Show how many plan items have been completed over time, from the beginning of the ledger to now.';
-      await generateThreadMetadataWithOutcome(harness.deps, {
+      await suggestTitle(harness, {
         input: textInput(task),
         threadId: "thr_full_task_metadata",
       });
@@ -910,7 +917,7 @@ describe("generated thread titles", () => {
   it("caps very long tasks sent to the title service", async () => {
     mockThreadMetadata({ title: "Summarize the pasted log" });
     await withTestHarness(async (harness) => {
-      await generateThreadMetadataWithOutcome(harness.deps, {
+      await suggestTitle(harness, {
         input: textInput(
           `Summarize the errors in this log: ${"x".repeat(10_000)}`,
         ),
@@ -932,7 +939,7 @@ describe("generated thread titles", () => {
       await withTestHarness(async (harness) => {
         const input = skillInput("review", ` ${character.repeat(60)}`);
         const original = structuredClone(input);
-        await generateThreadMetadataWithOutcome(harness.deps, {
+        await suggestTitle(harness, {
           input,
           threadId: "thr_unicode_skill_metadata",
         });
@@ -952,12 +959,13 @@ describe("generated thread titles", () => {
       mockThreadMetadata({ title: "Generate the weekly report" });
       await withTestHarness(async (harness) => {
         await expect(
-          generateThreadMetadataWithOutcome(harness.deps, {
+          suggestTitle(harness, {
             input: skillInput(name),
             threadId: "thr_bare_skill_metadata",
           }),
         ).resolves.toMatchObject({
-          metadata: { title: "Generate the weekly report" },
+          ok: true,
+          title: "Generate the weekly report",
         });
         expect(sentPrompt()).toContain(
           `The prompt invokes these commands or skills: /${name}.`,
@@ -971,12 +979,12 @@ describe("generated thread titles", () => {
     completeTitle.mockRejectedValue(new Error("metadata failed"));
     await withTestHarness(async (harness) => {
       await expect(
-        generateThreadMetadataWithOutcome(harness.deps, {
+        suggestTitle(harness, {
           input: textInput("Improve failed metadata generation behavior"),
           threadId: "thr_failed_metadata",
         }),
       ).resolves.toMatchObject({
-        metadata: null,
+        ok: false,
         reason: "failed",
       });
       expect(completeTitle).toHaveBeenCalledTimes(1);

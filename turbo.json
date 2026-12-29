@@ -2463,6 +2463,24 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-bb--threads#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--threads#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
     "bb-plugin-bb--skills-marketplace#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",

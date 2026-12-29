@@ -1,6 +1,8 @@
+import { createThreadTitles } from "../../src/services/threads/thread-titles.js";
 import { createPromptHistory } from "../../src/services/prompt-history.js";
 import { createStoredTimelines } from "../../src/services/threads/stored-timelines.js";
 import { createTestPromptHistory } from "./prompt-history.js";
+import { createTestThreadTitles } from "./thread-titles.js";
 import { installDefaultEnvironmentProviders } from "./environment-provider.js";
 import { registerTestHarnessWarmup } from "./test-harness-warmup.js";
 import {
@@ -125,6 +127,8 @@ export type TestAppHarnessConfigOverrides = Partial<ServerRuntimeConfig> & {
   seedFirstPartyProviders?: boolean;
   /** Off for a test that starts the Prompt history plugin itself. */
   rememberPrompts?: boolean;
+  /** Off for a test that starts the Threads plugin itself. */
+  threadsPlugin?: boolean;
   restartOn?: { dataDir: string; db: DbConnection };
   deferProviderRegistrations?: boolean;
   logSink?: (line: string) => void;
@@ -202,6 +206,7 @@ export async function createTestAppHarness(
     liveCommandsClock,
     seedFirstPartyProviders = true,
     rememberPrompts = true,
+    threadsPlugin = true,
     restartOn,
     deferProviderRegistrations = false,
     logSink,
@@ -317,6 +322,9 @@ export async function createTestAppHarness(
   const aiServices = createTestAiServices(() =>
     hub.notifySystem(["config-changed"]),
   );
+  const threadTitles = threadsPlugin
+    ? createTestThreadTitles(aiServices)
+    : createThreadTitles();
   const pendingInteractions = new PendingInteractionLifecycle({
     config,
     db,
@@ -329,6 +337,7 @@ export async function createTestAppHarness(
     pluginHostArtifacts,
     aiServices,
     agentSkills,
+    threadTitles,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -374,6 +383,7 @@ export async function createTestAppHarness(
           pluginHostArtifacts,
           providerRegistry,
           agentSkills,
+          threadTitles,
           skillTreeRegistry,
           telemetry,
           terminalSessions,
@@ -429,6 +439,7 @@ export async function createTestAppHarness(
     ),
     aiServices,
     agentSkills,
+    threadTitles,
     skillTreeRegistry,
     telemetry,
     skillRegistry: createTestSkillRegistry(),

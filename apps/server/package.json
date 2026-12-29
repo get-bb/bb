@@ -81,6 +81,7 @@
     "bb-plugin-bb--skills": "workspace:*",
     "bb-plugin-bb--skills-marketplace": "workspace:*",
     "bb-plugin-bb--terminals": "workspace:*",
+    "bb-plugin-bb--threads": "workspace:*",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

@@ -350,6 +350,34 @@ export interface AgentSkills {
     }[];
   }): Promise<readonly string[]>;
 }
+/** Says what to call a thread. */
+export interface ThreadTitles {
+  /**
+   * A title for a thread, from what a person asked for in `input`. bb shortens it
+   * and saves it. `later` has what followed, when a person wants a new title.
+   */
+  suggest(input: {
+    readonly threadId: string;
+    readonly input: PluginDispatchInput["blocks"];
+    readonly later?: {
+      readonly currentTitle: string | null;
+      /** Oldest first, like the replies. */
+      readonly followUps: readonly PluginDispatchInput["blocks"][];
+      readonly agentReplies: readonly string[];
+    };
+  }): Promise<
+    | { readonly ok: true; readonly title: string }
+    | {
+        readonly ok: false;
+        readonly reason:
+          | "no-text"
+          | "too-short"
+          | Extract<AiReply, { ok: false }>["reason"];
+        /** Says what to do about it, for a person. */
+        readonly message: string;
+      }
+  >;
+}
 /** Skills from elsewhere that a user can find and install. */
 export interface SkillRegistry {
   search(input: {

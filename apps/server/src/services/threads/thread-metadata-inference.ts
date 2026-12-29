@@ -3,8 +3,8 @@ import type { PromptInput } from "@bb/domain";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import {
   applyGeneratedThreadTitle,
-  generateThreadMetadataWithOutcome,
   readTitleInput,
+  sanitizeGeneratedTitle,
 } from "./title-generation.js";
 import { dispatchThreadRenameCommand } from "./thread-commands.js";
 import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
@@ -22,11 +22,14 @@ async function inferThreadTitle(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: ThreadTitleGenerationArgs,
 ): Promise<void> {
-  const outcome = await generateThreadMetadataWithOutcome(deps, {
-    input: await readTitleInput(deps, args),
-    threadId: args.threadId,
-  });
-  const title = outcome.metadata?.title;
+  const input = await readTitleInput(deps, args);
+  const suggestion = await deps.threadTitles.use(
+    (titles) => titles.suggest({ threadId: args.threadId, input }),
+    () => null,
+  );
+  const title = suggestion?.ok
+    ? sanitizeGeneratedTitle(suggestion.title)
+    : null;
   if (
     !title ||
     !applyGeneratedThreadTitle(deps, { threadId: args.threadId, title })

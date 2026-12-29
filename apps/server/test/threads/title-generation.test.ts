@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PromptInput } from "@bb/domain";
 import {
-  collectInvokedPromptCommands,
   deriveForkTitle,
   deriveTitleFallback,
   sanitizeGeneratedTitle,
-  shouldGenerateThreadTitle,
 } from "../../src/services/threads/title-generation.js";
 
 function textInput(text: string): PromptInput {
@@ -16,74 +14,7 @@ function textInput(text: string): PromptInput {
   };
 }
 
-function skillInput(name: string, rest = ""): PromptInput {
-  const command = `/${name}`;
-  return {
-    type: "text",
-    text: `${command}${rest}`,
-    mentions: [
-      {
-        start: 0,
-        end: command.length,
-        resource: {
-          kind: "command",
-          trigger: "/",
-          name,
-          source: "skill",
-          origin: "user",
-          label: name,
-          argumentHint: null,
-        },
-      },
-    ],
-  };
-}
-
 describe("thread title generation", () => {
-  it("does not generate titles for inputs shorter than five words", () => {
-    expect(shouldGenerateThreadTitle([textInput("fix")])).toBe(false);
-    expect(shouldGenerateThreadTitle([textInput("fix bug")])).toBe(false);
-    expect(shouldGenerateThreadTitle([textInput("fix the bug")])).toBe(false);
-    expect(shouldGenerateThreadTitle([textInput("fix the login bug")])).toBe(
-      false,
-    );
-  });
-
-  it("counts words across text input parts and ignores attachments", () => {
-    const input: PromptInput[] = [
-      textInput("fix the flaky"),
-      {
-        type: "localFile",
-        path: "/tmp/error.log",
-      },
-      textInput("login bug"),
-    ];
-
-    expect(shouldGenerateThreadTitle(input)).toBe(true);
-  });
-
-  it("generates titles for scripts that do not separate words with spaces", () => {
-    expect(
-      shouldGenerateThreadTitle([
-        textInput(
-          "请帮我调查为什么侧边栏的线程行在分叉之后会显示错误的环境标记并且提出一个带有测试的修复方案",
-        ),
-      ]),
-    ).toBe(true);
-    expect(
-      shouldGenerateThreadTitle([
-        textInput(
-          "サイドバーのスレッド行がフォーク後に誤った環境バッジを表示する理由を調査してください",
-        ),
-      ]),
-    ).toBe(true);
-  });
-
-  it("still skips short unspaced inputs", () => {
-    expect(shouldGenerateThreadTitle([textInput("修复这个错误")])).toBe(false);
-    expect(shouldGenerateThreadTitle([textInput("バグを直して")])).toBe(false);
-  });
-
   it("bounds unspaced generated titles instead of passing them through", () => {
     const title = sanitizeGeneratedTitle(
       "调查侧边栏线程行分叉后显示错误环境标记的问题并提出修复方案以及根本原因",
@@ -100,27 +31,6 @@ describe("thread title generation", () => {
 
   it("falls back to a hard cut when the first word exceeds the budget", () => {
     expect(sanitizeGeneratedTitle("A".repeat(120))).toBe("A".repeat(48));
-  });
-
-  it("generates titles for invoked skills regardless of prompt length", () => {
-    expect(shouldGenerateThreadTitle([skillInput("sync-repo")])).toBe(true);
-    expect(
-      shouldGenerateThreadTitle([skillInput("sync-repo", " then deploy")]),
-    ).toBe(true);
-  });
-
-  it("collects each invoked command once, in prompt order", () => {
-    expect(
-      collectInvokedPromptCommands([
-        skillInput("sync-repo"),
-        textInput("then"),
-        skillInput("review-diff"),
-        skillInput("sync-repo"),
-      ]),
-    ).toEqual([
-      { name: "sync-repo", trigger: "/" },
-      { name: "review-diff", trigger: "/" },
-    ]);
   });
 
   it("elides long latin fallbacks at eighty characters", () => {

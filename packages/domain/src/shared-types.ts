@@ -472,6 +472,17 @@ export function removeCommandMentionsFromPromptInput(
   );
 }
 
+/** What a person reads of a message, on one line. */
+export function promptInputText(input: readonly PromptInput[]): string {
+  return input
+    .filter((part) => part.type === "text")
+    .filter((part) => part.visibility !== "agent-only")
+    .map((part) => part.text.trim())
+    .join(" ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
 const threadExecutionSourceSchema = z.enum([
   "client/thread/start",
   "client/turn/requested",

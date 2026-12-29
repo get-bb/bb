@@ -424,6 +424,7 @@ const bbOnlyServices: ReadonlySet<string> = new Set([
   "sharing",
   "skill-registry",
   "terminal-shells",
+  "thread-titles",
   "thread-writes",
 ]);
 /** Whether a service comes from `@get-bb/plugin/bb-only`, or has a slot from there. */

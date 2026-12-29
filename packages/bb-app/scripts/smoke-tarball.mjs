@@ -44,6 +44,7 @@ const EXPECTED_RUNNING_BUILTIN_PLUGINS = [
   "bb--settings",
   "bb--skills-marketplace",
   "bb--terminals",
+  "bb--threads",
   "automations",
   "concurrency-limit",
   // Providers whose bridge ships as a plugin artifact: if the plugin does not

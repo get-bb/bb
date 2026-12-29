@@ -1,4 +1,5 @@
 import type { PromptHistory } from "./services/prompt-history.js";
+import type { ThreadTitles } from "./services/threads/thread-titles.js";
 import type { StoredTimelines } from "./services/threads/stored-timelines.js";
 import type { CustomProviderModel } from "@bb/config/bb-app-managed-config";
 import type { DbConnection, WalCheckpointer } from "@bb/db";
@@ -63,6 +64,7 @@ export interface AppDeps {
   providerLiveCommands: ProviderLiveCommandsCache;
   aiServices: AiServices;
   agentSkills: AgentSkills;
+  threadTitles: ThreadTitles;
   skillRegistry: SkillRegistry;
   promptHistory: PromptHistory;
   storedTimelines: StoredTimelines;
@@ -95,6 +97,7 @@ export type WorkSessionDeps = Pick<
   | "providerRegistry"
   | "pluginHostArtifacts"
   | "agentSkills"
+  | "threadTitles"
   | "aiServices"
   | "skillTreeRegistry"
   | "telemetry"

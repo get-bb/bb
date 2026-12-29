@@ -393,6 +393,7 @@ export class PendingInteractionLifecycle {
       providerRegistry: args.providerRegistry,
       pluginHostArtifacts: args.pluginHostArtifacts,
       agentSkills: args.agentSkills,
+      threadTitles: args.threadTitles,
       aiServices: args.aiServices,
       skillTreeRegistry: args.skillTreeRegistry,
       telemetry: args.telemetry,

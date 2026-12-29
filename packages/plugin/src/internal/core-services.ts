@@ -51,6 +51,7 @@ const moved = [
   "prompt-history",
   "skill-registry",
   "terminals",
+  "thread-titles",
 ] as const;
 type CoreServices = {
   readonly [Id in Exclude<keyof Contracts, (typeof moved)[number]>]: (
