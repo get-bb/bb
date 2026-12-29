@@ -507,7 +507,9 @@ describe("useMobileVisualViewportHeight", () => {
                 vi.advanceTimersByTime(1_000);
               });
               expect(vi.getTimerCount()).toBe(1);
-              act(() => vi.advanceTimersByTime(1_000));
+              act(() => {
+                vi.advanceTimersByTime(1_000);
+              });
               expect(vi.getTimerCount()).toBe(0);
               expect(screen.getByTestId("shell").style.height).toBe("552px");
             }),
