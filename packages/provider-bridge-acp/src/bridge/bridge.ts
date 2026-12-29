@@ -3661,7 +3661,9 @@ function mustHoldSteerCancel(session: AcpThreadSession): boolean {
     session.pendingPermissions.size === 0 &&
     session.pendingElicitations.size === 0 &&
     (session.followUpStarting ||
-      session.translator.hasOpenToolCalls({ threadId: session.bbThreadId }))
+      session.translator.hasSteerBlockingToolCalls({
+        threadId: session.bbThreadId,
+      }))
   );
 }
 
