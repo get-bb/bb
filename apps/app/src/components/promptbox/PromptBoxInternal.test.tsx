@@ -5,7 +5,7 @@ import { focusPaneComposer } from "@/lib/pane-composer-focus";
 import {
   AttachmentOpenerContext,
   type OpenAttachmentRequest,
-} from "@/components/secondary-panel/AttachmentOpenerContext";
+} from "./AttachmentOpenerContext";
 import { registerComposerMenuPlugins } from "@/test/fixtures/composer-menu";
 import {
   composerSearchQueries,
@@ -55,8 +55,8 @@ import {
 } from "@/lib/attachment-local-previews";
 import { registerComposerPlugin } from "@/test/fixtures/composer-plugin";
 import { ComposerTestProviders } from "@/test/fixtures/composer-test-providers";
-import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
-import { ThreadContextWindowIndicator } from "@/components/thread/timeline/ThreadContextWindowIndicator";
+import { ThreadTitleMentionResourcesProvider } from "@/components/mentions/ThreadTitleMentions";
+import { ThreadContextWindowIndicator } from "@/components/promptbox/context-window/ThreadContextWindowIndicator";
 import {
   emptyPromptDraftState,
   promptInputToDraft,

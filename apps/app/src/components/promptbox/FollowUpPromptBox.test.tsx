@@ -20,7 +20,7 @@ import {
   type FollowUpSubmitMode,
 } from "@/components/promptbox/FollowUpPromptBox";
 import { PromptStackCard } from "@bb/shared-ui/prompt-stack-card";
-import { QUEUED_MESSAGES_COLLAPSED_HEIGHT } from "@/components/promptbox/banner/queued-messages-layout";
+import { QUEUED_MESSAGES_COLLAPSED_HEIGHT } from "@/components/thread/queue/queued-messages-layout";
 import { composerDraftStore } from "@/test/fixtures/composer-draft";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";
@@ -262,13 +262,13 @@ vi.mock("@/components/pickers/PermissionModePicker", () => ({
   },
 }));
 
-vi.mock("@/views/thread-detail/ThreadTimelineScrollToBottomButton", () => ({
+vi.mock("./ThreadTimelineScrollToBottomButton", () => ({
   ThreadTimelineScrollToBottomButton: () => null,
 }));
 
 vi.mock("@/components/thread/timeline", async () => ({
   ThreadContextWindowIndicator: (
-    await import("@/components/thread/timeline/ThreadContextWindowIndicator")
+    await import("@/components/promptbox/context-window/ThreadContextWindowIndicator")
   ).ThreadContextWindowIndicator,
 }));
 

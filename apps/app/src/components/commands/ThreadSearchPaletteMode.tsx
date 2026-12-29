@@ -20,7 +20,7 @@ import { useThreadListEntryStatus } from "@/hooks/useThreadListEntryStatus";
 import {
   highlightedText,
   ThreadTitle,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { ThreadStatusGlyph } from "@/components/thread/ThreadStatusGlyph";
 import { THREAD_LIFECYCLE_OPTIONS } from "@/components/thread/ThreadLifecycleFilter";
 import {

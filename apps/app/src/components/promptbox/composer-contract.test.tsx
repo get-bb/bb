@@ -106,7 +106,7 @@ vi.mock("@/components/pickers/PermissionModePicker", () => ({
   PermissionModePicker: () => null,
 }));
 
-vi.mock("@/views/thread-detail/ThreadTimelineScrollToBottomButton", () => ({
+vi.mock("./ThreadTimelineScrollToBottomButton", () => ({
   ThreadTimelineScrollToBottomButton: () => null,
 }));
 

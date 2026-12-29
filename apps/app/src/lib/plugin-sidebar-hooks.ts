@@ -24,7 +24,7 @@ import {
   resolveThreadTitleDisplayText,
   useThreadTitleMentionResources,
   type ThreadTitleMentionResources,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { getThreadDisplayTitle } from "./thread-title";
 import {
   usePromptDraftHasInput,

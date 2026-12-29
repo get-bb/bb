@@ -419,7 +419,7 @@
       "ThreadPage",
       "NewThreadPage"
     ],
-    "src/components/promptbox/banner/QueuedMessagesList.tsx": [
+    "src/components/thread/queue/QueuedMessagesList.tsx": [
       "boot",
       "ThreadPage",
       "NewThreadPage"

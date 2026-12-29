@@ -31,7 +31,7 @@ import {
 } from "@bb/test-helpers/domain-fixtures";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LazyQueuedMessagesList } from "@/components/promptbox/banner/LazyQueuedMessagesList";
+import { LazyQueuedMessagesList } from "@/components/thread/queue/LazyQueuedMessagesList";
 import type { PromptDraftAttachment, PromptDraftState } from "@bb/client-core";
 import {
   getPromptDraftAccessor,

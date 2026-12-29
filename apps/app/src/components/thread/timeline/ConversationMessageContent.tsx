@@ -44,7 +44,7 @@ import {
 import {
   clipMentionTextToVisibleRange,
   shiftMentionsToTextRange,
-} from "./ConversationMessageMentions.js";
+} from "@/components/mentions/ConversationMessageMentions.js";
 import type { MarkdownPromptMentions } from "@/components/ui/markdown-prompt-mentions.js";
 import type { MarkdownMessageDirectives } from "@/components/ui/markdown-message-directives.js";
 import {

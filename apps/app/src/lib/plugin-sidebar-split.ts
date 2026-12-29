@@ -9,7 +9,7 @@ import { useThreadRowSplitDrag } from "@/components/sidebar/useThreadRowSplitDra
 import {
   resolveThreadTitleDisplayText,
   useThreadTitleMentionResourcesGetter,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { getThreadDisplayTitle } from "./thread-title";
 import {
   useSidebarThreadEntriesStore,

@@ -17,7 +17,7 @@ import {
   PaneContext,
   type PaneContextValue,
 } from "@/components/panes/PaneContext";
-import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
+import { ThreadTitleMentionResourcesProvider } from "@/components/mentions/ThreadTitleMentions";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { sdk } from "@/lib/sdk";
 import { createBbDesktopApi } from "@/test/bb-desktop-test-utils";

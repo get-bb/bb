@@ -14,7 +14,7 @@ import { QuestionForm } from "@bb/shared-ui/question-form";
 import {
   ThreadTitleMentionResourcesProvider,
   useSidebarThreadTitleMentionResources,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { patchThreadEntity } from "@/hooks/cache-owners/thread-entity-store";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { ThreadPageActionCollectors } from "@/test/fixtures/thread-page-plugin";

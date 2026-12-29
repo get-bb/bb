@@ -1,8 +1,8 @@
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
 import { visibleQueuedMessages } from "@/lib/queued-system-notice";
-import { useQueuedMessagesExpanded } from "@/components/promptbox/banner/queued-messages-expanded";
+import { useQueuedMessagesExpanded } from "@/components/thread/queue/queued-messages-expanded";
 import type { MachineRemovalStatus } from "@/lib/machine-removal-display";
-import { ThreadMachineStatus } from "@/components/promptbox/banner/ThreadMachineStatus";
+import { ThreadMachineStatus } from "@/components/thread/banner/ThreadMachineStatus";
 import {
   useCallback,
   useEffect,
@@ -68,9 +68,9 @@ import {
   ThreadChildThreadsBanner,
   ThreadPromptContextBanner,
   type ThreadPromptChildThreadsSection,
-} from "@/components/promptbox/banner/ThreadPromptContextBanner";
+} from "@/components/thread/banner/ThreadPromptContextBanner";
 import { PluginThreadActivity } from "@/components/plugin/PluginThreadActivity";
-import { ThreadModelFallbackCard } from "@/components/promptbox/banner/ThreadModelFallbackCard";
+import { ThreadModelFallbackCard } from "@/components/thread/banner/ThreadModelFallbackCard";
 import { InlineMessageEditorFrame } from "@/components/promptbox/InlineMessageEditorFrame";
 import type { ModelReasoningPickerHandoffSelection } from "@/components/pickers/ModelReasoningPicker";
 import {
@@ -86,7 +86,7 @@ import {
   LazyQueuedMessagesList,
   QueuedMessagesPendingCard,
   type QueuedMessageInlineEditor,
-} from "@/components/promptbox/banner/LazyQueuedMessagesList";
+} from "@/components/thread/queue/LazyQueuedMessagesList";
 import {
   ThreadDetailsButton,
   ThreadEnvironmentSummary,

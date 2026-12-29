@@ -21,7 +21,7 @@ import {
 } from "@bb/shared-ui/lib/schedule-time";
 import { appToast } from "@/components/ui/app-toast";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import type { QueuedMessageSendTimeRequest } from "@/components/promptbox/banner/LazyQueuedMessagesList";
+import type { QueuedMessageSendTimeRequest } from "./LazyQueuedMessagesList";
 
 interface QueuedMessageSendTimeDialogProps {
   queuedMessage: ThreadQueuedMessage | null;

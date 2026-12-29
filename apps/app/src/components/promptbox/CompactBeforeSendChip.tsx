@@ -13,7 +13,7 @@ import {
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
 import { OptionPicker } from "@bb/shared-ui/option-picker";
-import { formatCompactTokenCount } from "@/components/thread/timeline/thread-context-window-usage";
+import { formatCompactTokenCount } from "@/components/promptbox/context-window/thread-context-window-usage";
 
 export interface CompactBeforeSendOffer {
   compactFirst: boolean;

@@ -61,8 +61,8 @@ import {
   useAppCommandKeyDispatch,
   useAppCommandShortcut,
 } from "@/components/commands/AppCommandProvider";
-import { useAttachmentOpener } from "@/components/secondary-panel/AttachmentOpenerContext";
-import { useThreadTitleMentionResources } from "@/components/thread/ThreadTitleMentions";
+import { useAttachmentOpener } from "./AttachmentOpenerContext";
+import { useThreadTitleMentionResources } from "@/components/mentions/ThreadTitleMentions";
 import { appToast } from "@/components/ui/app-toast";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import {

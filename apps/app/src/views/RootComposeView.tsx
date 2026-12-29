@@ -116,7 +116,7 @@ import {
 import {
   AttachmentOpenerContext,
   type OpenAttachmentRequest,
-} from "@/components/secondary-panel/AttachmentOpenerContext";
+} from "@/components/promptbox/AttachmentOpenerContext";
 import { PluginComposerHostProvider } from "@/components/plugin/plugin-composer-host";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
 import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";

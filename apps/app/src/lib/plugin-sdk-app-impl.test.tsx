@@ -26,7 +26,7 @@ import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/T
 import { pluginSdkAppImplementation } from "./plugin-sdk-app-impl";
 import { AppNavigationHostProvider } from "./app-navigation-host";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
-import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
+import { ThreadTitleMentionResourcesProvider } from "@/components/mentions/ThreadTitleMentions";
 
 await Promise.all([LazyMarkdownHtml.preload(), LazyPluginMarkdown.preload()]);
 

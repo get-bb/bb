@@ -65,7 +65,7 @@
           "anchors": ["function ParentThreadSummary"]
         },
         {
-          "path": "apps/app/src/components/promptbox/banner/ThreadPromptContextBanner.tsx",
+          "path": "apps/app/src/components/thread/banner/ThreadPromptContextBanner.tsx",
           "anchors": ["mount(slot, \"summary\")", "mount(slot, \"details\")"]
         },
         {

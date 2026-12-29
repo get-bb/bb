@@ -8,7 +8,6 @@
   "apps/app/src/components/plugin/ExperimentalFileLink.tsx",
   "apps/app/src/components/plugin/LazyPluginThreadChat.tsx",
   "apps/app/src/components/plugin/PluginThreadHeaderRows.tsx",
-  "apps/app/src/components/plugin/PluginThreadTitle.test.tsx",
   "apps/app/src/components/plugin/ThreadRowMetadata.test.tsx",
   "apps/app/src/components/secondary-panel/NewTabPage.navigation.test.tsx",
   "apps/app/src/components/secondary-panel/secondaryPanelSizing.ts",

@@ -11,7 +11,7 @@ import {
   EMPTY_TITLE_MENTION_RESOURCES,
   resolveThreadTitleDisplayText,
   type ThreadTitleMentionResources,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { getThreadDisplayTitle } from "./thread-title";
 import { getThreadLocationPath } from "./route-paths";
 import { persistentHostIconName } from "./host-display";

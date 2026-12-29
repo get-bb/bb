@@ -3,7 +3,7 @@ import type { ComposerMentionTargetShape } from "@bb/client-core";
 import { Icon } from "@bb/shared-ui/icon";
 import { PluginItemIcon } from "@/components/plugin/PluginIcon";
 import { promptMentionIconName } from "@bb/client-core";
-import { composerMentionResource } from "./prompt-mention-pill";
+import { composerMentionResource } from "@/components/promptbox/mentions/prompt-mention-pill";
 
 export function PromptMentionIcon({
   className,

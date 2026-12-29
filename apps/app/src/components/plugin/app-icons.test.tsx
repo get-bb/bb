@@ -14,7 +14,7 @@ import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
-import { PromptMentionIcon } from "@/components/promptbox/mentions/PromptMentionIcon";
+import { PromptMentionIcon } from "@/components/mentions/PromptMentionIcon";
 import {
   setPluginLogoUrls,
   resetPluginLogoStoreForTest,

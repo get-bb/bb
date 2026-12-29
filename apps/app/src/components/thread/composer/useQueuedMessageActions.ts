@@ -16,7 +16,7 @@ import type {
   QueuedMessageGroupBoundaryRequest,
   QueuedMessageProcessingAction,
   QueuedMessageSendTimeRequest,
-} from "@/components/promptbox/banner/LazyQueuedMessagesList";
+} from "@/components/thread/queue/LazyQueuedMessagesList";
 import {
   useDeleteThreadQueuedMessage,
   useReorderThreadQueuedMessage,

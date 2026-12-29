@@ -1,6 +1,6 @@
 import { Button } from "@bb/shared-ui/button";
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
-import { ResponsiveStage } from "./banner-story-stages";
+import { ResponsiveStage } from "@/components/thread/banner/banner-story-stages";
 import { ProviderCliBanner } from "./ProviderCliBanner";
 import { ProviderRequirementBanner } from "./ProviderRequirementBanner";
 import {

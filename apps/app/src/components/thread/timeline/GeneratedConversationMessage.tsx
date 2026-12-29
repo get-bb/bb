@@ -30,7 +30,7 @@ import { computeMutedPrefixLength } from "@bb/client-core";
 import {
   clipMentionTextToVisibleRange,
   shiftMentionsToTextRange,
-} from "./ConversationMessageMentions.js";
+} from "@/components/mentions/ConversationMessageMentions.js";
 import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
 import type { TimelineTitleActionResolver } from "./TimelineTitleView.js";
@@ -42,8 +42,8 @@ import {
   MessageTime,
 } from "@bb/shared-ui/message-time";
 import { useIsOverflowing } from "./conversation-message-overflow.js";
-import { PromptMentionPill } from "./ConversationMessageMentions.js";
-import { useThreadTitleDisplayText } from "@/components/thread/ThreadTitleMentions.js";
+import { PromptMentionPill } from "@/components/mentions/ConversationMessageMentions.js";
+import { useThreadTitleDisplayText } from "@/components/mentions/ThreadTitleMentions.js";
 import {
   boundedMarkdownPreview,
   closeUnterminatedMarkdownCodeSpan,

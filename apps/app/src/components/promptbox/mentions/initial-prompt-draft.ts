@@ -10,7 +10,7 @@ import type { PromptDraftState } from "@bb/client-core";
 import {
   resolveSerializedPromptMentions,
   useSidebarThreadTitleMentionResources,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { sdk } from "@/lib/sdk";
 import { resolveThreadMentionsInBatches } from "@/lib/thread-links";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";

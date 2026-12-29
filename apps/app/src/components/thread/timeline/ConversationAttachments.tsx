@@ -14,7 +14,7 @@ import {
 } from "@/lib/file-content-urls";
 import { formatByteSize } from "@bb/shared-ui/lib/format-byte-size";
 import { canSaveFileNatively, saveFile } from "@/lib/save-file";
-import { useAttachmentOpener } from "@/components/secondary-panel/AttachmentOpenerContext";
+import { useAttachmentOpener } from "@/components/promptbox/AttachmentOpenerContext";
 import type { UserAttachmentImageSrcResolver } from "./types.js";
 import { useThreadTimelineNavigation } from "./ThreadTimelineNavigationContext";
 

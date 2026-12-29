@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getQueuedMessagesDrawerHeight,
   QUEUED_MESSAGES_TIMELINE_RESERVE,
-} from "@/components/promptbox/banner/queued-messages-layout";
+} from "./queued-messages-layout";
 
 const tenRows = Array.from({ length: 10 }, (_, index) =>
   makeThreadQueuedMessage({ id: `q_${index}`, waitingOn: null }),

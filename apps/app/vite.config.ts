@@ -29,7 +29,7 @@ export const sharedViteConfig = {
     splitPrefetch({
       "markdown-html": "src/components/ui/markdown-html.tsx",
       "queued-messages-list":
-        "src/components/promptbox/banner/QueuedMessagesList.tsx",
+        "src/components/thread/queue/QueuedMessagesList.tsx",
     }),
   ],
   cacheDir: "node_modules/.vite/app",

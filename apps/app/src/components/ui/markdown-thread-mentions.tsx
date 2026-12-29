@@ -15,7 +15,7 @@ import {
   MessageMentionPill,
   PromptMentionPill,
   resolveThreadMentionResource,
-} from "@/components/thread/timeline/ConversationMessageMentions.js";
+} from "@/components/mentions/ConversationMessageMentions.js";
 import {
   isMentionBoundary,
   isMentionEndBoundary,
@@ -26,7 +26,7 @@ import {
   useRawThreadMentionResource,
   useSidebarThreadMentionResource,
   useThreadMentionResource,
-} from "@/components/thread/ThreadTitleMentions.js";
+} from "@/components/mentions/ThreadTitleMentions.js";
 import { replaceTextMatches } from "./markdown-text-matches.js";
 
 const THREAD_MENTION_PREFIX = "@thread";

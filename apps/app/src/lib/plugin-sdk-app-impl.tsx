@@ -38,7 +38,7 @@ import { VoiceRecordingBar } from "@/components/promptbox/VoiceRecordingBar";
 import { FailedVoiceRecordings } from "@/components/promptbox/FailedVoiceRecordings";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { WideBlock } from "@/components/ui/wide-block";
-import { ComposerMentionIcon } from "@/components/promptbox/mentions/PromptMentionIcon";
+import { ComposerMentionIcon } from "@/components/mentions/PromptMentionIcon";
 import {
   describePromptMention,
   promptMentionClipboardAttributes,
@@ -48,7 +48,7 @@ import { PluginIcon } from "@/components/plugin/PluginIcon";
 import {
   ThreadTitle as ThreadTitleText,
   useThreadTitleDisplayText,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { LazyPluginThreadChat } from "@/components/plugin/LazyPluginThreadChat";
 import {
   LazyImageLightbox,

@@ -27,7 +27,7 @@ import {
   ThreadTitleMentions,
   useResolveThreadTitle,
   useThreadRoutePath,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import {
   ConversationMessageOverflowToggle,
   useIsOverflowing,

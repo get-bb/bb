@@ -8,7 +8,7 @@ import {
   type ThreadPromptArchivedSection,
   type ThreadPromptEnvironmentGoneSection,
   type ThreadPromptChildThreadsSection,
-} from "@/components/promptbox/banner/ThreadPromptContextBanner";
+} from "./ThreadPromptContextBanner";
 import {
   selectWorkspaceChangedFilesSection,
   type WorkspaceChangedFilesSection,

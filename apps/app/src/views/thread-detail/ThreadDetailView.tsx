@@ -136,7 +136,7 @@ import {
 import {
   AttachmentOpenerContext,
   type OpenAttachmentRequest,
-} from "@/components/secondary-panel/AttachmentOpenerContext";
+} from "@/components/promptbox/AttachmentOpenerContext";
 import { SelectionAddToChatContext } from "@/components/text-selection/SelectionAddToChatContext";
 import {
   usePluginSlotKind,

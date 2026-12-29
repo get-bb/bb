@@ -12,7 +12,7 @@ import {
   ThreadTitleMentionResourcesProvider,
   ThreadTitleMentions,
   useRawThreadMentionResources,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import {
   type MarkdownMessageDirectives,
   type MessageDirectiveRegistry,
@@ -41,10 +41,10 @@ vi.mock("@/lib/sdk", async (importOriginal) => {
   };
 });
 
-vi.mock("@/components/thread/ThreadTitleMentions", async (importOriginal) => {
+vi.mock("@/components/mentions/ThreadTitleMentions", async (importOriginal) => {
   const actual =
     await importOriginal<
-      typeof import("@/components/thread/ThreadTitleMentions")
+      typeof import("@/components/mentions/ThreadTitleMentions")
     >();
   return {
     ...actual,

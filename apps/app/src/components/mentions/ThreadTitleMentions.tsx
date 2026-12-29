@@ -32,7 +32,7 @@ import {
   THREAD_MENTION_RESOLVE_MAX_IDS,
   type ThreadResponse,
 } from "@bb/server-contract";
-import { PromptMentionPill } from "@/components/thread/timeline/ConversationMessageMentions";
+import { PromptMentionPill } from "./ConversationMessageMentions";
 import { useThread } from "@/hooks/queries/thread-queries";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";

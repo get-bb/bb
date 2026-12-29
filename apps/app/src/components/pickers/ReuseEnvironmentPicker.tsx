@@ -29,7 +29,7 @@ import { resolveEnvironmentDisplayName } from "@bb/core-ui";
 import {
   ThreadTitle,
   useResolveThreadTitle,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import type { SystemEnvironmentProvider } from "@bb/server-contract";
 import {
   OPTION_BASE_CLASS_NAME,

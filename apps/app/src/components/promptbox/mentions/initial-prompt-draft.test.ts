@@ -4,7 +4,7 @@ import {
   EMPTY_TITLE_MENTION_RESOURCES,
   resolveSerializedPromptMentions,
   type ThreadTitleMentionResources,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import type { sdk } from "@/lib/sdk";
 import {
   initialPromptDraftQueryOptions,

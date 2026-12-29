@@ -8,10 +8,10 @@ import {
   PROMPT_MENTION_PILL_CLASS,
   promptMentionTooltipLabel,
 } from "@bb/client-core";
-import { PromptMentionIcon } from "@/components/promptbox/mentions/PromptMentionIcon";
+import { PromptMentionIcon } from "./PromptMentionIcon";
 import { promptMentionClipboardDataAttributes } from "@bb/client-core";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
-import { useThreadRoutePath } from "@/components/thread/ThreadTitleMentions";
+import { useThreadRoutePath } from "./ThreadTitleMentions";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 interface PromptMentionPillProps {

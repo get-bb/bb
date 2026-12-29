@@ -1,7 +1,7 @@
 import {
   ThreadTitle,
   useThreadTitleDisplayText,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { formatChildThreadCount } from "@/lib/child-thread-copy";
 
 interface ArchivedThreadToastDescriptionProps {

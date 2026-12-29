@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import type { ThreadQueuedMessage } from "@bb/domain";
-import type { QueuedMessageEditRequest } from "@/components/promptbox/banner/LazyQueuedMessagesList";
+import type { QueuedMessageEditRequest } from "@/components/thread/queue/LazyQueuedMessagesList";
 import type { PromptDraftState } from "@bb/client-core";
 import {
   arePromptDraftStatesEqual,

@@ -142,11 +142,11 @@ import { useHostPathExists } from "@/hooks/queries/host-path-queries";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import remarkDirective from "remark-directive";
-import { PromptMentionPill } from "@/components/thread/timeline/ConversationMessageMentions.js";
+import { PromptMentionPill } from "@/components/mentions/ConversationMessageMentions.js";
 import {
   RawThreadMentionBatchProvider,
   useRawThreadMentionResources,
-} from "@/components/thread/ThreadTitleMentions.js";
+} from "@/components/mentions/ThreadTitleMentions.js";
 
 interface MarkdownPreviewProps {
   allowHtml?: boolean;

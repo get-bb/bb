@@ -401,7 +401,7 @@ there is one plugin and not one for each part.
 
 [thread-info]: ../../apps/app/src/components/secondary-panel/info/ThreadInfo.test.tsx
 [thread-actions]: ../../apps/app/src/components/thread/ThreadActionsMenu.test.tsx
-[thread-context]: ../../apps/app/src/components/promptbox/banner/ThreadPromptContextBanner.segments.test.tsx
+[thread-context]: ../../apps/app/src/components/thread/banner/ThreadPromptContextBanner.segments.test.tsx
 [access]: ../../apps/server/test/access/plugin-access.test.ts
 [bundled-access]: ../../apps/server/test/access/bundled-plugins.test.ts
 [app-services]: ../../packages/plugin/src/__tests__/app.test.tsx

@@ -36,14 +36,14 @@ import type {
   QueuedMessageInlineEditor,
   QueuedMessageSendAction,
   QueuedMessagesListProps,
-} from "@/components/promptbox/banner/LazyQueuedMessagesList";
-import { QueuedMessagesCountPill } from "@/components/promptbox/banner/QueuedMessagesCountPill";
-import { QueuedMessageSendTimeDialog } from "@/components/promptbox/banner/QueuedMessageSendTimeDialog";
+} from "./LazyQueuedMessagesList";
+import { QueuedMessagesCountPill } from "./QueuedMessagesCountPill";
+import { QueuedMessageSendTimeDialog } from "./QueuedMessageSendTimeDialog";
 import {
   getQueuedMessagesDrawerHeight,
   QUEUED_MESSAGES_COLLAPSED_HEIGHT,
   useQueuedMessagesDrawerViewport,
-} from "@/components/promptbox/banner/queued-messages-layout";
+} from "./queued-messages-layout";
 import {
   systemMessageIconName,
   systemMessageTitleSegments,
@@ -115,7 +115,7 @@ import type { PromptMentionLinkResolver } from "@bb/client-core";
 import {
   PromptMentionPill,
   shiftMentionsToTextRange,
-} from "@/components/thread/timeline/ConversationMessageMentions";
+} from "@/components/mentions/ConversationMessageMentions";
 import {
   PromptMentionElement,
   PromptMentionsContext,

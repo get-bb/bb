@@ -28,7 +28,7 @@ import { getThreadDisplayTitle } from "@/lib/thread-title";
 import {
   ThreadTitle,
   useThreadTitleDisplayText,
-} from "@/components/thread/ThreadTitleMentions";
+} from "@/components/mentions/ThreadTitleMentions";
 import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import { getEnvironmentDisplayIconName } from "@/lib/environment-workspace-display";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";

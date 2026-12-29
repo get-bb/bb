@@ -67,10 +67,10 @@ import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { ThreadTimelineScrollToBottomButton } from "@/views/thread-detail/ThreadTimelineScrollToBottomButton";
+import { ThreadTimelineScrollToBottomButton } from "./ThreadTimelineScrollToBottomButton";
 import { formatModelLabel } from "@/hooks/thread-creation-options/selection-state";
-import { ThreadContextWindowIndicator } from "@/components/thread/timeline";
-import { formatCompactTokenCount } from "@/components/thread/timeline/thread-context-window-usage";
+import { ThreadContextWindowIndicator } from "./context-window/ThreadContextWindowIndicator";
+import { formatCompactTokenCount } from "@/components/promptbox/context-window/thread-context-window-usage";
 import {
   CompactBeforeSendChip,
   type CompactBeforeSendOffer,

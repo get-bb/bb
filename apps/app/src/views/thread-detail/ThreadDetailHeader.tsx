@@ -42,7 +42,7 @@ import {
 } from "@/components/commands/AppCommandProvider";
 import { useSidebarRename } from "@/components/sidebar/SidebarInlineRename";
 import { useThreadActions } from "@/components/thread/ThreadActionsProvider";
-import { ThreadTitle } from "@/components/thread/ThreadTitleMentions";
+import { ThreadTitle } from "@/components/mentions/ThreadTitleMentions";
 import {
   PluginThreadHeaderTitle,
   usePluginThreadHeaderTitle,

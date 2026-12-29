@@ -452,10 +452,10 @@ vi.mock("@/components/promptbox/ThreadEnvironmentSummary", () => ({
 }));
 
 vi.mock(
-  "@/components/promptbox/banner/QueuedMessagesList",
+  "@/components/thread/queue/QueuedMessagesList",
   async (importOriginal) => ({
     ...(await importOriginal<
-      typeof import("@/components/promptbox/banner/QueuedMessagesList")
+      typeof import("@/components/thread/queue/QueuedMessagesList")
     >()),
     QueuedMessagesList: ({
       inlineEditor,
@@ -514,7 +514,7 @@ vi.mock(
   }),
 );
 
-vi.mock("@/components/promptbox/banner/ThreadPromptContextBanner", () => ({
+vi.mock("@/components/thread/banner/ThreadPromptContextBanner", () => ({
   ThreadPromptContextBanner: () => null,
   ThreadChildThreadsBanner: ({
     childThreads,

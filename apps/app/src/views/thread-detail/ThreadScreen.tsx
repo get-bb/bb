@@ -61,7 +61,7 @@ import { SelectionAddToChatContext } from "@/components/text-selection/Selection
 import {
   isThreadDisplayStatusBannerActive,
   type ThreadPromptChildThreadsSection,
-} from "@/components/promptbox/banner/ThreadPromptContextBanner";
+} from "@/components/thread/banner/ThreadPromptContextBanner";
 import type { EnvironmentSummaryChrome } from "@/lib/environment-workspace-display";
 import type { MachineRemovalStatus } from "@/lib/machine-removal-display";
 import type { WorkspaceCheckoutDisplay } from "@bb/shared-ui/lib/workspace-checkout-display";

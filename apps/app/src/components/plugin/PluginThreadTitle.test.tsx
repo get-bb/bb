@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { PERSONAL_PROJECT_ID, type ThreadListEntry } from "@bb/domain";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { afterEach, describe, expect, it } from "vitest";
-import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
+import { ThreadTitleMentionResourcesProvider } from "@/components/mentions/ThreadTitleMentions";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
   archivedThreadsListQueryKey,
@@ -85,10 +85,7 @@ describe("PluginThreadTitle", () => {
         ],
       ],
     });
-    render(
-      <PluginThreadTitle threadId="thr_archived" />,
-      { wrapper },
-    );
+    render(<PluginThreadTitle threadId="thr_archived" />, { wrapper });
     expect(screen.getByText("Archived investigation")).toBeTruthy();
   });
 });

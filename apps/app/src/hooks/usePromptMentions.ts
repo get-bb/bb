@@ -16,7 +16,7 @@ import type { PluginMentionSearchGroup } from "./queries/plugin-contribution-req
 import { useSidebarNavigation } from "./queries/sidebar-navigation-query";
 import { useThreadMentionCandidates } from "./queries/thread-queries";
 import { buildThreadMentionSuggestions } from "./threadMentionSuggestions";
-import { useResolveThreadTitle } from "@/components/thread/ThreadTitleMentions";
+import { useResolveThreadTitle } from "@/components/mentions/ThreadTitleMentions";
 import {
   usePathSuggestions,
   PATH_SUGGESTION_DEBOUNCE_MS,

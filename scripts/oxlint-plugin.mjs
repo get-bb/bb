@@ -258,11 +258,14 @@ const forkablePluginImports = {
 
 const threadPageFolders = [
   "views/thread-detail/",
+  "components/thread/banner/",
   "components/thread/composer/",
   "components/thread/pending-interactions/",
+  "components/thread/queue/",
   "components/thread/timeline/",
 ];
 const threadPageParts = [
+  { folder: "components/promptbox/", name: "composer" },
   { folder: "components/secondary-panel/", name: "side panel" },
 ];
 

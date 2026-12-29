@@ -33,12 +33,12 @@ import type {
   AttachmentsConfig,
   PromptBoxAction,
 } from "@/components/promptbox/ComposerBox";
-import { ThreadPromptContextBanner } from "@/components/promptbox/banner/ThreadPromptContextBanner";
+import { ThreadPromptContextBanner } from "@/components/thread/banner/ThreadPromptContextBanner";
 import type {
   QueuedMessageEditRequest,
   QueuedMessageInlineEditor,
-} from "@/components/promptbox/banner/LazyQueuedMessagesList";
-import { QueuedMessagesList } from "@/components/promptbox/banner/QueuedMessagesList";
+} from "@/components/thread/queue/LazyQueuedMessagesList";
+import { QueuedMessagesList } from "@/components/thread/queue/QueuedMessagesList";
 import { ThreadEnvironmentSummary } from "@/components/promptbox/ThreadEnvironmentSummary";
 import type { CompactBeforeSendOffer } from "@/components/promptbox/CompactBeforeSendChip";
 import {

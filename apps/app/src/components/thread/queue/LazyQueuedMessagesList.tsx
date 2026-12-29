@@ -8,13 +8,13 @@ import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
   PromptStackCard,
 } from "@bb/shared-ui/prompt-stack-card";
-import { QueuedMessagesCountPill } from "@/components/promptbox/banner/QueuedMessagesCountPill";
+import { QueuedMessagesCountPill } from "./QueuedMessagesCountPill";
 import {
   getQueuedMessagesDrawerHeight,
   QUEUED_MESSAGES_COLLAPSED_HEIGHT,
   QUEUED_MESSAGE_ROW_HEIGHT,
   useQueuedMessagesDrawerViewport,
-} from "@/components/promptbox/banner/queued-messages-layout";
+} from "./queued-messages-layout";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
 import { defineSplit, SplitLoadFailure } from "@/lib/define-split";
 import type { QueuedMessageReorderRequest } from "@/lib/queued-message-reorder";
