@@ -834,9 +834,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       buildThreadStatusChangeMetadata(deps, restoringThread),
     );
     scheduleThreadProvisioningAdvance(deps, thread.id);
-    return context.json(
-      toOwnThreadResponse(context, deps, restoringThread),
-    );
+    return context.json(toOwnThreadResponse(context, deps, restoringThread));
   });
 
   /** What a member has read is theirs alone. Null for the owner. */
@@ -858,11 +856,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   }
 
   post(routes.read, (context) => {
-    const own = setOwnReadState(
-      context,
-      context.req.param("id"),
-      Date.now(),
-    );
+    const own = setOwnReadState(context, context.req.param("id"), Date.now());
     if (own !== null) return context.json(own);
     const thread = updateThread(deps.db, deps.hub, context.req.param("id"), {
       lastReadAt: Date.now(),

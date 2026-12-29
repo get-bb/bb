@@ -17,7 +17,6 @@ export type Role = Access["role"];
 export type Shared = Result<"shared">;
 export type LogEntry = Result<"log">["entries"][number];
 
-/** A thread, a project, or the whole bb when it names neither. */
 export type Place = { threadId?: string; projectId?: string };
 
 export function useMe(): Me | undefined {
@@ -26,7 +25,6 @@ export function useMe(): Me | undefined {
   return useLive(on ? "me" : null, () => sharing.me()).value;
 }
 
-/** Everyone, also those who left, so that old names still show. */
 export function usePeople(): readonly Person[] {
   const sharing = useService(Sharing);
   const several = useMe()?.several === true;
@@ -34,7 +32,6 @@ export function usePeople(): readonly Person[] {
   return value?.people ?? [];
 }
 
-/** The other people who have each thread open now. */
 export function useWhoIsHere(): ReadonlyMap<string, readonly Person[]> {
   const sharing = useService(Sharing);
   const me = useMe();
@@ -56,7 +53,6 @@ export function useWhoIsHere(): ReadonlyMap<string, readonly Person[]> {
 
 export type Question = Result<"questions">["questions"][number];
 
-/** What agents wait for in each thread, and whose message it is about. */
 export function useQuestions(): readonly Question[] {
   const sharing = useService(Sharing);
   const several = useMe()?.several === true;
@@ -66,7 +62,6 @@ export function useQuestions(): readonly Question[] {
   return value?.questions ?? [];
 }
 
-/** Who each waiting thread asks: "you", or somebody's name. */
 export function useAsks(): ReadonlyMap<string, string> {
   const me = useMe()?.person?.id;
   const people = usePeople();
@@ -85,7 +80,6 @@ export function useAsks(): ReadonlyMap<string, string> {
   );
 }
 
-/** Change something, show why if it fails, and read again what is on screen. */
 export function useChange(): {
   busy: boolean;
   change<T>(work: () => Promise<T>): Promise<T | undefined>;

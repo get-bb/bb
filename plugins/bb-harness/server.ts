@@ -112,8 +112,6 @@ function apply(
   }));
   const directory = ctx.storage.directory();
   const echo = createEchoModels();
-  // Whoever may start threads on a machine may run commands there. An agent
-  // reaches only what everyone who can write to its thread can.
   const machines = createMachines(async () => {
     const all = await ctx.hosts.list();
     if ((await ctx.people.role("bb")) === "admin") return all;

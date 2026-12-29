@@ -14,7 +14,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Whether somebody other than the owner of this bb uses this window. */
 export function useIsMember(): boolean {
   return useSyncExternalStore(
     subscribe,

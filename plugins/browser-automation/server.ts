@@ -271,7 +271,6 @@ async function browserAutomation(
     signal = AbortSignal.any([signal, threadLifecycle.signal]);
     signal.throwIfAborted();
     await ctx.threads.get(input.threadId);
-    // A desktop browser is signed in to the accounts of whoever sits there.
     await ctx.people.require(
       input.selection.backend === "desktop" ? "admin" : "editor",
       { machine: input.selection.hostId },

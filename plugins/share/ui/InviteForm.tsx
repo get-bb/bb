@@ -19,7 +19,6 @@ function isOwnComputer(origin: string): boolean {
   );
 }
 
-/** The address that other people can open: the one you use, or the server's. */
 function useAddress(): string | null {
   const system = useService(System);
   const { value } = useLive("config", () => system.config());

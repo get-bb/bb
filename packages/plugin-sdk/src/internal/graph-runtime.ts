@@ -403,9 +403,7 @@ export function createProvider(
     if (!watched(state)) return undefined;
     // Its followers can be different people.
     if (!member.keyTags)
-      return own(() =>
-        state.watch(...envelope(member).unpack(packed), scope),
-      );
+      return own(() => state.watch(...envelope(member).unpack(packed), scope));
     const stops = streamKeys(packed as JsonValue).map((key) =>
       own(() => state.watch(key, scope)),
     );

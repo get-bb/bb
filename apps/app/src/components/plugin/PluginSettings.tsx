@@ -702,7 +702,6 @@ export function PluginSettingsDetail({ plugin }: { plugin: PluginListItem }) {
     (section) => section.pluginId === plugin.id,
   );
   const settingsAvailable = arePluginSettingsAvailable(plugin);
-  // The declared settings count for everyone, so only the owner sees them.
   const isMember = useIsMember();
   const hasSettings = plugin.hasSettings && !isMember;
   if (!hasSettings && !hasSettingsSections) return null;

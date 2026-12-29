@@ -132,10 +132,6 @@ function registerGit(
   const generations = createReadGenerations((environmentId) =>
     watchedEnvironments.has(environmentId),
   );
-  /**
-   * Reads are shared by everyone who can see the environment, so none of them
-   * may depend on who asked first. The contract says who may ask.
-   */
   const shared = <T extends object>(calls: T): T =>
     Object.fromEntries(
       Object.entries(calls).map(([name, call]) => [

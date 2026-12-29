@@ -11,7 +11,6 @@ import { useLive } from "../live";
 import { useChange, useMe } from "../people";
 import { keyOf } from "./PlacePanel";
 
-/** Whether this person may only read the thread. Nobody asks for the owner. */
 function useReadOnly(threadId: string | null): boolean {
   const sharing = useService(Sharing);
   const isOther = useMe()?.person?.isOwner === false;

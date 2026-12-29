@@ -35,7 +35,6 @@ const FROM: Record<Entry["from"], string | null> = {
   bb: "From this bb",
 };
 
-/** Their role comes with who they are, so nothing here changes it. */
 const isFixed = ({ from, role }: Entry) =>
   from === "owner" || from === "maker" || (from === "bb" && role === "admin");
 
@@ -71,7 +70,6 @@ export function PersonRow({
   );
 }
 
-/** Says why nobody can be invited yet, and what to do about it. */
 export function NeedsSignIn() {
   const navigate = useService(Navigate);
   return (
@@ -173,7 +171,6 @@ function AddPerson({
 const placeWord = (level: Access["place"]["level"]) =>
   level === "server" ? "this bb" : `this ${level}`;
 
-/** Who can reach one place, with everything you may change about it. */
 export function PlacePanel({ place }: { place: Place }) {
   const sharing = useService(Sharing);
   const { busy, change } = useChange();

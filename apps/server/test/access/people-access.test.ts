@@ -84,9 +84,13 @@ describe("what a person can reach", () => {
     const send = await sam.call("POST", `/threads/${ids.thread}/send`, {
       input: [{ type: "text", text: "hi", mentions: [] }],
     });
-    expect(send).toMatchObject({ status: 403, body: { code: "access_denied" } });
+    expect(send).toMatchObject({
+      status: 403,
+      body: { code: "access_denied" },
+    });
     expect(
-      (await sam.call("PATCH", `/threads/${ids.thread}`, { title: "x" })).status,
+      (await sam.call("PATCH", `/threads/${ids.thread}`, { title: "x" }))
+        .status,
     ).toBe(403);
     expect(
       (await sam.call("DELETE", `/threads/${ids.thread}`, {})).status,
@@ -140,7 +144,9 @@ describe("what a person can reach", () => {
     const sam = addPerson(server, "Sam");
     const owner = ownerOf(server);
     give(server.db, sam.id, "project", ids.project, "viewer");
-    const section = await sam.call("POST", "/thread-sections", { name: "Mine" });
+    const section = await sam.call("POST", "/thread-sections", {
+      name: "Mine",
+    });
     expect(section.status).toBe(201);
     expect((await owner.call("GET", "/thread-sections")).body).toEqual([]);
     const pinned = await sam.call("POST", `/threads/${ids.thread}/pin`);
@@ -272,7 +278,9 @@ describe("live updates", () => {
     expect(window.messages).toEqual([]);
     await owner.call("PATCH", `/threads/${ids.thread}`, { title: "c" });
     await settle();
-    expect(window.messages).toMatchObject([{ entity: "thread", id: ids.thread }]);
+    expect(window.messages).toMatchObject([
+      { entity: "thread", id: ids.thread },
+    ]);
     window.close();
   });
 

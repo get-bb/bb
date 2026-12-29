@@ -27,11 +27,7 @@ import {
 import type { PeopleService } from "../services/access/people-service.js";
 import type { PluginService } from "../services/plugins/plugin-service.js";
 import type { ServerAppDeps } from "../types.js";
-import {
-  browserLabel,
-  credentialResponse,
-  setAccessCookie,
-} from "./access.js";
+import { browserLabel, credentialResponse, setAccessCookie } from "./access.js";
 
 /** The bb account of someone who isn't anybody here yet. */
 function accountOf(context: RequestAccessReader): BbAccount | null {

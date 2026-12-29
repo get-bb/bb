@@ -32,7 +32,6 @@ function kvKey(key: PreferenceKey): string {
 }
 
 function createPreferenceStore(ctx: Server) {
-  /** The owner's layout keeps the keys it had before others could use a bb. */
   async function ownKey(key: PreferenceKey): Promise<string> {
     const person = await ctx.people.me();
     return person === null || person.isOwner

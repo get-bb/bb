@@ -568,16 +568,14 @@ export function registerPeopleCommands(
     .requiredOption("--thread <id>", "The thread")
     .option(...json)
     .action(
-      action(
-        async (text: string, opts: JsonOptions & { thread: string }) => {
-          const result = await people(createCliBbSdk(getUrl())).writeNote({
-            threadId: opts.thread,
-            text,
-          });
-          if (outputJson(opts, result)) return;
-          console.log("Written for the people in this thread.");
-        },
-      ),
+      action(async (text: string, opts: JsonOptions & { thread: string }) => {
+        const result = await people(createCliBbSdk(getUrl())).writeNote({
+          threadId: opts.thread,
+          text,
+        });
+        if (outputJson(opts, result)) return;
+        console.log("Written for the people in this thread.");
+      }),
     );
 
   group

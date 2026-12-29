@@ -40,7 +40,11 @@ import {
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
-import { appendPluginMentionContext, messageSender, countMessageSent } from "./thread-send.js";
+import {
+  appendPluginMentionContext,
+  messageSender,
+  countMessageSent,
+} from "./thread-send.js";
 import {
   attemptDispatch,
   hostIdForEnvironmentIntent,

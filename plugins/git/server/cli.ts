@@ -229,10 +229,9 @@ export function createGitCli(
     return async (...args) => {
       try {
         const [target] = args;
-        await require(
-          role,
-          typeof target === "string" ? target : target.environmentId,
-        );
+        await require(role, typeof target === "string"
+          ? target
+          : target.environmentId);
         return await read(...args);
       } catch (error) {
         return toCliError(error);

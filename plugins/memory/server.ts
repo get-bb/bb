@@ -115,14 +115,11 @@ function createMemoryId(): string {
   return `mem_${randomBytes(8).toString("base64url").toLowerCase()}`;
 }
 
-/** What a caller can read: their own memories, and those of the project. */
 interface Shelf {
-  /** Null for an agent that several people write to. */
   own: string | null;
   projectId: string | undefined;
 }
 
-/** The owner's memories keep the key they had before others could use a bb. */
 function ownKey(person: { id: string; isOwner: boolean } | null): string {
   return person === null || person.isOwner ? "global" : `person:${person.id}`;
 }
@@ -333,11 +330,7 @@ class MemoryStore {
     return record;
   }
 
-  update(
-    id: string,
-    input: MemoryUpdate,
-    shelf: Shelf,
-  ): MemoryRecord {
+  update(id: string, input: MemoryUpdate, shelf: Shelf): MemoryRecord {
     return this.db.transaction(() => {
       const current = this.get(id, "all", shelf, false);
       if (!current)
@@ -525,7 +518,6 @@ class MemoryStore {
     return rows.map(parseMemoryRow);
   }
 
-  /** The project of a memory, or null for one of a person. */
   projectOf(id: string): string | null | undefined {
     const row = this.db
       .prepare(
@@ -737,7 +729,6 @@ function apply(ctx: ServerContext<typeof inject, typeof provides>) {
       (await people.role({ project: projectId })) !== null;
     return { own: await own(), projectId: seen ? projectId : undefined };
   }
-  /** Whoever works in a project may change its memories. */
   async function writable(
     id: string,
     projectId: string | undefined,

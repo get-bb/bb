@@ -123,9 +123,7 @@ export function listenDecision(
     const select = handler as DecisionEvents[typeof name];
     bb.agents.contributeInstructions(
       ({ threadId, projectId, experimental_readers: readers }) =>
-        ask(() =>
-          select({ threadId, projectId, ...(readers && { readers }) }),
-        ),
+        ask(() => select({ threadId, projectId, ...(readers && { readers }) })),
     );
     return detach(() => {
       records.instructionProvider = null;

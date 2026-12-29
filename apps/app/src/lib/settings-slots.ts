@@ -5,9 +5,7 @@ export interface SettingsSectionData {
   readonly label: string;
   readonly icon: IconName;
   readonly description?: string;
-  /** Shown while one of these is on. */
   readonly experiments?: readonly ExperimentKey[];
-  /** "all" hides it from other people. "most" tells them why it is locked. */
   readonly ownedByOwner?: "all" | "most";
   readonly layout?: "page" | "own-header" | "full-width";
   readonly search: {

@@ -410,7 +410,6 @@ function githubPrStatusPlugin(
       if (queuedLoads.length === 0) loadsStartedAt = Date.now();
       queuedLoads.push({ environmentId, url, refresh, resolve });
       clearTimeout(loadTimer);
-      // One load can answer several people.
       loadTimer = setTimeout(
         () => ctx.ownWork(runQueuedLoads),
         Math.min(
@@ -677,7 +676,6 @@ function githubPrStatusPlugin(
   ctx.on("threads/idle", checkThread);
   ctx.on("threads/failed", checkThread);
 
-  /** `gh` on the machine is signed in as the owner of this bb. */
   async function asOwner<T>(run: () => Promise<T>): Promise<T> {
     await ctx.people.requireOwner();
     return run();
@@ -717,7 +715,8 @@ function githubPrStatusPlugin(
           options: { json: JSON_OPTION },
           run: (input) =>
             runCliAction(
-              () => asOwner(() => markReady(input.positionals["environment-id"])),
+              () =>
+                asOwner(() => markReady(input.positionals["environment-id"])),
               input.options.json,
             ),
         }),
@@ -727,7 +726,8 @@ function githubPrStatusPlugin(
           options: { json: JSON_OPTION },
           run: (input) =>
             runCliAction(
-              () => asOwner(() => markDraft(input.positionals["environment-id"])),
+              () =>
+                asOwner(() => markDraft(input.positionals["environment-id"])),
               input.options.json,
             ),
         }),

@@ -21,7 +21,6 @@ export default definePlugin({
         }
       },
       async () => {
-        // A plugin that asks on its own works for the owner.
         const person =
           (await ctx.people.me()) ??
           (await ctx.people.list()).find(({ isOwner }) => isOwner);

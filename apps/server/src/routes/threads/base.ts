@@ -411,10 +411,7 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
       listThreadMentionRowsByIds(
         viewDeps(context, deps).db,
         uniqueThreadIds,
-      ).map((thread) => [
-        thread.id,
-        thread,
-      ]),
+      ).map((thread) => [thread.id, thread]),
     );
     const resolved = uniqueThreadIds.flatMap((threadId) => {
       const thread = rowsById.get(threadId);

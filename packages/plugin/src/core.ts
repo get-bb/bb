@@ -18,10 +18,7 @@ import {
   type Service,
 } from "./contract.js";
 
-export type {
-  Person,
-  Place,
-} from "@get-bb/plugin-sdk/internal/graph-types";
+export type { Person, Place } from "@get-bb/plugin-sdk/internal/graph-types";
 
 /** A server service whose calls bb validates at its own boundary. */
 export type CoreService<

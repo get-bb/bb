@@ -67,7 +67,9 @@ export function registerThreadTabRoutes(app: Hono, deps: AppDeps): void {
   get(routes.tabs, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     return context.json(
-      toWireThreadTabsResponse(readThreadTabs(viewDeps(context, deps), thread.id)),
+      toWireThreadTabsResponse(
+        readThreadTabs(viewDeps(context, deps), thread.id),
+      ),
     );
   });
 

@@ -30,7 +30,7 @@ it("runs nothing for a conversation of no thread", async () => {
     async (_who, run) => run(),
     echo,
   );
-  await expect(
-    tool.execute({} as never, api, {} as never),
-  ).rejects.toThrow("no thread");
+  await expect(tool.execute({} as never, api, {} as never)).rejects.toThrow(
+    "no thread",
+  );
 });

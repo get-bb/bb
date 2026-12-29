@@ -172,7 +172,10 @@ function gateAccount(context: RequestReader): BbAccount | null {
   }
 }
 
-function connectAccess(context: RequestReader, db: DbConnection): RequestAccess {
+function connectAccess(
+  context: RequestReader,
+  db: DbConnection,
+): RequestAccess {
   const account = gateAccount(context);
   const person =
     account === null

@@ -97,7 +97,6 @@ export default definePlugin({
     ctx.on("tasks/changed", async ({ id }) => {
       const related = [...links.blockersOf(id), ...links.blockedBy(id)];
       if (related.length === 0) return;
-      // Whoever changed it may not see it any more.
       const task = await ctx.ownWork(() => ctx.tasks.get(id));
       if (task === null) links.forget(id);
       refresh([id, ...related]);

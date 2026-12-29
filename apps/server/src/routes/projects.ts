@@ -498,9 +498,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
   });
 
   get(routes.sidebarBootstrap, (context, query) =>
-    context.json(
-      buildSidebarBootstrapResponse(viewDeps(context, deps), query),
-    ),
+    context.json(buildSidebarBootstrapResponse(viewDeps(context, deps), query)),
   );
 
   post(routes.create, async (context, payload) => {

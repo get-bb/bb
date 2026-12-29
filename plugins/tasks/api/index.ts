@@ -77,7 +77,6 @@ export interface TasksApiStore {
   projectPrefixExists(prefix: string, excludingProjectId: string): boolean;
   openTaskCount(): number;
   sidebarSummary(): SidebarProjectSummary[];
-  /** Those the caller can see: a task can be shared while a thread on it is not. */
   seenThreads(threads: readonly TaskThread[]): Promise<TaskThread[]>;
 }
 

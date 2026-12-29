@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-// The button and the box are in different places, and a draft stays while you
-// look at another thread.
 const drafts = new Map<string, string>();
 const listeners = new Set<() => void>();
 
@@ -18,7 +16,6 @@ export function toggleNote(threadId: string): void {
   set(threadId, drafts.has(threadId) ? null : "");
 }
 
-/** What you are writing to the people in a thread, or null when it is closed. */
 export function useDraft(threadId: string | null): string | null {
   return useSyncExternalStore(
     (listener) => {

@@ -18,7 +18,6 @@ export function initialsOf(name: string): string {
     .toUpperCase();
 }
 
-/** A person as a small round mark with initials. */
 export function PersonMark({
   person: { id, name },
   small = false,

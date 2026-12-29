@@ -283,7 +283,6 @@ const members = {
     input: calls.patches.input,
     output: calls.patches.output,
     keyTags: calls.patches.keyTags,
-    // The environment is inside each key.
     access: "everyone",
     alias: { method: "patches", discoverable: true },
   }),

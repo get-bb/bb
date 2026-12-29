@@ -69,7 +69,6 @@ export interface AutomationRow {
   execution: string;
   origin: AutomationOrigin;
   createdByThreadId: string | null;
-  /** Whom it belongs to. Null for the owner of this bb. */
   userId: string | null;
   nextRunAt: number | null;
   lastRunAt: number | null;

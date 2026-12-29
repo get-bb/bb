@@ -189,9 +189,10 @@ export function createHistory(
       const thread = store.thread(threadId);
       if (!thread) return [];
       const person = await whose();
-      const messages = (await waitingFor(threadId)).filter(
-        ({ senderUserId }) =>
-          senderUserId === undefined ? person.isOwner : senderUserId === person.id,
+      const messages = (await waitingFor(threadId)).filter(({ senderUserId }) =>
+        senderUserId === undefined
+          ? person.isOwner
+          : senderUserId === person.id,
       );
       const waiting = messages.map((message) =>
         found(
@@ -203,9 +204,9 @@ export function createHistory(
           message.content,
         ),
       );
-      const sent = readable(store.ofThread(person, threadId, recent(limit))).map(
-        ({ found }) => found,
-      );
+      const sent = readable(
+        store.ofThread(person, threadId, recent(limit)),
+      ).map(({ found }) => found);
       const waits = new Set(waiting);
       const merged = [...waiting, ...sent].sort(
         (left, right) =>

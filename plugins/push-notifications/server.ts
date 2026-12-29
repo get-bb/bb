@@ -234,7 +234,6 @@ export function createPushNotificationsApply(
       const storage = person.isOwner
         ? ctx.storage
         : storageOf(ctx.storage, person.id);
-      // The owner's pushes are the plugin's own work, as they always were.
       const as = <T>(run: () => Promise<T>): Promise<T> =>
         person.isOwner ? run() : ctx.people.actAs(person.id, run);
       const { interactions, relationships } = ctx.threads;
@@ -304,7 +303,6 @@ export function createPushNotificationsApply(
     const others = new Map<string, Pushes>();
     let running = false;
 
-    /** Starts for who joined, and forgets everything of who left. */
     async function followPeople(): Promise<void> {
       const people = await ctx.people.list({ removed: true });
       const present = new Set(
@@ -339,7 +337,6 @@ export function createPushNotificationsApply(
         ctx.log.warn(`could not save who wrote in a thread: ${String(error)}`),
     });
 
-    /** The devices, levels and senders of whoever makes this call. */
     async function mine(): Promise<Pushes> {
       const me = await ctx.people.me();
       if (me === null || me.isOwner) return ownerPushes;
@@ -349,7 +346,6 @@ export function createPushNotificationsApply(
       return pushes;
     }
 
-    /** Runs for each person that a thread is for. */
     function tell(threadId: string, run: (pushes: Pushes) => void): void {
       if (others.size === 0) return run(ownerPushes);
       for (const pushes of everyone())
@@ -361,7 +357,6 @@ export function createPushNotificationsApply(
           )
             run(pushes);
         })().catch((error: unknown) => {
-          // Somebody who can't see the thread isn't told about it.
           if (pushes === ownerPushes)
             ctx.log.warn(
               `could not tell about thread ${threadId}: ${String(error)}`,
@@ -625,7 +620,9 @@ export function createPushNotificationsApply(
                   { code: "invalid_device" },
                 );
               }
-              const result = await (await mine()).subscriptions.add(parsed.data);
+              const result = await (
+                await mine()
+              ).subscriptions.add(parsed.data);
               return {
                 exitCode: 0,
                 stdout: input.options.json

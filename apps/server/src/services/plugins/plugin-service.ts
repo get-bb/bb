@@ -2870,7 +2870,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           const source = plugin.handle.toolSource;
           return source === null ||
             !mayUsePart(shared, openness(pluginId), source)
-            ? [] : [{ pluginId, plugin, source }];
+            ? []
+            : [{ pluginId, plugin, source }];
         })
         .sort((left, right) =>
           compareCodePoints(left.pluginId, right.pluginId),

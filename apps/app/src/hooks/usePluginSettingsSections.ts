@@ -10,7 +10,6 @@ import {
   type PluginSettingsSectionSlot,
 } from "@/lib/plugin-slots";
 
-/** The settings sections of plugins that this person gets to see. */
 export function usePluginSettingsSections(): readonly PluginSettingsSectionSlot[] {
   const sections = usePluginSlotKind("settingsSections");
   const isMember = useIsMember();
@@ -25,7 +24,6 @@ export function usePluginSettingsSections(): readonly PluginSettingsSectionSlot[
   );
 }
 
-/** The plugins with a settings page. Declared settings are the owner's alone. */
 export function usePluginSettingsEntries(
   installedPlugins: readonly PluginSettingsCandidate[],
 ): readonly PluginSettingsEntry[] {

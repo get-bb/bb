@@ -145,7 +145,11 @@ export function createPeopleService(deps: PeopleServiceDeps) {
     const place = describe(db, target);
     if (place !== null) return place;
     const noun = target.level === "thread" ? "Thread" : "Project";
-    throw new ApiError(404, `${noun.toLowerCase()}_not_found`, `${noun} not found`);
+    throw new ApiError(
+      404,
+      `${noun.toLowerCase()}_not_found`,
+      `${noun} not found`,
+    );
   }
 
   function presentPerson(personId: string): PersonRow {
@@ -230,11 +234,9 @@ export function createPeopleService(deps: PeopleServiceDeps) {
     const role = caller.limited
       ? roleOn(db, caller.reach, target.level, target.id)
       : "admin";
-    if (role === null)
-      throw forbiddenError(caller, "a role on this bb");
+    if (role === null) throw forbiddenError(caller, "a role on this bb");
     const grants = listGrants(db);
-    const thread =
-      target.level === "thread" ? getThread(db, target.id) : null;
+    const thread = target.level === "thread" ? getThread(db, target.id) : null;
     const personal =
       target.level === "project"
         ? isPersonalProject(db, target.id)
@@ -437,9 +439,11 @@ export function createPeopleService(deps: PeopleServiceDeps) {
           );
       }
       const before = listGrants(db, { target, userId: person.id })[0]?.role;
-      if (before === (change.role ?? undefined)) return accessOf(caller, target);
+      if (before === (change.role ?? undefined))
+        return accessOf(caller, target);
       db.transaction((tx) => {
-        if (change.role === null) deleteGrant(tx, { target, userId: person.id });
+        if (change.role === null)
+          deleteGrant(tx, { target, userId: person.id });
         else
           setGrant(tx, {
             userId: person.id,
@@ -463,8 +467,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
         ? {
             ...accessOf({ ...caller, limited: false }, target),
             invites: [],
-            role:
-              roleOn(db, caller.reach, target.level, target.id) ?? "viewer",
+            role: roleOn(db, caller.reach, target.level, target.id) ?? "viewer",
           }
         : accessOf(caller, target);
     },
@@ -546,7 +549,11 @@ export function createPeopleService(deps: PeopleServiceDeps) {
       requireAdmin(caller, { level: "server", id: "" });
       const invite = getInvite(db, id);
       if (invite === null || !revokeInvite(db, id))
-        throw new ApiError(404, "invite_not_found", "No open invite has that ID");
+        throw new ApiError(
+          404,
+          "invite_not_found",
+          "No open invite has that ID",
+        );
       const target = { level: invite.level, id: invite.targetId };
       recordAccessChange(db, {
         actorUserId: actorOf(caller),
@@ -626,7 +633,9 @@ export function createPeopleService(deps: PeopleServiceDeps) {
     tunnelAccounts(): { accountIds: string[]; acceptsJoins: boolean } {
       return sharingState(db) === "on"
         ? {
-            accountIds: listIdentities(db).map(({ subject }) => subject).sort(),
+            accountIds: listIdentities(db)
+              .map(({ subject }) => subject)
+              .sort(),
             acceptsJoins: openInvites().length > 0,
           }
         : { accountIds: [], acceptsJoins: false };

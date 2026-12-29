@@ -39,7 +39,6 @@ export type WebSocketConnectedEvent =
   | {
       reconnected: true;
       disconnectedAt: number;
-      /** What this person may see or do has changed. */
       accessChanged?: true;
     };
 type ConnectedCallback = (event: WebSocketConnectedEvent) => void;

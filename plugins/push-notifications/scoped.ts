@@ -6,7 +6,6 @@ export interface KeyValues {
 
 const PERSON_KEY_PREFIX = "person:";
 
-/** What the plugin keeps for one person, apart from the owner's. */
 export function storageOf(storage: KeyValues, personId: string): KeyValues {
   const prefix = `${PERSON_KEY_PREFIX}${personId}:`;
   const { kv } = storage;

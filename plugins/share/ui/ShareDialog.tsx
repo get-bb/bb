@@ -27,7 +27,6 @@ function Title({ place }: { place: Place }) {
 export function ShareDialog() {
   const place = useShareDialog();
   const state = useRealtimeConnectionState();
-  // bb closes the connection of someone whose rights changed.
   useEffect(() => {
     if (state === "connected") refreshLive();
   }, [state]);

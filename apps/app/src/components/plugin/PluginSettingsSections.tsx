@@ -19,7 +19,6 @@ export function PluginSettingsSections({ pluginId }: { pluginId: string }) {
   return <PluginSettingsSectionList sections={sections} />;
 }
 
-/** What plugins put on one of bb's own settings pages. */
 export function PluginPageSettingsSections({
   page,
   pluginId,

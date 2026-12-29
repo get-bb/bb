@@ -14,7 +14,6 @@ export const STARRED_PROMPT_MIGRATIONS = [
     last_used_at INTEGER
   )`,
   `ALTER TABLE starred_prompts ADD COLUMN title TEXT`,
-  // SQLite cannot drop a UNIQUE column rule, so the table is made again. '' is the owner.
   `CREATE TABLE starred_prompts_by_person (
     id TEXT PRIMARY KEY,
     person_id TEXT NOT NULL,
@@ -70,7 +69,6 @@ export interface StarredPromptStore {
   markUsed(id: string, now: number): void;
 }
 
-/** The starred prompts of one person. "" is the owner of the bb. */
 export function createStarredPromptStore(
   db: PluginDatabase,
   personId = "",
@@ -122,7 +120,8 @@ export function createStarredPromptStore(
         lastUsedAt: null,
       };
     },
-    setTitle: (id, title) => setTitleStatement.run(title, id, personId).changes > 0,
+    setTitle: (id, title) =>
+      setTitleStatement.run(title, id, personId).changes > 0,
     unstar: (id) => deleteStatement.run(id, personId).changes > 0,
     markUsed(id, now) {
       markUsedStatement.run(now, id, personId);

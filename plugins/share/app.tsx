@@ -26,7 +26,6 @@ import { describeHere, WhoIsHere } from "./ui/WhoIsHere";
 
 const PERSONAL_PROJECT = "proj_personal";
 
-// A command asks without a component, so the overlay keeps the answers here.
 let sharingIsOn = false;
 let several = false;
 
@@ -40,7 +39,6 @@ function ShareOverlay() {
   return on ? <ShareDialog /> : null;
 }
 
-/** Whether there is anybody to share with, or anybody who may invite. */
 function useMayShare(): boolean {
   const me = useMe();
   return me !== undefined && (me.several || me.mayInvite);
@@ -87,7 +85,6 @@ export default definePlugin({
       title: "Show what agents wait for",
       isAvailable: () => several,
       run() {
-        // Nothing says when a question is answered, so read them again.
         refreshLive();
         openQuestions();
       },
@@ -113,7 +110,6 @@ export default definePlugin({
           ? {
               label: "Share…",
               icon: "UserRound",
-              // The menu gives focus back first, or it would close the dialog.
               run: () => {
                 window.setTimeout(() => openShare({ threadId: thread.id }), 0);
               },

@@ -103,7 +103,6 @@ function apply(
       const bundleDir = await ensureMonacoBundleDir((message) =>
         ctx.log.info(message),
       );
-      // These are the editor's own files, and one lease serves everyone.
       assetLease = await ctx.ownWork(() =>
         ctx.files.defaultHost().createPreview({
           rootPath: bundleDir,

@@ -168,7 +168,9 @@ export function registerSystemRoutes(
   });
 
   get(routes.attention, (context) =>
-    context.json({ hasAttention: hasActiveThreadAttention(viewDeps(context, deps).db) }),
+    context.json({
+      hasAttention: hasActiveThreadAttention(viewDeps(context, deps).db),
+    }),
   );
 
   function readAppKeybindingOverrides(): AppKeybindingOverrides {

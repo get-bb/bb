@@ -37,7 +37,6 @@ export type AgentThreads = Pick<
 >;
 export type AgentRunApi = Changes & {
   logger: ServerContext["log"];
-  /** Does something with the rights of the person an automation belongs to. */
   actAs?: Client<typeof People>["actAs"];
 };
 export type ReconcileApi = AgentRunApi & {
@@ -190,10 +189,7 @@ function settleDispatchFailure(
   error: unknown,
 ): void {
   const message = errorMessage(error);
-  if (
-    isProjectGoneError(error) ||
-    isNoLongerAllowed(args.automation, error)
-  ) {
+  if (isProjectGoneError(error) || isNoLongerAllowed(args.automation, error)) {
     setAutomationEnabled(db, {
       projectId: args.automation.projectId,
       automationId: args.automation.id,

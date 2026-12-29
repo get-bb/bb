@@ -350,7 +350,6 @@ const updatePresetInputSchema = z
 
 const threadIdSchema = z.string().startsWith("thr_");
 
-// Each call sees what its caller can see: access.ts has the rules.
 const open = { access: "everyone" } as const;
 export const TasksUi = defineService("tasks/ui", {
   createFolder: method({

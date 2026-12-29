@@ -15,7 +15,6 @@ const fileSchema = z
   .object({ path: z.string().min(1), source: sourceSchema })
   .strict();
 
-// The place is inside the source. bb checks it when the plugin reads or writes.
 export const MonacoEditor = defineService("monaco-editor", {
   assets: method({
     output: z.object({ baseUrl: z.string(), expiresAtMs: z.number() }),

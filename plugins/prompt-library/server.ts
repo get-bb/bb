@@ -50,7 +50,6 @@ const inject = [
   Storage,
 ] as const;
 const provides = [PromptLibrary] as const;
-/** What one person starred and sent. */
 function createLibrary(
   ctx: ServerContext<typeof inject, typeof provides>,
   store: StarredPromptStore,
@@ -318,7 +317,6 @@ function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
     }
     return library;
   }
-  /** "" is the owner of the bb, and the plugin when it works on its own. */
   async function mine() {
     const person = await ctx.people.me();
     return libraryOf(person === null || person.isOwner ? "" : person.id);
@@ -395,7 +393,9 @@ function apply(ctx: ServerContext<typeof inject, typeof provides>): void {
             { kind: "at-most-one", options: ["project", "thread"] },
           ],
           async run({ options, positionals }) {
-            const result = await (await mine()).search({
+            const result = await (
+              await mine()
+            ).search({
               query: positionals.query.join(" "),
               scope:
                 options.thread !== undefined

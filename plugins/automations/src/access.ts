@@ -11,11 +11,6 @@ type Input = { projectId: string; automationId: string };
 
 const notFound = () => new Error("Automation not found");
 
-/**
- * The service for whoever calls it. An automation belongs to the person who made
- * it, and runs with their rights. Others can't see it, except people who may see
- * everything in this bb: they can also stop and delete it.
- */
 export function accessibleService(
   people: Client<typeof People>,
   db: Db,
@@ -95,7 +90,6 @@ export function accessibleService(
     async create(input) {
       const me = await people.me();
       await people.require("editor", { project: input.projectId });
-      // A script runs on the server itself, where the whole bb is in reach.
       if (input.execution.mode === "script") await people.requireOwner();
       return service.create(input, me === null || me.isOwner ? null : me.id);
     },

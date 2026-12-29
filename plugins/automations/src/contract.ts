@@ -20,7 +20,6 @@ const change = v.object({
   kind: v.picklist(["automations-changed", "automation-runs-changed"]),
 });
 export type AutomationChange = v.InferOutput<typeof change>;
-// Each call sees what its caller can see: access.ts has the rules.
 export const Automations = defineService(
   "automations",
   {

@@ -17,7 +17,6 @@ const LIMITS: readonly { readonly limit: Limit; readonly label: string }[] = [
   { limit: "accept-edits", label: "Accept Edits at most" },
 ];
 
-/** The most that agents may do on a machine when others write to them. */
 export function LimitMenu({
   limit,
   label,

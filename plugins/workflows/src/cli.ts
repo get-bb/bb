@@ -42,7 +42,6 @@ function jsonLines(records: readonly unknown[]): CliResult {
   };
 }
 
-/** A run belongs to the thread that started it. */
 export function runAccess(
   people: Client<typeof People>,
   service: Pick<WorkflowService, "get">,

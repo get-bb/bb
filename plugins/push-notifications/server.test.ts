@@ -479,24 +479,24 @@ describe("several people", () => {
           .flat()
           .map((message) => message.to);
       const old = host.setThread();
-      idle(host, old);
+      await idle(host, old);
       await settle();
       expect(sent()).toEqual(["ExponentPushToken[owner]"]);
 
       const started = host.setThread();
       await wrote(host, started.id, sam.id, true);
-      idle(host, started);
+      await idle(host, started);
       await settle();
       expect(sent()).toEqual(["ExponentPushToken[sam]"]);
 
       const child = host.setThread({ parentThreadId: started.id });
       await people.as(sam, () => host.setLevel(child.id, "all"));
-      idle(host, child);
+      await idle(host, child);
       await settle();
       expect(sent()).toEqual(["ExponentPushToken[sam]"]);
 
       await wrote(host, started.id, people.owner.id, false);
-      idle(host, started);
+      await idle(host, started);
       await settle();
       expect(sent().sort()).toEqual([
         "ExponentPushToken[owner]",
@@ -505,7 +505,7 @@ describe("several people", () => {
 
       await people.as(sam, () => host.setLevel(started.id, "muted"));
       expect(host.storedLevel(started.id)).toBeNull();
-      idle(host, started);
+      await idle(host, started);
       await settle();
       expect(sent()).toEqual(["ExponentPushToken[owner]"]);
     } finally {

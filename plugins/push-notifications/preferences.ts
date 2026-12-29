@@ -173,7 +173,6 @@ export interface OwnLevels {
 
 type ThreadsClient = Client<typeof Threads>;
 
-/** The owner's levels, which are kept with the thread. */
 export function ownerLevels(
   service: Pick<ThreadsClient, "metadata">,
 ): OwnLevels {
@@ -204,7 +203,6 @@ export function ownerLevels(
 
 const LEVEL_KEY_PREFIX = "level:";
 
-/** The levels of somebody else, which the plugin keeps itself. */
 export function memberLevels({ kv }: KeyValues): OwnLevels {
   return {
     async read(threadIds) {

@@ -146,7 +146,10 @@ describe("inviting", () => {
       "x-bb-gate-account-name": "S%C3%A4m",
     });
     expect((await sam.call("GET", "/people/me")).status).toBe(401);
-    const { body } = await invite(owner, { projectId: project, role: "editor" });
+    const { body } = await invite(owner, {
+      projectId: project,
+      role: "editor",
+    });
     expect(
       (await sam.call("POST", "/people/join/preview", { token: body.token }))
         .body,
@@ -183,7 +186,9 @@ describe("inviting", () => {
       "x-bb-gate-account-id": "acc_sam",
     });
     expect((await machine.call("GET", "/people/invites")).status).toBe(403);
-    expect((await machine.call("GET", `/projects/${project}`)).status).toBe(200);
+    expect((await machine.call("GET", `/projects/${project}`)).status).toBe(
+      200,
+    );
     expect(
       (await machine.call("GET", `/projects/${otherProject}`)).status,
     ).toBe(404);

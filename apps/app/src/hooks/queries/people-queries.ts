@@ -9,7 +9,6 @@ import {
 } from "./query-keys";
 import { systemConfigQueryOptions } from "./system-queries";
 
-/** From the config that the app has already; it asks for nothing itself. */
 export function useSharingEnabled(): boolean {
   const { data } = useQuery({ ...systemConfigQueryOptions(), enabled: false });
   return data?.experiments.sharing === true;
@@ -23,10 +22,6 @@ export function useCurrentPerson() {
   });
 }
 
-/**
- * The machines that somebody other than the owner may change. Null for the
- * owner, who may change all of them.
- */
 export function useManagedHostIds(
   hosts: readonly { id: string }[] | undefined,
 ): ReadonlySet<string> | null {
@@ -42,16 +37,11 @@ export function useManagedHostIds(
   return useMemo(() => (isMember ? new Set(data) : null), [data, isMember]);
 }
 
-/** Keeps `useIsMember` right. Called once, by the app itself. */
 export function useMembershipSync(): void {
   const isMember = useCurrentPerson().data?.person?.isOwner === false;
   useEffect(() => setMembership(isMember), [isMember]);
 }
 
-/**
- * The name of somebody else, for what they wrote or answered. Null for
- * yourself, so nothing changes while one person uses a bb.
- */
 export function useNameOfOther(userId: string | undefined): string | null {
   const { data: me } = useCurrentPerson();
   const { data } = useQuery({

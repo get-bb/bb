@@ -3,7 +3,6 @@ import { useService } from "@get-bb/plugin/app";
 import type { ThreadRowMetadataProps } from "@get-bb/plugin/experimental-ui";
 import { useAsks, useMe, useQuestions, type Question } from "../people";
 
-/** Under a thread's title: whose answer its agent waits for. */
 export function Asks({
   thread,
   data,

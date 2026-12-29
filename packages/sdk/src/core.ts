@@ -21,7 +21,10 @@ import {
 import { createProjectsArea, type ProjectsArea } from "./areas/projects.js";
 import { createProvidersArea, type ProvidersArea } from "./areas/providers.js";
 import { createPluginsArea, type PluginsArea } from "./areas/plugins.js";
-import { createPeopleArea, type ExperimentalPeopleArea } from "./areas/people.js";
+import {
+  createPeopleArea,
+  type ExperimentalPeopleArea,
+} from "./areas/people.js";
 import {
   createPromptHistoryArea,
   type ExperimentalPromptHistoryArea,

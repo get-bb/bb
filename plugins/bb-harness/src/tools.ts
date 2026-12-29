@@ -12,10 +12,6 @@ export interface AgentTool {
   presenter: ToolPresenter;
 }
 
-/**
- * A tool runs in bb's own process, so without this it could reach everything in
- * the bb. It has the rights of its thread's agent, as any other agent.
- */
 export function asAgentOf(
   threadOf: (conversationId: ConversationId) => Promise<string | undefined>,
   actAs: Client<typeof People>["actAs"],

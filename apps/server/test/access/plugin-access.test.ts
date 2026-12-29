@@ -188,10 +188,9 @@ const ask = async (
 
 const listen = async (caller: TestCaller) => {
   const heard: string[] = [];
-  const socket = new WebSocket(
-    `${server.baseUrl.replace("http", "ws")}/ws`,
-    { headers: caller.headers },
-  );
+  const socket = new WebSocket(`${server.baseUrl.replace("http", "ws")}/ws`, {
+    headers: caller.headers,
+  });
   socket.on("message", (data) => {
     const message = JSON.parse(String(data));
     if (message.type === "plugin-signal") heard.push(message.channel);

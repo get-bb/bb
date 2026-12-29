@@ -40,10 +40,8 @@ export function RoleMenu({
   onRemove,
 }: {
   role: Role | null;
-  /** What it is for, for screen readers. */
   label: string;
   disabled?: boolean;
-  /** Shown for someone without a role here. */
   none?: string;
   onChoose(role: Role): void;
   onRemove?: { label: string; run(): void };

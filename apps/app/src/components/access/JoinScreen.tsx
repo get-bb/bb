@@ -116,7 +116,6 @@ function JoinForm({
   );
 }
 
-/** The gate of bb connect keeps the token here while someone signs in. */
 const KEPT_INVITE_KEY = "bb.join-invite";
 
 function readInviteToken(): string {
@@ -129,7 +128,6 @@ function readInviteToken(): string {
   }
 }
 
-/** The page of an invite link: `/join#<token>`. */
 export function JoinScreen() {
   const [token] = useState(readInviteToken);
   useEffect(() => {

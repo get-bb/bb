@@ -14,7 +14,10 @@ import {
   type TestCaller,
 } from "../helpers/people.js";
 import { seedThreadFixture } from "../helpers/seed.js";
-import { startTestServer, type RunningTestServer } from "../helpers/test-app.js";
+import {
+  startTestServer,
+  type RunningTestServer,
+} from "../helpers/test-app.js";
 
 interface Route {
   name: string;
@@ -123,29 +126,38 @@ describe("every route", () => {
     expect(needOfRoute("POST", "/something/new")).toBe("owner");
   });
 
-  it.each(guarded)("$method $path refuses a stranger and an agent they can write to", async (route) => {
-    const { body, path } = request(route);
-    for (const caller of [callers.stranger!, callers.agent!]) {
-      const answer = await caller.call(route.method, path, body);
-      expect(refused(answer), JSON.stringify(answer)).toBe(true);
-    }
-  });
+  it.each(guarded)(
+    "$method $path refuses a stranger and an agent they can write to",
+    async (route) => {
+      const { body, path } = request(route);
+      for (const caller of [callers.stranger!, callers.agent!]) {
+        const answer = await caller.call(route.method, path, body);
+        expect(refused(answer), JSON.stringify(answer)).toBe(true);
+      }
+    },
+  );
 
-  it.each(guarded)("$method $path takes the role it asks for", async (route) => {
-    const { body, path } = request(route);
-    const needed =
-      typeof route.need === "string"
-        ? null
-        : route.need
-            // Whoever is Editor of a project is one on the shared machines.
-            .filter(({ on }) => on !== "host" && on !== "server");
-    if (needed?.length === 0) return;
-    for (const role of ["viewer", "editor", "admin"] as const) {
-      const enough =
-        needed !== null && needed.every((need) => roleAllows(role, need.role));
-      if (enough) continue;
-      const answer = await callers[role]!.call(route.method, path, body);
-      expect(refused(answer), `${role}: ${JSON.stringify(answer)}`).toBe(true);
-    }
-  });
+  it.each(guarded)(
+    "$method $path takes the role it asks for",
+    async (route) => {
+      const { body, path } = request(route);
+      const needed =
+        typeof route.need === "string"
+          ? null
+          : route.need
+              // Whoever is Editor of a project is one on the shared machines.
+              .filter(({ on }) => on !== "host" && on !== "server");
+      if (needed?.length === 0) return;
+      for (const role of ["viewer", "editor", "admin"] as const) {
+        const enough =
+          needed !== null &&
+          needed.every((need) => roleAllows(role, need.role));
+        if (enough) continue;
+        const answer = await callers[role]!.call(route.method, path, body);
+        expect(refused(answer), `${role}: ${JSON.stringify(answer)}`).toBe(
+          true,
+        );
+      }
+    },
+  );
 });

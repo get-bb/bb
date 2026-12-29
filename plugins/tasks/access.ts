@@ -7,15 +7,11 @@ import type { TasksServices } from "./services";
 type Role = "viewer" | "editor" | "admin";
 const strength = { viewer: 0, editor: 1, admin: 2 } as const;
 
-/** Someone other than the owner, for as long as one call of theirs runs. */
 interface Scope {
-  /** Their role on each bb project they can see. */
   roles: ReadonlyMap<string, Role>;
 }
 interface Asking {
-  /** Null for whoever may see every project of this bb. */
   scope: Scope | null;
-  /** How a comment names them. */
   name: string;
 }
 
@@ -25,7 +21,6 @@ type Rule<K extends keyof TasksStore> =
   | "bb-admin"
   | {
       role: Role;
-      /** The tracker project that a call is about. */
       of(store: TasksStore, ...args: Args<K>): string | null | undefined;
     }
   | {
@@ -54,17 +49,12 @@ const ofTaskThread = (store: TasksStore, id: string) => {
 };
 const itself = (_store: TasksStore, projectId: string) => projectId;
 
-/**
- * A tracker project belongs to the bb project it is linked to: whoever has a
- * role there has it here. One without a link is for the owner of the bb.
- */
 const rules: { [K in keyof TasksStore]: Rule<K> } = {
   createFolder: "bb-admin",
   getFolder: "open",
   listFolders: "open",
   updateFolder: "bb-admin",
   deleteFolder: "bb-admin",
-  // createProject and updateProject also check the project they link to.
   createProject: "open",
   getProject: { role: "viewer", of: itself },
   listProjects: {
@@ -126,7 +116,6 @@ const rules: { [K in keyof TasksStore]: Rule<K> } = {
   },
   getTaskThread: { role: "viewer", of: ofTaskThread },
   getTaskThreadByThreadId: { role: "viewer", of: ofTask },
-  // Only the plugin's own work reads or changes these.
   listTaskThreadsByThreadId: "bb-admin",
   updateTaskThreadStatus: "bb-admin",
   listTaskThreads: { role: "viewer", of: ofTask },
@@ -150,10 +139,6 @@ const forbidden = (message: string) =>
 
 export type TasksAccess = ReturnType<typeof createTasksAccess>;
 
-/**
- * The same store for everyone, and while a call of someone else than the owner
- * runs, it holds only what that person can see and change.
- */
 export function createTasksAccess(
   services: Pick<TasksServices, "cli" | "people" | "projects">,
   base: TasksApiStore,
@@ -193,11 +178,9 @@ export function createTasksAccess(
           base.tasks,
         );
       const projectId = rule.of(base.tasks, ...args);
-      // Something that isn't there: the store says so itself.
       if (projectId === undefined || projectId === null) return call(...args);
       const role = roleOn(scope, projectId);
       if (role === null) {
-        // The same as for something that isn't there.
         if (name.startsWith("get"))
           return undefined as ReturnType<TasksStore[K]>;
         if (name.startsWith("list"))
@@ -269,7 +252,6 @@ export function createTasksAccess(
     const name =
       (
         await people.me().catch((error: unknown) => {
-          // The agent of a thread where several people write.
           if (error instanceof Refusal) return null;
           throw error;
         })
@@ -292,7 +274,6 @@ export function createTasksAccess(
     };
   }
 
-  /** Runs one call with what its caller can see. */
   async function within<T>(run: () => T | Promise<T>): Promise<T> {
     return asking.run(await whoAsks(), async () => run());
   }
@@ -300,7 +281,6 @@ export function createTasksAccess(
   return {
     store,
     within,
-    /** Whether the caller may change a task. */
     canEdit(taskId: string): boolean {
       const scope = scopeNow();
       if (scope === null) return true;
@@ -308,13 +288,11 @@ export function createTasksAccess(
       const role = projectId === undefined ? null : roleOn(scope, projectId);
       return role !== null && strength[role] >= strength.editor;
     },
-    /** The projects the caller can see, or null for all of them. */
     visibleProjects(): string[] | null {
       return scopeNow() === null
         ? null
         : tasks.listProjects().map(({ id }) => id);
     },
-    /** The same commands, each for the one who runs it. */
     cli: {
       register: (command) =>
         services.cli.register({
@@ -322,7 +300,6 @@ export function createTasksAccess(
           run: (argv, context) => within(() => command.run(argv, context)),
         }),
     } satisfies TasksServices["cli"],
-    /** The same handlers, each for the one who calls it. */
     handlers<H extends object>(handlers: H): H {
       return Object.fromEntries(
         Object.entries(handlers).map(([name, handler]) => {

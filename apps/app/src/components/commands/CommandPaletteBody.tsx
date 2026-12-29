@@ -24,9 +24,7 @@ import {
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { buildSettingsPaletteActions } from "@/lib/command-palette/palette-settings-actions";
 import { buildPluginPagePaletteActions } from "@/lib/command-palette/palette-plugin-page-actions";
-import {
-  type PluginSettingsCandidate,
-} from "@/lib/plugin-settings-entries";
+import { type PluginSettingsCandidate } from "@/lib/plugin-settings-entries";
 import { useSettingsNavSections } from "@/hooks/useSettingsNavSections";
 import {
   PALETTE_SECTION_LABEL_CLASS,

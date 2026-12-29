@@ -4,10 +4,6 @@ import { asHttpError } from "@/lib/http-error";
 import type { WebSocketConnectedEvent } from "@/lib/ws";
 import { THREAD_QUERY_KEY } from "../queries/query-keys";
 
-/**
- * After the rights of this person changed: a thread that they can't reach
- * anymore leaves the screen like a deleted one.
- */
 export function createAccessChangeOwner({
   onChanged,
   queryClient,

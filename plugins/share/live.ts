@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 export interface Live<T> {
   readonly value?: T;
@@ -7,7 +7,6 @@ export interface Live<T> {
 interface Entry {
   read(): Promise<unknown>;
   current: Live<unknown>;
-  /** Counts the reads, so that a slow old one never wins. */
   run: number;
   readonly listeners: Set<() => void>;
 }
@@ -34,22 +33,30 @@ async function load(entry: Entry): Promise<void> {
   for (const listener of entry.listeners) listener();
 }
 
-/** Read everything that is on screen again. */
 export function refreshLive(): void {
   for (const entry of entries.values()) void load(entry);
 }
 
-/** One read for everyone who shows the same key. A null key reads nothing. */
 export function useLive<T>(
   key: string | null,
   read: () => Promise<T>,
 ): Live<T> {
+  const latest = useRef(read);
+  useEffect(() => {
+    latest.current = read;
+  });
   const subscribe = useCallback(
     (listener: () => void) => {
       if (key === null) return () => {};
       let entry = entries.get(key);
       if (entry === undefined) {
-        entry = { read, current: nothing, run: 0, listeners: new Set() };
+        const readThisKey = latest.current;
+        entry = {
+          read: readThisKey,
+          current: nothing,
+          run: 0,
+          listeners: new Set(),
+        };
         entries.set(key, entry);
         void load(entry);
       }
@@ -60,7 +67,6 @@ export function useLive<T>(
         if (shown.listeners.size === 0) entries.delete(key);
       };
     },
-    // The key says everything about what `read` returns.
     [key],
   );
   return useSyncExternalStore(subscribe, () =>

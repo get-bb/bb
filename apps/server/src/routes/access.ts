@@ -231,10 +231,7 @@ export function turnSignInOffWithItsExperiments(
   const before = isSignInAvailable(deps.db);
   deps.db.transaction(() => {
     write();
-    if (
-      isSignInAvailable(deps.db) !== before &&
-      getRequireSignIn(deps.db)
-    ) {
+    if (isSignInAvailable(deps.db) !== before && getRequireSignIn(deps.db)) {
       changeRequireSignIn(context, deps, false);
     }
   });
@@ -499,7 +496,9 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
     const userId = getRequestUser(context);
     const isOwn = deps.access
       .listCredentials()
-      .some((credential) => credential.id === id && credential.userId === userId);
+      .some(
+        (credential) => credential.id === id && credential.userId === userId,
+      );
     if (!isOwn || !deps.access.revokeCredential(id)) {
       throw new ApiError(
         404,

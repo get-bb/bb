@@ -9,7 +9,6 @@ import type { ThreadTimelineMessageAction } from "./types";
 const NO_MENTIONS: readonly PromptTextMention[] = [];
 const CORE = "bb";
 
-/** What somebody wrote to the other people here. The agent wasn't started. */
 export function PeopleNoteRow({
   senderUserId,
   text,

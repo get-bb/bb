@@ -89,7 +89,6 @@ interface MachineRowProps {
   lifecycleActionPending: boolean;
   retryUpdatePending: boolean;
   machineProvider: SystemMachineProvider | null;
-  /** False on a machine of somebody else. */
   canManage?: boolean;
 }
 

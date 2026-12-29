@@ -5,7 +5,6 @@ const WRITER_KEY_PREFIX = "writer:";
 type Kv = Client<typeof Storage>["kv"];
 
 export interface Followers {
-  /** Remembers who writes in a thread, once several people use this bb. */
   wrote(message: {
     threadId: string;
     userId?: string | null | undefined;
@@ -13,10 +12,6 @@ export interface Followers {
     opening: boolean;
   }): void;
   forget(threadId: string): Promise<void>;
-  /**
-   * Whether somebody is told about a thread: they wrote in it or in one above
-   * it. The owner is told about everything that nobody else started.
-   */
   follows(person: Person, threadId: string): Promise<boolean>;
 }
 

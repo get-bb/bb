@@ -97,7 +97,6 @@ export interface AutomationService {
   }): Promise<AutomationDetailReadResult>;
   create(
     input: ResolvedCreateAutomationInput,
-    /** Whom it belongs to. Null for the owner of this bb. */
     userId?: string | null,
   ): Promise<AutomationDetailResponse>;
   update(input: UpdateAutomationInput): Promise<AutomationDetailResponse>;

@@ -147,7 +147,9 @@ describe("tasks for several people", () => {
       expect(listed.stdout).toContain("Task of shared");
       expect(listed.stdout).not.toContain("Task of hidden");
     });
-    expect(await call("sidebarOpenTaskCount")).toMatchObject({ openTaskCount: 3 });
+    expect(await call("sidebarOpenTaskCount")).toMatchObject({
+      openTaskCount: 3,
+    });
     expect(
       await people.as(editor, () => call("sidebarOpenTaskCount")),
     ).toMatchObject({ openTaskCount: 1 });
@@ -234,7 +236,11 @@ describe("tasks for several people", () => {
   it("names who wrote a comment, and hides a thread that is not shared", async () => {
     const { people, editor, shared } = on;
     const comment = () =>
-      call("createComment", { taskId: shared.task.id, body: "Hi", notify: false });
+      call("createComment", {
+        taskId: shared.task.id,
+        body: "Hi",
+        notify: false,
+      });
     expect(await people.as(editor, comment)).toMatchObject({
       comment: { authorName: "Eve" },
     });
@@ -276,6 +282,10 @@ it("says You while one person uses the bb", async () => {
   });
   const task = store.tasks.createTask({ projectId: project.id, title: "One" });
   expect(
-    await harness.callRpc("createComment", { taskId: task.id, body: "Hi", notify: false }),
+    await harness.callRpc("createComment", {
+      taskId: task.id,
+      body: "Hi",
+      notify: false,
+    }),
   ).toMatchObject({ comment: { authorName: "You" } });
 });
