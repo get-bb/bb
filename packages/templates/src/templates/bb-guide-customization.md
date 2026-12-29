@@ -150,6 +150,13 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
 - `providerOrder` (default `[]`) is a JSON array of provider ids, and
   `defaultProviderId` (default `null`) names the default provider; `null`
   clears it.
+- `mutedMcpSignIns` (default `[]`) is a JSON array of
+  `{"providerId","server"}`. bb drops the notice that an agent's MCP server
+  needs you to sign in again for each entry, for example
+  `bb settings general mutedMcpSignIns '[{"providerId":"codex","server":"linear"}]'`.
+  The value replaces the whole list, so read it with `bb settings show` first;
+  `'[]'` clears it. The notice's Don't remind me again adds an entry, and
+  Settings → Providers → Muted sign-in notices removes one.
 - `idleProviderSessionTimeoutMinutes` (default `30`; Settings → Providers → Configuration → Release idle agent sessions) sets how long an agent can sit idle after its last turn before every machine stops its provider process. Allowed values are `0` (ASAP), `5`, `10`, `30`, and `60`, for example `bb settings general idleProviderSessionTimeoutMinutes 5`. Machines check every five minutes, so release can take up to five minutes beyond the timeout. Changes apply live and on reconnect. Only restorable sessions without active or pending work are eligible; threads keep their history and resume on the next message. `bb thread stop` still releases a runtime manually. This is not a limit on loaded processes or memory. Read the value with `bb settings show`; SDK callers use `system.config()` and `system.updateGeneralSettings({ ...config.generalSettings, idleProviderSessionTimeoutMinutes: 5 })`.
 - `telemetryEnabled`: see Telemetry below.
 

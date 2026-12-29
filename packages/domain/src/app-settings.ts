@@ -24,6 +24,14 @@ export const managedBranchPrefixSchema = z
     message: "Prefix must start a valid git branch name",
   });
 
+export const mutedMcpSignInSchema = z
+  .object({
+    providerId: z.string().min(1),
+    server: z.string().min(1),
+  })
+  .strict();
+export type MutedMcpSignIn = z.infer<typeof mutedMcpSignInSchema>;
+
 export const appSettingsSchema = z
   .object({
     showKeyboardHints: z.boolean(),
@@ -63,6 +71,7 @@ export const appSettingsSchema = z
     localNetworkEnabled: z.boolean(),
     onboardingCompletedAt: z.string().min(1).nullable(),
     earlyAdopter: z.boolean(),
+    mutedMcpSignIns: z.array(mutedMcpSignInSchema),
   })
   .strict();
 export type AppSettings = z.infer<typeof appSettingsSchema>;
@@ -91,6 +100,7 @@ export const defaultAppSettings: AppSettings = {
   machineGitCredentialsEnabled: true,
   onboardingCompletedAt: null,
   earlyAdopter: false,
+  mutedMcpSignIns: [],
 };
 
 export const disabledProviderIdsSchema = z.array(z.string().min(1));
@@ -124,6 +134,7 @@ export const appSettingsUpdateSchema = z.union([
     showUnhandledProviderEvents: z.boolean().optional(),
     onboardingCompletedAt: z.string().min(1).nullable().optional(),
     earlyAdopter: z.boolean().optional(),
+    mutedMcpSignIns: z.array(mutedMcpSignInSchema).optional(),
   }),
   appSettingsSchema.omit({ showDiagnosticEvents: true }).extend({
     idleProviderSessionTimeoutMinutes:
@@ -139,6 +150,7 @@ export const appSettingsUpdateSchema = z.union([
     showUnhandledProviderEvents: z.boolean(),
     onboardingCompletedAt: z.string().min(1).nullable().optional(),
     earlyAdopter: z.boolean().optional(),
+    mutedMcpSignIns: z.array(mutedMcpSignInSchema).optional(),
   }),
 ]);
 export type AppSettingsUpdate = z.infer<typeof appSettingsUpdateSchema>;

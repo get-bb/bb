@@ -57,8 +57,10 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "threadTimelineResponseSchema.pendingSteers.senderUserId",
       "threadTimelineResponseSchema.rows.answeredByUserId",
       "threadTimelineResponseSchema.rows.senderUserId",
+      "threadTimelineResponseSchema.rows.mcpSignIn",
       "threadTimelineResponseSchema.timelinePage.olderRowUpdates.answeredByUserId",
       "threadTimelineResponseSchema.timelinePage.olderRowUpdates.senderUserId",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.mcpSignIn",
     ],
   },
   {

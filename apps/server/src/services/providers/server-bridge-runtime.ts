@@ -42,7 +42,10 @@ import type {
   experimental_PluginServerBridgeToolCallRequest as PluginServerBridgeToolCallRequest,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { ingestThreadEvents } from "../../internal/events.js";
+import {
+  ingestThreadEvents,
+  withoutMutedMcpSignIns,
+} from "../../internal/events.js";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import {
   readAttachmentRange,
@@ -293,11 +296,14 @@ export function createServerBridgeRuntime(
     intake = intake.then(async () => {
       try {
         await ingestThreadEvents(deps, {
-          entries: accepted.map((event, eventIndex) => ({
-            envelope: { threadId, event },
-            environmentId: null,
-            eventIndex,
-          })),
+          entries: withoutMutedMcpSignIns(
+            deps,
+            accepted.map((event, eventIndex) => ({
+              envelope: { threadId, event },
+              environmentId: null,
+              eventIndex,
+            })),
+          ),
           logFields: { providerId },
           receivedAt,
           sourceHostId: null,

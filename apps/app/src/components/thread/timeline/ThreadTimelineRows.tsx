@@ -133,6 +133,7 @@ import {
 } from "./timeline-row-containment.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
 import { GeneratedConversationMessage } from "./GeneratedConversationMessage.js";
+import { McpSignInNoticeActions } from "./McpSignInNoticeActions.js";
 import { useThreadTimelineTurnSummaryDetails } from "@/hooks/queries/thread-detail-queries";
 import { useThreadTimelineNavigation } from "./ThreadTimelineNavigationContext.js";
 import { type ThreadTimelineTurnSummaryDetailsQueryIdentity } from "@/hooks/queries/query-keys";
@@ -1788,7 +1789,7 @@ function TimelineRowView({
     );
   }
 
-  return (
+  const expandableRow = (
     <MemoizedTimelineExpandableRowView
       activeLatestBundleId={activeLatestBundleId}
       row={row}
@@ -1799,6 +1800,23 @@ function TimelineRowView({
       compactActivityIntents={compactActivityIntents}
     />
   );
+  if (
+    row.kind === "system" &&
+    row.systemKind === "operation" &&
+    row.operationKind === "warning" &&
+    row.mcpSignIn !== undefined
+  ) {
+    return (
+      <>
+        {expandableRow}
+        <McpSignInNoticeActions
+          server={row.mcpSignIn.server}
+          threadId={row.threadId}
+        />
+      </>
+    );
+  }
+  return expandableRow;
 }
 
 const MemoizedTimelineRowView = memo(
