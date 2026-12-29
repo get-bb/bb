@@ -5803,6 +5803,20 @@ export function getLastStoredTurnRequestEvent(
   );
 }
 
+export function getStoredTurnRequestEventById(
+  db: DbQueryConnection,
+  args: { requestId: string; threadId: string },
+): StoredTurnRequestEventRow | null {
+  return (
+    listStoredTurnRequestEventRowsByType(db, {
+      filter: sql`json_extract(candidate.data, '$.requestId') = ${args.requestId}`,
+      limit: 1,
+      order: "newest",
+      threadId: args.threadId,
+    })[0] ?? null
+  );
+}
+
 export function getStoredTurnRequestEventBefore(
   db: DbQueryConnection,
   args: { beforeSequence: number; threadId: string },

@@ -74,6 +74,7 @@ const POST_COMMIT_EFFECT_KINDS: ReadonlySet<ThreadLifecycleEffect["kind"]> =
     "redeliver-steer",
     "send-stop",
     "sync-title",
+    "tell-sender",
     "turn-ended",
   ]);
 
@@ -187,6 +188,11 @@ function applyTransactionEffect(
         },
       });
       appended.add("client/turn/rejected");
+      postCommit.push({
+        kind: "tell-sender",
+        requestId: effect.requestId,
+        reason: effect.message,
+      });
       return;
     case "return-to-queue":
       for (const { requestId } of effect.requests) {

@@ -5,6 +5,7 @@ const STATIC_SYSTEM_MESSAGE_KIND_BY_TEMPLATE = {
   systemMessageThreadOwnershipAssigned: "ownership-assigned",
   systemMessageThreadOwnershipRemoved: "ownership-removed",
   systemMessageChildThreadNeedsAttention: "child-needs-attention",
+  systemMessageSentMessageRejected: "child-needs-attention",
 } satisfies Partial<Record<TemplateId, SystemMessageKind>>;
 
 type StaticSystemMessageTemplateId =

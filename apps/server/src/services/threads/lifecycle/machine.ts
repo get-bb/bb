@@ -156,6 +156,7 @@ export type ThreadLifecycleEffect =
       requests: { messages: ThreadTurnRequestMessage[]; requestId: string }[];
     }
   | { kind: "announce-queued"; messages: ThreadQueuedMessage[] }
+  | { kind: "tell-sender"; requestId: string; reason: string }
   | {
       kind: "append-system-error";
       code: string;

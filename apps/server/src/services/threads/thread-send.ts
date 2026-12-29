@@ -324,6 +324,10 @@ function buildAgentThreadMessageText(
   });
 }
 
+export function agentThreadMessagePrefix(senderThreadId: string): string {
+  return buildAgentThreadMessageText({ messageText: "", senderThreadId });
+}
+
 export function formatAgentThreadInput(
   args: FormatAgentThreadInputArgs,
 ): PromptInput[] {

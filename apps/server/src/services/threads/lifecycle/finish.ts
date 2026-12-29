@@ -22,6 +22,7 @@ import {
   startLiveHostCommand,
 } from "../../hosts/live-command.js";
 import { queueChildThreadTurnNotificationBestEffort } from "../child-thread-notifications.js";
+import { tellSenderMessageWasRejected } from "../sent-message-rejected-notice.js";
 import { isParentNotifiableChildThread } from "../thread-parent.js";
 import { requestQueuedMessageDispatch } from "../queued-message-dispatch.js";
 import { clearThreadProvisionSchedule } from "../thread-startup-store.js";
@@ -69,6 +70,7 @@ const LIFECYCLE_EFFECT_WAITS: Record<ThreadLifecycleEffect["kind"], boolean> = {
   "send-stop": true,
   "settle-background-tasks": false,
   "sync-title": true,
+  "tell-sender": true,
   "turn-ended": true,
 };
 
@@ -252,6 +254,20 @@ async function runEffect(
         providerId: thread.providerId,
         threadId,
         title: thread.title,
+      });
+      return;
+    }
+    case "tell-sender": {
+      const { thread } = outcome;
+      const parentIsTold =
+        thread !== null &&
+        outcome.effects.some((other) => other.kind === "notify-parent") &&
+        isParentNotifiableChildThread(thread, "failed");
+      await tellSenderMessageWasRejected(deps, {
+        alreadyToldThreadId: parentIsTold ? thread.parentThreadId : null,
+        reason: effect.reason,
+        requestId: effect.requestId,
+        threadId,
       });
       return;
     }
