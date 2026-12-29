@@ -243,15 +243,11 @@ function StopBackgroundActivityButton({
     <Button
       type="button"
       variant="ghost"
-      className="relative -my-1 -mr-1.5 size-6 shrink-0 p-0 text-subtle-foreground hover:text-destructive-text pointer-coarse:-ml-3.5 pointer-coarse:-mr-3 pointer-coarse:size-11 pointer-coarse:justify-end pointer-coarse:pr-3 [&_[data-icon-root]]:size-3.5"
+      className="relative -my-1 -mr-1 size-6 shrink-0 p-0 text-muted-foreground hover:text-destructive-text pointer-coarse:-ml-3 pointer-coarse:-mr-3 pointer-coarse:size-11 pointer-coarse:justify-end pointer-coarse:pr-3 [&_[data-icon-root]]:size-4"
       aria-label={`Stop ${label}: ${row.description}`}
       onClick={() => onStop(row)}
     >
-      <Icon
-        name="StopCircle"
-        className="[&_circle]:opacity-50 [&_path]:fill-current"
-        aria-hidden="true"
-      />
+      <Icon name="StopCircle" aria-hidden="true" />
     </Button>
   );
 }
@@ -265,8 +261,12 @@ function BackgroundActivityTrailing({
 }) {
   return (
     <span className="flex h-[1lh] shrink-0 items-center gap-1 whitespace-nowrap text-subtle-foreground">
-      <span className="font-mono text-xs tabular-nums">
-        <LiveDurationText startedAt={row.script?.startedAt ?? row.startedAt} />
+      <span className="text-xs">
+        <span className="font-mono leading-none tabular-nums">
+          <LiveDurationText
+            startedAt={row.script?.startedAt ?? row.startedAt}
+          />
+        </span>
       </span>
       {row.stoppable ? (
         <StopBackgroundActivityButton row={row} onStop={onStop} />
