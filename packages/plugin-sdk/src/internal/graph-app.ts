@@ -350,7 +350,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
               throw new Error(
                 `"${service.id}.${name}" needs a title to show in Settings`,
               );
-            const target = { key: slotTarget(service, name) };
+            const target = slotTarget(service, name);
             if (!member.carriesData) return register(target, item);
             const label = `"${service.id}.${name}" entry "${String(item.id)}"`;
             register(target, { ...item, data: plainData(label, item.data) });

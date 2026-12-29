@@ -41,10 +41,9 @@ export interface AppSlotEntry {
   readonly pluginId: string;
   readonly data: unknown;
 }
-/** A child outlet owned by this entry. Exclude contributors by plugin id before choosing a winner. */
+/** Draws what other plugins added to a slot that this entry owns. */
 export type AppOutlet<Props extends object> = (props: {
   input: Props;
-  exclude?: readonly string[];
   children?: ReactNode;
 }) => ReactNode;
 export interface AppOutletEntries {
@@ -80,7 +79,6 @@ export type CreateAppOutlet = (
   declaration: AppSlotDeclaration,
 ) => ((props: {
   input: object;
-  exclude?: readonly string[];
   only?: string;
   children?: ReactNode;
 }) => ReactNode) &

@@ -121,7 +121,7 @@ function createListOutlet(
   mode: "single" | "list",
   owner: string | undefined,
 ): (props: Parameters<ReturnType<CreateAppOutlet>>[0]) => ReactNode {
-  return function AppOutlet({ input, exclude, only, children }) {
+  return function AppOutlet({ input, only, children }) {
     const pluginId = usePluginId();
     const slots = usePluginSlotKind("appSlots");
     const ancestors = useContext(Ancestors);
@@ -134,9 +134,7 @@ function createListOutlet(
     if (!outlet || ancestors.includes(token)) return null;
     const target = (owner ?? pluginId) + ":" + id;
     const contributions = contributionsTo(slots, target).filter(
-      (slot) =>
-        !exclude?.includes(slot.pluginId) &&
-        (only === undefined || entryKey(slot) === only),
+      (slot) => only === undefined || entryKey(slot) === only,
     );
     if (!contributions.length) return children ?? null;
     const active =
