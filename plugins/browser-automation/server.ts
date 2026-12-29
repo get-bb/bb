@@ -53,6 +53,7 @@ const desktopSchema = z
     tabId: z.string(),
     owned: z.boolean(),
     leasedTabIds: z.array(z.string()),
+    released: z.boolean().default(false),
   })
   .strict();
 const recordSchema = z
@@ -125,6 +126,10 @@ async function browserAutomation(
     target.leasedTabIds.push(...added.map((tab) => tab.tabId));
     return added.length > 0;
   }
+  function leaveTabsOpen(target: DesktopTarget) {
+    target.owned = false;
+    target.leasedTabIds = [];
+  }
   async function owned(threadId: string, sessionId: string) {
     const record = recordSchema.parse(
       await ctx.storage.kv.get(keyFor(threadId, sessionId)),
@@ -134,6 +139,7 @@ async function browserAutomation(
     return active.get(sessionId) ?? record;
   }
   async function releaseDesktop(
+    { session }: RecordEntry,
     target: DesktopTarget,
     state: "stopped" | "closed",
   ): Promise<PromiseSettledResult<unknown>[]> {
@@ -144,12 +150,21 @@ async function browserAutomation(
       threadId: target.threadId,
     };
     await desktop.listTabs(scope).then(
-      ({ tabs }) => trackLeasedTabs(target, tabs),
+      ({ tabs }) => {
+        trackLeasedTabs(target, tabs);
+        const takenOver =
+          !target.released &&
+          Date.now() < hardDeadline(session) &&
+          !tabs.some((tab) => tab.control?.leaseId === target.leaseId);
+        if (takenOver) leaveTabsOpen(target);
+      },
       () => {},
     );
-    const results: PromiseSettledResult<unknown>[] = await Promise.allSettled([
+    const [release] = await Promise.allSettled([
       desktop.releaseControl({ ...scope, leaseId: target.leaseId }),
     ]);
+    target.released ||= release.status === "fulfilled";
+    const results: PromiseSettledResult<unknown>[] = [release];
     const createdTabIds = new Set(target.leasedTabIds);
     if (target.owned) createdTabIds.add(target.tabId);
     else createdTabIds.delete(target.tabId);
@@ -213,7 +228,7 @@ async function browserAutomation(
               { signal: AbortSignal.timeout(10_000) },
             ),
           ]),
-          record.desktop ? releaseDesktop(record.desktop, state) : [],
+          record.desktop ? releaseDesktop(record, record.desktop, state) : [],
         ])
       ).flat();
       const failures = results.flatMap((result) =>
@@ -241,6 +256,16 @@ async function browserAutomation(
       return await work;
     } finally {
       cleanup.delete(record.session.id);
+    }
+  }
+  async function stop(record: RecordEntry): Promise<Session> {
+    try {
+      return await finish(record, "stopped");
+    } finally {
+      if (record.desktop) {
+        leaveTabsOpen(record.desktop);
+        await save(record);
+      }
     }
   }
   const unfinished: RecordEntry[] = [];
@@ -347,7 +372,9 @@ async function browserAutomation(
           tabId,
           owned: selection.tabId === undefined,
           leasedTabIds: [],
+          released: false,
         };
+        session.tabId = tabId;
         const connection = await desktop.openConnection({
           ...scope,
           leaseId: lease.leaseId,
@@ -529,8 +556,7 @@ async function browserAutomation(
           signal,
         ),
       preview: (input) => preview(input, signal),
-      stop: async (input) =>
-        finish(await owned(input.threadId, input.sessionId), "stopped"),
+      stop: async (input) => stop(await owned(input.threadId, input.sessionId)),
       close: async (input) =>
         finish(await owned(input.threadId, input.sessionId), "closed"),
     } satisfies Implementation<typeof BrowserAutomation>;
