@@ -660,6 +660,126 @@ describe("bb plugin publish --check", () => {
     );
   });
 
+  it("rejects omitted install-time files even when the source and bundles exist", async () => {
+    await writePlugin(root, {
+      bb: {
+        name: "Notes",
+        description: "Keep notes beside a thread.",
+        server: "./server.ts",
+        host: "worker.ts",
+        branding: {
+          icon: "NotebookPen",
+          logo: { light: "./light.svg", dark: "./dark.svg" },
+          experimental_icons: { note: "./note.svg" },
+        },
+        themes: [
+          {
+            id: "ink",
+            name: "Ink",
+            css: "./ink.css",
+            codeTheme: { dark: "./ink.json", light: "pierre-light" },
+          },
+        ],
+      },
+    });
+    const omitted = [
+      ["bb.server", "server.ts"],
+      ["bb.host", "worker.ts"],
+      ["bb.branding.logo.light", "light.svg"],
+      ["bb.branding.logo.dark", "dark.svg"],
+      ["bb.branding.experimental_icons", "note.svg"],
+      ["bb.themes", "ink.css"],
+      ["codeTheme.dark", "ink.json"],
+    ] as const;
+    for (const [, path] of omitted) {
+      await writeFile(join(root, path), "");
+    }
+    const paths = [
+      "package.json",
+      "dist/server.js",
+      "dist/host.js",
+      "PLUGIN_OVERVIEW.md",
+      "screenshots/main.png",
+    ];
+    const check = async () => {
+      world.npmPack = JSON.stringify([
+        { files: paths.map((path) => ({ path })) },
+      ]);
+      return runPublishCheck({
+        directory: root,
+        source: "npm",
+        offline: true,
+        environment: fakeEnvironment(world),
+      });
+    };
+
+    const missing = await check();
+    expect(missing.npm?.tarballChecked).toBe(true);
+    expect(missing.ok).toBe(false);
+    const errors = missing.findings.filter((item) => item.severity === "error");
+    expect(errors).toHaveLength(omitted.length);
+    for (const [field, path] of omitted) {
+      expect(
+        errors.some(
+          ({ message }) => message.includes(field) && message.includes(path),
+        ),
+      ).toBe(true);
+    }
+
+    paths.push(...omitted.map(([, path]) => path));
+    expect((await check()).ok).toBe(true);
+  });
+
+  it("rejects omitted icon files that an install reads", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="currentColor"/></svg>';
+    await writePlugin(root, {
+      bb: {
+        name: "Notes",
+        description: "Keep notes beside a thread.",
+        server: "./server.ts",
+        branding: { icon: "./icon.svg", icons: { note: "./note.svg" } },
+      },
+    });
+    for (const [path, content] of [
+      ["server.ts", ""],
+      ["icon.svg", svg],
+      ["note.svg", svg],
+    ] as const)
+      await writeFile(join(root, path), content);
+    const check = async (extra: string[]) => {
+      world.npmPack = JSON.stringify([
+        {
+          files: [
+            "package.json",
+            "server.ts",
+            "dist/server.js",
+            "screenshots/main.png",
+            ...extra,
+          ].map((path) => ({ path })),
+        },
+      ]);
+      return runPublishCheck({
+        directory: root,
+        source: "npm",
+        offline: true,
+        environment: fakeEnvironment(world),
+      });
+    };
+
+    const missing = await check([]);
+    expect(missing.ok).toBe(false);
+    expect(
+      missing.findings
+        .filter((item) => item.severity === "error")
+        .map((item) => item.message),
+    ).toEqual([
+      expect.stringContaining('bb.branding.icons["note"] points to'),
+      expect.stringContaining("icon.svg is not in the npm tarball"),
+    ]);
+    expect((await check(["icon.svg", "note.svg"])).ok).toBe(true);
+  });
+
   it("checks that an npm tarball carries the listing assets", async () => {
     await writePlugin(root, { keywords: ["notes"] });
     world.npmPack = JSON.stringify([
