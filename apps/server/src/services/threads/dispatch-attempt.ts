@@ -15,6 +15,7 @@ import {
   isAppUpdateSendHoldSet,
   type EnvironmentRow,
   getThread,
+  isThreadCopyingForkHistory,
   isThreadQueueAutoSendPaused,
   listRunningThreads,
   type ClaimedQueuedThreadMessageRow,
@@ -23,6 +24,7 @@ import {
 } from "@bb/db";
 import {
   createStandaloneBuiltinCompactCommandInput,
+  isStandaloneBuiltinCompactCommand,
   promptInputSchema,
   type PromptInput,
   type QueuedMessagePayload,
@@ -115,6 +117,11 @@ import {
 } from "./dispatch-author.js";
 import type { TurnRequestRetryMarker } from "./thread-events.js";
 import { restoreInterruptedThreadStartupRequest } from "./thread-provisioning.js";
+import {
+  prependDeferredFirstTurnContext,
+  requireDeferredFirstTurnContextCurrent,
+  resolveDeferredFirstTurnContext,
+} from "./deferred-first-turn-context.js";
 import { markTurnTraceSpan } from "../system/turn-trace.js";
 
 export const pendingThreadStartContextSchema = z.object({
@@ -395,7 +402,7 @@ async function runDispatchAttempt(
   ensureThreadIsWritable(thread, true);
   if (
     thread.status === "pending" &&
-    readPendingThreadStartContext(deps, thread.id)?.historyCopy !== undefined
+    isThreadCopyingForkHistory(deps.db, thread.id)
   ) {
     throw new ApiError(
       409,
@@ -812,7 +819,7 @@ async function runDispatchAttempt(
   };
 
   if (serverPlaced) {
-    const { input } = await appendPluginMentionContext(
+    const mentioned = await appendPluginMentionContext(
       {
         input:
           senderThreadId === null
@@ -830,6 +837,15 @@ async function runDispatchAttempt(
       },
       messageSender(senderThreadId, args.senderUserId),
     );
+    const deferredContext =
+      args.retryOf !== undefined ||
+      isStandaloneBuiltinCompactCommand(mentioned.input)
+        ? null
+        : resolveDeferredFirstTurnContext(deps.db, thread.id);
+    const { input } = prependDeferredFirstTurnContext(
+      mentioned,
+      deferredContext,
+    );
     const steeredTurnId =
       attempt === "join-turn" ? getActiveTurnId(deps, thread.id) : null;
     if (attempt === "join-turn" && steeredTurnId === null) {
@@ -845,7 +861,15 @@ async function runDispatchAttempt(
     try {
       messageSequence = sendServerPlacedThreadMessage(deps, {
         author,
-        beforeAppendInTransaction,
+        beforeAppendInTransaction: ({ tx }) => {
+          beforeAppendInTransaction({ tx });
+          if (deferredContext !== null) {
+            requireDeferredFirstTurnContextCurrent(tx, {
+              requestSequence: deferredContext.requestSequence,
+              threadId: thread.id,
+            });
+          }
+        },
         execution,
         input,
         originPluginId: args.originPluginId,

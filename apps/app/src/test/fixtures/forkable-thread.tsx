@@ -13,15 +13,18 @@ import {
 export function ForkableThread({
   thread,
   supportsFork = true,
+  placement,
 }: {
   thread: ThreadResponse;
   supportsFork?: boolean;
+  placement?: "server";
 }) {
   const queryClient = useQueryClient();
   useState(() => {
     const info = makeProviderInfo({
       id: thread.providerId,
       capabilities: { supportsFork },
+      placement,
     });
     const entry: SystemProviderCatalogEntry = {
       id: info.id,
