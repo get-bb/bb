@@ -7,7 +7,7 @@ import type {
   PluginDispatchInput,
   PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk";
-import type { ChangeEvent, HostChange } from "../resources.js";
+import type { BoundCall, ChangeEvent, HostChange } from "../resources.js";
 import type { Interaction } from "../interactions.js";
 import type { InteractionProps } from "../slot-contracts.js";
 
@@ -134,12 +134,124 @@ export interface Lifecycle {
   onInstall: BbPluginApi["onInstall"];
   /** Whether a bb experiment is on. bb applies the plugin again when a value it read changes. */
   experiment: BbPluginApi["experimental_experiment"];
-  /** Count one meaningful use of a first-party plugin. */
-  recordUse(): void;
+}
+export interface PluginUse {
+  /** Count one meaningful use of this plugin. */
+  record(): void;
 }
 
-export type Plugins = PluginBbSdk["plugins"];
-export type Skills = PluginBbSdk["skills"];
+type PluginApi = PluginBbSdk["plugins"];
+type PluginCall<K extends keyof PluginApi> = BoundCall<
+  PluginApi[K],
+  "pluginId"
+>;
+type Catalog = PluginApi["catalog"];
+type CatalogCall<K extends keyof Catalog> = BoundCall<Catalog[K], "entryId">;
+type Markets = PluginApi["marketplaces"];
+type MarketCall<K extends keyof Markets> = BoundCall<Markets[K], "name">;
+type InstallJobs = PluginApi["installJobs"];
+type InstallJobCall<K extends keyof InstallJobs> = BoundCall<
+  InstallJobs[K],
+  "jobId"
+>;
+type UpdateJobs = PluginApi["experimental_updateJobs"];
+/** The plugins of this bb: install, update, set up and call them. */
+export interface Plugins {
+  list: PluginApi["list"];
+  enable: PluginCall<"enable">;
+  disable: PluginCall<"disable">;
+  /** Load one plugin again, or all of them. */
+  reload: PluginApi["reload"];
+  remove: PluginCall<"remove">;
+  getSettings: PluginCall<"getSettings">;
+  updateSettings: PluginCall<"updateSettings">;
+  /** Where a plugin was installed from. */
+  getSource: PluginCall<"getSource">;
+  /** The token for requests from outside, such as a webhook. */
+  token: PluginCall<"token">;
+  install: PluginApi["install"];
+  /** Start an install and follow it with `installJobs`. */
+  startInstall: PluginApi["startInstall"];
+  readonly installJobs: {
+    list: InstallJobs["list"];
+    get: InstallJobCall<"get">;
+    cancel: InstallJobCall<"cancel">;
+  };
+  checkUpdates: PluginApi["checkUpdates"];
+  /** What the last check for updates found. */
+  listUpdateResults: PluginApi["listUpdateResults"];
+  applyUpdate: PluginCall<"applyUpdate">;
+  /** Start an update and follow it with `updateJobs`. */
+  startUpdate: PluginCall<"experimental_startUpdate">;
+  readonly updateJobs: {
+    list: UpdateJobs["list"];
+    get: BoundCall<UpdateJobs["get"], "jobId">;
+  };
+  readonly catalog: {
+    search(
+      query: string,
+      options?: { signal?: AbortSignal },
+    ): ReturnType<Catalog["search"]>;
+    status: Catalog["status"];
+    /** What an install would add, to show before it happens. */
+    installPlan: CatalogCall<"installPlan">;
+    install: CatalogCall<"install">;
+    startInstall: CatalogCall<"startInstall">;
+  };
+  readonly marketplaces: {
+    list: Markets["list"];
+    add: Markets["add"];
+    refresh: Markets["refresh"];
+    remove: MarketCall<"remove">;
+    setEnabled: MarketCall<"setEnabled">;
+  };
+  listServices: PluginApi["listServices"];
+  /** Say which plugin provides a service. Null lets bb choose. */
+  chooseService: BoundCall<PluginApi["chooseService"], "service">;
+  /** Call a service by name, for a tool that lists them. A plugin injects the contract instead. */
+  callService: PluginApi["callService"];
+  /** The calls that plugins publish, for a tool that lists them. */
+  discoverRpc: PluginApi["experimental_discoverRpc"];
+  /** Call another plugin by name. Use its contract when it has one. */
+  callRpc<T>(
+    pluginId: string,
+    options: Omit<
+      Parameters<PluginApi["callRpc"]>[0],
+      "pluginId" | "outputSchema"
+    > & { readonly outputSchema: { parse(value: unknown): T } },
+  ): Promise<T>;
+  getSafeMode: PluginApi["experimental_getSafeMode"];
+  /** Start bb without plugins from elsewhere, or with them again. */
+  setSafeMode: PluginApi["experimental_setSafeMode"];
+  pruneCache: PluginApi["experimental_pruneCache"];
+}
+type SkillApi = PluginBbSdk["skills"];
+type SkillCall<K extends keyof SkillApi> = BoundCall<SkillApi[K], "skillId">;
+type RegistryApi = SkillApi["registry"];
+type RegistryCall<F extends keyof RegistryApi, K extends string> = BoundCall<
+  RegistryApi[F],
+  K
+>;
+/** The skills of a project, and the ones that a person can install. */
+export interface Skills {
+  list: SkillApi["list"];
+  listFiles: SkillCall<"listFiles">;
+  getContent: SkillCall<"getContent">;
+  update: SkillCall<"update">;
+  remove: SkillCall<"remove">;
+  readonly registry: {
+    search: RegistryApi["search"];
+    get: RegistryCall<"get", "registrySkillId">;
+    /** Several at once. Leaves out the ones that are gone. */
+    entries(
+      registrySkillIds: readonly string[],
+      options?: { signal?: AbortSignal },
+    ): ReturnType<RegistryApi["entries"]>;
+    detail: RegistryCall<"detail", "skillId">;
+    repositoryStars: RegistryCall<"repositoryStars", "source">;
+    install: RegistryCall<"install", "registrySkillId">;
+  };
+}
 type SkillEntry = Awaited<ReturnType<Skills["list"]>>["skills"][number];
 /** Decides which skills bb gives to an agent. */
 export interface AgentSkills {
@@ -164,22 +276,23 @@ export interface AgentSkills {
     }[];
   }): Promise<readonly string[]>;
 }
-type Registry = Skills["registry"];
 /** Skills from elsewhere that a user can find and install. */
 export interface SkillRegistry {
   search(input: {
     readonly query: string;
     readonly page: number;
     readonly perPage: number;
-  }): ReturnType<Registry["search"]>;
-  get(input: { readonly registrySkillId: string }): ReturnType<Registry["get"]>;
+  }): ReturnType<RegistryApi["search"]>;
+  get(input: {
+    readonly registrySkillId: string;
+  }): ReturnType<RegistryApi["get"]>;
   detail(input: {
     readonly source: string;
     readonly skillId: string;
-  }): ReturnType<Registry["detail"]>;
+  }): ReturnType<RegistryApi["detail"]>;
   repositoryStars(input: {
     readonly source: string;
-  }): ReturnType<Registry["repositoryStars"]>;
+  }): ReturnType<RegistryApi["repositoryStars"]>;
   /**
    * Put a skill in `directory`, an empty one that bb deletes afterwards, and say
    * which folder in it has SKILL.md. bb checks the files and installs them.
@@ -189,8 +302,21 @@ export interface SkillRegistry {
     readonly directory: string;
   }): Promise<{ readonly directory: string }>;
 }
-export type Theme = PluginBbSdk["theme"];
-export type ThreadSections = PluginBbSdk["threadSections"];
+type ThemeApi = PluginBbSdk["theme"];
+export interface Theme {
+  get: ThemeApi["get"];
+  catalog: ThemeApi["catalog"];
+  resolve: BoundCall<ThemeApi["resolve"], "themeId">;
+  set: ThemeApi["set"];
+}
+type SectionApi = PluginBbSdk["threadSections"];
+/** The sections that a person made to group threads. */
+export interface ThreadSections {
+  list: SectionApi["list"];
+  create: SectionApi["create"];
+  update: BoundCall<SectionApi["update"], "id">;
+  delete: BoundCall<SectionApi["delete"], "id">;
+}
 /** A message that bb is saving to a thread. */
 export interface MessageSent {
   readonly threadId: string;
@@ -229,7 +355,11 @@ export interface PromptHistory {
   ): Promise<Recalled>;
 }
 export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
-export type Access = PluginBbSdk["experimental_access"];
+type AccessApi = PluginBbSdk["experimental_access"];
+/** Who may reach this bb: sign-in, paired devices and their credentials. */
+export interface Access extends Omit<AccessApi, "revokeCredential"> {
+  revokeCredential: BoundCall<AccessApi["revokeCredential"], "id">;
+}
 export type ServerMove = PluginBbSdk["experimental_server"] & {
   /** Delete the old server's data on a machine that the server moved away from. */
   deleteOldCopy(

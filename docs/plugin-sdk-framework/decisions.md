@@ -138,7 +138,8 @@ next update. The [authoring reference][reference] documents it, and
 
 **Checks:** [every V1 capability has a service][v1]; the [released
 contracts][contracts] of a major version must stay compatible with the current
-ones. Services in `@get-bb/plugin/experimental` are exempt from both promises.
+ones. Parts in `@get-bb/plugin/bb-only` are exempt, because bb refuses them in a
+plugin that was installed from elsewhere.
 
 ## 8. A contract is a value, and its ID says who owns it
 
@@ -334,7 +335,7 @@ still arrive after the change.
 
 An owner that lists entries and draws one of them, such as settings pages or tabs,
 needs each one's label and icon before it draws anything. A slot from
-`@get-bb/plugin/experimental` names the type of that data, and the owner reads it
+`@get-bb/plugin/bb-only` names the type of that data, and the owner reads it
 with `useSlotEntries`.
 
 Data is plain values, copied and frozen when the entry is added. Anything that

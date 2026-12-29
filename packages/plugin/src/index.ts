@@ -52,6 +52,7 @@ export {
   Workspace,
   type StorageApi,
 } from "./core.js";
+export * from "./services.js";
 export { Composer, Navigate, Shell, ThreadsView } from "./shell.js";
 export {
   matchFileName,

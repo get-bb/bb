@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Implementation } from "@get-bb/plugin";
 import {
+  type Implementation,
   AiServices,
   type AiServiceDeclaration,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
   fakeService,

@@ -9,10 +9,9 @@ import {
   type PromptHistoryScope,
   type PromptInput,
 } from "@bb/domain";
-import type { Client } from "@get-bb/plugin";
-import type { PromptHistory } from "@get-bb/plugin/experimental";
+import type { Client, PromptHistory } from "@get-bb/plugin";
 import { HttpError } from "@get-bb/plugin/server";
-import type { MessageSent, ThreadRewound } from "@get-bb/plugin/tables";
+import type { MessageSent, ThreadRewound } from "@get-bb/plugin/bb-only/tables";
 import { z } from "zod";
 import type { HistoryStore, Position, Row } from "./store.js";
 

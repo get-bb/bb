@@ -1,6 +1,5 @@
 import { QueryClient, queryOptions, skipToken } from "@tanstack/react-query";
-import type { Client } from "@get-bb/plugin";
-import type { Skills } from "@get-bb/plugin/experimental";
+import type { Client, Skills } from "@get-bb/plugin";
 import { fetchRegistrySkillEntry } from "./skills-registry";
 
 type SkillCalls = Client<typeof Skills, "app">;

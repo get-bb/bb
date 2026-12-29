@@ -1,4 +1,4 @@
-import { EnvironmentProviders } from "@get-bb/plugin/experimental";
+import { EnvironmentProviders } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { PersonalFolders } from "./contract.js";
 import { PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";

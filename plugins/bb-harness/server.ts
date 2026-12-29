@@ -7,13 +7,10 @@ import {
   Providers,
   Storage,
   Threads,
-} from "@get-bb/plugin";
-import {
-  AgentSkills,
   AiServices,
-  Sdk,
   Skills,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
+import { AgentSkills, Sdk } from "@get-bb/plugin/bb-only";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";

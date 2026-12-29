@@ -6,4 +6,4 @@ With this plugin off, bb can't find or install new skills. The skills you alread
 
 ## Use another registry
 
-A plugin that provides `SkillRegistry` from `@get-bb/plugin/experimental` can offer skills from somewhere else. Choose it with `bb plugin use skill-registry <plugin-id>`. It downloads a skill into an empty folder; bb checks the files and installs them, and never replaces a skill you changed.
+A plugin that provides `SkillRegistry` from `@get-bb/plugin/bb-only` can offer skills from somewhere else. Choose it with `bb plugin use skill-registry <plugin-id>`. It downloads a skill into an empty folder; bb checks the files and installs them, and never replaces a skill you changed.

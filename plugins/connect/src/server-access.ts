@@ -1,5 +1,4 @@
-import type { Client, Hosts, Storage } from "@get-bb/plugin";
-import type { ServerAccess } from "@get-bb/plugin/experimental";
+import type { Client, Hosts, Storage, ServerAccess } from "@get-bb/plugin";
 import { z } from "zod";
 import type { HostedConnectApi } from "./hosted.js";
 import { redeemMachineCode } from "./machine-code.js";

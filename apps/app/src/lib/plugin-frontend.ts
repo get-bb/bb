@@ -146,6 +146,7 @@ interface PluginFrontendBundle {
 export interface PluginFrontendCandidate {
   pluginId: string;
   bundle: PluginFrontendBundle;
+  published?: boolean;
 }
 
 export interface PluginFrontendCandidates {
@@ -418,7 +419,11 @@ export async function fetchFrontendCandidates(
     }
     const bundle = plugin.app.bundle;
     if (bundle === null) continue;
-    candidates.push({ pluginId: plugin.id, bundle });
+    candidates.push({
+      pluginId: plugin.id,
+      bundle,
+      ...(plugin.published ? { published: true } : {}),
+    });
   }
   setPluginLogoUrls(logoUrls);
   setPluginAssetIcons(assetIcons);
@@ -1323,6 +1328,7 @@ async function applyLoadedCandidate(
           ),
         available: (service) =>
           uiServiceState(facts, pluginId, service).kind === "available",
+        published: candidate.published ?? false,
         serves: ({ id }) => {
           const provider = uiProvider(facts, id);
           return provider.kind !== "plugin" || provider.pluginId === pluginId;

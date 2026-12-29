@@ -350,6 +350,31 @@ describe("bb plugin publish --check", () => {
     });
     expect(codes(report)).toContain("error:next-sdk");
   });
+  it("rejects the parts that only bb's own plugins may use", async () => {
+    await writePlugin(root, {
+      engines: { bbPluginSdk: ">=0.6.330" },
+      dependencies: { "@get-bb/plugin": "1.0.0-rc.4" },
+    });
+    await writeFile(
+      join(root, "server.ts"),
+      'import { Sdk } from "@get-bb/plugin/bb-only";',
+    );
+    await initRepo(root, "git@github.com:acme/bb-plugin-notes.git");
+    const report = await runPublishCheck({
+      directory: root,
+      source: null,
+      offline: true,
+      environment: fakeEnvironment(world),
+    });
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        message: expect.stringContaining(
+          "server.ts imports @get-bb/plugin/bb-only",
+        ),
+      }),
+    );
+  });
   it("passes an untagged GitHub root plugin and prints topic and tag steps", async () => {
     await writePlugin(root);
     await initRepo(root, "git@github.com:acme/bb-plugin-notes.git");

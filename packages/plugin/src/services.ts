@@ -1,8 +1,6 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
-import type { NativeEvent, NativeSlot, Service } from "./contract.js";
-import { core, declare, type CoreService } from "./core.js";
-
-// Services that work today but whose shape may still change in a minor release.
+import type { NativeEvent } from "./contract.js";
+import { core, type CoreService } from "./core.js";
 
 export const EnvironmentProviders: CoreService<
   "environment-providers",
@@ -25,11 +23,6 @@ export const AiServices: CoreService<
   },
   Core.AiServices
 > = core("ai-services", { changed: "event" });
-/** The shells behind bb's terminals, for a plugin that provides `Terminals`. */
-export const TerminalShells: CoreService<
-  "terminal-shells",
-  Core.TerminalShells
-> = core("terminal-shells", {});
 export const Lifecycle: CoreService<"lifecycle", Core.Lifecycle> = core(
   "lifecycle",
   {},
@@ -40,14 +33,6 @@ export const Skills: CoreService<"skills", Core.Skills, {}, Core.Skills> = core(
   "skills",
   {},
 );
-/** Which skills bb gives to an agent. The bundled Skills plugin provides it. */
-export const AgentSkills: CoreService<"agent-skills", Core.AgentSkills> = core(
-  "agent-skills",
-  {},
-);
-/** Where bb finds skills to install. The bundled Skills marketplace plugin provides it from skills.sh. */
-export const SkillRegistry: CoreService<"skill-registry", Core.SkillRegistry> =
-  core("skill-registry", {});
 export const Theme: CoreService<"theme", Core.Theme, {}, Core.Theme> = core(
   "theme",
   {},
@@ -75,49 +60,12 @@ export const Access: CoreService<"access", Core.Access, {}, Core.Access> = core(
   "access",
   {},
 );
-/**
- * bb's whole SDK as one object, for bb's own agent, which calls a method by its name.
- *
- * @deprecated Inject the services you use, so that bb can show them. This goes away.
- */
-export const Sdk: CoreService<"sdk", Core.Sdk, {}, Core.AppSdk> = core(
-  "sdk",
-  {},
-);
-/** Rows in bb's setup guide. bb's own plugins fill it, and it may change in any release. */
-export const SetupGuide = declare(
-  "setup-guide",
-  { section: "slot" },
-  "app",
-) as unknown as Service<
-  "setup-guide",
-  {
-    readonly section: NativeSlot<
-      (entry: Core.SlotRegistrations["@bb/setupGuideSection"]) => void
-    >;
-  },
-  "app"
->;
-export type {
-  SetupFailureDetail,
-  SetupFailureStage,
-  SetupGuideSectionProps,
-} from "@get-bb/plugin-sdk/internal/graph-types";
 export const ServerMove: CoreService<
   "server-move",
   Core.ServerMove,
   {},
   Core.ServerMove
 > = core("server-move", {});
-export type {
-  TerminalEnd,
-  TerminalKeeper,
-  TerminalPlace,
-  TerminalRecord,
-  TerminalScope,
-  TerminalSize,
-  TerminalStarted,
-} from "@get-bb/plugin-sdk/internal/graph-types";
 export type {
   PluginAiCompleteOptions as AiCompleteOptions,
   PluginAiServiceDeclaration as AiServiceDeclaration,
@@ -153,7 +101,7 @@ export type {
   ExperimentalPluginSourceToolNamespace as SourceToolNamespace,
   ExperimentalPluginToolSource as ToolSource,
   ExperimentalPluginToolSourceListing as ToolSourceListing,
-  ExperimentalPluginWebSocket as WebSocket,
+  ExperimentalPluginWebSocket as ServerWebSocket,
   ExperimentalPluginWebSocketContext as WebSocketContext,
   ExperimentalPluginWebSocketHandler as WebSocketHandler,
   ExperimentalPluginWebSocketHandlers as WebSocketHandlers,

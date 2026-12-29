@@ -26,7 +26,7 @@ const modules = resolve(import.meta.dirname, "../../../node_modules");
 const source = `
   import { index, text } from "drizzle-orm/sqlite-core";
   import { definePlugin } from "@get-bb/plugin/server";
-  import { Database, tablesOf, threads } from "@get-bb/plugin/tables";
+  import { Database, tablesOf, threads } from "@get-bb/plugin/bb-only/tables";
   const stars = tablesOf("stars")("stars", {
     id: text("id").primaryKey(),
     threadId: text("thread_id").notNull().references(() => threads.id, { onDelete: "cascade" }),

@@ -1,4 +1,4 @@
-import { AiServices } from "@get-bb/plugin/experimental";
+import { AiServices } from "@get-bb/plugin";
 import {
   createFakePluginHost,
   fakeService,

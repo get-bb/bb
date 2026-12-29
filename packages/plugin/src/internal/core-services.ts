@@ -2,8 +2,13 @@
 // provides its contract there and loses its row here.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
+  accessCalls,
   moreOfSystem,
+  pluginCalls,
   serverMoveService,
+  skillCalls,
+  themeCalls,
+  threadSectionCalls,
 } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type {
@@ -16,8 +21,9 @@ import type {
 } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { Client, Service } from "../contract.js";
 import type * as Stable from "../core.js";
-import type * as Experimental from "../experimental.js";
-import type * as Tables from "../tables.js";
+import type * as BbOnly from "../bb-only/index.js";
+import type * as Tables from "../bb-only/tables.js";
+import type * as More from "../services.js";
 
 export interface CoreScope {
   readonly api: BbPluginApi;
@@ -35,7 +41,8 @@ type ServerContracts<M> = {
   ]: M[K];
 };
 type Contracts = ServerContracts<typeof Stable> &
-  ServerContracts<typeof Experimental> &
+  ServerContracts<typeof More> &
+  ServerContracts<typeof BbOnly> &
   ServerContracts<typeof Tables>;
 /** Core contracts that a plugin that ships with bb implements. */
 const moved = [
@@ -130,15 +137,17 @@ const services: CoreServices = {
   lifecycle: ({ api }) => ({
     onInstall: (handler) => api.onInstall(handler),
     experiment: (key) => api.experimental_experiment(key),
-    recordUse: () => api.internal_DO_NOT_USE_recordPluginUse(),
   }),
-  plugins: ({ api }) => later(() => api.sdk.plugins),
-  skills: ({ api }) => later(() => api.sdk.skills),
-  theme: ({ api }) => later(() => api.sdk.theme),
-  "thread-sections": ({ api }) => later(() => api.sdk.threadSections),
+  "plugin-use": ({ api }) => ({
+    record: () => api.internal_DO_NOT_USE_recordPluginUse(),
+  }),
+  plugins: ({ api }) => pluginCalls(() => api.sdk),
+  skills: ({ api }) => skillCalls(() => api.sdk),
+  theme: ({ api }) => themeCalls(() => api.sdk),
+  "thread-sections": ({ api }) => threadSectionCalls(() => api.sdk),
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
-  access: ({ api }) => later(() => api.sdk.experimental_access),
+  access: ({ api }) => accessCalls(() => api.sdk),
   "server-move": ({ api }) => serverMoveService(() => api.sdk),
   sdk: ({ api }) => later(() => api.sdk),
 };

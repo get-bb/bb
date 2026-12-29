@@ -5,7 +5,7 @@ import {
   makePluginAgentConfigurationContext,
   startPlugin,
 } from "@get-bb/plugin/testing";
-import type { HttpCaller } from "@get-bb/plugin/experimental";
+import type { HttpCaller } from "@get-bb/plugin";
 import {
   Client,
   StreamableHTTPClientTransport,

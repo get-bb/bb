@@ -1084,6 +1084,48 @@ describe("an app entry that uses other plugins", () => {
     });
   });
 
+  it("refuses the bb-only parts in a plugin installed from elsewhere", async () => {
+    const seen = vi.fn();
+    const needs = () =>
+      graphApp.definePlugin({
+        inject: [graph.Shell, graphBbOnly.SetupGuide],
+        apply(ctx) {
+          ctx.shell.homepageSection.add(section("needs"));
+        },
+      });
+    const tries = () =>
+      graphApp.definePlugin({
+        inject: [graph.Shell],
+        optional: [graphBbOnly.SetupGuide],
+        apply(ctx) {
+          ctx.shell.homepageSection.add(section("tries"));
+          ctx.inject([graphBbOnly.SetupGuide], seen);
+        },
+      });
+    for (const published of [false, true]) {
+      const { state, deps, reconcile } = reconcileHarness(
+        ["needs", "tries"].map((id) => ({
+          ...candidate(id, "v1"),
+          ...(published ? { published } : {}),
+        })),
+        { realSlots: true },
+      );
+      deps.importModule.mockImplementation(async (url) => ({
+        default: url.includes("needs") ? needs() : tries(),
+      }));
+      await reconcile();
+      expect(titles().sort()).toEqual(
+        published ? ["tries"] : ["needs", "tries"],
+      );
+      expect(seen).toHaveBeenCalledTimes(1);
+      if (published)
+        expect(JSON.stringify(state.records.get("needs"))).toContain(
+          "only for plugins that ship with bb",
+        );
+      await reconcile([]);
+    }
+  });
+
   it("applies the entry again when an optional service comes or goes", async () => {
     const seen: (string | undefined)[] = [];
     const cleanup = vi.fn();

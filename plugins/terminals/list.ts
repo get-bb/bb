@@ -5,7 +5,7 @@ import type {
   TerminalRecord,
   TerminalScope,
   TerminalShells,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only";
 import { HttpError } from "@get-bb/plugin/server";
 import type { TerminalStore } from "./store.js";
 

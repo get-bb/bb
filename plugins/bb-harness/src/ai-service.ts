@@ -1,5 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { AiServiceDeclaration } from "@get-bb/plugin/experimental";
+import type { AiServiceDeclaration } from "@get-bb/plugin";
 import { WHERE_TO_SIGN_IN, type AgentModels } from "./models.js";
 
 export const AI_SERVICE_ID = "bb-harness";

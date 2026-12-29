@@ -1,5 +1,5 @@
 import type { Client } from "@get-bb/plugin";
-import type { SkillRegistry } from "@get-bb/plugin/experimental";
+import type { SkillRegistry } from "@get-bb/plugin/bb-only";
 import { HttpError } from "@get-bb/plugin/server";
 import { downloadSkill } from "./skills-sh-download.js";
 import {

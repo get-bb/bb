@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { eq } from "drizzle-orm";
 import {
   getOwnerUserId,
+  installedPlugins,
   setExperiments,
   setPluginSettingsValues,
   type DbConnection,
@@ -744,6 +746,37 @@ describe("plugin service graph", () => {
     ).resolves.toContain(
       'Only a plugin that ships with bb can provide "threads"',
     );
+  });
+
+  it("refuses the bb-only parts in a plugin installed from elsewhere", async () => {
+    const plugin = (uses: string) => `${head}
+      import { PluginUse, Sdk } from "@get-bb/plugin/bb-only";
+      export default definePlugin({ ${uses}, apply(ctx) {
+        trace.push("applied");
+        ctx.inject([PluginUse], () => void trace.push("counted"));
+      } });`;
+    await install("own", plugin("inject: [Sdk], optional: [PluginUse]"));
+    expect(status("own")).toEqual(["running", null]);
+    await vi.waitFor(() => expect(trace).toEqual(["applied", "counted"]));
+
+    const publish = (id: string) =>
+      db
+        .update(installedPlugins)
+        .set({ sourceKind: "git" })
+        .where(eq(installedPlugins.id, id))
+        .run();
+    publish("own");
+    await service.reload("own").catch(() => {});
+    expect(status("own")[1]).toContain(
+      '"sdk" is only for plugins that ship with bb',
+    );
+    trace.length = 0;
+    await install("copy", plugin("optional: [PluginUse]"));
+    publish("copy");
+    trace.length = 0;
+    await service.reload("copy");
+    expect(status("copy")).toEqual(["running", null]);
+    expect(trace).toEqual(["applied"]);
   });
 
   it("names a dependency cycle instead of waiting forever", async () => {

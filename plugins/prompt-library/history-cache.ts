@@ -1,4 +1,4 @@
-import type { PromptHistory } from "@get-bb/plugin/experimental";
+import type { PromptHistory } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
 import type { ComposerDraftReplacement } from "@get-bb/plugin/ui";
 import { promptFromHistory, type HistoryEntry } from "./history-prompt.js";

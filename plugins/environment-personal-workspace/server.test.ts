@@ -1,9 +1,9 @@
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
 import type {
+  EnvironmentProviderRequirements,
   EnvironmentProviderCreateContext,
   EnvironmentProviderInputsSchema,
   EnvironmentProviderProgress,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
   fakeService,

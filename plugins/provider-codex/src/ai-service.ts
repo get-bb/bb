@@ -1,9 +1,10 @@
 import { Buffer } from "node:buffer";
-import type { Client, System } from "@get-bb/plugin";
 import type {
+  Client,
+  System,
   AiServiceDeclaration,
   AiServiceStatus,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import type {
   CodexAi,
   CodexAiFailureCode,

@@ -80,7 +80,7 @@ describe("bb plugin migrate --api", () => {
         'import { spawnHostProcess as spawn } from "@get-bb/plugin/process";',
         'import { type HostPaths } from "@get-bb/plugin/host";',
         'import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";',
-        'import type { MachineProviderDefinition } from "@get-bb/plugin/experimental";',
+        'import type { MachineProviderDefinition } from "@get-bb/plugin";',
         "export const bridge = defineProviderBridge(isRecord, spawn);",
       ].join("\n"),
     );

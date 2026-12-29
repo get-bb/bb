@@ -4,7 +4,7 @@ import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import type {
   ServerAccessListening,
   ServerAccessProviderDeclaration,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 
 const PROBE_ADDRESS = "1.1.1.1";
 const PRIVATE_NETWORKS = new BlockList();

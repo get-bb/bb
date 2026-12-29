@@ -370,3 +370,29 @@ export function aliased(
     },
   };
 }
+
+const bbOnlyServices: ReadonlySet<string> = new Set([
+  "agent-skills",
+  "database",
+  "plugin-use",
+  "sdk",
+  "setup-guide",
+  "skill-registry",
+  "terminal-shells",
+  "thread-writes",
+]);
+/** Whether a service comes from `@get-bb/plugin/bb-only`, or has a slot from there. */
+export function isBbOnly({ id, members }: GraphService): boolean {
+  return (
+    bbOnlyServices.has(id) ||
+    Object.values(members).some(({ carriesData }) => carriesData === true)
+  );
+}
+/** Stop a plugin from elsewhere that needs a part which can change in any release. */
+export function refuseBbOnly(services: readonly GraphService[]): void {
+  const service = services.find(isBbOnly);
+  if (service)
+    throw new Error(
+      `"${service.id}" is only for plugins that ship with bb, because it can change in any release`,
+    );
+}

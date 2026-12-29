@@ -10,4 +10,4 @@ bb looks in the project, in your own skills, and in your plugins. When two skill
 
 With this plugin off, bb gives agents no skills, not even the ones that teach them the `bb` command. They still use the skills that Claude Code, Codex or another agent finds on its own.
 
-A plugin that provides `AgentSkills` from `@get-bb/plugin/experimental` can choose differently, for example per project. Turn it on with `bb plugin use agent-skills <plugin-id>`.
+A plugin that provides `AgentSkills` from `@get-bb/plugin/bb-only` can choose differently, for example per project. Turn it on with `bb plugin use agent-skills <plugin-id>`.

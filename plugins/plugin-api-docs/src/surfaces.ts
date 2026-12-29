@@ -2242,7 +2242,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Run only while an experiment is on",
         ],
         reference: [
-          "Import definePlugin from @get-bb/plugin/server and the services from @get-bb/plugin. Services that may still change come from @get-bb/plugin/experimental.",
+          "Import definePlugin from @get-bb/plugin/server and the services from @get-bb/plugin.",
           "inject: [Threads, Storage] gives ctx.threads and ctx.storage. Pass the thread ID first: ctx.threads.get(id), ctx.threads.send(id, text).",
           'Listen with ctx.on("threads/idle", handler). The name is the service and its event.',
           "Return a cleanup from ctx.effect(() => cleanup) for anything you start yourself.",

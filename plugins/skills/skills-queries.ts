@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DeleteSkillRequest, SkillSummary } from "@bb/server-contract";
 import { useService } from "@get-bb/plugin/app";
-import { Skills } from "@get-bb/plugin/experimental";
+import { Skills } from "@get-bb/plugin";
 import {
   projectSkillsQueryKey,
   projectSkillsOptions,
@@ -35,9 +35,8 @@ export function useSkillContent(
   return useQuery({
     queryKey: skillContentQueryKey(projectId, skill.id, path),
     queryFn: ({ signal }) =>
-      skills.getContent({
+      skills.getContent(skill.id, {
         projectId,
-        skillId: skill.id,
         path,
         environmentId: null,
         signal,
@@ -57,9 +56,8 @@ export function prefetchSkillDetail(
   void queryClient.prefetchQuery({
     queryKey: skillFilesQueryKey(projectId, skill.id),
     queryFn: ({ signal }) =>
-      skills.listFiles({
+      skills.listFiles(skill.id, {
         projectId,
-        skillId: skill.id,
         environmentId: null,
         signal,
       }),
@@ -68,9 +66,8 @@ export function prefetchSkillDetail(
   void queryClient.prefetchQuery({
     queryKey: skillContentQueryKey(projectId, skill.id, "SKILL.md"),
     queryFn: ({ signal }) =>
-      skills.getContent({
+      skills.getContent(skill.id, {
         projectId,
-        skillId: skill.id,
         path: "SKILL.md",
         environmentId: null,
         signal,
@@ -84,9 +81,8 @@ export function useSkillFiles(projectId: string, skill: SkillSummary) {
   return useQuery({
     queryKey: skillFilesQueryKey(projectId, skill.id),
     queryFn: ({ signal }) =>
-      skills.listFiles({
+      skills.listFiles(skill.id, {
         projectId,
-        skillId: skill.id,
         environmentId: null,
         signal,
       }),
@@ -101,8 +97,8 @@ export function useDeleteSkill(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     onError: () => toast.error("Failed to delete skill."),
-    mutationFn: (body: DeleteSkillRequest) =>
-      skills.remove({ projectId, ...body }),
+    mutationFn: ({ skillId, ...body }: DeleteSkillRequest) =>
+      skills.remove(skillId, { projectId, ...body }),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: projectSkillsQueryKey(projectId),

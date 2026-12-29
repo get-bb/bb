@@ -2606,7 +2606,7 @@ removing it later means leaving a no-op stub.
 ## `bb.internal_DO_NOT_USE_database`
 
 Internal to plugins that ship with bb, which reach it as the experimental
-service `Database` from `@get-bb/plugin/tables`. It opens the plugin's own
+service `Database` from `@get-bb/plugin/bb-only/tables`. It opens the plugin's own
 tables in bb's database. Any other plugin gets an error and uses `Storage`.
 
 **Audit before stabilizing.** Let the rollback of a plugin update restore
@@ -2617,7 +2617,7 @@ part of the stable API.
 ## `bb.internal_DO_NOT_USE_onThreadWrite`
 
 Internal to plugins that ship with bb, which reach it as the events of the
-experimental service `ThreadWrites` from `@get-bb/plugin/tables`. A listener
+experimental service `ThreadWrites` from `@get-bb/plugin/bb-only/tables`. A listener
 runs in the transaction that saves a message or rewinds a thread. Any other
 plugin gets an error and uses the events of `Threads`.
 
@@ -2628,7 +2628,7 @@ up with what happened while it was off.
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental
-service `TerminalShells` from `@get-bb/plugin/experimental`. bb runs the
+service `TerminalShells` from `@get-bb/plugin/bb-only`. bb runs the
 shells and decides what happened to them; the plugin keeps the list. The plugin
 connects its list once, gets the terminals of an older bb, and from then on
 opens, closes and types into shells through it.

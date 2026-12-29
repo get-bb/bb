@@ -7,8 +7,8 @@ import {
   Server,
   Storage,
   Threads,
+  Plugins,
 } from "@get-bb/plugin";
-import { Plugins } from "@get-bb/plugin/experimental";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { AccountPool } from "./contract.js";
 import { PoolUsage } from "./usage-contract.js";

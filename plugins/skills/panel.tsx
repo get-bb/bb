@@ -10,7 +10,7 @@ import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Outlet, useService } from "@get-bb/plugin/app";
-import { Skills } from "@get-bb/plugin/experimental";
+import { Skills } from "@get-bb/plugin";
 import { SkillsView } from "./contract";
 import { useSkillsPage } from "./use-skills-page";
 import { SkillsLibrary } from "./SkillsLibrary";

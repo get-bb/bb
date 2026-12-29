@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Hosts, Storage } from "@get-bb/plugin";
-import { ServerAccess } from "@get-bb/plugin/experimental";
+import { Hosts, Storage, ServerAccess } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,

@@ -58,9 +58,8 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
   removed API can throw. Keep `experimental_` names as they are.
 - Document the plugin's commands, settings, and limits in its own `skills/`
   directory.
-- Inside the bb repository, a new bb service goes in
-  `@get-bb/plugin/experimental` until its shape is settled. Add an entry in
-  `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
+- Inside the bb repository, a new bb service that is not settled yet goes in
+  `@get-bb/plugin/bb-only`. Add an entry in `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
   change.
 
 ## References: start, test, release

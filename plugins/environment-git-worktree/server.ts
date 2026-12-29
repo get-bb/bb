@@ -1,5 +1,14 @@
-import { Cli, Environments, Hosts, Projects, Storage } from "@get-bb/plugin";
-import { EnvironmentProviders } from "@get-bb/plugin/experimental";
+import {
+  Cli,
+  Environments,
+  Hosts,
+  Projects,
+  Storage,
+  EnvironmentProviders,
+  type EnvironmentProviderCreateContext,
+  type EnvironmentProviderCreateResult,
+  type EnvironmentProviderProgress,
+} from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
@@ -8,11 +17,6 @@ import {
   type ServerContext,
 } from "@get-bb/plugin/server";
 import type { JsonValue } from "@get-bb/plugin/ui";
-import type {
-  EnvironmentProviderCreateContext,
-  EnvironmentProviderCreateResult,
-  EnvironmentProviderProgress,
-} from "@get-bb/plugin/experimental";
 import { reportHostProgress } from "bb-environment-provider-host/progress";
 import { z } from "zod";
 import {

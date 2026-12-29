@@ -1,4 +1,4 @@
-import { SkillRegistry } from "@get-bb/plugin/experimental";
+import { SkillRegistry } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/server";
 import { createRegistry } from "./registry.js";
 

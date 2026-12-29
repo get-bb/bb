@@ -1,7 +1,6 @@
 import type { PromptInput } from "@bb/domain";
-import { PromptHistory } from "@get-bb/plugin/experimental";
-import { ThreadWrites, type MessageSent } from "@get-bb/plugin/tables";
-import { Threads } from "@get-bb/plugin";
+import { ThreadWrites, type MessageSent } from "@get-bb/plugin/bb-only/tables";
+import { Threads, PromptHistory } from "@get-bb/plugin";
 import { fakeService, startPlugin } from "@get-bb/plugin/testing";
 import { testDatabase } from "@get-bb/plugin/testing/tables";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -181,7 +180,7 @@ describe("what it shows", () => {
   it("hides the start of a deleted thread from its project", async () => {
     const { database, history, send } = await setup();
     await send("start", { opening: true });
-    const { threads } = await import("@get-bb/plugin/tables");
+    const { threads } = await import("@get-bb/plugin/bb-only/tables");
     database.db.update(threads).set({ deletedAt: 1 }).run();
     expect(await history.ofProject("proj_1")).toEqual([]);
     expect(texts((await history.list()).entries)).toEqual(["start"]);

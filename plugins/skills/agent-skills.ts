@@ -1,5 +1,5 @@
 import type { Client } from "@get-bb/plugin";
-import type { AgentSkills } from "@get-bb/plugin/experimental";
+import type { AgentSkills } from "@get-bb/plugin/bb-only";
 
 export const agentSkills: Client<typeof AgentSkills> = {
   async choose({ candidates }) {
