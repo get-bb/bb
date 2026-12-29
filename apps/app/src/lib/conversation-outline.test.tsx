@@ -85,6 +85,45 @@ function renderOutline(
 }
 
 describe("useConversationOutline", () => {
+  it("omits system notices from the live user outline without matching text", async () => {
+    const { queryClient, view } = renderOutline("user");
+    await setTimeline(queryClient, [
+      conversationRow({
+        id: "prompt",
+        role: "user",
+        seq: 1,
+        text: "Worker finished",
+      }),
+      conversationRow({
+        id: "update",
+        role: "user",
+        seq: 2,
+        text: "Worker finished",
+        initiator: "system",
+        systemMessageKind: "child-completed",
+      }),
+      conversationRow({
+        id: "alert",
+        role: "user",
+        seq: 3,
+        text: "Worker paused",
+        initiator: "system",
+        systemMessageKind: "child-needs-attention",
+      }),
+      conversationRow({
+        id: "retry",
+        role: "user",
+        seq: 4,
+        text: "Try again",
+        initiator: "system",
+      }),
+    ]);
+    expect(view.result.current.items.map((item) => item.id)).toEqual([
+      "prompt",
+      "retry",
+    ]);
+  });
+
   it("lays the open pane's live messages over the whole-thread read and appends new ones", async () => {
     outlineRequests.data = {
       maxSeq: 40,

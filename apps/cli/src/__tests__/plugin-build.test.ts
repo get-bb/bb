@@ -313,30 +313,28 @@ describe("buildPluginApp", () => {
     expect(result.jsPath).toBe(join(root, "dist", "app.js"));
   });
 
-  it.each([false, true])(
-    "builds the `bb plugin new` scaffold end to end (Next: %s)",
-    async (next) => {
+  it.each([
+    { api: "plugin-sdk", previewApi: false },
+    { api: "plugin", previewApi: true },
+  ])(
+    "builds the `bb plugin new` starter on @get-bb/$api end to end",
+    async ({ api, previewApi }) => {
       const targetDir = join(root, "bb-plugin-scaffolded");
       await scaffoldPlugin({
         targetDir,
         packageName: "bb-plugin-scaffolded",
-        next,
         bbVersion: "0.9.0",
+        previewApi,
       });
-      if (next) {
-        const scope = join(targetDir, "node_modules", "@get-bb");
-        const sdk = fileURLToPath(
-          new URL("../../../../packages/plugin-sdk", import.meta.url),
-        );
-        await mkdir(scope, { recursive: true });
-        await symlink(sdk, join(scope, "plugin-sdk"), "junction");
-        await symlink(
-          join(sdk, "node_modules", "valibot"),
-          join(targetDir, "node_modules", "valibot"),
-          "junction",
-        );
-      }
+      const scope = join(targetDir, "node_modules", "@get-bb");
+      await mkdir(scope, { recursive: true });
+      await symlink(
+        fileURLToPath(new URL(`../../../../packages/${api}`, import.meta.url)),
+        join(scope, api),
+        "junction",
+      );
       await linkScaffoldDeps(targetDir, [
+        "zod",
         "@radix-ui/react-checkbox",
         "@radix-ui/react-slot",
       ]);

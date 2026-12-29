@@ -1,53 +1,54 @@
-import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
+import { Mentions, Storage } from "@get-bb/plugin";
+import { PluginUse } from "@get-bb/plugin/bb-only";
+import { definePlugin } from "@get-bb/plugin/server";
 import {
   ANNOTATION_MENTION_PROVIDER_ID,
   annotationRecordSchema,
-  annotationUpdateSchema,
   formatAnnotationContext,
 } from "./annotations.js";
+import { AgentAnnotations } from "./contract.js";
 
 const STORAGE_PREFIX = "annotation:";
 
-export const agentAnnotationsRpcContract = defineRpcContract({
-  update: {
-    input: annotationUpdateSchema,
-    output: z.object({ id: z.string() }).strict(),
-  },
-  save: {
-    input: annotationRecordSchema,
-    output: z.object({ id: z.string() }).strict(),
+export default definePlugin({
+  inject: [Mentions, Storage],
+  optional: [PluginUse],
+  provides: [AgentAnnotations],
+  apply(ctx) {
+    const { kv } = ctx.storage;
+    let countUse = () => {};
+    ctx.inject([PluginUse], ({ pluginUse }) => {
+      countUse = () => pluginUse.record();
+    });
+    ctx.provide(AgentAnnotations, {
+      async update({ id, comment }) {
+        const record = annotationRecordSchema.parse(
+          await kv.get(`${STORAGE_PREFIX}${id}`),
+        );
+        await kv.set(`${STORAGE_PREFIX}${id}`, { ...record, comment });
+        return { id };
+      },
+      async save(annotation) {
+        const id = annotation.id;
+        await kv.set(`${STORAGE_PREFIX}${id}`, annotation);
+        countUse();
+        return { id };
+      },
+    });
+    ctx.mentions.register({
+      id: ANNOTATION_MENTION_PROVIDER_ID,
+      label: "Browser annotations",
+      access: "everyone",
+      search: () => [],
+      async resolve(id) {
+        const parsed = annotationRecordSchema.safeParse(
+          await kv.get(`${STORAGE_PREFIX}${id}`),
+        );
+        if (!parsed.success) {
+          throw new Error("This browser annotation is no longer available");
+        }
+        return { context: formatAnnotationContext(parsed.data) };
+      },
+    });
   },
 });
-
-export default async function plugin(bb: BbPluginApi) {
-  bb.rpc.register(agentAnnotationsRpcContract, {
-    async update({ id, comment }) {
-      const record = annotationRecordSchema.parse(
-        await bb.storage.kv.get(`${STORAGE_PREFIX}${id}`),
-      );
-      await bb.storage.kv.set(`${STORAGE_PREFIX}${id}`, { ...record, comment });
-      return { id };
-    },
-    async save(annotation) {
-      const id = annotation.id;
-      await bb.storage.kv.set(`${STORAGE_PREFIX}${id}`, annotation);
-      bb.internal_DO_NOT_USE_recordPluginUse();
-      return { id };
-    },
-  });
-  bb.ui.registerMentionProvider({
-    id: ANNOTATION_MENTION_PROVIDER_ID,
-    label: "Browser annotations",
-    search: () => [],
-    async resolve(id) {
-      const parsed = annotationRecordSchema.safeParse(
-        await bb.storage.kv.get(`${STORAGE_PREFIX}${id}`),
-      );
-      if (!parsed.success) {
-        throw new Error("This browser annotation is no longer available");
-      }
-      return { context: formatAnnotationContext(parsed.data) };
-    },
-  });
-}

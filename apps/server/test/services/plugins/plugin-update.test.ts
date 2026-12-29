@@ -48,7 +48,7 @@ import type { Logger } from "@bb/logger";
 import { registerPluginRoutes } from "../../../src/routes/plugins.js";
 import { createPluginInstallJobs } from "../../../src/services/plugins/plugin-install-jobs.js";
 import { createPluginCatalogService } from "../../../src/services/plugin-catalog/plugin-catalog-service.js";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -162,7 +162,7 @@ async function createPluginUpdateFixture(
   cpSync(join(seedDir, "repo"), repo, { recursive: true });
   let materializationCount = 0;
   const service = createPluginService({
-    aiServices: createAiServiceRegistry(),
+    aiServices: createAiServices({ changed: () => {} }),
     telemetry: createNoopTelemetryService(),
     db,
     hub: {
@@ -261,7 +261,7 @@ describe("plugin update scheduling", () => {
     const emptyDb = createMigratedConnection();
     const scheduled: number[] = [];
     const emptyService = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db: emptyDb,
       hub: {
@@ -296,7 +296,7 @@ describe("plugin update scheduling", () => {
     const scheduled: { delayMs: number; onElapsed: () => Promise<void> }[] = [];
     const notifySystem = vi.fn();
     const frozenService = createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db: frozenDb,
       hub: {
@@ -415,7 +415,7 @@ describe("plugin update scheduling", () => {
       await service?.stop();
       scheduled = [];
       service = createPluginService({
-        aiServices: createAiServiceRegistry(),
+        aiServices: createAiServices({ changed: () => {} }),
         telemetry: createNoopTelemetryService(),
         db: schedulingDb,
         hub: {
@@ -934,7 +934,7 @@ describe("plugin update service and routes", () => {
     await service.stop();
     service = createPluginService({
       bundledPlugins: [],
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -1027,7 +1027,7 @@ describe("plugin update service and routes", () => {
     await service.stop();
     service = createPluginService({
       bundledPlugins: [],
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -1128,7 +1128,7 @@ describe("plugin update service and routes", () => {
     await service.stop();
     service = createPluginService({
       bundledPlugins: [],
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -1169,7 +1169,7 @@ describe("plugin update service and routes", () => {
     await service.stop();
     service = createPluginService({
       bundledPlugins: [],
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       hub: {
@@ -1280,7 +1280,7 @@ describe("plugin update service and routes", () => {
     const makeService = () =>
       createPluginService({
         bundledPlugins: [],
-        aiServices: createAiServiceRegistry(),
+        aiServices: createAiServices({ changed: () => {} }),
         telemetry: createNoopTelemetryService(),
         db,
         hub: {

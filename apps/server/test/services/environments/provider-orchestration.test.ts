@@ -24,9 +24,11 @@ import {
   createThreadStartup,
 } from "../../../src/services/threads/thread-startup-store.js";
 import { z } from "zod";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { loadCheckoutPlugin } from "../../helpers/checkout-plugin.js";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  loadCheckoutPlugin,
+  loadServerPlugin,
+} from "../../helpers/checkout-plugin.js";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { handleUpdateEnvironmentDirectoryToolCall } from "../../../src/services/threads/thread-environment-directory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -2703,26 +2705,13 @@ describe("worktree adoption cleanup", () => {
         const fake = createFakePluginHost({
           pluginId: "environment-git-worktree",
           experimental_callHostRpc: async ({ method }) => {
-            if (method !== "remove")
+            if (method !== "svc.environment-git-worktree.host.remove")
               throw new Error(`Unexpected host operation: ${method}`);
             return { status: "removed" };
           },
         });
-        const module = z
-          .object({
-            default: z.custom<(bb: BbPluginApi) => Promise<void>>(
-              (value) => typeof value === "function",
-            ),
-          })
-          .parse(
-            await import(
-              new URL(
-                "../../../../../plugins/environment-git-worktree/server.ts",
-                import.meta.url,
-              ).href
-            ),
-          );
-        await module.default(fake.bb);
+        const start = await loadServerPlugin("environment-git-worktree");
+        await start(fake.bb);
         const provider =
           fake.harness.registrations.environmentProviders.get("git-worktree");
         if (provider === undefined)
@@ -2780,7 +2769,7 @@ describe("worktree adoption cleanup", () => {
         );
         if (owned)
           expect(fake.harness.experimental_hostRpcCalls[0]).toMatchObject({
-            method: "remove",
+            method: "svc.environment-git-worktree.host.remove",
             input: { path: existing.path, pathKey: "original-key" },
           });
       }),
@@ -2981,6 +2970,8 @@ it.each([false, true])(
           handle: async ({ command }) => {
             if (command.type === "environment.inspect_cleanup")
               return { ok: true, result: inspection };
+            if (command.type === "environment.retire")
+              return { ok: true, result: {} };
             if (command.type === "environment.hook.run") {
               teardownRan = true;
               return { ok: true, result: {} };
@@ -3014,6 +3005,57 @@ it.each([false, true])(
           expect(remove).not.toHaveBeenCalled();
         }
       }
+    });
+  },
+);
+
+it.each([true, false])(
+  "stops an environment's providers before it removes the folder (stopped: %s)",
+  async (stopped) => {
+    await withTestHarness(async (harness) => {
+      const steps: string[] = [];
+      const fixture = setup(harness, {
+        remove: async () => {
+          steps.push("remove");
+          return { status: "removed" as const };
+        },
+      });
+      fixture.ask();
+      await fixture.settled();
+      const environmentId = fixture.attach();
+      harness.db
+        .update(threads)
+        .set({ environmentId, status: "idle" })
+        .where(eq(threads.id, fixture.thread.id))
+        .run();
+      registerHostRpcResponder(harness, {
+        hostId: fixture.host.id,
+        sessionId: fixture.session.id,
+        handle: async ({ command }) => {
+          steps.push(command.type);
+          if (command.type === "environment.retire" && !stopped)
+            throw new Error("The provider did not stop");
+          return { ok: true, result: {} } as never;
+        },
+      });
+      for (const [method, path] of [
+        ["POST", `/api/v1/threads/${fixture.thread.id}/archive-all`],
+        ["DELETE", `/api/v1/environments/${environmentId}`],
+      ] as const)
+        expect((await harness.app.request(path, { method })).status).toBe(200);
+      steps.length = 0;
+
+      await sweepProviderEnvironment(harness.deps, environmentId);
+
+      expect(steps).toEqual([
+        "environment.retire",
+        "environment.hook.run",
+        "remove",
+      ]);
+      expect(getEnvironment(harness.db, environmentId)).toMatchObject({
+        status: "destroyed",
+        teardownStatus: "removed",
+      });
     });
   },
 );

@@ -1,9 +1,6 @@
 import { z } from "zod";
-import type {
-  PluginHosts,
-  PluginKvStorage,
-  PluginLogger,
-} from "@get-bb/plugin-sdk";
+import type { Client, Hosts, Storage } from "@get-bb/plugin";
+import type { Logger } from "@get-bb/plugin/server";
 import {
   ShareHostNotFoundError,
   type ShareHost,
@@ -91,12 +88,15 @@ export function serverOwnPort(loopbackBaseUrl: string): number {
 }
 
 interface ShareRegistryOptions {
-  kv: Pick<PluginKvStorage, "get" | "set" | "delete">;
-  hosts: Pick<PluginHosts, "declareSharedPorts" | "ensureSharedPortTunnel">;
+  kv: Pick<Client<typeof Storage>["kv"], "get" | "set" | "delete">;
+  hosts: Pick<
+    Client<typeof Hosts>,
+    "declareSharedPorts" | "ensureSharedPortTunnel"
+  >;
   hostResolver: ShareHostResolver;
   getLoopbackBaseUrl: () => string;
   getIdentity: () => ShareIdentity | null;
-  log: Pick<PluginLogger, "warn">;
+  log: Pick<Logger, "warn">;
   onChange?: () => void;
 }
 

@@ -17,7 +17,7 @@ const outputPath = join(
 
 const WIDTH = 128;
 const HEIGHT = 2;
-const FRAME_COUNT = 30;
+const FRAME_COUNT = 8;
 const LOOP_SECONDS = 1;
 const EDGE_ALPHA = 0.5;
 const BYTES_PER_PIXEL = 4;

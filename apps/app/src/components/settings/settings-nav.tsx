@@ -1,69 +1,38 @@
-import { useMemo } from "react";
 import { matchPath, useLocation } from "react-router-dom";
-import { useHostDaemon, useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
-import type { LocalHostDaemonAccessState } from "@/lib/local-host-daemon-access";
 import {
-  usePluginSlotKind,
-  type PluginFileOpenerSlot,
-} from "@/lib/plugin-slots";
+  useSettingsNavSections,
+  useSettingsSections,
+} from "@/hooks/useSettingsNavSections";
+import { usePluginSettingsEntries } from "@/hooks/usePluginSettingsSections";
+import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
 import {
   SETTINGS_MACHINE_ROUTE_PATH,
   SETTINGS_PLUGIN_ROUTE_PATH,
   SETTINGS_PROJECT_ROUTE_PATH,
   SETTINGS_SECTION_ROUTE_PATH,
 } from "@/lib/route-paths";
-import {
-  isSettingsSectionId,
-  SETTINGS_NAV_SECTIONS,
-  type SettingsNavSection,
-  type SettingsSectionId,
-} from "./settings-sections";
-import {
-  buildPluginSettingsEntries,
-  type PluginSettingsEntry,
-} from "./plugin-settings-entries";
+import type { SettingsNavSection } from "@/lib/settings-sections";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
+
+const NO_PLUGINS: readonly [] = [];
 
 export interface SettingsNavState {
-  activeSection: SettingsSectionId | null;
+  activeSection: string | null;
   hasUnknownSection: boolean;
   activePluginId: string | null;
   pluginEntries: readonly PluginSettingsEntry[];
   sections: readonly SettingsNavSection[];
 }
 
-export function filterSettingsNavSections({
-  hasDaemon,
-  accessState,
-  fileOpenerCount,
-  serverRoutes,
-}: {
-  hasDaemon: boolean;
-  accessState: LocalHostDaemonAccessState;
-  fileOpenerCount: number;
-  serverRoutes: boolean;
-}): readonly SettingsNavSection[] {
-  return SETTINGS_NAV_SECTIONS.filter((section) => {
-    switch (section.id) {
-      case "files":
-        return (
-          hasDaemon || accessState !== "unavailable" || fileOpenerCount > 0
-        );
-      case "devices":
-        return serverRoutes;
-      default:
-        return true;
-    }
-  });
-}
-
 export function resolveSettingsRoute({
   pathname,
   search,
+  sections,
 }: {
   pathname: string;
   search: string;
+  sections: readonly Pick<SettingsNavSection, "id">[];
 }): Pick<
   SettingsNavState,
   "activePluginId" | "activeSection" | "hasUnknownSection"
@@ -80,9 +49,9 @@ export function resolveSettingsRoute({
   const projectMatch = matchPath(SETTINGS_PROJECT_ROUTE_PATH, pathname);
   const activeProjectId = projectMatch?.params.projectId ?? null;
   const sectionParam = sectionMatch?.params.section;
-  const hasUnknownSection =
-    sectionParam !== undefined && !isSettingsSectionId(sectionParam);
-  const activeSection: SettingsSectionId | null =
+  const isKnownSection = sections.some(({ id }) => id === sectionParam);
+  const hasUnknownSection = sectionParam !== undefined && !isKnownSection;
+  const activeSection: string | null =
     isInstalledDetail && pluginMatch !== null
       ? "plugins"
       : activeMachineId !== null
@@ -91,47 +60,24 @@ export function resolveSettingsRoute({
           ? "projects"
           : activePluginId !== null
             ? null
-            : sectionParam !== undefined && isSettingsSectionId(sectionParam)
+            : sectionParam !== undefined && isKnownSection
               ? sectionParam
               : "general";
   return { activePluginId, activeSection, hasUnknownSection };
 }
 
-export function useSettingsNavSections(
-  fileOpeners: readonly PluginFileOpenerSlot[],
-): readonly SettingsNavSection[] {
-  const { hasDaemon } = useHostDaemon();
-  const { accessState } = useLocalHostDaemonAccess();
-  const serverRoutes =
-    useSystemConfig().data?.experiments.serverRoutes ?? false;
-
-  return useMemo(
-    () =>
-      filterSettingsNavSections({
-        hasDaemon,
-        accessState,
-        fileOpenerCount: fileOpeners.length,
-        serverRoutes,
-      }),
-    [accessState, serverRoutes, fileOpeners.length, hasDaemon],
-  );
-}
-
 export function useSettingsNavState(): SettingsNavState {
   const location = useLocation();
   const fileOpeners = usePluginSlotKind("fileOpeners");
-  const settingsSections = usePluginSlotKind("settingsSections");
   const sections = useSettingsNavSections(fileOpeners);
+  const allSections = useSettingsSections();
   const pluginListQuery = usePluginShellSummary();
 
   const { activePluginId, activeSection, hasUnknownSection } =
-    resolveSettingsRoute(location);
+    resolveSettingsRoute({ ...location, sections: allSections });
 
-  const installedPlugins = pluginListQuery.data ?? [];
-  const pluginEntries = buildPluginSettingsEntries({
-    installedPlugins,
-    settingsSections,
-  });
+  const installedPlugins = pluginListQuery.data ?? NO_PLUGINS;
+  const pluginEntries = usePluginSettingsEntries(installedPlugins);
 
   return {
     activePluginId,

@@ -3,14 +3,14 @@ import {
   type DeltaPresentation,
   type ThreadEventPlanStep,
   bashArgsSchema,
-  experimental_fileReadPresentation as fileReadPresentation,
-  experimental_searchPresentation as searchPresentation,
-  experimental_toolPresentation as toolPresentation,
-  experimental_webFetchPresentation as webFetchPresentation,
-  experimental_webSearchPresentation as webSearchPresentation,
+  fileReadPresentation,
+  searchPresentation,
+  toolPresentation,
+  webFetchPresentation,
+  webSearchPresentation,
   toOptionalRecord,
   toOptionalString,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
 import {
   builtinToolPresentation,

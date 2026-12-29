@@ -1,6 +1,6 @@
 ---
 name: publish-a-plugin
-description: "List a BB plugin on the public marketplace (bb-community), or update an existing listing, when publication or a marketplace listing is requested."
+description: "Publishes a bb plugin to the public marketplace or updates its listing. Use to publish, list, or release a plugin, or when a published one doesn't show up."
 ---
 
 # Publish a plugin
@@ -43,17 +43,18 @@ Do not expose credentials, private URLs, or local secrets.
 ## Workflow
 
 1. Read repository instructions, package.json, Git state, and release state.
-2. Validate the plugin with its package manager and `bb plugin build`. Read
-   references/plugin-release.md before this step.
-3. Fill in the listing in the plugin itself: `bbMarketplace` (category,
+2. Read [references/plugin-release.md](references/plugin-release.md), then
+   validate the plugin with its package manager and `bb plugin build`.
+3. Read [references/listing.md](references/listing.md), then fill in the listing
+   in the plugin itself: `bbMarketplace` (category,
    optional secondaryCategories and screenshots), `keywords`,
    `bb.description`, `bb.branding.icon`, and PLUGIN_OVERVIEW.md. Capture the
-   screenshots. Read references/listing.md before this step.
+   screenshots.
 4. Run `bb plugin publish --check` in the plugin directory. Fix every error
    and decide about every warning. Run it again until it reports no errors.
    It never pushes, tags, or publishes.
 5. Commit the listing changes.
-6. Get approval for the release (references/plugin-release.md).
+6. Get approval for the release.
 7. Publish:
    - GitHub: add the `bb-plugin` topic
      (`gh repo edit OWNER/REPO --add-topic bb-plugin`), then push the commit

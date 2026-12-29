@@ -1,4 +1,4 @@
-import { PluginCliError, cliCommand } from "@get-bb/plugin-sdk";
+import { CliError, cliCommand } from "@get-bb/plugin/server";
 import { z } from "zod";
 import { ConnectionError } from "../connections.js";
 import { machineSetupProblem } from "../settings-text.js";
@@ -27,13 +27,13 @@ const CONNECTION_POSITIONAL = {
 
 function refuse(error: unknown): never {
   if (error instanceof ConnectionError) {
-    throw new PluginCliError(error.message, {
+    throw new CliError(error.message, {
       code: `connection_${error.code}`,
       hint: "Run `bb mcp-gateway list` to see the connections.",
     });
   }
   if (error instanceof SignInError) {
-    throw new PluginCliError(error.message, {
+    throw new CliError(error.message, {
       code: `sign_in_${error.code}`,
       hint:
         error.code === "bad_origin"
@@ -46,13 +46,10 @@ function refuse(error: unknown): never {
 
 function personOnly(threadId: string | null | undefined, what: string): void {
   if (threadId !== undefined && threadId !== null) {
-    throw new PluginCliError(
-      `${what} is set up by the person, not in a thread`,
-      {
-        code: "person_only",
-        hint: "Ask the person: they use Settings → MCP connections → Organization sign-in.",
-      },
-    );
+    throw new CliError(`${what} is set up by the person, not in a thread`, {
+      code: "person_only",
+      hint: "Ask the person: they use Settings → MCP connections → Organization sign-in.",
+    });
   }
 }
 
@@ -130,17 +127,16 @@ export function signInCommands(signIn: SignInService) {
           input.options.browser === true &&
           input.options.organization === true
         ) {
-          throw new PluginCliError(
-            "choose --browser or --organization, not both",
-            { code: "invalid_input" },
-          );
+          throw new CliError("choose --browser or --organization, not both", {
+            code: "invalid_input",
+          });
         }
         if (
           input.options.organization === true &&
           context.threadId !== undefined &&
           context.threadId !== null
         ) {
-          throw new PluginCliError(
+          throw new CliError(
             "signing in through the organization instead is chosen by the person, not in a thread",
             {
               code: "person_only",
@@ -153,7 +149,7 @@ export function signInCommands(signIn: SignInService) {
           context.threadId !== undefined &&
           context.threadId !== null
         ) {
-          throw new PluginCliError(
+          throw new CliError(
             "the authorization server is chosen by the person, not in a thread",
             {
               code: "person_only",
@@ -267,7 +263,7 @@ export function signInCommands(signIn: SignInService) {
       },
       async run(input, context) {
         if (context.threadId !== undefined && context.threadId !== null) {
-          throw new PluginCliError(
+          throw new CliError(
             "client credentials are entered by the person, not in a thread",
             {
               code: "person_only",
@@ -283,7 +279,7 @@ export function signInCommands(signIn: SignInService) {
           authorizationServer: input.options["authorization-server"],
         });
         if (!parsed.success) {
-          throw new PluginCliError(
+          throw new CliError(
             "give --client-id and either --client-secret-stdin or --private-key-stdin",
             {
               code: "invalid_input",
@@ -327,7 +323,7 @@ export function signInCommands(signIn: SignInService) {
           callbackUrl: input.positionals["callback-url"],
         });
         if (!parsed.success) {
-          throw new PluginCliError("that is not an address", {
+          throw new CliError("that is not an address", {
             code: "invalid_input",
             hint: "Copy the whole address from the browser's address bar, starting with http.",
           });
@@ -379,7 +375,7 @@ export function signInCommands(signIn: SignInService) {
           clientSecret: input.options["client-secret"],
         });
         if (!parsed.success)
-          throw new PluginCliError("give --issuer and --client-id", {
+          throw new CliError("give --issuer and --client-id", {
             code: "invalid_input",
             hint: "For example: bb mcp-gateway org set --issuer https://acme.okta.com --client-id 0oa123",
           });

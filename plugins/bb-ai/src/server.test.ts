@@ -1,8 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  type Implementation,
+  AiServices,
+  type AiServiceDeclaration,
+} from "@get-bb/plugin";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import {
+  Account,
+  type AccountFetchInput,
+  type AccountFetchResult,
+  type AccountStatus,
+} from "bb-plugin-bb-account/contract";
 import plugin, { TRANSCRIBE_MAX_BYTES, audioFormat } from "./server.js";
 
-function signedIn(userId: string, baseUrl = "https://getbb.app") {
+function signedIn(
+  userId: string,
+  baseUrl = "https://getbb.app",
+): AccountStatus {
   return {
     state: "signed-in",
     revision: 3,
@@ -23,7 +41,11 @@ function signedIn(userId: string, baseUrl = "https://getbb.app") {
 const BB_CLOUD_OFF_MESSAGE = "bb cloud is off. Turn it on with `bb ai on`.";
 
 const SIGNED_IN = signedIn("user_1");
-const SIGNED_OUT = { state: "signed-out", revision: 4, account: null };
+const SIGNED_OUT: AccountStatus = {
+  state: "signed-out",
+  revision: 4,
+  account: null,
+};
 
 const COMPLETED = {
   status: 200,
@@ -47,32 +69,38 @@ const EXHAUSTED = {
   },
 };
 
-interface FetchCall {
-  target: string;
-  method: string;
-  path: string;
-  body: unknown;
-  timeoutMs?: number;
-}
-
-interface RpcArgs {
-  pluginId: string;
-  method: string;
-  input?: unknown;
-  outputSchema: { parse(value: unknown): unknown };
+async function start(
+  bb: ReturnType<typeof createFakePluginHost>["bb"],
+  account: Partial<Implementation<typeof Account>> | null,
+): Promise<AiServiceDeclaration> {
+  const registered: AiServiceDeclaration[] = [];
+  await startPlugin(plugin, {
+    bb,
+    services: [
+      ...(account ? [fakeService(Account, account)] : []),
+      fakeService(AiServices, {
+        register(declaration) {
+          registered.push(declaration);
+          return { dispose() {} };
+        },
+      }),
+    ],
+  });
+  expect(registered).toHaveLength(1);
+  return registered[0]!;
 }
 
 async function setup(options: {
   enabled?: boolean;
-  status?: unknown;
+  status?: AccountStatus;
   fetch?: (
-    input: FetchCall,
-    account: { current: unknown },
-  ) => { status: number; body: unknown };
+    input: AccountFetchInput,
+    account: { current: AccountStatus },
+  ) => AccountFetchResult;
   accountDown?: boolean;
 }) {
-  const fetchCalls: FetchCall[] = [];
-  const account: { current: unknown } = {
+  const fetchCalls: AccountFetchInput[] = [];
+  const account: { current: AccountStatus } = {
     current: options.status ?? SIGNED_IN,
   };
   let heldStatus: Promise<void> | null = null;
@@ -83,35 +111,29 @@ async function setup(options: {
     });
     return release;
   };
-  const callRpc = vi.fn(async (args: RpcArgs) => {
-    expect(args.pluginId).toBe("bb-account");
-    if (options.accountDown) throw new Error("plugin not running");
-    if (args.method === "bb-account.v1.status") {
-      const held = heldStatus;
-      heldStatus = null;
-      if (held !== null) await held;
-      return args.outputSchema.parse(account.current);
-    }
-    if (args.method === "bb-account.v1.fetch") {
-      const input = args.input as FetchCall;
-      fetchCalls.push(input);
-      return args.outputSchema.parse(
-        options.fetch?.(input, account) ?? { status: 500, body: null },
-      );
-    }
-    throw new Error(`unexpected method ${args.method}`);
-  });
   const host = createFakePluginHost({
     pluginId: "bb-ai",
-    sdk: { plugins: { callRpc } },
   });
   if (options.enabled !== undefined) {
     await host.bb.storage.kv.set("enabled", options.enabled);
   }
-  await plugin(host.bb);
-  const [service] = host.harness.registrations.aiServiceRegistrations;
+  const accountService = options.accountDown
+    ? null
+    : {
+        async status() {
+          const held = heldStatus;
+          heldStatus = null;
+          if (held !== null) await held;
+          return account.current;
+        },
+        fetch(input: AccountFetchInput) {
+          fetchCalls.push(input);
+          return options.fetch?.(input, account) ?? { status: 500, body: null };
+        },
+      };
+  const service = await start(host.bb, accountService);
   if (
-    service?.complete === undefined ||
+    service.complete === undefined ||
     service.transcribe === undefined ||
     service.status === undefined
   ) {
@@ -120,6 +142,7 @@ async function setup(options: {
   return {
     host,
     service,
+    accountService,
     fetchCalls,
     account,
     holdNextStatus,
@@ -159,7 +182,7 @@ describe("bb cloud preference", () => {
   });
 
   it("turns on and off from the CLI and keeps the choice across reloads", async () => {
-    const { host, fetchCalls } = await setup({
+    const { host, accountService, fetchCalls } = await setup({
       enabled: false,
       fetch: () => ({
         status: 200,
@@ -179,14 +202,16 @@ describe("bb cloud preference", () => {
       status: { ready: true },
     });
 
-    const reloaded = await host.harness.lifecycle.reload(plugin);
-    const [service] = reloaded.harness.registrations.aiServiceRegistrations;
-    await expect(service?.status?.()).resolves.toEqual({ ready: true });
+    let service!: AiServiceDeclaration;
+    const reloaded = await host.harness.lifecycle.reload(async (bb) => {
+      service = await start(bb, accountService);
+    });
+    await expect(service.status?.()).resolves.toEqual({ ready: true });
 
     const off = await reloaded.harness.behavior.runCli(["off"]);
     expect(off.exitCode).toBe(0);
     expect(off.stdout).toContain("bb cloud is off");
-    await expect(service?.status?.()).resolves.toEqual({
+    await expect(service.status?.()).resolves.toEqual({
       ready: false,
       message: BB_CLOUD_OFF_MESSAGE,
     });
@@ -198,18 +223,19 @@ describe("bb cloud preference", () => {
     });
     const fetchesAfterOff = fetchCalls.length;
     await expect(
-      service?.complete?.("Write a title", { signal }),
+      service.complete?.("Write a title", { signal }),
     ).rejects.toThrow(BB_CLOUD_OFF_MESSAGE);
     expect(fetchCalls).toHaveLength(fetchesAfterOff);
-    const reloadedOff = await reloaded.harness.lifecycle.reload(plugin);
-    const [offService] =
-      reloadedOff.harness.registrations.aiServiceRegistrations;
-    await expect(offService?.status?.()).resolves.toEqual({
+    let offService!: AiServiceDeclaration;
+    await reloaded.harness.lifecycle.reload(async (bb) => {
+      offService = await start(bb, accountService);
+    });
+    await expect(offService.status?.()).resolves.toEqual({
       ready: false,
       message: BB_CLOUD_OFF_MESSAGE,
     });
     await expect(
-      offService?.complete?.("Write a title", { signal }),
+      offService.complete?.("Write a title", { signal }),
     ).rejects.toThrow(BB_CLOUD_OFF_MESSAGE);
     expect(fetchCalls).toHaveLength(fetchesAfterOff);
   });
@@ -319,7 +345,7 @@ describe("bb cloud AI service", () => {
   });
 
   it("keeps a used-up budget with the account that used it", async () => {
-    let reply: { status: number; body: unknown } = EXHAUSTED;
+    let reply: AccountFetchResult = EXHAUSTED;
     const { complete, status, account, fetchCalls } = await setup({
       fetch: () => reply,
     });

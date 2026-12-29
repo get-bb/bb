@@ -7,7 +7,7 @@ import {
   type JsonRpcMessage,
   type ProviderRawEventDescription,
   type ProviderVisibilityMetadata,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { claudeBlockingInformationalSystemMessageSchema } from "./schemas.js";
 
 function getMessageContentTypes(message: Record<string, unknown>): string[] {

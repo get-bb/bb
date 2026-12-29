@@ -105,6 +105,16 @@
     "icon": "Zap"
   },
   {
+    "id": "bb--prompt-history",
+    "name": "Prompt history",
+    "icon": "ArrowTurnBackward"
+  },
+  {
+    "id": "bb--skills-marketplace",
+    "name": "Skills marketplace",
+    "icon": "Search"
+  },
+  {
     "id": "navigation",
     "name": "Navigation",
     "icon": "PanelLeft"
@@ -228,5 +238,15 @@
     "id": "thread-list",
     "name": "Thread list",
     "icon": "ListView"
+  },
+  {
+    "id": "bb--local-network",
+    "name": "Local network",
+    "icon": "ComputerCloud"
+  },
+  {
+    "id": "bb--terminals",
+    "name": "Terminals",
+    "icon": "Terminal"
   }
 ]

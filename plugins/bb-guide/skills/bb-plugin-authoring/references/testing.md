@@ -181,6 +181,24 @@ instantly, for example one racing a short timeout, can instead redirect into
 `experimental_createDescendantPipe()`'s `path` (POSIX only). Await `opened`,
 then `closed`.
 
+Host entry written with `@get-bb/plugin/host` — `startHost` from
+`@get-bb/plugin/testing/host` gives you typed clients of the services it
+provides:
+
+```ts
+import { startHost } from "@get-bb/plugin/testing/host";
+import { Machine } from "./contract.js";
+import entry from "./host.js";
+
+const worker = startHost(entry, { paths: { dataDir, tempDir } });
+const result = await worker.service(Machine).setEnabled({ enabled: true });
+worker.emitted(Machine, "exited"); // payloads so far
+worker.retained; // leases that keep the worker running
+await worker.stop();
+```
+
+It checks values and limits as described for the harness below.
+
 Host entry (`host.ts`) — `@get-bb/plugin-sdk/testing/host`:
 
 ```ts

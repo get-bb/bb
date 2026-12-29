@@ -18,6 +18,8 @@
       "cache": false,
       "dependsOn": [
         "@bb/templates#generate:templates",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "@bb/cli#build"
       ],
@@ -243,6 +245,7 @@
         "@bb/host-daemon#build",
         "@bb/cli#build",
         "@bb/sdk#build",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build"
       ],
       "inputs": [
@@ -280,10 +283,80 @@
       ],
       "outputs": ["host-package/**"]
     },
+    // These bundles import @get-bb/plugin at runtime, so its dist must exist first.
+    // A package task replaces "build", so its inputs and outputs are repeated here.
+    "bb-plugin-github#build": {
+      "dependsOn": [
+        "topo",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "@get-bb/plugins#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/tsconfig/*.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/scripts/build-node-entry.mjs",
+        "$TURBO_ROOT$/scripts/build-package.mjs",
+        "$TURBO_ROOT$/scripts/build-utils.mjs",
+        "$TURBO_ROOT$/packages/plugin-build/src/zod-locale-stub.mjs",
+        "$TURBO_ROOT$/scripts/precompress-app-dist.mjs",
+        "$TURBO_ROOT$/turbo.json"
+      ],
+      "outputs": ["dist/**"]
+    },
+    "@get-bb/plugins#build": {
+      "dependsOn": ["topo", "@get-bb/plugin#build"],
+      "outputs": ["dist/**"]
+    },
+    "@get-bb/plugins#test": {
+      "dependsOn": ["@get-bb/plugins#build", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin/scripts/contracts.mjs",
+        "$TURBO_ROOT$/vitest*.ts"
+      ]
+    },
+    "bb-plugin-memory#build": {
+      "dependsOn": ["topo", "@get-bb/plugin#build", "@get-bb/plugin-sdk#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/tsconfig/*.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/scripts/build-node-entry.mjs",
+        "$TURBO_ROOT$/scripts/build-package.mjs",
+        "$TURBO_ROOT$/scripts/build-utils.mjs",
+        "$TURBO_ROOT$/packages/plugin-build/src/zod-locale-stub.mjs",
+        "$TURBO_ROOT$/scripts/precompress-app-dist.mjs",
+        "$TURBO_ROOT$/turbo.json"
+      ],
+      "outputs": ["dist/**"]
+    },
+    "bb-plugin-simple-notes#build": {
+      "dependsOn": ["topo", "@get-bb/plugin#build", "@get-bb/plugin-sdk#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/tsconfig/*.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/scripts/build-node-entry.mjs",
+        "$TURBO_ROOT$/scripts/build-package.mjs",
+        "$TURBO_ROOT$/scripts/build-utils.mjs",
+        "$TURBO_ROOT$/packages/plugin-build/src/zod-locale-stub.mjs",
+        "$TURBO_ROOT$/scripts/precompress-app-dist.mjs",
+        "$TURBO_ROOT$/turbo.json"
+      ],
+      "outputs": ["dist/**"]
+    },
     "bb-plugin-tasks#build": {
       // The tasks plugin's app bundle imports the @get-bb/plugin-sdk root at
       // runtime (shared RPC contract), so the SDK dist must exist first.
-      "dependsOn": ["topo", "@get-bb/plugin-sdk#build"]
+      "dependsOn": ["topo", "@get-bb/plugin#build", "@get-bb/plugin-sdk#build"]
     },
     "@bb/desktop#build": {
       "dependsOn": ["bb-app#build"],
@@ -437,6 +510,8 @@
         "@bb/templates#generate:templates",
         "@bb/plugin-build#generate",
         "bb-plugin-bb-guide#generate:api-index",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:runtime"
       ],
       "cache": false,
@@ -479,7 +554,7 @@
     },
     "@bb/db#check:query-costs": {
       "cache": false,
-      "dependsOn": ["//#ensure-native-modules"]
+      "dependsOn": ["//#ensure-native-modules", "@get-bb/plugin#build"]
     },
     "//#ensure-native-modules": {
       "cache": false,
@@ -606,6 +681,8 @@
         "$TURBO_ROOT$/packages/plugin-sdk/package.json",
         "$TURBO_ROOT$/packages/plugin-sdk/scripts/api-index.mjs",
         "$TURBO_ROOT$/packages/plugin-sdk/scripts/generate-api-index.mjs",
+        "$TURBO_ROOT$/packages/plugin-sdk/scripts/renamed-index.mjs",
+        "$TURBO_ROOT$/packages/plugin/src/internal/v1-api.ts",
         "$TURBO_ROOT$/packages/plugin-sdk/src/**"
       ],
       "outputs": ["skills/bb-plugin-authoring/references/*-api-index.md"]
@@ -614,11 +691,16 @@
       "dependsOn": ["topo"]
     },
     "@bb/db#typecheck": {
-      "dependsOn": ["topo"],
+      "dependsOn": [
+        "topo",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/account-pool/src/**",
         "$TURBO_ROOT$/plugins/automations/src/**",
+        "$TURBO_ROOT$/plugins/prompt-history/*.ts",
         "$TURBO_ROOT$/plugins/workflows/src/**"
       ]
     },
@@ -658,7 +740,13 @@
       "outputs": ["dist/**"]
     },
     "@bb/cli#test": {
-      "dependsOn": ["//#ensure-native-modules", "topo"],
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/bb-guide/skills/bb-cli/**",
@@ -669,7 +757,12 @@
     // @get-bb/plugin-sdk (reached through apps/server sources) resolves to the
     // package's published `types`: bundled-types/.
     "@bb/integration-tests#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/server/package.json",
@@ -717,11 +810,14 @@
         "$TURBO_ROOT$/scripts/*.mjs",
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/plugins/*/package.json",
+        "$TURBO_ROOT$/plugins/*/**/*.ts",
+        "$TURBO_ROOT$/scripts/service-versions.json",
         "$TURBO_ROOT$/plugins/plugin-api-docs/src/first-party-plugins.json",
         "$TURBO_ROOT$/packages/bundled-plugins/package.json",
         "$TURBO_ROOT$/apps/server/src/services/plugins/builtin-registry.ts",
         "$TURBO_ROOT$/vitest*.ts"
-      ]
+      ],
+      "passThroughEnv": ["UPDATE_SERVICE_VERSIONS"]
     },
     "@bb/provider-bridge-protocol#test": {
       "dependsOn": ["//#ensure-native-modules", "topo"],
@@ -787,6 +883,7 @@
     "@bb/templates#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
@@ -812,6 +909,8 @@
         "bb-plugin-bb-guide#generate:api-index",
         "bb-plugin-bb--harness#prepare:bundled",
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -836,6 +935,8 @@
     "@bb/host-daemon#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -890,6 +991,8 @@
     "@bb/plugin-build#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
@@ -958,6 +1061,8 @@
     "@bb/agent-runtime#test:integration": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -995,6 +1100,8 @@
       "env": ["BB_TEST_TIMEOUT_SCALE"],
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1021,24 +1128,19 @@
       "passThroughEnv": ["*"],
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
-    "@bb/cordis-trial#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
-    },
-    "@bb/cordis-trial#test": {
+    "@bb/render-invariants#typecheck": {
       "dependsOn": [
-        "//#ensure-native-modules",
-        "@get-bb/plugin-sdk#build",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"],
-      "outputs": []
-    },
-    "@bb/render-invariants#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/server/package.json",
@@ -1054,6 +1156,8 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@bb/app#build:profiling",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1080,6 +1184,20 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@bb/app#build:profiling",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
+    "@bb/render-invariants#measure:open": {
+      "cache": false,
+      "passThroughEnv": ["*"],
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@bb/app#build:profiling",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
@@ -1100,6 +1218,8 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@bb/agent-runtime#test:integration",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1123,6 +1243,27 @@
     // in-repo plugins' typecheck surface. ~20s (rollup-plugin-dts), so only
     // real consumers depend on it. Generated modules are excluded from the
     // hash: they are derived from sources already hashed here.
+    "@get-bb/plugin#typecheck": {
+      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+    },
+    "@get-bb/plugin#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin-sdk#build",
+        "@get-bb/plugin#build",
+        "topo"
+      ]
+    },
+    "@get-bb/plugin#build": {
+      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-sdk/src/**",
+        "$TURBO_ROOT$/packages/tsconfig/*.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ],
+      "outputs": ["dist/**"]
+    },
     "@get-bb/plugin-sdk#build:types": {
       "dependsOn": ["topo"],
       "inputs": [
@@ -1170,41 +1311,105 @@
     // ---- In-repo plugins typecheck against the SDK's bundled .d.ts ----------
     // Either through a tsconfig `paths` map or through the workspace symlink's
     // package `types` field; both land on bundled-types/, a build output.
+    "bb-plugin-bb--storage-retention#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-bb--storage-retention#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-bb--composer#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-bb--composer#test": {
-      "dependsOn": ["@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--local-network#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb--local-network#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"]
+    },
+    "bb-plugin-bb--terminals#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--terminals#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-composer-customization#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-agent-enrichment#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-content-script-example#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-slack-bot#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-plugin-api-docs#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1213,6 +1418,7 @@
     "bb-plugin-plugin-api-docs#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
@@ -1226,22 +1432,46 @@
       "cache": false
     },
     "bb-plugin-echo-provider#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-scripted-echo-provider#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-replacement-lab-alpha#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-replacement-lab-beta#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-thread-chat-demo#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-ask-user-question#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1250,6 +1480,7 @@
     "bb-plugin-ask-user-question#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1259,7 +1490,11 @@
       ]
     },
     "bb-plugin-account-pool#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1268,6 +1503,7 @@
     "bb-plugin-account-pool#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1277,7 +1513,12 @@
       ]
     },
     "bb-plugin-automations#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1286,6 +1527,8 @@
     "bb-plugin-automations#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1295,7 +1538,11 @@
       ]
     },
     "bb-plugin-concurrency-limit#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1304,6 +1551,32 @@
     "bb-plugin-concurrency-limit#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--task-dependencies#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--task-dependencies#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1313,57 +1586,125 @@
       ]
     },
     "bb-plugin-conductor#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-conductor#test": {
-      "dependsOn": ["@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "@get-bb/plugins#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-environment-project-checkout#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-environment-project-checkout#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-environment-git-worktree#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
     },
     "bb-plugin-environment-git-worktree#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb--ai-services#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb--ai-services#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
     },
     "bb-plugin-bb--git#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--git#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb--github-pr-status#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--github-pr-status#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-environment-personal-workspace#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-environment-personal-workspace#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-environment-modal-sandbox#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1372,6 +1713,7 @@
     "bb-plugin-environment-modal-sandbox#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1380,48 +1722,105 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-connect#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-connect#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--tailscale#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--tailscale#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb-account#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb-account#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb-ai#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
     },
     "bb-plugin-bb-ai#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb-guide#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugins#build",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb-guide#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ]
     },
     "bb-plugin-custom-instructions#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-custom-instructions#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-simple-notes#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1430,6 +1829,7 @@
     "bb-plugin-simple-notes#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1439,7 +1839,12 @@
       ]
     },
     "bb-plugin-github#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1448,6 +1853,8 @@
     "bb-plugin-github#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1457,7 +1864,11 @@
       ]
     },
     "bb-plugin-inline-vis#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1466,6 +1877,7 @@
     "bb-plugin-inline-vis#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1475,7 +1887,11 @@
       ]
     },
     "bb-plugin-agent-annotations#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1484,6 +1900,7 @@
     "bb-plugin-agent-annotations#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1493,17 +1910,26 @@
       ]
     },
     "bb-plugin-push-notifications#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-push-notifications#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb--github-star#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1512,6 +1938,7 @@
     "bb-plugin-bb--github-star#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1521,21 +1948,29 @@
       ]
     },
     "bb-plugin-bb--server-switcher#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-bb--server-switcher#test": {
-      "dependsOn": ["@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-keep-awake#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1544,6 +1979,7 @@
     "bb-plugin-keep-awake#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1553,7 +1989,11 @@
       ]
     },
     "bb-plugin-memory#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1562,6 +2002,7 @@
     "bb-plugin-memory#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1571,7 +2012,11 @@
       ]
     },
     "bb-plugin-monaco-editor#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1580,6 +2025,7 @@
     "bb-plugin-monaco-editor#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1589,27 +2035,42 @@
       ]
     },
     "bb-plugin-pdf-preview#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-pdf-preview#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-plugin-api-tester#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-plugin-api-tester#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-provider-acp#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1618,6 +2079,8 @@
     "bb-plugin-provider-acp#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1627,27 +2090,45 @@
       ]
     },
     "bb-plugin-provider-claude-code#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-provider-claude-code#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-provider-codex#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-provider-codex#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-provider-pi#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1656,6 +2137,7 @@
     "bb-plugin-provider-pi#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1665,47 +2147,73 @@
       ]
     },
     "bb-plugin-bb--harness#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--harness#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb--mcp#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--mcp#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb--mcp-gateway#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--mcp-gateway#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb--prompt-library#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-bb--prompt-library#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-bb--provider-usage#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1714,6 +2222,7 @@
     "bb-plugin-bb--provider-usage#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1723,17 +2232,26 @@
       ]
     },
     "bb-plugin-provider-retry#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-provider-retry#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-secrets#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1742,6 +2260,7 @@
     "bb-plugin-secrets#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1751,7 +2270,11 @@
       ]
     },
     "bb-plugin-scheduled-send#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1760,6 +2283,7 @@
     "bb-plugin-scheduled-send#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1769,7 +2293,11 @@
       ]
     },
     "bb-plugin-bulk-reply#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1778,6 +2306,30 @@
     "bb-plugin-bulk-reply#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--share#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--share#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1787,17 +2339,26 @@
       ]
     },
     "bb-plugin-drafts#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
     },
     "bb-plugin-drafts#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
     "bb-plugin-side-chat#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1806,6 +2367,7 @@
     "bb-plugin-side-chat#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1815,7 +2377,11 @@
       ]
     },
     "bb-plugin-theme-preview#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1824,6 +2390,7 @@
     "bb-plugin-theme-preview#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1833,35 +2400,93 @@
       ]
     },
     "bb-plugin-bb--skills#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-bb--skills#test": {
-      "dependsOn": ["@bb/sdk#build", "@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": [
+        "@bb/sdk#build",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--prompt-history#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--prompt-history#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--skills-marketplace#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--skills-marketplace#test": {
+      "dependsOn": [
+        "@bb/sdk#build",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-navigation#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-navigation#test": {
-      "dependsOn": ["@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
     "bb-plugin-thread-list#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1870,6 +2495,7 @@
     "bb-plugin-thread-list#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1879,7 +2505,11 @@
       ]
     },
     "bb-plugin-tasks#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1888,6 +2518,7 @@
     "bb-plugin-tasks#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],
@@ -1897,7 +2528,12 @@
       ]
     },
     "bb-plugin-workflows#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1906,6 +2542,8 @@
     "bb-plugin-workflows#test": {
       "dependsOn": [
         "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],

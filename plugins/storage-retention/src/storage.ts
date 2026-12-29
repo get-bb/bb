@@ -4,14 +4,14 @@ import { openPluginDatabase } from "./database.js";
 import { randomUUID } from "node:crypto";
 import { ARCHIVE_UNDO_GRACE_MS } from "@bb/domain";
 import {
-  experimental_getHostPathComparisonKey as getHostPathComparisonKey,
-  experimental_BbHttpError,
-  experimental_getRelativeHostPath as getRelativeHostPath,
-} from "@get-bb/plugin-sdk";
+  getHostPathComparisonKey,
+  HttpError,
+  getRelativeHostPath,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
   diskCapacitySchema,
-  hostStorageContract,
+  Machine,
   type MeasuredTarget,
 } from "./host-contract.js";
 import { readThreadsById, readThreadsInEnvironments } from "./sdk-data.js";
@@ -247,10 +247,7 @@ function leftoverFailure(error: unknown): LeftoverCleanup {
     text.includes("setup or a hook is still running")
   )
     return { state: "processesRunning" };
-  if (
-    error instanceof experimental_BbHttpError &&
-    error.code === "environment_needs_recovery"
-  )
+  if (error instanceof HttpError && error.code === "environment_needs_recovery")
     return { state: "interrupted" };
   return { state: "failed", message: text.replace(/^HTTP \d+: /, "") };
 }
@@ -272,7 +269,7 @@ export function createStorage(
   ctx: Pick<
     RetentionContext,
     | "storage"
-    | "logger"
+    | "log"
     | "signal"
     | "effect"
     | "projects"
@@ -280,14 +277,14 @@ export function createStorage(
     | "server"
     | "hosts"
     | "threads"
-    | "remote"
+    | "bbStorageRetentionMachine"
   >,
   changed: () => void,
   devCleanupEnabled: () => Promise<boolean>,
   archiveCleanupEnabled: () => Promise<boolean>,
 ) {
   const db = openPluginDatabase(ctx);
-  const worker = ctx.remote.host(hostStorageContract);
+  const worker = ctx.bbStorageRetentionMachine;
   const busy = new Set<string>();
   const pendingDevelopmentCleanups = new Set<string>();
   const waiters = new Map<string, Array<() => void>>();
@@ -809,12 +806,13 @@ export function createStorage(
   ): Promise<Scan["developerStorage"]> {
     const developerRoot = `${homeDirectory.replace(/[\\/]$/, "")}/.bb-dev`;
     const result = await worker.measure(
+      hostId,
       {
         targets: [{ path: developerRoot, perChild: true }],
         largeFileMinBytes: null,
         timeoutMs: 29 * 60_000,
       },
-      { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+      { timeoutMs: 30 * 60_000, signal: ctx.signal },
     );
     ctx.signal.throwIfAborted();
     const developer = result.targets.find(
@@ -827,7 +825,7 @@ export function createStorage(
     const inspected = new Map<
       string,
       z.infer<
-        typeof hostStorageContract.inspectDeveloperEntries.output
+        typeof Machine.members.inspectDeveloperEntries.output
       >["entries"][number]
     >();
     const candidatePaths = developerCandidatePaths(
@@ -837,6 +835,7 @@ export function createStorage(
     );
     for (let offset = 0; offset < developerEntries.length; offset += 500) {
       const inspection = await worker.inspectDeveloperEntries(
+        hostId,
         {
           rootPath: developerRoot,
           names: developerEntries
@@ -844,7 +843,7 @@ export function createStorage(
             .map((entry) => entry.name),
           candidatePaths,
         },
-        { hostId, signal: ctx.signal },
+        { signal: ctx.signal },
       );
       for (const entry of inspection.entries) inspected.set(entry.name, entry);
     }
@@ -881,11 +880,12 @@ export function createStorage(
     >();
     for (let offset = 0; offset < repositoryPaths.length; offset += 100) {
       const result = await worker.listGitWorktrees(
+        hostId,
         {
           repositoryPaths: repositoryPaths.slice(offset, offset + 100),
           ownedPaths,
         },
-        { hostId, timeoutMs: 10 * 60_000, signal: ctx.signal },
+        { timeoutMs: 10 * 60_000, signal: ctx.signal },
       );
       for (const repository of result.repositories)
         for (const worktree of repository.worktrees) {
@@ -930,13 +930,13 @@ export function createStorage(
           readProjects(),
         ]);
         const environments = await readLeftoverEnvironments(allEnvironments);
-        const homeDirectory = await worker.homeDirectory(null, {
-          hostId,
+        const homeDirectory = await worker.homeDirectory(hostId, {
           signal: ctx.signal,
         });
         const disk = await worker.capacity(
+          hostId,
           { path: rootPath },
-          { hostId, signal: ctx.signal },
+          { signal: ctx.signal },
         );
         const measured = new Map<string, MeasuredTarget>();
         const largeFiles = new Map<
@@ -973,8 +973,9 @@ export function createStorage(
           });
         for (const batch of batches) {
           const result = await worker.measure(
+            hostId,
             { ...batch, timeoutMs: 29 * 60_000 },
-            { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+            { timeoutMs: 30 * 60_000, signal: ctx.signal },
           );
           ctx.signal.throwIfAborted();
           for (const target of result.targets)
@@ -1095,12 +1096,13 @@ export function createStorage(
         if (hold !== undefined) await releaseWorkspace(hold);
       }
       await worker.discard(
+        hostId,
         {
           rootPath,
           names: batch.map((entry) => entry.name),
           recreate: false,
         },
-        { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+        { timeoutMs: 30 * 60_000, signal: ctx.signal },
       );
       forget(hostId, {
         entries: new Set(batch.map((entry) => entry.name)),
@@ -1166,12 +1168,13 @@ export function createStorage(
         });
         if (batch.length === 0) continue;
         const { removed } = await worker.discardLargeFiles(
+          hostId,
           {
             rootPath,
             names: batch,
             minBytes: LARGE_FILE_MIN_BYTES,
           },
-          { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+          { timeoutMs: 30 * 60_000, signal: ctx.signal },
         );
         forget(hostId, {
           largeFiles: new Set(removed.map((entry) => entry.name)),
@@ -1319,6 +1322,7 @@ export function createStorage(
       for (let offset = 0; offset < targets.length; offset += 100) {
         ctx.signal.throwIfAborted();
         const result = await worker.removeDeveloperEntries(
+          hostId,
           {
             rootPath: developer.path,
             names: targets
@@ -1330,7 +1334,7 @@ export function createStorage(
                 ? { condition: "checkoutMissing" }
                 : { condition: "any", stopRunning: input.stopRunning },
           },
-          { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+          { timeoutMs: 30 * 60_000, signal: ctx.signal },
         );
         const removed = new Set(result.removed);
         const bytes = developer.entries
@@ -1456,7 +1460,7 @@ export function createStorage(
             else await removeMissingDevelopment(next, await acquire(next));
           } catch (error) {
             if (!ctx.signal.aborted)
-              ctx.logger.warn(
+              ctx.log.warn(
                 `Could not clean development storage on ${next}: ${error instanceof Error ? error.message : String(error)}`,
               );
           }
@@ -1474,10 +1478,7 @@ export function createStorage(
     try {
       await requireHost(hostId, true);
       const [homeDirectory, environments, projects] = await Promise.all([
-        worker.homeDirectory(null, {
-          hostId,
-          signal: ctx.signal,
-        }),
+        worker.homeDirectory(hostId, { signal: ctx.signal }),
         readEnvironments(hostId),
         ctx.projects.list({ signal: ctx.signal }),
       ]);
@@ -1509,7 +1510,7 @@ export function createStorage(
       await startScan(hostId);
     } catch (error) {
       if (!ctx.signal.aborted)
-        ctx.logger.warn(
+        ctx.log.warn(
           `Could not reconcile development storage on ${hostId}: ${error instanceof Error ? error.message : String(error)}`,
         );
     }
@@ -1523,7 +1524,7 @@ export function createStorage(
         if (await devCleanupEnabled()) await scanAll();
       } catch (error) {
         if (!ctx.signal.aborted)
-          ctx.logger.warn(
+          ctx.log.warn(
             `Could not reconcile development storage: ${error instanceof Error ? error.message : String(error)}`,
           );
       } finally {
@@ -1609,12 +1610,13 @@ export function createStorage(
           ? null
           : await measureThreadStorage(hostId, rootPath, threadId);
       await worker.discard(
+        hostId,
         { rootPath, names: [threadId], recreate: true },
-        { hostId, signal: ctx.signal },
+        { signal: ctx.signal },
       );
       forget(hostId, { entries: new Set([threadId]) });
       if (archivedAt !== null)
-        ctx.logger.info(
+        ctx.log.info(
           `Cleared archived storage for thread ${threadId} (archived_at ${new Date(archivedAt).toISOString()}): removed ${removedBytes} bytes`,
         );
       return { ok: true as const };
@@ -1629,12 +1631,13 @@ export function createStorage(
   ) {
     const directory = `${rootPath.replace(/[\\/]$/, "")}/${threadId}`;
     const result = await worker.measure(
+      hostId,
       {
         targets: [{ path: directory, perChild: false }],
         largeFileMinBytes: null,
         timeoutMs: 29 * 60_000,
       },
-      { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+      { timeoutMs: 30 * 60_000, signal: ctx.signal },
     );
     const measured = result.targets.find((target) => target.path === directory);
     return measured?.outcome === "measured" ? measured.sizeBytes : 0;
@@ -1696,7 +1699,7 @@ export function createStorage(
           "DELETE FROM archive_cleanup WHERE thread_id = ? AND archived_at = ?",
         ).run(entry.thread_id, entry.archived_at);
       } catch (error) {
-        if (error instanceof experimental_BbHttpError && error.status === 404) {
+        if (error instanceof HttpError && error.status === 404) {
           cancelArchivedStorage(entry.thread_id);
           continue;
         }
@@ -1713,7 +1716,7 @@ export function createStorage(
           entry.archived_at,
         );
         if (missingLocation) continue;
-        ctx.logger.warn(
+        ctx.log.warn(
           `Could not clear archived storage for ${entry.thread_id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
@@ -1740,7 +1743,7 @@ export function createStorage(
       await clearPendingArchives(archiveCleanupEnabled);
     } catch (error) {
       if (!ctx.signal.aborted)
-        ctx.logger.warn(
+        ctx.log.warn(
           `Could not clear storage of already archived threads: ${error instanceof Error ? error.message : String(error)}`,
         );
     }
@@ -1769,8 +1772,9 @@ export function createStorage(
       const changes = new Map<string, number>();
       for (let offset = 0; offset < interruptedPaths.length; offset += 100) {
         const { checkouts } = await worker.inspectCheckouts(
+          hostId,
           { paths: interruptedPaths.slice(offset, offset + 100) },
-          { hostId, signal: ctx.signal },
+          { signal: ctx.signal },
         );
         for (const checkout of checkouts)
           if (checkout.state === "changed")
@@ -1839,7 +1843,7 @@ export function createStorage(
         });
       } catch (error) {
         if (ctx.signal.aborted) return;
-        ctx.logger.warn(
+        ctx.log.warn(
           `Could not recover interrupted worktree cleanup on ${machine.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
@@ -1917,11 +1921,12 @@ export function createStorage(
             ]
           : (
               await worker.inspectGitWorktree(
+                hostId,
                 {
                   repositoryPath: worktree.repositoryPath,
                   path: target,
                 },
-                { hostId, signal: ctx.signal },
+                { signal: ctx.signal },
               )
             ).reasons;
     if (reasons.length > 0) return { state: "skipped" as const, reasons };
@@ -2012,12 +2017,13 @@ export function createStorage(
           ctx.signal.throwIfAborted();
           const batch = group.slice(offset, offset + 100);
           const { results } = await worker.removeGitWorktrees(
+            hostId,
             {
               repositoryPath,
               paths: batch.map((worktree) => worktree.path),
               force,
             },
-            { hostId, timeoutMs: 30 * 60_000, signal: ctx.signal },
+            { timeoutMs: 30 * 60_000, signal: ctx.signal },
           );
           const removed = new Set<string>();
           for (const result of results) {

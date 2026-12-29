@@ -170,6 +170,21 @@ export function listThreadIdsLinkedToEnvironment(
     .map((row) => row.threadId);
 }
 
+const prepareFindLiveThreadLink = (db: DbQueryConnection) =>
+  db
+    .select({ id: threads.id })
+    .from(threadEnvironmentLinks)
+    .innerJoin(threads, eq(threads.id, threadEnvironmentLinks.threadId))
+    .where(
+      and(
+        eq(threadEnvironmentLinks.environmentId, placeholder("environmentId")),
+        sql`${threads.id} is not ${placeholder("exceptThreadId")}`,
+        threadHoldsEnvironment,
+      ),
+    )
+    .limit(1)
+    .prepare();
+
 /**
  * Whether a thread that still holds environments (not archived or deleted, or
  * still running a turn) links this one. `exceptThreadId` leaves one thread out
@@ -180,21 +195,7 @@ export function environmentHasLiveThreadLink(
   args: { environmentId: string; exceptThreadId: string | null },
 ): boolean {
   return (
-    db
-      .select({ id: threads.id })
-      .from(threadEnvironmentLinks)
-      .innerJoin(threads, eq(threads.id, threadEnvironmentLinks.threadId))
-      .where(
-        and(
-          eq(threadEnvironmentLinks.environmentId, args.environmentId),
-          args.exceptThreadId === null
-            ? undefined
-            : ne(threads.id, args.exceptThreadId),
-          threadHoldsEnvironment,
-        ),
-      )
-      .limit(1)
-      .get() !== undefined
+    prepareCachedQuery(db, prepareFindLiveThreadLink).get(args) !== undefined
   );
 }
 

@@ -38,6 +38,7 @@ import {
   presentAppShortcut,
   appShortcutMatchesQuery,
 } from "@/lib/app-keybindings";
+import { useIsMember } from "@/lib/membership";
 import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
 import { useUpdateKeyboardSettings } from "@/hooks/mutations/settings-page-mutations";
 import { pluginCommandId } from "@bb/domain";
@@ -710,7 +711,9 @@ export function KeyboardSettingsSection() {
   );
 
   const pendingCommand = isKeyboardSettingsPending ? lastAppliedCommand : null;
-  const disabled = systemConfig.data === undefined || isKeyboardSettingsPending;
+  const isMember = useIsMember();
+  const locked = isMember || systemConfig.data === undefined;
+  const disabled = locked || isKeyboardSettingsPending;
   const customizedCommands = [...commandRowModels.values()].filter(
     (row) => row.availableOnClient && row.customized,
   );
@@ -748,7 +751,7 @@ export function KeyboardSettingsSection() {
           <Switch
             aria-label="Show keyboard hints when holding CMD / Control"
             checked={generalSettings.showKeyboardHints}
-            disabled={systemConfig.data === undefined}
+            disabled={locked}
             onCheckedChange={(showKeyboardHints) =>
               updateGeneralSettings.mutate({ showKeyboardHints })
             }

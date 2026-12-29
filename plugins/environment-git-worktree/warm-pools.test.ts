@@ -1,24 +1,23 @@
 import type {
-  JsonValue,
-  PluginEnvironmentProviderRequirements,
-} from "@get-bb/plugin-sdk";
-import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderInputsSchema,
-} from "@get-bb/plugin-sdk/environment-provider";
+  EnvironmentProviderRequirements,
+  EnvironmentProviderCreateContext,
+  EnvironmentProviderInputsSchema,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
+  startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
+import type { JsonValue } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";
-import { warmPoolStatusSchema } from "./warm-pools.js";
+import { Worktrees } from "./contract.js";
 
-type CreateContext = PluginEnvironmentProviderCreateContext<
-  PluginEnvironmentProviderRequirements,
-  PluginEnvironmentProviderInputsSchema
+type CreateContext = EnvironmentProviderCreateContext<
+  EnvironmentProviderRequirements,
+  EnvironmentProviderInputsSchema
 >;
 
 const PLUGIN_ID = "environment-git-worktree";
@@ -87,7 +86,14 @@ async function setup(args: {
   let projectLookups = 0;
   const { bb, harness } = createFakePluginHost({
     pluginId: PLUGIN_ID,
-    experimental_callHostRpc: async (call) => {
+    experimental_callHostRpc: async (hostCall) => {
+      const call = {
+        ...hostCall,
+        method: hostCall.method.replace(
+          "svc.environment-git-worktree.host.",
+          "",
+        ),
+      };
       hostCalls.push(call);
       order.push(`host:${call.method}`);
       if (call.method === "claimPoolMember") {
@@ -183,7 +189,7 @@ async function setup(args: {
           deleted.push(environmentId);
           return { progress: "in_progress" };
         },
-        experimental_create: (input) => {
+        experimental_create: ({ signal: _signal, ...input }) => {
           created.push(input);
           const member: Member = {
             id: `env_new${created.length}`,
@@ -253,7 +259,7 @@ async function setup(args: {
       folders: args.folders === undefined ? {} : { [HOST_ID]: args.folders },
     },
   ]);
-  await plugin(bb);
+  await startPlugin(plugin, { bb });
   const provider = harness.registrations.environmentProviders.get(
     GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID,
   );
@@ -1045,7 +1051,8 @@ describe("warm worktree reconcile", () => {
       folders: ["/code/api/"],
     });
     expect(
-      warmPoolStatusSchema.parse(status).pools[0]?.checkouts[0]?.folders,
+      Worktrees.members.warmPoolStatus.output.parse(status).pools[0]
+        ?.checkouts[0]?.folders,
     ).toEqual(["/code/api"]);
     expect(await fixture.bb.storage.kv.get("warm-pools")).toEqual([
       {

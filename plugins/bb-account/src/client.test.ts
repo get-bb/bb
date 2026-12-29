@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { createAccountClient, watchAccount } from "./client.js";
+import {
+  createAccountClient,
+  watchAccount,
+  type AccountServices,
+} from "./client.js";
 import type { AccountStatus } from "./schemas.js";
 
-type Step =
-  | { status: AccountStatus }
-  | { error: { status: number; code?: string } };
+type Step = { status: AccountStatus } | { error: "stopped" | "failed" };
 
 interface WatchCase {
   name: string;
@@ -40,10 +41,6 @@ function signedOut(revision: number): Step {
   return { status: { state: "signed-out", revision, account: null } };
 }
 
-function failure(status: number, code?: string): Step {
-  return { error: code === undefined ? { status } : { status, code } };
-}
-
 const cases: WatchCase[] = [
   {
     name: "reports the signed-in account, then long-polls from its revision",
@@ -54,28 +51,21 @@ const cases: WatchCase[] = [
   },
   {
     name: "reports no account while bb account isn't running",
-    steps: [failure(503, "plugin_not_running"), signedIn(1)],
+    steps: [{ error: "stopped" }, signedIn(1)],
     accounts: [null, "srv_1"],
     calls: ["status", "status"],
     warnings: 0,
   },
   {
-    name: "reports no account while bb account isn't installed",
-    steps: [failure(404, "plugin_not_found"), signedIn(1)],
-    accounts: [null, "srv_1"],
-    calls: ["status", "status"],
-    warnings: 0,
-  },
-  {
-    name: "keeps the account through a server-move freeze and polls again",
-    steps: [signedIn(1), failure(503, "server_moving"), signedIn(1)],
-    accounts: ["srv_1", "srv_1"],
+    name: "reports no account when bb account stops during a long poll",
+    steps: [signedIn(1), { error: "stopped" }, signedIn(1)],
+    accounts: ["srv_1", null, "srv_1"],
     calls: ["status", "waitForStatusChange(1)", "status"],
-    warnings: 1,
+    warnings: 0,
   },
   {
     name: "keeps the account and warns when reading it fails another way",
-    steps: [signedIn(1), failure(500), signedIn(1)],
+    steps: [signedIn(1), { error: "failed" }, signedIn(1)],
     accounts: ["srv_1", "srv_1"],
     calls: ["status", "waitForStatusChange(1)", "status"],
     warnings: 1,
@@ -105,40 +95,39 @@ it.each(cases)("watchAccount $name", async (row) => {
   const accounts: (string | null)[] = [];
   const synced: number[] = [];
   let warnings = 0;
-  const sdk = {
-    plugins: {
-      callRpc: async (args: {
-        method: string;
-        input: { afterRevision?: number };
-        outputSchema: { parse(value: unknown): unknown };
-      }) => {
-        calls.push(
-          args.method === "bb-account.v1.waitForStatusChange"
-            ? `waitForStatusChange(${args.input.afterRevision})`
-            : args.method.replace("bb-account.v1.", ""),
-        );
-        const step = steps.shift();
-        if (step === undefined) {
-          controller.abort();
-          throw new Error("script finished");
-        }
-        if ("error" in step) {
-          throw new experimental_BbHttpError({
-            status: step.error.status,
-            code: step.error.code ?? null,
-            message: "request failed",
-            body: null,
-          });
-        }
-        return args.outputSchema.parse(step.status);
-      },
+  let stopped = false;
+  const next = async (call: string): Promise<AccountStatus> => {
+    calls.push(call);
+    const step = steps.shift();
+    if (step === undefined) {
+      controller.abort();
+      throw new Error("script finished");
+    }
+    if ("error" in step) {
+      stopped = step.error === "stopped";
+      throw new Error("request failed");
+    }
+    return step.status;
+  };
+  const services = {
+    account: {
+      status: () => next("status"),
+      waitForStatusChange: ({ afterRevision }: { afterRevision: number }) =>
+        next(`waitForStatusChange(${afterRevision})`),
     },
-  } as unknown as BbPluginApi["sdk"];
+    setup: {},
+  } as unknown as AccountServices;
   const syncResults = row.syncResults;
+
+  const current = (): AccountServices | null => {
+    if (!stopped) return services;
+    stopped = false;
+    return null;
+  };
 
   await watchAccount(
     {
-      account: createAccountClient(() => sdk),
+      account: createAccountClient(current),
       log: {
         debug() {},
         info() {},

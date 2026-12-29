@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { type NavPanelProps } from "@get-bb/plugin/ui";
 import { useProjects } from "./data.js";
 import {
   parseTasksRoute,
@@ -94,7 +94,7 @@ function resolveRoute(route: TasksRoute): ResolvedTasksRoute {
   return { ...route, view: route.view ?? loadViewMode(route.projectId) };
 }
 
-function TasksAppShellContent({ subPath }: PluginNavPanelProps) {
+function TasksAppShellContent({ subPath }: NavPanelProps) {
   const route = resolveRoute(parseTasksRoute(subPath));
   const tasksNavigation = useTasksNavigation();
   const navigation = useMemo<TasksNavigation>(
@@ -206,6 +206,6 @@ function TasksAppShellContent({ subPath }: PluginNavPanelProps) {
   );
 }
 
-export function TasksAppShell(props: PluginNavPanelProps) {
+export function TasksAppShell(props: NavPanelProps) {
   return <TasksAppShellContent {...props} />;
 }

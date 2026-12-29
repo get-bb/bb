@@ -87,6 +87,10 @@ deliver it by cancelling the prompt (an ACP agent without steering) holds an
 in the same turn, without a cancel. A runtime that predates the field leaves
 it out, which means `true`.
 
+A bridge that handed a steer to the agent and gets no answer it can read
+cannot know whether the agent has it. It reports `input.accepted` then,
+before the turn settles, so bb never sends the message a second time.
+
 The sessionless `provider/health`, `provider/usage`,
 `provider/installation/status`, and `provider/installation/run` methods are
 different: their support is declared by each provider through
@@ -542,6 +546,13 @@ it:
    pair, or the thread hangs. Conformance rule
    `turn/settles-without-activity` checks this for bridges that opt in with a
    `zeroWorkPromptInput` fixture prompt.
+   Answering `turn/steer` does not deliver the message: a bridge may answer
+   and hold the steer until the agent can read it, but only `input.accepted`
+   says the agent has it. bb keeps its own copy until then. When the turn
+   settles, or the session ends, without `input.accepted` for a steer, bb
+   puts that message back in the thread's queue and sends it again. So a
+   bridge must drop a steer it still holds when it settles the turn, and must
+   never deliver it later.
 2. Item and stream deltas never open a turn. A turn-requiring delta that
    arrives with no turn open surfaces its `noTurnFallback` payload as a
    thread-scoped `provider/unhandled`, or is dropped when the bridge
@@ -575,7 +586,11 @@ it:
    provider that settles an interrupt asynchronously waits for it, bounded,
    and settles the turn itself on timeout; the session on disk stays
    resumable either way. Conformance rule
-   `stop/interrupt-settles-before-result`. The runtime may send a
+   `stop/interrupt-settles-before-result`. A `thread/start` or `turn/start`
+   the bridge is still setting up when the stop arrives fails instead of
+   running afterwards; conformance rule `stop/nothing-after-result` checks
+   this for bridges that opt in with `turnSetupOptions`, execution options
+   that differ from the session's. The runtime may send a
    best-effort `thread/stop { release }` for a session construction that
    timed out on its side, and sweeps a bridge's process group when the bridge
    dies unexpectedly.

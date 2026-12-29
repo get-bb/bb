@@ -1,12 +1,14 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
-import type { JsonValue } from "@get-bb/plugin-sdk";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { startHost } from "@get-bb/plugin/testing/host";
+import type { JsonValue } from "@get-bb/plugin/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
@@ -36,16 +38,16 @@ async function load(options: { permission?: string } = {}) {
     graceMs: 500,
   });
   cleanups.push(() => runtime.dispose());
-  const entry = experimental_createHostEntryHarness(
+  const entry = startHost(
     createStdioHostEntry(() => runtime),
-    { experimental_paths: { dataDir: home, tempDir: home } },
+    { paths: { dataDir: home, tempDir: home } },
   );
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
     experiments: [EXPERIMENT_KEY],
     experimental_callHostRpc: (call) =>
-      entry.experimental_call(call.method as never, call.input as never),
+      entry.call(call.method as never, call.input as never),
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => [
@@ -70,7 +72,7 @@ async function load(options: { permission?: string } = {}) {
       environment: { hostId: "host_bee", path: "/work/alpha" },
     };
   });
-  await testFactory(gatewayEntry({}))(host.bb);
+  await startPlugin(gatewayEntry({}), { bb: host.bb });
   const pending = () => host.harness.inspection.pendingInteractions;
   const card = async (rendererId: string) => {
     for (let attempt = 0; attempt < 500; attempt += 1) {

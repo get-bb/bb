@@ -9,12 +9,40 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Client } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeThreadResponse } from "@get-bb/plugin/testing";
+import {
+  PullRequestStatus,
+  type PullRequest,
+} from "@get-bb/plugins/github-pr-status";
 import plugin from "./server";
 import { installFakeGh } from "./testing/fake-gh";
+
+const pullRequest: PullRequest = {
+  number: 42,
+  title: "Cache mutations",
+  state: "open",
+  url: "https://github.com/acme/widgets/pull/42",
+  baseRefName: "main",
+  headRefName: "cache",
+  updatedAt: "2026-12-28T00:00:00.000Z",
+  autoMerge: false,
+  inMergeQueue: null,
+  checks: {
+    state: "no_checks",
+    totalCount: 0,
+    passedCount: 0,
+    failedCount: 0,
+    pendingCount: 0,
+  },
+  review: { state: "none", reviewRequestCount: 0 },
+  mergeability: { state: "unknown", mergeStateStatus: null, mergeable: null },
+  attention: "none",
+};
 
 let binDir: string;
 let callLog: string;
@@ -236,7 +264,7 @@ async function loadPlugin(extraRepos = "acme/widgets") {
     pluginId: "github",
     settings: { extraRepos },
   });
-  await plugin(host.bb);
+  await startPlugin(plugin, { bb: host.bb });
   return host;
 }
 
@@ -359,7 +387,7 @@ describe("github plugin RPC behavior", () => {
         },
       },
     });
-    await plugin(host.bb);
+    await startPlugin(plugin, { bb: host.bb });
 
     await expect(
       host.harness.callRpc("threadRepos", { threadId: "thr-second" }),
@@ -370,11 +398,13 @@ describe("github plugin RPC behavior", () => {
   });
 
   it("finds a thread's pull request in the environments it works in when it has none of its own", async () => {
-    const rowsByEnvironment: Record<string, unknown> = {
+    const rowsByEnvironment: Awaited<
+      ReturnType<Client<typeof PullRequestStatus>["pullRequests"]>
+    > = {
       env_absent: { outcome: "absent" },
       env_made: {
         outcome: "available",
-        pullRequest: { url: "https://github.com/acme/widgets/pull/42" },
+        pullRequest,
       },
       env_own: { outcome: "absent" },
     };
@@ -391,23 +421,21 @@ describe("github plugin RPC behavior", () => {
               workEnvironmentIds: ["env_absent", "env_made"],
             }),
         },
-        plugins: {
-          async callRpc<TOutput>(args: {
-            input?: unknown;
-            outputSchema: { parse(value: unknown): TOutput };
-          }): Promise<TOutput> {
-            const { keys } = args.input as { keys: string[] };
-            requestedKeys.push(keys);
-            return args.outputSchema.parse(
-              Object.fromEntries(
-                keys.map((key) => [key, rowsByEnvironment[key]]),
-              ),
-            );
-          },
-        },
       },
     });
-    await plugin(host.bb);
+    await startPlugin(plugin, {
+      bb: host.bb,
+      services: [
+        fakeService(PullRequestStatus, {
+          pullRequests({ keys }) {
+            requestedKeys.push(keys);
+            return Object.fromEntries(
+              keys.map((key) => [key, rowsByEnvironment[key]!]),
+            );
+          },
+        }),
+      ],
+    });
 
     await expect(
       host.harness.callRpc("pullForThread", { threadId: "thr-harness" }),
@@ -418,6 +446,77 @@ describe("github plugin RPC behavior", () => {
       host.harness.callRpc("pullForThread", { threadId: "thr-own" }),
     ).resolves.toEqual({ pull: null });
     expect(requestedKeys).toEqual([["env_absent", "env_made"], ["env_own"]]);
+  });
+
+  it("answers the page's remaining calls under their stable RPC names", async () => {
+    const spawned: unknown[] = [];
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "github",
+      settings: { extraRepos: "acme/widgets", defaultProject: "proj-1" },
+      sdk: {
+        threads: {
+          spawn: async (args) => {
+            spawned.push(args);
+            return makeThreadResponse({ id: `thr-${spawned.length}` });
+          },
+        },
+      },
+    });
+    await startPlugin(plugin, { bb });
+    const item = { repo: "acme/widgets", number: 7 };
+
+    await expect(harness.callRpc("viewer")).resolves.toEqual({
+      login: "octocat",
+    });
+    await expect(
+      harness.callRpc("assignableUsers", { repo: item.repo }),
+    ).resolves.toEqual({ users: ["alice", "zoe"] });
+    await expect(
+      harness.callRpc("repositoryLabels", { repo: item.repo }),
+    ).resolves.toEqual({ labels: ["bug", "triage"] });
+    await expect(harness.callRpc("getIssue", item)).resolves.toMatchObject({
+      issue: { title: "Cache mutations", assignees: ["octocat"] },
+    });
+    await expect(
+      harness.callRpc("setIssueState", { ...item, state: "closed" }),
+    ).resolves.toEqual({ ok: true });
+    await expect(
+      harness.callRpc("commentIssue", { ...item, body: "Note" }),
+    ).resolves.toEqual({ ok: true });
+    await expect(
+      harness.callRpc("commentPull", { ...item, number: 42, body: "Note" }),
+    ).resolves.toEqual({ ok: true });
+    await expect(
+      harness.callRpc("createIssue", { repo: item.repo, title: "New" }),
+    ).resolves.toEqual({ number: null, url: "[]" });
+    expect(ghCalls()).toEqual(
+      expect.arrayContaining([
+        "issue close 7 -R acme/widgets",
+        "issue comment 7 -R acme/widgets --body Note",
+        "pr comment 42 -R acme/widgets --body Note",
+      ]),
+    );
+
+    await expect(harness.callRpc("startWork", item)).resolves.toEqual({
+      threadId: "thr-1",
+    });
+    await expect(
+      harness.callRpc("startReview", { ...item, number: 42 }),
+    ).resolves.toEqual({ threadId: "thr-2" });
+    expect(spawned).toMatchObject([
+      { projectId: "proj-1" },
+      { projectId: "proj-1" },
+    ]);
+    await expect(harness.callRpc("listLinks")).resolves.toMatchObject({
+      links: {
+        "issue:acme/widgets#7": [{ threadId: "thr-1" }],
+        "pr:acme/widgets#42": [{ threadId: "thr-2" }],
+      },
+    });
+    expect(harness.realtimeSignals).toContainEqual({
+      channel: "links-changed",
+      payload: { key: "link:issue:acme/widgets#7" },
+    });
   });
 
   it("reports repositories, cached rows, and sync counts as JSON", async () => {
@@ -528,7 +627,7 @@ describe("github plugin RPC behavior", () => {
       throw new Error("GitHub issue mention provider was not registered");
     }
     expect(
-      issueProvider.search({
+      await issueProvider.search({
         query: "cache",
         trigger: "@",
         projectId: "project-1",

@@ -2,7 +2,12 @@ import type { BbPluginApi, StandardSchemaV1 } from "@get-bb/plugin-sdk";
 import { readTag } from "./read-tags.js";
 export type Watch = (
   method: string,
-  member: { input: StandardSchemaV1; keyed?: boolean },
+  member: {
+    input: StandardSchemaV1;
+    keyed?: boolean;
+    /** Read again once the watch runs, for a change that came before it. */
+    initialRefresh?: () => boolean;
+  },
   start: (
     read: { signal: AbortSignal; refresh: () => void } & (
       | { key: string }
@@ -41,7 +46,7 @@ export function createWatch(
           ? { key: read.key, signal, refresh }
           : { input: parsed.value, signal, refresh },
       );
-      refresh();
+      if (member.initialRefresh?.() !== false) refresh();
       if (typeof cleanup !== "function") return;
       if (signal.aborted) cleanup();
       else signal.addEventListener("abort", cleanup, { once: true });

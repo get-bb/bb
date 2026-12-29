@@ -1,33 +1,18 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
-import { z } from "zod";
+import { defineService, method } from "@get-bb/plugin";
+import { ProviderRetry } from "bb-plugin-provider-retry/contract";
 
-export const retryAvailabilitySchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("not-routed") }),
-  z.object({ kind: z.literal("ready") }),
-  z.object({
-    kind: z.literal("blocked"),
-    retryAt: z.number().int().nonnegative(),
-  }),
-  z.object({
-    kind: z.literal("unavailable"),
-    reason: z.enum([
-      "no-enabled-account",
-      "authentication",
-      "reset-unknown",
-      "source-unavailable",
-    ]),
-  }),
-]);
-export type RetryAvailability = z.infer<typeof retryAvailabilitySchema>;
+const { availability } = ProviderRetry.members;
 export const retryAvailabilityMethod = "provider-retry.v1.availability";
-export const retryAvailabilityContract = defineRpcContract({
-  [retryAvailabilityMethod]: {
-    input: z.object({
-      threadId: z.string().min(1),
-      requestId: z.string().min(1),
+export const PoolRetry = defineService(
+  "account-pool/retry",
+  {
+    availability: method({
+      input: availability.input,
+      output: availability.output,
+      description:
+        "Availability for a failed request routed through this source. Ready means another attempt can run; blocked gives the earliest known usable account in epoch milliseconds. Unavailable overrides provider-local quota snapshots. Not-routed leaves provider retry policy unchanged.",
+      alias: { method: retryAvailabilityMethod, discoverable: true },
     }),
-    output: retryAvailabilitySchema,
-    experimental_description:
-      "Availability for a failed request routed through this source. Ready means another attempt can run; blocked gives the earliest known usable account in epoch milliseconds. Unavailable overrides provider-local quota snapshots. Not-routed leaves provider retry policy unchanged.",
   },
-});
+  { description: "Account Pooler retry availability for routed failed turns." },
+);

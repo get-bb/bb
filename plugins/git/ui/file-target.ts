@@ -1,7 +1,11 @@
 import { getRelativeHostPath, joinHostPath } from "@bb/domain";
-import type { LiveFileTarget } from "@get-bb/plugin-sdk/next";
+import type { Client, Navigate } from "@get-bb/plugin";
 import { locateGitDiffRepoPath, type GitDiffRepo } from "../contract.js";
 import type { GitEnvironmentDetails } from "./queries.js";
+
+type LiveFileTarget = Parameters<
+  Client<typeof Navigate, "app">["openFilePreview"]
+>[0]["target"];
 
 type GitRepoLocation = Pick<GitDiffRepo, "label" | "rootPath">;
 

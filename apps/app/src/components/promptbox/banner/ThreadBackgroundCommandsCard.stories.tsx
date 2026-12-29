@@ -87,6 +87,25 @@ const script: TimelineWorkflowWorkRow[] = [
   }),
 ];
 
+const longScript: TimelineWorkflowWorkRow[] = [
+  runningScript({
+    id: "thr_fixture:bg:script-long",
+    description: "Merging the new uploader and testing the result",
+    startedAt: Date.now() - 200_000,
+    script: {
+      jobId: "j_44",
+      startedAt: null,
+      currentCall:
+        'bash {"machine":"bee","timeout_seconds":600,"command":"pnpm install && pnpm exec turbo run build test typecheck"}',
+      lastNotice: null,
+      outputTail:
+        '{"name":"bee","online":true,"access":"full access","platform":"linux","homeDirectory":"/home/fixture","madeByThisThread":false}',
+      outputBytes: 127,
+      result: null,
+    },
+  }),
+];
+
 const quietScript: TimelineWorkflowWorkRow[] = [
   runningScript({
     id: "thr_fixture:bg:script-quiet",
@@ -95,7 +114,7 @@ const quietScript: TimelineWorkflowWorkRow[] = [
   }),
 ];
 
-const scriptsAndCommand: TimelineWorkflowWorkRow[] = [
+const mixedActivity: TimelineWorkflowWorkRow[] = [
   ...script,
   runningScript({
     id: "thr_fixture:bg:script-bisect",
@@ -117,6 +136,15 @@ const scriptsAndCommand: TimelineWorkflowWorkRow[] = [
     description: "Run the dev server",
     startedAt: Date.now() - 26_000,
   }),
+  {
+    ...runningCommand({
+      id: "thr_fixture:bg:agent",
+      description: "Review the uploader change",
+      startedAt: Date.now() - 18_000,
+      model: "opus",
+    }),
+    taskType: "local_agent",
+  },
 ];
 
 function ExpandableCard({
@@ -169,7 +197,7 @@ export function Overview() {
       </StoryRow>
       <StoryRow
         label="script (collapsed)"
-        hint="a background script: description, elapsed time and Stop on one line; opens for what it is doing"
+        hint="wide: description, elapsed time and Stop on one line; compact: the count only; opens for what it is doing"
       >
         <ResponsiveStage>
           <ExpandableCard commands={script} />
@@ -184,6 +212,14 @@ export function Overview() {
         </ResponsiveStage>
       </StoryRow>
       <StoryRow
+        label="script with long text (expanded)"
+        hint="the title and the call it waits for truncate until selected; output wraps between words"
+      >
+        <ResponsiveStage>
+          <ExpandableCard commands={longScript} startExpanded />
+        </ResponsiveStage>
+      </StoryRow>
+      <StoryRow
         label="script that printed nothing (expanded)"
         hint="says so instead of an empty box"
       >
@@ -192,16 +228,16 @@ export function Overview() {
         </ResponsiveStage>
       </StoryRow>
       <StoryRow
-        label="scripts and a command (expanded)"
-        hint="mixed kinds share one card; only scripts have details"
+        label="scripts, a command and an agent (expanded)"
+        hint="mixed kinds share one card, so each row shows its icon; only scripts have details"
       >
         <ResponsiveStage>
-          <ExpandableCard commands={scriptsAndCommand} startExpanded />
+          <ExpandableCard commands={mixedActivity} startExpanded />
         </ResponsiveStage>
       </StoryRow>
       <StoryRow
         label="long command (expanded)"
-        hint="compact rows clamp the command to two lines"
+        hint="rows truncate the command on one line; select it to read all of it"
       >
         <ResponsiveStage>
           <ExpandableCard commands={longCommand} startExpanded />

@@ -1,14 +1,14 @@
 import {
-  experimental_killProcessesWithCwdUnder,
-  experimental_readProcessIdentity,
-} from "@get-bb/plugin-sdk/host";
+  killProcessesWithCwdUnder,
+  readProcessIdentity,
+} from "@get-bb/plugin/host";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isFsErrorWithCode } from "./fs-errors.js";
 import { removeTree } from "bb-environment-provider-host/remove-tree";
-import type { hostStorageContract } from "./host-contract.js";
+import type { Machine } from "./host-contract.js";
 
 const launchRecordSchema = z.object({ repoRoot: z.string().min(1) });
 const runtimeRecordSchema = z.object({ entryPath: z.string().min(1) });
@@ -120,7 +120,7 @@ async function daemonRunning(directory: string) {
 }
 
 function assertDeveloperInput(
-  input: z.infer<typeof hostStorageContract.inspectDeveloperEntries.input>,
+  input: z.infer<typeof Machine.members.inspectDeveloperEntries.input>,
 ) {
   if (
     !path.isAbsolute(input.rootPath) ||
@@ -133,7 +133,7 @@ function assertDeveloperInput(
 }
 
 export async function inspectDeveloperEntries(
-  input: z.infer<typeof hostStorageContract.inspectDeveloperEntries.input>,
+  input: z.infer<typeof Machine.members.inspectDeveloperEntries.input>,
   signal: AbortSignal,
 ) {
   assertDeveloperInput(input);
@@ -213,7 +213,7 @@ function isAlive(pid: number) {
 async function isRecordedLauncher(
   record: z.infer<typeof runtimeProcessSchema>,
 ) {
-  const identity = await experimental_readProcessIdentity(record.pid);
+  const identity = await readProcessIdentity(record.pid);
   if (identity?.command == null || identity.startedAt === null) return false;
   const command = identity.command;
   const recordedStart = Date.parse(record.startedAt);
@@ -252,7 +252,7 @@ async function stopInstance(directory: string, signal: AbortSignal) {
 }
 
 export async function removeDeveloperEntries(
-  input: z.infer<typeof hostStorageContract.removeDeveloperEntries.input>,
+  input: z.infer<typeof Machine.members.removeDeveloperEntries.input>,
   signal: AbortSignal,
   retainWorker: () => { dispose(): void },
 ) {
@@ -286,7 +286,7 @@ export async function removeDeveloperEntries(
         ? inspected
         : inspected.filter((entry) => !running.includes(entry));
   let stoppedProcessCount = (
-    await experimental_killProcessesWithCwdUnder({
+    await killProcessesWithCwdUnder({
       directories: missing.map((entry) => entry.sourcePath),
     })
   ).length;

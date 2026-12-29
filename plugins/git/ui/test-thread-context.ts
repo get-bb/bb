@@ -1,51 +1,72 @@
-import { definePlugin, type Navigation } from "@get-bb/plugin-sdk/next";
-
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
-let navigate: Navigation;
-await loadPluginApp(
-  definePlugin({
-    runtime: "app",
-    inject: ["navigate"],
-    apply(ctx) {
-      navigate = ctx.navigate;
-    },
-  }),
-);
-import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import type {
   AppEnvironments,
   AppThreads,
-  ThreadSnapshot,
-} from "@get-bb/plugin-sdk/next";
+  Observable,
+} from "@get-bb/plugin-sdk/internal/graph-types";
+import { fakeService } from "@get-bb/plugin/testing";
+import {
+  loadPluginApp,
+  type LoadedApp,
+  type PluginRpcTestHandlers,
+} from "@get-bb/plugin/bb-only/testing/app";
+import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
+import { GitService, type gitRpcContract } from "../rpc-contract.js";
+
+type ObservedBy<T> = T extends (id: string) => Observable<infer S> ? S : never;
+
+let shownThreads: Record<string, ObservedBy<AppThreads["observe"]>> = {};
+let shownEnvironment = { path: "/work/app", hostId: "host-1" };
+
+function fixed<T>(snapshot: T): Observable<T> {
+  return { getSnapshot: () => snapshot, subscribe: () => () => {} };
+}
+
+export const threads: AppThreads = {
+  observe: (id) =>
+    fixed(shownThreads[id] ?? { status: "notFound", thread: null }),
+};
+export const environments: AppEnvironments = {
+  observe: (id) =>
+    fixed({
+      status: "ready" as const,
+      data: makeEnvironment({ id, ...shownEnvironment }),
+    }),
+};
+
+export const gitApp = await loadPluginApp(() => import("../app.js"), {
+  pluginId: "bb--git",
+  threads,
+  environments,
+});
 
 export function threadContext(
-  states: Record<string, ThreadSnapshot> = {},
+  states: typeof shownThreads = {},
   environment = { path: "/work/app", hostId: "host-1" },
-): {
-  navigate: Navigation;
-  threads: AppThreads;
-  environments: AppEnvironments;
-} {
-  return {
-    navigate,
-    environments: {
-      observe(id) {
-        const snapshot = {
-          status: "ready" as const,
-          data: makeEnvironment({ id, ...environment }),
-        };
-        return { getSnapshot: () => snapshot, subscribe: () => () => {} };
-      },
-    },
-    threads: {
-      observe(id) {
-        const snapshot = states[id] ?? { status: "notFound", thread: null };
-        const store = {
-          getSnapshot: () => snapshot,
-          subscribe: () => () => {},
-        };
-        return store;
-      },
-    },
-  };
+): LoadedApp {
+  shownThreads = states;
+  shownEnvironment = environment;
+  return gitApp;
+}
+
+export type GitHandlers = Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
+
+export function gitService(handlers: GitHandlers) {
+  const members = Object.entries(handlers).map(([name, handler]) => {
+    const call = handler as (input: unknown) => unknown;
+    const { id } = GitService.members[name as keyof GitHandlers] as {
+      id?: unknown;
+    };
+    return [
+      name,
+      id === undefined
+        ? call
+        : (environmentId: string, input?: object) =>
+            call({ environmentId, ...input }),
+    ];
+  });
+  return fakeService(GitService, Object.fromEntries(members));
+}
+
+export function wire(method: keyof typeof GitService.members): string {
+  return `svc.bb--git.${method}`;
 }

@@ -1,12 +1,13 @@
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
 import { createServer, type Server } from "node:http";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { decodeFrame, encodeFrame, type Frame } from "@bb/tunnel-contract";
 import { headersForLoopbackRequest, TunnelSession } from "@bb/tunnel-client";
 import {
@@ -15,7 +16,6 @@ import {
   ShareRegistry,
   SHARES_KV_KEY,
 } from "./shares.js";
-import plugin from "./server.js";
 import { createConnectPlugin } from "./plugin.js";
 import { ConnectTunnel } from "./tunnel.js";
 import { DEFAULT_CONNECT_BASE_URL } from "@bb/connect-client";
@@ -26,6 +26,7 @@ import {
   CREDENTIAL_COPY_KV_KEY,
   credentialMarker,
 } from "./credential-copy.js";
+import { coreContext } from "./testing/core-context.js";
 import { FakeAccount, TEST_ACCOUNT } from "./testing/fake-account.js";
 
 const SERVER_HOST_ID = "host-server";
@@ -35,15 +36,11 @@ const REMOTE_HOST_NAME = "Sawyer Air";
 
 function createConnectFakeHost(options?: {
   remoteIdentity?: { label: string; baseDomain: string };
-  account?: FakeAccount;
 }): FakePluginHost {
-  const account = options?.account ?? new FakeAccount();
   return createFakePluginHost({
     pluginId: "connect",
     sdk: {
-      plugins: {
-        callRpc: account.callRpc as never,
-      },
+      subscribe: () => () => {},
       system: {
         config: async () =>
           ({
@@ -59,7 +56,7 @@ function createConnectFakeHost(options?: {
                 ? { id: REMOTE_HOST_ID, name: REMOTE_HOST_NAME }
                 : null;
           if (!host) {
-            throw new experimental_BbHttpError({
+            throw new HttpError({
               status: 404,
               code: null,
               message: `host ${hostId} not found`,
@@ -174,8 +171,8 @@ describe("ShareRegistry", () => {
         },
       },
     });
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
-    const hostResolver = new ShareHostResolver(() => pluginBb.sdk);
+    const pluginBb = await coreContext(fakeHost);
+    const hostResolver = new ShareHostResolver(pluginBb);
     const serverHost = {
       id: "host-server",
       name: "Server",
@@ -236,7 +233,7 @@ describe("ShareRegistry", () => {
       [SHARES_KV_KEY, { "3000": { port: 3000, createdAt: 123 } }],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const registry = new ShareRegistry({
       kv: {
         async get<T>(key: string) {
@@ -250,7 +247,7 @@ describe("ShareRegistry", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -291,7 +288,7 @@ describe("ShareRegistry", () => {
       ],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const registry = new ShareRegistry({
       kv: {
         async get<T>(key: string) {
@@ -305,7 +302,7 @@ describe("ShareRegistry", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => null,
       log: pluginBb.log,
@@ -338,7 +335,7 @@ describe("ShareRegistry", () => {
       [SHARES_KV_KEY, { "3000": { port: 3000, createdAt: 123 } }],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const registry = new ShareRegistry({
       kv: {
         async get<T>(key: string) {
@@ -352,7 +349,7 @@ describe("ShareRegistry", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -388,7 +385,7 @@ describe("ShareRegistry", () => {
       [SHARES_KV_KEY, { "3000": { port: 3000, createdAt: 123 } }],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const registry = new ShareRegistry({
       kv: {
         async get<T>(key: string) {
@@ -402,7 +399,7 @@ describe("ShareRegistry", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -449,7 +446,7 @@ describe("ShareRegistry", () => {
       ],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const declared: Array<{ hostId: string; ports: readonly number[] }> = [];
     let remoteFailure: Error | null = null;
     const registry = new ShareRegistry({
@@ -476,7 +473,7 @@ describe("ShareRegistry", () => {
         },
         ensureSharedPortTunnel: pluginBb.hosts.ensureSharedPortTunnel,
       },
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -531,7 +528,7 @@ describe("ShareRegistry", () => {
     };
     const kv = new Map<string, unknown>([[SHARES_KV_KEY, savedShares]]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     let failWrite = true;
     const registry = new ShareRegistry({
       kv: {
@@ -556,7 +553,7 @@ describe("ShareRegistry", () => {
         },
         ensureSharedPortTunnel: pluginBb.hosts.ensureSharedPortTunnel,
       },
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -607,7 +604,7 @@ describe("ShareRegistry", () => {
       ],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const registry = new ShareRegistry({
       kv: {
         async get<T>(key: string) {
@@ -621,7 +618,7 @@ describe("ShareRegistry", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -675,7 +672,7 @@ describe("ShareRegistry", () => {
       ],
     ]);
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const ensureIdentity = vi.fn(async () => {
       throw Object.assign(new Error("host is offline"), {
         body: { code: "connect_host_offline" },
@@ -697,7 +694,7 @@ describe("ShareRegistry", () => {
         ensureSharedPortTunnel: ensureIdentity,
         declareSharedPorts: pluginBb.hosts.declareSharedPorts,
       },
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
         serverUrl: "https://sawyer.getbb.app",
@@ -759,7 +756,7 @@ describe("ConnectTunnel share activation", () => {
         },
       },
     });
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const credential = {
       serverUrl: "http://127.0.0.1:1",
       handle: "sawyer",
@@ -790,7 +787,7 @@ describe("ConnectTunnel share activation", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => credential,
       log: pluginBb.log,
@@ -802,7 +799,7 @@ describe("ConnectTunnel share activation", () => {
       defaultBaseUrl: DEFAULT_CONNECT_BASE_URL,
       enabled: true,
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
-      getTunnelMarker: () => pluginBb.server.experimental_tunnelMarker,
+      getTunnelMarker: () => pluginBb.server.tunnelMarker,
       log: pluginBb.log,
     });
     tunnel.setAccount({
@@ -827,7 +824,7 @@ describe("ConnectTunnel share activation", () => {
 
   it("keeps persisted shares visible in status after an unpaired restart", async () => {
     const fakeHost = createConnectFakeHost();
-    const pluginBb = fakeHost.bb as unknown as Parameters<typeof plugin>[0];
+    const pluginBb = await coreContext(fakeHost);
     const kv = new Map<string, unknown>([
       [
         SHARES_KV_KEY,
@@ -854,7 +851,7 @@ describe("ConnectTunnel share activation", () => {
         },
       },
       hosts: pluginBb.hosts,
-      hostResolver: new ShareHostResolver(() => pluginBb.sdk),
+      hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => null,
       log: pluginBb.log,
@@ -866,7 +863,7 @@ describe("ConnectTunnel share activation", () => {
       defaultBaseUrl: DEFAULT_CONNECT_BASE_URL,
       enabled: true,
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
-      getTunnelMarker: () => pluginBb.server.experimental_tunnelMarker,
+      getTunnelMarker: () => pluginBb.server.tunnelMarker,
       log: pluginBb.log,
     });
 
@@ -1388,10 +1385,13 @@ describe("connect plugin", () => {
     beforeLoad?: (current: FakePluginHost) => Promise<void> | void;
   }): Promise<FakePluginHost> {
     account = new FakeAccount();
-    host = createConnectFakeHost({ ...options, account });
+    host = createConnectFakeHost(options);
     await options?.beforeLoad?.(host);
-    await createConnectPlugin({ accountRetryMinMs: 20 })(
-      host.bb as unknown as Parameters<typeof plugin>[0],
+    account.attach(
+      await startPlugin(createConnectPlugin({ accountRetryMinMs: 20 }), {
+        bb: host.bb,
+        services: account.services,
+      }),
     );
     return host;
   }
@@ -1508,12 +1508,12 @@ describe("connect plugin", () => {
 
   it("waits while bb account isn't running, then follows it once it is", async () => {
     const current = await loadPlugin();
-    account.available = false;
+    account.stop();
     startTunnel(current);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect((await status(current)).paired).toBe(false);
 
-    account.available = true;
+    account.start();
     account.signIn();
     await vi.waitFor(async () => {
       expect((await status(current)).paired).toBe(true);
@@ -1562,7 +1562,7 @@ describe("connect plugin", () => {
           credential: "bbcred_legacy",
         }),
     });
-    account.available = false;
+    account.stop();
     startTunnel(current);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(await current.bb.storage.kv.get(CREDENTIAL_COPY_KV_KEY)).toEqual(
@@ -1572,7 +1572,7 @@ describe("connect plugin", () => {
     account.serverCredential = "bbcred_stale_account";
     account.signIn();
     account.adopt = () => "adopted";
-    account.available = true;
+    account.start();
     await vi.waitFor(async () => {
       expect((await status(current)).paired).toBe(true);
     });
@@ -2186,6 +2186,10 @@ describe("connect plugin", () => {
           { handle: "sawyer", name: "default", live: true },
           { handle: "sawyer-desktop", name: "desktop", live: false },
         ],
+        shared: [
+          { handle: "ann", name: "default", live: true, owner: "Ann" },
+          { handle: "ann-box", name: "box", live: true, owner: "Ann" },
+        ],
       },
     }));
     await signIn(current, {
@@ -2208,15 +2212,29 @@ describe("connect plugin", () => {
           live: false,
           url: "http://sawyer-desktop.localhost:59340",
         },
+        {
+          handle: "ann",
+          name: "Ann's bb",
+          live: true,
+          url: "http://ann.localhost:59340",
+        },
+        {
+          handle: "ann-box",
+          name: "Ann: box",
+          live: true,
+          url: "http://ann-box.localhost:59340",
+        },
       ],
       selfHandle: "sawyer",
     });
-    expect(account.fetches).toContainEqual({
-      target: "gate",
-      method: "GET",
-      path: "/api/connect/servers",
-      body: null,
-    });
+    expect(account.fetches).toContainEqual(
+      expect.objectContaining({
+        target: "gate",
+        method: "GET",
+        path: "/api/connect/servers",
+        body: null,
+      }),
+    );
   });
 
   it("listAccountServers when signed out returns a typed not_paired code", async () => {
@@ -2303,9 +2321,12 @@ describe("connect CLI", () => {
     remoteIdentity?: { label: string; baseDomain: string };
   }): Promise<FakePluginHost> {
     account = new FakeAccount();
-    host = createConnectFakeHost({ ...options, account });
-    await createConnectPlugin({ accountRetryMinMs: 20 })(
-      host.bb as unknown as Parameters<typeof plugin>[0],
+    host = createConnectFakeHost(options);
+    account.attach(
+      await startPlugin(createConnectPlugin({ accountRetryMinMs: 20 }), {
+        bb: host.bb,
+        services: account.services,
+      }),
     );
     return host;
   }
@@ -2407,7 +2428,7 @@ describe("connect CLI", () => {
 
   it("says so when the bb account plugin isn't running", async () => {
     const { harness } = await loadCli();
-    account.available = false;
+    account.stop();
     const result = await harness.runCli(["--code", "ABCD"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("bb account plugin isn't running");

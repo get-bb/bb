@@ -1,9 +1,10 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { Threads } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
 
 export default definePlugin({
-  inject: ["message/beforeDispatch"],
+  inject: [Threads],
   apply(ctx) {
-    ctx.on("message/beforeDispatch", ({ submission, queuedMessages }) => {
+    ctx.on("threads/beforeDispatch", ({ submission, queuedMessages }) => {
       const isNewDraft =
         submission?.pluginId === ctx.pluginId &&
         submission.data !== null &&

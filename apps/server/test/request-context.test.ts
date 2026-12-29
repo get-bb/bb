@@ -36,8 +36,9 @@ describe("request context", () => {
   ])(
     "labels %s from %s with %j as %s",
     async (path, remoteAddress, headers, expected) => {
+      const db = createMigratedConnection();
       const access = createAccessService({
-        db: createMigratedConnection(),
+        db,
         localToken: "bbl_local",
         signingKey: "test-signing-key",
       });
@@ -47,6 +48,7 @@ describe("request context", () => {
         await resolveRequestAccess(
           context,
           {
+            db,
             access: {
               ...access,
               isTunnelMarker: (value) => value === "marker",

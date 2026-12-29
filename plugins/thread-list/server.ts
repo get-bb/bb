@@ -1,6 +1,12 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
-import { cliCommand, defineCli, PluginCliError } from "@get-bb/plugin-sdk";
-import { layout } from "./shared/layout.js";
+import { Cli, People, Preferences, Storage } from "@get-bb/plugin";
+import {
+  cliCommand,
+  defineCli,
+  CliError,
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
+import { Layout, LAYOUT_TAG } from "./shared/layout.js";
 import {
   defaultPreferences,
   describePreference,
@@ -18,30 +24,36 @@ import {
 const PREFERENCE_KV_PREFIX = "preference:";
 const MIGRATION_KV_KEY = "migration:ui-preferences:v1";
 
-const inject = ["cli", "storage", "logger", "preferences"] as const;
-const provides = { layout };
-type Server = Context<typeof inject, typeof provides>;
+const inject = [Cli, People, Preferences, Storage] as const;
+const provides = [Layout] as const;
+type Server = ServerContext<typeof inject, typeof provides>;
 function kvKey(key: PreferenceKey): string {
   return `${PREFERENCE_KV_PREFIX}${key}`;
 }
 
 function createPreferenceStore(ctx: Server) {
+  async function ownKey(key: PreferenceKey): Promise<string> {
+    const person = await ctx.people.me();
+    return person === null || person.isOwner
+      ? kvKey(key)
+      : `person:${person.id}:${kvKey(key)}`;
+  }
   async function changed(
     key: PreferenceKey,
     value: unknown,
     origin: string | null,
   ) {
-    await ctx.emit("layout/changed", { key, value, origin });
-    publication.refresh("current");
+    await layout.emit("changed", { key, value, origin });
+    layout.refreshTags([LAYOUT_TAG]);
   }
   async function read<Key extends PreferenceKey>(
     key: Key,
   ): Promise<PreferenceValue<Key>> {
-    const stored = await ctx.storage.kv.get<unknown>(kvKey(key));
+    const stored = await ctx.storage.kv.get<unknown>(await ownKey(key));
     if (stored === undefined) return getPreferenceDefault(key);
     const parsed = parseStoredPreferenceValue(key, stored);
     if (parsed.success) return parsed.value;
-    ctx.logger.warn(
+    ctx.log.warn(
       `stored preference ${key} is invalid (${parsed.message}); using the default`,
     );
     return getPreferenceDefault(key);
@@ -66,7 +78,7 @@ function createPreferenceStore(ctx: Server) {
     if (!parsed.success) {
       throw new PreferenceValidationError(key, parsed.message);
     }
-    await ctx.storage.kv.set(kvKey(key), parsed.value);
+    await ctx.storage.kv.set(await ownKey(key), parsed.value);
     await changed(key, parsed.value, origin);
     return parsed.value;
   }
@@ -74,14 +86,14 @@ function createPreferenceStore(ctx: Server) {
   async function reset<Key extends PreferenceKey>(
     key: Key,
   ): Promise<PreferenceValue<Key>> {
-    await ctx.storage.kv.delete(kvKey(key));
+    await ctx.storage.kv.delete(await ownKey(key));
     const value = getPreferenceDefault(key);
     await changed(key, value, null);
     return value;
   }
 
-  const publication = ctx.provide("layout", {
-    current: { read: async () => ({ preferences: await readAll() }) },
+  const layout = ctx.provide(Layout, {
+    current: async () => ({ preferences: await readAll() }),
     async set({ key, value, origin }) {
       return { key, value: await write(key, value, origin ?? null) };
     },
@@ -89,7 +101,7 @@ function createPreferenceStore(ctx: Server) {
       return { key, value: await reset(key) };
     },
   });
-  return { read, readAll, write, reset, publication };
+  return { read, readAll, write, reset, layout };
 }
 
 export class PreferenceValidationError extends Error {
@@ -114,7 +126,7 @@ async function migrateFromUiPreferences(ctx: Server): Promise<PreferenceKey[]> {
       { value: unknown } | undefined
     >;
   } catch (error) {
-    ctx.logger.warn(
+    ctx.log.warn(
       `could not read bb's sidebar preferences to migrate them: ${
         error instanceof Error ? error.message : String(error)
       }`,
@@ -152,7 +164,7 @@ function parseCliValue(raw: string): unknown {
 
 function requireCliPreferenceKey(raw: string): PreferenceKey {
   if (isPreferenceKey(raw)) return raw;
-  throw new PluginCliError(`Unknown preference: ${raw}`, {
+  throw new CliError(`Unknown preference: ${raw}`, {
     code: "unknown_preference",
     hint: `Known preferences: ${PREFERENCE_KEYS.join(", ")}.`,
   });
@@ -169,6 +181,7 @@ async function threadListPlugin(ctx: Server) {
   ctx.cli.register(
     defineCli({
       name: ctx.pluginId,
+      access: "everyone",
       summary:
         "Inspect and change the sidebar thread list's layout preferences",
       description:
@@ -236,7 +249,7 @@ async function threadListPlugin(ctx: Server) {
               };
             } catch (error) {
               if (error instanceof PreferenceValidationError) {
-                throw new PluginCliError(error.message, {
+                throw new CliError(error.message, {
                   code: "invalid_preference_value",
                   hint: describePreference(key),
                 });
@@ -268,8 +281,8 @@ async function threadListPlugin(ctx: Server) {
 
   const migrated = await migrateFromUiPreferences(ctx);
   if (migrated.length > 0) {
-    store.publication.refresh("current");
-    ctx.logger.info(
+    ctx.effect(() => store.layout.refreshTags([LAYOUT_TAG]));
+    ctx.log.info(
       `migrated sidebar preferences from bb settings: ${migrated.join(", ")}`,
     );
   }

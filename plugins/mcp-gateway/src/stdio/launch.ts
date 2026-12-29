@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import { z } from "zod";
 import type { UpstreamTarget } from "../engine/upstream.js";
 import { launchDigest } from "./contract.js";
@@ -15,7 +15,7 @@ import type { LaunchSpec } from "./spec.js";
 import { HostProcessTransport } from "./transport.js";
 import type { StdioHost } from "./transport.js";
 
-type Database = ReturnType<BbPluginApi["storage"]["database"]>;
+type Database = ReturnType<StorageApi["sqlite"]>;
 
 export const STDIO_MIGRATIONS = [
   "ALTER TABLE connections ADD COLUMN command TEXT",
@@ -410,10 +410,10 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
       if (input.cwd !== null && !isAbsolutePath(input.cwd)) {
         throw new LaunchRefusedError("Use an absolute working directory.");
       }
-      const resolved = await deps.host.call(
-        "stdio.resolve",
+      const resolved = await deps.host.resolve(
+        input.hostId,
         { command: input.command.trim(), cwd: input.cwd },
-        { hostId: input.hostId, timeoutMs: 15_000 },
+        { timeoutMs: 15_000 },
       );
       if (resolved.path === null) {
         throw new LaunchRefusedError(

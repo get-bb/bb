@@ -8,6 +8,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
+import { getRequestSource, getRequestUser } from "../../request-context.js";
 import { requirePublicThread } from "../../services/lib/entity-lookup.js";
 
 const pendingInteractionIdSchema = z
@@ -26,6 +27,15 @@ function parsePendingInteractionId(rawInteractionId: string): string {
   }
   return parsedInteractionId.data;
 }
+
+/** An agent answers for nobody in particular. */
+const answeredBy = (
+  context: Parameters<typeof getRequestSource>[0] &
+    Parameters<typeof getRequestUser>[0],
+) =>
+  getRequestSource(context).kind === "agent"
+    ? undefined
+    : getRequestUser(context);
 
 export function registerThreadInteractionRoutes(
   app: Hono,
@@ -59,6 +69,7 @@ export function registerThreadInteractionRoutes(
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     return context.json(
       deps.pendingInteractions.resolvePendingInteraction({
+        answeredBy: answeredBy(context),
         threadId: thread.id,
         interactionId: parsePendingInteractionId(
           context.req.param("interactionId"),
@@ -82,6 +93,7 @@ export function registerThreadInteractionRoutes(
     }
     return context.json(
       await deps.pendingInteractions.respondToInteraction({
+        answeredBy: answeredBy(context),
         threadId: thread.id,
         interactionId: parsePendingInteractionId(
           context.req.param("interactionId"),
@@ -95,6 +107,7 @@ export function registerThreadInteractionRoutes(
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     return context.json(
       deps.pendingInteractions.cancelPluginInteraction({
+        answeredBy: answeredBy(context),
         threadId: thread.id,
         interactionId: parsePendingInteractionId(
           context.req.param("interactionId"),

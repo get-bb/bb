@@ -3,15 +3,16 @@
 bb account links this bb server to a getbb.app account. It keeps the
 long-lived `bbcred_` server credential in its plugin KV (`credential`, with the
 cached profile under `profile` and the status revision under `revision`) and
-never returns or logs it. Other plugins reach getbb.app through its RPC
-methods.
+never returns or logs it. Other plugins reach getbb.app through its
+`Account` service.
 
-## RPC contract
+## The `Account` service
 
-Call these with `bb.sdk.plugins.callRpc({ pluginId: "bb-account", … })` and
-keep your own copy of the Zod schemas (see `src/contract.ts`). bb account
-loads before most plugins but can be disabled or held, so call it lazily and
-treat an HTTP 503 as signed out.
+A plugin on `@get-bb/plugin` puts the `Account` contract (`src/contract.ts`)
+in `optional` and calls `account.status()`, `waitForStatusChange` and `fetch`
+on it. A plugin on the old API calls the names below with
+`bb.sdk.plugins.callRpc({ pluginId: "bb-account", … })` and treats an HTTP 503
+as signed out. bb account can be disabled or held.
 
 | Method                              | Input                                      | Output                                                          |
 | ----------------------------------- | ------------------------------------------ | --------------------------------------------------------------- |
@@ -43,8 +44,8 @@ The credential goes in both `authorization: Bearer` and
 upstream 401, bb account checks the credential with `GET /api/account/me` and
 signs out only if getbb.app rejects it there too.
 
-The unlisted methods serve the plugin's own UI and CLI and connect:
-`bb-account.v1.adoptConnectCredential`, `bb-account.v1.connectCredential`,
+The `AccountSetup` contract serves the plugin's own UI and connect, under the
+old names `bb-account.v1.adoptConnectCredential`, `bb-account.v1.connectCredential`,
 `bb-account.v1.confirmRefusedCredential`, `login.start`, `login.poll`,
 `login.cancel`, `redeemCode`, and `signOut`. Only the connect plugin may call
 the three `bb-account.v1.*` methods.

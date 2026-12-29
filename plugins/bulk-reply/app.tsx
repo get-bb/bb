@@ -15,24 +15,24 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
-  definePluginApp,
-  experimental_FollowUpComposer as FollowUpComposer,
-  experimental_ProviderModelPicker as ProviderModelPicker,
-  experimental_THREAD_ACTION_GROUPS as GROUPS,
-  experimental_ThreadStatusGlyph as ThreadStatusGlyph,
-  experimental_useExperiment as useExperiment,
-  experimental_useSidebarThreads as useSidebarThreads,
-  useSdk,
-  type ExperimentalProviderModelPickerRouting,
-  type ExperimentalProviderModelPickerValue,
+  FollowUpComposer,
+  ProviderModelPicker,
+  THREAD_ACTION_GROUPS as GROUPS,
+  ThreadStatusGlyph,
+  useExperiment,
+  useSidebarThreads,
+  type ProviderModelPickerRouting,
+  type ProviderModelPickerValue,
   type FollowUpRequest,
-  type PluginSidebarThread,
-} from "@get-bb/plugin-sdk/app";
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { Shell, Threads, ThreadsView } from "@get-bb/plugin";
 
 export const REPLY_EXPERIMENT = "replyToThreads";
 const DRAFT_KEY = "reply";
 
-type Selection = ExperimentalProviderModelPickerValue;
+type Selection = ProviderModelPickerValue;
 
 const listeners = new Set<() => void>();
 let recipients: readonly string[] | null = null;
@@ -65,7 +65,7 @@ function describeThreadCount(count: number): string {
   return count === 1 ? "1 thread" : `${count} threads`;
 }
 
-function isWorking(thread: PluginSidebarThread): boolean {
+function isWorking(thread: SidebarThread): boolean {
   return (
     thread.status === "starting" ||
     thread.status === "active" ||
@@ -94,9 +94,9 @@ function errorMessage(reason: unknown): string {
 }
 
 function useThreadDefaults(
-  threads: readonly PluginSidebarThread[],
+  threads: readonly SidebarThread[],
 ): ReadonlyMap<string, Selection | null> | null {
-  const sdk = useSdk();
+  const service = useService(Threads);
   const key = threads
     .map((thread) => `${thread.id}:${thread.providerId}`)
     .join(",");
@@ -110,8 +110,7 @@ function useThreadDefaults(
     void Promise.all(
       targets.map(async (target) => {
         const [threadId = "", providerId = ""] = target.split(":");
-        const defaults = await sdk.threads.defaultExecutionOptions({
-          threadId,
+        const defaults = await service.defaultExecutionOptions(threadId, {
           signal: abort.signal,
         });
         const selection: Selection | null =
@@ -136,7 +135,7 @@ function useThreadDefaults(
         if (!abort.signal.aborted) setLoaded({ key, defaults: new Map() });
       });
     return () => abort.abort();
-  }, [key, sdk]);
+  }, [key, service]);
   return loaded?.key === key ? loaded.defaults : null;
 }
 
@@ -161,7 +160,7 @@ function ReplyOverlay() {
 }
 
 function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
-  const sdk = useSdk();
+  const service = useService(Threads);
   const sidebar = useSidebarThreads();
   const byId = new Map(sidebar.threads.map((thread) => [thread.id, thread]));
   const threads = threadIds.flatMap((id) => {
@@ -194,7 +193,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
       : differs || !sameSelection(picked, first)
         ? picked
         : null;
-  const routing: ExperimentalProviderModelPickerRouting | undefined =
+  const routing: ProviderModelPickerRouting | undefined =
     environmentId !== null
       ? { kind: "environment", environmentId }
       : projectId !== null
@@ -207,9 +206,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
     const targets = [...threadIds];
     const results = await Promise.allSettled(
       targets.map((threadId) =>
-        sdk.threads.send({
-          threadId,
-          input: request.input,
+        service.send(threadId, request.input, {
           mode: request.mode,
           ...(override === null
             ? {}
@@ -306,7 +303,7 @@ function Recipients({
   onRemove,
 }: {
   count: string;
-  threads: readonly PluginSidebarThread[];
+  threads: readonly SidebarThread[];
   removable: boolean;
   trailing: ReactNode;
   onRemove(threadId: string): void;
@@ -394,29 +391,32 @@ function Recipients({
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_appOverlay({ id: "reply", component: ReplyOverlay });
-  app.slots.experimental_threadAction({
-    id: "reply",
-    group: GROUPS.open,
-    order: 5,
-    title: "Reply to threads",
-    icon: "ArrowTurnBackward",
-    useData: () => useExperiment(REPLY_EXPERIMENT),
-    item: () => null,
-    experimental_bulkItem: ({ threads, data: enabled }) => {
-      const active = threads.filter((thread) => thread.archivedAt === null);
-      if (!enabled || active.length === 0) return null;
-      return {
-        label: `Reply to ${describeThreadCount(active.length)}`,
-        icon: "ArrowTurnBackward",
-        run: () => {
-          window.setTimeout(
-            () => openReply(active.map((thread) => thread.id)),
-            0,
-          );
-        },
-      };
-    },
-  });
+export default definePlugin({
+  inject: [Shell, Threads, ThreadsView],
+  apply(ctx) {
+    ctx.shell.appOverlay.add({ id: "reply", component: ReplyOverlay });
+    ctx.threadsView.action.add({
+      id: "reply",
+      group: GROUPS.open,
+      order: 5,
+      title: "Reply to threads",
+      icon: "ArrowTurnBackward",
+      useData: () => useExperiment(REPLY_EXPERIMENT),
+      item: () => null,
+      bulkItem: ({ threads, data: enabled }) => {
+        const active = threads.filter((thread) => thread.archivedAt === null);
+        if (!enabled || active.length === 0) return null;
+        return {
+          label: `Reply to ${describeThreadCount(active.length)}`,
+          icon: "ArrowTurnBackward",
+          run: () => {
+            window.setTimeout(
+              () => openReply(active.map((thread) => thread.id)),
+              0,
+            );
+          },
+        };
+      },
+    });
+  },
 });

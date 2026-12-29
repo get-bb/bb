@@ -3,7 +3,6 @@ import { performance } from "node:perf_hooks";
 import {
   deletePluginRecommendationId,
   forgetPluginProviders,
-  getAiServiceSelections,
   getAppKeybindingOverrides,
   getAppSettings,
   getAutoAppUpdate,
@@ -16,7 +15,6 @@ import {
   getServerAccessOrigins,
   getSkippedAppUpdate,
   isAppUpdateSendHoldSet,
-  setAiServiceSelection,
   setAppKeybindingOverrides,
   setAppSettings,
   setAppUpdateSendHold,
@@ -353,15 +351,6 @@ const SETTINGS_CASES: readonly Case[] = [
     run: (db) => setAppKeybindingOverrides(db, keybindingOverrides().slice(1)),
   },
   {
-    name: `${APP_SETTINGS}#setAiServiceSelection`,
-    run: (db) =>
-      setAiServiceSelection(db, "commit-message", {
-        mode: "service",
-        pluginId: "bb-cloud",
-        serviceId: "commit-messages",
-      }),
-  },
-  {
     name: `${APP_SETTINGS}#setPluginSafeMode`,
     run: (db) => setPluginSafeMode(db, true),
   },
@@ -424,10 +413,6 @@ const SETTINGS_CASES: readonly Case[] = [
           origin: "http://192.168.1.5:38886",
         },
       ]),
-  },
-  {
-    name: `${APP_SETTINGS}#getAiServiceSelections`,
-    run: (db) => getAiServiceSelections(db),
   },
   {
     name: `${APP_SETTINGS}#getPluginSafeMode`,

@@ -189,6 +189,76 @@ describe("ThreadBackgroundCommandsCard", () => {
     ).toBeNull();
   });
 
+  it("shows row icons only when the card mixes kinds", () => {
+    const command = backgroundCommandRow({
+      id: "command",
+      description: "Run the dev server",
+      startedAt: 1,
+      status: "pending",
+      taskStatus: "running",
+    });
+    const rowIconCount = (commands: TimelineWorkflowWorkRow[]) => {
+      const { unmount } = render(
+        <CompactViewportOverrideProvider isCompactViewport={false}>
+          <ThreadBackgroundCommandsCard
+            commands={commands}
+            isExpanded
+            onToggle={() => {}}
+            onStop={() => {}}
+          />
+        </CompactViewportOverrideProvider>,
+      );
+      const count = commands.filter(
+        (row) =>
+          screen
+            .getByTitle(row.description)
+            .parentElement?.parentElement?.querySelector(
+              ":scope > span:first-child svg",
+            ) != null,
+      ).length;
+      unmount();
+      return count;
+    };
+
+    expect(
+      rowIconCount([
+        command,
+        { ...command, id: "other", description: "Watch tests" },
+      ]),
+    ).toBe(0);
+    expect(rowIconCount([scriptRow({ id: "script" }), command])).toBe(2);
+  });
+
+  it("opens a truncated title and the call it waits for to their full text", () => {
+    const row = scriptRow({
+      script: {
+        jobId: "j_42",
+        startedAt: null,
+        currentCall: 'bash {"command":"pnpm test"}',
+        lastNotice: null,
+        outputTail: null,
+        outputBytes: 0,
+        result: null,
+      },
+    });
+    render(
+      <ThreadBackgroundCommandsCard
+        commands={[row]}
+        isExpanded
+        onToggle={() => {}}
+        onStop={() => {}}
+      />,
+    );
+
+    for (const name of [row.description, 'bash {"command":"pnpm test"}']) {
+      const text = screen.getByRole("button", { name });
+      expect(text.className).toContain("truncate");
+      fireEvent.click(text);
+      expect(text.getAttribute("aria-expanded")).toBe("true");
+      expect(text.className).not.toContain("truncate");
+    }
+  });
+
   it("uses the card width when a narrow composer sits in a wide viewport, even when the first command starts after mount", () => {
     const description = "Poll all CI runs for batching head until completion";
     vi.stubGlobal("ResizeObserver", TestResizeObserver);

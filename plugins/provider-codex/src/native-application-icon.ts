@@ -1,10 +1,10 @@
-import { experimental_execHostFile } from "@get-bb/plugin-sdk/process";
+import { execHostFile } from "@get-bb/plugin/process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sanitizeInheritedChildProcessEnv } from "@get-bb/plugin-sdk/provider-bridge";
+import { sanitizeInheritedChildProcessEnv } from "@get-bb/plugin/provider-bridge";
 
-const execFileAsync = experimental_execHostFile;
+const execFileAsync = execHostFile;
 
 export async function resolveNativeApplicationIconDataUrl(
   bundleId: string,

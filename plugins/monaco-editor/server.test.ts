@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server";
 
 const source = {
@@ -32,7 +35,7 @@ async function setup(root = storageRootPath) {
       files: { read, listPaths, write },
     },
   });
-  await plugin(bb);
+  await startPlugin(plugin, { bb });
   return { harness, storageLocation, read, listPaths, write };
 }
 
@@ -47,8 +50,12 @@ describe("thread storage host routing", () => {
       hostId,
       rootPath: storageRootPath,
       path: `${storageRootPath}/notes/document.txt`,
+      signal: expect.any(AbortSignal),
     });
-    expect(storageLocation).toHaveBeenCalledWith({ threadId: source.threadId });
+    expect(storageLocation).toHaveBeenCalledWith({
+      threadId: source.threadId,
+      signal: expect.any(AbortSignal),
+    });
     expect(result).toMatchObject({
       kind: "text",
       content: "saved text",
@@ -76,6 +83,7 @@ describe("thread storage host routing", () => {
         hostId,
         rootPath: root,
         path: expected,
+        signal: expect.any(AbortSignal),
       });
     } finally {
       await harness.lifecycle.dispose();
@@ -95,6 +103,7 @@ describe("thread storage host routing", () => {
       includeDirectories: true,
       includeHidden: true,
       limit: 10_000,
+      signal: expect.any(AbortSignal),
     });
     expect(result).toEqual({
       root: storageRootPath,

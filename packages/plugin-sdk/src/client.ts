@@ -1,6 +1,5 @@
 import type { AppProjects, AppEnvironments, AppHosts } from "./resources.js";
 import type { AppProviders } from "./providers.js";
-import type { providers, projects, environments, hosts } from "./injection.js";
 import type { ExperimentalThreadState } from "@get-bb/plugin-sdk";
 import type { PluginRpcMethodContract } from "./rpc-contract.js";
 import type { JsonValue } from "./json-value.js";
@@ -13,9 +12,38 @@ export interface Observable<T> {
 
 /** Live streams deliver current state, not a lossless history of changes. */
 export type StreamSnapshot<T> =
-  | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "error"; readonly error: Error };
+  | {
+      readonly status: "loading";
+      readonly data?: undefined;
+      readonly error?: undefined;
+    }
+  | {
+      readonly status: "ready";
+      readonly data: T;
+      readonly error?: undefined;
+    }
+  | {
+      readonly status: "error";
+      readonly error: Error;
+      /** The last value that was read. */
+      readonly data: T;
+    }
+  | {
+      readonly status: "error";
+      readonly error: Error;
+      /** Nothing was read before the error. */
+      readonly data?: undefined;
+    };
+
+/** An error keeps the last value, so a view can go on showing it. */
+export function failedSnapshot<T>(
+  error: Error,
+  last: StreamSnapshot<T> | undefined,
+): StreamSnapshot<T> {
+  return last && "data" in last
+    ? { status: "error", error, data: last.data as T }
+    : { status: "error", error };
+}
 
 /** An app service identity shared by key across independently bundled plugins. */
 export interface ClientService<T extends object> {
@@ -24,9 +52,9 @@ export interface ClientService<T extends object> {
 }
 
 export interface StreamRead {
-  legacyGroup?: import("./service.js").LegacyGroup;
+  /** Show the last value at once when a view comes back, and read again behind it. */
+  remember?: boolean;
   keyed?: boolean;
-  tagsForKey?: (key: string) => readonly string[];
   pluginId: string;
   method: string;
   schema: PluginRpcMethodContract;
@@ -59,24 +87,20 @@ export interface AppProducts {
   readonly "@bb/workspace": import("./workspace.js").AppWorkspace;
   readonly "@bb/composer": import("./surface.js").Composer;
   readonly "@bb/navigate": import("./surface.js").Navigation;
-  readonly [providers]: AppProviders;
-  readonly [projects]: AppProjects;
-  readonly [environments]: AppEnvironments;
-  readonly [hosts]: AppHosts;
+  readonly "@bb/threadsView": import("./surface.js").ThreadRequests;
+  readonly "@bb/sdk": import("./app-contract.js").PluginBrowserBbSdk;
+  readonly "@bb/providers": AppProviders;
+  readonly "@bb/projects": AppProjects;
+  readonly "@bb/environments": AppEnvironments;
+  readonly "@bb/hosts": AppHosts;
 }
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
-  bindPlugin?(
-    services: import("./service.js").Namespaces,
-    transport: import("./service.js").Transport | undefined,
-    ready: () => boolean,
-  ): { hooks: object; clients: Readonly<Record<string, object>> };
-  events?(
-    service: import("./service.js").ServiceDefinition,
-  ): (
-    name: string,
-    handler: (input: unknown) => void,
-    options?: { signal?: AbortSignal },
-  ) => () => void;
+  /** Provide a service that is named after another plugin. */
+  provideFor(
+    owner: string,
+    service: ClientService<object>,
+    model: object,
+  ): void;
   readonly products?: Partial<AppProducts>;
   readonly threads: AppThreads;
   observe(read: StreamRead): Observable<StreamSnapshot<unknown>>;

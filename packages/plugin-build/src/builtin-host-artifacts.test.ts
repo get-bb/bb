@@ -75,7 +75,7 @@ describe("builtin host artifacts", () => {
       throw new Error("Keep Awake did not build a valid host entry");
     }
 
-    const result = await entry.handlers.setEnabled?.(
+    const result = await entry.handlers["svc.keep-awake.machine.setEnabled"]?.(
       { enabled: false },
       {
         signal: new AbortController().signal,
@@ -95,7 +95,7 @@ describe("builtin host artifacts", () => {
   it.each([
     {
       pluginDir: "provider-acp",
-      methods: ["probeAgent", "resolveNativeRoots"],
+      methods: ["svc.provider-acp.machine.probeAgent", "resolveNativeRoots"],
     },
     { pluginDir: "provider-claude-code", methods: ["resolveNativeRoots"] },
     { pluginDir: "provider-codex", methods: ["resolveNativeRoots"] },
@@ -123,10 +123,7 @@ describe("builtin host artifacts", () => {
       const imported: unknown = await import(
         `${pathToFileURL(built.jsPath).href}?test=${Date.now()}`
       );
-      const bridge = Reflect.get(
-        Object(imported),
-        "experimental_providerBridge",
-      );
+      const bridge = Reflect.get(Object(imported), "providerBridge");
       expect(isBuiltProviderBridge(bridge)).toBe(true);
       const entry = Reflect.get(Object(imported), "default");
       const contract = Reflect.get(Object(entry), "contract");

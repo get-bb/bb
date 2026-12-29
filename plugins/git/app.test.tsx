@@ -1,19 +1,9 @@
 // @vitest-environment jsdom
-import {
-  experimental_makeActionContext,
-  experimental_makePanelController,
-} from "@get-bb/plugin-sdk/testing";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { makePanelController } from "@get-bb/plugin/testing";
 
 import { expect, it, vi } from "vitest";
-import { threadContext } from "./ui/test-thread-context.js";
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
-
-const { threads, environments } = threadContext();
-const app = await loadPluginApp(() => import("./app.js"), {
-  pluginId: "bb--git",
-  threads,
-  environments,
-});
+import { gitApp as app } from "./ui/test-thread-context.js";
 
 it("registers the Diff tab, Info rows and sections, the worktrees and changed files items, and the Commit header action", () => {
   expect(app).toMatchObject({
@@ -72,7 +62,7 @@ it("toggles the Diff tab through the thread's panel with Mod+D", async () => {
     id: "toggle-diff",
     defaultShortcut: { key: "d", mod: true },
   });
-  const panel = experimental_makePanelController({
+  const panel = makePanelController({
     toggleTab: vi.fn(() => true),
   });
   expect(

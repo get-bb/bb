@@ -2,6 +2,8 @@ import {
   markThreadReadMutationOptions,
   markThreadUnreadMutationOptions,
 } from "@/hooks/mutations/thread-state-mutations";
+import { generalSettingsMutationOptions } from "@/hooks/mutations/settings-mutations";
+import { readCachedGeneralSettings } from "@/hooks/cache-owners/system-config-cache-owner";
 import { createThreadMutationBatcher } from "@/hooks/mutations/thread-mutation-batcher";
 import type {
   BbSdkAreas,
@@ -11,7 +13,8 @@ import type {
   ThreadPluginMetadataUpdateArgs,
   ThreadSpawnArgs,
 } from "@bb/sdk";
-import type { QueryClient } from "@tanstack/react-query";
+import type { AppSettings, AppThemeSelection } from "@bb/domain";
+import type { MutationOptions, QueryClient } from "@tanstack/react-query";
 import type { PluginBrowserBbSdk } from "@get-bb/plugin-sdk";
 import { invalidateEnvironmentActionQueries } from "@/hooks/cache-owners/environment-cache-effects";
 import {
@@ -35,6 +38,9 @@ import {
   beginSidebarGroupTransaction,
 } from "@/hooks/cache-owners/sidebar-group-cache-owner";
 
+const loadSettingsPageMutations = () =>
+  import("@/hooks/mutations/settings-page-mutations");
+
 function withPluginThreadAttribution<
   TArgs extends ThreadForkArgs | ThreadSpawnArgs,
 >(args: TArgs, pluginId: string): TArgs {
@@ -47,14 +53,75 @@ function withPluginThreadAttribution<
   return { ...args, ...attribution };
 }
 
+function changedSettings(
+  settings: Parameters<BbSdkAreas["system"]["updateGeneralSettings"]>[0],
+  current: AppSettings,
+): Partial<AppSettings> {
+  return Object.fromEntries(
+    Object.entries(settings).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(Reflect.get(current, key)),
+    ),
+  );
+}
+
 export function bindSdkToPlugin(
   sdk: BbSdkAreas,
   pluginId: string,
   queryClient: QueryClient,
 ): PluginBrowserBbSdk {
   const threadMutations = createThreadMutationBatcher(sdk.threads, queryClient);
+  const save = <Input, Saved, Context>(
+    options: MutationOptions<Saved, Error, Input, Context>,
+    input: Input,
+  ) =>
+    queryClient
+      .getMutationCache()
+      .build(queryClient, {
+        ...options,
+        meta: { ...options.meta, showErrorToast: false },
+      })
+      .execute(input);
   return {
     ...sdk,
+    system: {
+      ...sdk.system,
+      updateGeneralSettings(settings) {
+        const current = readCachedGeneralSettings(queryClient);
+        return current === undefined
+          ? sdk.system.updateGeneralSettings(settings)
+          : save(
+              generalSettingsMutationOptions(queryClient, sdk.system),
+              changedSettings(settings, current),
+            );
+      },
+      async updateExperiments(updates) {
+        const { experimentsMutationOptions } =
+          await loadSettingsPageMutations();
+        return save(
+          experimentsMutationOptions(queryClient, sdk.system),
+          updates,
+        );
+      },
+      async updateKeyboardSettings(overrides) {
+        const { keyboardSettingsMutationOptions } =
+          await loadSettingsPageMutations();
+        return save(
+          keyboardSettingsMutationOptions(queryClient, sdk.system),
+          overrides,
+        );
+      },
+    },
+    theme: {
+      ...sdk.theme,
+      async set(selection: AppThemeSelection | string) {
+        const { appearanceMutationOptions } = await loadSettingsPageMutations();
+        return save(
+          appearanceMutationOptions(queryClient, sdk.theme),
+          selection,
+        );
+      },
+    },
     environments: {
       ...sdk.environments,
       async commit(args) {

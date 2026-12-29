@@ -13,11 +13,7 @@ import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import type { SystemExecutionOptionsResponse } from "@bb/server-contract";
 import type { ExperimentalProviderModelPickerValue } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeSystemConfig } from "@/test/fixtures/system-config";
-import {
-  systemConfigQueryKey,
-  systemExecutionOptionsQueryKey,
-} from "@/hooks/queries/query-keys";
+import { systemExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
 import {
   modelCatalogCacheKey,
   writeCachedModelCatalog,
@@ -334,11 +330,6 @@ describe("PluginProviderModelPicker", () => {
 
   it("steps through ranked choices, restores the previous effort and falls back for custom choices", () => {
     const { queryClient, wrapper } = createQueryClientTestHarness();
-    const config = makeSystemConfig();
-    queryClient.setQueryData(systemConfigQueryKey(), {
-      ...config,
-      experiments: { ...config.experiments, reasoningSlider: true },
-    });
     cacheCatalog(queryClient, "codex", {
       ...executionOptions([
         model(

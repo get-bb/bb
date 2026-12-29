@@ -115,4 +115,24 @@ describe("pluginRowSignals", () => {
       update: { kind: "update", version: "2.1.0" },
     });
   });
+
+  it.each([
+    ["standby", "Standby", "muted"],
+    ["waiting", "Waiting", "warning"],
+    ["active", "Degraded", "warning"],
+  ] as const)("shows a plugin that is %s as %s", (state, label, tone) => {
+    const detail = "Waiting for setting token";
+    expect(
+      pluginRowSignals(
+        plugin(
+          {},
+          {
+            status: "degraded",
+            statusDetail: detail,
+            context: { state, provides: [], requires: [], missing: [] },
+          },
+        ),
+      ).status,
+    ).toMatchObject({ label, tone, detail });
+  });
 });

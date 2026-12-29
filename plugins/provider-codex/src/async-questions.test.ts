@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { Interactions, People, Storage, Threads } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  makeThreadResponse,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { registerAsyncQuestions } from "./async-questions.js";
 import { CODEX_ASYNC_QUESTION_RENDERER_ID } from "./async-question-form.js";
 
@@ -27,7 +30,9 @@ function questionRow(seq: number, title = "Choose a, b, or c.") {
   };
 }
 
-function createHost(rows: ReturnType<typeof questionRow>[]): FakePluginHost {
+async function createHost(
+  rows: ReturnType<typeof questionRow>[],
+): Promise<FakePluginHost> {
   const host = createFakePluginHost({ pluginId: "provider-codex" });
   host.harness.sdk.stub(
     "threads.events.list",
@@ -35,8 +40,12 @@ function createHost(rows: ReturnType<typeof questionRow>[]): FakePluginHost {
       rows.filter((row) => row.seq > Number(args.afterSeq)),
   );
   host.harness.sdk.stub("threads.send", async () => ({}));
-  registerAsyncQuestions(
-    host.bb as unknown as Parameters<typeof registerAsyncQuestions>[0],
+  await startPlugin(
+    definePlugin({
+      inject: [Interactions, People, Storage, Threads],
+      apply: registerAsyncQuestions,
+    }),
+    { bb: host.bb },
   );
   return host;
 }
@@ -50,7 +59,7 @@ async function notify(host: FakePluginHost, providerId = "codex") {
 
 describe("Codex async questions", () => {
   it("asks once in the thread and sends the answer as a message", async () => {
-    const host = createHost([questionRow(5)]);
+    const host = await createHost([questionRow(5)]);
 
     await notify(host);
     await vi.waitFor(() =>
@@ -102,9 +111,30 @@ describe("Codex async questions", () => {
     });
   });
 
+  it("sends the answer as the person who gave it", async () => {
+    const host = await createHost([questionRow(5)]);
+    const people = host.harness.experimental_people;
+    const senders: (string | undefined)[] = [];
+    host.harness.sdk.stub("threads.send", async () => {
+      senders.push((await host.bb.internal_DO_NOT_USE_people.me())?.name);
+      return {};
+    });
+    await notify(host);
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    const { id } = host.harness.pendingInteractions[0]!;
+    await people.as(people.add("Sam"), async () =>
+      host.harness.submitInteraction(id, {
+        answers: { "question-1": { selected: ["option-1"] } },
+      }),
+    );
+    await vi.waitFor(() => expect(senders).toEqual(["Sam"]));
+  });
+
   it("shortens a question title too long for the card heading and keeps the full question (#4264)", async () => {
     const title = `${"Which of these should I pick? ".repeat(8)}Choose a, b, or c.`;
-    const host = createHost([questionRow(5, title)]);
+    const host = await createHost([questionRow(5, title)]);
 
     await notify(host);
     await vi.waitFor(() =>
@@ -120,7 +150,7 @@ describe("Codex async questions", () => {
   });
 
   it("opens every question without waiting for earlier answers", async () => {
-    const host = createHost([questionRow(5), questionRow(6)]);
+    const host = await createHost([questionRow(5), questionRow(6)]);
 
     await notify(host);
 
@@ -130,7 +160,7 @@ describe("Codex async questions", () => {
   });
 
   it("does not send anything when the question is dismissed", async () => {
-    const host = createHost([questionRow(5)]);
+    const host = await createHost([questionRow(5)]);
 
     await notify(host);
     await vi.waitFor(() =>
@@ -146,7 +176,7 @@ describe("Codex async questions", () => {
 
   it("writes the cursor only when a new event row moved it", async () => {
     const rows: ReturnType<typeof questionRow>[] = [];
-    const host = createHost(rows);
+    const host = await createHost(rows);
     const kvSet = vi.spyOn(host.bb.storage.kv, "set");
 
     await notify(host);
@@ -172,7 +202,7 @@ describe("Codex async questions", () => {
   });
 
   it("ignores threads from other providers", async () => {
-    const host = createHost([questionRow(5)]);
+    const host = await createHost([questionRow(5)]);
 
     await notify(host, "claude-code");
 

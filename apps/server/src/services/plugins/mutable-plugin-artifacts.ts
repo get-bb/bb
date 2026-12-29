@@ -9,13 +9,14 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { CORE_PLUGIN_DIRECTORIES, PLUGIN_SDK_VERSION } from "@bb/domain";
+import { PLUGIN_SDK_VERSION } from "@bb/domain";
 import {
   buildPluginHost,
   isIgnoredPluginDevPath,
   type PluginBuildToolchain,
 } from "@bb/plugin-build";
 import { validatePluginArtifactMeta } from "./app-bundle.js";
+import { pluginHostRuntimeDirectory } from "./plugin-host-snapshot.js";
 
 const hostBuildRecordSchema = z.object({
   rootDir: z.string(),
@@ -25,15 +26,7 @@ const hostBuildRecordSchema = z.object({
 });
 
 function hostBuildRecordPath(dataDir: string, pluginId: string): string {
-  const pluginKey = createHash("sha256").update(pluginId).digest("hex");
-  return join(
-    dataDir,
-    "plugins",
-    CORE_PLUGIN_DIRECTORIES.runtime,
-    "host",
-    pluginKey,
-    "build.json",
-  );
+  return join(pluginHostRuntimeDirectory(dataDir, pluginId), "build.json");
 }
 
 export async function isMutableArtifactStale(

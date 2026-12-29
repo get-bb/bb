@@ -1,0 +1,1 @@
+ALTER TABLE `hosts` ADD `others_max_permission_mode` text;

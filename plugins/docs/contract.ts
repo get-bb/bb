@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import { proposalSchema } from "./proposals.js";
 
@@ -189,12 +189,14 @@ export const syncDeleteSchema = z
 export type Vault = z.infer<typeof vaultSchema>;
 export type OpenerSource = z.infer<typeof openerSourceSchema>;
 
-export const docsRpcContract = defineRpcContract({
-  readProposal: {
+export const Docs = defineService("simple-notes", {
+  readProposal: method({
+    alias: "readProposal",
     input: z.object({ vaultId: vaultIdSchema, path: vaultPathSchema }).strict(),
     output: proposalSchema.nullable(),
-  },
-  proposeNote: {
+  }),
+  proposeNote: method({
+    alias: "proposeNote",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -205,8 +207,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: proposalSchema,
-  },
-  updateProposal: {
+  }),
+  updateProposal: method({
+    alias: "updateProposal",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -216,8 +219,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: proposalSchema,
-  },
-  resolveProposal: {
+  }),
+  resolveProposal: method({
+    alias: "resolveProposal",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -227,8 +231,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: proposalSchema,
-  },
-  syncSnapshot: {
+  }),
+  syncSnapshot: method({
+    alias: "syncSnapshot",
     input: z
       .object({ vaultId: vaultIdSchema, scope: syncScopeSchema })
       .strict(),
@@ -240,8 +245,9 @@ export const docsRpcContract = defineRpcContract({
         directories: z.array(vaultPathSchema),
       })
       .strict(),
-  },
-  syncApply: {
+  }),
+  syncApply: method({
+    alias: "syncApply",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -273,8 +279,9 @@ export const docsRpcContract = defineRpcContract({
         ),
       })
       .strict(),
-  },
-  listNotes: {
+  }),
+  listNotes: state({
+    alias: "listNotes",
     input: z.object({ vaultId: vaultIdSchema }).strict(),
     output: z
       .object({
@@ -304,17 +311,19 @@ export const docsRpcContract = defineRpcContract({
         error: z.string().nullable(),
       })
       .strict(),
-    tags: (_input, output) => [
+    tags: ({ output }) => [
       VAULTS_TAG,
       vaultTag(output.vault.id),
       treeTag(output.vault.id),
     ],
-  },
-  readNote: {
+  }),
+  readNote: method({
+    alias: "readNote",
     input: z.object({ vaultId: vaultIdSchema, path: vaultPathSchema }).strict(),
     output: fileReadSchema,
-  },
-  readDocument: {
+  }),
+  readDocument: state({
+    alias: "readDocument",
     input: z
       .object({ vaultId: z.string().min(1), path: vaultPathSchema })
       .strict(),
@@ -328,9 +337,10 @@ export const docsRpcContract = defineRpcContract({
         preview: previewSchema,
       })
       .strict(),
-    tags: (_input, output) => documentTags(output.vaultId, output.path),
-  },
-  saveDocument: {
+    tags: ({ output }) => documentTags(output.vaultId, output.path),
+  }),
+  saveDocument: method({
+    alias: "saveDocument",
     input: z
       .object({
         vaultId: z.string().min(1),
@@ -341,8 +351,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ path: z.string().min(1), sha256: z.string() }).strict(),
-  },
-  saveNote: {
+  }),
+  saveNote: method({
+    alias: "saveNote",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -352,8 +363,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: fileWriteSchema,
-  },
-  createNote: {
+  }),
+  createNote: method({
+    alias: "createNote",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -363,8 +375,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: pathResultSchema,
-  },
-  deletePath: {
+  }),
+  deletePath: method({
+    alias: "deletePath",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -373,12 +386,14 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: okResultSchema,
-  },
-  createFolder: {
+  }),
+  createFolder: method({
+    alias: "createFolder",
     input: z.object({ vaultId: vaultIdSchema, path: vaultPathSchema }).strict(),
     output: pathResultSchema,
-  },
-  reorderFiles: {
+  }),
+  reorderFiles: method({
+    alias: "reorderFiles",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -387,8 +402,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ paths: z.array(vaultPathSchema) }).strict(),
-  },
-  movePath: {
+  }),
+  movePath: method({
+    alias: "movePath",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -397,8 +413,9 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: pathResultSchema,
-  },
-  createVault: {
+  }),
+  createVault: method({
+    alias: "createVault",
     input: z
       .object({
         name: z.string().min(1),
@@ -407,12 +424,14 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: vaultSchema,
-  },
-  removeVault: {
+  }),
+  removeVault: method({
+    alias: "removeVault",
     input: z.object({ vaultId: z.string().min(1) }).strict(),
     output: okResultSchema,
-  },
-  uploadAttachment: {
+  }),
+  uploadAttachment: method({
+    alias: "uploadAttachment",
     input: z
       .object({
         vaultId: vaultIdSchema,
@@ -428,16 +447,18 @@ export const docsRpcContract = defineRpcContract({
         result: fileWriteSchema,
       })
       .strict(),
-  },
-  preparePreview: {
+  }),
+  preparePreview: state({
+    alias: "preparePreview",
     input: z.object({ vaultId: vaultIdSchema, path: vaultPathSchema }).strict(),
     output: previewSchema,
-    tags: (input) =>
+    tags: ({ input }) =>
       input.vaultId === undefined
         ? []
         : documentTags(input.vaultId, input.path),
-  },
-  openFile: {
+  }),
+  openFile: state({
+    alias: "openFile",
     input: z
       .object({ source: openerSourceSchema, path: z.string().min(1) })
       .strict(),
@@ -448,9 +469,10 @@ export const docsRpcContract = defineRpcContract({
         previewPath: z.string(),
       })
       .strict(),
-    tags: (input) => [openedFileTag(input.source, input.path)],
-  },
-  saveOpenedFile: {
+    tags: ({ input }) => [openedFileTag(input.source, input.path)],
+  }),
+  saveOpenedFile: method({
+    alias: "saveOpenedFile",
     input: z
       .object({
         source: openerSourceSchema,
@@ -460,5 +482,5 @@ export const docsRpcContract = defineRpcContract({
       })
       .strict(),
     output: fileWriteSchema,
-  },
+  }),
 });

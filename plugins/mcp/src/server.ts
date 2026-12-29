@@ -1,10 +1,12 @@
+import { Cli, Http, Server, type Client } from "@get-bb/plugin";
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-  type JsonValue,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
+import { Account, type AccountFetchInput } from "@get-bb/plugins/account";
 import { z } from "zod";
 import { createCliRunner } from "./cli-runner.js";
 import { createCommandIndexLoader } from "./command-index.js";
@@ -13,7 +15,6 @@ import { createBbMcpHttpHandler } from "./mcp-handler.js";
 const MCP_SERVER_VERSION = "0.1.0";
 const MCP_ROUTE_PATH = "/mcp";
 const MCP_OAUTH_SCOPE = "bb";
-const ACCOUNT_PLUGIN_ID = "bb-account";
 const GRANTS_PATH = "/api/mcp/grants";
 const GRANTS_REVOKE_PATH = "/api/mcp/grants/revoke";
 
@@ -21,27 +22,6 @@ const JSON_OPTION = {
   type: "boolean",
   description: "Emit machine-readable JSON",
 } as const;
-
-const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(jsonValueSchema),
-    z.record(z.string(), jsonValueSchema),
-  ]),
-);
-
-const accountStatusSchema = z.object({
-  state: z.string(),
-  account: z.object({ serverUrl: z.string() }).nullable(),
-});
-
-const accountFetchResultSchema = z.object({
-  status: z.number().int(),
-  body: jsonValueSchema.nullable(),
-});
 
 const grantSchema = z.object({
   id: z.string(),
@@ -57,12 +37,16 @@ const revokeBodySchema = z.object({ revoked: z.boolean() });
 
 type Grant = z.infer<typeof grantSchema>;
 
-function localMcpUrl(bb: BbPluginApi): string {
-  return `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${MCP_ROUTE_PATH}`;
+const inject = [Cli, Http, Server] as const;
+const optional = [Account] as const;
+type McpContext = ServerContext<typeof inject, readonly [], typeof optional>;
+
+function localMcpUrl(ctx: McpContext): string {
+  return `${ctx.server.loopbackBaseUrl}/api/v1/plugins/${ctx.pluginId}/http${MCP_ROUTE_PATH}`;
 }
 
-function notSignedIn(): PluginCliError {
-  return new PluginCliError("This bb is not signed in to a bb account.", {
+function notSignedIn(): CliError {
+  return new CliError("This bb is not signed in to a bb account.", {
     code: "not_signed_in",
     hint: "Run `bb account login`, then try again. Remote MCP access goes through bb connect.",
   });
@@ -76,67 +60,69 @@ function formatGrant(grant: Grant): string {
   return `${grant.id}  ${grant.clientName}  connected ${new Date(grant.createdAt).toISOString()}  ${lastUsed}`;
 }
 
-export default async function mcpPlugin(bb: BbPluginApi): Promise<void> {
+export default definePlugin({ inject, optional, apply });
+
+function apply(ctx: McpContext): void {
   const runCli = createCliRunner({
     env: process.env,
     server: () => ({
-      url: bb.server.loopbackBaseUrl,
-      dataDir: bb.server.experimental_dataDir,
+      url: ctx.server.loopbackBaseUrl,
+      dataDir: ctx.server.dataDir,
     }),
   });
   const handler = createBbMcpHttpHandler(
     { runCli, loadCommandIndex: createCommandIndexLoader(runCli) },
     MCP_SERVER_VERSION,
-    (error) => bb.log.warn(`MCP request failed: ${error.message}`),
+    (error) => ctx.log.warn(`MCP request failed: ${error.message}`),
   );
-  bb.onDispose(() => handler.close());
+  ctx.effect(() => () => handler.close());
 
   for (const method of ["POST", "GET", "DELETE"]) {
-    bb.http.route(
+    ctx.http.route(
       method,
       MCP_ROUTE_PATH,
       (context) => handler.fetch(context.req.raw),
-      { auth: "local", experimental_oauthScope: MCP_OAUTH_SCOPE },
+      { auth: "local", oauthScope: MCP_OAUTH_SCOPE },
     );
   }
 
-  async function remoteMcpUrl(): Promise<string | null> {
-    const status = await bb.sdk.plugins.callRpc({
-      pluginId: ACCOUNT_PLUGIN_ID,
-      method: "bb-account.v1.status",
-      input: {},
-      outputSchema: accountStatusSchema,
+  let running: Client<typeof Account> | null = null;
+  ctx.inject([Account], ({ bbAccount }) => {
+    running = bbAccount;
+    return () => {
+      running = null;
+    };
+  });
+  function account(): Client<typeof Account> {
+    if (running !== null) return running;
+    throw new CliError("The bb account plugin is not running.", {
+      code: "account_unavailable",
+      hint: "Turn it on under Settings, Plugins.",
     });
+  }
+
+  async function remoteMcpUrl(): Promise<string | null> {
+    const status = await account().status();
     return status.account === null
       ? null
       : `${status.account.serverUrl.replace(/\/+$/u, "")}${MCP_ROUTE_PATH}`;
   }
 
   async function accountFetch<T>(
-    request: {
-      method: "GET" | "POST";
-      path: string;
-      body: JsonValue;
-    },
+    request: Pick<AccountFetchInput, "method" | "path" | "body">,
     schema: z.ZodType<T>,
   ): Promise<T> {
-    const result = await bb.sdk.plugins.callRpc({
-      pluginId: ACCOUNT_PLUGIN_ID,
-      method: "bb-account.v1.fetch",
-      input: { target: "api", ...request },
-      outputSchema: accountFetchResultSchema,
-    });
+    const result = await account().fetch({ target: "api", ...request });
     if (result.status === 401) throw notSignedIn();
     if (result.status !== 200) {
-      throw new PluginCliError(
-        `The bb account service answered ${result.status}.`,
-        { code: "account_request_failed" },
-      );
+      throw new CliError(`The bb account service answered ${result.status}.`, {
+        code: "account_request_failed",
+      });
     }
     return schema.parse(result.body);
   }
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "mcp",
       summary: "Let ChatGPT, Claude and other MCP clients control this bb",
@@ -147,7 +133,7 @@ export default async function mcpPlugin(bb: BbPluginApi): Promise<void> {
           summary: "Show the MCP addresses for this bb",
           options: { json: JSON_OPTION },
           async run(input) {
-            const localUrl = localMcpUrl(bb);
+            const localUrl = localMcpUrl(ctx);
             let remoteUrl: string | null = null;
             let accountError: string | null = null;
             try {
@@ -210,7 +196,7 @@ export default async function mcpPlugin(bb: BbPluginApi): Promise<void> {
               revokeBodySchema,
             );
             if (!revoked) {
-              throw new PluginCliError(`No connected app has id ${grantId}.`, {
+              throw new CliError(`No connected app has id ${grantId}.`, {
                 code: "unknown_grant",
                 hint: "Run `bb mcp clients` for the ids.",
               });

@@ -13,18 +13,19 @@ import {
 import { isAbsolute, join } from "node:path";
 import { tmpdir } from "node:os";
 import Database from "better-sqlite3";
-import {
-  experimental_BbHttpError,
-  type PluginCliRegistration,
-} from "@get-bb/plugin-sdk";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  experimental_createDescendantPipe,
-  experimental_createProcessLifeline,
-  experimental_trackChildProcesses,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import {
+  createDescendantPipe,
+  createProcessLifeline,
+  trackChildProcesses,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
+import { type PluginCliRegistration } from "@get-bb/plugin-sdk";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   claimAutomationScheduledRun,
   closeAutomationRun,
@@ -62,15 +63,12 @@ import { sweepDueAutomations } from "./sweep.js";
 import { createTestService as createAutomationService } from "./test-service.js";
 import { registerAutomationCli } from "./cli.js";
 import { automationScriptDir, scriptsRoot } from "./script-files.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import {
   automationDetailResponseSchema,
   automationRunListResponseSchema,
   automationRunRpcResponseSchema,
 } from "./schemas.js";
-
-const plugin = testFactory(entry);
 
 const BASH_SCRIPT_RUNS_ARE_POSIX_ONLY =
   "script automations spawn `bash` by name, which Windows does not provide";
@@ -520,7 +518,7 @@ describe("startup reconciliation", () => {
       get: async ({ threadId }) => {
         const value = threads.get(threadId);
         if (value === null) {
-          throw new experimental_BbHttpError({
+          throw new HttpError({
             status: 404,
             code: null,
             message: "not found",
@@ -964,13 +962,14 @@ describe("automation data access", () => {
         },
         db,
         {
-          fallback: async () => {
+          readDecision: async () => {
             throw new Error("not expected");
           },
           threads: unusedThreads,
           pluginDataDir: "/tmp",
           serverHostId: "host_server",
           scriptRuns: createScriptRunScope(),
+          signal: new AbortController().signal,
           now: 1000,
         },
       );
@@ -2258,7 +2257,7 @@ describe("script process containment", () => {
       const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-worker-"));
       const scriptDir = automationScriptDir(pluginDataDir, "auto_worker");
       const release = join(pluginDataDir, "release");
-      const lifeline = await experimental_createProcessLifeline();
+      const lifeline = await createProcessLifeline();
       try {
         await mkdir(scriptDir, { recursive: true });
         await writeFile(
@@ -2305,8 +2304,8 @@ describe("script process containment", () => {
     skip,
   }) => {
     skip(process.platform === "win32", BASH_SCRIPT_RUNS_ARE_POSIX_ONLY);
-    const lifeline = await experimental_createProcessLifeline();
-    const children = experimental_trackChildProcesses();
+    const lifeline = await createProcessLifeline();
+    const children = trackChildProcesses();
     const host = createFakePluginHost({
       pluginId: "automations",
       sdk: {
@@ -2327,7 +2326,7 @@ describe("script process containment", () => {
         },
       },
     });
-    await plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(entry, { bb: host.bb });
     try {
       const automation = v.parse(
         automationDetailResponseSchema,
@@ -2355,9 +2354,9 @@ describe("script process containment", () => {
       const [descendant] = await lifeline.waitForHolders(1);
       expect(children.running()).not.toEqual([]);
 
-      const reloaded = await host.harness.reload(
-        plugin as unknown as Parameters<typeof host.harness.reload>[0],
-      );
+      const reloaded = await host.harness.reload(async (bb) => {
+        await startPlugin(entry, { bb });
+      });
       const { runs } = v.parse(
         automationRunListResponseSchema,
         await reloaded.harness.callRpc("automations_runs", {
@@ -2427,7 +2426,7 @@ describe("script process containment", () => {
     );
     const scriptDir = automationScriptDir(pluginDataDir, "auto_timeout");
     await mkdir(scriptDir, { recursive: true });
-    const descendant = await experimental_createDescendantPipe();
+    const descendant = await createDescendantPipe();
     await writeFile(
       join(scriptDir, "script.sh"),
       `sleep 30 > "${descendant.path}" &\nchild_pid=$!\nwait $child_pid\n`,

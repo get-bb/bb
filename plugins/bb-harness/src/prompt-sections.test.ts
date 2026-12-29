@@ -293,9 +293,7 @@ function buildRealBuiltInTools(): {
       read: () => Promise.reject(new Error("unused")),
       write: () => Promise.reject(new Error("unused")),
     },
-    client: {
-      call: () => Promise.reject(new Error("unused")),
-    } as never,
+    client: {} as never,
     machines: {
       list: () => Promise.resolve([]),
       resolve: () => Promise.reject(new Error("unused")),
@@ -331,6 +329,7 @@ function buildRealBuiltInTools(): {
     notices: {
       deliver: () => Promise.resolve(),
       busy: () => Promise.resolve(false),
+      held: () => false,
     },
     views: { show: () => Promise.resolve() },
   });
@@ -343,6 +342,7 @@ function buildRealBuiltInTools(): {
     providerId: "bb-harness",
   });
   const skillTool = createSkillTool({
+    enabled: () => true,
     skills: () => ({
       list: () => Promise.resolve({ skills: [] }),
       getContent: () => Promise.resolve({ content: "" }),
@@ -353,9 +353,7 @@ function buildRealBuiltInTools(): {
       list: () => Promise.resolve([]),
       resolve: () => Promise.reject(new Error("unused")),
     } as never,
-    client: {
-      call: () => Promise.reject(new Error("unused")),
-    } as never,
+    client: {} as never,
   });
   const webSearch = createWebSearchTool({
     signIn: () => Promise.resolve(undefined),

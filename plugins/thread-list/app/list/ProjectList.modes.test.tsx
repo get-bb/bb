@@ -26,10 +26,10 @@ import type {
   SidebarSectionId,
 } from "../model/sidebar-section-id.js";
 import {
-  installTestPluginRuntime,
-  renderSlot,
+  loadPluginApp,
   type PluginSdkTestFakes,
-} from "@get-bb/plugin-sdk/testing/app";
+  renderSlot,
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   collapsedSidebarSectionIdsAtom,
   sidebarCollapsedMachinesAtom,
@@ -55,7 +55,9 @@ vi.mock("../model/machine-thread-groups.js", async (importOriginal) => {
   };
 });
 
-installTestPluginRuntime();
+const app = await loadPluginApp(() => import("../../app"), {
+  pluginId: "thread-list",
+});
 const { ActiveSidebarModeSections, MachineModeSections } =
   await import("./ProjectList.js");
 const { useSidebarModeSectionOrder } =
@@ -240,12 +242,13 @@ function renderMachineMode(
               ? {
                   id: thread.host.id,
                   name: hosts[thread.host.id] ?? "",
-                  experimental_icon: thread.host.experimental_icon,
+                  icon: thread.host.icon,
                 }
               : null,
         })),
       },
       sdk,
+      appContext: app,
     },
   );
 }
@@ -331,7 +334,7 @@ describe("sidebar organization mode sections", () => {
           host: {
             id: "host_rename",
             name: "host_rename",
-            experimental_icon: "machine:unknown",
+            icon: "machine:unknown",
           },
         }),
       ],

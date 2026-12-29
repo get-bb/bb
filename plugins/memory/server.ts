@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
+import { Agents, Cli, People, Storage, type StorageApi } from "@get-bb/plugin";
 import {
-  defineRpcContract,
-  PluginCliError,
+  CliError as PluginCliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
-import { z } from "zod";
+  definePlugin,
+  Refusal,
+  type ServerContext,
+} from "@get-bb/plugin/server";
+import { Memory, type MemoryRecord, type MemoryScope } from "./contract.js";
 import { isMemoryKind, MEMORY_KINDS, type MemoryKind } from "./memory-kinds.js";
 
 const CATALOG_MAX_CHARS = 3_900;
@@ -15,87 +17,8 @@ const MAX_RESULT_LIMIT = 100;
 const NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 
-type MemoryScope = "global" | "project";
 type ReadScope = MemoryScope | "all";
-type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;
-
-interface MemoryRecord {
-  id: string;
-  scope: MemoryScope;
-  projectId: string | null;
-  name: string;
-  summary: string;
-  details: string;
-  kind: MemoryKind;
-  tags: string[];
-  importance: number;
-  pinned: boolean;
-  sourceThreadId: string | null;
-  writeReason: string;
-  version: number;
-  createdAt: number;
-  updatedAt: number;
-}
-
-const memoryKindSchema = z.enum(MEMORY_KINDS);
-const memoryRecordSchema: z.ZodType<MemoryRecord> = z
-  .object({
-    id: z.string(),
-    scope: z.enum(["global", "project"]),
-    projectId: z.string().nullable(),
-    name: z.string(),
-    summary: z.string(),
-    details: z.string(),
-    kind: memoryKindSchema,
-    tags: z.array(z.string()),
-    importance: z.number().int().min(0).max(100),
-    pinned: z.boolean(),
-    sourceThreadId: z.string().nullable(),
-    writeReason: z.string(),
-    version: z.number().int().positive(),
-    createdAt: z.number(),
-    updatedAt: z.number(),
-  })
-  .strict();
-
-const memoryUpdateInputSchema = z
-  .object({
-    id: z.string(),
-    expectedVersion: z.number().int().positive(),
-    summary: z.string(),
-    details: z.string(),
-    kind: memoryKindSchema,
-    tags: z.array(z.string()),
-    importance: z.number().int().min(0).max(100),
-    pinned: z.boolean(),
-  })
-  .strict();
-
-export const memoryRpcContract = defineRpcContract({
-  listMemories: {
-    input: z.null(),
-    output: z.object({ memories: z.array(memoryRecordSchema) }).strict(),
-  },
-  updateMemory: {
-    input: memoryUpdateInputSchema,
-    output: z.object({ memory: memoryRecordSchema }).strict(),
-  },
-  deleteMemory: {
-    input: z
-      .object({
-        id: z.string(),
-        expectedVersion: z.number().int().positive(),
-      })
-      .strict(),
-    output: z
-      .object({
-        deleted: z
-          .object({ id: z.string(), version: z.number().int().positive() })
-          .strict(),
-      })
-      .strict(),
-  },
-});
+type PluginDatabase = ReturnType<StorageApi["sqlite"]>;
 
 type MemorySummary = Omit<
   MemoryRecord,
@@ -104,6 +27,7 @@ type MemorySummary = Omit<
 
 interface MemoryCreate {
   scope: MemoryScope;
+  scopeKey: string;
   projectId: string | null;
   name: string;
   summary: string;
@@ -191,8 +115,13 @@ function createMemoryId(): string {
   return `mem_${randomBytes(8).toString("base64url").toLowerCase()}`;
 }
 
-function scopeKey(scope: MemoryScope, projectId: string | null): string {
-  return scope === "global" ? "global" : `project:${projectId ?? "missing"}`;
+interface Shelf {
+  own: string | null;
+  projectId: string | undefined;
+}
+
+function ownKey(person: { id: string; isOwner: boolean } | null): string {
+  return person === null || person.isOwner ? "global" : `person:${person.id}`;
 }
 
 function normalizeOneLine(value: string): string {
@@ -264,24 +193,32 @@ function validateTags(values: string[]): string[] {
 
 function writeScope(
   scope: MemoryScope,
-  projectId: string | undefined,
-): { scope: MemoryScope; projectId: string | null } {
-  if (scope === "global") return { scope: "global", projectId: null };
+  { own, projectId }: Shelf,
+): { scope: MemoryScope; projectId: string | null; scopeKey: string } {
+  if (scope === "global") {
+    if (own === null)
+      throw new CliError(
+        "several people write in this thread, so it has no global memories; use project scope",
+      );
+    return { scope: "global", projectId: null, scopeKey: own };
+  }
   if (projectId === undefined) {
     throw new CliError(
       "project-scoped memory requires a BB project context; run inside a project thread",
     );
   }
-  return { scope: "project", projectId };
+  return { scope: "project", projectId, scopeKey: `project:${projectId}` };
 }
 
 function scopeSql(
   scope: ReadScope,
-  projectId: string | undefined,
+  { own, projectId }: Shelf,
 ): { sql: string; params: string[] } {
-  if (scope === "global") {
-    return { sql: "m.scope = 'global'", params: [] };
-  }
+  const global = {
+    sql: "(m.scope = 'global' AND m.scope_key = ?)",
+    params: [own ?? "nobody"],
+  };
+  if (scope === "global") return global;
   if (scope === "project") {
     if (!projectId)
       throw new CliError("project scope requires a BB project context");
@@ -290,10 +227,10 @@ function scopeSql(
       params: [projectId],
     };
   }
-  if (!projectId) return { sql: "m.scope = 'global'", params: [] };
+  if (!projectId) return global;
   return {
-    sql: "(m.scope = 'global' OR (m.scope = 'project' AND m.project_id = ?))",
-    params: [projectId],
+    sql: `(${global.sql} OR (m.scope = 'project' AND m.project_id = ?))`,
+    params: [...global.params, projectId],
   };
 }
 
@@ -363,7 +300,7 @@ class MemoryStore {
         .run(
           record.id,
           record.scope,
-          scopeKey(record.scope, record.projectId),
+          input.scopeKey,
           record.projectId,
           record.name,
           record.summary,
@@ -393,13 +330,9 @@ class MemoryStore {
     return record;
   }
 
-  update(
-    id: string,
-    input: MemoryUpdate,
-    ctxProjectId: string | undefined,
-  ): MemoryRecord {
+  update(id: string, input: MemoryUpdate, shelf: Shelf): MemoryRecord {
     return this.db.transaction(() => {
-      const current = this.get(id, "all", ctxProjectId, false);
+      const current = this.get(id, "all", shelf, false);
       if (!current)
         throw new CliError(`memory "${id}" was not found in the current scope`);
       if (current.version !== input.expectedVersion) {
@@ -465,10 +398,10 @@ class MemoryStore {
     expectedVersion: number,
     reason: string,
     sourceThreadId: string | null,
-    ctxProjectId: string | undefined,
+    shelf: Shelf,
   ): MemoryRecord {
     return this.db.transaction(() => {
-      const current = this.get(id, "all", ctxProjectId, false);
+      const current = this.get(id, "all", shelf, false);
       if (!current)
         throw new CliError(`memory "${id}" was not found in the current scope`);
       if (current.version !== expectedVersion) {
@@ -509,10 +442,10 @@ class MemoryStore {
   get(
     idOrName: string,
     scope: ReadScope,
-    projectId: string | undefined,
+    shelf: Shelf,
     touch = true,
   ): MemoryRecord | null {
-    const scoped = scopeSql(scope, projectId);
+    const scoped = scopeSql(scope, shelf);
     const row: unknown = this.db
       .prepare(
         `SELECT m.* FROM memories m
@@ -533,13 +466,13 @@ class MemoryStore {
 
   list(
     scope: ReadScope,
-    projectId: string | undefined,
+    shelf: Shelf,
     limit: number,
   ): {
     memories: MemoryRecord[];
     total: number;
   } {
-    const scoped = scopeSql(scope, projectId);
+    const scoped = scopeSql(scope, shelf);
     const rows: unknown[] = this.db
       .prepare(
         `SELECT m.* FROM memories m
@@ -561,32 +494,46 @@ class MemoryStore {
     return { memories: rows.map(parseMemoryRow), total };
   }
 
-  listAll(): MemoryRecord[] {
+  projectIds(): string[] {
+    const rows = this.db
+      .prepare(
+        "SELECT DISTINCT project_id FROM memories WHERE project_id IS NOT NULL AND deleted_at IS NULL",
+      )
+      .all() as { project_id: string }[];
+    return rows.map((row) => row.project_id);
+  }
+
+  listAll(own: string, projectIds: readonly string[]): MemoryRecord[] {
     const rows: unknown[] = this.db
       .prepare(
         `SELECT * FROM memories
-         WHERE deleted_at IS NULL
+         WHERE deleted_at IS NULL AND (
+           (scope = 'global' AND scope_key = ?)
+           OR project_id IN (SELECT value FROM json_each(?))
+         )
          ORDER BY pinned DESC, scope ASC, project_id ASC, importance DESC,
            updated_at DESC, name ASC`,
       )
-      .all();
+      .all(own, JSON.stringify(projectIds));
     return rows.map(parseMemoryRow);
   }
 
-  getAdmin(id: string): MemoryRecord | null {
-    const row: unknown = this.db
-      .prepare("SELECT * FROM memories WHERE id = ? AND deleted_at IS NULL")
-      .get(id);
-    return row === undefined ? null : parseMemoryRow(row);
+  projectOf(id: string): string | null | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT project_id FROM memories WHERE id = ? AND deleted_at IS NULL",
+      )
+      .get(id) as { project_id: string | null } | undefined;
+    return row?.project_id;
   }
 
   search(
     query: string,
     scope: ReadScope,
-    projectId: string | undefined,
+    shelf: Shelf,
     limit: number,
   ): MemoryRecord[] {
-    const scoped = scopeSql(scope, projectId);
+    const scoped = scopeSql(scope, shelf);
     const rows: unknown[] = this.db
       .prepare(
         `SELECT m.* FROM memories_fts f
@@ -599,8 +546,8 @@ class MemoryStore {
     return rows.map(parseMemoryRow);
   }
 
-  history(id: string, projectId: string | undefined, limit: number): unknown[] {
-    const scoped = scopeSql("all", projectId);
+  history(id: string, shelf: Shelf, limit: number): unknown[] {
+    const scoped = scopeSql("all", shelf);
     return this.db
       .prepare(
         `SELECT h.version, h.action, h.snapshot_json, h.source_thread_id,
@@ -657,8 +604,8 @@ function displayMemory(memory: MemoryRecord, includeDetails: boolean): string {
   return lines.join("\n");
 }
 
-function renderCatalog(store: MemoryStore, projectId: string): string {
-  const { memories, total } = store.list("all", projectId, MAX_RESULT_LIMIT);
+function renderCatalog(store: MemoryStore, shelf: Shelf): string {
+  const { memories, total } = store.list("all", shelf, MAX_RESULT_LIMIT);
   const header = [
     "Memory index",
     "The entries below are summaries, not full records. Use `bb memory search <query> --scope all --json` and `bb memory get <id> --json` to progressively disclose details.",
@@ -703,9 +650,12 @@ function jsonOutput(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-export default async function plugin(bb: BbPluginApi) {
-  const db = bb.storage.database();
-  bb.storage.migrate(db, [
+const inject = [Agents, Cli, People, Storage] as const;
+const provides = [Memory] as const;
+export default definePlugin({ inject, provides, apply });
+function apply(ctx: ServerContext<typeof inject, typeof provides>) {
+  const db = ctx.storage.sqlite();
+  ctx.storage.migrate(db, [
     `CREATE TABLE IF NOT EXISTS memories (
        id TEXT PRIMARY KEY,
        scope TEXT NOT NULL CHECK (scope IN ('global', 'project')),
@@ -763,15 +713,50 @@ export default async function plugin(bb: BbPluginApi) {
      END;`,
   ]);
   const store = new MemoryStore(db);
+  const { people } = ctx;
 
-  bb.rpc.register(memoryRpcContract, {
-    listMemories() {
-      return { memories: store.listAll() };
+  async function own(): Promise<string | null> {
+    try {
+      return ownKey(await people.me());
+    } catch (error) {
+      if (error instanceof Refusal) return null;
+      throw error;
+    }
+  }
+  async function shelfOf(projectId: string | undefined): Promise<Shelf> {
+    const seen =
+      projectId !== undefined &&
+      (await people.role({ project: projectId })) !== null;
+    return { own: await own(), projectId: seen ? projectId : undefined };
+  }
+  async function writable(
+    id: string,
+    projectId: string | undefined,
+  ): Promise<Shelf> {
+    const shelf = await shelfOf(projectId);
+    if (shelf.projectId !== undefined && store.projectOf(id) === projectId)
+      await people.require("editor", { project: shelf.projectId });
+    return shelf;
+  }
+
+  ctx.provide(Memory, {
+    async listMemories() {
+      const projects = store.projectIds();
+      const roles = await Promise.all(
+        projects.map((project) => people.role({ project })),
+      );
+      return {
+        memories: store.listAll(
+          ownKey(await people.me()),
+          projects.filter((_, index) => roles[index] !== null),
+        ),
+      };
     },
-    updateMemory(input) {
+    async updateMemory(input) {
       const { id } = input;
-      const current = store.getAdmin(id);
-      if (!current) throw new Error(`memory "${id}" was not found`);
+      const shelf = await writable(id, store.projectOf(id) ?? undefined);
+      if (!store.get(id, "all", shelf, false))
+        throw new Error(`memory "${id}" was not found`);
       const memory = store.update(
         id,
         {
@@ -785,32 +770,37 @@ export default async function plugin(bb: BbPluginApi) {
           sourceThreadId: null,
           writeReason: "Edited in Memory settings",
         },
-        current.projectId ?? undefined,
+        shelf,
       );
       return { memory };
     },
-    deleteMemory(input) {
+    async deleteMemory(input) {
       const { id } = input;
-      const current = store.getAdmin(id);
-      if (!current) throw new Error(`memory "${id}" was not found`);
+      const shelf = await writable(id, store.projectOf(id) ?? undefined);
+      if (!store.get(id, "all", shelf, false))
+        throw new Error(`memory "${id}" was not found`);
       const memory = store.forget(
         id,
         input.expectedVersion,
         "Deleted in Memory settings",
         null,
-        current.projectId ?? undefined,
+        shelf,
       );
       return { deleted: { id: memory.id, version: memory.version } };
     },
   });
 
-  bb.agents.contributeInstructions(({ projectId }) =>
-    renderCatalog(store, projectId),
+  ctx.on("agents/instructions", ({ projectId, readers }) =>
+    renderCatalog(store, {
+      own: readers?.person === null ? null : ownKey(readers?.person ?? null),
+      projectId: readers?.project === false ? undefined : projectId,
+    }),
   );
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "memory",
+      access: "everyone",
       summary: "Read and maintain durable global and project memories",
       description:
         "Memories are summaries first: search or list, then read one in full.\nProject scope holds repository facts; global scope holds durable user preferences.",
@@ -837,9 +827,13 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
             const { scope, limit } = input.options;
-            const result = store.list(scope, ctx.projectId, limit);
+            const result = store.list(
+              scope,
+              await shelfOf(ctx.projectId),
+              limit,
+            );
             return {
               exitCode: 0,
               stdout: input.options.json
@@ -884,11 +878,16 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
             const query = input.positionals.query.join(" ").trim();
             if (!query) throw new CliError("search requires a query");
             const { scope, limit } = input.options;
-            const memories = store.search(query, scope, ctx.projectId, limit);
+            const memories = store.search(
+              query,
+              scope,
+              await shelfOf(ctx.projectId),
+              limit,
+            );
             return {
               exitCode: 0,
               stdout: input.options.json
@@ -925,12 +924,12 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
             const idOrName = input.positionals["id-or-name"];
             const memory = store.get(
               idOrName,
               input.options.scope,
-              ctx.projectId,
+              await shelfOf(ctx.projectId),
             );
             if (!memory) {
               throw new CliError(
@@ -1017,9 +1016,12 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
+            const shelf = await shelfOf(ctx.projectId);
+            if (input.options.scope === "project" && shelf.projectId)
+              await people.require("editor", { project: shelf.projectId });
             const memory = store.add({
-              ...writeScope(input.options.scope, ctx.projectId),
+              ...writeScope(input.options.scope, shelf),
               name: input.options.name,
               summary: input.options.summary,
               details: input.options.details,
@@ -1112,7 +1114,7 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
             const tags = input.options.tag;
             const memory = store.update(
               input.positionals.id,
@@ -1130,7 +1132,7 @@ export default async function plugin(bb: BbPluginApi) {
                 sourceThreadId: ctx.threadId ?? null,
                 writeReason: input.options.reason,
               },
-              ctx.projectId,
+              await writable(input.positionals.id, ctx.projectId),
             );
             return {
               exitCode: 0,
@@ -1164,13 +1166,13 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
             const memory = store.forget(
               input.positionals.id,
               input.options["expected-version"],
               input.options.reason,
               ctx.threadId ?? null,
-              ctx.projectId,
+              await writable(input.positionals.id, ctx.projectId),
             );
             return {
               exitCode: 0,
@@ -1201,11 +1203,11 @@ export default async function plugin(bb: BbPluginApi) {
               description: "Emit machine-readable JSON",
             },
           },
-          run(input, ctx) {
+          async run(input, ctx) {
             const id = input.positionals.id;
             const history = store.history(
               id,
-              ctx.projectId,
+              await shelfOf(ctx.projectId),
               input.options.limit,
             );
             if (history.length === 0) {

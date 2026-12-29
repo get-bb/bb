@@ -1,20 +1,23 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
-  retryAvailabilityMethod,
-  type RetryAvailability,
-} from "./retry-contract.js";
-import {
+  UsageSources,
   usageMeasurementSchema,
-  usageResourceListSchema,
-  usageListMethod,
-  usageFetchMethod,
-} from "./usage-contract.js";
+} from "bb-plugin-bb--provider-usage/contract";
+import {
+  ProviderRetry,
+  type RetryAvailability,
+} from "bb-plugin-provider-retry/contract";
+import { retryAvailabilityMethod } from "./retry-contract.js";
+import { usageListMethod, usageFetchMethod } from "./usage-contract.js";
 import fs from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
@@ -32,15 +35,18 @@ import {
 } from "./contracts.js";
 import { z } from "zod";
 import { PARENT_TOKEN_ENV, PARENT_URL_ENV } from "./parent-pool.js";
-import { pluginRouteMethod, pluginRouteSchema } from "./plugin-route.js";
+import { pluginRouteMethod, pluginRouteSchema } from "../contract.js";
 import { AccountStore, HubTokenStore } from "./store.js";
 import {
   createAccountPoolPlugin,
   helloResponse,
   type AccountPoolPluginOptions,
 } from "./server.js";
-const testPool = (...options: Parameters<typeof createAccountPoolPlugin>) =>
-  testFactory(createAccountPoolPlugin(...options));
+const testPool =
+  (...options: Parameters<typeof createAccountPoolPlugin>) =>
+  async (bb: ReturnType<typeof createFakePluginHost>["bb"]) => {
+    await startPlugin(createAccountPoolPlugin(...options), { bb });
+  };
 
 type UpstreamHandler = (
   request: IncomingMessage,
@@ -468,6 +474,31 @@ async function movePoolToOtherAccount(
 
 const EMPTY_USAGE_URL = "data:application/json,{}";
 const CODEX_USAGE_STUB_URL = "https://usage.example/wham/usage";
+
+describe("Account Pool RPC names", () => {
+  it("still answers account.remove, routing.set, codexLogin.cancel and token.rotate", async () => {
+    const fixture = await createFixture({ upstreamUrl: "http://127.0.0.1:9" });
+    const { callRpc } = fixture.host.harness.behavior;
+    expect(
+      await callRpc("routing.set", { provider: "codex", enabled: false }),
+    ).toEqual({ provider: "codex", enabled: false });
+    expect(await callRpc("status.get", null)).toMatchObject({
+      routing: { codex: false },
+    });
+    expect(
+      await callRpc("codexLogin.cancel", {
+        sessionId: crypto.randomUUID(),
+      }),
+    ).toEqual({ cancelled: false });
+    await expect(
+      callRpc("token.rotate", { machine: "no-such-machine" }),
+    ).rejects.toThrow("no-such-machine");
+    expect(await callRpc("account.remove", { id: fixture.account.id })).toEqual(
+      { removed: true },
+    );
+    expect(await callRpc("account.list", null)).toEqual([]);
+  });
+});
 
 describe("Account Pool plugin routes", () => {
   async function routeFor(fixture: Fixture, pluginId: string) {
@@ -1483,6 +1514,7 @@ describe("Account Pool plugin", () => {
         hostId: "host-one",
       }),
     ).resolves.toBeNull();
+    await host.harness.behavior.runService("accounts").done;
     expect(host.harness.inspection.needsConfigurationMessages).toEqual([
       "Add and enable a Claude or Codex account with `bb pool account add`.",
     ]);
@@ -8749,7 +8781,7 @@ it("publishes pooled subscription usage without a display plugin and does not in
     },
   });
   const apiKeyAccount = await addApiAccount(fixture, "sk-pay-as-you-go");
-  const inventory = usageResourceListSchema.parse(
+  const inventory = UsageSources.members.list.output.parse(
     await fixture.host.harness.behavior.callRpc(usageListMethod, {}),
   );
   expect(inventory.label).toBe("Account Pooler");
@@ -8784,6 +8816,39 @@ it("publishes pooled subscription usage without a display plugin and does not in
       (entry) => entry.method,
     ),
   ).toEqual(expect.arrayContaining([usageListMethod, usageFetchMethod]));
+});
+
+it("answers Provider Usage and Provider Retry when those plugins are on", async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bb-asked-pool-"));
+  const host = createFakePluginHost({
+    pluginId: "account-pool",
+    dataDir,
+    sdk: sdkStubs(),
+  });
+  const usage = fakeService(UsageSources);
+  const retry = fakeService(ProviderRetry);
+  try {
+    await startPlugin(createAccountPoolPlugin(), {
+      bb: host.bb,
+      services: [usage, retry],
+    });
+    const [list] = usage.listeners("list");
+    await expect(list!({})).resolves.toEqual({
+      label: "Account Pooler",
+      resources: [],
+    });
+    const [read] = usage.listeners("read");
+    await expect(
+      read!({ resourceId: "removed", refresh: false }),
+    ).rejects.toThrow("no longer exists");
+    const [availability] = retry.listeners("availability");
+    await expect(
+      availability!({ threadId: "thread", requestId: "request" }),
+    ).resolves.toEqual({ kind: "not-routed" });
+  } finally {
+    await host.harness.lifecycle.dispose();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
 });
 
 it("publishes an empty shared usage group before any accounts or settings are configured", async () => {
@@ -9430,3 +9495,176 @@ it("refreshes usage and drops a stale 5h window while a streaming request is in 
   }
   while (!(await reader.read()).done) {}
 });
+
+it.each(["empty", "malformed", "rate-limited"] as const)(
+  "reports %s usage checks through account refresh without discarding cached usage",
+  async (failure) => {
+    let now = Date.now();
+    let fail = false;
+    let calls = 0;
+    const { host, account } = await createFixture({
+      upstreamUrl: "https://upstream.example",
+      source: "oauth",
+      options: {
+        now: () => now,
+        usageUrl: "https://upstream.example/usage",
+        claudeLogin: async () =>
+          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+        fetch: async (input) => {
+          if (new URL(String(input)).pathname !== "/usage")
+            return Response.json({});
+          calls++;
+          if (fail) {
+            if (failure === "malformed")
+              return Response.json({ seven_day: { utilization: "invalid" } });
+            if (failure === "empty") return Response.json({});
+            return new Response(null, {
+              status: 429,
+              headers: { "retry-after": "300" },
+            });
+          }
+          return Response.json({
+            seven_day: {
+              utilization: 0,
+              resets_at: String(Math.floor(now / 1_000) + 86_400),
+            },
+          });
+        },
+      },
+    });
+    const usage = async (refresh: boolean) =>
+      usageMeasurementSchema.parse(
+        await host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: account.id,
+          refresh,
+        }),
+      );
+    const refresh = () =>
+      host.harness.behavior.runCli(["account", "refresh", account.id]);
+    const observedAt = now;
+    expect(account.observedAt).toBe(observedAt);
+    now += 7 * 3_600_000;
+    fail = true;
+    expect(await usage(false)).toMatchObject({
+      observedAt,
+      usage: { status: "ok", windows: [{ usedPercent: 0 }] },
+    });
+    const before = calls;
+    const result = await refresh();
+    expect(calls - before).toBe(failure === "rate-limited" ? 0 : 1);
+    const list = await host.harness.behavior.runCli([
+      "account",
+      "list",
+      "--json",
+    ]);
+    expect(JSON.parse(list.stdout)).toMatchObject({
+      accounts: [{ observedAt, error: null }],
+    });
+    expect.soft(result.exitCode, result.stdout).toBe(1);
+    expect
+      .soft(result.stderr)
+      .toMatch(failure === "rate-limited" ? /rate.limit/i : /check usage/i);
+    expect.soft((await usage(true)).usage.status).toBe("error");
+    fail = false;
+    now += 300_000;
+    expect((await refresh()).exitCode).toBe(0);
+    expect((await usage(false)).observedAt).toBe(now);
+  },
+);
+
+it("keeps the usage result and Retry-After when the optional profile lookup throws", async () => {
+  let now = Date.now();
+  let limited = false;
+  let calls = 0;
+  const { host, account } = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      oauthProfileUrl: "https://upstream.example/profile",
+      claudeLogin: async () => claudeCredentials({ accountUuid: null }),
+      fetch: async (input) => {
+        if (new URL(String(input)).pathname === "/profile")
+          throw new Error("Profile timeout");
+        calls++;
+        return limited
+          ? new Response(null, {
+              status: 429,
+              headers: { "retry-after": "600" },
+            })
+          : Response.json({ seven_day: { utilization: 21 } });
+      },
+    },
+  });
+  const refresh = () =>
+    host.harness.behavior.runCli(["account", "refresh", account.id, "--json"]);
+  now += 1_000;
+  const success = await refresh();
+  expect.soft(success.exitCode).toBe(0);
+  expect.soft(JSON.parse(success.stdout)).toMatchObject({
+    ok: true,
+    account: { observedAt: now, limitWindows: [{ utilization: 0.21 }] },
+  });
+
+  limited = true;
+  expect.soft((await refresh()).stderr).toMatch(/rate.limit/i);
+  const before = calls;
+  now += 599_999;
+  expect.soft((await refresh()).stderr).toMatch(/rate.limit/i);
+  expect.soft(calls).toBe(before);
+  now++;
+  limited = false;
+  expect((await refresh()).exitCode).toBe(0);
+  expect(calls).toBe(before + 1);
+});
+
+it.each([true, false])(
+  "reports the CLI's own refresh (success: %s) when another check finishes during status collection",
+  async (success) => {
+    let valid = true;
+    const { host, account } = await createFixture({
+      upstreamUrl: "https://upstream.example",
+      source: "oauth",
+      options: {
+        usageUrl: "https://upstream.example/usage",
+        fetch: async () =>
+          Response.json(valid ? { seven_day: { utilization: 67 } } : {}),
+      },
+    });
+    const collecting = deferred();
+    const resume = deferred();
+    host.harness.sdk.stub("hosts.list", async () => {
+      collecting.resolve();
+      await resume.promise;
+      return sdkStubs().hosts.list();
+    });
+    valid = success;
+    const first = host.harness.behavior.runCli([
+      "account",
+      "refresh",
+      account.id,
+      "--json",
+    ]);
+    await collecting.promise;
+    try {
+      valid = !success;
+      const second = usageMeasurementSchema.parse(
+        await host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: account.id,
+          refresh: true,
+        }),
+      );
+      expect(second.usage.status).toBe(success ? "error" : "ok");
+    } finally {
+      resume.resolve();
+    }
+    const result = await first;
+    expect(result.exitCode).toBe(success ? 0 : 1);
+    expect(JSON.parse(result.stdout)).toMatchObject(
+      success
+        ? { ok: true }
+        : { ok: false, error: { code: "usage_refresh_failed" } },
+    );
+  },
+);

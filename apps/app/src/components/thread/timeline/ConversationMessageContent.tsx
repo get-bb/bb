@@ -78,6 +78,7 @@ import {
   useMessageLinkRouting,
   useThreadTimelineNavigation,
 } from "./ThreadTimelineNavigationContext";
+import { useOtherPerson } from "@/hooks/queries/people-queries";
 import { markStreamTrace } from "@/lib/stream-trace";
 
 interface ConversationMessageContentBaseProps {
@@ -98,6 +99,8 @@ interface ConversationMessageContentUserProps extends ConversationMessageContent
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
+  senderUserId?: TimelineUserConversationRow["senderUserId"];
+  continuesRun?: boolean;
   senderThreadProjectId?: string;
   senderThreadTitle: string | null;
   senderIsPluginSideChat: boolean;
@@ -143,6 +146,8 @@ interface UserConversationMessageProps {
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
+  senderUserId?: TimelineUserConversationRow["senderUserId"];
+  continuesRun?: boolean;
   senderThreadProjectId: string | null;
   senderThreadTitle: string | null;
   senderIsPluginSideChat: boolean;
@@ -175,7 +180,7 @@ interface CollapsibleMessageTextProps {
   mutePrefixLength?: number;
 }
 
-function CollapsibleMessageText({
+export function CollapsibleMessageText({
   linkRouting,
   mentions,
   resolveMentionLink,
@@ -316,6 +321,8 @@ function UserConversationMessage({
   resolveMentionLink,
   onTitleAction,
   senderThreadId,
+  senderUserId,
+  continuesRun = false,
   senderThreadProjectId,
   senderThreadTitle,
   senderIsPluginSideChat,
@@ -327,6 +334,8 @@ function UserConversationMessage({
   turnRequest,
 }: UserConversationMessageProps) {
   const linkRouting = useMessageLinkRouting(threadId);
+  const sender = useOtherPerson(senderUserId);
+  const side = sender === null ? "end" : "start";
   const automationDue =
     initiator === "user" ? parseAutomationDueMessage(text) : null;
   const generatedSource =
@@ -399,16 +408,42 @@ function UserConversationMessage({
 
   return (
     <div className="w-full" data-message-column="">
-      <div className="group/message ml-auto flex w-fit max-w-[70%] flex-col items-end">
+      <div
+        className={cn(
+          "group/message flex w-fit max-w-[70%] flex-col",
+          side === "end" ? "ml-auto items-end" : "items-start",
+        )}
+      >
         {requestLabel ? (
-          <div className="mb-1 flex items-center justify-end gap-2">
+          <div
+            className={cn(
+              "mb-1 flex items-center gap-2",
+              side === "end" && "justify-end",
+            )}
+          >
             <TurnRequestLabel
               turnRequest={turnRequest}
               icon="ArrowTurnForward"
             />
           </div>
         ) : null}
-        <div className="flex w-fit max-w-full flex-col items-end">
+        <div
+          className={cn(
+            "flex w-fit max-w-full flex-col",
+            side === "end" ? "items-end" : "items-start",
+          )}
+        >
+          {sender === null || continuesRun ? null : (
+            <div
+              className={cn(
+                "mb-1 max-w-full truncate text-xs",
+                PROSE_COLUMN_INSET_CLASS,
+                sender.textColor,
+              )}
+            >
+              {sender.name}
+            </div>
+          )}
           <div className="max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground">
             {messageText ? (
               <CollapsibleMessageText
@@ -422,7 +457,7 @@ function UserConversationMessage({
               <p className="text-muted-foreground">Sent attachments</p>
             )}
             <ConversationAttachments
-              align="end"
+              align={side}
               filePaths={attachmentItems.filePaths}
               fileDetails={attachmentItems.fileDetails}
               imageItems={attachmentItems.imageItems}
@@ -431,7 +466,8 @@ function UserConversationMessage({
           </div>
           <MessageActionBar
             timestamp={timestamp}
-            alignment="end"
+            alignment={side}
+            underBubble
             mobileActionDisplay={mobileActionDisplay}
             actions={actions}
             metadata={actionMetadata}
@@ -577,6 +613,8 @@ export function ConversationMessageContent(
         resolveMentionLink={props.resolveMentionLink}
         onTitleAction={props.onTitleAction}
         senderThreadId={props.senderThreadId}
+        senderUserId={props.senderUserId}
+        continuesRun={props.continuesRun}
         senderThreadProjectId={props.senderThreadProjectId ?? null}
         senderThreadTitle={props.senderThreadTitle}
         senderIsPluginSideChat={props.senderIsPluginSideChat}

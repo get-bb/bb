@@ -305,6 +305,36 @@ describe("a provider placed in the bb server", () => {
     ]);
   });
 
+  it("A3: a turn the bridge opens by itself after a stop is recorded to its end when a message is sent as a new turn into it", async () => {
+    const thread = await createThread(harness, "slow outlive the stop");
+    await waitForTimeline(harness, thread.id, "working on: slow outlive");
+    await api(harness, "POST", `/threads/${thread.id}/stop`);
+    await waitForStatus(harness, thread.id, "idle");
+    await api(harness, "POST", `/threads/${thread.id}/archive-all`, {});
+    await waitForTimeline(harness, thread.id, "still working");
+    await api(harness, "POST", `/threads/${thread.id}/unarchive`, {});
+    await send(harness, thread.id, "carry on");
+
+    await waitForTimeline(harness, thread.id, "finished after the stop");
+    await waitForStatus(harness, thread.id, "idle");
+    expect(completedTurns(harness, thread.id)).toEqual([
+      "interrupted",
+      "completed",
+    ]);
+    const rows = storedRows(harness, thread.id);
+    const [, opened] = rows.filter((row) => row.type === "turn/started");
+    expect(
+      rows
+        .filter((row) => row.type === "turn/input/accepted")
+        .map((row) => row.turnId),
+    ).toContain(opened?.turnId);
+    expect(
+      rows
+        .filter((row) => row.type === "client/turn/requested")
+        .map((row) => (row.data.target as { kind: string }).kind),
+    ).toEqual(["thread-start", "new-turn"]);
+  });
+
   it("A4: the bridge opens a turn by itself with no user message", async () => {
     const thread = await createThread(harness, "wake me later");
     await waitForTimeline(harness, thread.id, "echo: wake me later");

@@ -1,4 +1,5 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { Mentions } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
 
 import {
   PLUGIN_GUIDE_SURFACE_PROVIDER_ID,
@@ -6,11 +7,12 @@ import {
 } from "./src/agent-reference";
 
 export default definePlugin({
-  inject: ["mentions", "logger"],
+  inject: [Mentions],
   apply(ctx) {
     ctx.mentions.register({
       id: PLUGIN_GUIDE_SURFACE_PROVIDER_ID,
       label: "Plugin Guide",
+      access: "everyone",
       search: () => [],
       resolve(surfaceId) {
         const context = pluginSurfaceAgentContext(surfaceId);
@@ -20,6 +22,6 @@ export default definePlugin({
         return { context };
       },
     });
-    ctx.logger.debug("plugin API docs loaded");
+    ctx.log.debug("plugin API docs loaded");
   },
 });

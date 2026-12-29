@@ -1,5 +1,9 @@
 name: Cache pnpm
 description: Restore and save the pnpm store independently of Turbo outputs.
+inputs:
+  save:
+    description: Save the store after the job when this lockfile has no cache yet. Set to "false" where the upload would hold up a release.
+    default: "true"
 runs:
   using: composite
   steps:
@@ -11,7 +15,18 @@ runs:
         echo "arch=$(node -p process.arch)" >> "$GITHUB_OUTPUT"
         echo "pnpm=$(pnpm --version)" >> "$GITHUB_OUTPUT"
     - name: Cache pnpm store
+      if: inputs.save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ steps.store.outputs.pnpm }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ steps.store.outputs.pnpm }}-
+    - name: Restore pnpm store without saving it
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       env:
         SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
       with:

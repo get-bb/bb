@@ -1,13 +1,12 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { sidebarNavigation } from "@get-bb/plugin-sdk/next/app";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
 import { Rail, RailNewThreadButton } from "./app/Rail.js";
 import { TopList } from "./app/TopList.js";
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots"],
+  inject: [Shell],
   apply(ctx) {
-    ctx.slots.register(sidebarNavigation, {
+    ctx.shell.sidebarNavigation.add({
       id: "rail",
       title: "Rail",
       description: "Icons on the left edge",
@@ -15,7 +14,7 @@ export default definePlugin({
       component: Rail,
       headerComponent: RailNewThreadButton,
     });
-    ctx.slots.register(sidebarNavigation, {
+    ctx.shell.sidebarNavigation.add({
       id: "top-list",
       title: "Top list",
       description: "Labeled rows above the thread list",

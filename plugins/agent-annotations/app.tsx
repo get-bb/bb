@@ -4,15 +4,15 @@ import { COARSE_POINTER_HEADER_ICON_BUTTON_CLASS } from "@/components/ui/coarse-
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
-  definePluginApp,
   useComposer,
-  experimental_usePluginId,
   type ComposerDraftSnapshot,
-  useRpc,
-  type ExperimentalPluginBrowserPage,
-  type ExperimentalPluginBrowserToolbarActionProps,
   type JsonValue,
-} from "@get-bb/plugin-sdk/app";
+  usePluginId,
+  type BrowserPage,
+  type BrowserToolbarActionProps,
+} from "@get-bb/plugin/ui";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { Shell } from "@get-bb/plugin";
 import {
   ANNOTATION_MENTION_PROVIDER_ID,
   annotationMentionLabel,
@@ -29,7 +29,7 @@ import {
   buildControllerExpression,
   buildReactProbeExpression,
 } from "./page-script.js";
-import type { agentAnnotationsRpcContract } from "./server.js";
+import { AgentAnnotations } from "./contract.js";
 
 const INACTIVE_STATE: PageState = { active: false, count: 0 };
 
@@ -50,7 +50,7 @@ function errorMessage(cause: unknown): string {
 }
 
 async function readReactComponents(
-  page: ExperimentalPluginBrowserPage,
+  page: BrowserPage,
   annotationId: string,
 ): Promise<ReactComponent[]> {
   try {
@@ -101,13 +101,10 @@ function withoutAnnotation(
   return next;
 }
 
-export function AnnotateAction({
-  url,
-  experimental_page: page,
-}: ExperimentalPluginBrowserToolbarActionProps) {
+export function AnnotateAction({ url, page }: BrowserToolbarActionProps) {
   const composer = useComposer();
-  const pluginId = experimental_usePluginId();
-  const rpc = useRpc<typeof agentAnnotationsRpcContract>();
+  const pluginId = usePluginId();
+  const annotations = useService(AgentAnnotations);
   const pendingSaves = useRef(Promise.resolve());
   const [state, setState] = useState<PageState>(INACTIVE_STATE);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +120,7 @@ export function AnnotateAction({
         return;
       }
       const components = await readReactComponents(page, annotation.id);
-      const saved = await rpc.call("save", { ...annotation, components });
+      const saved = await annotations.save({ ...annotation, components });
       composer.insert(
         [
           composer.text.length === 0 || /\s$/.test(composer.text) ? "" : " ",
@@ -138,7 +135,7 @@ export function AnnotateAction({
       );
       composer.focus();
     },
-    [composer, page, rpc],
+    [annotations, composer, page],
   );
 
   useEffect(() => {
@@ -162,7 +159,7 @@ export function AnnotateAction({
               withoutAnnotation(draft, pluginId, message.id),
             );
           } else if (message.type === "annotation-update") {
-            await rpc.call("update", {
+            await annotations.update({
               id: message.id,
               comment: message.comment,
             });
@@ -175,7 +172,7 @@ export function AnnotateAction({
           setError(errorMessage(cause));
         });
     });
-  }, [addToPrompt, composer, page, pluginId, rpc]);
+  }, [addToPrompt, annotations, composer, page, pluginId]);
 
   useEffect(() => {
     if (page === null) {
@@ -259,10 +256,13 @@ export function AnnotateAction({
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_browserToolbarAction({
-    id: "annotate",
-    title: "Agent annotations",
-    component: AnnotateAction,
-  });
+export default definePlugin({
+  inject: [AgentAnnotations, Shell],
+  apply(ctx) {
+    ctx.shell.browserToolbarAction.add({
+      id: "annotate",
+      title: "Agent annotations",
+      component: AnnotateAction,
+    });
+  },
 });

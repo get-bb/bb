@@ -35,8 +35,10 @@ export const MessageMetadata = memo(function MessageMetadata({
   createdAt,
   turnId,
   initiator,
+  isFromOther = false,
 }: MessageMetadataProps & {
   placement: ExperimentalMessageMetadataPlacement;
+  isFromOther?: boolean;
 }) {
   const message = useMemo<ExperimentalMessageMetadataContext>(
     () => ({
@@ -60,7 +62,7 @@ export const MessageMetadata = memo(function MessageMetadata({
           ? ACTION_ROW_METADATA_CLASS
           : cn(
               "flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground",
-              role === "user"
+              role === "user" && !isFromOther
                 ? cn("justify-end", BUBBLE_ALIGN_INSET_CLASS)
                 : cn("justify-start", PROSE_COLUMN_INSET_CLASS),
               "has-[>*>*]:mb-1",

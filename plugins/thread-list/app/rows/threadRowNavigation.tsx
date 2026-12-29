@@ -6,7 +6,8 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 
 const OpenThreadInSplitContext = createContext<
   ((threadId: string) => void) | null
@@ -17,7 +18,7 @@ export function ThreadRowNavigationProvider({
 }: {
   children: ReactNode;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const latest = useRef(navigate);
   useLayoutEffect(() => {
     latest.current = navigate;

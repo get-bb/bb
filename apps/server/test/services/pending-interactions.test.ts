@@ -547,6 +547,7 @@ describe("pending interaction lifecycle", () => {
         providerRegistry: harness.deps.providerRegistry,
         aiServices: harness.deps.aiServices,
         pluginHostArtifacts: harness.deps.pluginHostArtifacts,
+        agentSkills: harness.deps.agentSkills,
         skillTreeRegistry: harness.deps.skillTreeRegistry,
         telemetry: harness.deps.telemetry,
         terminalSessions: harness.deps.terminalSessions,

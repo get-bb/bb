@@ -1,6 +1,7 @@
 import coreThreadInfo from "@/core-contributions/thread-info";
 import coreMessageTime from "@/core-contributions/message-time";
 import { collectCoreContributionSlots } from "@/lib/core-contributions";
+import { coreSettingsSlots } from "@/settings-sections";
 import { setAppIcons } from "@bb/shared-ui/icon-registry";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
@@ -24,6 +25,7 @@ import type {
   PluginSettingsSectionRegistration,
   PluginSidebarFooterActionRegistration,
   PluginSourceCodeRendererRegistration,
+  ExperimentalTerminalRendererRegistration,
   ExperimentalThreadContextSegmentRegistration,
   ExperimentalThreadInfoRowRegistration,
   ExperimentalThreadRowMetadataRegistration,
@@ -107,6 +109,7 @@ export interface PluginRegistrationSet {
   browserToolbarActions?: readonly ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: readonly CollectedFileOpenerRegistration[];
   sourceCodeRenderers?: readonly PluginSourceCodeRendererRegistration[];
+  terminalRenderers?: readonly ExperimentalTerminalRendererRegistration[];
   diffRenderers?: readonly PluginDiffRendererRegistration[];
   composers?: readonly ExperimentalComposerRegistration[];
   messageDirectives: readonly PluginMessageDirectiveRegistration[];
@@ -145,12 +148,21 @@ export type PluginNavTabSlot = Extract<
   PluginTabSlot,
   { context: { kind: "nav-panel" } }
 >;
+export type PluginAnyPanelTabSlot = Extract<
+  PluginTabSlot,
+  { context: { kind: "panel" } }
+>;
 export type PluginThreadFixedTabSlot = Extract<
   PluginThreadTabSlot,
   { availability: "fixed" }
 >;
 export function isThreadTab(tab: PluginTabSlot): tab is PluginThreadTabSlot {
   return tab.context.kind === "thread";
+}
+export function isAnyPanelTab(
+  tab: PluginTabSlot,
+): tab is PluginAnyPanelTabSlot {
+  return tab.context.kind === "panel";
 }
 export function isNavTab(tab: PluginTabSlot): tab is PluginNavTabSlot {
   return tab.context.kind === "nav-panel";
@@ -196,6 +208,9 @@ export interface PluginFileOpenerSlot
   extends CollectedFileOpenerRegistration, PluginSlotBase {}
 export interface PluginSourceCodeRendererSlot
   extends PluginSourceCodeRendererRegistration, PluginSlotBase {}
+
+export interface PluginTerminalRendererSlot
+  extends ExperimentalTerminalRendererRegistration, PluginSlotBase {}
 export interface PluginDiffRendererSlot
   extends PluginDiffRendererRegistration, PluginSlotBase {}
 export interface PluginComposerSlot
@@ -248,6 +263,7 @@ export interface PluginSlotSnapshot {
   browserToolbarActions: readonly PluginBrowserToolbarActionSlot[];
   fileOpeners: readonly PluginFileOpenerSlot[];
   sourceCodeRenderers: readonly PluginSourceCodeRendererSlot[];
+  terminalRenderers: readonly PluginTerminalRendererSlot[];
   diffRenderers: readonly PluginDiffRendererSlot[];
   composers: readonly PluginComposerSlot[];
   messageDirectives: readonly PluginMessageDirectiveSlot[];
@@ -263,7 +279,7 @@ export interface PluginSlotSnapshot {
 }
 
 export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
-  appSlots: [],
+  appSlots: coreSettingsSlots,
   homepageSections: [],
   settingsSections: [],
   appOverlays: [],
@@ -290,6 +306,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   browserToolbarActions: [],
   fileOpeners: [],
   sourceCodeRenderers: [],
+  terminalRenderers: [],
   diffRenderers: [],
   composers: [],
   messageDirectives: [],
@@ -340,6 +357,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
   "browserToolbarActions",
   "fileOpeners",
   "sourceCodeRenderers",
+  "terminalRenderers",
   "diffRenderers",
   "composers",
   "messageDirectives",
@@ -478,6 +496,7 @@ function flattenRegistrations(
     browserToolbarActions: stamp(set.browserToolbarActions),
     fileOpeners: stamp(set.fileOpeners),
     sourceCodeRenderers: stamp(set.sourceCodeRenderers),
+    terminalRenderers: stamp(set.terminalRenderers),
     diffRenderers: stamp(set.diffRenderers),
     composers: stamp(set.composers),
     messageDirectives: stamp(set.messageDirectives),
@@ -509,6 +528,9 @@ function collectKind<K extends SlotKind>(
   pluginIds: readonly string[],
 ): PluginSlotSnapshot[K][number][] {
   const collected: PluginSlotSnapshot[K][number][] = [];
+  if (kind === "appSlots") {
+    for (const slot of coreSettingsSlots) collected.push(slot);
+  }
   if (kind === "tabs") {
     for (const slot of coreTabs) collected.push(slot);
   }

@@ -102,10 +102,15 @@ export function restoredPartComponents(
           registrationComponents("tabs", registration),
         );
     case "panel-action":
-      return registrations.threadPanelActions
-        .filter((registration) => registration.id === part.actionId)
+      return registrations.tabs
+        .filter(
+          (registration) =>
+            registration.id === part.actionId &&
+            registration.availability === "action" &&
+            registration.context.kind !== "nav-panel",
+        )
         .flatMap((registration) =>
-          registrationComponents("threadPanelActions", registration),
+          registrationComponents("tabs", registration),
         );
     case "info-tab":
       return [

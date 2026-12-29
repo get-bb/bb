@@ -3,7 +3,7 @@ import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 import {
   nightlyBaseVersion,
   type SourceUpdateNotes,
-} from "./release-notes-model";
+} from "@/components/app-update/release-notes-model";
 
 const RELEASE_NOTES_BASE_URL = "https://getbb.app/changelog";
 const SOURCE_REPOSITORY_URL = "https://github.com/get-bb/bb";

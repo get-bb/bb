@@ -40,13 +40,28 @@ const PLUGIN_RUNTIME_STATUS_DEFINITIONS: Record<
   degraded: { icon: "AlertTriangle", label: "Degraded", tone: "warning" },
 };
 
+const DEPENDENCY_DEFINITIONS: Record<
+  "waiting" | "standby",
+  PluginRuntimeStatusDefinition
+> = {
+  waiting: { icon: "Clock", label: "Waiting", tone: "warning" },
+  standby: { icon: "Clock", label: "Standby", tone: "muted" },
+};
+
 function configuredPathUnavailable(plugin: PluginListItem): boolean {
   return /\bconfigured\b.*\b(directory|folder|path)\b/iu.test(
     plugin.statusDetail ?? "",
   );
 }
 
+function pluginDependencyState(plugin: PluginListItem) {
+  const state =
+    plugin.status === "degraded" ? plugin.context?.state : undefined;
+  return state === "active" ? undefined : state;
+}
+
 function pluginRuntimeRecovery(plugin: PluginListItem): string {
+  if (pluginDependencyState(plugin) !== undefined) return "";
   switch (plugin.status) {
     case "error":
       if (configuredPathUnavailable(plugin))
@@ -74,6 +89,12 @@ function pluginRuntimeRecovery(plugin: PluginListItem): string {
 }
 
 function pluginRuntimeCondition(plugin: PluginListItem): string {
+  switch (pluginDependencyState(plugin)) {
+    case "standby":
+      return "Another plugin provides its service.";
+    case "waiting":
+      return plugin.statusDetail ?? "Something that it needs isn't running.";
+  }
   switch (plugin.status) {
     case "starting":
       return "The plugin is starting.";
@@ -103,8 +124,9 @@ export function pluginRuntimeStatusPresentation(
 ): PluginRuntimeStatusPresentation | null {
   const definition = PLUGIN_RUNTIME_STATUS_DEFINITIONS[plugin.status];
   if (definition === null) return null;
+  const state = pluginDependencyState(plugin);
   return {
-    ...definition,
+    ...(state === undefined ? definition : DEPENDENCY_DEFINITIONS[state]),
     condition: pluginRuntimeCondition(plugin),
     recovery: pluginRuntimeRecovery(plugin),
   };

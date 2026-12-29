@@ -5,27 +5,27 @@ import type {
 } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
-  makeHostResponse,
   makeMessageDispatchHookContext,
-  makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { availableParallelism } from "node:os";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import worker from "./host.js";
 import entry from "./server.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-const plugin = testFactory(entry);
 
-it("keeps the existing getCapacity wire contract without retaining the worker", async () => {
-  const host = experimental_createHostEntryHarness(worker);
+it("reads the machine's processor count without keeping the worker running", async () => {
+  const host = startHost(worker);
   try {
-    expect(await host.experimental_call("getCapacity", null)).toEqual({
+    expect(
+      await host.call("svc.concurrency-limit.machine.capacity", null),
+    ).toEqual({
       availableParallelism: availableParallelism(),
     });
-    expect(host.experimental_getRetainedWorkerLeaseCount()).toBe(0);
+    expect(host.retained).toBe(0);
   } finally {
-    await host.experimental_dispose();
+    await host.stop();
   }
 });
 
@@ -117,7 +117,7 @@ async function setup(options: SetupOptions = {}) {
   if (options.capacities !== undefined) {
     await fake.bb.storage.kv.set("host-capacities", options.capacities);
   }
-  await plugin(fake.bb);
+  await startPlugin(entry, { bb: fake.bb });
   const hook = fake.harness.registrations.hooks["message.dispatch"];
   if (hook === null) throw new Error("message.dispatch was not registered");
   return { ...fake, hook };
@@ -346,20 +346,22 @@ describe("configuration", () => {
     const service = harness.behavior.runService("capacity-detector");
     await vi.waitFor(() => {
       expect(harness.experimental_hostRpcCalls).toHaveLength(1);
-      expect(harness.realtimeSignals).toHaveLength(1);
+      expect(harness.experimental_rpcInvalidations).toHaveLength(1);
     });
     const hostListCalls = harness.inspection.sdk.callsTo("hosts.list").length;
 
     changes.emitHostChanges("host-a", ["provider-model-catalog-changed"]);
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(harness.realtimeSignals).toHaveLength(1);
+    expect(harness.experimental_rpcInvalidations).toHaveLength(1);
     expect(harness.experimental_hostRpcCalls).toHaveLength(1);
     expect(harness.inspection.sdk.callsTo("hosts.list")).toHaveLength(
       hostListCalls,
     );
 
     changes.emitHostChanges("host-a", ["host-disconnected"]);
-    await vi.waitFor(() => expect(harness.realtimeSignals).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations).toHaveLength(2),
+    );
 
     service.controller.abort();
     await service.done;

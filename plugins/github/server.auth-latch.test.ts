@@ -8,7 +8,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server";
 import { installFakeGh } from "./testing/fake-gh";
 
@@ -90,7 +93,7 @@ async function loadWithSyncServiceOnce(
     pluginId: "github",
     settings: options.settings,
   });
-  await plugin(bb);
+  await startPlugin(plugin, { bb });
   const callsBeforeService = ghCalls().length;
   const { controller, done } = harness.runService("sync");
   await vi.waitFor(

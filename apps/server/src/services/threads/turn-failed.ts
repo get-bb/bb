@@ -1,5 +1,6 @@
 import {
   getLastStoredTurnRequestEvent,
+  getStoredTurnRequestEventBefore,
   getLatestStoredRateLimitsEvent,
   getLatestStoredThreadEventOfTypes,
   getThread,
@@ -9,6 +10,7 @@ import {
   type StoredThreadEventDataRow,
 } from "@bb/db";
 import {
+  TURN_REQUEST_RETURNED_TO_QUEUE_REASON,
   providerErrorInfoSchema,
   providerRateLimitStateSchema,
   type ClientTurnRequestId,
@@ -62,16 +64,44 @@ export function loadFailedTurn(
   db: DbConnection,
   threadId: string,
 ): FailedTurnRecord | null {
-  const row = getLastStoredTurnRequestEvent(db, threadId);
-  if (row === null) return null;
-  try {
-    return {
-      request: parseStoredTurnRequestEvent(row),
-      requestSequence: row.sequence,
-    };
-  } catch {
-    return null;
+  let row = getLastStoredTurnRequestEvent(db, threadId);
+  while (row !== null) {
+    let failed: FailedTurnRecord;
+    try {
+      failed = {
+        request: parseStoredTurnRequestEvent(row),
+        requestSequence: row.sequence,
+      };
+    } catch {
+      return null;
+    }
+    if (
+      requestRejectionReason(db, { threadId, failed }) !==
+      TURN_REQUEST_RETURNED_TO_QUEUE_REASON
+    ) {
+      return failed;
+    }
+    row = getStoredTurnRequestEventBefore(db, {
+      beforeSequence: row.sequence,
+      threadId,
+    });
   }
+  return null;
+}
+
+function requestRejectionReason(
+  db: DbConnection,
+  args: { threadId: string; failed: FailedTurnRecord },
+): string | null {
+  const row = listStoredTurnRejectedRowsByClientRequestIds(db, {
+    threadId: args.threadId,
+    clientRequestIds: [args.failed.request.requestId],
+    afterSequence: args.failed.requestSequence,
+  })[0];
+  if (row === undefined) return null;
+  return (
+    rejectedReasonDataSchema.safeParse(parseRowData(row)).data?.reason ?? null
+  );
 }
 
 /**
@@ -128,15 +158,7 @@ function doorRejectionErrorInfo(
   db: DbConnection,
   args: { threadId: string; failed: FailedTurnRecord },
 ): ProviderErrorInfo | null {
-  const row = listStoredTurnRejectedRowsByClientRequestIds(db, {
-    threadId: args.threadId,
-    clientRequestIds: [args.failed.request.requestId],
-    afterSequence: args.failed.requestSequence,
-  })[0];
-  if (row === undefined) return null;
-  const reason = rejectedReasonDataSchema.safeParse(parseRowData(row)).data
-    ?.reason;
-  switch (reason) {
+  switch (requestRejectionReason(db, args)) {
     case "rate_limited":
       return {
         category: "rate-limit",

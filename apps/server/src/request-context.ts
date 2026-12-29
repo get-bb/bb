@@ -8,15 +8,17 @@ import {
   parseRequestAppSurface,
   type RequestAppSurface,
 } from "@bb/config/app-surface";
-import { getOwnerUserId, getThread, type DbConnection } from "@bb/db";
+import type { DbConnection } from "@bb/db";
 import type { Context } from "hono";
 import { ApiError } from "./errors.js";
+import { getRequestAccess, isLoopbackPeer } from "./request-access.js";
+import { captureCaller } from "./services/access/access-check.js";
 import {
-  getRequestAccess,
-  isAuthenticatedAccess,
-  isLoopbackPeer,
-} from "./request-access.js";
+  readActingFor,
+  resolvePrincipal,
+} from "./services/access/principal.js";
 import {
+  PLUGIN_ACTING_FOR_HEADER,
   PLUGIN_RPC_CALLER_HEADER,
   type PluginRpcCallerResolution,
 } from "./services/plugins/plugin-rpc-caller.js";
@@ -80,6 +82,7 @@ export function resolveRequestAccessRoute(
     case "owner":
       switch (access.via) {
         case "connect":
+        case "account":
           return "connect";
         case "credential":
           return "direct";
@@ -163,22 +166,26 @@ export function getRequestSource(context: {
   return source;
 }
 
-function resolveRequestUser(context: Context, db: DbConnection): string | null {
-  const access = getRequestAccess(context);
-  if (!isAuthenticatedAccess(access)) return null;
-  const source = getRequestSource(context);
-  if (source.kind === "agent") {
-    const thread = getThread(db, source.threadId);
-    if (thread !== null) return thread.createdByUserId;
-  }
-  if (access.kind === "owner" && access.via === "credential") {
-    return access.credential.userId;
-  }
-  return getOwnerUserId(db);
-}
-
+/** Finds out who a request is from. Later code asks `getCaller`. */
 export function captureRequestUser(context: Context, db: DbConnection): void {
-  context.set(REQUEST_USER_CONTEXT_KEY, resolveRequestUser(context, db));
+  const acting =
+    getRequestSource(context).kind === "plugin"
+      ? context.req.header(PLUGIN_ACTING_FOR_HEADER)
+      : undefined;
+  const actingFor = acting === undefined ? null : readActingFor(acting);
+  if (acting !== undefined && actingFor === null)
+    throw new ApiError(400, "invalid_request", "Unknown caller of a plugin");
+  const caller = captureCaller(
+    context,
+    db,
+    resolvePrincipal(
+      db,
+      getRequestAccess(context),
+      getRequestSource(context),
+      actingFor,
+    ),
+  );
+  context.set(REQUEST_USER_CONTEXT_KEY, caller?.principal.userId ?? null);
 }
 
 export function getRequestUser(context: {

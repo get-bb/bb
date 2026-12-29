@@ -1,8 +1,5 @@
-import type {
-  BbPluginApi,
-  PluginAgentToolResult,
-  PluginMentionItem,
-} from "@get-bb/plugin-sdk";
+import type { AgentToolResult, MentionItem } from "@get-bb/plugin/server";
+import type { Agents, Client, Mentions } from "@get-bb/plugin";
 import type { SkillFile } from "@modelcontextprotocol/client/ext/skills";
 import { rankByWords } from "@bb/text-utils";
 import { Buffer } from "node:buffer";
@@ -21,7 +18,7 @@ const MENTION_LIMIT = 20;
 const MENTION_LOAD_TIMEOUT_MS = 60_000;
 const TEXT_MAX = 60_000;
 
-function failure(error: unknown): PluginAgentToolResult {
+function failure(error: unknown): AgentToolResult {
   return {
     content: [
       {
@@ -43,7 +40,7 @@ export function rankSkills(
   }));
 }
 
-export function skillFileResult(file: SkillFile): PluginAgentToolResult {
+export function skillFileResult(file: SkillFile): AgentToolResult {
   if (file.text !== undefined) {
     return {
       content: [
@@ -80,14 +77,14 @@ export function skillFileResult(file: SkillFile): PluginAgentToolResult {
 }
 
 export function registerSkillTools(
-  bb: Pick<BbPluginApi, "agents">,
+  agents: Client<typeof Agents>,
   loader: SkillLoader,
 ): void {
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_list_skills",
     description:
       "List the skills bb's MCP connections serve: workflow instructions a server ships for its tools. Load one with bb_mcp_load_skill before doing its kind of task.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       query: z.string().optional().describe("Words to look for."),
       connection: z
         .string()
@@ -148,11 +145,11 @@ export function registerSkillTools(
     },
   });
 
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_load_skill",
     description:
       "Load a skill of an MCP connection by its address from bb_mcp_list_skills: its instructions and the list of its other files.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       skill: z
         .string()
         .describe(
@@ -184,11 +181,11 @@ export function registerSkillTools(
     },
   });
 
-  bb.agents.registerTool({
+  agents.tool({
     name: "bb_mcp_read_skill_file",
     description:
       "Read a file of a skill loaded with bb_mcp_load_skill, by its path relative to the skill (references/GUIDE.md).",
-    parameters: z.strictObject({
+    input: z.strictObject({
       skill: z
         .string()
         .describe("The skill's address, as given to bb_mcp_load_skill."),
@@ -237,14 +234,14 @@ export function mentionId(input: {
 }
 
 export function registerSkillMentions(
-  bb: Pick<BbPluginApi, "ui">,
+  mentions: Client<typeof Mentions>,
   loader: SkillLoader,
 ): void {
-  bb.ui.registerMentionProvider({
+  mentions.register({
     id: "mcp-skills",
     label: "MCP skills",
     triggers: ["$"],
-    async search(context): Promise<PluginMentionItem[]> {
+    async search(context): Promise<MentionItem[]> {
       const { skills } = await loader.list(
         {
           tokenId:
@@ -255,7 +252,7 @@ export function registerSkillMentions(
           projectId: context.projectId,
           hostId: null,
         },
-        context.experimental_signal,
+        context.signal,
       );
       return rankSkills(skills, context.query)
         .slice(0, MENTION_LIMIT)

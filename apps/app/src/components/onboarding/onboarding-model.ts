@@ -140,8 +140,7 @@ export function setupGuidePlanHealth(
 ): SystemProviderState {
   return {
     ...health,
-    planLabel:
-      health.internal_DO_NOT_USE_setupGuidePlanLabel ?? health.planLabel,
+    planLabel: health.setupPlanLabel ?? health.planLabel,
   };
 }
 

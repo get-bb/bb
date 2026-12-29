@@ -1,9 +1,11 @@
+import { Background, Storage, Threads } from "@get-bb/plugin";
 import {
-  defineRpcContract,
-  experimental_BbHttpError,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+  HttpError,
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
+import { SideChat } from "./contract.js";
 
 export const REPLY_SEED_PREFIX =
   "Replying to this earlier message in the conversation:\n\n";
@@ -50,7 +52,7 @@ interface SideChatForkCandidate {
 
 function isSessionUnavailableError(error: unknown): boolean {
   return (
-    error instanceof experimental_BbHttpError &&
+    error instanceof HttpError &&
     error.code === "fork_source_session_unavailable"
   );
 }
@@ -67,22 +69,12 @@ function isOwnLiveHiddenFork(
   );
 }
 
-export const sideChatRpcContract = defineRpcContract({
-  createSideChat: {
-    input: z
-      .object({
-        sourceThreadId: z.string().trim().min(1),
-        sourceSeqEnd: z.number().int().nonnegative().optional(),
-        anchorText: z.string(),
-      })
-      .strict(),
-    output: z.object({ threadId: z.string() }).strict(),
-  },
-});
-
-export default async function plugin(bb: BbPluginApi) {
-  const db = bb.storage.database();
-  bb.storage.migrate(db, [
+const inject = [Background, Storage, Threads] as const;
+const provides = [SideChat] as const;
+export default definePlugin({ inject, provides, apply });
+function apply(ctx: ServerContext<typeof inject, typeof provides>) {
+  const db = ctx.storage.sqlite();
+  ctx.storage.migrate(db, [
     `CREATE TABLE cleanup_candidates (thread_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, due_at INTEGER NOT NULL);
      CREATE INDEX cleanup_candidates_due_idx ON cleanup_candidates(due_at);
      CREATE TABLE cleanup_discovery (id INTEGER PRIMARY KEY);`,
@@ -92,26 +84,25 @@ export default async function plugin(bb: BbPluginApi) {
       "INSERT OR IGNORE INTO cleanup_candidates (thread_id, created_at, due_at) VALUES (?, ?, ?)",
     ).run(threadId, createdAt, createdAt + EMPTY_FORK_MAX_AGE_MS + 1);
   };
-  for (const event of ["thread.archived", "thread.deleted"] as const)
-    bb.events.on(event, async ({ thread }) => {
+  for (const event of ["threads/archived", "threads/deleted"] as const)
+    ctx.on(event, async ({ thread }) => {
       db.prepare("DELETE FROM cleanup_candidates WHERE thread_id=?").run(
         thread.id,
       );
-      await bb.storage.kv.delete(`${KEPT_FORK_KEY_PREFIX}${thread.id}`);
+      await ctx.storage.kv.delete(`${KEPT_FORK_KEY_PREFIX}${thread.id}`);
     });
 
-  bb.events.on("thread.unarchived", ({ thread }) => {
-    if (isOwnLiveHiddenFork(thread, bb.pluginId)) {
+  ctx.on("threads/unarchived", ({ thread }) => {
+    if (isOwnLiveHiddenFork(thread, ctx.pluginId)) {
       enqueue(thread.id, thread.createdAt);
     }
   });
 
-  bb.rpc.register(sideChatRpcContract, {
+  ctx.provide(SideChat, {
     async createSideChat({ sourceThreadId, sourceSeqEnd, anchorText }) {
       const seedText = resolveReplySeedText(anchorText);
       const forkArgs = {
         lifecycleOwnerThreadId: sourceThreadId,
-        sourceThreadId,
         visibility: "hidden" as const,
         ...(seedText !== null
           ? {
@@ -127,24 +118,24 @@ export default async function plugin(bb: BbPluginApi) {
           : {}),
       };
       try {
-        const fork = await bb.sdk.threads.fork({
+        const fork = await ctx.threads.fork(sourceThreadId, {
           ...forkArgs,
           ...(sourceSeqEnd !== undefined ? { sourceSeqEnd } : {}),
         });
-        enqueue(fork.id, fork.createdAt);
+        enqueue(fork.id, fork.initial.createdAt);
         return { threadId: fork.id };
       } catch (error) {
         if (sourceSeqEnd === undefined || !isSessionUnavailableError(error)) {
           throw error;
         }
-        const fork = await bb.sdk.threads.fork(forkArgs);
-        enqueue(fork.id, fork.createdAt);
+        const fork = await ctx.threads.fork(sourceThreadId, forkArgs);
+        enqueue(fork.id, fork.initial.createdAt);
         return { threadId: fork.id };
       }
     },
   });
 
-  bb.background.schedule("empty-fork-cleanup", "13 * * * *", async () => {
+  ctx.background.schedule("empty-fork-cleanup", "13 * * * *", async () => {
     const now = Date.now();
     if (db.prepare("SELECT id FROM cleanup_discovery WHERE id=1").get()) {
       const candidates = z
@@ -172,14 +163,14 @@ export default async function plugin(bb: BbPluginApi) {
       }
       return;
     }
-    const keptKeys = new Set(await bb.storage.kv.list(KEPT_FORK_KEY_PREFIX));
+    const keptKeys = new Set(await ctx.storage.kv.list(KEPT_FORK_KEY_PREFIX));
     const stillLive = new Set<string>();
     let offset = 0;
     for (;;) {
-      const page = await bb.sdk.threads.list({
+      const page = await ctx.threads.list({
         includeHidden: true,
         originKind: "fork",
-        originPluginId: bb.pluginId,
+        originPluginId: ctx.pluginId,
         archived: false,
         limit: EMPTY_FORK_SWEEP_PAGE_SIZE,
         offset,
@@ -187,7 +178,7 @@ export default async function plugin(bb: BbPluginApi) {
       if (page.length === 0) break;
       let retained = 0;
       for (const thread of page) {
-        if (!isOwnLiveHiddenFork(thread, bb.pluginId)) {
+        if (!isOwnLiveHiddenFork(thread, ctx.pluginId)) {
           retained += 1;
           continue;
         }
@@ -205,7 +196,7 @@ export default async function plugin(bb: BbPluginApi) {
         const outcome = await sweepEmptyFork(thread.id, thread.createdAt);
         if (outcome === "archived") continue;
         if (outcome === "kept") {
-          await bb.storage.kv.set(keptKey, true);
+          await ctx.storage.kv.set(keptKey, true);
           stillLive.add(keptKey);
         }
         if (outcome === "skipped") enqueue(thread.id, thread.createdAt);
@@ -215,7 +206,7 @@ export default async function plugin(bb: BbPluginApi) {
       offset += retained;
     }
     for (const key of keptKeys) {
-      if (!stillLive.has(key)) await bb.storage.kv.delete(key);
+      if (!stillLive.has(key)) await ctx.storage.kv.delete(key);
     }
     db.prepare("INSERT INTO cleanup_discovery VALUES (1)").run();
   });
@@ -225,15 +216,14 @@ export default async function plugin(bb: BbPluginApi) {
     createdAt: number,
   ): Promise<"archived" | "kept" | "skipped"> {
     try {
-      const thread = await bb.sdk.threads.get({ threadId });
-      if (!isOwnLiveHiddenFork(thread, bb.pluginId)) return "kept";
-      const timeline = await bb.sdk.threads.timeline({
-        threadId,
+      const thread = await ctx.threads.get(threadId);
+      if (!isOwnLiveHiddenFork(thread, ctx.pluginId)) return "kept";
+      const timeline = await ctx.threads.timeline.list(threadId, {
         includeNestedRows: "true",
       });
       if (timelineRowsContainUserMessage(timeline.rows)) return "kept";
     } catch (error) {
-      bb.log.warn(
+      ctx.log.warn(
         `empty-fork sweep skipped ${threadId} (thread or timeline read failed: ${
           error instanceof Error ? error.message : String(error)
         })`,
@@ -241,10 +231,10 @@ export default async function plugin(bb: BbPluginApi) {
       return "skipped";
     }
     try {
-      const queued = await bb.sdk.threads.queuedMessages.list({ threadId });
+      const queued = await ctx.threads.queue.list(threadId);
       if (queued.length > 0) return "kept";
     } catch (error) {
-      bb.log.warn(
+      ctx.log.warn(
         `empty-fork sweep skipped ${threadId} (queued-message read failed: ${
           error instanceof Error ? error.message : String(error)
         })`,
@@ -252,14 +242,14 @@ export default async function plugin(bb: BbPluginApi) {
       return "skipped";
     }
     try {
-      await bb.sdk.threads.archive({ threadId });
-      bb.log.info(
+      await ctx.threads.archive(threadId);
+      ctx.log.info(
         `empty-fork sweep archived ${threadId} (no user messages, ` +
           `created ${new Date(createdAt).toISOString()})`,
       );
       return "archived";
     } catch (error) {
-      bb.log.warn(
+      ctx.log.warn(
         `empty-fork sweep failed to archive ${threadId}: ${
           error instanceof Error ? error.message : String(error)
         }`,

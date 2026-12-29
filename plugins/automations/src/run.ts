@@ -1,9 +1,10 @@
-import type { Threads } from "@get-bb/plugin-sdk/next";
+import type { Client, People, Threads } from "@get-bb/plugin";
 import {
-  experimental_BbHttpError,
-  type BbPluginApi,
-  type PluginThreadSettledEvent,
-} from "@get-bb/plugin-sdk";
+  HttpError,
+  Refusal,
+  type ServerContext,
+  type ThreadSettledEvent,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
   closeAutomationRun,
@@ -30,8 +31,14 @@ import type {
 } from "./working-directory.js";
 
 type RunFailureHandler = (error: unknown) => void;
-export type AgentThreads = Pick<Threads, "spawn" | "get" | "send">;
-export type AgentRunApi = Changes & { logger: BbPluginApi["log"] };
+export type AgentThreads = Pick<
+  Client<typeof Threads>,
+  "spawn" | "get" | "send"
+>;
+export type AgentRunApi = Changes & {
+  logger: ServerContext["log"];
+  actAs?: Client<typeof People>["actAs"];
+};
 export type ReconcileApi = AgentRunApi & {
   threads: {
     get(threadId: string): Promise<unknown>;
@@ -61,7 +68,7 @@ const sdkThreadSchema = z
 type SdkThread = z.infer<typeof sdkThreadSchema>;
 
 function isThreadGoneError(error: unknown): boolean {
-  return error instanceof experimental_BbHttpError && error.status === 404;
+  return error instanceof HttpError && error.status === 404;
 }
 
 export function errorMessage(error: unknown): string {
@@ -70,10 +77,37 @@ export function errorMessage(error: unknown): string {
 
 function isProjectGoneError(error: unknown): boolean {
   return (
-    error instanceof experimental_BbHttpError &&
+    error instanceof HttpError &&
     error.status === 404 &&
     (error.code === "project_not_found" || error.code === "project_unavailable")
   );
+}
+
+function isNoLongerAllowed(automation: AutomationRow, error: unknown): boolean {
+  return (
+    automation.userId !== null &&
+    (error instanceof Refusal ||
+      (error instanceof HttpError && error.status === 403))
+  );
+}
+
+function threadsOf(
+  bb: Pick<AgentRunApi, "actAs">,
+  args: Pick<AgentRunArgs, "automation" | "threads">,
+): AgentThreads {
+  const { threads } = args;
+  const { userId } = args.automation;
+  if (userId === null) return threads;
+  const act = <T>(run: () => Promise<T>): Promise<T> => {
+    if (bb.actAs === undefined)
+      throw new Error("Nobody can be found to run this automation for");
+    return bb.actAs(userId, run);
+  };
+  return {
+    get: (...input) => act(() => threads.get(...input)),
+    send: (...input) => act(() => threads.send(...input)),
+    spawn: (...input) => act(() => threads.spawn(...input)),
+  } as AgentThreads;
 }
 
 function renderAutomationDueMessage(args: {
@@ -98,8 +132,31 @@ function unusableThreadReason(thread: SdkThread): string | null {
   }
 }
 
+export type TargetThreadRead =
+  | { kind: "read"; thread: SdkThread }
+  | { kind: "failed"; error: unknown };
+
+export async function readTargetThread(
+  bb: Pick<AgentRunApi, "actAs">,
+  args: Pick<AgentRunArgs, "automation" | "threads">,
+): Promise<TargetThreadRead | null> {
+  const { targetThreadId } = args.automation;
+  if (targetThreadId === null) return null;
+  try {
+    return {
+      kind: "read",
+      thread: sdkThreadSchema.parse(
+        await threadsOf(bb, args).get(targetThreadId),
+      ),
+    };
+  } catch (error) {
+    return { kind: "failed", error };
+  }
+}
+
 interface AgentRunArgs {
   threads: AgentThreads;
+  target: TargetThreadRead | null;
   automation: AutomationRow;
   run: AutomationRunRow;
   execution: Extract<AutomationExecution, { mode: "agent" }>;
@@ -109,12 +166,19 @@ interface AgentRunArgs {
 export async function executeAgentRun(
   bb: AgentRunApi,
   db: Db,
-  args: AgentRunArgs,
+  run: AgentRunArgs,
 ): Promise<void> {
+  const args = { ...run, threads: threadsOf(bb, run) };
   try {
     if (args.automation.targetThreadId !== null) {
+      if (args.target === null) {
+        throw new Error(
+          `Target thread ${args.automation.targetThreadId} was not read`,
+        );
+      }
       await reuseTargetThreadForRun(bb, db, {
         ...args,
+        target: args.target,
         targetThreadId: args.automation.targetThreadId,
       });
       return;
@@ -157,7 +221,7 @@ function settleDispatchFailure(
   error: unknown,
 ): void {
   const message = errorMessage(error);
-  if (isProjectGoneError(error)) {
+  if (isProjectGoneError(error) || isNoLongerAllowed(args.automation, error)) {
     setAutomationEnabled(db, {
       projectId: args.automation.projectId,
       automationId: args.automation.id,
@@ -182,13 +246,10 @@ function settleDispatchFailure(
 async function reuseTargetThreadForRun(
   bb: AgentRunApi,
   db: Db,
-  args: AgentRunArgs & { targetThreadId: string },
+  args: AgentRunArgs & { target: TargetThreadRead; targetThreadId: string },
 ): Promise<void> {
-  let thread: SdkThread;
-  try {
-    thread = sdkThreadSchema.parse(await args.threads.get(args.targetThreadId));
-  } catch (error) {
-    if (!isThreadGoneError(error)) throw error;
+  if (args.target.kind === "failed") {
+    if (!isThreadGoneError(args.target.error)) throw args.target.error;
     closeRunForUnusableTargetThread(bb, db, {
       ...args,
       reason: "no longer exists",
@@ -196,7 +257,7 @@ async function reuseTargetThreadForRun(
     return;
   }
 
-  const unusableReason = unusableThreadReason(thread);
+  const unusableReason = unusableThreadReason(args.target.thread);
   if (unusableReason !== null) {
     closeRunForUnusableTargetThread(bb, db, {
       ...args,
@@ -322,7 +383,7 @@ async function runScript(
 
 function settledRunOutcome(
   pluginId: string,
-  event: PluginThreadSettledEvent,
+  event: ThreadSettledEvent,
 ): ReconcileOutcome | null {
   const threadId = event.thread.id;
   switch (event.outcome) {
@@ -353,17 +414,18 @@ function settledRunOutcome(
 export function settleAutomationRunsForThread(
   bb: Changes & { pluginId: string },
   db: Db,
-  event: PluginThreadSettledEvent,
-): void {
+  event: ThreadSettledEvent,
+): string[] {
   if (event.outcome === "deleted") {
     disableAutomationsForDeletedThreadEvent(bb, db, event.thread.id);
   }
   const outcome = settledRunOutcome(bb.pluginId, event);
-  if (outcome === null) return;
+  if (outcome === null) return [];
   const threadId = event.thread.id;
   const runs = listRunningAutomationRunsByThread(db, threadId);
   const now = Date.now();
   const changedProjects = new Set<string>();
+  const settledRunIds: string[] = [];
   for (const run of runs) {
     const closed = closeAutomationRun(db, {
       runId: run.id,
@@ -372,6 +434,7 @@ export function settleAutomationRunsForThread(
       now,
     });
     if (!closed) continue;
+    settledRunIds.push(run.id);
     const automation = getAutomation(db, closed.automationId);
     if (automation) changedProjects.add(automation.projectId);
   }
@@ -381,6 +444,7 @@ export function settleAutomationRunsForThread(
       "automation-runs-changed",
     ]);
   }
+  return settledRunIds;
 }
 
 type ReconcileOutcome =

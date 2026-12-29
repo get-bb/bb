@@ -1,3 +1,4 @@
+import { defineService, method, state } from "@get-bb/plugin";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
@@ -209,7 +210,7 @@ const environmentActionInputSchema = z
   .strict();
 const actionOutputSchema = z.object({ message: z.string() }).strict();
 
-export const githubPrStatusRpcContract = defineRpcContract({
+const calls = {
   pullRequests: {
     experimental_description:
       "The GitHub pull request for each environment's current branch, keyed by environment id.",
@@ -219,7 +220,7 @@ export const githubPrStatusRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.record(z.string(), environmentPullRequestSchema),
-    keyTags: (key) => [environmentPullRequestTag(key)],
+    keyTags: (key: string) => [environmentPullRequestTag(key)],
   },
   refresh: {
     experimental_description:
@@ -247,7 +248,52 @@ export const githubPrStatusRpcContract = defineRpcContract({
       .strict(),
     output: actionOutputSchema,
   },
+};
+export const githubPrStatusRpcContract = defineRpcContract(calls);
+
+const forEnvironment = (method: string) => ({
+  id: z.string().min(1),
+  alias: { method, id: "environmentId", discoverable: true },
 });
+export const PullRequestStatus = defineService(
+  "bb--github-pr-status",
+  {
+    pullRequests: state({
+      input: calls.pullRequests.input,
+      output: calls.pullRequests.output,
+      keyTags: calls.pullRequests.keyTags,
+      description: calls.pullRequests.experimental_description,
+      access: { environment: "viewer" },
+      alias: { method: "pullRequests", discoverable: true },
+    }),
+    refresh: method({
+      ...forEnvironment("refresh"),
+      access: { environment: "viewer" },
+      output: calls.refresh.output,
+      description: calls.refresh.experimental_description,
+    }),
+    markReady: method({
+      ...forEnvironment("markReady"),
+      output: calls.markReady.output,
+      description: calls.markReady.experimental_description,
+    }),
+    markDraft: method({
+      ...forEnvironment("markDraft"),
+      output: calls.markDraft.output,
+      description: calls.markDraft.experimental_description,
+    }),
+    merge: method({
+      ...forEnvironment("merge"),
+      input: calls.merge.input.omit({ environmentId: true }),
+      output: calls.merge.output,
+      description: calls.merge.experimental_description,
+    }),
+  },
+  {
+    description: "GitHub pull request status and actions for bb environments.",
+    version: "2.0",
+  },
+);
 
 const hostPullRequestActionSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("ready") }).strict(),
@@ -285,52 +331,56 @@ const hostRefsSchema = z
   .strict();
 export type HostRefs = z.infer<typeof hostRefsSchema>;
 
-export const githubPrStatusHostContract = defineRpcContract({
-  views: {
-    experimental_retryable: true,
-    input: z
-      .object({
-        reads: z
-          .array(
-            z
-              .object({
-                path: z.string().min(1),
-                known: z
-                  .object({
-                    url: z.string().url(),
-                    branchName: z.string().nullable(),
-                  })
-                  .strict()
-                  .nullable(),
-                refresh: z.boolean(),
-              })
-              .strict(),
-          )
-          .min(1)
-          .max(HOST_VIEWS_MAX_READS),
-      })
-      .strict(),
-    output: z.array(
-      z
+export const PullRequestHost = defineService(
+  "bb--github-pr-status/host",
+  {
+    views: method({
+      retryable: true,
+      input: z
         .object({
-          lookup: hostPullRequestLookupSchema,
-          refs: hostRefsSchema.nullable(),
+          reads: z
+            .array(
+              z
+                .object({
+                  path: z.string().min(1),
+                  known: z
+                    .object({
+                      url: z.string().url(),
+                      branchName: z.string().nullable(),
+                    })
+                    .strict()
+                    .nullable(),
+                  refresh: z.boolean(),
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(HOST_VIEWS_MAX_READS),
         })
         .strict(),
-    ),
+      output: z.array(
+        z
+          .object({
+            lookup: hostPullRequestLookupSchema,
+            refs: hostRefsSchema.nullable(),
+          })
+          .strict(),
+      ),
+    }),
+    upstream: method({
+      input: z.object({ path: z.string().min(1) }).strict(),
+      output: hostRefsSchema,
+    }),
+    act: method({
+      input: z
+        .object({
+          path: z.string().min(1),
+          url: z.string().url(),
+          action: hostPullRequestActionSchema,
+        })
+        .strict(),
+      output: hostPullRequestActionResultSchema,
+    }),
   },
-  upstream: {
-    input: z.object({ path: z.string().min(1) }).strict(),
-    output: hostRefsSchema,
-  },
-  act: {
-    input: z
-      .object({
-        path: z.string().min(1),
-        url: z.string().url(),
-        action: hostPullRequestActionSchema,
-      })
-      .strict(),
-    output: hostPullRequestActionResultSchema,
-  },
-});
+  { on: "host" },
+);

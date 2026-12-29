@@ -1,5 +1,18 @@
 export const PROVIDER_BRIDGE_EXPORT_NAME = "experimental_providerBridge";
 
+export const PROVIDER_BRIDGE_EXPORT_NAMES = [
+  "providerBridge",
+  PROVIDER_BRIDGE_EXPORT_NAME,
+] as const;
+export function exportedProviderBridge(module: unknown): unknown {
+  if (typeof module !== "object" || module === null) return undefined;
+  for (const name of PROVIDER_BRIDGE_EXPORT_NAMES) {
+    const value: unknown = Reflect.get(module, name);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
 export interface ProviderBridgeContext {
   pluginId: string;
   dataDir: string;
@@ -32,20 +45,20 @@ export function parseProviderBridgeEntry(
   if (typeof value !== "object" || value === null) {
     return {
       entry: null,
-      problem: `exports no "${PROVIDER_BRIDGE_EXPORT_NAME}"`,
+      problem: `exports no "${PROVIDER_BRIDGE_EXPORT_NAMES[0]}"`,
     };
   }
   const candidate = value as Partial<ProviderBridgeEntry>;
   if (candidate.experimental_apiVersion !== 1) {
     return {
       entry: null,
-      problem: `exports "${PROVIDER_BRIDGE_EXPORT_NAME}" with unsupported apiVersion ${String(candidate.experimental_apiVersion)} (expected 1) — build it with experimental_defineProviderBridge()`,
+      problem: `exports "${PROVIDER_BRIDGE_EXPORT_NAMES[0]}" with unsupported apiVersion ${String(candidate.experimental_apiVersion)} (expected 1) — build it with experimental_defineProviderBridge()`,
     };
   }
   if (typeof candidate.handleLine !== "function") {
     return {
       entry: null,
-      problem: `exports "${PROVIDER_BRIDGE_EXPORT_NAME}" without a handleLine function`,
+      problem: `exports "${PROVIDER_BRIDGE_EXPORT_NAMES[0]}" without a handleLine function`,
     };
   }
   return { entry: candidate as ProviderBridgeEntry, problem: null };

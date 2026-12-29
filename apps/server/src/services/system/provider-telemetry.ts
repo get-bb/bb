@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pluginPackageJsonSchema } from "@bb/domain";
+import { pluginManifestProviders, pluginPackageJsonSchema } from "@bb/domain";
 import type { RecordTelemetryEventRequest } from "@bb/server-contract";
 import { listBundledPluginRegistrations } from "../plugins/builtin-registry.js";
 
@@ -10,7 +10,7 @@ for (const { rootDir } of listBundledPluginRegistrations()) {
     const manifest = pluginPackageJsonSchema.parse(
       JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8")),
     );
-    for (const provider of manifest.bb.experimental_providers ?? []) {
+    for (const provider of pluginManifestProviders(manifest.bb)) {
       shippedProviderIds.add(provider.id);
     }
   } catch {}

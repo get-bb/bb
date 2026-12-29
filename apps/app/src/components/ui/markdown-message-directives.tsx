@@ -8,6 +8,7 @@ import { directive as directiveSyntax } from "micromark-extension-directive";
 import type { Extension } from "micromark-util-types";
 import type { Processor } from "unified";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount.js";
+import { VoiceFieldScope } from "@/lib/voice-field-scope";
 import { useNavigate } from "react-router-dom";
 import { useSetAtom } from "jotai";
 import {
@@ -25,8 +26,10 @@ import {
   messageDirectivePicksAtom,
   MARKDOWN_SETTINGS_TITLE,
 } from "@/lib/plugin-choice-picks";
-import { SETTINGS_SEARCH_ANCHOR_STATE_KEY } from "@/components/settings/settings-search";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import {
+  getSettingsTargetPath,
+  SETTINGS_SEARCH_ANCHOR_STATE_KEY,
+} from "@/lib/settings-sections";
 import {
   replacementProviderKey,
   type ExclusiveBootState,
@@ -526,12 +529,14 @@ const MountedMessageDirectiveView = memo(function MountedMessageDirectiveView({
       slotId={slot.id}
       crashFallback={source}
     >
-      <Component
-        attributes={attributes}
-        source={source}
-        message={message}
-        openWorkspaceFile={openWorkspaceFile}
-      />
+      <VoiceFieldScope id={message.id}>
+        <Component
+          attributes={attributes}
+          source={source}
+          message={message}
+          openWorkspaceFile={openWorkspaceFile}
+        />
+      </VoiceFieldScope>
     </PluginSlotMount>
   );
 });

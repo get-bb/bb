@@ -600,6 +600,103 @@ describe("event sink stream tick", () => {
     );
   }
 
+  it("does not count delivered deltas toward the age of pending work", async () => {
+    vi.useFakeTimers();
+    const logger = createLogger();
+    const accept = acceptingPostEvents();
+    const sink = createEventSink({
+      isSessionOpen: () => true,
+      logger,
+      postEvents: async (events) => {
+        await new Promise((resolve) => setTimeout(resolve, 125));
+        return accept(events);
+      },
+    });
+
+    for (let i = 0; i < 310; i++) {
+      sink.emit({ threadId: "thr_1", event: textDelta("thr_1", "x") });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await vi.runAllTimersAsync();
+    expect(accept.mock.calls.flatMap(([events]) => events)).toHaveLength(310);
+    expect(sink.listUndeliveredThreadIds()).toEqual([]);
+    expect(logger.warn).not.toHaveBeenCalled();
+    await sink.dispose();
+  });
+
+  it("ages a blocked post even while another thread drains", async () => {
+    vi.useFakeTimers();
+    const logger = createLogger();
+    const slow = createDeferredPromise<EventPostResult>();
+    const postEvents = acceptingPostEvents();
+    postEvents.mockImplementationOnce(() => slow.promise);
+    const sink = createEventSink({
+      isSessionOpen: () => true,
+      logger,
+      postEvents,
+    });
+    sink.emit({ threadId: "slow", event: textDelta("slow", "a") });
+    await vi.advanceTimersByTimeAsync(10_000);
+    sink.emit({ threadId: "fast", event: textDelta("fast", "b") });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sink.listUndeliveredThreadIds()).toEqual(["slow"]);
+
+    sink.emit({ threadId: "slow", event: textDelta("slow", "c") });
+    sink.emit({ threadId: "slow", event: textDelta("slow", "d") });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      { queueDepth: 1, queueAgeMs: 30_000 },
+      expect.any(String),
+    );
+    slow.resolve({ acceptedEvents: [], rejectedEvents: [] });
+    await sink.flush();
+    await sink.dispose();
+  });
+
+  it("preserves the original enqueue time across failed posts", async () => {
+    vi.useFakeTimers();
+    const logger = createLogger();
+    const postEvents = acceptingPostEvents().mockRejectedValue(
+      new Error("offline"),
+    );
+    const sink = createEventSink({
+      isSessionOpen: () => true,
+      logger,
+      postEvents,
+    });
+    sink.emit({ threadId: "thr_1", event: textDelta("thr_1", "a") });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(postEvents.mock.calls.length).toBeGreaterThan(1);
+    sink.emit({ threadId: "thr_1", event: textDelta("thr_1", "b") });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      { queueDepth: 2, queueAgeMs: 30_000 },
+      expect.any(String),
+    );
+    await sink.dispose();
+  });
+
+  it("warns once for a deep disconnected backlog after five seconds", async () => {
+    vi.useFakeTimers();
+    const logger = createLogger();
+    const sink = createEventSink({
+      isSessionOpen: () => false,
+      logger,
+      postEvents: acceptingPostEvents(),
+    });
+    const delta = { threadId: "thr_1", event: textDelta("thr_1", "x") };
+    for (let i = 0; i < 512; i++) {
+      sink.emit(delta);
+    }
+    expect(logger.warn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5_000);
+    sink.emit(delta);
+    sink.emit(delta);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      { queueDepth: 513, queueAgeMs: 5_000 },
+      expect.any(String),
+    );
+    await sink.dispose();
+  });
+
   it("keeps a slow thread's POST from holding back another thread", async () => {
     vi.useFakeTimers();
     const slow = createDeferredPromise<EventPostResult>();

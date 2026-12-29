@@ -1,23 +1,20 @@
-import type {
-  PluginSidebarProject,
-  PluginSidebarThread,
-} from "@get-bb/plugin-sdk/app";
+import type { SidebarProject, SidebarThread } from "@get-bb/plugin/ui";
 
 export interface Workspace {
   key: string;
   projectId: string;
   environmentId: string | null;
   branchName: string | null;
-  primary: PluginSidebarThread;
-  chats: readonly PluginSidebarThread[];
-  threads: readonly PluginSidebarThread[];
+  primary: SidebarThread;
+  chats: readonly SidebarThread[];
+  threads: readonly SidebarThread[];
   isPinned: boolean;
   createdAt: number;
   pinSortAt: number;
 }
 
 export interface ProjectGroup {
-  project: PluginSidebarProject;
+  project: SidebarProject;
   workspaces: readonly Workspace[];
 }
 
@@ -26,23 +23,20 @@ export interface WorkspaceSidebarModel {
   projects: readonly ProjectGroup[];
 }
 
-export function workspaceKey(thread: PluginSidebarThread): string {
+export function workspaceKey(thread: SidebarThread): string {
   const environmentId = thread.environment?.id ?? null;
   return environmentId === null
     ? `thread:${thread.id}`
     : `env:${environmentId}`;
 }
 
-function byCreatedAt(
-  left: PluginSidebarThread,
-  right: PluginSidebarThread,
-): number {
+function byCreatedAt(left: SidebarThread, right: SidebarThread): number {
   return left.createdAt - right.createdAt || left.id.localeCompare(right.id);
 }
 
 function buildWorkspace(
   key: string,
-  threads: PluginSidebarThread[],
+  threads: SidebarThread[],
 ): Workspace | null {
   const visible = threads.filter((thread) => !thread.isHidden);
   const chats = visible
@@ -74,10 +68,10 @@ function buildWorkspace(
 }
 
 export function buildWorkspaceSidebarModel(
-  threads: readonly PluginSidebarThread[],
-  projects: readonly PluginSidebarProject[],
+  threads: readonly SidebarThread[],
+  projects: readonly SidebarProject[],
 ): WorkspaceSidebarModel {
-  const buckets = new Map<string, PluginSidebarThread[]>();
+  const buckets = new Map<string, SidebarThread[]>();
   for (const thread of threads) {
     if (thread.isArchived) continue;
     const key = workspaceKey(thread);
@@ -137,7 +131,7 @@ export function findWorkspaceKeyForThread(
 export function resolveOpenThread(
   workspace: Workspace,
   lastActiveThreadId: string | undefined,
-): PluginSidebarThread {
+): SidebarThread {
   return (
     workspace.chats.find((thread) => thread.id === lastActiveThreadId) ??
     workspace.primary

@@ -17,8 +17,8 @@ import { formatAppUpdateRevision } from "@/components/app-update/app-update-pres
 import { useStartAppUpdate } from "@/components/app-update/useStartAppUpdate";
 import { PluginIcon } from "@/components/plugin/PluginIcon";
 import { useProviderCliInstallRunner } from "@/components/provider-cli/provider-cli-install";
-import { resolveReleaseUpdateVersion } from "@/components/settings/release-notes-model";
-import { ProviderIconMark } from "@/components/settings/ProviderIconMark";
+import { resolveReleaseUpdateVersion } from "@/components/app-update/release-notes-model";
+import { ProviderIconMark } from "@/components/plugin/ProviderIconMark";
 import { BbLogo } from "@/components/ui/bb-logo";
 import { SIDEBAR_FOOTER_ACTION_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar.js";
@@ -42,7 +42,7 @@ import {
   showProviderCliUpdatesAtom,
   skippedSidebarUpdatesAtom,
 } from "./sidebar-update-preferences";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 export interface SidebarUpdatesBadgeProps {
   onNavigate?: () => void;
@@ -514,9 +514,7 @@ function SidebarBbUpdateSection({
           disabled={restartPending}
           onClick={onRestart}
         >
-          {bb.version === null
-            ? "Restart bb now"
-            : `Restart into bb ${bb.version} now`}
+          Restart bb now
         </Button>
       )}
     </section>

@@ -6,21 +6,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import { makeActionContext } from "@get-bb/plugin/testing";
+import {
+  useAppPanel,
+  type ThreadAction,
+  type ThreadActionTarget,
+} from "@get-bb/plugin/ui";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  experimental_useAppPanel,
-  useBbNavigate,
-  useSdk,
-  type PluginThreadAction,
-  type PluginThreadActionTarget,
-} from "@get-bb/plugin-sdk/app";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
-import { gitRpcContract } from "../../rpc-contract.js";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { WorkspaceStatus } from "../../contract.js";
 import {
   makeWorkspaceStatus,
@@ -29,6 +23,7 @@ import {
 import { commitThreadAction } from "./commit-action.js";
 import { CommitDialogOverlay } from "./CommitDialog.js";
 import { closeCommitDialog, commit, openCommitDialog } from "./commit-store.js";
+import { gitService, gitApp } from "../test-thread-context.js";
 
 const toast = vi.hoisted(() => ({
   loading: vi.fn((_title: string, _options?: unknown) => "toast-1"),
@@ -60,12 +55,12 @@ function statusFor(workspace: WorkspaceStatus) {
       Object.fromEntries(
         keys.map((key) => [key, { outcome: "available" as const, workspace }]),
       ),
-  } as Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
+  };
 }
 
 function target(
-  overrides: Partial<PluginThreadActionTarget> = {},
-): PluginThreadActionTarget {
+  overrides: Partial<ThreadActionTarget> = {},
+): ThreadActionTarget {
   return {
     id: "thr-1",
     projectId: "proj-1",
@@ -87,28 +82,26 @@ function target(
   };
 }
 
-type ItemFor = (thread: PluginThreadActionTarget) => PluginThreadAction | null;
+type ItemFor = (thread: ThreadActionTarget) => ThreadAction | null;
 
 function Probe({
   threads,
   onItem,
 }: {
-  threads: readonly PluginThreadActionTarget[];
+  threads: readonly ThreadActionTarget[];
   onItem(item: ItemFor): void;
 }) {
   const data = commitThreadAction.useData!({
     threadIds: threads.map((thread) => thread.id),
     threads,
   });
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+  const panel = useAppPanel();
   useLayoutEffect(() => {
     onItem((thread) =>
       commitThreadAction.item({
         thread,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
+        ...makeActionContext({ panel }),
       }),
     );
   });
@@ -126,7 +119,7 @@ function renderAction({
 }: {
   workspace?: WorkspaceStatus;
   settings?: Record<string, boolean>;
-  threads?: readonly PluginThreadActionTarget[];
+  threads?: readonly ThreadActionTarget[];
 } = {}) {
   let itemFor: ItemFor | null = null;
   const onItem = (next: ItemFor) => {
@@ -136,9 +129,9 @@ function renderAction({
     { component: Probe },
     { threads, onItem },
     {
-      rpc: statusFor(workspace) as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
+      services: [gitService(statusFor(workspace))],
       pluginId: "bb--git",
+      appContext: gitApp,
       settings,
       sdk: {
         threads: { get: threadsGet },
@@ -148,7 +141,7 @@ function renderAction({
   );
   return {
     view,
-    item: (overrides: Partial<PluginThreadActionTarget> = {}) =>
+    item: (overrides: Partial<ThreadActionTarget> = {}) =>
       itemFor?.(target(overrides)) ?? null,
   };
 }
@@ -201,13 +194,13 @@ describe("commit header action", () => {
 });
 
 describe("commit", () => {
-  function sdkWith(commitImpl: () => Promise<unknown>) {
-    return { environments: { commit: vi.fn(commitImpl) } } as never;
+  function committing(commitImpl: () => Promise<unknown>) {
+    return { commit: vi.fn(commitImpl) } as never;
   }
 
   it("shows the created commit", async () => {
     await commit(
-      sdkWith(async () => ({
+      committing(async () => ({
         ok: true,
         action: "commit",
         message: "Created commit abc",
@@ -225,19 +218,19 @@ describe("commit", () => {
 
   it("queues a second commit behind the first for the same thread", async () => {
     let finishFirst: () => void = () => {};
-    const firstSdk = sdkWith(
+    const firstCalls = committing(
       () =>
         new Promise((resolve) => {
           finishFirst = () =>
             resolve({ commitSha: "a".repeat(40), commitSubject: "One" });
         }),
     );
-    const first = commit(firstSdk, {
+    const first = commit(firstCalls, {
       threadId: "thr-1",
       environmentId: "env-1",
     });
     const second = commit(
-      sdkWith(async () => ({
+      committing(async () => ({
         commitSha: "b".repeat(40),
         commitSubject: "Two",
       })),
@@ -249,8 +242,7 @@ describe("commit", () => {
     ]);
     await vi.waitFor(() =>
       expect(
-        (firstSdk as { environments: { commit: () => unknown } }).environments
-          .commit,
+        (firstCalls as { commit: () => unknown }).commit,
       ).toHaveBeenCalled(),
     );
     finishFirst();
@@ -273,7 +265,7 @@ describe("commit", () => {
       },
     });
     await commit(
-      sdkWith(async () => {
+      committing(async () => {
         throw refusal;
       }),
       { threadId: "thr-1", environmentId: "env-1" },
@@ -290,7 +282,7 @@ describe("commit", () => {
       body: { code: "no_changes", message: "No uncommitted changes to commit" },
     });
     await commit(
-      sdkWith(async () => {
+      committing(async () => {
         throw failure;
       }),
       { threadId: "thr-1", environmentId: "env-1" },
@@ -312,9 +304,9 @@ describe("commit dialog", () => {
       { component: CommitDialogOverlay },
       {},
       {
-        rpc: statusFor(DIRTY) as PluginRpcTestHandlers<typeof gitRpcContract>,
-        experimental_rpcContract: gitRpcContract,
+        services: [gitService(statusFor(DIRTY))],
         pluginId: "bb--git",
+        appContext: gitApp,
         sdk: { environments: { commit: commitEnvironment } } as never,
       },
     );

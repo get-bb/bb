@@ -6,11 +6,13 @@ import {
   isStoredTurnProviderCompactionRunning,
   getLastStoredProviderThreadId,
   getLastStoredTurnRequestEvent,
+  getOwnerUserId,
   getStoredProviderSession,
   getStoredTurnRequestEventForTurn,
   getThread,
   listStoredTurnStartedKeys,
   noopNotifier,
+  setMemberThreadState,
   supersedeQueuedRetriesInTransaction,
   updateThread,
   type StoredTurnRequestEventRow,
@@ -326,6 +328,15 @@ function applyUserTurnReadForEvent(
     return null;
   }
 
+  const { senderUserId } = args.data;
+  if (senderUserId != null && senderUserId !== getOwnerUserId(db)) {
+    setMemberThreadState(db, {
+      userId: senderUserId,
+      threadId: args.threadId,
+      set: { lastReadAt: Date.now() },
+    });
+    return null;
+  }
   const previousThread = getThread(db, args.threadId);
   const updatedThread = updateThread(db, noopNotifier, args.threadId, {
     lastReadAt: Date.now(),

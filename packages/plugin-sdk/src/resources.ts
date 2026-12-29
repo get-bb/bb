@@ -2,7 +2,7 @@ import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { Observable } from "./client.js";
 
 type WithoutId<T, K extends string> = T extends unknown ? Omit<T, K> : never;
-type BoundCall<F, K extends string> = F extends (
+export type BoundCall<F, K extends string> = F extends (
   args: infer Input,
 ) => infer Result
   ? keyof Input extends K
@@ -26,6 +26,8 @@ export interface Hosts {
   list: Machines["list"];
   listProviders: Machines["experimental_listProviders"];
   create: Machines["experimental_create"];
+  /** @deprecated Use `create` and `enrollmentCommand`. */
+  createJoinCode: Machines["createJoinCode"];
   /** Reread after reconnect: changes during a disconnect may have been missed. */
   onChange(
     listener: (event: HostChange) => void,
@@ -60,7 +62,12 @@ export interface Hosts {
 /** Current app data, not a server handle. Empty or failed reads have no data. */
 export type ResourceSnapshot<T> =
   | { readonly status: "ready"; readonly data: T }
-  | { readonly status: "loading" | "notFound" | "error"; readonly data: null };
+  | { readonly status: "loading" | "notFound"; readonly data: null }
+  | {
+      readonly status: "error";
+      readonly data: null;
+      readonly error?: Error;
+    };
 export interface AppHosts {
   observe(): Observable<
     ResourceSnapshot<Readonly<Awaited<ReturnType<Machines["list"]>>>>
@@ -146,6 +153,10 @@ export interface Projects {
   };
 }
 export interface AppProjects {
+  /** All projects, also the personal one. */
+  observe(): Observable<
+    ResourceSnapshot<Readonly<Awaited<ReturnType<ProjectApi["list"]>>>>
+  >;
   observe(
     id: string,
   ): Observable<ResourceSnapshot<Awaited<ReturnType<ProjectApi["get"]>>>>;

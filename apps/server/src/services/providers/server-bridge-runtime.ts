@@ -210,6 +210,10 @@ export function createServerBridgeRuntime(
       const turnId = getThreadEventScopeTurnId(event.scope);
       if (turnId !== undefined) {
         activeTurnIds.set(event.threadId, turnId);
+        const session = sessions.get(event.threadId);
+        if (session !== undefined) {
+          session.attached = true;
+        }
       }
       return;
     }

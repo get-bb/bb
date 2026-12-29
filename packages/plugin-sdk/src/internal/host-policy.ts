@@ -1,27 +1,5 @@
-import { decisionEvents } from "../decision-events.js";
-export { dispatchSerial } from "../local-events.js";
-import {
-  background,
-  cli,
-  legacy,
-  logger,
-  settings,
-  storage,
-  threads,
-  hosts,
-  environments,
-  agents,
-  providers,
-  workspace,
-  files,
-  terminals,
-  system,
-  preferences,
-  projects,
-} from "../injection.js";
-export { createContextRuntime } from "./context-runtime.js";
-export { readTags } from "./read-tags.js";
-export { createWatch } from "./stream-owner.js";
+export { dispatchSerial } from "./dispatch-serial.js";
+export { bindBackground } from "../background.js";
 export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
 import { createHash } from "node:crypto";
@@ -100,6 +78,7 @@ import type { JsonValue } from "../json-value.js";
 import type { PluginProviderPlacement } from "../server-bridge-contract.js";
 import type {
   ExperimentalPluginRpcHandlerContext,
+  PluginRpcAccess,
   PluginRpcError,
   PluginRpcMethodContract,
   StandardSchemaV1,
@@ -478,6 +457,31 @@ export function validateSettingsUpdate(
     }
   }
   return errors;
+}
+
+/**
+ * Replace stored values that a setting's schema no longer accepts with its
+ * default, except for the settings named in `kept`.
+ */
+export function acceptedSettings<
+  T extends Readonly<Record<string, PluginSettingValue | undefined>>,
+>(
+  descriptors: PluginSettingDescriptors,
+  values: T,
+  kept: readonly string[],
+  onRejected: (error: string) => void = () => {},
+): T {
+  const accepted: Record<string, PluginSettingValue | undefined> = {
+    ...values,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined || kept.includes(key)) continue;
+    const [error] = validateSettingsUpdate(descriptors, { [key]: value });
+    if (error === undefined) continue;
+    accepted[key] = descriptors[key]?.default;
+    onRejected(error);
+  }
+  return accepted as T;
 }
 
 export function coerceStoredPluginSettingValue(
@@ -1845,6 +1849,11 @@ function readRpcMethodContract(
   const description = rpcDescriptionSchema.parse(
     Reflect.get(value, "experimental_description"),
   );
+  const access = Reflect.get(value, "experimental_access") as
+    | PluginRpcAccess
+    | undefined;
+  if (access !== undefined && typeof access?.places !== "function")
+    throw new Error(`rpc ${method} experimental_access must have places`);
   const declarations: ContractTagDeclarations<unknown, unknown> = {};
   for (const name of ["tags", "keyTags", "invalidates"] as const) {
     const declaration = Reflect.get(value, name);
@@ -1859,6 +1868,7 @@ function readRpcMethodContract(
     output,
     ...declarations,
     ...(description === null ? {} : { experimental_description: description }),
+    ...(access === undefined ? {} : { experimental_access: access }),
   };
 }
 
@@ -3067,8 +3077,7 @@ export function validateServerAccessProviderDeclaration(
   if (
     typeof declaration.id !== "string" ||
     !/^[a-z][a-z0-9-]*$/u.test(declaration.id) ||
-    declaration.id === "direct" ||
-    declaration.id === "local-network"
+    declaration.id === "direct"
   )
     throw new Error("Invalid or reserved server access provider id");
   if (
@@ -3160,6 +3169,16 @@ export function runPluginStorageMigrations(
   })();
 }
 
+function isOpenToEveryone(
+  options: { readonly access?: unknown } | undefined,
+  what: string,
+): boolean {
+  const access = options?.access;
+  if (access !== undefined && access !== "everyone")
+    throw new Error(`${what} access must be "everyone", or left out`);
+  return access !== undefined;
+}
+
 const OAUTH_SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]+$/u;
 
 export function normalizeHttpRouteRegistration(
@@ -3173,6 +3192,7 @@ export function normalizeHttpRouteRegistration(
   path: string;
   auth: PluginHttpAuthMode;
   oauthScope: string | null;
+  open: boolean;
 } {
   const normalizedMethod = String(method).toUpperCase();
   if (!PLUGIN_HTTP_METHODS.has(normalizedMethod)) {
@@ -3218,15 +3238,21 @@ export function normalizeHttpRouteRegistration(
       `http route ${normalizedMethod} ${path} is already registered`,
     );
   }
-  return { method: normalizedMethod, path, auth, oauthScope };
+  return {
+    method: normalizedMethod,
+    path,
+    auth,
+    oauthScope,
+    open: isOpenToEveryone(opts, `http route ${normalizedMethod} ${path}`),
+  };
 }
 
 export function normalizeWebSocketRouteRegistration(
   path: string,
   handler: unknown,
-  opts: { auth?: PluginHttpAuthMode } | undefined,
+  opts: { auth?: PluginHttpAuthMode; access?: "everyone" } | undefined,
   existingRoutes: readonly { path: string }[],
-): { path: string; auth: PluginHttpAuthMode } {
+): { path: string; auth: PluginHttpAuthMode; open: boolean } {
   if (typeof path !== "string" || !path.startsWith("/")) {
     throw new Error(
       `websocket route path must be a string starting with "/", got ${JSON.stringify(path)}`,
@@ -3244,10 +3270,15 @@ export function normalizeWebSocketRouteRegistration(
   if (existingRoutes.some((route) => route.path === path)) {
     throw new Error(`websocket route ${path} is already registered`);
   }
-  return { path, auth };
+  return {
+    path,
+    auth,
+    open: isOpenToEveryone(opts, `websocket route ${path}`),
+  };
 }
 
 type RpcRegistrationRecord = {
+  access: PluginRpcAccess | null;
   declarations: ContractTagDeclarations<unknown, unknown>;
   publication: ReturnType<typeof publishRpcMethod>;
   inputSchema: StandardSchemaV1;
@@ -3307,6 +3338,7 @@ export function normalizeRpcRegistration(
       name,
       {
         publication: publishRpcMethod(name, methodContract, publicationOptions),
+        access: methodContract.experimental_access ?? null,
         declarations: methodContract,
         inputSchema: methodContract.input,
         outputSchema: methodContract.output,
@@ -3420,6 +3452,7 @@ export function normalizeCliRegistration(
   summary: string;
   commands: PluginCliCommandInfo[];
   rendersHelp: boolean;
+  open: boolean;
   run: PluginCliRegistration["run"];
 } {
   if (alreadyRegistered) {
@@ -3468,6 +3501,7 @@ export function normalizeCliRegistration(
     summary: registration.summary,
     commands: validatedCommands,
     rendersHelp: registration.rendersHelp === true,
+    open: isOpenToEveryone(registration, `cli command "${name}"`),
     run: registration.run.bind(registration),
   };
 }
@@ -3490,6 +3524,7 @@ export function normalizeAgentToolRegistration(args: {
     instructions?: string;
     presentation?: PluginRowPresentation;
     experimental_alwaysListed?: boolean;
+    access?: "everyone";
     parameters: unknown;
     execute(
       params: never,
@@ -3502,6 +3537,7 @@ export function normalizeAgentToolRegistration(args: {
   presentation: PluginRowPresentation | null;
   instructions: string | null;
   alwaysListed: boolean;
+  open: boolean;
   inputSchema: unknown;
   parse: AgentToolParse;
   execute: AgentToolExecute;
@@ -3615,6 +3651,7 @@ export function normalizeAgentToolRegistration(args: {
         ? tool.instructions
         : null,
     alwaysListed: tool.experimental_alwaysListed === true,
+    open: isOpenToEveryone(tool, `tool "${name}"`),
     inputSchema,
     parse,
     execute: (tool.execute as AgentToolExecute).bind(tool),
@@ -3628,6 +3665,7 @@ export function normalizeMentionProviderRegistration(
   id: string;
   label: string;
   triggers: readonly PluginMentionTrigger[];
+  open: boolean;
   search: PluginMentionProviderRegistration["search"];
   resolve: PluginMentionProviderRegistration["resolve"];
 } {
@@ -3660,6 +3698,7 @@ export function normalizeMentionProviderRegistration(
     id,
     label: provider.label.trim(),
     triggers: normalizeMentionProviderTriggers(id, provider.triggers),
+    open: isOpenToEveryone(provider, `mention provider "${id}"`),
     search: provider.search.bind(provider),
     resolve: provider.resolve.bind(provider),
   };
@@ -4245,6 +4284,7 @@ export interface NormalizedPluginToolSource {
     ctx: PluginAgentToolContext,
   ) => PluginAgentToolResult | Promise<PluginAgentToolResult>;
   presentation: PluginRowPresentation | null;
+  open: boolean;
 }
 
 /** Validate `bb.agents.experimental_registerToolSource`'s argument. */
@@ -4285,6 +4325,7 @@ export function normalizePluginToolSourceRegistration(args: {
     execute: (name, params, ctx) =>
       Reflect.apply(execute, source, [name, params, ctx]),
     presentation,
+    open: isOpenToEveryone(source, "tool source"),
   };
 }
 
@@ -4501,7 +4542,7 @@ export function readPluginRpcRefusal(error: unknown): PluginRpcError | null {
   return parsed.success ? parsed.data : null;
 }
 
-export { validateRpcValue } from "./rpc-validation.js";
+export { describeRpcError, validateRpcValue } from "./rpc-validation.js";
 
 export function normalizeRpcJsonResult(
   value: unknown,
@@ -4570,41 +4611,4 @@ export function normalizeRpcJsonResult(
   }
 
   return visit(value);
-}
-
-const serverCapabilities = new Set<string>([
-  "@bb/realtime",
-  "@bb/environmentProviders",
-  "@bb/machineProviders",
-  "@bb/http",
-  "@bb/server",
-  "@bb/machineEnvironment",
-  "@bb/aiServices",
-  "@bb/platform",
-  "@bb/systemSettings",
-  preferences,
-  system,
-  terminals,
-  files,
-  "@bb/mentions",
-  "@bb/interactions",
-  "@bb/sidebar",
-  "@bb/dialogs",
-  workspace,
-  providers,
-  agents,
-  projects,
-  environments,
-  hosts,
-  threads,
-  ...Object.keys(decisionEvents).map((name) => "@bb/" + name),
-  background,
-  cli,
-  legacy,
-  logger,
-  storage,
-  settings,
-]);
-export function isServerCapability(key: string) {
-  return serverCapabilities.has(key);
 }

@@ -2,9 +2,14 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import {
+  fakeService,
   makeHostResponse,
   makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { z } from "zod";
 import { KNOWN_ACP_AGENTS } from "./src/known-agents.js";
 import acpProvidersPlugin from "./server.js";
@@ -16,7 +21,7 @@ const DECLARED_ICON_NAMES = Object.keys(
     .object({
       bb: z.object({
         branding: z.object({
-          experimental_icons: z.record(z.string(), z.string()),
+          icons: z.record(z.string(), z.string()),
         }),
       }),
     })
@@ -24,7 +29,7 @@ const DECLARED_ICON_NAMES = Object.keys(
       JSON.parse(
         readFileSync(new URL("./package.json", import.meta.url), "utf8"),
       ),
-    ).bb.branding.experimental_icons,
+    ).bb.branding.icons,
 );
 
 function customAgents(...agents: unknown[]): string {
@@ -70,7 +75,7 @@ async function loadPlugin(options: {
   host.harness.sdk.stub("environments.get", () =>
     Promise.resolve({ hostId: "host_1" }),
   );
-  await acpProvidersPlugin(host.bb);
+  await startPlugin(acpProvidersPlugin, { bb: host.bb });
   return host;
 }
 
@@ -130,9 +135,19 @@ describe("the ACP plugin's registration bookkeeping", () => {
       experimental_declaredIconNames: DECLARED_ICON_NAMES,
     });
 
-    const loading = acpProvidersPlugin(host.bb);
-    expect(registeredIds(host)).toContain("acp-grok");
-    await loading;
+    let registeredFirst: string[] = [];
+    await startPlugin(
+      {
+        ...acpProvidersPlugin,
+        apply(ctx) {
+          const loading = acpProvidersPlugin.apply(ctx);
+          registeredFirst = registeredIds(host);
+          return loading;
+        },
+      },
+      { bb: host.bb },
+    );
+    expect(registeredFirst).toContain("acp-grok");
   });
 
   it("restores the shipped agent when its override is removed", async () => {
@@ -520,6 +535,12 @@ describe("the ACP registry", () => {
       "grok  Grok Build 1.0.0  [built in]",
       "native-only  Native Only 2.0.0  [manual install]",
     ]);
+
+    expect(
+      statuses(await host.harness.callRpc("removeAgent", { id: "claude-acp" }))[
+        "claude-acp"
+      ],
+    ).toBe("available");
   });
 
   it("refuses a built-in, a binary-only and an unknown agent without touching the setting", async () => {
@@ -571,4 +592,43 @@ describe("the ACP registry", () => {
       "Could not load the ACP registry: The ACP registry answered 503.",
     );
   });
+});
+
+it("tells Provider Usage about its accounts when that plugin is on", async () => {
+  const usage = fakeService(UsageSources);
+  const { bb } = createFakePluginHost({
+    pluginId: PLUGIN_ID,
+    experimental_declaredIconNames: DECLARED_ICON_NAMES,
+    sdk: {
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", status: "connected" }),
+        ],
+        get: async () => makeHostResponse({ id: "host", status: "connected" }),
+      },
+      providers: {
+        list: async () => [
+          { id: "agent", displayName: "Agent", pluginId: PLUGIN_ID },
+        ],
+      },
+      system: {
+        usageLimits: async () => ({
+          agent: {
+            status: "ok",
+            accountEmail: null,
+            planLabel: "Custom",
+            windows: [],
+          },
+        }),
+      },
+    },
+  });
+  await startPlugin(acpProvidersPlugin, { bb, services: [usage] });
+  const [list] = usage.listeners("list");
+  const listed = await list!({});
+  expect(listed.resources).toMatchObject([{ providerId: "agent" }]);
+  const [read] = usage.listeners("read");
+  await expect(
+    read!({ resourceId: listed.resources[0]!.id, refresh: false }),
+  ).resolves.toMatchObject({ usage: { status: "ok", planLabel: "Custom" } });
 });

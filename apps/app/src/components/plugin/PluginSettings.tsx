@@ -1,3 +1,4 @@
+import { PluginEnabledSwitch } from "@/components/plugin/PluginEnabledSwitch";
 import { ExpandableText } from "@bb/shared-ui/expandable-text";
 import { usePluginEnabledMutation } from "@/components/plugin/usePluginEnabledMutation";
 import { useId, useState, type FocusEvent } from "react";
@@ -15,6 +16,8 @@ import { Input } from "@bb/shared-ui/input";
 import { Textarea } from "@bb/shared-ui/textarea";
 import { Link } from "react-router-dom";
 import { SettingsWithControl } from "@bb/shared-ui/settings-section";
+import { useIsMember } from "@/lib/membership";
+import { usePluginSettingsSections } from "@/hooks/usePluginSettingsSections";
 import { getPluginDetailRoutePath } from "@/lib/route-paths";
 import { Skeleton } from "@bb/shared-ui/skeleton";
 import { Switch } from "@bb/shared-ui/switch";
@@ -36,7 +39,6 @@ import {
   type PluginSettingFieldDescriptor,
 } from "@/hooks/queries/plugin-management-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
-import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { arePluginSettingsAvailable } from "@/lib/plugin-settings-availability";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { PluginMachineServerAccessNotice } from "@/components/machines/MachineServerAccessNotice";
@@ -633,12 +635,13 @@ function PluginSettingsContent({
   onBackToDetails?: () => void;
 }) {
   const queryClient = useQueryClient();
-  const settingsSections = usePluginSlotKind("settingsSections");
+  const settingsSections = usePluginSettingsSections();
   const { toggle, enabled } = usePluginEnabledMutation(plugin, () =>
     invalidateMachineProviders({ queryClient }),
   );
+  const isMember = useIsMember();
   const hasAvailableSettings =
-    plugin.hasSettings ||
+    (plugin.hasSettings && !isMember) ||
     settingsSections.some((section) => section.pluginId === plugin.id);
   const title = splitPluginDisplayName(plugin.name ?? plugin.id);
   return (
@@ -668,13 +671,16 @@ function PluginSettingsContent({
             ) : null}
           </div>
         </div>
-        <Switch
-          className="mr-[17px] mt-1"
-          checked={enabled}
-          disabled={toggle.isPending}
-          onCheckedChange={(next) => toggle.mutate(next)}
-          aria-label={`${enabled ? "Disable" : "Enable"} ${plugin.id}`}
-        />
+        {isMember ? null : (
+          <PluginEnabledSwitch
+            className="mr-[17px] mt-1"
+            plugin={plugin}
+            enabled={enabled}
+            pending={toggle.isPending}
+            onChange={(next) => toggle.mutate(next)}
+            label={plugin.id}
+          />
+        )}
       </header>
       <ResourceDetailStack className="mt-6">
         {enabled && plugin.enabled ? (
@@ -691,16 +697,18 @@ function PluginSettingsContent({
 }
 
 export function PluginSettingsDetail({ plugin }: { plugin: PluginListItem }) {
-  const settingsSections = usePluginSlotKind("settingsSections");
+  const settingsSections = usePluginSettingsSections();
   const hasSettingsSections = settingsSections.some(
     (section) => section.pluginId === plugin.id,
   );
   const settingsAvailable = arePluginSettingsAvailable(plugin);
-  if (!plugin.hasSettings && !hasSettingsSections) return null;
+  const isMember = useIsMember();
+  const hasSettings = plugin.hasSettings && !isMember;
+  if (!hasSettings && !hasSettingsSections) return null;
 
   return (
     <div className="space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
-      {plugin.hasSettings || !settingsAvailable ? (
+      {hasSettings || !settingsAvailable ? (
         <div className="rounded-lg border border-border bg-card px-4 py-3.5">
           {settingsAvailable ? (
             <PluginSettingsForm key={plugin.id} pluginId={plugin.id} />

@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  experimental_NewThreadComposer as NewThreadComposer,
-  experimental_useSidebarThreads as useSidebarThreads,
+  NewThreadComposer,
+  useSidebarThreads,
+  useActiveComposer,
   ThreadTitle,
-  useBbNavigate,
-  experimental_useActiveComposer as useActiveComposer,
-  useSdk,
   type NewThreadRequest,
-  type PluginNavPanelProps,
-  type PluginSidebarThread,
-} from "@get-bb/plugin-sdk/app";
+  type NavPanelProps,
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
+import { Navigate, Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import { useLastActiveThreads } from "../sidebar/prefs.js";
 import { TabStrip } from "../tabs/WorkspaceTabs.js";
@@ -20,8 +20,8 @@ function TranscriptChip({
   chat,
   onAdd,
 }: {
-  chat: PluginSidebarThread;
-  onAdd(chat: PluginSidebarThread): void;
+  chat: SidebarThread;
+  onAdd(chat: SidebarThread): void;
 }) {
   return (
     <button
@@ -37,9 +37,9 @@ function TranscriptChip({
   );
 }
 
-function TranscriptChips({ chats }: { chats: readonly PluginSidebarThread[] }) {
+function TranscriptChips({ chats }: { chats: readonly SidebarThread[] }) {
   const composer = useActiveComposer();
-  const addTranscript = (chat: PluginSidebarThread) => {
+  const addTranscript = (chat: SidebarThread) => {
     if (composer === null) return;
     composer.insert([
       {
@@ -63,10 +63,10 @@ function TranscriptChips({ chats }: { chats: readonly PluginSidebarThread[] }) {
   );
 }
 
-export function NewChatPage({ subPath }: PluginNavPanelProps) {
+export function NewChatPage({ subPath }: NavPanelProps) {
   const environmentId = environmentIdFromSubPath(subPath);
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
+  const service = useService(Threads);
+  const navigate = useService(Navigate);
   const lastActive = useLastActiveThreads();
   const { threads, projects } = useSidebarThreads();
   const [focusRequest, setFocusRequest] = useState(1);
@@ -79,10 +79,10 @@ export function NewChatPage({ subPath }: PluginNavPanelProps) {
   );
   const submit = useCallback(
     async (request: NewThreadRequest) => {
-      const thread = await sdk.threads.spawn(request);
+      const thread = await service.spawn(request);
       navigate.toThread(thread.id);
     },
-    [navigate, sdk],
+    [navigate, service],
   );
   const workspace = useMemo(
     () =>

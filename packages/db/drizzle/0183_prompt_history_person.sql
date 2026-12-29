@@ -1,0 +1,2 @@
+ALTER TABLE `prompt_history_entries` ADD `user_id` text REFERENCES users(id) ON DELETE cascade;--> statement-breakpoint
+CREATE INDEX `prompt_history_entries_user_idx` ON `prompt_history_entries` (`user_id`) WHERE "prompt_history_entries"."user_id" is not null;

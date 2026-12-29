@@ -44,14 +44,16 @@ import {
   SETTINGS_MACHINE_ROUTE_PATH,
   SETTINGS_PROJECT_ROUTE_PATH,
 } from "@/lib/route-paths";
+import { AppearanceSettingsSection } from "@/components/settings/sections/appearance";
+import { ExperimentsSettingsSection } from "@/components/settings/sections/experiments";
 import {
-  AppearanceSettingsSection,
-  PrivacySettingsSection,
-  ExperimentsSettingsSection,
-  GeneralSettingsSection,
   LocalOpenTargetSettingsSection,
   type LocalOpenTargetSettingsSectionProps,
-} from "./SettingsView";
+} from "@/components/settings/sections/files";
+import {
+  GeneralSettingsSection,
+  PrivacySettingsSection,
+} from "@/components/settings/sections/general";
 import { MachineSettingsView } from "./MachineSettingsView";
 import { ProjectDetailSettingsView } from "./ProjectDetailSettingsView";
 import { ProvidersSettingsSection } from "@/components/settings/ProvidersSettingsSection";

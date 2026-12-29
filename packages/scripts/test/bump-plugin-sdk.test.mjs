@@ -106,6 +106,53 @@ describe("bump-plugin-sdk", () => {
     expect(readModuleVersion(repoRoot)).toBe("0.4.4");
   });
 
+  it("bumps @get-bb/plugin alone with --api", () => {
+    const repoRoot = createTestRepo({
+      manifestVersion: "0.4.3",
+      moduleVersion: "0.4.3",
+    });
+    const apiManifest = join(repoRoot, "packages", "plugin", "package.json");
+    mkdirSync(join(repoRoot, "packages", "plugin"));
+    writeFileSync(
+      apiManifest,
+      `${JSON.stringify({ name: "@get-bb/plugin", version: "1.0.0" }, null, 2)}\n`,
+    );
+    writeFileSync(
+      join(repoRoot, VERSION_MODULE_PATH),
+      `${createVersionModule("0.4.3")}export const PLUGIN_API_VERSION = "1.0.0";\n`,
+    );
+
+    const result = runScript(repoRoot, ["--api", "--minor"]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("@get-bb/plugin 1.0.0 → 1.1.0");
+    expect(result.stdout).toContain("contracts.mjs --archive");
+    expect(JSON.parse(readFileSync(apiManifest, "utf8")).version).toBe("1.1.0");
+    expect(readContent(repoRoot, VERSION_MODULE_PATH)).toContain(
+      'PLUGIN_API_VERSION = "1.1.0"',
+    );
+    expect(readManifestVersion(repoRoot)).toBe("0.4.3");
+    expect(readModuleVersion(repoRoot)).toBe("0.4.3");
+  });
+
+  it.each([
+    ["--patch", "1.0.0-rc.3"],
+    ["--minor", "1.0.0-rc.3"],
+    ["1.0.0", "1.0.0"],
+  ])(
+    "leaves a prerelease only for a version that is written out: %s",
+    (argument, expected) => {
+      const version = "1.0.0-rc.2";
+      const repoRoot = createTestRepo({
+        manifestVersion: version,
+        moduleVersion: version,
+      });
+      expect(runScript(repoRoot, [argument]).status).toBe(0);
+      expect(readManifestVersion(repoRoot)).toBe(expected);
+      expect(readModuleVersion(repoRoot)).toBe(expected);
+    },
+  );
+
   it("rewrites only the export, leaving version numbers in comments alone", () => {
     const repoRoot = createTestRepo({
       manifestVersion: "0.4.3",

@@ -1,4 +1,4 @@
-import type { ChangedMessage } from "@bb/domain";
+import type { ChangedMessage, PeopleChangeKind } from "@bb/domain";
 
 export type BbRealtimeUnsubscribe = () => void;
 
@@ -9,6 +9,7 @@ export type BbRealtimeEventName =
   | "host:changed"
   | "system:changed"
   | "system:config-changed"
+  | "people:changed"
   | "realtime:connection";
 
 export type ThreadRealtimeEvent = Extract<ChangedMessage, { entity: "thread" }>;
@@ -21,7 +22,14 @@ export type EnvironmentRealtimeEvent = Extract<
   { entity: "environment" }
 >;
 export type HostRealtimeEvent = Extract<ChangedMessage, { entity: "host" }>;
-export type SystemRealtimeEvent = Extract<ChangedMessage, { entity: "system" }>;
+type SystemMessage = Extract<ChangedMessage, { entity: "system" }>;
+export type SystemRealtimeEvent = Omit<SystemMessage, "changes"> & {
+  changes: Exclude<SystemMessage["changes"][number], PeopleChangeKind>[];
+};
+/** Who uses this bb, what they may do, or who has it open. */
+export interface PeopleRealtimeEvent {
+  changes: PeopleChangeKind[];
+}
 
 export type BbRealtimeConnectionState =
   | "connecting"
@@ -41,6 +49,7 @@ export interface BbRealtimeEventMap {
   "host:changed": HostRealtimeEvent;
   "system:changed": SystemRealtimeEvent;
   "system:config-changed": SystemRealtimeEvent;
+  "people:changed": PeopleRealtimeEvent;
   "realtime:connection": BbRealtimeConnectionEvent;
 }
 
@@ -82,6 +91,11 @@ export interface SystemConfigRealtimeSubscribeArgs {
   event: "system:config-changed";
 }
 
+export interface PeopleRealtimeSubscribeArgs {
+  callback: BbRealtimeCallback<"people:changed">;
+  event: "people:changed";
+}
+
 export interface RealtimeConnectionSubscribeArgs {
   callback: BbRealtimeCallback<"realtime:connection">;
   event: "realtime:connection";
@@ -94,6 +108,7 @@ export type BbRealtimeSubscribeArgsUnion =
   | HostRealtimeSubscribeArgs
   | SystemRealtimeSubscribeArgs
   | SystemConfigRealtimeSubscribeArgs
+  | PeopleRealtimeSubscribeArgs
   | RealtimeConnectionSubscribeArgs;
 
 export type BbRealtimeSubscribeArgs<

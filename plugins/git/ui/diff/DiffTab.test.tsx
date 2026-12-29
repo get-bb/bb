@@ -1,33 +1,49 @@
 // @vitest-environment jsdom
 
 import { createDeferredPromise } from "@bb/test-helpers";
-import { threadContext } from "../test-thread-context.js";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
-import type {
-  ExperimentalEnvironmentState,
-  ExperimentalLiveFileTarget,
-  ExperimentalThreadState,
-  ExperimentalThreadTabProps,
-} from "@get-bb/plugin-sdk/app";
+import type { LiveFileTarget, ThreadTabProps } from "@get-bb/plugin/ui";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import {
   makeEnvironment,
   makeThreadWithRuntime,
 } from "@bb/test-helpers/domain-fixtures";
-import type { JsonValue } from "@get-bb/plugin-sdk";
+import type {
+  ExperimentalEnvironmentState as EnvironmentState,
+  ExperimentalThreadState as ThreadState,
+  JsonValue,
+} from "@get-bb/plugin-sdk";
 import {
   makeWorkspaceStatus,
   makeWorkspaceWorkingTree,
 } from "../../testing.js";
-import { gitRpcContract } from "../../rpc-contract.js";
 import type { GitStatusRow } from "../../contract.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";
-import { createDiffTab, DiffTab } from "./DiffTab.js";
+import { DiffTab } from "./DiffTab.js";
 import { useDiffTabVisible } from "./diff-tab-visible.js";
+import {
+  gitService,
+  threadContext,
+  wire,
+  type GitHandlers,
+} from "../test-thread-context.js";
+
+vi.mock("@get-bb/plugin/app", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/app")>()),
+  Outlet: ({
+    of,
+    slot,
+    props,
+  }: {
+    of: { id: string };
+    slot: string;
+    props: { environmentId: string };
+  }) =>
+    of.id === "bb--git/diff" && slot === "actions" ? (
+      <span>Actions for {props.environmentId}</span>
+    ) : null,
+}));
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -45,12 +61,12 @@ vi.mock("@tanstack/react-virtual", () => ({
 
 afterEach(cleanup);
 
-const PROPS: ExperimentalThreadTabProps = {
+const PROPS: ThreadTabProps = {
   threadId: "thr-1",
   environment: { id: "env-1" },
 };
 
-const RPC: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
+const RPC: GitHandlers = {
   status: ({ keys }) =>
     Object.fromEntries(
       keys.map((key) => [
@@ -85,11 +101,11 @@ function statusRows(row: GitStatusRow) {
 const DETAILS = { path: "/work/env-1", hostId: "host-1" };
 
 function renderTab(
-  rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {},
+  rpc: GitHandlers = {},
   options: {
     environmentId?: string;
     details?: typeof DETAILS;
-    canOpenFileExternally?: (target: ExperimentalLiveFileTarget) => boolean;
+    canOpenFileExternally?: (target: LiveFileTarget) => boolean;
     experimental_copyToClipboard?: (args: { text: string }) => Promise<boolean>;
     experimental_fixedTabTarget?: { tabId: string; target: JsonValue };
     tabVisible?: boolean;
@@ -104,8 +120,7 @@ function renderTab(
     { component: DiffTab },
     { ...PROPS, environment: { id: environmentId } },
     {
-      rpc: { ...RPC, ...rpc } as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
+      services: [gitService({ ...RPC, ...rpc })],
       pluginId: "bb--git",
       appContext: threadContext({}, details),
       ...slotOptions,
@@ -113,7 +128,7 @@ function renderTab(
   );
 }
 
-function VisibilityProbe(props: ExperimentalThreadTabProps) {
+function VisibilityProbe(props: ThreadTabProps) {
   return <output>{String(useDiffTabVisible(props))}</output>;
 }
 
@@ -152,10 +167,7 @@ describe("useDiffTabVisible", () => {
       { component: VisibilityProbe },
       { threadId: "thr-1", environment },
       {
-        rpc: { ...RPC, status: statusRows(row) } as PluginRpcTestHandlers<
-          typeof gitRpcContract
-        >,
-        experimental_rpcContract: gitRpcContract,
+        services: [gitService({ ...RPC, status: statusRows(row) })],
         pluginId: "bb--git",
         appContext: threadContext(),
       },
@@ -168,7 +180,7 @@ describe("useDiffTabVisible", () => {
 
 function serverThread(
   workEnvironmentIds: readonly string[],
-): Record<string, ExperimentalThreadState> {
+): Record<string, ThreadState> {
   return {
     "thr-1": {
       status: "ready",
@@ -191,10 +203,10 @@ const WORKTREES: Readonly<Record<string, WorktreeFixture>> = {
   "env-paused": { tag: "Sandbox:app/bb/api", unavailableLabel: "Paused" },
 };
 
-function worktrees(): Record<string, ExperimentalEnvironmentState> {
+function worktrees(): Record<string, EnvironmentState> {
   return Object.fromEntries(
     Object.entries(WORKTREES).map(
-      ([id, fixture]): [string, ExperimentalEnvironmentState] => [
+      ([id, fixture]): [string, EnvironmentState] => [
         id,
         {
           status: "ready",
@@ -219,11 +231,10 @@ function worktrees(): Record<string, ExperimentalEnvironmentState> {
 
 function serverThreadOptions(
   workEnvironmentIds: readonly string[],
-  rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {},
+  rpc: GitHandlers = {},
 ) {
   return {
-    rpc: { ...RPC, ...rpc } as PluginRpcTestHandlers<typeof gitRpcContract>,
-    experimental_rpcContract: gitRpcContract,
+    services: [gitService({ ...RPC, ...rpc })],
     pluginId: "bb--git",
 
     appContext: threadContext(serverThread(workEnvironmentIds)),
@@ -257,7 +268,7 @@ function filesReadFor(
   environmentId: string,
 ): boolean {
   return callsAbout(rendered, environmentId).some(
-    (call) => call.method === "files",
+    (call) => call.method === wire("files"),
   );
 }
 
@@ -267,11 +278,8 @@ async function settle(): Promise<void> {
 
 describe("a thread that runs in no environment", () => {
   it("shows the diff of its first worktree, and of the one picked in the tab's own selector", async () => {
-    const Tab = createDiffTab(({ input }) => (
-      <span>Actions for {input.environmentId}</span>
-    ));
     const rendered = renderSlot(
-      { component: Tab },
+      { component: DiffTab },
       { threadId: "thr-1", environment: null },
       serverThreadOptions(["env-new", "env-old"]),
     );
@@ -410,7 +418,7 @@ describe("DiffTab", () => {
     );
     expect(await screen.findByText("Host is offline.")).toBeTruthy();
     const reads = () =>
-      rendered.rpcCalls.filter((call) => call.method === "status").length;
+      rendered.rpcCalls.filter((call) => call.method === wire("status")).length;
     const before = reads();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
@@ -419,22 +427,22 @@ describe("DiffTab", () => {
   it("reads no file list while the tab is not showing", async () => {
     const rendered = renderTab({}, { tabVisible: false });
     await waitFor(() =>
-      expect(rendered.rpcCalls.some((call) => call.method === "status")).toBe(
-        true,
-      ),
+      expect(
+        rendered.rpcCalls.some((call) => call.method === wire("status")),
+      ).toBe(true),
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(rendered.rpcCalls.some((call) => call.method === "files")).toBe(
-      false,
-    );
+    expect(
+      rendered.rpcCalls.some((call) => call.method === wire("files")),
+    ).toBe(false);
   });
 
   it("requests files with the merge base from its status read", async () => {
     const rendered = renderTab();
     await waitFor(() =>
       expect(
-        rendered.rpcCalls.find((call) => call.method === "files")?.input,
-      ).toMatchObject({ target: { type: "all" } }),
+        rendered.rpcCalls.find((call) => call.method === wire("files"))?.input,
+      ).toMatchObject({ id: "env-1", input: { target: { type: "all" } } }),
     );
   });
 
@@ -603,6 +611,7 @@ describe("DiffTab", () => {
         }
         delayed.resolve();
         await waitForViewed();
+        await settle();
         expect(viewport().scrollTop).toBe(kind === "cancelled" ? 15 : 40);
         expect(screen.getByText(/README\.md/)).toBeTruthy();
         expect(screen.getByText(/a\.ts/)).toBeTruthy();
@@ -631,9 +640,9 @@ describe("DiffTab", () => {
         },
       );
       await waitFor(() =>
-        expect(rendered.rpcCalls.some((call) => call.method === "files")).toBe(
-          true,
-        ),
+        expect(
+          rendered.rpcCalls.some((call) => call.method === wire("files")),
+        ).toBe(true),
       );
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(previewCalls(rendered)).toEqual([]);

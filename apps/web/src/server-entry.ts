@@ -3,6 +3,9 @@ import {
   defaultStreamHandler,
 } from "@tanstack/react-start/server";
 
+import { catalogPath } from "@bb/model-catalog";
+import type { Env } from "./server/env";
+import { serveCatalog } from "./server/models/serve";
 import { proxyPostHogRequest } from "./landing/posthog-proxy";
 import { finalizeDocumentResponse } from "./server/document-response";
 import {
@@ -35,9 +38,11 @@ const PROXY_CACHE = "posthog-proxy-assets";
 export default {
   async fetch(
     request: Request,
-    _env: unknown,
+    env: Env,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    if (new URL(request.url).pathname === catalogPath)
+      return serveCatalog(request, env.MODEL_CATALOG, ctx);
     const proxied = await proxyPostHogRequest(request, {
       fetch: (input, init) => fetch(input, init),
       cache: {

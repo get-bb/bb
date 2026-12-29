@@ -23,7 +23,7 @@ import {
 const AUTOMATION_COLUMNS = `id, project_id AS projectId, target_thread_id AS targetThreadId,
   name, enabled, trigger_type AS triggerType,
   trigger_config AS triggerConfig, run_mode AS runMode, execution, origin,
-  created_by_thread_id AS createdByThreadId,
+  created_by_thread_id AS createdByThreadId, user_id AS userId,
   next_run_at AS nextRunAt, last_run_at AS lastRunAt,
   run_count AS runCount, consecutive_failures AS consecutiveFailures,
   last_run_status AS lastRunStatus,
@@ -34,7 +34,8 @@ const AUTOMATION_RUN_COLUMNS = `id, automation_id AS automationId, run_mode AS r
   thread_id AS threadId, status, trigger, skip_reason AS skipReason,
   error, output, exit_code AS exitCode,
   idempotency_key AS idempotencyKey, scheduled_for AS scheduledFor,
-  started_at AS startedAt, finished_at AS finishedAt`;
+  started_at AS startedAt, finished_at AS finishedAt,
+  failed_request_id AS failedRequestId`;
 
 export type Db = Database.Database;
 
@@ -69,6 +70,7 @@ export interface AutomationRow {
   execution: string;
   origin: AutomationOrigin;
   createdByThreadId: string | null;
+  userId: string | null;
   nextRunAt: number | null;
   lastRunAt: number | null;
   runCount: number;
@@ -95,6 +97,7 @@ export interface AutomationRunRow {
   scheduledFor: number;
   startedAt: number;
   finishedAt: number | null;
+  failedRequestId: string | null;
 }
 
 type DecodedAutomationRow =
@@ -235,6 +238,8 @@ export const migrations = [
      ON automation_runs(automation_id)
      WHERE status = 'running';`,
   `DROP TABLE IF EXISTS automation_thread_marks;`,
+  `ALTER TABLE automations ADD COLUMN user_id TEXT;`,
+  `ALTER TABLE automation_runs ADD COLUMN failed_request_id TEXT;`,
 ];
 
 function automationRetryDelayMs(consecutiveFailures: number): number {
@@ -252,6 +257,7 @@ export interface CreateAutomationInput {
   execution: AutomationExecution;
   origin: AutomationOrigin;
   createdByThreadId: string | null;
+  userId?: string | null;
   nextRunAt: number | null;
 }
 
@@ -440,12 +446,12 @@ export function createAutomation(
     `INSERT INTO automations (
        id, project_id, target_thread_id, name, enabled, trigger_type,
        trigger_config, run_mode, execution, origin,
-       created_by_thread_id, next_run_at, last_run_at, run_count,
+       created_by_thread_id, user_id, next_run_at, last_run_at, run_count,
        last_run_status, last_run_thread_id, last_error, created_at, updated_at
      ) VALUES (
        @id, @projectId, @targetThreadId, @name, @enabled, @triggerType,
        @triggerConfig, @runMode, @execution, @origin,
-       @createdByThreadId, @nextRunAt, NULL, 0, NULL, NULL, NULL, @now, @now
+       @createdByThreadId, @userId, @nextRunAt, NULL, 0, NULL, NULL, NULL, @now, @now
      )`,
   ).run({
     id,
@@ -462,6 +468,7 @@ export function createAutomation(
     execution: serializeExecution(input.execution),
     origin: input.origin,
     createdByThreadId: input.createdByThreadId,
+    userId: input.userId ?? null,
     nextRunAt: input.nextRunAt,
     now,
   });
@@ -962,6 +969,16 @@ export function setAutomationRunThread(
     args.runId,
   );
   return getAutomationRun(db, args.runId);
+}
+
+export function setAutomationRunFailedRequest(
+  db: Db,
+  args: { runId: string; requestId: string },
+): void {
+  statement(
+    db,
+    `UPDATE automation_runs SET failed_request_id = ? WHERE id = ?`,
+  ).run(args.requestId, args.runId);
 }
 
 export function listRunningAutomationRuns(db: Db): AutomationRunRow[] {

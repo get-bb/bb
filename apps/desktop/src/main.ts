@@ -260,6 +260,11 @@ import {
 import { removeLegacyAutomationPartitions } from "./desktop-browser-legacy-partitions.js";
 import { resolveDesktopBrowserAppCommand } from "./desktop-browser-shortcuts.js";
 import { registerDesktopBrowserIpc } from "./desktop-browser-main-ipc.js";
+import {
+  BB_DESKTOP_GET_WINDOW_SERVER_URL_CHANNEL,
+  isBbServerPage,
+  leavesBbServer,
+} from "./desktop-window-trust.js";
 import { resolveDesktopExternalUrl } from "./desktop-external-url.js";
 import {
   createDesktopFindViewManager,
@@ -3488,7 +3493,19 @@ async function runDesktopApp(): Promise<void> {
       });
     },
   });
-  registerDesktopBrowserIpc(desktopBrowserViewManager);
+  ipcMain.on(BB_DESKTOP_GET_WINDOW_SERVER_URL_CHANNEL, (event) => {
+    event.returnValue = currentWindowUrl;
+  });
+  registerDesktopBrowserIpc(
+    desktopBrowserViewManager,
+    ({ sender, senderFrame }) =>
+      senderFrame !== null &&
+      senderFrame === sender.mainFrame &&
+      isBbServerPage({
+        pageUrl: senderFrame.url,
+        serverUrl: currentWindowUrl,
+      }),
+  );
   const browserImportService = createBrowserImportService({
     context: {
       platform: process.platform,
@@ -3629,6 +3646,14 @@ async function runDesktopApp(): Promise<void> {
     },
     openExternalUrl(openArgs) {
       void shell.openExternal(openArgs.url);
+    },
+    leavesBbServer({ currentUrl, targetUrl }) {
+      return leavesBbServer({
+        connectAccountUrl: resolveConnectAccountUrl(),
+        currentUrl,
+        serverUrl: currentWindowUrl,
+        targetUrl,
+      });
     },
     onWindowCreated: registerApplicationWindow,
     shouldCloseWindow: () =>

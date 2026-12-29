@@ -1198,6 +1198,22 @@ async function runRemove(
     );
   await withHostCleanup(deps, row.hostId, async () => {
     try {
+      if (row.hostId !== null) {
+        try {
+          await callHostOnlineRpc(deps, {
+            hostId: row.hostId,
+            timeoutMs: 15_000,
+            signal,
+            command: { type: "environment.retire", environmentId },
+          });
+        } catch (error) {
+          if (!isHostUnavailableApiError(error))
+            deps.logger.warn(
+              { environmentId, error: errorMessage(error) },
+              "Could not stop the environment's providers; continuing removal",
+            );
+        }
+      }
       if (row.providerOwnsPath && row.hostId !== null && row.path !== null) {
         const hooks = [
           {
@@ -1667,9 +1683,12 @@ export function providerLifecycleSweep(
     concurrency: Number.POSITIVE_INFINITY,
     list: () =>
       listEnvironmentProviders().flatMap((record) =>
-        listProviderLifecycleEnvironments(deps.db, record.provider.id, {
+        listProviderLifecycleEnvironments(deps.db, {
+          providerId: record.provider.id,
           pluginId: record.pluginId,
-          teardownMessage: PROVIDER_OWNER_MISMATCH_MESSAGE,
+          blockedTeardownMessage: PROVIDER_OWNER_MISMATCH_MESSAGE,
+          retireGraceMs: record.provider.policy.retireGraceMs,
+          now: Date.now(),
         }),
       ),
     key: (row) => row.id,

@@ -1,17 +1,32 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import {
-  experimental_filterResolvedNativeRoots,
-  type ExperimentalNativeRootsResolveAnswer,
-} from "@get-bb/plugin-sdk/host";
+  filterResolvedNativeRoots,
+  nativeRootsResolveInputSchema,
+  nativeRootsResolveOutputSchema,
+  type NativeRootsResolveAnswer,
+} from "@get-bb/plugin/host";
 import { z } from "zod";
+import type { ProviderDeclaration } from "@get-bb/plugin/server";
+
+export const PiNativeRoots = defineService(
+  "provider-pi/native-roots",
+  {
+    resolveNativeRoots: method({
+      input: nativeRootsResolveInputSchema,
+      output: nativeRootsResolveOutputSchema,
+      alias: "resolveNativeRoots",
+    }),
+  },
+  { on: "host" },
+);
 
 export const PI_NATIVE_ROOTS_DECLARATION: Pick<
-  PluginProviderDeclaration,
-  "experimental_nativeSkillRoots" | "experimental_resolvesNativeRoots"
+  ProviderDeclaration,
+  "nativeSkillRoots" | "resolvesNativeRoots"
 > = {
-  experimental_nativeSkillRoots: {
+  nativeSkillRoots: {
     user: [
       { path: ".pi/agent/skills", recursive: true },
       { path: ".agents/skills", recursive: true },
@@ -21,7 +36,7 @@ export const PI_NATIVE_ROOTS_DECLARATION: Pick<
       { path: ".agents/skills", recursive: true, ancestors: true },
     ],
   },
-  experimental_resolvesNativeRoots: true,
+  resolvesNativeRoots: true,
 };
 
 const piSettingsSchema = z
@@ -58,7 +73,7 @@ function isPlainSkillSource(value: string): boolean {
 
 export async function resolvePiNativeRoots(
   args: ResolvePiNativeRootsArgs,
-): Promise<ExperimentalNativeRootsResolveAnswer> {
+): Promise<NativeRootsResolveAnswer> {
   const agentDir = resolvePiAgentDir(args);
   const roots = new Set<string>();
   if (agentDir !== path.join(args.homeDir, ...DEFAULT_AGENT_DIR_SEGMENTS)) {
@@ -87,7 +102,7 @@ export async function resolvePiNativeRoots(
     roots.add(path.resolve(resolveStoredPath(args.homeDir, value, agentDir)));
   }
   return {
-    skills: experimental_filterResolvedNativeRoots(
+    skills: filterResolvedNativeRoots(
       {
         skills: [...roots].sort().map((rootPath) => ({
           path: rootPath,

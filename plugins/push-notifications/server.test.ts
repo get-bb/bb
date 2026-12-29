@@ -1,8 +1,12 @@
-import type { PluginThreadEventPayloads } from "@get-bb/plugin-sdk";
+import type {
+  BbPluginApi,
+  PluginThreadEventPayloads,
+} from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
-  makeThreadResponse,
-} from "@get-bb/plugin-sdk/testing";
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { EnvHttpProxyAgent } from "undici";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -14,8 +18,13 @@ import {
   parseStoredNotificationLevel,
   type NotificationLevel,
 } from "./preferences.js";
-import { createPushNotificationsApply, inject, provides } from "./server.js";
-import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
+import {
+  createPushNotificationsApply,
+  inject,
+  provides,
+  settings,
+} from "./server.js";
+import { definePlugin } from "@get-bb/plugin/server";
 import type {
   ExpoAlertPushMessage,
   ExpoPushMessage,
@@ -29,13 +38,17 @@ type PendingInteraction =
 function createPushNotificationsPlugin(
   options: Parameters<typeof createPushNotificationsApply>[0],
 ) {
-  return testFactory(
-    definePlugin({
-      inject,
-      provides,
-      apply: createPushNotificationsApply(options),
-    }),
-  );
+  return async (bb: BbPluginApi) => {
+    await startPlugin(
+      definePlugin({
+        inject,
+        provides,
+        settings,
+        apply: createPushNotificationsApply(options),
+      }),
+      { bb },
+    );
+  };
 }
 
 const COALESCE_MS = 10;
@@ -205,6 +218,13 @@ async function setup(options: SetupOptions = {}) {
   const interactions = new Map<string, PendingInteraction[]>();
   const metadata = new Map<string, Record<string, unknown>>();
   let nextId = 1;
+  const peopleListeners = new Set<() => void>();
+  const written: {
+    threadId: string;
+    seq: number;
+    type: "client/turn/requested";
+    data: { initiator: "user"; senderUserId: string };
+  }[] = [];
   const listAncestors = vi.fn(
     async ({ threadIds }: { threadIds: readonly string[] }) => ({
       threads: [...new Set(threadIds)].flatMap((threadId) => {
@@ -224,6 +244,11 @@ async function setup(options: SetupOptions = {}) {
     ...(options.appUrl === undefined ? {} : { appUrl: options.appUrl }),
     settings: { expoPushUrl: EXPO_URL },
     sdk: {
+      subscribe: ({ event, callback }) => {
+        const listener = () => (callback as (event: object) => void)({});
+        if (event === "people:changed") peopleListeners.add(listener);
+        return () => void peopleListeners.delete(listener);
+      },
       threads: {
         get: async ({ threadId }) => {
           const thread = threads.get(threadId);
@@ -273,6 +298,12 @@ async function setup(options: SetupOptions = {}) {
             return value === undefined ? [] : [{ threadId, metadata: value }];
           }),
         }),
+        events: {
+          list: async ({ threadId, afterSeq = 0 }) =>
+            written.filter(
+              (row) => row.threadId === threadId && row.seq > Number(afterSeq),
+            ) as never,
+        },
         interactions: {
           list: async ({ threadId }) => interactions.get(threadId) ?? [],
         },
@@ -365,8 +396,15 @@ async function setup(options: SetupOptions = {}) {
     );
   }
 
+  async function peopleChanged() {
+    for (const listener of peopleListeners) listener();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
   return {
     ...fake,
+    peopleChanged,
+    written,
     addSubscription,
     cleanup,
     clientSignals: () => signals(CLIENT_NOTIFICATION_CHANNEL),
@@ -391,6 +429,88 @@ async function waitForCoalesce(): Promise<void> {
 async function waitForHandoff(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, HANDOFF_MS * 3));
 }
+
+describe("several people", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+  const wrote = (
+    host: Awaited<ReturnType<typeof setup>>,
+    threadId: string,
+    senderUserId: string,
+  ) =>
+    host.written.push({
+      threadId,
+      seq: host.written.length + 1,
+      type: "client/turn/requested",
+      data: { initiator: "user", senderUserId },
+    });
+  const idle = (
+    host: Awaited<ReturnType<typeof setup>>,
+    thread: ThreadResponse,
+  ) =>
+    host.harness.behavior.emitThreadEvent("thread.idle", {
+      thread,
+      lastAssistantText: "Done",
+    });
+
+  it("tells each person about their own threads, on their own devices", async () => {
+    const host = await setup();
+    const people = host.harness.experimental_people;
+    try {
+      await host.addSubscription("ExponentPushToken[owner]", "Owner");
+      const sam = people.add("Sam", { bb: "editor" });
+      await host.peopleChanged();
+      await people.as(sam, () =>
+        host.addSubscription("ExponentPushToken[sam]", "Sam"),
+      );
+      await expect(
+        people.as(sam, () =>
+          host.harness.behavior.callRpc("pushSubscriptions.list", {}),
+        ),
+      ).resolves.toMatchObject({ subscriptions: [{ deviceLabel: "Sam" }] });
+      await expect(
+        host.harness.behavior.callRpc("pushSubscriptions.list", {}),
+      ).resolves.toMatchObject({ subscriptions: [{ deviceLabel: "Owner" }] });
+
+      const sent = () =>
+        host.expo.requests
+          .splice(0)
+          .flat()
+          .map((message) => message.to);
+      const old = host.setThread();
+      await idle(host, old);
+      await settle();
+      expect(sent()).toEqual(["ExponentPushToken[owner]"]);
+
+      const started = host.setThread();
+      wrote(host, started.id, sam.id);
+      await idle(host, started);
+      await settle();
+      expect(sent()).toEqual(["ExponentPushToken[sam]"]);
+
+      const child = host.setThread({ parentThreadId: started.id });
+      await people.as(sam, () => host.setLevel(child.id, "all"));
+      await idle(host, child);
+      await settle();
+      expect(sent()).toEqual(["ExponentPushToken[sam]"]);
+
+      wrote(host, started.id, people.owner.id);
+      await idle(host, started);
+      await settle();
+      expect(sent().sort()).toEqual([
+        "ExponentPushToken[owner]",
+        "ExponentPushToken[sam]",
+      ]);
+
+      await people.as(sam, () => host.setLevel(started.id, "muted"));
+      expect(host.storedLevel(started.id)).toBeNull();
+      await idle(host, started);
+      await settle();
+      expect(sent()).toEqual(["ExponentPushToken[owner]"]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+});
 
 describe("push subscription RPC and CLI", () => {
   it("upserts by token, redacts lists, and reports stable RPC errors", async () => {
@@ -1788,6 +1908,33 @@ describe("sending notifications", () => {
 });
 
 describe("thread notification levels", () => {
+  it("answers keyed reads and tells every client which threads changed", async () => {
+    const host = await setup();
+    try {
+      const parent = host.setThread({ id: "parent" });
+      const child = host.setThread({
+        id: "child",
+        parentThreadId: parent.id,
+      });
+      await host.setLevel(parent.id, "muted");
+      await expect(
+        host.harness.behavior.callRpc("threadNotifications.keyed", {
+          keys: [child.id],
+        }),
+      ).resolves.toEqual({
+        child: {
+          own: "inherit",
+          ancestorCap: { level: "muted", threadId: "parent" },
+        },
+      });
+      expect(host.harness.experimental_rpcInvalidations.flat()).toEqual(
+        expect.arrayContaining(["thread:parent", "thread:child"]),
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
   it.each([
     {
       name: "unset worker under an unset parent gets the child default",

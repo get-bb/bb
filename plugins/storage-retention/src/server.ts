@@ -1,49 +1,54 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import {
+  Background,
+  Cli,
+  Environments,
+  Hosts,
+  Projects,
+  Server,
+  Storage,
+  Threads,
+} from "@get-bb/plugin";
+import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { createStorage } from "./storage.js";
 
-import { retention, type Policy } from "./contract.js";
+import { Retention, type Policy } from "./contract.js";
+import { Machine } from "./host-contract.js";
 import { createColdStorage } from "./cold-storage.js";
 import { createService } from "./service.js";
 import { registerCli } from "./cli.js";
 
 const inject = [
-  "hosts",
-  "threads",
-  "projects",
-  "environments",
-  "server",
-  "storage",
-  "logger",
-  "cli",
-  "background",
-  "thread/beforePurge",
+  Background,
+  Cli,
+  Environments,
+  Hosts,
+  Machine,
+  Projects,
+  Server,
+  Storage,
+  Threads,
 ] as const;
-const provides = { retention };
-export type RetentionContext = Context<typeof inject, typeof provides>;
+const provides = [Retention] as const;
+export type RetentionContext = ServerContext<typeof inject, typeof provides>;
 export default definePlugin({ inject, provides, apply: register });
 function register(ctx: RetentionContext) {
-  function notify(
-    event:
-      | "retention/changed"
-      | "retention/policyChanged"
-      | "retention/coldChanged",
-  ) {
+  function notify(event: "changed" | "policyChanged" | "coldChanged") {
     if (ctx.signal.aborted) return;
-    void ctx.emit(event, null).catch((error: unknown) => {
+    void publication.emit(event, null).catch((error: unknown) => {
       if (!ctx.signal.aborted)
-        ctx.logger.warn("Could not publish " + event + ": " + String(error));
+        ctx.log.warn(
+          "Could not publish retention/" + event + ": " + String(error),
+        );
     });
   }
-  const changed = () => notify("retention/changed");
-  const coldStorage = createColdStorage(ctx, () =>
-    notify("retention/coldChanged"),
-  );
+  const changed = () => notify("changed");
+  const coldStorage = createColdStorage(ctx, () => notify("coldChanged"));
   const service = createService(ctx, coldStorage, (policyChanged) => {
     if (ctx.signal.aborted) return;
     publication.refresh("policy");
-    notify(policyChanged ? "retention/policyChanged" : "retention/changed");
+    notify(policyChanged ? "policyChanged" : "changed");
   });
-  ctx.on("thread/beforePurge", coldStorage.beforeDeleteFinalize);
+  ctx.on("threads/beforePurge", coldStorage.beforeDeleteFinalize);
   const devCleanupEnabled = async () =>
     (await service.state()).policy.deleteDevDataOnCheckoutRemoval;
   const cleanupEnabled = async () =>
@@ -61,7 +66,7 @@ function register(ctx: RetentionContext) {
       void storage.backfillArchivedStorage();
     return state;
   };
-  ctx.on("environment/removed", ({ removal }) =>
+  ctx.on("environments/removed", ({ removal }) =>
     removal.hostId === null
       ? undefined
       : storage.cleanDevelopmentStorage(removal.hostId),
@@ -75,7 +80,7 @@ function register(ctx: RetentionContext) {
     "development-storage-recovery",
     async ({ signal, sleep }) => {
       const unsubscribe = ctx.on(
-        "host/changed",
+        "hosts/changed",
         (event) => {
           if (event.type === "reconnected") {
             void storage.reconcileDevelopmentStorage();
@@ -101,7 +106,7 @@ function register(ctx: RetentionContext) {
       }
     },
   );
-  ctx.on("thread/archived", async ({ thread }) => {
+  ctx.on("threads/archived", async ({ thread }) => {
     if (
       thread.archivedAt === null ||
       thread.pinnedAt !== null ||
@@ -111,14 +116,14 @@ function register(ctx: RetentionContext) {
     storage.queueArchivedStorage(thread.id, thread.archivedAt);
     await storage.clearPendingArchives(cleanupEnabled);
   });
-  for (const event of ["thread/idle", "thread/failed"] as const)
+  for (const event of ["threads/idle", "threads/failed"] as const)
     ctx.on(event, () => storage.clearPendingArchives(cleanupEnabled));
-  for (const event of ["thread/unarchived", "thread/deleted"] as const)
+  for (const event of ["threads/unarchived", "threads/deleted"] as const)
     ctx.on(event, ({ thread }) => storage.cancelArchivedStorage(thread.id));
   ctx.background.schedule("archive-storage-cleanup", "* * * * *", () =>
     storage.clearPendingArchives(cleanupEnabled),
   );
-  const publication = ctx.provide("retention", {
+  const publication = ctx.provide(Retention, {
     startEntryCleanup: async (input) => storage.startEntryCleanup(input),
     startCleanup: storage.startCleanup,
     hosts: () => storage.hosts(),
@@ -139,7 +144,7 @@ function register(ctx: RetentionContext) {
     coldThreads: async (input) => coldStorage.list(input),
     restoreColdThread: ({ threadId }) => coldStorage.restore(threadId),
     deleteColdThread: ({ threadId }) => coldStorage.remove(threadId),
-    policy: { read: service.state },
+    policy: () => service.state(),
     preview: (policy, call) => service.preview(policy, call.signal),
     configure,
   });

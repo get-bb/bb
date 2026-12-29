@@ -1,19 +1,32 @@
 import path from "node:path";
-import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import {
-  experimental_filterResolvedNativeRoots,
-  experimental_resolveClaudePluginRoots,
-  type ExperimentalClaudePluginRootsArgs,
-  type ExperimentalVendorPluginRoots,
-} from "@get-bb/plugin-sdk/host";
+  filterResolvedNativeRoots,
+  nativeRootsResolveInputSchema,
+  nativeRootsResolveOutputSchema,
+  resolveClaudePluginRoots,
+  type ClaudePluginRootsArgs,
+  type VendorPluginRoots,
+} from "@get-bb/plugin/host";
+import type { ProviderDeclaration } from "@get-bb/plugin/server";
+
+export const ClaudeNativeRoots = defineService(
+  "provider-claude-code/native-roots",
+  {
+    resolveNativeRoots: method({
+      input: nativeRootsResolveInputSchema,
+      output: nativeRootsResolveOutputSchema,
+      alias: "resolveNativeRoots",
+    }),
+  },
+  { on: "host" },
+);
 
 export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
-  PluginProviderDeclaration,
-  | "experimental_nativeSkillRoots"
-  | "experimental_nativeCommandRoots"
-  | "experimental_resolvesNativeRoots"
+  ProviderDeclaration,
+  "nativeSkillRoots" | "nativeCommandRoots" | "resolvesNativeRoots"
 > = {
-  experimental_nativeSkillRoots: {
+  nativeSkillRoots: {
     project: [
       {
         path: ".claude/skills",
@@ -22,20 +35,20 @@ export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
       },
     ],
   },
-  experimental_nativeCommandRoots: {
+  nativeCommandRoots: {
     project: [".claude/commands"],
   },
-  experimental_resolvesNativeRoots: true,
+  resolvesNativeRoots: true,
 };
 
 const CLAUDE_PLUGIN_MANIFEST_MARKER = ".claude-plugin/plugin.json";
 
-type ClaudeResolvedRoot = ExperimentalVendorPluginRoots["skills"][number];
+type ClaudeResolvedRoot = VendorPluginRoots["skills"][number];
 
 export async function resolveClaudeNativeRoots(
-  args: ExperimentalClaudePluginRootsArgs,
-): Promise<ExperimentalVendorPluginRoots> {
-  const plugins = await experimental_resolveClaudePluginRoots(args);
+  args: ClaudePluginRootsArgs,
+): Promise<VendorPluginRoots> {
+  const plugins = await resolveClaudePluginRoots(args);
   const userSkillsRoot: ClaudeResolvedRoot = {
     path: path.join(plugins.claudeDir, "skills"),
     origin: "user",
@@ -48,7 +61,7 @@ export async function resolveClaudeNativeRoots(
     shape: "commands",
   };
 
-  return experimental_filterResolvedNativeRoots(
+  return filterResolvedNativeRoots(
     {
       skills: [
         userSkillsRoot,

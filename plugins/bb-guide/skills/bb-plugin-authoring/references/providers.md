@@ -78,7 +78,7 @@ is never mistaken for a selection.
 host glyph (`"Zap"`) or a plugin-relative SVG path (`"./icons/echo.svg"`) —
 plus one `bb.branding.icon` itself refuses: one of the plugin's declared
 icons by its namespaced glyph (`"<pluginId>/<name>"`, an entry of
-`bb.branding.experimental_icons`; the plugin id must be this plugin's and
+`bb.branding.icons`; the plugin id must be this plugin's and
 the name declared, else the plugin fails to load). A path-shaped SVG is
 served as declared behind `nosniff` and a `default-src 'none'` CSP; it is
 not in the manifest, so `bb plugin build` cannot check it — keep it free of
@@ -146,15 +146,20 @@ the selected host against its authenticated `BB_SERVER_URL`, which is the
 right form for a server route that must work from enrolled machines.
 
 Contributions override the host shell environment. If multiple plugins return
-the same name, the earlier registration wins and BB logs the conflict. A
-resolver that throws, times out after five seconds, or returns invalid entries
-contributes nothing for that command without blocking other plugins. BB passes
-values to the provider. `provider.env-resolved` timeline events record each
-entry's name, source and reason, and leave the value out. Set
-`recordValue: true` on an entry to record its value too, after any
-`serverPath` expansion; use it only for values that are not secret, such as
-URLs, paths and flags. Shell and core entries never record a value. The
-provider can still print a value in its own output.
+the same name, the earlier registration wins and BB logs the conflict. When a
+resolver throws, returns invalid entries or takes longer than 20 seconds for a
+thread, BB does not start the turn, because the missing entries may select the
+account. The sender gets a retryable error that names the plugin, not the
+cause, which goes to the plugin's log; BB retries queued messages itself. The
+same happens while an enabled plugin that supplied entries before is not
+running. Throw to refuse a turn; return `[]` to leave the machine's own setup
+in use. For a host-scoped request, a resolver that fails or takes longer than
+five seconds contributes nothing. BB passes values to the provider.
+`provider.env-resolved` timeline events record each entry's name, source and
+reason, and leave the value out. Set `recordValue: true` on an entry to record
+its value too, after any `serverPath` expansion; use it only for values that
+are not secret, such as URLs, paths and flags. Shell and core entries never
+record a value. The provider can still print a value in its own output.
 
 When the contributed environment supplies credentials that replace a local
 login, pair the resolver with
@@ -189,7 +194,7 @@ name:
 // host.ts (bb.host)
 import { experimental_defineProviderBridge } from "@get-bb/plugin-sdk/provider-bridge";
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const providerBridge = experimental_defineProviderBridge({
   handleLine(line) {
     /* one JSON-RPC line from the runtime */
   },
@@ -247,7 +252,7 @@ an optional last argument and otherwise use the bridge's own environment). Launc
 declaration for its exact signature.
 
 For an ACP agent, use `@get-bb/plugin-sdk/provider-bridge/acp`. Re-export
-`experimental_acpProviderBridge` as `experimental_providerBridge`. Supply a
+`experimental_acpProviderBridge` as `providerBridge`. Supply a
 validated `acpLaunchSpec` and an ACP dialect in the static bridge options. The
 public ACP entrypoint includes the bridge, launch schema, agent probe, model
 catalog, tool, and dialect contracts. It ships the `acp` (generic), `grok`,

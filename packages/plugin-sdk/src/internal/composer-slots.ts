@@ -1,41 +1,22 @@
 import type {
   ComposerCustomization as NativeCustomization,
+  ExperimentalComposerActionContext,
   ExperimentalComposerCommandRegistration,
   PluginComposerApi,
   ComposerPlusMenuItem,
 } from "@get-bb/plugin-sdk";
 import type {
-  ComposerTarget,
+  ComposerActionContext,
   ComposerCommandRegistration,
   ComposerCustomization,
 } from "../slot-contracts.js";
+import { composerApi } from "./composer-api.js";
 import { requireFunction } from "./composer-customization-validation.js";
 
-export function composerTarget(api: PluginComposerApi): ComposerTarget {
-  return {
-    get key() {
-      return api.key;
-    },
-    get scope() {
-      return api.scope;
-    },
-    get draft() {
-      return api.draft;
-    },
-    get isEmpty() {
-      return api.isEmpty;
-    },
-    replace: (next) => api.replace(next),
-    insert: (...args) => api.insert(...args),
-    focus: () => api.focus(),
-    openPopup: (id) => api.experimental_openPopup(id),
-    closePopup: () => api.experimental_closePopup(),
-  };
-}
-
-function onComposer<R>(action: (input: { composer: ComposerTarget }) => R) {
-  return ({ composer }: { composer: PluginComposerApi }) =>
-    action({ composer: composerTarget(composer) });
+type Handling = Pick<ExperimentalComposerActionContext, "composer" | "panel">;
+function onComposer<R>(action: (input: ComposerActionContext) => R) {
+  return ({ composer, panel }: Handling) =>
+    action({ composer: composerApi(composer), panel });
 }
 
 export function composerCommand({
@@ -68,7 +49,7 @@ function menu(items: Menu): readonly ComposerPlusMenuItem[] {
         : {
             disabled:
               typeof disabled === "function"
-                ? (api: PluginComposerApi) => disabled(composerTarget(api))
+                ? (api: PluginComposerApi) => disabled(composerApi(api))
                 : disabled,
           }),
       run: typeof run === "function" ? onComposer(run) : run,

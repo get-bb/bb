@@ -2,6 +2,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import {
   isPluginOwnedIconPath,
+  pluginManifestIcons,
   pluginPackageJsonSchema,
   type PluginPackageJson,
 } from "@bb/domain";
@@ -133,10 +134,9 @@ export async function validatePluginBuildManifest(
       );
     }
   }
-  for (const [name, entry] of Object.entries(
-    parsed.data.bb.branding.experimental_icons ?? {},
-  )) {
-    const label = `bb.branding.experimental_icons["${name}"]`;
+  const { field, icons } = pluginManifestIcons(parsed.data.bb);
+  for (const [name, entry] of Object.entries(icons)) {
+    const label = `${field}["${name}"]`;
     const realAsset = await resolveManifestAssetFile(
       rootDir,
       resolveManifestPath(rootDir, entry, label),

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PluginCliContext, PluginCliResult } from "@get-bb/plugin-sdk";
+import type { CliContext, CliResult } from "@get-bb/plugin/server";
 import {
   browserCliFailure,
   createBrowserAutomationCli,
   type BrowserCliRequest,
 } from "./cli.js";
-import { rpcContract } from "./contracts.js";
+import { previewSchema, runSchema } from "./contracts.js";
 
 const id = "1a12a3f1-12de-4fbb-a011-df0905678757";
 
@@ -13,18 +13,16 @@ function cli() {
   const execute = vi.fn(
     async (
       _request: BrowserCliRequest,
-      _ctx: PluginCliContext,
-    ): Promise<PluginCliResult> => ({
+      _ctx: CliContext,
+    ): Promise<CliResult> => ({
       exitCode: 0,
       stdout: "{}",
     }),
   );
   const registration = createBrowserAutomationCli({ execute });
-  const invoke = (
-    argv: string[],
-    ctx: PluginCliContext = { threadId: "thread" },
-  ) => Promise.resolve(registration.run(argv, ctx));
-  const requestFor = async (argv: string[], ctx?: PluginCliContext) => {
+  const invoke = (argv: string[], ctx: CliContext = { threadId: "thread" }) =>
+    Promise.resolve(registration.run(argv, ctx));
+  const requestFor = async (argv: string[], ctx?: CliContext) => {
     const result = await invoke(argv, ctx);
     expect(result.exitCode, result.stderr).toBe(0);
     const call = execute.mock.calls.at(-1);
@@ -124,7 +122,7 @@ describe("CLI boundaries", () => {
     ]);
     expect(request.input.script).toBe("await browser.getPage('main')");
     expect(request.input.timeoutMs).toBe(30_000);
-    expect(() => rpcContract.run.input.parse(request.input)).not.toThrow();
+    expect(() => runSchema.parse(request.input)).not.toThrow();
 
     const tooSmall = await invoke([
       "run",
@@ -197,9 +195,7 @@ describe("CLI boundaries", () => {
       afterSequence: 0,
     });
     const request = await requestFor(["preview", id, "--after", "12"]);
-    expect(rpcContract.preview.input.parse(request.input).afterSequence).toBe(
-      12,
-    );
+    expect(previewSchema.parse(request.input).afterSequence).toBe(12);
 
     const notNumeric = await invoke(["preview", id, "--after", "soon"]);
     expect(notNumeric.exitCode).toBe(1);
@@ -256,7 +252,7 @@ describe("CLI boundaries", () => {
   });
 
   it("reports a failed --json run as JSON on stdout and text on stderr", async () => {
-    const execute = vi.fn(async (): Promise<PluginCliResult> => {
+    const execute = vi.fn(async (): Promise<CliResult> => {
       throw browserCliFailure(
         new Error("Session stopped or expired; open a new session"),
       );

@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pluginPackageJsonSchema } from "@bb/domain";
-import type { PluginSettingValue } from "@get-bb/plugin-sdk";
+import { pluginManifestIcons, pluginPackageJsonSchema } from "@bb/domain";
+import type { BbPluginApi, PluginSettingValue } from "@get-bb/plugin-sdk";
 import type { NormalizedPluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 
 export function firstPartyPluginRootDir(pluginId: string): string {
   return fileURLToPath(
@@ -22,7 +24,24 @@ async function declaredIconNames(pluginId: string): Promise<string[]> {
       ),
     ),
   );
-  return Object.keys(manifest.bb.branding.experimental_icons ?? {});
+  return Object.keys(pluginManifestIcons(manifest.bb).icons);
+}
+
+type V1Factory = (bb: BbPluginApi) => void | Promise<void>;
+type Plugin = Parameters<typeof startPlugin>[0];
+
+function isPlugin(entry: unknown): entry is Plugin {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "apiVersion" in entry &&
+    entry.apiVersion === "plugin.1"
+  );
+}
+function v1Factory(pluginId: string, entry: unknown): V1Factory {
+  if (typeof entry !== "function")
+    throw new Error(`${pluginId} has no default plugin export`);
+  return entry as V1Factory;
 }
 
 export interface CaptureFirstPartyProviderDeclarationsOptions {
@@ -38,19 +57,7 @@ export async function captureFirstPartyProviderDeclarations(
     import.meta.url,
   ).href;
   const loaded: unknown = await import(/* @vite-ignore */ moduleUrl);
-  const candidate = (loaded as { default?: unknown }).default;
-  const entry =
-    typeof candidate === "object" &&
-    candidate !== null &&
-    "apiVersion" in candidate &&
-    candidate.apiVersion === "context-preview.1" &&
-    "apply" in candidate &&
-    typeof candidate.apply === "function"
-      ? testFactory(candidate as Parameters<typeof testFactory>[0])
-      : candidate;
-  if (typeof entry !== "function") {
-    throw new Error(`${pluginId} has no default plugin export`);
-  }
+  const entry = (loaded as { default?: unknown }).default;
   const host = createFakePluginHost({
     pluginId,
     dataDir: firstPartyPluginRootDir("__no-such-data-dir__"),
@@ -58,7 +65,8 @@ export async function captureFirstPartyProviderDeclarations(
     ...(options.settings === undefined ? {} : { settings: options.settings }),
   });
   try {
-    await entry(host.bb);
+    if (isPlugin(entry)) await startPlugin(entry, { bb: host.bb });
+    else await v1Factory(pluginId, entry)(host.bb);
     const captured = [...host.harness.registrations.providerRegistrations];
     if (captured.length === 0) {
       throw new Error(`${pluginId} registered no provider declaration`);

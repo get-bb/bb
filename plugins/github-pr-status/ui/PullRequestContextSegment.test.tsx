@@ -7,7 +7,7 @@ import {
   renderHook,
   screen,
 } from "@testing-library/react";
-import type { ExperimentalThreadContextSegmentReference } from "@get-bb/plugin-sdk/app";
+import type { ThreadContextSegmentReference } from "@get-bb/plugin/ui";
 import { Fragment, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentPullRequest, PullRequest } from "../contract";
@@ -33,47 +33,45 @@ const sdk = vi.hoisted(() => ({
   readKeys: [] as string[][],
   openUrl: vi.fn((_url: string) => true),
   mutate: vi.fn(async () => ({ message: "Merged" })),
+  isPending: false,
 }));
 
-vi.mock("@get-bb/plugin-sdk/next/react", () => ({
-  usePluginContext: () => ({
-    status: {
-      refresh: sdk.mutate,
-      markReady: sdk.mutate,
-      markDraft: sdk.mutate,
-      merge: sdk.mutate,
-    },
-    threads: { observe: (id: string) => id },
-  }),
+vi.mock("@get-bb/plugin/app", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/app")>()),
+  useService: (service: { id: string }) =>
+    service.id === "navigate"
+      ? { openUrl: sdk.openUrl }
+      : service.id === "threads"
+        ? { observe: (id: string) => id }
+        : { refresh: sdk.mutate },
   useObserve: (id?: string) =>
     id
       ? {
           status: "ready",
-          thread: { workEnvironmentIds: sdk.workEnvironmentIds },
+          data: { workEnvironmentIds: sdk.workEnvironmentIds },
         }
       : undefined,
+  useObserveKeys: (_state: unknown, keys: readonly string[]) => {
+    if (keys.length > 0) sdk.readKeys.push([...keys]);
+    return { data: sdk.rows, error: null, loading: false };
+  },
+  useRefresh: () => ({ refresh: () => {}, refreshing: false }),
+  useMutation: () => ({ run: sdk.mutate, pending: sdk.isPending ? [[]] : [] }),
 }));
-vi.mock("@get-bb/plugin-sdk/app", () => {
+vi.mock("@get-bb/plugin-sdk/app", () => ({ experimental_Icon: () => null }));
+vi.mock("@get-bb/plugin/ui", async (original) => {
   return {
-    experimental_Icon: () => null,
-    experimental_useRpcKeyedQuery: (query: {
-      keys: string[];
-      enabled?: boolean;
-    }) => {
-      if (query.enabled !== false) sdk.readKeys.push(query.keys);
-      return { data: sdk.rows, error: null, refetch: async () => {} };
-    },
-    useBbNavigate: () => ({ openUrl: sdk.openUrl }),
+    ...(await original<typeof import("@get-bb/plugin/ui")>()),
     useSettings: () => ({ values: sdk.settings, isLoading: false }),
-    experimental_copyToClipboard: async () => true,
-    experimental_useEnvironment: (environmentId: string) => {
+    copyToClipboard: async () => true,
+    useEnvironment: (environmentId: string) => {
       sdk.environmentReads.push(environmentId);
       const workspaceTag = sdk.tags[environmentId];
       return workspaceTag === undefined
-        ? { status: "loading", environment: null }
-        : { status: "ready", environment: { workspaceTag } };
+        ? { status: "loading" }
+        : { status: "ready", data: { workspaceTag } };
     },
-    experimental_ThreadContextCardRow: ({
+    ThreadContextCardRow: ({
       label,
       title,
       trailing,
@@ -94,10 +92,10 @@ vi.mock("@get-bb/plugin-sdk/app", () => {
         {action}
       </div>
     ),
-    experimental_DetailRow: ({ children }: { children: ReactNode }) => (
+    DetailRow: ({ children }: { children: ReactNode }) => (
       <div data-detail-row="">{children}</div>
     ),
-    experimental_InfoSection: ({
+    InfoSection: ({
       label,
       count,
       children,
@@ -110,7 +108,7 @@ vi.mock("@get-bb/plugin-sdk/app", () => {
         {children}
       </section>
     ),
-    experimental_InfoList: <Item,>({
+    InfoList: <Item,>({
       items,
       getKey,
       renderItem,
@@ -174,7 +172,7 @@ const PARTS = {
 
 function renderPart(
   part: keyof typeof PARTS,
-  segments: readonly ExperimentalThreadContextSegmentReference[] = [SELF],
+  segments: readonly ThreadContextSegmentReference[] = [SELF],
   environment: { id: string } | null = { id: "env_1" },
 ) {
   const Part = PARTS[part];
@@ -197,6 +195,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   sdk.rows = {};
   sdk.settings = { showPullRequest: true };
+  sdk.isPending = false;
   sdk.workEnvironmentIds = [];
   sdk.tags = {};
   sdk.environmentReads = [];
@@ -352,10 +351,7 @@ describe("pull request context segment of a thread that runs in no environment",
     fireEvent.click(
       alone.find((item) => item.textContent === "Squash merge") as HTMLElement,
     );
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_c",
-      method: "squash",
-    });
+    expect(sdk.mutate).toHaveBeenCalledWith("env_c", { method: "squash" });
   });
 
   it("is the usual link, with its actions, when its worktrees have one pull request between them", () => {
@@ -370,10 +366,7 @@ describe("pull request context segment of a thread that runs in no environment",
     expect(container.textContent).not.toContain("PRs");
     renderPart("action", [SELF], null);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_a",
-      method: "merge",
-    });
+    expect(sdk.mutate).toHaveBeenCalledWith("env_a", { method: "merge" });
   });
 });
 

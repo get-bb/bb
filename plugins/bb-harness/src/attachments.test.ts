@@ -1,4 +1,5 @@
 import type { Message } from "@earendil-works/pi-ai";
+import { PNG as Png } from "pngjs";
 import { describe, expect, it } from "vitest";
 import {
   markerOf,
@@ -124,6 +125,90 @@ describe("attachments of a message to bb harness", () => {
       expect(now).toBeGreaterThanOrEqual(before);
       before = now;
     }
+  });
+
+  it("leaves a wide attachment out of a long Claude history, not out of storage", async () => {
+    const file = Png.sync.write(new Png({ width: 3200, height: 128 }));
+    const marker = markerOf({
+      name: "chart.png",
+      path: "chart.png",
+      sizeBytes: file.length,
+      mimeType: "image/png",
+    });
+    const chart = user([{ type: "text", text: marker }]);
+    const tiny = Png.sync.write(new Png({ width: 8, height: 8 }));
+    const earlier = Array.from({ length: 20 }, () =>
+      user([
+        { type: "image", mimeType: "image/png", data: tiny.toString("base64") },
+      ]),
+    );
+    const history = [...earlier, chart];
+    const options = {
+      sees: true,
+      api: "anthropic-messages",
+      read: async () => file,
+    };
+    const next = user("Continue.");
+    const request = await shapeRequest([...history, next], options);
+    expect(request.at(-1)).toBe(next);
+    expect(request.slice(0, 20)).toEqual(earlier);
+    expect(request.at(-2)?.content).toEqual([
+      {
+        type: "text",
+        text: expect.stringMatching(/chart.png.*3200x128.*3000/),
+      },
+    ]);
+    expect(await shapeRequest(history, options)).toEqual(request.slice(0, -1));
+    expect(chart.content).toEqual([{ type: "text", text: marker }]);
+    const original = [
+      { type: "image", mimeType: "image/png", data: file.toString("base64") },
+    ];
+    const other = await shapeRequest(history, {
+      ...options,
+      api: "openai-responses",
+    });
+    expect(other.at(-1)?.content).toEqual(original);
+    const pruned = await shapeRequest(history, {
+      ...options,
+      limits: {
+        highCount: 20,
+        lowCount: 10,
+        highBytes: 100000,
+        lowBytes: 50000,
+      },
+    });
+    expect(pruned.at(-1)?.content).toEqual(original);
+  });
+
+  it("checks inline height and allows the exact Claude edge limit", async () => {
+    const inline = (height: number) =>
+      user([
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: Png.sync
+            .write(new Png({ width: 4, height }))
+            .toString("base64"),
+        },
+      ]);
+    const fits = inline(3000);
+    const options = {
+      sees: true,
+      api: "anthropic-messages",
+      read: async () => {
+        throw new Error("unexpected read");
+      },
+    };
+    const small = await shapeRequest([inline(8001)], options);
+    expect(small[0]?.content).toEqual([
+      { type: "text", text: expect.stringContaining("4x8001") },
+    ]);
+    const messages = [...Array<Message>(20).fill(fits), inline(3001)];
+    const shaped = await shapeRequest(messages, options);
+    expect(shaped[0]).toBe(fits);
+    expect(shaped.at(-1)?.content).toEqual([
+      { type: "text", text: expect.stringContaining("4x3001") },
+    ]);
   });
 
   it("turns a picture's reference into the picture when the request is built, and into words for a model that cannot see or one left out", async () => {

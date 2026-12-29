@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method } from "@get-bb/plugin";
 import { z } from "zod";
 
 export const diskUsageInputSchema = z
@@ -79,137 +79,147 @@ const gitWorktreeSkipReasonSchema = z.enum([
   "unsavedCommits",
 ]);
 
-export const hostStorageContract = defineRpcContract({
-  listGitWorktrees: {
-    input: z
-      .object({
-        repositoryPaths: z.array(absolutePathSchema).min(1).max(100),
-        ownedPaths: z.array(absolutePathSchema),
-      })
-      .strict(),
-    output: z.object({
-      repositories: z.array(
-        z.object({
-          repositoryPath: z.string(),
-          mainPath: z.string(),
-          worktrees: z.array(
+export const Machine = defineService(
+  "bb--storage-retention/machine",
+  {
+    listGitWorktrees: method({
+      input: z
+        .object({
+          repositoryPaths: z.array(absolutePathSchema).min(1).max(100),
+          ownedPaths: z.array(absolutePathSchema),
+        })
+        .strict(),
+      output: z.object({
+        repositories: z.array(
+          z.object({
+            repositoryPath: z.string(),
+            mainPath: z.string(),
+            worktrees: z.array(
+              z.object({
+                path: z.string(),
+                head: z.string().nullable(),
+                branch: z.string().nullable(),
+                locked: z.boolean(),
+                changedFileCount: z.number().int().nonnegative().nullable(),
+                unsavedCommitCount: z.number().int().nonnegative().nullable(),
+                lastActivityAt: z.number().nullable(),
+              }),
+            ),
+          }),
+        ),
+        failures: z.array(
+          z.object({ repositoryPath: z.string(), message: z.string() }),
+        ),
+      }),
+    }),
+    inspectCheckouts: method({
+      input: z
+        .object({ paths: z.array(absolutePathSchema).min(1).max(100) })
+        .strict(),
+      output: z.object({
+        checkouts: z.array(
+          z.discriminatedUnion("state", [
             z.object({
               path: z.string(),
-              head: z.string().nullable(),
-              branch: z.string().nullable(),
-              locked: z.boolean(),
-              changedFileCount: z.number().int().nonnegative().nullable(),
-              unsavedCommitCount: z.number().int().nonnegative().nullable(),
-              lastActivityAt: z.number().nullable(),
+              state: z.enum(["missing", "notGit", "clean"]),
             }),
-          ),
-        }),
-      ),
-      failures: z.array(
-        z.object({ repositoryPath: z.string(), message: z.string() }),
-      ),
+            z.object({
+              path: z.string(),
+              state: z.literal("changed"),
+              changedFileCount: z.number().int().positive(),
+            }),
+          ]),
+        ),
+      }),
+    }),
+    inspectGitWorktree: method({
+      input: z
+        .object({
+          repositoryPath: absolutePathSchema,
+          path: absolutePathSchema,
+        })
+        .strict(),
+      output: z.object({ reasons: z.array(gitWorktreeSkipReasonSchema) }),
+    }),
+    removeGitWorktrees: method({
+      input: z
+        .object({
+          repositoryPath: absolutePathSchema,
+          paths: z.array(absolutePathSchema).min(1).max(100),
+          force: z.boolean(),
+        })
+        .strict(),
+      output: z.object({
+        results: z.array(
+          z.discriminatedUnion("outcome", [
+            z.object({ path: z.string(), outcome: z.literal("removed") }),
+            z.object({
+              path: z.string(),
+              outcome: z.literal("skipped"),
+              reasons: z.array(gitWorktreeSkipReasonSchema).min(1),
+            }),
+            z.object({
+              path: z.string(),
+              outcome: z.literal("failed"),
+              message: z.string(),
+            }),
+          ]),
+        ),
+      }),
+    }),
+    inspectDeveloperEntries: method({
+      input: z
+        .object({
+          rootPath: z.string().min(1),
+          names: z.array(z.string().min(1)).max(500),
+          candidatePaths: z.array(z.string().min(1)),
+        })
+        .strict(),
+      output: z.object({ entries: z.array(developerEntryInspectionSchema) }),
+    }),
+    removeDeveloperEntries: method({
+      input: z
+        .object({
+          rootPath: z.string().min(1),
+          names: z.array(z.string().min(1)).max(500),
+          candidatePaths: z.array(z.string().min(1)),
+          mode: z.discriminatedUnion("condition", [
+            z.object({ condition: z.literal("checkoutMissing") }).strict(),
+            z
+              .object({ condition: z.literal("any"), stopRunning: z.boolean() })
+              .strict(),
+          ]),
+        })
+        .strict(),
+      output: z.object({
+        removed: z.array(z.string()),
+        running: z.array(z.string()),
+        stoppedProcessCount: z.number().int().nonnegative(),
+      }),
+    }),
+    homeDirectory: method({ output: z.string().min(1) }),
+    discardLargeFiles: method({
+      input: z
+        .object({
+          rootPath: z.string().min(1),
+          names: z.array(z.string().min(1)).min(1).max(500),
+          minBytes: minBytesSchema,
+        })
+        .strict(),
+      output: z.object({ removed: z.array(largeFileTotalsSchema) }),
+    }),
+    measure: method({
+      input: diskUsageInputSchema,
+      output: diskUsageOutputSchema,
+    }),
+    capacity: method({
+      input: z.object({ path: z.string().min(1) }).strict(),
+      output: diskCapacitySchema,
+    }),
+    discard: method({
+      input: storageEntriesSchema,
+      output: z.object({ removed: z.array(z.string()) }),
     }),
   },
-  inspectCheckouts: {
-    input: z
-      .object({ paths: z.array(absolutePathSchema).min(1).max(100) })
-      .strict(),
-    output: z.object({
-      checkouts: z.array(
-        z.discriminatedUnion("state", [
-          z.object({
-            path: z.string(),
-            state: z.enum(["missing", "notGit", "clean"]),
-          }),
-          z.object({
-            path: z.string(),
-            state: z.literal("changed"),
-            changedFileCount: z.number().int().positive(),
-          }),
-        ]),
-      ),
-    }),
-  },
-  inspectGitWorktree: {
-    input: z
-      .object({ repositoryPath: absolutePathSchema, path: absolutePathSchema })
-      .strict(),
-    output: z.object({ reasons: z.array(gitWorktreeSkipReasonSchema) }),
-  },
-  removeGitWorktrees: {
-    input: z
-      .object({
-        repositoryPath: absolutePathSchema,
-        paths: z.array(absolutePathSchema).min(1).max(100),
-        force: z.boolean(),
-      })
-      .strict(),
-    output: z.object({
-      results: z.array(
-        z.discriminatedUnion("outcome", [
-          z.object({ path: z.string(), outcome: z.literal("removed") }),
-          z.object({
-            path: z.string(),
-            outcome: z.literal("skipped"),
-            reasons: z.array(gitWorktreeSkipReasonSchema).min(1),
-          }),
-          z.object({
-            path: z.string(),
-            outcome: z.literal("failed"),
-            message: z.string(),
-          }),
-        ]),
-      ),
-    }),
-  },
-  inspectDeveloperEntries: {
-    input: z
-      .object({
-        rootPath: z.string().min(1),
-        names: z.array(z.string().min(1)).max(500),
-        candidatePaths: z.array(z.string().min(1)),
-      })
-      .strict(),
-    output: z.object({ entries: z.array(developerEntryInspectionSchema) }),
-  },
-  removeDeveloperEntries: {
-    input: z
-      .object({
-        rootPath: z.string().min(1),
-        names: z.array(z.string().min(1)).max(500),
-        candidatePaths: z.array(z.string().min(1)),
-        mode: z.discriminatedUnion("condition", [
-          z.object({ condition: z.literal("checkoutMissing") }).strict(),
-          z
-            .object({ condition: z.literal("any"), stopRunning: z.boolean() })
-            .strict(),
-        ]),
-      })
-      .strict(),
-    output: z.object({
-      removed: z.array(z.string()),
-      running: z.array(z.string()),
-      stoppedProcessCount: z.number().int().nonnegative(),
-    }),
-  },
-  homeDirectory: { input: z.null(), output: z.string().min(1) },
-  discardLargeFiles: {
-    input: z
-      .object({
-        rootPath: z.string().min(1),
-        names: z.array(z.string().min(1)).min(1).max(500),
-        minBytes: minBytesSchema,
-      })
-      .strict(),
-    output: z.object({ removed: z.array(largeFileTotalsSchema) }),
-  },
-  measure: { input: diskUsageInputSchema, output: diskUsageOutputSchema },
-  capacity: {
-    input: z.object({ path: z.string().min(1) }).strict(),
-    output: diskCapacitySchema,
-  },
-  discard: {
-    input: storageEntriesSchema,
-    output: z.object({ removed: z.array(z.string()) }),
-  },
-});
+  { on: "host" },
+);

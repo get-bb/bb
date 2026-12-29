@@ -6,7 +6,7 @@ import {
   listCommandItemDataByItemIds,
   listOpenBackgroundTaskItemRowsForHost,
   listLiveThreadStatusesOnHost,
-  listOwnerStoppedBackgroundTaskRowsForHost,
+  listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost,
   type DbConnection,
 } from "@bb/db";
 import {
@@ -210,7 +210,7 @@ export function planRestartResumes(
     ),
   );
   const ownerStoppedRowsByThread = groupRowsByThread(
-    listOwnerStoppedBackgroundTaskRowsForHost(deps.db, {
+    listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost(deps.db, {
       hostId: args.hostId,
       settledSinceMs: args.ownerStoppedSinceMs,
     }),

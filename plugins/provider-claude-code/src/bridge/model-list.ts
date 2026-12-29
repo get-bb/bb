@@ -1,5 +1,5 @@
 import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
-import { type AvailableModel } from "@get-bb/plugin-sdk/provider-bridge";
+import { type AvailableModel } from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
 import { buildClaudeCodeModels } from "../model-list.js";
 import { probeClaudeInitialization } from "./initialization-probe.js";

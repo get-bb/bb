@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server.js";
 
 describe("secrets plugin server", () => {
@@ -30,7 +33,7 @@ describe("secrets plugin server", () => {
         },
       },
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
 
     const command = host.harness.runCli(
       [
@@ -94,7 +97,7 @@ describe("secrets plugin server", () => {
         },
       },
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
     const missing = await host.harness.runCli(
       ["request", "DUMMY", "--write-env", "/tmp/dummy/.env"],
       { threadId: "thr-test", cwd: "/workspace" },
@@ -132,7 +135,7 @@ describe("secrets plugin server", () => {
         },
       },
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
     const command = host.harness.runCli(
       [
         "request",
@@ -178,7 +181,7 @@ describe("secrets plugin server", () => {
         },
       },
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
     const command = host.harness.runCli(
       [
         "request",
@@ -233,7 +236,7 @@ describe("secrets plugin server", () => {
         },
       },
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
     const call = host.harness.callRpc("request", {
       threadId: "thr-test",
       names: ["DUMMY"],
@@ -289,7 +292,7 @@ describe("secrets plugin server", () => {
           },
         },
       });
-      plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+      await startPlugin(plugin, { bb: host.bb });
 
       const command = host.harness.runCli(
         ["request", "API_KEY", "--write-env", requested],
@@ -305,6 +308,7 @@ describe("secrets plugin server", () => {
       expect(host.harness.sdk.callsTo("files.read")[0]?.[0]).toEqual({
         hostId: "host-test",
         path: expected,
+        signal: expect.any(AbortSignal),
       });
       host.harness.cancelInteraction(host.harness.pendingInteractions[0]!.id);
       await command;
@@ -325,7 +329,7 @@ describe("secrets plugin server", () => {
           },
         },
       });
-      plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+      await startPlugin(plugin, { bb: host.bb });
       const result = await host.harness.runCli(
         ["request", "API_KEY", "--write-env", requested],
         { threadId: "thr-test", cwd: "C:\\workspace" },
@@ -360,7 +364,7 @@ describe("secrets plugin server", () => {
         },
       },
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
 
     const command = host.harness.runCli(
       ["request", "API_KEY", "--write-env", ".env.local"],
@@ -376,7 +380,7 @@ describe("secrets plugin server", () => {
       destination: { kind: "dotenv", path: destinationPath },
     });
     expect(
-      pending.describeSubmission?.({ values: { API_KEY: "s3cret" } }),
+      await pending.describeSubmission?.({ values: { API_KEY: "s3cret" } }),
     ).toEqual({
       title: "Provided API_KEY",
       detail: `${destinationPath}\n- API_KEY`,
@@ -430,7 +434,7 @@ describe("secrets plugin server", () => {
     "reports a usage error for malformed invocation $argv",
     async ({ argv, message }) => {
       const host = createFakePluginHost({ pluginId: "secrets" });
-      plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+      await startPlugin(plugin, { bb: host.bb });
 
       const result = await host.harness.runCli(argv, {
         threadId: "thr-test",
@@ -445,7 +449,7 @@ describe("secrets plugin server", () => {
 
   it("accepts --describe NAME=TEXT and reports failures as JSON with --json", async () => {
     const host = createFakePluginHost({ pluginId: "secrets" });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    await startPlugin(plugin, { bb: host.bb });
 
     const result = await host.harness.runCli(
       [
@@ -478,7 +482,7 @@ describe("secrets plugin server", () => {
     "documents %s without running the command",
     async (...argv) => {
       const host = createFakePluginHost({ pluginId: "secrets" });
-      plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+      await startPlugin(plugin, { bb: host.bb });
 
       const result = await host.harness.runCli(argv, {
         threadId: "thr-test",

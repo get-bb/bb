@@ -2098,6 +2098,7 @@ describe("bb-app launcher", () => {
         join(context.daemonBundleDir, "bb-provider-bridge-worker.mjs"),
         join(context.daemonBundleDir, "bb-parcel-watcher-child.mjs"),
         join(context.daemonBundleDir, "bb-plugin-host-worker.mjs"),
+        join(context.daemonBundleDir, "bb-folder-walk-worker.mjs"),
         join(context.appDistDir, "index.html"),
       ]) {
         mkdirSync(dirname(artifact), { recursive: true });

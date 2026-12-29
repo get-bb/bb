@@ -27,6 +27,13 @@ function isSettled(row: {
   return row.turnId !== null && row.status !== null && row.status !== "pending";
 }
 
+export function hidesTimelineRowChildren(row: TimelineRow): boolean {
+  return (
+    row.kind === "turn" ||
+    (row.kind === "work" && row.workKind === "delegation" && isSettled(row))
+  );
+}
+
 function deferRowContent(row: TimelineRow): TimelineRow {
   if (row.kind === "work") {
     if (!isSettled(row)) {

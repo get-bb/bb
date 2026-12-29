@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
-import {
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import type { Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
   SettingsList,
   SettingsListMessage,
 } from "@/components/ui/settings-section";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 
-type Contract = typeof rpcContract;
-type SkillList = StandardSchemaV1InferOutput<Contract["skills.list"]["output"]>;
+type Contract = Client<typeof McpGateway, "app">;
+type SkillList = Awaited<ReturnType<Contract["skillsList"]>>;
 type Skill = SkillList["skills"][number];
 
 function errorMessage(error: unknown): string {
@@ -40,14 +38,14 @@ function SkillRow({ skill }: { skill: Skill }) {
 }
 
 export function SkillsTab({ connectionId }: { connectionId: string }) {
-  const rpc = useRpc<Contract>();
+  const rpc = useService(McpGateway);
   const [listing, setListing] = useState<SkillList | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
     rpc
-      .call("skills.list", { connection: connectionId })
+      .skillsList({ connection: connectionId })
       .then((result) => {
         if (current) setListing(result);
       })

@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  experimental_Icon as Icon,
-  useBbNavigate,
-  useRealtime,
-  useRpc,
-  type PluginPendingInteractionProps,
-} from "@get-bb/plugin-sdk/app";
+import { Icon, type PendingInteractionProps } from "@get-bb/plugin/ui";
+import { Navigate } from "@get-bb/plugin";
+import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { rpcContract } from "./server.js";
+import { McpGateway } from "./contract.js";
 import {
   pastedCallbackUrl,
   reasonSentence,
@@ -21,8 +17,6 @@ import type { ServerChoiceView } from "./server-choice.js";
 import { signInCardPayloadSchema } from "./sign-in-card.js";
 import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 
-type Contract = typeof rpcContract;
-
 type Phase = "idle" | "starting" | "waiting" | "finishing" | "done";
 
 function errorMessage(error: unknown): string {
@@ -33,13 +27,13 @@ export function SignInCard({
   interaction,
   submit,
   cancel,
-}: PluginPendingInteractionProps) {
+}: PendingInteractionProps) {
   const parsed = useMemo(
     () => signInCardPayloadSchema.safeParse(interaction.payload),
     [interaction.payload],
   );
-  const rpc = useRpc<Contract>();
-  const navigate = useBbNavigate();
+  const rpc = useService(McpGateway);
+  const navigate = useService(Navigate);
   const [phase, setPhase] = useState<Phase>("idle");
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +62,7 @@ export function SignInCard({
   });
   const need = payload?.need ?? null;
 
-  useRealtime("sign-in", (event) => {
+  useEvent(McpGateway, "signInChanged", (event) => {
     const parsedEvent = signInEvent(event);
     const watched = need === "organization" ? ORGANIZATION_ID : connectionId;
     if (parsedEvent === null || parsedEvent.connectionId !== watched) return;
@@ -85,7 +79,7 @@ export function SignInCard({
     if (need !== "organization") return;
     let current = true;
     void rpc
-      .call("organization.status", {})
+      .organizationStatus({})
       .then((status) => {
         if (current && status.signedIn) void finish.current();
       })
@@ -99,7 +93,7 @@ export function SignInCard({
     if (connectionId === null || need !== "sign_in") return;
     let current = true;
     void rpc
-      .call("connections.list", null)
+      .connectionsList()
       .then(({ connections }) => {
         const found = connections.find((entry) => entry.id === connectionId);
         if (
@@ -138,8 +132,7 @@ export function SignInCard({
     const origin = signInCallbackOrigin(window.location.origin);
     try {
       if (payload.need === "organization") {
-        const opened = await rpc.call(
-          "organization.signIn",
+        const opened = await rpc.organizationSignIn(
           origin === undefined ? {} : { origin },
         );
         setUrl(opened.authorizationUrl);
@@ -149,7 +142,7 @@ export function SignInCard({
         setPhase("waiting");
         return;
       }
-      const started = await rpc.call("connections.signIn", {
+      const started = await rpc.connectionsSignIn({
         connection: payload.connectionId,
         ...(origin === undefined ? {} : { origin }),
         ...(choice !== null && picked !== null
@@ -195,7 +188,7 @@ export function SignInCard({
     setPhase("finishing");
     setError(null);
     try {
-      await rpc.call("connections.finishSignIn", { callbackUrl });
+      await rpc.connectionsFinishSignIn({ callbackUrl });
     } catch (finishError) {
       setError(errorMessage(finishError));
       setPhase((current) => (current === "finishing" ? "waiting" : current));
@@ -308,7 +301,7 @@ export function SignInCard({
           <button
             type="button"
             className="text-foreground underline underline-offset-2"
-            onClick={() => navigate.experimental_toSettings()}
+            onClick={() => navigate.toSettings()}
           >
             Use your own OAuth app in Settings
           </button>

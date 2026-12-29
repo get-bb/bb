@@ -1,8 +1,4 @@
-import type {
-  BbPluginApi,
-  PluginSettingDescriptors,
-  PluginSettingsValues,
-} from "@get-bb/plugin-sdk";
+import type { SettingDescriptors } from "@get-bb/plugin/server";
 import { z } from "zod";
 
 interface IntegerField {
@@ -71,21 +67,24 @@ export const WORKFLOW_SETTING_DESCRIPTORS = {
     type: "number",
     label: "Maximum active runs",
     description: "Concurrent workflow runs across the plugin (1-32).",
-    experimental_schema: workflowSettingsSchema.shape.maxActiveRuns,
+    live: true,
+    schema: workflowSettingsSchema.shape.maxActiveRuns,
     default: 4,
   },
   maxConcurrentAgents: {
     type: "number",
     label: "Per-run agent concurrency",
     description: "Agent calls that one workflow may run concurrently (1-64).",
-    experimental_schema: workflowSettingsSchema.shape.maxConcurrentAgents,
+    live: true,
+    schema: workflowSettingsSchema.shape.maxConcurrentAgents,
     default: 8,
   },
   maxAgentCalls: {
     type: "number",
     label: "Maximum agent calls",
     description: "Agent calls allowed during one workflow run (1-1000).",
-    experimental_schema: workflowSettingsSchema.shape.maxAgentCalls,
+    live: true,
+    schema: workflowSettingsSchema.shape.maxAgentCalls,
     default: 100,
   },
   totalRunTimeoutMs: {
@@ -93,14 +92,16 @@ export const WORKFLOW_SETTING_DESCRIPTORS = {
     label: "Total run timeout (milliseconds)",
     description:
       "Fail a workflow after this total duration in milliseconds (60000-604800000).",
-    experimental_schema: workflowSettingsSchema.shape.totalRunTimeoutMs,
+    live: true,
+    schema: workflowSettingsSchema.shape.totalRunTimeoutMs,
     default: 86_400_000,
   },
   retentionDays: {
     type: "number",
     label: "Retention (days)",
     description: "Days to retain completed workflow data (1-3650).",
-    experimental_schema: workflowSettingsSchema.shape.retentionDays,
+    live: true,
+    schema: workflowSettingsSchema.shape.retentionDays,
     default: 7,
   },
   maxNotificationBytes: {
@@ -108,14 +109,11 @@ export const WORKFLOW_SETTING_DESCRIPTORS = {
     label: "Maximum notification bytes",
     description:
       "Maximum UTF-8 size of a completion notification (1024-262144).",
-    experimental_schema: workflowSettingsSchema.shape.maxNotificationBytes,
+    live: true,
+    schema: workflowSettingsSchema.shape.maxNotificationBytes,
     default: 16_384,
   },
-} as const satisfies PluginSettingDescriptors;
-
-type DeclaredWorkflowSettings = PluginSettingsValues<
-  typeof WORKFLOW_SETTING_DESCRIPTORS
->;
+} as const satisfies SettingDescriptors;
 
 export const DEFAULT_WORKFLOW_SETTINGS: Readonly<WorkflowSettings> =
   Object.freeze({
@@ -127,8 +125,8 @@ export const DEFAULT_WORKFLOW_SETTINGS: Readonly<WorkflowSettings> =
     maxNotificationBytes: 16 * 1_024,
   });
 
-export function validateWorkflowSettings(
-  values: Readonly<DeclaredWorkflowSettings>,
+function validateWorkflowSettings(
+  values: Readonly<WorkflowSettings>,
 ): WorkflowSettings {
   return Object.freeze(workflowSettingsSchema.parse(values));
 }
@@ -162,43 +160,4 @@ export function parseStoredWorkflowSettings(value: unknown): WorkflowSettings {
     }),
   ) as WorkflowSettings;
   return validateWorkflowSettings(stored);
-}
-
-interface WorkflowSettingsHandle {
-  get(): Promise<WorkflowSettings>;
-  onChange(
-    listener: (next: WorkflowSettings, previous: WorkflowSettings) => void,
-    onInvalid?: (error: Error) => void,
-  ): void;
-}
-
-export function registerWorkflowSettings(
-  bb: Pick<BbPluginApi, "settings">,
-): WorkflowSettingsHandle {
-  const handle = bb.settings.define(WORKFLOW_SETTING_DESCRIPTORS);
-  let lastValid = DEFAULT_WORKFLOW_SETTINGS;
-  return {
-    async get() {
-      const validated = validateWorkflowSettings(await handle.get());
-      lastValid = validated;
-      return validated;
-    },
-    onChange(listener, onInvalid) {
-      handle.onChange((next, previous) => {
-        try {
-          const validatedNext = validateWorkflowSettings(next);
-          let parsedPrevious = lastValid;
-          try {
-            parsedPrevious = validateWorkflowSettings(previous);
-          } catch {}
-          lastValid = validatedNext;
-          listener(validatedNext, parsedPrevious);
-        } catch (error) {
-          onInvalid?.(
-            error instanceof Error ? error : new Error(String(error)),
-          );
-        }
-      });
-    },
-  };
 }

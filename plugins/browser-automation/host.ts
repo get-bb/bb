@@ -1,11 +1,12 @@
 import {
-  experimental_defineHostEntry,
-  type ExperimentalHostRpcContext,
-  type ExperimentalHostWorkerLease,
-} from "@get-bb/plugin-sdk/host";
+  definePlugin,
+  type HostCall,
+  type HostContext,
+  type HostWorkerLease,
+} from "@get-bb/plugin/host";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
-import { hostContract, type RuntimeState } from "./contracts.js";
+import { BrowserHost, type RuntimeState } from "./contracts.js";
 import { resolveRuntime, type ResolvedRuntime } from "./runtime-pin.js";
 import { createRuntime, type RuntimeSession } from "./runtime.js";
 
@@ -22,7 +23,7 @@ export function createHostEntry(
   interface Session {
     runtime: Promise<RuntimeSession>;
     abort: AbortController;
-    lease: ExperimentalHostWorkerLease;
+    lease: HostWorkerLease;
     expiresAt: number;
     idleTimeoutMs: number;
     lastUsed: number;
@@ -39,7 +40,8 @@ export function createHostEntry(
   }
   let job: RuntimePreparation | null = null;
   async function attachRuntime(
-    context: ExperimentalHostRpcContext,
+    ctx: HostContext,
+    call: HostCall,
   ): Promise<{ promise: Promise<ResolvedRuntime>; detach: () => void }> {
     if (resolved) {
       const usable = await access(resolved.binary, constants.X_OK).then(
@@ -51,7 +53,7 @@ export function createHostEntry(
     }
     if (!job) {
       const abort = new AbortController();
-      const lease = context.experimental_retainWorker();
+      const lease = call.retainWorker();
       const state = {
         abort,
         waiters: 0,
@@ -60,10 +62,10 @@ export function createHostEntry(
       const current: RuntimePreparation = Object.assign(state, {
         abandonTimer: null,
         promise: resolver({
-          dataDir: context.experimental_paths.dataDir,
+          dataDir: ctx.paths.dataDir,
           signal: AbortSignal.any([
             abort.signal,
-            context.lifecycle.signal,
+            ctx.signal,
             AbortSignal.timeout(15 * 60_000),
           ]),
           onProgress(detail) {
@@ -93,7 +95,7 @@ export function createHostEntry(
     const detach = () => {
       if (!attached) return;
       attached = false;
-      context.signal.removeEventListener("abort", detach);
+      call.signal.removeEventListener("abort", detach);
       current.waiters--;
       if (current.waiters > 0 || job !== current || current.abandonTimer)
         return;
@@ -102,7 +104,7 @@ export function createHostEntry(
       }, abandonedInstallGraceMs);
       current.abandonTimer.unref();
     };
-    context.signal.addEventListener("abort", detach, { once: true });
+    call.signal.addEventListener("abort", detach, { once: true });
     return { promise: current.promise, detach };
   }
   const closes = new Map<
@@ -154,11 +156,12 @@ export function createHostEntry(
     return session;
   }
   async function start(
-    context: ExperimentalHostRpcContext,
+    ctx: HostContext,
+    call: HostCall,
     signal: AbortSignal,
     connectionUrl: string | undefined,
   ) {
-    const attached = await attachRuntime(context);
+    const attached = await attachRuntime(ctx, call);
     let runtime: ResolvedRuntime;
     try {
       runtime = await attached.promise;
@@ -167,143 +170,139 @@ export function createHostEntry(
     }
     signal.throwIfAborted();
     return factory({
-      ...context.experimental_paths,
+      ...ctx.paths,
       runtime,
       connectionUrl,
       signal,
     });
   }
-  const timer = setInterval(() => {
-    for (const [id, session] of sessions) {
-      if (
-        Date.now() >= session.expiresAt ||
-        (session.active === 0 &&
-          Date.now() - session.lastUsed >= session.idleTimeoutMs)
-      )
-        void close(id);
-    }
-  }, 1000);
-  timer.unref();
-  return experimental_defineHostEntry({
-    contract: hostContract,
-    handlers: {
-      async prepare(_input, context): Promise<RuntimeState> {
-        context.signal.throwIfAborted();
-        const { promise, detach } = await attachRuntime(context);
-        try {
-          const outcome = await Promise.race([
-            promise,
-            new Promise<null>((resolve) => {
-              const timeout = setTimeout(() => resolve(null), preparePollMs);
-              timeout.unref();
-              promise.finally(() => clearTimeout(timeout)).catch(() => {});
-            }),
-          ]);
-          if (outcome)
+  return definePlugin({
+    provides: [BrowserHost],
+    apply(ctx) {
+      ctx.effect(() => {
+        const timer = setInterval(() => {
+          for (const [id, session] of sessions) {
+            if (
+              Date.now() >= session.expiresAt ||
+              (session.active === 0 &&
+                Date.now() - session.lastUsed >= session.idleTimeoutMs)
+            )
+              void close(id);
+          }
+        }, 1000);
+        timer.unref();
+        return async () => {
+          clearInterval(timer);
+          job?.abort.abort();
+          await Promise.allSettled([...sessions.keys()].map(close));
+        };
+      });
+      ctx.provide(BrowserHost, {
+        async prepare(_input, call): Promise<RuntimeState> {
+          call.signal.throwIfAborted();
+          const { promise, detach } = await attachRuntime(ctx, call);
+          try {
+            const outcome = await Promise.race([
+              promise,
+              new Promise<null>((resolve) => {
+                const timeout = setTimeout(() => resolve(null), preparePollMs);
+                timeout.unref();
+                promise.finally(() => clearTimeout(timeout)).catch(() => {});
+              }),
+            ]);
+            if (outcome)
+              return {
+                status: "ready",
+                version: outcome.version,
+                source: outcome.source,
+              };
             return {
-              status: "ready",
-              version: outcome.version,
-              source: outcome.source,
+              status: "installing",
+              detail: job?.detail ?? "preparing the DevBrowser runtime",
             };
-          return {
-            status: "installing",
-            detail: job?.detail ?? "preparing the DevBrowser runtime",
+          } finally {
+            detach();
+          }
+        },
+        async open(input, call) {
+          call.signal.throwIfAborted();
+          if (Date.now() >= input.expiresAt)
+            throw new Error("Session expired; open a new session");
+          if (sessions.has(input.sessionId))
+            throw new Error("Session already exists");
+          if (closes.has(input.sessionId))
+            throw new Error("Session already closed");
+          if (sessions.size >= 32)
+            throw new Error("Host browser session limit reached");
+          const abort = new AbortController();
+          const signal = AbortSignal.any([
+            call.signal,
+            ctx.signal,
+            abort.signal,
+          ]);
+          const session: Session = {
+            runtime: start(ctx, call, signal, input.connectionUrl),
+            abort,
+            lease: call.retainWorker(),
+            expiresAt: input.expiresAt,
+            idleTimeoutMs: input.idleTimeoutMs,
+            lastUsed: Date.now(),
+            active: 1,
           };
-        } finally {
-          detach();
-        }
-      },
-      async open(input, context) {
-        context.signal.throwIfAborted();
-        if (Date.now() >= input.expiresAt)
-          throw new Error("Session expired; open a new session");
-        if (sessions.has(input.sessionId))
-          throw new Error("Session already exists");
-        if (closes.has(input.sessionId))
-          throw new Error("Session already closed");
-        if (sessions.size >= 32)
-          throw new Error("Host browser session limit reached");
-        const abort = new AbortController();
-        const signal = AbortSignal.any([
-          context.signal,
-          context.lifecycle.signal,
-          abort.signal,
-        ]);
-        const session: Session = {
-          runtime: start(context, signal, input.connectionUrl),
-          abort,
-          lease: context.experimental_retainWorker(),
-          expiresAt: input.expiresAt,
-          idleTimeoutMs: input.idleTimeoutMs,
-          lastUsed: Date.now(),
-          active: 1,
-        };
-        sessions.set(input.sessionId, session);
-        try {
-          await session.runtime;
-          signal.throwIfAborted();
-          session.active = 0;
-        } catch (error) {
-          await close(input.sessionId).catch(() => {});
-          throw error;
-        }
-        return null;
-      },
-      async run(input, context) {
-        const session = await available(input.sessionId);
-        session.active++;
-        session.lastUsed = Date.now();
-        try {
-          const runtime = await session.runtime;
-          const result = await runtime.run(
-            input.script,
-            input.timeoutMs,
-            AbortSignal.any([
-              context.signal,
-              context.lifecycle.signal,
-              session.abort.signal,
-            ]),
-          );
-          if (result.exitCode === 124)
+          sessions.set(input.sessionId, session);
+          try {
+            await session.runtime;
+            signal.throwIfAborted();
+            session.active = 0;
+          } catch (error) {
             await close(input.sessionId).catch(() => {});
-          return result;
-        } catch (error) {
-          await close(input.sessionId).catch(() => {});
-          throw error;
-        } finally {
-          session.active--;
+            throw error;
+          }
+          return null;
+        },
+        async run(input, call) {
+          const session = await available(input.sessionId);
+          session.active++;
           session.lastUsed = Date.now();
-        }
-      },
-      async preview(input, context) {
-        const session = await available(input.sessionId);
-        const runtime = await session.runtime;
-        if (!runtime.preview)
-          throw new Error(
-            "Live preview is available only for local headless sessions",
-          );
-        return {
-          frame: await runtime.preview.next(
-            input.afterSequence,
-            input.waitMs,
-            AbortSignal.any([
-              context.signal,
-              context.lifecycle.signal,
-              session.abort.signal,
-            ]),
-            input.size,
-          ),
-        };
-      },
-      async close({ sessionId }) {
-        await close(sessionId);
-        return null;
-      },
-    },
-    async dispose() {
-      clearInterval(timer);
-      job?.abort.abort();
-      await Promise.allSettled([...sessions.keys()].map(close));
+          try {
+            const runtime = await session.runtime;
+            const result = await runtime.run(
+              input.script,
+              input.timeoutMs,
+              AbortSignal.any([call.signal, ctx.signal, session.abort.signal]),
+            );
+            if (result.exitCode === 124)
+              await close(input.sessionId).catch(() => {});
+            return result;
+          } catch (error) {
+            await close(input.sessionId).catch(() => {});
+            throw error;
+          } finally {
+            session.active--;
+            session.lastUsed = Date.now();
+          }
+        },
+        async preview(input, call) {
+          const session = await available(input.sessionId);
+          const runtime = await session.runtime;
+          if (!runtime.preview)
+            throw new Error(
+              "Live preview is available only for local headless sessions",
+            );
+          return {
+            frame: await runtime.preview.next(
+              input.afterSequence,
+              input.waitMs,
+              AbortSignal.any([call.signal, ctx.signal, session.abort.signal]),
+              input.size,
+            ),
+          };
+        },
+        async close({ sessionId }) {
+          await close(sessionId);
+          return null;
+        },
+      });
     },
   });
 }

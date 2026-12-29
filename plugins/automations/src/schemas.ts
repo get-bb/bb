@@ -522,6 +522,7 @@ export type AutomationRunRpcResponse = v.InferOutput<
 const automationsOverviewEntrySchema = v.strictObject({
   automation: automationReadResultSchema,
   project: v.strictObject({ id: v.string(), name: v.string() }),
+  person: v.optional(v.string()),
 });
 export const automationsOverviewResponseSchema = v.strictObject({
   automations: v.array(automationsOverviewEntrySchema),

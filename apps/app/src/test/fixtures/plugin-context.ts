@@ -1,10 +1,16 @@
 import { QueryClient } from "@tanstack/react-query";
 import type { PluginAppDefinition } from "@get-bb/plugin-sdk";
 import {
+  appActions,
   appRealtime,
   collectPluginAppRegistrations,
   createClientRegistry,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
+import { createAppWorkspace, providerResources } from "@/lib/app-resources";
+import { createAppThreads } from "@/lib/app-threads";
+import { getPluginBoundSdk } from "@/lib/plugin-bound-sdk";
+import { sdk } from "@/lib/sdk";
+import { focusedPluginActions } from "@/lib/plugin-action-context-provider";
 import {
   watchRpcStream,
   type RpcQueryHost,
@@ -13,9 +19,12 @@ import {
 export function collectFixturePlugin(
   pluginId: string,
   definition: PluginAppDefinition,
-  signal: AbortSignal,
-  call: RpcQueryHost["call"],
+  signal: AbortSignal = new AbortController().signal,
+  call: RpcQueryHost["call"] = async (id, method) => {
+    throw new Error(`Unexpected call to ${id}: ${method}`);
+  },
 ) {
+  const realtime = (id: string) => appRealtime(id, signal, () => () => {});
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
@@ -29,8 +38,17 @@ export function collectFixturePlugin(
         scope,
         publish,
       ),
-    undefined,
-    { "@bb/realtime": appRealtime(pluginId, signal, () => () => {}) },
+    createAppThreads(queryClient, signal),
+    {
+      "@bb/sdk": getPluginBoundSdk(sdk, pluginId, queryClient),
+      "@bb/providers": providerResources(queryClient, signal),
+      "@bb/realtime": realtime(pluginId),
+      ...appActions(
+        signal,
+        () => focusedPluginActions(pluginId),
+        createAppWorkspace(queryClient, signal),
+      ),
+    },
   );
   let appContext: object | undefined;
   const collected = collectPluginAppRegistrations(
@@ -44,6 +62,7 @@ export function collectFixturePlugin(
       capture(ctx) {
         appContext = ctx;
       },
+      realtime,
     },
   );
   clients.commit();

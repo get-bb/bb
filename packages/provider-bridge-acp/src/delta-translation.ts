@@ -315,10 +315,17 @@ export function createAcpDeltaTranslator(
     unannouncedBridgeCalls.delete(context?.threadId ?? "");
   }
 
-  function hasOpenToolCalls(
+  function hasSteerBlockingToolCalls(
     context: AcpDeltaTranslationContext | undefined,
   ): boolean {
-    return threadCallEntries(context).length > 0;
+    return threadCallEntries(context).some(([key, { event, openedType }]) => {
+      const isTimer =
+        dialect.id === "antigravity" &&
+        openedType === "tool" &&
+        !injectedToolBindings.has(key) &&
+        (event.name ?? event.rawKind) === "schedule";
+      return !isTimer;
+    });
   }
 
   function configureInjectedTools(tools: readonly AcpInjectedTool[]): void {
@@ -1470,7 +1477,7 @@ export function createAcpDeltaTranslator(
   return {
     configureInjectedTools,
     getInjectedToolBinding,
-    hasOpenToolCalls,
+    hasSteerBlockingToolCalls,
     noteDelegationReport,
     noteInjectedToolCall,
     notePermissionToolCall,

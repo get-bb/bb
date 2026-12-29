@@ -1,8 +1,8 @@
 import {
-  experimental_normalizeHostPath as normalizeHostPath,
-  experimental_resolveHostPath as resolveHostPath,
-  experimental_isHostPathWithin as isHostPathWithin,
-} from "@get-bb/plugin-sdk";
+  isHostPathWithin,
+  normalizeHostPath,
+  resolveHostPath,
+} from "@get-bb/plugin/server";
 import type { WorkflowReference } from "./types.js";
 import { MAX_WORKFLOW_SOURCE_BYTES } from "./validation.js";
 

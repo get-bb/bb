@@ -1,4 +1,4 @@
-import { experimental_copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { copyToClipboard } from "@get-bb/plugin/ui";
 import { escapeHtmlText } from "./html-escape";
 import { SURFACES_BY_ID, type PluginSurface } from "./surfaces";
 
@@ -57,9 +57,13 @@ export function createPluginSurfaceAgentReference(
   };
   const context = [
     `Plugin Guide surface: ${surface.title} (${surface.id}).`,
-    `Relevant @get-bb/plugin-sdk symbols: ${surface.apiSymbols.join(", ")}.`,
+    surface.package === undefined
+      ? `Names in the V1 API (@get-bb/plugin-sdk): ${surface.apiSymbols.join(", ")}.`
+      : `Names in ${surface.package}: ${surface.apiSymbols.join(", ")}.`,
     ...(surface.reference ?? []),
-    "Use the bb-plugin-authoring skill and the authoritative @get-bb/plugin-sdk declarations to build a similar plugin capability.",
+    surface.package === undefined
+      ? "Build new plugins on @get-bb/plugin-sdk; `bb plugin new <name>` sets one up. Keep a plugin that already uses @get-bb/plugin on it: references/renamed-api-index.md in the bb-plugin-authoring skill has its names."
+      : "@get-bb/plugin is a preview that still changes. Use it only in a plugin that already does, or when asked for the new API; `bb plugin new <name> --preview-api` sets one up. Read references/plugin-api.md in the bb-plugin-authoring skill.",
   ].join("\n");
   return { identity, resource, clipboard, context };
 }
@@ -73,9 +77,7 @@ export function pluginSurfaceAgentClipboardContent(
 export function copyPluginSurfaceAgentReference(
   surface: PluginSurface,
 ): Promise<boolean> {
-  return experimental_copyToClipboard(
-    pluginSurfaceAgentClipboardContent(surface),
-  );
+  return copyToClipboard(pluginSurfaceAgentClipboardContent(surface));
 }
 
 export function pluginSurfaceAgentContext(surfaceId: string): string | null {
