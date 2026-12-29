@@ -1,5 +1,9 @@
 import { createMicrophoneRecordingStream } from "@/lib/microphone-recording-stream";
 import {
+  arePromptDraftStatesEqual,
+  type PromptDraftState,
+} from "@bb/client-core";
+import {
   useCallback,
   useEffect,
   useRef,
@@ -57,6 +61,7 @@ interface UseVoiceInputOptions {
     signal?: AbortSignal;
   }) => Promise<string>;
   getPromptContext?: () => string | undefined;
+  getDraft?: () => PromptDraftState;
   playCompletionTransition?: () => Promise<void> | undefined;
 }
 
@@ -248,6 +253,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
   const promptContextRef = useRef<string | undefined>(undefined);
   const shouldTranscribeRef = useRef(true);
   const deliveryRef = useRef<VoiceDelivery>("insert");
+  const acceptedDraftRef = useRef<PromptDraftState | undefined>(undefined);
   const mountedRef = useRef(true);
   const acceptedRecordingPendingRef = useRef(false);
   const acceptOnUnmountRef = useRef(false);
@@ -480,6 +486,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       recording: VoiceRecording,
       result: TranscriptionResult,
       onCancel: "discard" | "keep",
+      acceptedDraft: PromptDraftState | undefined,
     ) => {
       if (result.kind === "cancelled") {
         if (onCancel === "discard") {
@@ -506,7 +513,22 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       }
       void deleteVoiceRecording(recording.id);
       try {
-        await options.onTranscript(result.text, recording.delivery);
+        const currentDraft = options.getDraft?.();
+        const draftChanged =
+          recording.delivery === "send" &&
+          acceptedDraft !== undefined &&
+          currentDraft !== undefined &&
+          !arePromptDraftStatesEqual(acceptedDraft, currentDraft);
+        if (draftChanged) {
+          appToast.error("Your dictated message wasn't sent", {
+            description:
+              "The draft changed while your voice was transcribed. The words were added to it.",
+          });
+        }
+        await options.onTranscript(
+          result.text,
+          draftChanged ? "insert" : recording.delivery,
+        );
       } catch (error) {
         appToast.error("Voice input failed", {
           description: resolveRecordingErrorMessage(error),
@@ -517,7 +539,10 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
   );
 
   const transcribeRecording = useCallback(
-    async (recording: VoiceRecording) => {
+    async (
+      recording: VoiceRecording,
+      acceptedDraft: PromptDraftState | undefined,
+    ) => {
       setState("transcribing");
       setDelivery(recording.delivery);
       const abortController = new AbortController();
@@ -530,7 +555,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       if (transcriptionAbortRef.current === abortController) {
         transcriptionAbortRef.current = null;
       }
-      await settleTranscription(recording, result, "discard");
+      await settleTranscription(recording, result, "discard", acceptedDraft);
       setState("idle");
     },
     [options, runTranscription, settleTranscription],
@@ -591,7 +616,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         },
         { persist: persistRecordings },
       );
-      await transcribeRecording(recording);
+      await transcribeRecording(recording, acceptedDraftRef.current);
     };
 
     const startBrowserCapture = async (): Promise<VoiceCapture | null> => {
@@ -715,24 +740,26 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         return;
       }
       deliveryRef.current = nextDelivery;
+      acceptedDraftRef.current = options.getDraft?.();
       setDelivery(nextDelivery);
       shouldTranscribeRef.current = true;
       acceptedRecordingPendingRef.current = true;
       active.end(true);
     },
-    [state],
+    [options, state],
   );
 
   const retry = useCallback(
     (recording: FailedVoiceRecording) => {
       const signal = startVoiceRecordingRetry(recording.id);
       if (!signal) return;
+      const acceptedDraft = options.getDraft?.();
       void runTranscription(recording, signal, undefined).then((result) => {
         if (!finishVoiceRecordingRetry(recording.id, signal)) return;
-        return settleTranscription(recording, result, "keep");
+        return settleTranscription(recording, result, "keep", acceptedDraft);
       });
     },
-    [runTranscription, settleTranscription],
+    [options, runTranscription, settleTranscription],
   );
 
   const discard = useCallback((recording: FailedVoiceRecording) => {
