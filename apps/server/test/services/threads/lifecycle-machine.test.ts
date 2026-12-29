@@ -459,6 +459,22 @@ describe("stops", () => {
     expect(transition.next.stop).toBeNull();
   });
 
+  it("goes back to active when the turn a stop aimed at is not the one that runs", () => {
+    const transition = transitionThreadLifecycle(
+      state({
+        status: "stopping",
+        activeTurnId: "turn-newer",
+        stop: { ...ackedStop, ackedAt: null, sentAt: 2 },
+      }),
+      { type: "stop.answered", answer: { kind: "retained" }, now: 3 },
+    );
+    expect(transition.next.status).toBe("active");
+    expect(transition.next.stop).toBeNull();
+    expect(transition.effects).toEqual([
+      { kind: "drain-queue", wake: "turn-started" },
+    ]);
+  });
+
   it("revives instead of re-stopping when an idle release finds the agent's own turn", () => {
     const transition = transitionThreadLifecycle(
       state({ status: "idle", stop: ackedStop }),
@@ -690,6 +706,7 @@ const STATUS_MOVES: readonly ThreadStatusMove[] = [
   "run.succeeded",
   "run.failed",
   "stop.requested",
+  "stop.missed",
   "stop.settled",
 ];
 
