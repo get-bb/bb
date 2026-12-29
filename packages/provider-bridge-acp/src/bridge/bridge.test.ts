@@ -5256,6 +5256,148 @@ describe("acp bridge", () => {
       });
     });
 
+    describe("a steer the agent was given but has not answered", () => {
+      const steerId = "creq_bcdefghjkm";
+      const laterId = "creq_cdefghjkmn";
+
+      async function steerWithoutAnswer(
+        steering: string,
+        runningPrompt: string,
+        envVars: Record<string, string> = {},
+      ) {
+        const requestLog = join(workspaceDir, "unanswered-steer.jsonl");
+        const { bbThreadId, providerThreadId } = await startThread({
+          envVars: {
+            ...envVars,
+            FAKE_ACP_STEERING: steering,
+            FAKE_ACP_REQUEST_LOG: requestLog,
+          },
+        });
+        await waitForResponse(
+          sendTurnRequest("turn/start", providerThreadId, {
+            input: [{ type: "text", text: runningPrompt, mentions: [] }],
+          }),
+        );
+        const requests = () => loggedAcpRequests(requestLog);
+        async function steer(clientRequestId: string, text: string) {
+          const id = sendTurnRequest("turn/steer", providerThreadId, {
+            expectedTurnId: "turn-1",
+            clientRequestId,
+            input: [{ type: "text", text, mentions: [] }],
+          });
+          expect((await waitForResponse(id)).error).toBeUndefined();
+        }
+        await steer(steerId, "steer-text");
+        await waitFor(
+          () =>
+            methods(requests()).includes("_session/steering")
+              ? true
+              : undefined,
+          "the agent to get the steer",
+        );
+        return {
+          requests,
+          steer,
+          stop: (intent: "interrupt" | "release") =>
+            sendRequest("thread/stop", {
+              threadId: bbThreadId,
+              providerThreadId,
+              intent,
+              activeTurnId: null,
+            }),
+        };
+      }
+
+      function acceptedIds(): unknown[] {
+        return threadEventsOfType("turn/input/accepted").map(
+          (event) => event.clientRequestId,
+        );
+      }
+
+      function expectNothingAcceptedAfter(
+        end: (message: BridgeJsonRpcOutputMessage) => boolean,
+      ): void {
+        const endIndex = output.messages.findIndex(end);
+        expect(endIndex).toBeGreaterThan(-1);
+        const accepts = output.messages.flatMap((message, index) =>
+          deltaKindsOf(message).includes("input.accepted") ? [index] : [],
+        );
+        expect(Math.max(...accepts)).toBeLessThanOrEqual(endIndex);
+      }
+
+      it.each([
+        ["took it", "inject-after-prompt", {}, [CLIENT_REQUEST_ID, steerId]],
+        ["refused it", "refuse-after-prompt", {}, [CLIENT_REQUEST_ID]],
+        [
+          "took it and then failed the cancelled prompt",
+          "inject-after-prompt",
+          { FAKE_ACP_CANCEL_ERROR: "1" },
+          [CLIENT_REQUEST_ID, steerId],
+        ],
+        ["says nothing", "silent", {}, [CLIENT_REQUEST_ID, steerId]],
+      ])(
+        "reports before thread/stop is answered whether an agent that %s has the steer",
+        async (_answer, steering, envVars, expected) => {
+          const turn = await steerWithoutAnswer(steering, "hang", envVars);
+          const stop = turn.stop("interrupt");
+          const stopResponse = await waitForResponse(stop);
+
+          expect(stopResponse.result).toEqual({ ok: true });
+          expect(acceptedIds()).toEqual(expected);
+          expectNothingAcceptedAfter((message) => message.id === stop);
+          await new Promise((resolve) => realSetTimeout(resolve, 200));
+          expect(acceptedIds()).toEqual(expected);
+          expect(promptTexts(turn.requests())).toEqual(["hang"]);
+        },
+        15_000,
+      );
+
+      it("counts the steer as delivered when the session is released", async () => {
+        const turn = await steerWithoutAnswer("silent", "hang");
+        const stop = turn.stop("release");
+        await waitForResponse(stop);
+
+        expect(acceptedIds()).toEqual([CLIENT_REQUEST_ID, steerId]);
+        expectNothingAcceptedAfter((message) => message.id === stop);
+      });
+
+      it("counts the steer as delivered when the agent exits", async () => {
+        const turn = await steerWithoutAnswer("exit", "hang");
+        await waitForTurnCompleted();
+
+        expect(acceptedIds()).toEqual([CLIENT_REQUEST_ID, steerId]);
+        expectNothingAcceptedAfter((message) => message.method === "error");
+        expect(promptTexts(turn.requests())).toEqual(["hang"]);
+      });
+
+      it("does not send the steer again when the agent's answer is unreadable", async () => {
+        const turn = await steerWithoutAnswer("unreadable", "run-command:300");
+        await waitForTurnCompleted();
+
+        expect(acceptedIds()).toEqual([CLIENT_REQUEST_ID, steerId]);
+        expect(promptTexts(turn.requests())).toEqual(["run-command:300"]);
+        expect(methods(turn.requests())).not.toContain("session/cancel");
+      });
+
+      it("ends the turn when the answer never comes, and sends only the steer the agent did not get", async () => {
+        const turn = await steerWithoutAnswer("silent", "slow");
+        await turn.steer(laterId, "later");
+        await waitFor(
+          () => threadEventsOfType("turn/completed").at(0),
+          "the turn to end",
+          10_000,
+        );
+
+        expect(acceptedIds()).toEqual([CLIENT_REQUEST_ID, steerId, laterId]);
+        expect(promptTexts(turn.requests())).toEqual(["slow", "later"]);
+        expect(
+          methods(turn.requests()).filter(
+            (method) => method === "_session/steering",
+          ),
+        ).toHaveLength(1);
+      }, 15_000);
+    });
+
     it("lets the command finish when the agent fails the steering request", async () => {
       const requests = await steerARunningCommand(
         { FAKE_ACP_STEERING: "refuse" },

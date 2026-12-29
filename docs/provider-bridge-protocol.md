@@ -87,6 +87,10 @@ deliver it by cancelling the prompt (an ACP agent without steering) holds an
 in the same turn, without a cancel. A runtime that predates the field leaves
 it out, which means `true`.
 
+A bridge that handed a steer to the agent and gets no answer it can read
+cannot know whether the agent has it. It reports `input.accepted` then,
+before the turn settles, so bb never sends the message a second time.
+
 The sessionless `provider/health`, `provider/usage`,
 `provider/installation/status`, and `provider/installation/run` methods are
 different: their support is declared by each provider through

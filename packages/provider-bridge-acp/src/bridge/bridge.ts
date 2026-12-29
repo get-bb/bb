@@ -220,6 +220,7 @@ interface PendingAcpPermission {
 interface AcpPendingTurnInput {
   clientRequestId: string;
   accepted: boolean;
+  agentMayHaveIt?: boolean;
   input: PromptInput[];
   requestId: AcpBridgeRequestId | null;
   options: BridgeExecutionOptions;
@@ -347,6 +348,7 @@ let dynamicToolBridgePromise: Promise<AcpDynamicToolBridge> | null = null;
 
 const FOLLOW_UP_STARTUP_GRACE_MS = 2_000;
 const THREAD_STOP_CANCEL_TIMEOUT_MS = 4_000;
+const STEER_ANSWER_TIMEOUT_MS = 4_000;
 const SHUTDOWN_CANCEL_TIMEOUT_MS = 1_500;
 const AGENT_TURN_QUIET_MS = 5_000;
 const SESSION_BUSY_QUIET_MS = 2_000;
@@ -2821,6 +2823,7 @@ async function startAgentSession(
         removeSession(session);
         return;
       }
+      acceptUnansweredSteers(session);
       if (!connection.exitedCleanlyWhileIdle) {
         emitSessionError(
           session,
@@ -3181,7 +3184,7 @@ async function interruptSession(
   cancelTimeoutMs: number,
 ): Promise<void> {
   session.stopping = true;
-  dropQueuedTurnInputs(
+  dropUnsentTurnInputs(
     session,
     "ACP session stopped before the steer was sent",
   );
@@ -3596,14 +3599,16 @@ async function pushSteer(
     }
   }
   let outcome: AcpSteerOutcome;
+  pending.agentMayHaveIt = true;
   try {
     outcome = await steering.send(steerAgent(session), {
       prompt,
       accept: () => acceptTurnInput(session, pending),
     });
-  } catch {
-    outcome = "refused";
+  } catch (error) {
+    outcome = error instanceof AcpAgentResponseError ? "refused" : "injected";
   }
+  pending.agentMayHaveIt = outcome === "injected";
   const index = session.queuedInputs.indexOf(pending);
   if (index === -1) return;
   if (outcome === "injected") {
@@ -3617,9 +3622,16 @@ async function pushSteer(
 }
 
 async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
-  while (session.steersInFlight.size > 0) {
-    await Promise.all(session.steersInFlight.values());
+  if (session.steersInFlight.size === 0) {
+    return;
   }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<void>((resolveTimeout) => {
+    timer = setTimeout(resolveTimeout, STEER_ANSWER_TIMEOUT_MS);
+  });
+  await Promise.race([Promise.all(session.steersInFlight.values()), timedOut]);
+  clearTimeout(timer);
+  acceptUnansweredSteers(session);
 }
 
 function requestSteerCancel(session: AcpThreadSession): void {
@@ -3722,11 +3734,31 @@ function takeTurnInputRequestId(
   return requestId;
 }
 
-function dropQueuedTurnInputs(session: AcpThreadSession, reason: string): void {
+function acceptUnansweredSteers(session: AcpThreadSession): void {
   session.steersInFlight.clear();
   for (const pending of session.queuedInputs.splice(0)) {
-    dropTurnInput(pending, reason);
+    if (pending.agentMayHaveIt) {
+      acceptTurnInput(session, pending);
+    } else {
+      session.queuedInputs.push(pending);
+    }
   }
+}
+
+function dropUnsentTurnInputs(session: AcpThreadSession, reason: string): void {
+  for (const pending of session.queuedInputs.splice(0)) {
+    if (pending.agentMayHaveIt) {
+      session.queuedInputs.push(pending);
+    } else {
+      session.steersInFlight.delete(pending);
+      dropTurnInput(pending, reason);
+    }
+  }
+}
+
+function dropQueuedTurnInputs(session: AcpThreadSession, reason: string): void {
+  acceptUnansweredSteers(session);
+  dropUnsentTurnInputs(session, reason);
 }
 
 function finishTurn(
@@ -3910,6 +3942,7 @@ function runTurn(
         scheduleRebuildIfSessionLost(session, error);
         session.promptRequestPending = false;
         cancelPendingPermissions(session);
+        await settleSteersInFlight(session);
         dropTurnInput(pending, "ACP turn failed before the prompt was sent");
         dropQueuedTurnInputs(
           session,
