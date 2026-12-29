@@ -21,8 +21,12 @@ import {
 import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 describe("route path helpers", () => {
-  it.each(["/projects/proj_one/settings", "/settings/projects/proj_one"])(
-    "resolves project settings links inside the app: %s",
+  it.each([
+    "/projects/proj_one/settings",
+    "/settings/projects/proj_one",
+    "/settings/machines/host_one",
+  ])(
+    "resolves the settings of one project or machine inside the app: %s",
     (path) => {
       const suffix = "?from=bookmark#checkouts";
       expect(
