@@ -372,7 +372,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
         role: caller.limited ? caller.reach.server() : "admin",
         several: hasOtherPeople(db),
         sharing,
-        mayInvite: sharing === "on" && mayInvite(caller),
+        mayInvite: sharing !== "off" && mayInvite(caller),
       };
     },
 

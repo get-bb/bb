@@ -39,7 +39,7 @@ export function ShareDialog() {
     >
       {place === null ? null : (
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
-          <DialogTitle className="truncate pr-6">
+          <DialogTitle className="truncate pr-6 leading-normal">
             {place === QUESTIONS ? (
               "Waiting for an answer"
             ) : (

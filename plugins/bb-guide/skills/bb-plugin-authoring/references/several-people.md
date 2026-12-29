@@ -1,8 +1,8 @@
 # When several people use bb
 
 Without a word from you, only the owner of the bb can use your plugin. Everyone
-else gets "not allowed", and doesn't see its page. Say on each member who else may
-use it:
+else gets "not allowed", and doesn't see its page. Agents that others write to
+don't get its instructions either. Say on each member who else may use it:
 
 ```ts
 import { defineService, event, method, state } from "@get-bb/plugin";

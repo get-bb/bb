@@ -11,6 +11,8 @@ import { useLive } from "../live";
 import { useChange, useMe } from "../people";
 import { keyOf } from "./PlacePanel";
 
+const MENU_CLOSES_MS = 250;
+
 function useReadOnly(threadId: string | null): boolean {
   const sharing = useService(Sharing);
   const isOther = useMe()?.person?.isOwner === false;
@@ -52,7 +54,12 @@ function Box({ text, threadId }: { text: string; threadId: string }) {
   const sharing = useService(Sharing);
   const { busy, change } = useChange();
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const focus = () => input.current?.focus();
+    focus();
+    const afterMenu = window.setTimeout(focus, MENU_CLOSES_MS);
+    return () => window.clearTimeout(afterMenu);
+  }, []);
   const empty = text.trim() === "";
 
   const send = async () => {

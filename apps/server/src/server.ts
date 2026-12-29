@@ -48,6 +48,7 @@ import { routePath } from "hono/route";
 import {
   checkRouteAccess,
   getCallerIfAny,
+  getRefusal,
   type CallerReader,
   getCaller,
   requireTerminalRole,
@@ -1224,8 +1225,10 @@ export function createApp(
   if (options?.staticDir) {
     registerStaticAppRoutes(app, options.staticDir, (context) => {
       const authenticated = isAuthenticatedAccess(knownAccess(context));
+      const problem = getRefusal(context);
       const accessState = renderJsonScriptElement(APP_SHELL_ACCESS_ELEMENT_ID, {
         authenticated,
+        ...(problem === null ? {} : { problem }),
       } satisfies AppShellAccessState);
       return authenticated
         ? `${accessState}${renderJsonScriptElement(

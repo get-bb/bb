@@ -131,12 +131,16 @@ const relay = `
 `;
 const silent = `
   import { definePlugin } from "@get-bb/plugin/server";
-  import { defineService, method } from "@get-bb/plugin";
+  import { Agents, defineService, method } from "@get-bb/plugin";
   import { z } from "zod";
   const Silent = defineService("silent", { ask: method({ output: z.string() }) });
   export default definePlugin({
+    inject: [Agents],
     provides: [Silent],
-    apply(ctx) { ctx.provide(Silent, { ask: () => "answer" }); },
+    apply(ctx) {
+      ctx.provide(Silent, { ask: () => "answer" });
+      ctx.on("agents/instructions", () => "what only the owner should read");
+    },
   });
 `;
 const provider = `
@@ -345,6 +349,16 @@ describe("a plugin that several people use", () => {
     expect(mine.heard).not.toContain("svc.notes.remembered");
     mine.close();
     theirs.close();
+  });
+
+  it("keeps the instructions of a plugin that never thought of other people from their agents", () => {
+    const told = (threadId: string, projectId: string) =>
+      server.pluginService
+        .listInstructionContributions()
+        .find(({ pluginId }) => pluginId === "silent")
+        ?.provider({ threadId, projectId });
+    expect(told(hidden, otherProject)).toBe("what only the owner should read");
+    expect(told(shared, project)).toBeNull();
   });
 
   it("knows who can read an agent's instructions", async () => {

@@ -2932,7 +2932,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             ),
         );
         selectedSkillIdsByPlugin.set(pluginId, new Set(outcome.value.skillIds));
-        if (outcome.value.instructions !== null) {
+        if (
+          outcome.value.instructions !== null &&
+          (shared === null || isOpenToEveryone(pluginId))
+        ) {
           dynamicInstructions.push({
             pluginId,
             text: outcome.value.instructions,
@@ -3168,6 +3171,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           provider: (ctx) => {
             try {
               const readers = instructionReaders(deps.db, ctx);
+              // Whoever can write to an agent can ask what it was told.
+              if (readers !== undefined && !isOpenToEveryone(id)) return null;
               return provider(
                 readers === undefined
                   ? ctx

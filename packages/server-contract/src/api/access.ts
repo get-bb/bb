@@ -4,7 +4,11 @@ import { z } from "zod";
 export const APP_SHELL_ACCESS_ELEMENT_ID = "bb-access";
 
 export const appShellAccessStateSchema = z
-  .object({ authenticated: z.boolean() })
+  .object({
+    authenticated: z.boolean(),
+    /** Why somebody whose device is known can't come in, as an error code. */
+    problem: z.string().optional(),
+  })
   .strict();
 export type AppShellAccessState = z.infer<typeof appShellAccessStateSchema>;
 

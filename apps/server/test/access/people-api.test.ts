@@ -104,6 +104,16 @@ function open(caller: TestCaller) {
 }
 
 describe("inviting", () => {
+  it("lets the owner ask before sign-in is on, and says what is missing", async () => {
+    setRequireSignIn(server.db, false);
+    expect((await owner.call("GET", "/people/me")).body).toMatchObject({
+      sharing: "needs-sign-in",
+      mayInvite: true,
+    });
+    const { body, status } = await invite(owner, { projectId: project });
+    expect([status, body.code]).toEqual([409, "sharing_needs_sign_in"]);
+  });
+
   it("lets someone new in with one link, once", async () => {
     const { body, status } = await invite(owner, {
       projectId: project,

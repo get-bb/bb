@@ -70,10 +70,13 @@ export function readAccessStateFromAppShell(doc: Document): AppShellAccess {
     return "unknown";
   }
   if (!parsed.success) return "unknown";
-  if (parsed.data.authenticated) return "signed-in";
+  const { authenticated, problem } = parsed.data;
+  if (authenticated) return "signed-in";
   setAccessState({
     signedIn: false,
-    reason: ACCESS_UNAUTHENTICATED_ERROR_CODE,
+    reason:
+      SIGN_OUT_REASONS.find((known) => known === problem) ??
+      ACCESS_UNAUTHENTICATED_ERROR_CODE,
   });
   return "signed-out";
 }

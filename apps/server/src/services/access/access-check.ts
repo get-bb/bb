@@ -44,6 +44,7 @@ import { sharingState } from "./require-sign-in.js";
 import { namedFields, needOfRoute, type Need } from "./route-needs.js";
 
 const CALLER_CONTEXT_KEY = "bbCaller";
+const REFUSAL_CONTEXT_KEY = "bbRefusal";
 
 export interface Caller {
   principal: Principal;
@@ -55,6 +56,7 @@ export interface Caller {
 declare module "hono" {
   interface ContextVariableMap {
     [CALLER_CONTEXT_KEY]: Caller | null;
+    [REFUSAL_CONTEXT_KEY]: string | null;
   }
 }
 
@@ -119,6 +121,7 @@ export function captureCaller(
   const caller =
     principal === null || refusal !== null ? null : callerOf(db, principal);
   context.set(CALLER_CONTEXT_KEY, caller);
+  context.set(REFUSAL_CONTEXT_KEY, refusal?.body.code ?? null);
   return caller;
 }
 
@@ -129,6 +132,11 @@ export function getCaller(context: CallerReader): Caller {
   if (caller === null)
     throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
   return caller;
+}
+
+/** The error code for someone who is known here but can't come in. */
+export function getRefusal(context: Pick<Context, "get">): string | null {
+  return context.get(REFUSAL_CONTEXT_KEY) ?? null;
 }
 
 export function getCallerIfAny(context: CallerReader): Caller | null {
