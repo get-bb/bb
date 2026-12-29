@@ -88,9 +88,6 @@ export const sharedViteConfig = {
       },
     },
   },
-  optimizeDeps: {
-    include: ["@xterm/addon-fit", "@xterm/addon-web-links", "@xterm/xterm"],
-  },
   resolve: {
     conditions: ["source"],
     alias: {

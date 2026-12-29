@@ -18,11 +18,7 @@ import {
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
 import { markPluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
-import {
-  drawTerminalsWith,
-  isDrawnByPlugin,
-  TERMINALS_UNDER_TEST,
-} from "@/test/fixtures/terminals-plugin";
+import { registerTerminalsPlugin } from "@/test/fixtures/terminals-plugin";
 
 const state = vi.hoisted(() => ({
   input: vi.fn(),
@@ -186,8 +182,6 @@ async function writeOutput(seq: number, text: string) {
   );
 }
 
-let isPlugin = false;
-
 async function mount() {
   const view = render(
     <AppCommandProvider>
@@ -207,7 +201,6 @@ async function mount() {
     return element!;
   });
   await waitFor(() => expect(state.onMessage).not.toBeNull());
-  expect(isDrawnByPlugin(view.container)).toBe(isPlugin);
   await writeOutput(0, "needle first\r\nother\r\nneedle last\r\n");
   await writeOutput(1, "filler\r\n".repeat(60));
   textarea.focus();
@@ -252,11 +245,8 @@ const SHELL_KEYS = [
   { init: { key: "Escape", code: "Escape", keyCode: 27 }, data: "\x1b" },
 ] as const;
 
-describe.each(TERMINALS_UNDER_TEST)("commands in %s", (terminalUnderTest) => {
-  beforeEach(async () => {
-    isPlugin = terminalUnderTest === "the Terminals plugin";
-    await drawTerminalsWith(terminalUnderTest);
-  });
+describe("commands in a terminal", () => {
+  beforeEach(registerTerminalsPlugin);
 
   it("finds scrollback without copying matches, navigates them, and returns focus on Escape", async () => {
     const writeText = vi.fn(async () => {});
