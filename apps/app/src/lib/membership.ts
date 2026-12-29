@@ -14,10 +14,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+export const membershipStore = { subscribe, getSnapshot: () => member };
+
 export function useIsMember(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => member,
+    membershipStore.getSnapshot,
     () => false,
   );
 }

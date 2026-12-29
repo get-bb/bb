@@ -32,7 +32,7 @@ const audioInputDeviceStorage =
     serialize: (value) => value ?? "",
   });
 
-const audioInputDevicePreferenceAtom =
+export const audioInputDevicePreferenceAtom =
   atomWithStorage<PreferredAudioInputDeviceId>(
     AUDIO_INPUT_DEVICE_STORAGE_KEY,
     null,

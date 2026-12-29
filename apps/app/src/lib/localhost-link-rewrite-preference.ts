@@ -7,7 +7,7 @@ import { createBooleanPreferenceAtom } from "./browser-storage";
 
 export { rewriteLocalhostLinkHref } from "@bb/client-core";
 
-const rewriteLocalhostLinksPreferenceAtom = createBooleanPreferenceAtom(
+export const rewriteLocalhostLinksPreferenceAtom = createBooleanPreferenceAtom(
   REWRITE_LOCALHOST_LINKS_STORAGE_KEY,
   REWRITE_LOCALHOST_LINKS_DEFAULT,
 );

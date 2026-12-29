@@ -1,6 +1,7 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
 import {
   slot as plainSlot,
+  type AppView,
   type DataSlot,
   type NativeSlot,
   type Service,
@@ -67,6 +68,13 @@ export const PluginUse: CoreService<"plugin-use", Core.PluginUse> = core(
   "plugin-use",
   {},
 );
+/** What a person chose for this browser or this device. Follow and change it from an app entry. */
+export const LocalSettings = declare(
+  "local-settings",
+  {},
+  "app",
+) as unknown as Service<"local-settings", {}, "app"> &
+  AppView<Core.LocalSettings>;
 /** Rows in bb's setup guide. bb's own plugins fill it, and it may change in any release. */
 export const SetupGuide = declare(
   "setup-guide",
@@ -101,6 +109,21 @@ export type {
   ThreadActivityEntry,
   ThreadActivityPlan,
   ThreadActivityProps,
+} from "@get-bb/plugin-sdk/internal/graph-types";
+export type {
+  BrowserImport,
+  BrowserImportOutcome,
+  BrowserImportRecord,
+  BrowserImportRecords,
+  BrowserImportSource,
+  CommandGroup,
+  Commands,
+  FooterItemChoice,
+  LocalOption,
+  OpenTarget,
+  OpenTargetChoice,
+  OpenTargets,
+  PluginChoice,
 } from "@get-bb/plugin-sdk/internal/graph-types";
 export type {
   SetupFailureDetail,

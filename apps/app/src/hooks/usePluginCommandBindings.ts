@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import {
   applyAppKeybindingOverrides,
-  pluginCommandId,
   type AppDefaultKeybindings,
   type AppKeybindingOverrides,
 } from "@bb/domain";
@@ -9,6 +8,7 @@ import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useBuiltinPluginIds, usePluginSlotKind } from "@/lib/plugin-slots";
 import { browserPlatform } from "@/lib/app-keybindings";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
+import { pluginCommandDefaults } from "@/lib/plugin-command-defaults";
 import { resolvePluginCommandDefaults } from "@/lib/plugin-command-keybindings";
 
 const EMPTY_DEFAULTS: AppDefaultKeybindings = [];
@@ -23,29 +23,9 @@ export function usePluginCommandBindings() {
   const isDesktop = getBbDesktopInfo() !== null;
   const platform = browserPlatform();
   return useMemo(() => {
-    const pluginDefaults: AppDefaultKeybindings = commandPaletteActions.map(
-      (command) => ({
-        command: pluginCommandId(command.pluginId, command.id),
-        desktopOnly: false,
-        shortcut: command.defaultShortcut,
-        when:
-          command.target === "composer"
-            ? {
-                all: ["mainSurface", "promptAvailable"],
-                none: ["modalOpen", "terminalFocus", "browserFocus"],
-              }
-            : command.experimental_keyScope === "pluginPage"
-              ? {
-                  all: ["mainSurface", "pluginPage"],
-                  none: ["modalOpen", "editableFocus"],
-                }
-              : { all: ["mainSurface"], none: ["modalOpen"] },
-      }),
-    );
-    const bundledCommands = new Set(
-      commandPaletteActions
-        .filter((command) => builtinPluginIds.has(command.pluginId))
-        .map((command) => pluginCommandId(command.pluginId, command.id)),
+    const { pluginDefaults, bundledCommands } = pluginCommandDefaults(
+      commandPaletteActions,
+      builtinPluginIds,
     );
     const resolved = resolvePluginCommandDefaults(
       [...builtInDefaults, ...pluginDefaults],

@@ -43,6 +43,7 @@ import { splitLayoutAtom } from "./split-layout/atoms";
 import { sidebarNavigationOptions } from "@/hooks/queries/sidebar-navigation-query";
 import { localHostStatusAtom } from "./system-config-atoms";
 import { listPanes } from "./split-layout/ops";
+import { localSettings } from "./local-settings";
 import { wsManager } from "./ws";
 
 type Listener = () => void;
@@ -272,6 +273,7 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
     "@bb/system": directory(client, signal, systemConfigQueryOptions(), {
       kind: "system",
     }) satisfies AppSystem,
+    "@bb/localSettings": localSettings,
     "@bb/terminals": terminalResources(client, signal),
     "@bb/sidebar": sidebarService(client, signal),
     "@bb/dialogs": dialogService(signal),

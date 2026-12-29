@@ -133,6 +133,11 @@ function subscribeThemePreference(listener: ThemeListener): () => void {
   };
 }
 
+export const themePreferenceStore = {
+  getSnapshot: getThemePreference,
+  subscribe: subscribeThemePreference,
+};
+
 export function useThemePreference(): ThemePreference {
   return React.useSyncExternalStore(
     subscribeThemePreference,

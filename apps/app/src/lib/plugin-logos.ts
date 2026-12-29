@@ -31,6 +31,11 @@ export function getPluginLogoUrls(): ReadonlyMap<string, PluginLogoUrls> {
   return logoUrls;
 }
 
+export const pluginLogoStore = {
+  getSnapshot: getPluginLogoUrls,
+  subscribe: subscribePluginLogos,
+};
+
 export function getPluginDisplayName(pluginId: string): string {
   return getPluginLogoUrls().get(pluginId)?.displayName ?? pluginId;
 }

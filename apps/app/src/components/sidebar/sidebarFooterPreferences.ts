@@ -68,6 +68,34 @@ export function useSidebarFooterPreferences() {
   const [hidden, setHidden] = useAtom(sidebarFooterHiddenAtom);
   const capacity = useAtomValue(sidebarFooterCapacityAtom);
   const hasRail = useSidebarNavigationPlacement() === "rail";
+  return arrangeSidebarFooter({
+    sidebarFooterItems,
+    order,
+    setOrder,
+    hidden,
+    setHidden,
+    capacity,
+    hasRail,
+  });
+}
+
+export function arrangeSidebarFooter({
+  sidebarFooterItems,
+  order,
+  setOrder,
+  hidden,
+  setHidden,
+  capacity,
+  hasRail,
+}: {
+  sidebarFooterItems: readonly PluginSidebarFooterItemSlot[];
+  order: readonly string[];
+  setOrder(order: string[]): void;
+  hidden: readonly string[];
+  setHidden(update: (previous: string[]) => string[]): void;
+  capacity: number | null;
+  hasRail: boolean;
+}) {
   const items: FooterItem[] = [
     ...(hasRail ? [] : [SETTINGS_FOOTER_ITEM]),
     {

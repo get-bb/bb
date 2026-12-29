@@ -765,6 +765,13 @@ export function getPluginSlotSnapshot(): PluginSlotSnapshot {
   return snapshot;
 }
 
+export function pluginSlotStore<K extends PluginSlotKind>(kind: K) {
+  return {
+    getSnapshot: () => getPluginSlotSnapshot()[kind],
+    subscribe: subscribePluginSlots,
+  };
+}
+
 export function usePluginSlots(): PluginSlotSnapshot {
   return useSyncExternalStore(subscribePluginSlots, getPluginSlotSnapshot);
 }
@@ -819,6 +826,16 @@ function subscribeBuiltinPluginIds(listener: () => void): () => void {
     builtinPluginIdListeners.delete(listener);
   };
 }
+
+export const bbPluginIdStore = {
+  getSnapshot: () => bbPluginIds,
+  subscribe: subscribeBuiltinPluginIds,
+};
+
+export const builtinPluginIdStore = {
+  getSnapshot: () => builtinPluginIds,
+  subscribe: subscribeBuiltinPluginIds,
+};
 
 export function useBbPluginIds(): ReadonlySet<string> {
   return useSyncExternalStore(

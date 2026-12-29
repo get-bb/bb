@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { AppTheme } from "@bb/domain";
 import { systemThemeQueryOptions } from "@/hooks/queries/system-settings-queries";
 import { refreshThemeColorMeta } from "@/hooks/useTheme";
@@ -30,40 +30,39 @@ function showPreview(theme: AppTheme): void {
   refreshThemeColorMeta();
 }
 
+export function createAppThemePreview(
+  queryClient: QueryClient,
+): AppThemePreview {
+  let latest = 0;
+  return {
+    prefetchThemes(themeIds) {
+      for (const themeId of themeIds) {
+        void queryClient.prefetchQuery(systemThemeQueryOptions(themeId));
+      }
+    },
+    previewTheme(themeId) {
+      latest += 1;
+      const request = latest;
+      if (themeId === null) {
+        clearPreview();
+        return;
+      }
+      void queryClient.fetchQuery(systemThemeQueryOptions(themeId)).then(
+        (theme) => {
+          if (latest === request) showPreview(theme);
+        },
+        () => {},
+      );
+    },
+  };
+}
+
 export function useAppThemePreview(): AppThemePreview {
   const queryClient = useQueryClient();
-  const requestRef = useRef(0);
-
-  useEffect(
-    () => () => {
-      requestRef.current += 1;
-      clearPreview();
-    },
-    [],
-  );
-
-  return useMemo(
-    () => ({
-      prefetchThemes(themeIds) {
-        for (const themeId of themeIds) {
-          void queryClient.prefetchQuery(systemThemeQueryOptions(themeId));
-        }
-      },
-      previewTheme(themeId) {
-        requestRef.current += 1;
-        const request = requestRef.current;
-        if (themeId === null) {
-          clearPreview();
-          return;
-        }
-        void queryClient.fetchQuery(systemThemeQueryOptions(themeId)).then(
-          (theme) => {
-            if (requestRef.current === request) showPreview(theme);
-          },
-          () => {},
-        );
-      },
-    }),
+  const preview = useMemo(
+    () => createAppThemePreview(queryClient),
     [queryClient],
   );
+  useEffect(() => () => preview.previewTheme(null), [preview]);
+  return preview;
 }

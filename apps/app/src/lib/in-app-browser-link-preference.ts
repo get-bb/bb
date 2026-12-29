@@ -65,7 +65,7 @@ export function openUrlByPreference({
   }
 }
 
-const openLinksInAppBrowserPreferenceAtom = createBooleanPreferenceAtom(
+export const openLinksInAppBrowserPreferenceAtom = createBooleanPreferenceAtom(
   OPEN_LINKS_IN_APP_BROWSER_STORAGE_KEY,
   OPEN_LINKS_IN_APP_BROWSER_DEFAULT,
 );

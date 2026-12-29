@@ -2793,6 +2793,17 @@ export async function loadPluginApp(
           return Reflect.get(link.sdk, area) as unknown;
         },
       }),
+      "@bb/localSettings": new Proxy(
+        {} as import("../local-settings.js").LocalSettings,
+        {
+          get(_, name) {
+            if (name === "observe") return undefined;
+            throw new Error(
+              `Missing test local settings: "${String(name)}". Pass fakeInApp(LocalSettings, …) in core.`,
+            );
+          },
+        },
+      ),
       ...(options.sidebar ? { "@bb/sidebar": options.sidebar } : {}),
       ...(options.dialogs ? { "@bb/dialogs": options.dialogs } : {}),
       ...(options.environments

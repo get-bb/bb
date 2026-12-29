@@ -101,6 +101,25 @@ export type {
   ResourceSnapshot,
 } from "../resources.js";
 export type { MoreOfSystem } from "./system.js";
+export type {
+  BrowserImport,
+  BrowserImportOutcome,
+  BrowserImportRecord,
+  BrowserImportRecords,
+  BrowserImportSource,
+  CommandGroup,
+  Commands,
+  FooterItemChoice,
+  LocalChoice,
+  LocalOption,
+  LocalSettings,
+  LocalValue,
+  OpenTarget,
+  OpenTargetChoice,
+  OpenTargets,
+  PluginChoice,
+} from "../local-settings.js";
+export type { Snapshot } from "./snapshot.js";
 export type { Composer, Navigation, ThreadRequests } from "../surface.js";
 export type { DispatchContext } from "../decision-events.js";
 export type { MentionSearch as MentionSearchContext } from "../mentions.js";

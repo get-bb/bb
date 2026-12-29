@@ -2,8 +2,18 @@ import { useEffect, useState } from "react";
 import { useAtomValue } from "jotai";
 import { z } from "zod";
 import type { ExperimentalSidebarNavigationPlacement } from "@get-bb/plugin-sdk";
+import type { Observable } from "@get-bb/plugin-sdk/internal/graph-types";
 import { createLastKnownCache } from "@/lib/last-known-cache";
 import {
+  derive,
+  ofAtom,
+  type JotaiStore,
+  type Ready,
+} from "@/lib/local-settings/observables";
+import {
+  pluginFrontendLoadFailedStore,
+  pluginFrontendSettledOnceStore,
+  pluginFrontendSettledStore,
   usePluginFrontendLoadFailed,
   usePluginFrontendsSettled,
   usePluginFrontendsSettledOnce,
@@ -16,6 +26,8 @@ import {
   resolveExclusive,
 } from "@/lib/plugin-replacement-preference";
 import {
+  bbPluginIdStore,
+  pluginSlotStore,
   useBbPluginIds,
   usePluginSlotKind,
   type ExperimentalSidebarNavigationSlot,
@@ -168,6 +180,36 @@ export function useResolvedSidebarNavigation(): ResolvedSidebarNavigation {
     resolved.kind === "plugin" ? resolved.slot.pluginId : null,
   );
   return resolved;
+}
+
+export function createSidebarNavigationPlacement(
+  store: JotaiStore,
+): Observable<Ready<ExperimentalSidebarNavigationPlacement>> {
+  const slots = pluginSlotStore("experimentalSidebarNavigations");
+  const preference = ofAtom(store, sidebarNavigationProviderAtom);
+  const lastResolved = lastResolvedCache.read(LAST_RESOLVED_KEY);
+  return derive(
+    [
+      slots,
+      preference,
+      bbPluginIdStore,
+      pluginFrontendSettledStore,
+      pluginFrontendSettledOnceStore,
+      pluginFrontendLoadFailedStore,
+    ],
+    () =>
+      sidebarNavigationPlacement(
+        resolveSidebarNavigation({
+          preference: preference.getSnapshot(),
+          slots: slots.getSnapshot(),
+          bbPluginIds: bbPluginIdStore.getSnapshot(),
+          settled: pluginFrontendSettledStore.getSnapshot(),
+          settledOnce: pluginFrontendSettledOnceStore.getSnapshot(),
+          loadFailed: pluginFrontendLoadFailedStore.getSnapshot(),
+          lastResolved,
+        }),
+      ),
+  );
 }
 
 export function useSidebarNavigationPlacement(): ExperimentalSidebarNavigationPlacement {

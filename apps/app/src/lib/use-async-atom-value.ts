@@ -53,6 +53,17 @@ function snapshotAtomFor<T>(
   return created;
 }
 
+export function settledValueAtom<T>(
+  asyncAtom: Atom<T | Promise<T>>,
+  fallback: T,
+): Atom<T> {
+  const source = snapshotAtomFor(asyncAtom);
+  return atom((get) => {
+    const result = get(source);
+    return result.state === "hasData" ? result.data : fallback;
+  });
+}
+
 export function useAsyncAtomValue<T>(
   asyncAtom: Atom<T | Promise<T>>,
   fallback: T,

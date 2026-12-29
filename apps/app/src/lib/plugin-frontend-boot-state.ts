@@ -77,6 +77,19 @@ function getBootCompleteSnapshot(): boolean {
   return phase === "complete" && !serverPluginsStarting && !reconcilePending;
 }
 
+export const pluginFrontendSettledStore = {
+  getSnapshot: getSettledSnapshot,
+  subscribe,
+};
+export const pluginFrontendSettledOnceStore = {
+  getSnapshot: () => settledOnce,
+  subscribe,
+};
+export const pluginFrontendLoadFailedStore = {
+  getSnapshot: () => loadFailed,
+  subscribe,
+};
+
 export function usePluginFrontendsSettled(): boolean {
   return useSyncExternalStore(
     subscribe,

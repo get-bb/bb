@@ -140,6 +140,7 @@ const coreClients: Readonly<Record<string, keyof AppProducts>> = {
   system: "@bb/system",
   preferences: "@bb/preferences",
   composer: "@bb/composer",
+  "local-settings": "@bb/localSettings",
   navigate: "@bb/navigate",
   "threads/view": "@bb/threadsView",
   sdk: "@bb/sdk",
