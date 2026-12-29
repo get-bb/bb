@@ -13,15 +13,17 @@ import {
 export function ForkableThread({
   thread,
   supportsFork = true,
+  supportsSessionRewind = supportsFork,
 }: {
   thread: ThreadResponse;
   supportsFork?: boolean;
+  supportsSessionRewind?: boolean;
 }) {
   const queryClient = useQueryClient();
   useState(() => {
     const info = makeProviderInfo({
       id: thread.providerId,
-      capabilities: { supportsFork },
+      capabilities: { supportsFork, supportsSessionRewind },
     });
     const entry: SystemProviderCatalogEntry = {
       id: info.id,
