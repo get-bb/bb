@@ -1,20 +1,27 @@
 import {
-  definePlugin,
-  type Environments,
-  type Context,
-} from "@get-bb/plugin-sdk/next";
+  Cli,
+  Environments,
+  Hosts,
+  People,
+  Storage,
+  Threads,
+  type Client,
+} from "@get-bb/plugin";
 import {
   cliCommand,
   defineCli,
-  experimental_BbHttpError,
-  experimental_PluginRpcRefusal,
-  PluginCliError,
-  type PluginThreadEventPayloads,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  HttpError,
+  Refusal,
+  CliError,
+  type ServerContext,
+  type SettingDescriptors,
+} from "@get-bb/plugin/server";
 import { assemblePullRequest } from "./assemble.js";
 import {
   HOST_VIEWS_MAX_READS,
-  githubPrStatusHostContract,
+  PullRequestHost,
+  PullRequestStatus,
   SHOW_PULL_REQUEST_SETTING,
   type EnvironmentPullRequest,
   type HostPullRequestAction,
@@ -23,7 +30,6 @@ import {
   type PullRequest,
 } from "./contract.js";
 import { createPullRequestPersistence } from "./persistence.js";
-import { pullRequestStatus } from "./service.js";
 import { createPullRequestStore } from "./store.js";
 
 const JSON_OPTION = {
@@ -58,14 +64,14 @@ export function environmentChangeEffect(
   return null;
 }
 
-type Environment = Awaited<ReturnType<Environments["get"]>>;
+type Environment = Awaited<ReturnType<Client<typeof Environments>["get"]>>;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 function refuse(message: string): never {
-  throw new experimental_PluginRpcRefusal({ code: "conflict", message });
+  throw new Refusal({ code: "conflict", message });
 }
 
 async function runCliAction(
@@ -76,8 +82,8 @@ async function runCliAction(
   try {
     result = await action();
   } catch (error) {
-    if (error instanceof experimental_PluginRpcRefusal) {
-      throw new PluginCliError(error.message, {
+    if (error instanceof Refusal) {
+      throw new CliError(error.message, {
         code: "pull_request_action_failed",
       });
     }
@@ -118,34 +124,41 @@ function describeEnvironmentPullRequest(
   }
 }
 
-const dependencies = [
-  "environments",
-  "hosts",
-  "threads",
-  "logger",
-  "settings",
-  "cli",
-  "storage",
+const settings = {
+  [SHOW_PULL_REQUEST_SETTING]: {
+    type: "boolean",
+    label: "Show pull request above the composer",
+    description:
+      "Show the pull request's status, Mark ready and merge above the composer.",
+    default: true,
+    live: true,
+  },
+} as const satisfies SettingDescriptors;
+const inject = [
+  Cli,
+  Environments,
+  Hosts,
+  People,
+  Storage,
+  Threads,
+  PullRequestHost,
 ] as const;
-const provides = { pullRequestStatus };
+const provides = [PullRequestStatus] as const;
 export default definePlugin({
-  inject: dependencies,
+  inject,
   provides,
+  settings,
   apply: githubPrStatusPlugin,
 });
 function githubPrStatusPlugin(
-  ctx: Context<typeof dependencies, typeof provides>,
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof settings
+  >,
 ): void {
-  ctx.settings.define({
-    [SHOW_PULL_REQUEST_SETTING]: {
-      type: "boolean",
-      label: "Show pull request above the composer",
-      description:
-        "Show the pull request's status, Mark ready and merge above the composer.",
-      default: true,
-    },
-  });
-  const host = ctx.remote.host(githubPrStatusHostContract);
+  const host = ctx.bbGithubPrStatusHost;
 
   async function getEnvironment(
     environmentId: string,
@@ -153,8 +166,7 @@ function githubPrStatusPlugin(
     try {
       return await ctx.environments.get(environmentId);
     } catch (error) {
-      if (error instanceof experimental_BbHttpError && error.status === 404)
-        return null;
+      if (error instanceof HttpError && error.status === 404) return null;
       throw error;
     }
   }
@@ -174,10 +186,9 @@ function githubPrStatusPlugin(
     try {
       const environment = await getEnvironment(environmentId);
       if (environment?.status !== "ready" || environment.path === null) return;
-      const refs = await host.upstream(
-        { path: environment.path },
-        { hostId: environment.hostId },
-      );
+      const refs = await host.upstream(environment.hostId, {
+        path: environment.path,
+      });
       const previousBranch = lookedUpBranches.get(environmentId);
       const previousOid = upstreams.get(environmentId);
       lookedUpBranches.set(environmentId, refs.branchName);
@@ -192,7 +203,7 @@ function githubPrStatusPlugin(
       )
         store.pushed(environmentId);
     } catch (error) {
-      ctx.logger.debug(
+      ctx.log.debug(
         `Failed to inspect refs for ${environmentId}: ${errorMessage(error)}`,
       );
     }
@@ -305,10 +316,9 @@ function githubPrStatusPlugin(
     batch: readonly { read: ViewRead; load: QueuedLoad }[],
   ): Promise<void> {
     try {
-      const results = await host.views(
-        { reads: batch.map((entry) => entry.read) },
-        { hostId },
-      );
+      const results = await host.views(hostId, {
+        reads: batch.map((entry) => entry.read),
+      });
       batch.forEach((entry, index) => {
         const view = results[index];
         if (view === undefined) {
@@ -401,7 +411,7 @@ function githubPrStatusPlugin(
       queuedLoads.push({ environmentId, url, refresh, resolve });
       clearTimeout(loadTimer);
       loadTimer = setTimeout(
-        runQueuedLoads,
+        () => ctx.ownWork(runQueuedLoads),
         Math.min(
           LOAD_BATCH_QUIET_MS,
           Math.max(0, loadsStartedAt + LOAD_BATCH_MAX_MS - Date.now()),
@@ -421,39 +431,44 @@ function githubPrStatusPlugin(
         });
     },
     onCheckFailed: (environmentId, error) => {
-      ctx.logger.debug(
+      ctx.log.debug(
         `Failed to check watched pull request for ${environmentId}: ${errorMessage(error)}`,
       );
     },
   });
 
-  ctx.effect(() => () => {
-    store.dispose();
-    clearTimeout(loadTimer);
+  ctx.effect(() => {
+    checkSavedLinks();
+    return () => {
+      store.dispose();
+      clearTimeout(loadTimer);
+    };
   });
-  ctx.on("environment/removed", ({ removal }) => {
+  ctx.on("environments/removed", ({ removal }) => {
     store.remove(removal.environmentId);
     lookedUpBranches.delete(removal.environmentId);
     upstreams.delete(removal.environmentId);
   });
 
-  for (const { environmentId } of savedLinks) {
-    void getEnvironment(environmentId)
-      .then((environment) => {
-        if (environment === null) store.remove(environmentId);
-      })
-      .catch((error) =>
-        ctx.logger.debug(
-          `Failed to check saved environment ${environmentId}: ${errorMessage(error)}`,
-        ),
-      );
+  function checkSavedLinks(): void {
+    for (const { environmentId } of savedLinks) {
+      void getEnvironment(environmentId)
+        .then((environment) => {
+          if (environment === null) store.remove(environmentId);
+        })
+        .catch((error) =>
+          ctx.log.debug(
+            `Failed to check saved environment ${environmentId}: ${errorMessage(error)}`,
+          ),
+        );
+    }
   }
 
   let watchedCount = 0;
   let stopEnvironmentEvents: (() => void) | null = null;
   function retainEnvironmentEvents(): () => void {
     watchedCount += 1;
-    stopEnvironmentEvents ??= ctx.on("environment/changed", (event) => {
+    stopEnvironmentEvents ??= ctx.on("environments/changed", (event) => {
       const environmentId = event.id;
       if (environmentId === undefined || !store.isWatched(environmentId))
         return;
@@ -489,7 +504,7 @@ function githubPrStatusPlugin(
   }> {
     const environment = await getEnvironment(environmentId);
     if (environment === null) {
-      throw new experimental_PluginRpcRefusal({
+      throw new Refusal({
         code: "not_found",
         message: `Environment not found: ${environmentId}`,
       });
@@ -538,8 +553,9 @@ function githubPrStatusPlugin(
     assertState(target.pullRequest);
     try {
       const result = await host.act(
+        target.environment.hostId,
         { path: target.path, url: target.pullRequest.url, action },
-        { hostId: target.environment.hostId, timeoutMs: 90_000 },
+        { timeoutMs: 90_000 },
       );
       if (!result.ok) refuse(result.message);
     } finally {
@@ -580,11 +596,10 @@ function githubPrStatusPlugin(
     return { message: "Pull request merge started" };
   }
 
-  const publication = ctx.provide("pullRequestStatus", {
+  const publication = ctx.provide(PullRequestStatus, {
     pullRequests: {
-      async read({ keys }, context) {
-        const viewer =
-          context.kind === "remote" && context.caller.kind === "client";
+      async read({ keys }, call) {
+        const viewer = call.plugin === "bb";
         const results = await Promise.all(
           keys.map(
             async (key) => [key, await store.read(key, { viewer })] as const,
@@ -592,18 +607,18 @@ function githubPrStatusPlugin(
         );
         return Object.fromEntries(results);
       },
-      watch({ key, signal }) {
+      watch(key, { signal }) {
         store.watch(key, signal);
         return retainEnvironmentEvents();
       },
     },
-    async refresh({ environmentId }) {
+    async refresh(environmentId) {
       await store.reread(environmentId);
       return { ok: true } as const;
     },
-    markReady: ({ environmentId }) => markReady(environmentId),
-    markDraft: ({ environmentId }) => markDraft(environmentId),
-    merge: ({ environmentId, method }) => merge(environmentId, method),
+    markReady,
+    markDraft,
+    merge: (environmentId, { method }) => merge(environmentId, method),
   });
 
   async function turnRanGh(threadId: string): Promise<boolean> {
@@ -632,9 +647,15 @@ function githubPrStatusPlugin(
       beforeSeq = String(events[events.length - 1]!.seq);
     }
   }
-  async function afterTurn({
+  async function checkThread({
     thread,
-  }: PluginThreadEventPayloads["thread.idle" | "thread.failed"]) {
+  }: {
+    thread: {
+      id: string;
+      environmentId: string | null;
+      workEnvironmentIds: readonly string[];
+    };
+  }): Promise<void> {
     const environmentIds = [
       ...(thread.environmentId === null ? [] : [thread.environmentId]),
       ...thread.workEnvironmentIds,
@@ -652,12 +673,18 @@ function githubPrStatusPlugin(
       else void store.check(environmentId);
     }
   }
-  ctx.on("thread/idle", afterTurn);
-  ctx.on("thread/failed", afterTurn);
+  ctx.on("threads/idle", checkThread);
+  ctx.on("threads/failed", checkThread);
+
+  async function asOwner<T>(run: () => Promise<T>): Promise<T> {
+    await ctx.people.requireOwner();
+    return run();
+  }
 
   ctx.cli.register(
     defineCli({
       name: "pull-request",
+      access: "everyone",
       summary: "Inspect and manage an environment's GitHub pull request",
       description:
         "Runs gh on the environment's machine against its current branch. The machine must be online; bb does not wake it.",
@@ -667,6 +694,9 @@ function githubPrStatusPlugin(
           positionals: ENVIRONMENT_POSITIONAL,
           options: { json: JSON_OPTION },
           async run(input) {
+            await ctx.people.require("viewer", {
+              environment: input.positionals["environment-id"],
+            });
             const result = await store.read(
               input.positionals["environment-id"],
               { viewer: false },
@@ -685,7 +715,8 @@ function githubPrStatusPlugin(
           options: { json: JSON_OPTION },
           run: (input) =>
             runCliAction(
-              () => markReady(input.positionals["environment-id"]),
+              () =>
+                asOwner(() => markReady(input.positionals["environment-id"])),
               input.options.json,
             ),
         }),
@@ -695,7 +726,8 @@ function githubPrStatusPlugin(
           options: { json: JSON_OPTION },
           run: (input) =>
             runCliAction(
-              () => markDraft(input.positionals["environment-id"]),
+              () =>
+                asOwner(() => markDraft(input.positionals["environment-id"])),
               input.options.json,
             ),
         }),
@@ -714,9 +746,11 @@ function githubPrStatusPlugin(
           run: (input) =>
             runCliAction(
               () =>
-                merge(
-                  input.positionals["environment-id"],
-                  input.options.method,
+                asOwner(() =>
+                  merge(
+                    input.positionals["environment-id"],
+                    input.options.method,
+                  ),
                 ),
               input.options.json,
             ),

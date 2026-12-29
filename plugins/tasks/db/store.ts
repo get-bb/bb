@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { PluginDatabase } from "../services";
 import { z } from "zod";
 import { initializeTasksSchema } from "./schema";
 import {
@@ -49,7 +49,6 @@ import type {
   UpsertTaskThreadInput,
 } from "./types";
 
-type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;
 type SqlParameter = string | number;
 
 const ULID_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

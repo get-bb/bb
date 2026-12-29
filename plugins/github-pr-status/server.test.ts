@@ -1,16 +1,16 @@
-import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  makeHostResponse,
-  makeThreadResponse,
+  startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   GitHubPullRequestView,
   HostPullRequestLookup,
 } from "./contract.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry, { environmentChangeEffect } from "./server.js";
 
 type Environment = Awaited<
@@ -88,7 +88,13 @@ function viewResults(
   }));
 }
 
-const plugin = testFactory(entry);
+const VIEWS = "svc.bb--github-pr-status.host.views";
+const UPSTREAM = "svc.bb--github-pr-status.host.upstream";
+const ACT = "svc.bb--github-pr-status.host.act";
+
+async function plugin(bb: BbPluginApi): Promise<void> {
+  await startPlugin(entry, { bb });
+}
 async function setup(options: {
   environments?: Record<string, Environment>;
   host?: Parameters<typeof makeHostResponse>[0];
@@ -106,7 +112,7 @@ async function setup(options: {
           sdkCalls.push(`environments.get ${environmentId}`);
           const found = environments[environmentId];
           if (found === undefined) {
-            throw new experimental_BbHttpError({
+            throw new HttpError({
               status: 404,
               code: null,
               message: "Environment not found",
@@ -143,7 +149,7 @@ async function setup(options: {
     },
     experimental_callHostRpc:
       options.callHost ??
-      ((call) => (call.method === "views" ? viewResults(call) : { ok: true })),
+      ((call) => (call.method === VIEWS ? viewResults(call) : { ok: true })),
   });
   await plugin(fake.bb);
   return Object.assign(fake, { sdkCalls });
@@ -200,7 +206,7 @@ describe("GitHub PR Status server", () => {
     });
     expect(
       next.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "views",
+        (call) => call.method === VIEWS,
       ),
     ).toHaveLength(1);
     await next.harness.dispose();
@@ -232,7 +238,7 @@ describe("GitHub PR Status server", () => {
     });
     expect(
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "views")
+        .filter((call) => call.method === VIEWS)
         .map((call) => call.input),
     ).toEqual([
       { reads: [{ path: "/work/env-1", known: null, refresh: false }] },
@@ -251,7 +257,7 @@ describe("GitHub PR Status server", () => {
         return () => {};
       }) as never,
       callHost: (call) =>
-        call.method === "upstream"
+        call.method === UPSTREAM
           ? { oid: upstream, branchName: "bb/pr" }
           : viewResults(call, undefined, "oid-1"),
     });
@@ -260,7 +266,7 @@ describe("GitHub PR Status server", () => {
     const stop = fake.harness.experimental_watchRpc("pullRequests", {
       key: "env-1",
     });
-    await vi.waitFor(() => expect(methods()).toEqual(["views"]));
+    await vi.waitFor(() => expect(methods()).toEqual([VIEWS]));
     vi.setSystemTime(Date.now() + 11_000);
     await fake.harness.runCli(["show", "env-1"]);
 
@@ -273,16 +279,10 @@ describe("GitHub PR Status server", () => {
     await vi.waitFor(() => expect(methods()).toHaveLength(5));
     stop();
 
-    expect(methods()).toEqual([
-      "views",
-      "views",
-      "upstream",
-      "upstream",
-      "views",
-    ]);
+    expect(methods()).toEqual([VIEWS, VIEWS, UPSTREAM, UPSTREAM, VIEWS]);
     expect(
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "views")
+        .filter((call) => call.method === VIEWS)
         .map((call) => call.input),
     ).toEqual([
       { reads: [{ path: "/work/env-1", known: null, refresh: false }] },
@@ -310,7 +310,7 @@ describe("GitHub PR Status server", () => {
     expect(fake.sdkCalls).toEqual([]);
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "views",
+        (call) => call.method === VIEWS,
       ),
     ).toHaveLength(1);
   });
@@ -352,11 +352,11 @@ describe("GitHub PR Status server", () => {
     });
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "views",
+        (call) => call.method === VIEWS,
       ),
     ).toMatchObject([
       {
-        method: "views",
+        method: VIEWS,
         input: {
           reads: [
             { path: "/work/env-1", known: null, refresh: false },
@@ -366,7 +366,7 @@ describe("GitHub PR Status server", () => {
         hostId: "host-1",
       },
       {
-        method: "views",
+        method: VIEWS,
         input: {
           reads: [{ path: "/work/env-1", known: null, refresh: false }],
         },
@@ -390,7 +390,7 @@ describe("GitHub PR Status server", () => {
     ]);
     expect(
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "views")
+        .filter((call) => call.method === VIEWS)
         .map((call) => call.input),
     ).toEqual([
       {
@@ -410,13 +410,13 @@ describe("GitHub PR Status server", () => {
       },
       subscribe: () => () => {},
       callHost: (call) =>
-        call.method === "views"
+        call.method === VIEWS
           ? viewResults(call, () => ({ outcome: "none" }))
           : { ok: true },
     });
     const viewReads = () =>
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "views")
+        .filter((call) => call.method === VIEWS)
         .flatMap((call) =>
           (call.input as { reads: ViewRead[] }).reads.map((read) => read.path),
         );
@@ -446,7 +446,7 @@ describe("GitHub PR Status server", () => {
       subscribe: () => () => {},
       turnCommands: ["git push -u origin HEAD && gh pr create --fill"],
       callHost: (call) =>
-        call.method === "views"
+        call.method === VIEWS
           ? viewResults(call, () =>
               created
                 ? { outcome: "found", pullRequest: view() }
@@ -456,7 +456,7 @@ describe("GitHub PR Status server", () => {
     });
     const viewReads = () =>
       fake.harness.experimental_hostRpcCalls
-        .filter((call) => call.method === "views")
+        .filter((call) => call.method === VIEWS)
         .flatMap((call) =>
           (call.input as { reads: ViewRead[] }).reads.map((read) => read.path),
         );
@@ -486,7 +486,7 @@ describe("GitHub PR Status server", () => {
       subscribe: () => () => {},
       turnCommands: ["git push", "echo gh-pages"],
       callHost: (call) =>
-        call.method === "views"
+        call.method === VIEWS
           ? viewResults(call, () => ({ outcome: "none" }))
           : { ok: true },
     });
@@ -501,7 +501,7 @@ describe("GitHub PR Status server", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "views",
+        (call) => call.method === VIEWS,
       ),
     ).toHaveLength(1);
   });
@@ -550,7 +550,7 @@ describe("GitHub PR Status server", () => {
     ).resolves.toEqual({ message: "Pull request merge started" });
     expect(
       fake.harness.experimental_hostRpcCalls.filter(
-        (call) => call.method === "act",
+        (call) => call.method === ACT,
       ),
     ).toMatchObject([
       {
@@ -564,6 +564,26 @@ describe("GitHub PR Status server", () => {
     ]);
   });
 
+  it("answers the V1 refresh and markDraft methods", async () => {
+    const fake = await setup({});
+    await fake.harness.callRpc("pullRequests", { keys: ["env-1"] });
+    await expect(
+      fake.harness.callRpc("refresh", { environmentId: "env-1" }),
+    ).resolves.toEqual({ ok: true });
+    expect(
+      fake.harness.experimental_hostRpcCalls.filter(
+        (call) => call.method === VIEWS,
+      ),
+    ).toHaveLength(2);
+    await expect(
+      fake.harness.callRpc("markDraft", { environmentId: "env-1" }),
+    ).resolves.toEqual({ message: "Pull request converted to draft" });
+    expect(
+      fake.harness.experimental_hostRpcCalls.find((call) => call.method === ACT)
+        ?.input,
+    ).toMatchObject({ action: { operation: "draft" } });
+  });
+
   it("prechecks a known pull request by its URL and acts on that URL", async () => {
     const fake = await setup({});
     await fake.harness.callRpc("pullRequests", { keys: ["env-1"] });
@@ -575,7 +595,7 @@ describe("GitHub PR Status server", () => {
 
     const calls = fake.harness.experimental_hostRpcCalls;
     expect(
-      calls.filter((call) => call.method === "views").map((call) => call.input),
+      calls.filter((call) => call.method === VIEWS).map((call) => call.input),
     ).toEqual([
       { reads: [{ path: "/work/env-1", known: null, refresh: false }] },
       {
@@ -591,7 +611,7 @@ describe("GitHub PR Status server", () => {
         ],
       },
     ]);
-    expect(calls.find((call) => call.method === "act")?.input).toEqual({
+    expect(calls.find((call) => call.method === ACT)?.input).toEqual({
       path: "/work/env-1",
       url: "https://github.com/acme/bb/pull/7",
       action: { operation: "merge", method: "squash" },
@@ -604,7 +624,7 @@ describe("GitHub PR Status server", () => {
     byBranch: Record<string, GitHubPullRequestView>;
   }) {
     return (call: ExperimentalFakeHostRpcCall) =>
-      call.method === "views"
+      call.method === VIEWS
         ? (call.input as { reads: ViewRead[] }).reads.map((read) => ({
             lookup: {
               outcome: "found",
@@ -616,7 +636,7 @@ describe("GitHub PR Status server", () => {
             },
             refs: { oid: null, branchName: workspace.branchName },
           }))
-        : call.method === "upstream"
+        : call.method === UPSTREAM
           ? { oid: null, branchName: workspace.branchName }
           : { ok: true };
   }
@@ -643,9 +663,8 @@ describe("GitHub PR Status server", () => {
     });
 
     expect(
-      fake.harness.experimental_hostRpcCalls.find(
-        (call) => call.method === "act",
-      )?.input,
+      fake.harness.experimental_hostRpcCalls.find((call) => call.method === ACT)
+        ?.input,
     ).toMatchObject({ url: "https://github.com/acme/bb/pull/8" });
   });
 
@@ -674,16 +693,15 @@ describe("GitHub PR Status server", () => {
     });
 
     expect(
-      fake.harness.experimental_hostRpcCalls.find(
-        (call) => call.method === "act",
-      )?.input,
+      fake.harness.experimental_hostRpcCalls.find((call) => call.method === ACT)
+        ?.input,
     ).toMatchObject({ url: "https://github.com/acme/bb/pull/7" });
   });
 
   it("returns the gh failure as a refusal and the CLI prints it", async () => {
     const fake = await setup({
       callHost: (call) =>
-        call.method === "views"
+        call.method === VIEWS
           ? viewResults(call, () => ({
               outcome: "found",
               pullRequest: view({ isDraft: true }),

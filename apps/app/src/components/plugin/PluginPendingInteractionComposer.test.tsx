@@ -19,10 +19,7 @@ import {
   setPluginSlotRegistrations,
   type PluginRegistrationSet,
 } from "@/lib/plugin-slots";
-import {
-  collectPluginAppRegistrations,
-  isPluginAppDefinition,
-} from "@/lib/plugin-app-definition";
+import { isPluginAppDefinition } from "@/lib/plugin-app-definition";
 import { installPluginRuntime } from "@/lib/plugin-frontend";
 import {
   markPluginFrontendsSettled,
@@ -33,7 +30,9 @@ import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
 import { PluginPendingInteractionComposer } from "./PluginPendingInteractionComposer";
 import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import { collectFixturePlugin } from "@/test/fixtures/plugin-context";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
+import { setMembership } from "@/lib/membership";
 import { sdk } from "@/lib/sdk";
 
 vi.mock(
@@ -51,9 +50,7 @@ const PI_APP_MODULE = resolve(
   "../../../../../plugins/provider-pi/app.tsx",
 );
 
-async function loadPiPendingInteractions(): Promise<
-  NonNullable<PluginRegistrationSet["pendingInteractions"]>
-> {
+async function loadPiRegistrations(): Promise<PluginRegistrationSet> {
   installPluginRuntime();
   const module: { default?: unknown } = await import(
     /* @vite-ignore */ PI_APP_MODULE
@@ -61,7 +58,11 @@ async function loadPiPendingInteractions(): Promise<
   if (!isPluginAppDefinition(module.default)) {
     throw new Error("provider-pi's app.tsx exports no plugin app definition");
   }
-  return collectPluginAppRegistrations(module.default).pendingInteractions;
+  const { appContext, pendingInteractions } = collectFixturePlugin(
+    "provider-pi",
+    module.default,
+  );
+  return makePluginRegistrationSet({ appContext, pendingInteractions });
 }
 
 function renderComposer(ui: React.ReactElement) {
@@ -106,6 +107,7 @@ afterEach(() => {
   resetAllCrashedPluginSlotsForTest();
   resetPluginFrontendBootStateForTest();
   resetPluginLogoStoreForTest();
+  setMembership(false);
   vi.restoreAllMocks();
 });
 
@@ -227,10 +229,7 @@ describe("PluginPendingInteractionComposer", () => {
   });
 
   it("submits a numbered pi selection through the shared question form", async () => {
-    setPluginSlotRegistrations(
-      "provider-pi",
-      registrations(await loadPiPendingInteractions()),
-    );
+    setPluginSlotRegistrations("provider-pi", await loadPiRegistrations());
     const data = {
       requestId: "ui-1",
       method: "select" as const,
@@ -469,6 +468,26 @@ describe("PluginPendingInteractionComposer", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("form Add secrets")).toBeDefined();
+  });
+
+  it("tells other people when only the owner can answer", () => {
+    markPluginFrontendsSettled();
+    setMembership(true);
+    renderComposer(
+      <PluginPendingInteractionComposer
+        collapsedByDefault={false}
+        interaction={interaction}
+        request={{
+          pluginId: "secrets",
+          rendererId: "secret-request",
+          title: interaction.payload.title,
+          data: interaction.payload.data,
+        }}
+        origin="plugin"
+      />,
+    );
+    expect(screen.getByText(/only the owner of this bb/i)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("waits instead of calling the form unavailable while plugin frontends boot", () => {

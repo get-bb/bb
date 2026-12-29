@@ -1,7 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  experimental_runVcsProcess as runVcsProcess,
-} from "@get-bb/plugin-sdk/host";
+import { runVcsProcess } from "@get-bb/plugin/host";
 import { runGitWithNullRecordLimit } from "./git.js";
 
 it.each([

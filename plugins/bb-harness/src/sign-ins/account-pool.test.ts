@@ -8,10 +8,19 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { afterEach, describe, expect, it } from "vitest";
+import { chatMetadata } from "@bb/model-catalog";
+import { liveCatalog } from "../remote-catalog.js";
 import { cacheLifetimeOf } from "../cache-lifetimes.js";
 import { createEchoModels } from "../echo-model.js";
 import { createAgentModels } from "../models.js";
+import { definePlugin } from "@get-bb/plugin/server";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import { PoolRoute } from "bb-plugin-account-pool/contract";
 import {
+  accountPoolFrom,
+  type AccountPool,
   ACCOUNT_POOL_PROVIDERS,
   ACCOUNT_POOL_ROUTE_TTL_MS,
   accountPoolProviders,
@@ -311,6 +320,62 @@ describe("Account Pooler sign-in", () => {
     ]);
   });
 
+  it("streams a newly published model through the existing pool route", async () => {
+    const pool = await fakePool();
+    const live = liveCatalog();
+    const directory = mkdtempSync(join(tmpdir(), "bb-pool-catalog-"));
+    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+    const signIns = createSignIns({
+      directory,
+      agentName: "bb",
+      log: () => {},
+      wrapProvider: live.wrap,
+      accountPool: {
+        present: async () => true,
+        ask: async () => ({
+          kind: "routed",
+          baseUrl: pool.url,
+          token: "pool-token",
+        }),
+      },
+    });
+    cleanups.push(() => signIns.dispose());
+    const provider = signIns.providers().find((p) => p.id === CLAUDE)!;
+    await signIns.store.put(CLAUDE, await login(provider));
+    const agent = createAgentModels({
+      echo: createEchoModels().models,
+      offerEcho: () => false,
+      providers: signIns.providers,
+      store: signIns.store,
+    });
+    const base = chatMetadata.parse(provider.getModels()[0]);
+    const extra = { ...base, id: "claude-bb-example", name: "BB example" };
+    live.replace({
+      version: 1,
+      piVersion: "1.12.0",
+      groups: [
+        {
+          provider: "anthropic",
+          api: "anthropic-messages",
+          models: [base, extra],
+        },
+      ],
+      disabled: [],
+    });
+    const choice = agent.settingsFor({ model: CLAUDE + "/" + extra.id });
+    const model = agent.models.getModel(
+      choice.model.provider,
+      choice.model.modelId,
+    )!;
+    const reply = await agent.models.streamSimple(model, hello, {}).result();
+    expect(reply.content).toEqual([{ type: "text", text: "pooled" }]);
+    expect(pool.seen[0]).toMatchObject({
+      path: "/pool/v1/messages",
+      authorization: "Bearer pool-token",
+      body: { model: extra.id },
+    });
+  });
+
   it("sends a ChatGPT request to the pool over SSE, pinned to the conversation", async () => {
     const pool = await fakePool();
     const { models, store, provider } = poolModels(CODEX, async () => ({
@@ -394,4 +459,34 @@ describe("Account Pooler rows in the sign-in list", () => {
     on = false;
     expect(await pooledRows()).toEqual([CLAUDE]);
   });
+});
+
+it("follows the Account Pooler as it is turned on and off", async () => {
+  let pool!: AccountPool;
+  const started = await startPlugin(
+    definePlugin({
+      optional: [PoolRoute],
+      apply(ctx) {
+        pool = accountPoolFrom(ctx);
+      },
+    }),
+    { bb: createFakePluginHost({ pluginId: "bb--harness" }).bb },
+  );
+  expect(await pool.present()).toBe(false);
+  expect(await pool.ask("anthropic-messages")).toEqual({ kind: "absent" });
+  const asked: string[] = [];
+  started.offer(
+    fakeService(PoolRoute, {
+      route({ api }) {
+        asked.push(api);
+        return { kind: "unavailable" };
+      },
+    }),
+  );
+  expect(await pool.present()).toBe(true);
+  expect(await pool.ask("anthropic-messages")).toEqual({ kind: "unavailable" });
+  expect(asked).toEqual(["anthropic-messages"]);
+  started.withdraw(PoolRoute);
+  expect(await pool.present()).toBe(false);
+  await started.stop();
 });

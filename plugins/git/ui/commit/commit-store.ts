@@ -1,8 +1,10 @@
 import { createElement, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import type { PluginBrowserBbSdk } from "@get-bb/plugin-sdk/app";
+import type { Client, Environments } from "@get-bb/plugin";
 import { CommitToastDescription } from "./CommitToastDescription.js";
 import { COMMIT_FAILED_TITLE, commitErrorMessage } from "./commit-errors.js";
+
+type Commits = Pick<Client<typeof Environments, "app">, "commit">;
 
 export interface CommitDialogTarget {
   threadId: string;
@@ -56,12 +58,12 @@ interface CommitQueue {
 const queues = new Map<string, CommitQueue>();
 
 async function runCommit(
-  sdk: PluginBrowserBbSdk,
+  environments: Commits,
   environmentId: string,
   toastId: string | number,
 ): Promise<void> {
   try {
-    const response = await sdk.environments.commit({ environmentId });
+    const response = await environments.commit(environmentId);
     toast.success("Commit created", {
       id: toastId,
       description: createElement(CommitToastDescription, {
@@ -79,7 +81,7 @@ async function runCommit(
 }
 
 export function commit(
-  sdk: PluginBrowserBbSdk,
+  environments: Commits,
   target: CommitDialogTarget,
 ): Promise<void> {
   const queue = queues.get(target.threadId) ?? {
@@ -92,7 +94,7 @@ export function commit(
   const toastId = toast.loading(isQueued ? "Commit queued" : "Creating commit");
   const run = async (): Promise<void> => {
     if (isQueued) toast.loading("Creating commit", { id: toastId });
-    await runCommit(sdk, target.environmentId, toastId);
+    await runCommit(environments, target.environmentId, toastId);
   };
   const queued = queue.tail.then(run, run);
   queue.tail = queued

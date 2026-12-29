@@ -1,5 +1,11 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
 import { getEnvironment, getThread } from "@bb/db";
-import type { DbConnection, DbTransaction, EnvironmentRow } from "@bb/db";
+import type {
+  DbConnection,
+  DbTransaction,
+  EnvironmentRow,
+  ThreadTurnRequestMessage,
+} from "@bb/db";
 import type {
   ClientTurnRequestId,
   ThreadTurnRequestKind,
@@ -47,7 +53,6 @@ import {
 import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { resolvePermissionEscalation } from "./thread-runtime-config.js";
 import { resolveThreadRuntimeState } from "./thread-runtime-display.js";
-import { recordAcceptedPromptHistoryEntry } from "../prompt-history.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import {
   LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -78,6 +83,7 @@ import {
   type GroupedPrompt,
   type PromptWithGroups,
 } from "./deferred-first-turn-context.js";
+import { addSenderName } from "./sender-name.js";
 import type {
   TelemetryInitiator,
   TelemetryMessageSource,
@@ -86,6 +92,7 @@ import {
   initiatorTelemetryProperty,
   resolveTelemetryInitiator,
 } from "./telemetry-initiator.js";
+import type { ActingFor } from "../access/principal.js";
 import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
 
 type SendThreadMessageMode = SendMessageRequest["mode"];
@@ -99,6 +106,7 @@ type SendThreadMessagePayload = SendMessageRequest & {
 interface SendThreadMessageArgs {
   beforeAppendInTransaction?: SendThreadMessageTransactionPreflight;
   retryOf?: TurnRequestRetryMarker;
+  requeueAs?: ThreadTurnRequestMessage[];
   environment: EnvironmentRow;
   historyReplacement?: {
     forkSourceProviderThreadId: string | null;
@@ -346,17 +354,30 @@ export function formatAgentThreadInput(
   });
 }
 
+/** Who a message comes from, for what its mentions may show. */
+export function messageSender(
+  threadId: string | null | undefined,
+  userId: string | null,
+): ActingFor | null {
+  if (threadId) return { kind: "agent", threadId };
+  return userId === null ? null : { kind: "person", userId };
+}
+
 export function appendPluginMentionContext(
   prompt: GroupedPrompt,
+  sender: ActingFor | null,
 ): Promise<GroupedPrompt>;
 export function appendPluginMentionContext(
   prompt: PromptWithGroups,
+  sender: ActingFor | null,
 ): Promise<PromptWithGroups>;
 export async function appendPluginMentionContext(
   prompt: PromptWithGroups,
+  sender: ActingFor | null,
 ): Promise<PromptWithGroups> {
   const pluginMentionContext = await resolvePluginMentionContextInputs(
     prompt.input,
+    sender,
   );
   if (pluginMentionContext.length === 0) {
     return prompt;
@@ -449,16 +470,17 @@ export function appendAndQueueSendThreadMessageInTransaction({
             requestId,
           },
         );
-      recordAcceptedPromptHistoryEntry(
-        { db: tx },
-        {
-          thread,
-          input,
-          initiator,
-          target,
-          requestSequence: appended.sequence,
-        },
-      );
+      emitThreadWrite(tx, "messageSent", () => ({
+        threadId: thread.id,
+        projectId: thread.projectId,
+        parentThreadId: thread.parentThreadId,
+        sequence: appended.sequence,
+        opening: target.kind === "thread-start",
+        initiator,
+        userId: senderUserId,
+        input,
+        hostId: threadTargetHostId({ db }, thread),
+      }));
       const queueResult = queueInTransaction({
         requestEventSequence: appended.sequence,
         tx,
@@ -479,6 +501,7 @@ export function recordSentTurnRequestInTransaction(
   args: {
     hostId: string;
     kind: ThreadTurnRequestKind;
+    messages?: ThreadTurnRequestMessage[] | null;
     requestId: ClientTurnRequestId;
     threadId: string;
   },
@@ -488,6 +511,7 @@ export function recordSentTurnRequestInTransaction(
     request: {
       hostId: args.hostId,
       kind: args.kind,
+      messages: args.messages,
       requestId: args.requestId,
       syncTitle: false,
     },
@@ -560,10 +584,17 @@ async function sendThreadMessageWithoutContextClear(
             senderThreadId,
           })
         : payload.input;
-  ({ input, inputGroups } = await appendPluginMentionContext({
-    input,
-    ...(inputGroups !== undefined ? { inputGroups } : {}),
-  }));
+  if (!senderThreadId && args.retryOf === undefined && !args.systemNotice) {
+    ({ input, inputGroups } = addSenderName(deps.db, {
+      prompt: { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
+      senderUserId: args.senderUserId,
+      threadId: thread.id,
+    }));
+  }
+  ({ input, inputGroups } = await appendPluginMentionContext(
+    { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
+    messageSender(senderThreadId, args.senderUserId),
+  ));
   const deferredFirstTurnContext =
     args.retryOf === undefined
       ? resolveDeferredFirstTurnContext(deps.db, thread.id)
@@ -576,6 +607,9 @@ async function sendThreadMessageWithoutContextClear(
     tx,
   }) => {
     args.beforeAppendInTransaction?.({ tx });
+    if (args.trigger === "user" && mode !== "start") {
+      ensureThreadIsNotAwaitingUserInteraction(deps, thread.id);
+    }
     if (deferredFirstTurnContext) {
       requireDeferredFirstTurnContextCurrent(tx, {
         requestSequence: deferredFirstTurnContext.requestSequence,
@@ -632,6 +666,7 @@ async function sendThreadMessageWithoutContextClear(
     });
   }
   const execution = await buildExecutionOptions(deps, payload, {
+    senderUserId: args.senderUserId,
     threadId: thread.id,
   });
 
@@ -775,6 +810,7 @@ async function sendThreadMessageWithoutContextClear(
         {
           hostId: readyEnvironment.hostId,
           kind,
+          messages: kind === "steer" ? (args.requeueAs ?? null) : null,
           requestId,
           threadId: thread.id,
         },

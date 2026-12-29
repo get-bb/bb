@@ -28,26 +28,27 @@ import {
 import { cn } from "@/lib/utils";
 import { LIST_HOVER_TRANSITION } from "@/components/ui/motion";
 import {
-  experimental_resolveThreadStatus,
-  experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
-  experimental_ThreadActionsMenu as ThreadActionsMenu,
-  experimental_ThreadStatusGlyph as ThreadStatusGlyph,
-  experimental_ThreadRowMetadata as ThreadRowMetadata,
-  experimental_THREAD_ACTION_GROUPS,
-  experimental_useThreadActions,
-  experimental_useSidebarThreadSplit,
-  experimental_ProviderIcon as ProviderIcon,
+  resolveThreadStatus,
+  ThreadActionsContextMenu,
+  ThreadActionsMenu,
+  ThreadStatusGlyph,
+  ThreadRowMetadata,
+  THREAD_ACTION_GROUPS,
+  useThreadActions,
+  useSidebarThreadSplit,
+  ProviderIcon,
   ThreadTitle,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   useSidebarThreadShortcut,
-  useSdk,
-  type PluginThreadActionsContextMenuProps,
-  type PluginThreadActionsInlineItem,
-  type PluginThreadActionsTriggerProps,
-  type PluginProvidersState,
-  type PluginThreadStatus,
-} from "@get-bb/plugin-sdk/app";
+  type ThreadActionsContextMenuProps,
+  type ThreadActionsInlineItem,
+  type ThreadActionsTriggerProps,
+  type ProvidersState,
+  type ThreadStatus,
+} from "@get-bb/plugin/ui";
+import { Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { useThreadsHaveDraft } from "../list/sidebarDraftPresence.js";
 import { NO_HIDDEN_THREADS } from "../list/groupRollups.js";
@@ -112,7 +113,7 @@ import {
 const SIDEBAR_TITLE_DOUBLE_CLICK_MS = 400;
 
 export const SidebarProvidersContext = createContext<
-  PluginProvidersState["providers"]
+  ProvidersState["providers"]
 >([]);
 
 let lastSidebarTitleClick: { at: number; threadId: string } | null = null;
@@ -261,7 +262,7 @@ function ThreadTrailingIndicator({
   status,
   hideIdleDraftLabel,
 }: {
-  status: PluginThreadStatus;
+  status: ThreadStatus;
   hideIdleDraftLabel: boolean;
 }) {
   if (status.indicator === "none" && status.rowStatus === null) {
@@ -288,7 +289,7 @@ function ThreadTrailingIndicator({
 const ARCHIVED_ROW_ACTION_KEYS = ["bb--core/archive"];
 const CUSTOMIZE_ROW_ACTIONS_KEY = "thread-list/customizeRowActions";
 
-function renderThreadActionsTrigger(props: PluginThreadActionsTriggerProps) {
+function renderThreadActionsTrigger(props: ThreadActionsTriggerProps) {
   return (
     <Button
       {...props}
@@ -322,7 +323,7 @@ function ThreadRowComponent({
 }: ThreadRowProps) {
   const [isDropdownActionsOpen, setIsDropdownActionsOpen] = useState(false);
   const [isContextActionsOpen, setIsContextActionsOpen] = useState(false);
-  const sdk = useSdk();
+  const threads = useService(Threads);
   const openThreadInSplit = useOpenThreadInSplit();
   const selectionStore = useThreadSelectionStore();
   const isSelected = useIsThreadSelected(thread.id);
@@ -351,9 +352,9 @@ function ThreadRowComponent({
         : "In another project";
   const handleRename = useCallback(
     async (nextTitle: string) => {
-      await sdk.threads.update({ threadId: thread.id, title: nextTitle });
+      await threads.update(thread.id, { title: nextTitle });
     },
-    [sdk, thread.id],
+    [thread.id, threads],
   );
   const rename = useSidebarRename({
     kind: "thread",
@@ -374,7 +375,7 @@ function ThreadRowComponent({
     },
     [startEditingFromDoubleClick],
   );
-  const split = experimental_useSidebarThreadSplit(
+  const split = useSidebarThreadSplit(
     thread.id,
     multiSelection === null ? undefined : { dragThreadIds: multiSelection },
   );
@@ -386,7 +387,7 @@ function ThreadRowComponent({
     openThreadInSplit(thread.id);
   }, [openThreadInSplit, thread.id]);
   const rowActionKeys = useAtomValue(threadRowActionsAtom);
-  const quickActions = experimental_useThreadActions(thread, {
+  const quickActions = useThreadActions(thread, {
     keys: thread.archivedAt !== null ? ARCHIVED_ROW_ACTION_KEYS : rowActionKeys,
     requestRename: () => {
       startEditing();
@@ -395,13 +396,13 @@ function ThreadRowComponent({
   const customizeRowActions = useCustomizeThreadRowActions();
   const isCompactViewport = useIsCompactViewport();
   const pendingMenuCustomize = useRef<(() => void) | null>(null);
-  const inlineMenuActions: PluginThreadActionsInlineItem[] =
+  const inlineMenuActions: ThreadActionsInlineItem[] =
     customizeRowActions === null
       ? []
       : [
           {
             key: CUSTOMIZE_ROW_ACTIONS_KEY,
-            group: experimental_THREAD_ACTION_GROUPS.settings,
+            group: THREAD_ACTION_GROUPS.settings,
             action: {
               label: "Customize actions",
               icon: "FilterHorizontal",
@@ -427,7 +428,7 @@ function ThreadRowComponent({
       ? parentOptions.hiddenThreads
       : NO_HIDDEN_THREADS;
   const hiddenChildrenHaveDraft = useThreadsHaveDraft(hiddenThreads);
-  const trailingStatus = experimental_resolveThreadStatus({
+  const trailingStatus = resolveThreadStatus({
     thread,
     hiddenThreads,
     hasUnsubmittedDraft: hasComposerDraft || hiddenChildrenHaveDraft,
@@ -855,13 +856,13 @@ function ThreadRowComponent({
   });
 
   const bulkMenuProps: Pick<
-    PluginThreadActionsContextMenuProps,
-    "experimental_bulkThreads" | "onEscapeKeyDown"
+    ThreadActionsContextMenuProps,
+    "bulkThreads" | "onEscapeKeyDown"
   > =
     selectionMenu === null
       ? {}
       : {
-          experimental_bulkThreads: selectionMenu.selection,
+          bulkThreads: selectionMenu.selection,
           onEscapeKeyDown: selectionMenu.onEscapeKeyDown,
         };
 

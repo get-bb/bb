@@ -31,14 +31,21 @@ export class SidebarTouchSensor {
     }
     const touch = event.touches[0];
     this.initialCoordinates = { x: touch.clientX, y: touch.clientY };
-    this.document = event.target instanceof Node ? event.target.ownerDocument ?? document : document;
+    this.document =
+      event.target instanceof Node
+        ? (event.target.ownerDocument ?? document)
+        : document;
     this.touchTarget =
       event.target instanceof HTMLElement || event.target instanceof SVGElement
         ? event.target
         : this.document;
-    this.activator = props.activeNode.activatorNode.current ?? props.activeNode.node.current;
-    this.armedChip = this.activator?.querySelector("[data-sidebar-touch-armed-chip]") ?? null;
-    this.touchTarget.addEventListener("touchmove", this.handleMove, { passive: false });
+    this.activator =
+      props.activeNode.activatorNode.current ?? props.activeNode.node.current;
+    this.armedChip =
+      this.activator?.querySelector("[data-sidebar-touch-armed-chip]") ?? null;
+    this.touchTarget.addEventListener("touchmove", this.handleMove, {
+      passive: false,
+    });
     this.touchTarget.addEventListener("touchend", this.handleEnd);
     this.touchTarget.addEventListener("touchcancel", this.handleCancel);
     this.document.addEventListener("keydown", this.handleKeyDown);

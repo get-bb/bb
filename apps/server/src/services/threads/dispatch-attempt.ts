@@ -1,3 +1,4 @@
+import { threadWritesHeard } from "../plugins/plugin-thread-writes.js";
 import {
   requestQueuedMachineReadiness,
   requestQueuedMessageDispatch,
@@ -95,6 +96,7 @@ import {
   buildThreadStatusChangeMetadata,
   toThreadResponseFromThread,
 } from "./thread-runtime-display.js";
+import { addSenderName } from "./sender-name.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import { isPreStartThreadStatus } from "./thread-status.js";
 import { queueInputForStartingTurn } from "./thread-turn-starting.js";
@@ -102,6 +104,7 @@ import {
   appendPluginMentionContext,
   ensureThreadIsWritable,
   formatAgentThreadInput,
+  messageSender,
   resolveMessageSenderThreadId,
   sendThreadMessage,
   type SendThreadMessageTransactionPreflight,
@@ -402,6 +405,7 @@ async function runDispatchAttempt(
   }
   assertThreadHostAcceptsWork(deps.db, thread);
   await deps.providerRegistry.whenProviderRegistered(thread.providerId);
+  await threadWritesHeard(deps.db);
   if (
     args.source.kind !== "drain" &&
     thread.environmentId === null &&
@@ -786,16 +790,46 @@ async function runDispatchAttempt(
 
   // --- 2. dispatch --------------------------------------------------------
 
+  const beforeAppendInTransaction: SendThreadMessageTransactionPreflight = ({
+    tx,
+  }) => {
+    const current = getThread(tx, thread.id);
+    if (
+      current?.status !== thread.status ||
+      current.archivedAt !== thread.archivedAt
+    ) {
+      throw new DispatchThreadChangedError();
+    }
+    if (
+      payload.mode !== "start" &&
+      deps.pendingInteractions.hasTurnBoundPendingThreadInteraction(thread.id)
+    ) {
+      throw new DispatchThreadChangedError();
+    }
+    if (claimed !== null) {
+      consumeClaimedRows(claimed, thread.id, respectManualStopPause)({ tx });
+    }
+  };
+
   if (serverPlaced) {
-    const { input } = await appendPluginMentionContext({
-      input:
-        senderThreadId === null
-          ? resolvedPayload.input
-          : formatAgentThreadInput({
-              input: resolvedPayload.input,
-              senderThreadId,
-            }),
-    });
+    const { input } = await appendPluginMentionContext(
+      {
+        input:
+          senderThreadId === null
+            ? args.retryOf !== undefined || systemNotice !== null
+              ? resolvedPayload.input
+              : addSenderName(deps.db, {
+                  prompt: { input: resolvedPayload.input },
+                  senderUserId: args.senderUserId,
+                  threadId: thread.id,
+                }).input
+            : formatAgentThreadInput({
+                input: resolvedPayload.input,
+                senderThreadId,
+              }),
+      },
+      messageSender(senderThreadId, args.senderUserId),
+    );
     const steeredTurnId =
       attempt === "join-turn" ? getActiveTurnId(deps, thread.id) : null;
     if (attempt === "join-turn" && steeredTurnId === null) {
@@ -811,18 +845,7 @@ async function runDispatchAttempt(
     try {
       messageSequence = sendServerPlacedThreadMessage(deps, {
         author,
-        beforeAppendInTransaction: ({ tx }) => {
-          if (getThread(tx, thread.id)?.status !== thread.status) {
-            throw new DispatchThreadStatusChangedError();
-          }
-          if (claimed !== null) {
-            consumeClaimedRows(
-              claimed,
-              thread.id,
-              respectManualStopPause,
-            )({ tx });
-          }
-        },
+        beforeAppendInTransaction,
         execution,
         input,
         originPluginId: args.originPluginId,
@@ -843,7 +866,7 @@ async function runDispatchAttempt(
         thread,
       });
     } catch (error) {
-      if (!(error instanceof DispatchThreadStatusChangedError)) {
+      if (!(error instanceof DispatchThreadChangedError)) {
         throw error;
       }
       return reattemptDispatchForThreadChange(
@@ -889,21 +912,26 @@ async function runDispatchAttempt(
       trigger: args.trigger,
       ...(systemNotice !== null ? { systemNotice } : {}),
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
-      beforeAppendInTransaction: ({ tx }) => {
-        if (getThread(tx, thread.id)?.status !== thread.status) {
-          throw new DispatchThreadStatusChangedError();
-        }
-        if (claimed !== null) {
-          consumeClaimedRows(
-            claimed,
-            thread.id,
-            respectManualStopPause,
-          )({ tx });
-        }
-      },
+      requeueAs: (payload.inputGroups ?? [payload.input]).map((content) => ({
+        content,
+        senderThreadId: queuedMessage.senderThreadId,
+        senderUserId: queuedMessage.senderUserId,
+        origin: queuedMessage.origin,
+        originPluginId: queuedMessage.originPluginId,
+        requestedBy: queuedMessage.requestedBy,
+        model: execution.model,
+        reasoningLevel: execution.reasoningLevel,
+        permissionMode: execution.permissionMode,
+        serviceTier: execution.serviceTier,
+        payload: queuedMessage.payload,
+        systemNotice,
+        deliveryMode: queuedMessage.deliveryMode,
+        executionInputSources,
+      })),
+      beforeAppendInTransaction,
     });
   } catch (error) {
-    if (!(error instanceof DispatchThreadStatusChangedError)) {
+    if (!(error instanceof DispatchThreadChangedError)) {
       throw error;
     }
     return reattemptDispatchForThreadChange(
@@ -920,7 +948,7 @@ async function runDispatchAttempt(
   return { kind: "dispatched", messageSequence };
 }
 
-class DispatchThreadStatusChangedError extends Error {}
+class DispatchThreadChangedError extends Error {}
 
 function futureSendAt(
   sendAt: number | undefined,
@@ -943,6 +971,12 @@ async function reattemptDispatchForThreadChange(
   }
   if (run.reattempted) {
     ensureThreadIsWritable(thread, true);
+    if (
+      args.payload.mode !== "start" &&
+      deps.pendingInteractions.hasTurnBoundPendingThreadInteraction(thread.id)
+    ) {
+      return waitOn({ kind: "interaction" });
+    }
     const outcome = waitOn({ kind: "thread-busy" });
     deps.logger.info(
       {

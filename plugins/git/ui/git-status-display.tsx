@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Icon } from "@bb/shared-ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
-import { experimental_PluginRpcCallError } from "@get-bb/plugin-sdk";
+import { CallError } from "@get-bb/plugin/server";
 
 export interface GitStatusDisplayStatus {
   workingTree: {
@@ -46,8 +46,7 @@ const GIT_STATUS_REFUSAL_CODES: ReadonlySet<string> = new Set([
 
 export function gitStatusErrorMessage(error: Error | null): string | null {
   if (error === null) return null;
-  return error instanceof experimental_PluginRpcCallError &&
-    GIT_STATUS_REFUSAL_CODES.has(error.code)
+  return error instanceof CallError && GIT_STATUS_REFUSAL_CODES.has(error.code)
     ? error.message
     : "Git status unavailable.";
 }

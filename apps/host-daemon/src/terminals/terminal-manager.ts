@@ -573,15 +573,15 @@ export class TerminalManager {
     }
   }
 
+  listRunningTerminalIds(): string[] {
+    return [...new Set([...this.sessions.keys(), ...this.openingTerminalIds])];
+  }
+
   async shutdownAll(
     reason: TerminalSessionCloseReason = "daemon-disconnect",
   ): Promise<void> {
-    const terminalIds = new Set([
-      ...this.sessions.keys(),
-      ...this.openingTerminalIds,
-    ]);
     await Promise.all(
-      [...terminalIds].map((terminalId) =>
+      this.listRunningTerminalIds().map((terminalId) =>
         this.runTerminalOperation({
           operation: () => this.shutdownTerminal({ reason, terminalId }),
           terminalId,

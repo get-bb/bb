@@ -21,6 +21,7 @@
     "annotations.test.ts",
     "page-script.ts",
     "page-script.test.ts",
+    "contract.ts",
     "server.ts",
     "server.test.ts",
     "app.tsx",

@@ -1,10 +1,10 @@
+import type { Cli, Client } from "@get-bb/plugin";
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+  type CliResult,
+} from "@get-bb/plugin/server";
 import { AccountError, type AccountService } from "./account.js";
 import type { AccountStatus, LoginView, SignOutResult } from "./contract.js";
 import { HostedRequestError, RedeemError } from "./hosted.js";
@@ -98,38 +98,34 @@ function formatSignOut(result: SignOutResult): string {
   }
 }
 
-function loginFailure(view: LoginView): PluginCliError {
+function loginFailure(view: LoginView): CliError {
   const reason = view.message ?? `sign-in ${view.state}`;
-  return new PluginCliError(
-    `${reason} Run \`bb account login\` to start again.`,
-    { code: `login_${view.state.replace("-", "_")}` },
-  );
+  return new CliError(`${reason} Run \`bb account login\` to start again.`, {
+    code: `login_${view.state.replace("-", "_")}`,
+  });
 }
 
-function accountFailure(error: unknown): PluginCliError {
-  if (error instanceof PluginCliError) return error;
+function accountFailure(error: unknown): CliError {
+  if (error instanceof CliError) return error;
   if (error instanceof RedeemError) {
-    return new PluginCliError(REDEEM_ERROR_TEXT[error.code], {
+    return new CliError(REDEEM_ERROR_TEXT[error.code], {
       code: error.code,
     });
   }
   if (error instanceof AccountError) {
-    return new PluginCliError(error.message, { code: error.code });
+    return new CliError(error.message, { code: error.code });
   }
   if (error instanceof HostedRequestError) {
-    return new PluginCliError(HOSTED_ERROR_TEXT[error.code] ?? error.message, {
+    return new CliError(HOSTED_ERROR_TEXT[error.code] ?? error.message, {
       code: error.code,
     });
   }
-  return new PluginCliError(
-    error instanceof Error ? error.message : String(error),
-    { code: "account_failed" },
-  );
+  return new CliError(error instanceof Error ? error.message : String(error), {
+    code: "account_failed",
+  });
 }
 
-async function attempt(
-  work: () => Promise<PluginCliResult>,
-): Promise<PluginCliResult> {
+async function attempt(work: () => Promise<CliResult>): Promise<CliResult> {
   try {
     return await work();
   } catch (error) {
@@ -138,13 +134,13 @@ async function attempt(
 }
 
 export function registerAccountCli(args: {
-  bb: Pick<BbPluginApi, "cli">;
+  cli: Client<typeof Cli>;
   account: AccountService;
   logins: LinkLogins;
   baseUrls: BaseUrlPolicy;
 }): void {
-  const { bb, account, logins, baseUrls } = args;
-  bb.cli.register(
+  const { cli, account, logins, baseUrls } = args;
+  cli.register(
     defineCli({
       name: "account",
       summary: "Sign this bb in to your getbb.app account",
@@ -221,13 +217,13 @@ export function registerAccountCli(args: {
               if (input.options.wait) {
                 const view = await logins.wait(ctx.signal);
                 if (view === null) {
-                  throw new PluginCliError(
+                  throw new CliError(
                     "no sign-in is in progress — run `bb account login` first",
                     { code: "no_login" },
                   );
                 }
                 if (view.state === "pending") {
-                  throw new PluginCliError(
+                  throw new CliError(
                     "stopped waiting; the sign-in is still open",
                     { code: "login_pending" },
                   );

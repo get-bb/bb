@@ -13,6 +13,7 @@ import {
 } from "@bb/db";
 import {
   threadScope,
+  TURN_REQUEST_RETURNED_TO_QUEUE_REASON,
   turnScope,
   type Thread,
   type ThreadEventType,
@@ -22,6 +23,8 @@ import type {
   LoggedPendingInteractionWorkSessionDeps,
 } from "../../../types.js";
 import { NotificationBuffer } from "../../lib/notification-buffer.js";
+import { queueChildThreadTurnNotificationBatchItem } from "../child-thread-notifications.js";
+import { isParentNotifiableChildThread } from "../thread-parent.js";
 import {
   appendSystemErrorEventInTransaction,
   appendThreadEventInTransaction,
@@ -29,6 +32,7 @@ import {
 } from "../thread-events.js";
 import { getThreadProvisionContextFromRow } from "../thread-startup-store.js";
 import { settleDanglingBackgroundTasksForStoppedThreadInTransaction } from "../background-task-reconciliation.js";
+import { returnMessagesToQueueInTransaction } from "./return-to-queue.js";
 import {
   transitionThreadLifecycle,
   type RuntimeInterruptionReason,
@@ -60,6 +64,7 @@ export interface ThreadLifecycleOutcome {
 const POST_COMMIT_EFFECT_KINDS: ReadonlySet<ThreadLifecycleEffect["kind"]> =
   new Set([
     "abort-plugin-tool-calls",
+    "announce-queued",
     "archive-provider-session",
     "clear-provision-schedule",
     "drain-queue",
@@ -132,6 +137,7 @@ function applyTransactionEffect(
   thread: ThreadRow,
   effect: ThreadLifecycleEffect,
   appended: Set<ThreadEventType>,
+  postCommit: ThreadLifecycleEffect[],
 ): void {
   switch (effect.kind) {
     case "append-turn-interrupted": {
@@ -181,6 +187,30 @@ function applyTransactionEffect(
         },
       });
       appended.add("client/turn/rejected");
+      return;
+    case "return-to-queue":
+      for (const { requestId } of effect.requests) {
+        appendThreadEventInTransaction(deps.db, {
+          threadId: thread.id,
+          environmentId: thread.environmentId,
+          type: "client/turn/rejected",
+          scope: threadScope(),
+          data: {
+            requestId,
+            reason: TURN_REQUEST_RETURNED_TO_QUEUE_REASON,
+            message:
+              "The agent stopped before it read this message, so bb put it back in the queue",
+          },
+        });
+      }
+      appended.add("client/turn/rejected");
+      postCommit.push({
+        kind: "announce-queued",
+        messages: returnMessagesToQueueInTransaction(deps, {
+          messages: effect.requests.flatMap((request) => request.messages),
+          threadId: thread.id,
+        }),
+      });
       return;
     case "append-system-error":
       appendSystemErrorEventInTransaction(deps, {
@@ -288,7 +318,13 @@ export function runThreadLifecycleInTransaction(
     if (isPostCommitLifecycleEffect(effect)) {
       postCommit.push(effect);
     } else {
-      applyTransactionEffect(deps, written.thread, effect, appended);
+      applyTransactionEffect(
+        deps,
+        written.thread,
+        effect,
+        appended,
+        postCommit,
+      );
     }
   }
   if (appended.size > 0) {
@@ -308,6 +344,42 @@ export function runThreadLifecycleInTransaction(
   };
 }
 
+function persistParentInterruption(
+  deps: LoggedPendingInteractionWorkSessionDeps,
+  outcome: ThreadLifecycleOutcome,
+): ThreadLifecycleOutcome {
+  const { thread, effects } = outcome;
+  if (thread === null || !isParentNotifiableChildThread(thread, "interrupted"))
+    return outcome;
+  const effect = effects.find((item) => item.kind === "notify-parent");
+  if (effect?.notice.turnStatus !== "interrupted") return outcome;
+  const { turnId, interruption } = effect.notice;
+  const { parentThreadId } = thread;
+  try {
+    queueChildThreadTurnNotificationBatchItem(deps, {
+      childThread: {
+        id: thread.id,
+        projectId: thread.projectId,
+        title: thread.title,
+      },
+      parentThreadId,
+      turnStatus: "interrupted",
+      turnId,
+      interruption: {
+        reason: interruption.reason,
+        ...(interruption.cause === null ? {} : { cause: interruption.cause }),
+      },
+    });
+  } catch (err) {
+    deps.logger.warn(
+      { err, threadId: thread.id, parentThreadId },
+      "Retrying parent interruption notice after commit",
+    );
+    return outcome;
+  }
+  return { ...outcome, effects: effects.filter((item) => item !== effect) };
+}
+
 export function runThreadLifecycleTransaction(
   deps: LoggedPendingInteractionWorkSessionDeps,
   threadId: string,
@@ -315,12 +387,14 @@ export function runThreadLifecycleTransaction(
 ): ThreadLifecycleOutcome {
   const notifications = new NotificationBuffer();
   const outcome = deps.db.transaction(
-    (tx) =>
-      runThreadLifecycleInTransaction(
+    (tx) => {
+      const result = runThreadLifecycleInTransaction(
         { ...deps, db: tx, hub: notifications },
         threadId,
         input,
-      ),
+      );
+      return persistParentInterruption(deps, result);
+    },
     { behavior: "immediate" },
   );
   notifications.flushInto(deps.hub);

@@ -23,6 +23,7 @@ import {
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { assertProviderAcceptsPromptActions } from "../providers/provider-plan-command.js";
 import { ApiError } from "../../errors.js";
+import { callerOf, requireRole } from "../access/access-check.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import { buildExecutionOptions } from "./thread-commands.js";
 import {
@@ -39,7 +40,11 @@ import {
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
-import { appendPluginMentionContext, countMessageSent } from "./thread-send.js";
+import {
+  appendPluginMentionContext,
+  messageSender,
+  countMessageSent,
+} from "./thread-send.js";
 import {
   attemptDispatch,
   hostIdForEnvironmentIntent,
@@ -701,7 +706,10 @@ export async function createThreadFromRequest(
   const pluginMetadata = resolveCreateThreadPluginMetadata(rawRequestInput);
   const requestInput = { ...rawRequestInput };
   requestInput.input = (
-    await appendPluginMentionContext({ input: requestInput.input })
+    await appendPluginMentionContext(
+      { input: requestInput.input },
+      messageSender(requestInput.senderThreadId, requestInput.createdByUserId),
+    )
   ).input;
   assertProjectWorkspaceCompatibility(project, requestInput);
   const originKind = requestInput.originKind ?? null;
@@ -884,6 +892,15 @@ export async function createThreadFromRequest(
     sourceThread,
   });
   if (childHostId !== null) {
+    // The project's own choice of machine may be one that isn't shared.
+    if (resolvedEnvironment?.type !== "reuse")
+      requireRole(
+        deps.db,
+        callerOf(deps.db, { kind: "person", userId: request.createdByUserId }),
+        "editor",
+        "host",
+        childHostId,
+      );
     await ensureHostSessionReadyForWork(deps, { hostId: childHostId });
   }
   const modelCatalogCwd =

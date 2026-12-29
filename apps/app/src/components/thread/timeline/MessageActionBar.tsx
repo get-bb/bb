@@ -60,6 +60,7 @@ function MessageActionIcon({
 interface MessageActionBarProps {
   timestamp: number;
   alignment: "start" | "end";
+  underBubble?: boolean;
   mobileActionDisplay: "inline" | "overflow";
   actions: MessageActions;
   metadata?: ReactNode;
@@ -338,6 +339,7 @@ function useActionButtons(actions: readonly ThreadTimelineMessageAction[]) {
 export function MessageActionBar({
   timestamp,
   alignment,
+  underBubble = false,
   mobileActionDisplay,
   actions: source,
   metadata,
@@ -417,6 +419,7 @@ export function MessageActionBar({
   );
   const slotClass = cn(
     "relative w-full",
+    alignment === "start" && underBubble && "left-2",
     alignment === "end" && BUBBLE_ALIGN_INSET_CLASS,
   );
 

@@ -1,10 +1,17 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
-  threadList,
-  threadAction,
-  type ThreadListProps,
-} from "@get-bb/plugin-sdk/next/app";
-import { layout } from "./shared/layout.js";
+  Composer,
+  Environments,
+  Hosts,
+  Navigate,
+  Projects,
+  Providers,
+  Threads,
+  ThreadsView,
+  ThreadSections,
+} from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import type { ThreadListProps } from "@get-bb/plugin/ui";
+import { Layout } from "./shared/layout.js";
 import { CompactViewportOverrideProvider } from "@/components/ui/hooks/use-compact-viewport";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PreferencesSync } from "./app/preferences/PreferencesSync.js";
@@ -44,16 +51,26 @@ function ThreadListReveal() {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots", layout],
+  inject: [
+    Composer,
+    Environments,
+    Hosts,
+    Layout,
+    Navigate,
+    Projects,
+    Providers,
+    Threads,
+    ThreadSections,
+    ThreadsView,
+  ],
   apply(ctx) {
-    ctx.slots.register(threadList, {
+    ctx.threadsView.list.add({
       id: "thread-list",
       title: "Thread list",
       description:
         "Pinned threads, custom sections, projects, machines, and nested threads.",
       component: ThreadList,
     });
-    ctx.slots.register(threadAction, moveThreadAction);
+    ctx.threadsView.action.add(moveThreadAction);
   },
 });

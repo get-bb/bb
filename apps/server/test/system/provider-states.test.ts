@@ -120,7 +120,12 @@ describe("getProviderStates", () => {
                           status: "unauthenticated",
                           loginCommand: "claude /login",
                         }
-                      : readyHealth(request.command.providerId),
+                      : {
+                          ...readyHealth(request.command.providerId),
+                          ...(request.command.providerId === "codex"
+                            ? { internal_DO_NOT_USE_setupGuidePlanLabel: "Pro" }
+                            : {}),
+                        },
                 },
               };
             }
@@ -143,6 +148,10 @@ describe("getProviderStates", () => {
           accountEmail: null,
           loginCommand: null,
         });
+        expect(
+          result.providers.find(({ providerId }) => providerId === "codex"),
+          "a copied provider still sends the old name",
+        ).toMatchObject({ setupPlanLabel: "Pro" });
       } finally {
         setPluginAgentContributions(undefined);
       }

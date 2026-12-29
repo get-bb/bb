@@ -2,6 +2,7 @@ import {
   defaultAppSettings,
   defaultAppTheme,
   defaultExperiments,
+  graduatedExperiments,
   defaultFeatureFlags,
   getUiPreferenceDefault,
   isUiPreferenceKey,
@@ -63,7 +64,7 @@ const SYSTEM_CONFIG = systemConfigResponseSchema.parse({
   ...configFixture,
   performanceDiagnosticsAvailable: false,
   generalSettings: defaultAppSettings,
-  experiments: { ...defaultExperiments },
+  experiments: { ...defaultExperiments, ...graduatedExperiments },
   requireSignIn: false,
   appearance: defaultAppTheme,
   featureFlags: defaultFeatureFlags,
@@ -104,6 +105,11 @@ export const REPLY_DELAY_MS = 1_800;
 export const MAX_MESSAGE_CHARS = 4_000;
 
 export const MAX_TURNS_PER_THREAD = 20;
+
+const THREAD_LIST_LAYOUT_PATHS = new Set([
+  "/plugins/thread-list/rpc/svc.thread-list.layout.current",
+  "/plugins/thread-list/rpc/listPreferences",
+]);
 
 const THREAD_PATH =
   /^\/threads\/(thr_[a-z0-9]+)(?:\/([a-z-]+(?:\/[a-z0-9_-]+)*))?$/u;
@@ -211,6 +217,7 @@ function createUiPreferences(): UiPreferenceEntries {
     "composer.provider": uiPreferenceEntry("composer.provider"),
     "diff.provider": uiPreferenceEntry("diff.provider"),
     "sourceCode.provider": uiPreferenceEntry("sourceCode.provider"),
+    "terminal.provider": uiPreferenceEntry("terminal.provider"),
     "threadHeader.titleProvider": uiPreferenceEntry(
       "threadHeader.titleProvider",
     ),
@@ -221,6 +228,7 @@ function createUiPreferences(): UiPreferenceEntries {
     "fileOpener.byFilename": uiPreferenceEntry("fileOpener.byFilename"),
     "codeFence.byLanguage": uiPreferenceEntry("codeFence.byLanguage"),
     "messageDirective.byName": uiPreferenceEntry("messageDirective.byName"),
+    "pluginPart.byName": uiPreferenceEntry("pluginPart.byName"),
     "infoPanel.collapsedSections": uiPreferenceEntry(
       "infoPanel.collapsedSections",
     ),
@@ -353,10 +361,7 @@ export class DemoWorld {
       return this.updateUiPreference(request, key);
     }
 
-    if (
-      request.method === "POST" &&
-      api === "/plugins/thread-list/rpc/listPreferences"
-    ) {
+    if (request.method === "POST" && THREAD_LIST_LAYOUT_PATHS.has(api)) {
       await request.arrayBuffer();
       return json({ ok: true, result: { preferences: {} } });
     }

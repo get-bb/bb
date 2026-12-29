@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { experimental_normalizeHostPath as normalizeHostPath } from "@get-bb/plugin-sdk";
-import type {
-  PluginInteractionCancelReason,
-  PluginInteractionDescription,
-  PluginUi,
-} from "@get-bb/plugin-sdk";
+import {
+  normalizeHostPath,
+  type InteractionCancelReason,
+  type InteractionDescription,
+} from "@get-bb/plugin/server";
+import type { Client, Interactions } from "@get-bb/plugin";
 import { z } from "zod";
 import type { ConnectionOverrides, Override } from "./access.js";
 import {
@@ -40,7 +40,7 @@ import { launchDigest } from "./stdio/contract.js";
 import { LaunchRefusedError } from "./stdio/launch.js";
 import { commandLine, launchWarnings } from "./stdio/spec.js";
 import type { LaunchSpec } from "./stdio/spec.js";
-import { APPROVAL_RENDERER_ID, SECRET_RENDERER_ID } from "./renderer-ids.js";
+import { approvalCard, secretCard } from "./renderer-ids.js";
 import type { SignInPrompt } from "./sign-in-card.js";
 import type {
   Connection,
@@ -136,7 +136,7 @@ export interface UpdateRequest {
 
 export interface ManageDependencies {
   service: ConnectionService;
-  ui: Pick<PluginUi, "requestInput">;
+  interactions: Client<typeof Interactions>;
   overridesOf(connectionId: string): ConnectionOverrides;
   disabledTools(connectionId: string): ReadonlySet<string>;
   projectName(projectId: string): Promise<string | null>;
@@ -393,7 +393,7 @@ function refused(
 }
 
 function closedMessage(
-  reason: PluginInteractionCancelReason,
+  reason: InteractionCancelReason,
   what: string,
 ): ManageOutcome {
   if (reason === "user") {
@@ -506,7 +506,7 @@ function listFound(server: FoundServer): Record<string, unknown> {
 }
 
 export function createManage(deps: ManageDependencies): Manage {
-  const { service, ui } = deps;
+  const { service, interactions } = deps;
   const open = new Map<string, { id: string; controller: AbortController }>();
   const approvalTimeoutMs = deps.approvalTimeoutMs ?? APPROVAL_TIMEOUT_MS;
   const secretTimeoutMs = deps.secretTimeoutMs ?? SECRET_TIMEOUT_MS;
@@ -666,41 +666,37 @@ export function createManage(deps: ManageDependencies): Manage {
         ? {}
         : { cardAddress: card.cardAddress }),
     };
-    const result = await ui.requestInput(
-      {
-        threadId: context.threadId,
-        rendererId: APPROVAL_RENDERER_ID,
-        title: clamp(card.title),
-        payload,
-        timeoutMs: approvalTimeoutMs,
-        presentation: {
-          label: {
-            pending: clamp(`Waiting for approval to ${card.summary}`),
-            completed: clamp(`Answered: ${card.summary}`),
-          },
-        },
-        describeSubmission: (value): PluginInteractionDescription => {
-          const answer = approvalResponseSchema.safeParse(value);
-          const approved = answer.success && answer.data.decision === "approve";
-          const audienceLabel =
-            answer.success && answer.data.decision === "approve"
-              ? labelOf(answer.data.digest)
-              : null;
-          return {
-            title: clamp(
-              `${approved ? "Approved" : "Declined"}: ${card.summary}`,
-            ),
-            detail: [
-              ...card.transcript,
-              ...(audienceLabel === null ? [] : [`For: ${audienceLabel}`]),
-            ]
-              .map((line) => `- ${line}`)
-              .join("\n"),
-          };
+    const result = await interactions.request(approvalCard, payload, {
+      threadId: context.threadId,
+      title: clamp(card.title),
+      timeoutMs: approvalTimeoutMs,
+      presentation: {
+        label: {
+          pending: clamp(`Waiting for approval to ${card.summary}`),
+          completed: clamp(`Answered: ${card.summary}`),
         },
       },
-      { signal: proposal.signal },
-    );
+      describeSubmission: (value): InteractionDescription => {
+        const answer = approvalResponseSchema.safeParse(value);
+        const approved = answer.success && answer.data.decision === "approve";
+        const audienceLabel =
+          answer.success && answer.data.decision === "approve"
+            ? labelOf(answer.data.digest)
+            : null;
+        return {
+          title: clamp(
+            `${approved ? "Approved" : "Declined"}: ${card.summary}`,
+          ),
+          detail: [
+            ...card.transcript,
+            ...(audienceLabel === null ? [] : [`For: ${audienceLabel}`]),
+          ]
+            .map((line) => `- ${line}`)
+            .join("\n"),
+        };
+      },
+      signal: proposal.signal,
+    });
     const no = (outcome: ManageOutcome): Approval => ({ ok: false, outcome });
     if (result.outcome === "cancelled") {
       if (proposal.superseded()) {
@@ -773,28 +769,24 @@ export function createManage(deps: ManageDependencies): Manage {
       })),
       saveLabel: "Save",
     };
-    const result = await ui.requestInput(
-      {
-        threadId: context.threadId,
-        rendererId: SECRET_RENDERER_ID,
-        title: clamp(payload.title),
-        payload,
-        timeoutMs: secretTimeoutMs,
-        presentation: {
-          label: {
-            pending: clamp(`Waiting for the key for ${input.connectionName}`),
-            completed: clamp(`Key for ${input.connectionName}`),
-          },
+    const result = await interactions.request(secretCard, payload, {
+      threadId: context.threadId,
+      title: clamp(payload.title),
+      timeoutMs: secretTimeoutMs,
+      presentation: {
+        label: {
+          pending: clamp(`Waiting for the key for ${input.connectionName}`),
+          completed: clamp(`Key for ${input.connectionName}`),
         },
-        describeSubmission: (): PluginInteractionDescription => ({
-          title: clamp(
-            `Entered ${specs.length === 1 ? "the key" : `${specs.length} keys`} for ${input.connectionName}`,
-          ),
-          detail: specs.map((spec) => `- ${spec.name}`).join("\n"),
-        }),
       },
-      { signal: proposal.signal },
-    );
+      describeSubmission: (): InteractionDescription => ({
+        title: clamp(
+          `Entered ${specs.length === 1 ? "the key" : `${specs.length} keys`} for ${input.connectionName}`,
+        ),
+        detail: specs.map((spec) => `- ${spec.name}`).join("\n"),
+      }),
+      signal: proposal.signal,
+    });
     if (result.outcome === "cancelled") {
       return {
         ok: false,

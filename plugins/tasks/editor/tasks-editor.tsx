@@ -23,7 +23,8 @@ import {
 } from "./extensions.js";
 import { isNonImeKey } from "@/lib/ime-keyboard";
 import { handleEditorLinkClick } from "./links.js";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 
 const STYLE_MARKER = "data-bb-tasks-editor-styles";
 const EDITOR_CSS = `
@@ -242,7 +243,7 @@ export function TasksEditor({
   onSubmitRef.current = onSubmit;
   const readyRef = useRef(onEditorReady);
   readyRef.current = onEditorReady;
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   const initialValueRef = useRef(value);

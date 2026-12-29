@@ -1,10 +1,10 @@
+import type { Cli, Client, Implementation, Storage } from "@get-bb/plugin";
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  defineRpcContract,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+  type Logger,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
   ACP_REGISTRY_URL,
@@ -15,6 +15,11 @@ import {
   type AcpRegistryAgent,
   type AcpRegistryAgentView,
 } from "./registry.js";
+import {
+  registryAgentSchema,
+  type AcpRegistry,
+  type AcpRegistryView,
+} from "./registry-contract.js";
 
 const REGISTRY_CACHE_KEY = "registry";
 const REGISTRY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -24,57 +29,6 @@ const JSON_OPTION = {
   type: "boolean",
   description: "Emit machine-readable JSON",
 } as const;
-
-const registryAgentSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  version: z.string(),
-  description: z.string(),
-  repository: z.string().nullable(),
-  website: z.string().nullable(),
-  authors: z.array(z.string()),
-  license: z.string().nullable(),
-  launch: z
-    .object({
-      kind: z.enum(["npx", "uvx"]),
-      package: z.string(),
-      args: z.array(z.string()),
-      env: z.record(z.string(), z.string()),
-    })
-    .nullable(),
-  binaryPlatforms: z.array(z.string()),
-});
-
-const registryAgentViewSchema = registryAgentSchema.extend({
-  providerId: z.string(),
-  status: z.enum([
-    "available",
-    "added",
-    "update-available",
-    "built-in",
-    "manual-install",
-  ]),
-  command: z.string().nullable(),
-  icon: z.string().nullable(),
-});
-
-const registryViewSchema = z.object({
-  fetchedAt: z.number().nullable(),
-  error: z.string().nullable(),
-  agents: z.array(registryAgentViewSchema),
-});
-export type AcpRegistryView = z.infer<typeof registryViewSchema>;
-
-const agentIdInputSchema = z.object({ id: z.string().min(1) }).strict();
-
-export const acpRegistryRpcContract = defineRpcContract({
-  listRegistry: {
-    input: z.object({ refresh: z.boolean() }).strict(),
-    output: registryViewSchema,
-  },
-  addRegistryAgent: { input: agentIdInputSchema, output: registryViewSchema },
-  removeAgent: { input: agentIdInputSchema, output: registryViewSchema },
-});
 
 const cachedRegistrySchema = z.object({
   fetchedAt: z.number(),
@@ -88,8 +42,12 @@ interface LoadedRegistry {
 }
 
 interface AcpRegistryServiceDeps {
-  bb: Pick<BbPluginApi, "storage" | "rpc" | "cli" | "log">;
-  readCustomAgents(): Promise<string>;
+  ctx: {
+    readonly storage: Client<typeof Storage>;
+    readonly cli: Client<typeof Cli>;
+    readonly log: Logger;
+  };
+  readCustomAgents(): string;
   writeCustomAgents(value: string): Promise<void>;
   reservedProviderIds: ReadonlySet<string>;
 }
@@ -136,15 +94,17 @@ export function formatRegistryView(view: AcpRegistryView): string {
   return lines.join("\n");
 }
 
-export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
-  const { bb } = deps;
+export function registerAcpRegistry(
+  deps: AcpRegistryServiceDeps,
+): Implementation<typeof AcpRegistry> {
+  const { ctx } = deps;
 
   async function readCache(): Promise<{
     fetchedAt: number;
     agents: AcpRegistryAgent[];
   } | null> {
     const cached = cachedRegistrySchema.safeParse(
-      await bb.storage.kv.get<unknown>(REGISTRY_CACHE_KEY),
+      await ctx.storage.kv.get<unknown>(REGISTRY_CACHE_KEY),
     );
     return cached.success ? cached.data : null;
   }
@@ -161,12 +121,12 @@ export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
     try {
       const parsed = parseAcpRegistry(await fetchRegistryDocument());
       const fetchedAt = Date.now();
-      await bb.storage.kv.set(REGISTRY_CACHE_KEY, {
+      await ctx.storage.kv.set(REGISTRY_CACHE_KEY, {
         fetchedAt,
         agents: parsed.agents,
       });
       if (parsed.skipped > 0) {
-        bb.log.debug(
+        ctx.log.debug(
           `Skipped ${parsed.skipped} ACP registry entries bb could not read.`,
         );
       }
@@ -187,7 +147,7 @@ export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
       error: loaded.error,
       agents: describeRegistryAgents({
         agents: loaded.agents,
-        settingValue: await deps.readCustomAgents(),
+        settingValue: deps.readCustomAgents(),
         reservedProviderIds: deps.reservedProviderIds,
       }),
     };
@@ -207,23 +167,17 @@ export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
       throw new Error(`${agent.name} is already built into bb.`);
     }
     await deps.writeCustomAgents(
-      settingWithRegistryAgent(await deps.readCustomAgents(), agent),
+      settingWithRegistryAgent(deps.readCustomAgents(), agent),
     );
     return view(false);
   }
 
   async function removeAgent(id: string): Promise<AcpRegistryView> {
     await deps.writeCustomAgents(
-      settingWithoutAgent(await deps.readCustomAgents(), id),
+      settingWithoutAgent(deps.readCustomAgents(), id),
     );
     return view(false);
   }
-
-  bb.rpc.register(acpRegistryRpcContract, {
-    listRegistry: ({ refresh }) => view(refresh),
-    addRegistryAgent: ({ id }) => addAgent(id),
-    removeAgent: ({ id }) => removeAgent(id),
-  });
 
   async function changeAgents(
     change: () => Promise<AcpRegistryView>,
@@ -234,7 +188,7 @@ export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
     try {
       next = await change();
     } catch (error) {
-      throw new PluginCliError(errorMessage(error), {
+      throw new CliError(errorMessage(error), {
         code: "acp_agent_change_failed",
         hint: "Run `bb acp registry` to see the agents and their ids.",
       });
@@ -245,7 +199,7 @@ export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
     };
   }
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "acp",
       summary: "Add ACP agents from the official registry",
@@ -320,4 +274,10 @@ export function registerAcpRegistry(deps: AcpRegistryServiceDeps): void {
       },
     }),
   );
+
+  return {
+    listRegistry: ({ refresh }) => view(refresh),
+    addRegistryAgent: ({ id }) => addAgent(id),
+    removeAgent: ({ id }) => removeAgent(id),
+  };
 }

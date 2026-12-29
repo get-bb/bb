@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Hosts, Storage, ServerAccess } from "@get-bb/plugin";
 import { z } from "zod";
 import type { HostedConnectApi } from "./hosted.js";
 import { redeemMachineCode } from "./machine-code.js";
@@ -25,7 +25,7 @@ export function createServerAccessCloud(
 export const HOST_NAME_LOOKUP_TIMEOUT_MS = 2_000;
 
 async function lookupHostName(
-  bb: BbPluginApi,
+  hosts: Pick<Client<typeof Hosts>, "get">,
   hostId: string,
   signal: AbortSignal,
 ): Promise<string | null> {
@@ -38,7 +38,7 @@ async function lookupHostName(
   });
   try {
     const host = await Promise.race([
-      bb.sdk.hosts.get({ hostId }).catch(() => null),
+      hosts.get(hostId).catch(() => null),
       giveUp,
     ]);
     return host?.name.trim() || null;
@@ -60,14 +60,14 @@ const grantSchema = z.object({
 });
 
 export function createServerAccessRecheck(
-  bb: BbPluginApi,
+  serverAccess: Pick<Client<typeof ServerAccess>, "recheck">,
 ): (status: { paired: boolean; enabled: boolean; url: string | null }) => void {
   let last: string | null = null;
   return (status) => {
     const signature = `${status.paired}:${status.enabled}:${status.url ?? ""}`;
     const changed = last !== null && last !== signature;
     last = signature;
-    if (changed) bb.experimental_serverAccess.recheck();
+    if (changed) serverAccess.recheck();
   };
 }
 
@@ -79,13 +79,17 @@ function grantKey(hostId: string): string {
   return `server-access-grant:${hostId}`;
 }
 
-export async function registerServerAccess(
-  bb: BbPluginApi,
+export function registerServerAccess(
+  bb: {
+    readonly hosts: Pick<Client<typeof Hosts>, "get">;
+    readonly serverAccess: Pick<Client<typeof ServerAccess>, "register">;
+    readonly storage: Pick<Client<typeof Storage>, "kv">;
+  },
   deps: {
     cloud: ServerAccessCloud;
     status(): { paired: boolean; enabled: boolean; url: string | null };
   },
-) {
+): void {
   const { cloud } = deps;
   const intentSchema = z.object({
     key: z.string(),
@@ -132,7 +136,7 @@ export async function registerServerAccess(
       return acquisitionFailure(message);
     }
   }
-  bb.experimental_serverAccess.register({
+  bb.serverAccess.register({
     id: "connect",
     displayName: "bb connect",
     description: "Use a private getbb.app address.",
@@ -180,7 +184,7 @@ export async function registerServerAccess(
         await bb.storage.kv.set(grantKey(hostId), { intent });
         signal.throwIfAborted();
         const pending = intent;
-        const deviceName = await lookupHostName(bb, hostId, signal);
+        const deviceName = await lookupHostName(bb.hosts, hostId, signal);
         signal.throwIfAborted();
         const redeemed = await cloud
           .redeemMachineCode({ ...pending, deviceName, signal })

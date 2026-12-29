@@ -1,8 +1,13 @@
 import {
   adoptHeldEnvironment,
+  createThread,
+  listProviderLifecycleEnvironments,
+  noopNotifier,
+  setEnvironmentColumns,
   environmentHookOperations,
   environments,
   events,
+  hosts,
   threads,
   threadTurnRequests,
   getEnvironment,
@@ -375,6 +380,117 @@ describe("environments created before threads", () => {
       }
     });
   });
+
+  it.each([null, 300_000])(
+    "picks up every unused environment that a sweep would change when the grace is %s",
+    async (retireGraceMs) => {
+      await withTestHarness(async (harness) => {
+        const { host, project } = seed(harness);
+        const now = Date.now();
+        const record: PluginEnvironmentProviderRecord = {
+          pluginId: POOL_PLUGIN,
+          provider: validatePluginEnvironmentProviderDeclaration({
+            apiVersion: 2,
+            id: POOL_PROVIDER,
+            displayName: "Pool worktree",
+            description: "Prepare a workspace.",
+            icon: "Folder",
+            requires: { projectCheckout: true },
+            policy: { retireGraceMs },
+            create: async () => ({ status: "failed", message: "unused" }),
+            remove: async () => ({ status: "removed" }),
+          }),
+        };
+        setPluginEnvironmentProviderBridge({
+          listEnvironmentProviders: () => [record],
+          getEnvironmentProvider: () => record,
+          invokeProvider: (_pluginId, _label, run) => invokePluginInline(run),
+          decisionTimeoutMs: 10_000,
+        });
+        const { host: leaving } = seedHostSession(harness.deps, {
+          id: "host_leaving",
+        });
+        harness.db
+          .update(hosts)
+          .set({ phase: "removing" })
+          .where(eq(hosts.id, leaving.id))
+          .run();
+        const states = [null, now - 60_000, now + 600_000].flatMap((retireAt) =>
+          [POOL_PLUGIN, "earlier-plugin"].flatMap((pluginId) =>
+            [0, 99].flatMap((teardownAttempt) =>
+              (["ready", "error", "destroyed"] as const).flatMap((status) =>
+                (["none", "idle", "stopping", "machine-removing"] as const).map(
+                  (use) => ({
+                    retireAt,
+                    pluginId,
+                    teardownAttempt,
+                    status,
+                    use,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        );
+        const ids = states.map((state, index) => {
+          const { id } = seedEnvironment(harness.deps, {
+            hostId: state.use === "machine-removing" ? leaving.id : host.id,
+            projectId: project.id,
+            path: `/tmp/holds/state-${index}`,
+            status: state.status,
+            environmentProviderId: POOL_PROVIDER,
+            environmentProviderPluginId: state.pluginId,
+          });
+          setEnvironmentColumns(harness.db, id, {
+            retireAt: state.retireAt,
+            teardownAttempt: state.teardownAttempt,
+          });
+          if (state.use === "idle" || state.use === "stopping") {
+            const thread = createThread(harness.db, noopNotifier, {
+              createdByUserId: getOwnerUserId(harness.db),
+              projectId: project.id,
+              providerId: "codex",
+              environmentId: id,
+              status: state.use,
+            });
+            if (state.use === "stopping")
+              harness.db
+                .update(threads)
+                .set({ archivedAt: now })
+                .where(eq(threads.id, thread.id))
+                .run();
+          }
+          return id;
+        });
+        const due = new Set(
+          listProviderLifecycleEnvironments(harness.db, {
+            providerId: POOL_PROVIDER,
+            pluginId: POOL_PLUGIN,
+            blockedTeardownMessage: "blocked",
+            retireGraceMs,
+            now,
+          }).map((row) => row.id),
+        );
+
+        const changed: unknown[] = [];
+        for (const [index, id] of ids.entries()) {
+          const before = getEnvironment(harness.db, id);
+          await sweepProviderEnvironment(harness.deps, id);
+          if (due.has(id)) continue;
+          const { updatedAt: _before, ...rowBefore } = before!;
+          const { updatedAt: _after, ...rowAfter } = getEnvironment(
+            harness.db,
+            id,
+          )!;
+          if (JSON.stringify(rowBefore) !== JSON.stringify(rowAfter))
+            changed.push(states[index]);
+        }
+        expect(changed).toEqual([]);
+        expect(due.size).toBeGreaterThan(0);
+        expect(due.size).toBeLessThan(ids.length);
+      });
+    },
+  );
 
   it("lets threads join a user-held environment, which stays held", async () => {
     await withTestHarness(async (harness) => {

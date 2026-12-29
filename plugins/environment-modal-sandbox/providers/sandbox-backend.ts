@@ -1,29 +1,27 @@
 import type {
   MachineExecutor,
-  PluginMachineValidateDecision,
+  MachineValidateDecision,
   ServerAccessRouteKind,
-  StandardSchemaV1,
-} from "@get-bb/plugin-sdk";
-import type {
-  PluginMachineProviderAvailability,
-  PluginMachineProviderProgress,
-  PluginMachineProviderResource,
-} from "@get-bb/plugin-sdk/machine-provider";
+  MachineProviderAvailability,
+  MachineProviderProgress,
+  MachineProviderResource,
+} from "@get-bb/plugin";
+import type { StandardSchemaV1 } from "@get-bb/plugin/ui";
 
 export interface SandboxOperationContext {
-  report: PluginMachineProviderProgress;
+  report: MachineProviderProgress;
   signal: AbortSignal;
 }
 
 export interface SandboxCheckpointContext<
-  Resource extends PluginMachineProviderResource,
+  Resource extends MachineProviderResource,
 > extends SandboxOperationContext {
   checkpoint(resource: Resource): Promise<void>;
 }
 
 export interface SandboxCreateContext<
   Inputs,
-  Resource extends PluginMachineProviderResource,
+  Resource extends MachineProviderResource,
 > extends SandboxCheckpointContext<Resource> {
   key: string;
   attempt: number;
@@ -31,14 +29,14 @@ export interface SandboxCreateContext<
 }
 
 export interface SandboxLifecycleContext<
-  Resource extends PluginMachineProviderResource,
+  Resource extends MachineProviderResource,
 > extends SandboxCheckpointContext<Resource> {
   hostId: string;
   resource: Resource;
 }
 
 export interface SandboxResourceContext<
-  Resource extends PluginMachineProviderResource,
+  Resource extends MachineProviderResource,
 > extends SandboxOperationContext {
   hostId: string;
   resource: Resource;
@@ -58,14 +56,14 @@ export interface SandboxBackendDefinition<Inputs> {
 
 export interface SandboxBackend<
   Inputs,
-  Resource extends PluginMachineProviderResource,
+  Resource extends MachineProviderResource,
 > {
   definition: SandboxBackendDefinition<Inputs>;
   parseInputs(value: unknown): Inputs;
-  parseResource(value: PluginMachineProviderResource): Resource;
+  parseResource(value: MachineProviderResource): Resource;
   allocationKey(resource: Resource): string;
-  availability(): Promise<PluginMachineProviderAvailability>;
-  validate(inputs: Inputs): Promise<PluginMachineValidateDecision>;
+  availability(): Promise<MachineProviderAvailability>;
+  validate(inputs: Inputs): Promise<MachineValidateDecision>;
   create(
     context: SandboxCreateContext<Inputs, Resource>,
   ): Promise<{ resource: Resource; executor: MachineExecutor }>;

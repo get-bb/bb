@@ -1066,12 +1066,14 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `composer.provider`                   | Plugin key or `__automatic__` (default): the composer that draws the input box                                                                                                                                |
 | `diff.provider`                       | Plugin key, `__builtin__` (bb's diff), or `__automatic__` (default)                                                                                                                                           |
 | `sourceCode.provider`                 | Plugin key, `__builtin__` (bb's source viewer), or `__automatic__` (default)                                                                                                                                  |
+| `terminal.provider`                   | Plugin key or `__automatic__` (default): the plugin that draws terminals                                                                                                                                      |
 | `threadHeader.titleProvider`          | Plugin key, `__builtin__` (bb's thread title), or `__automatic__` (default)                                                                                                                                   |
 | `threadRail.outlineProvider`          | Plugin key, `__builtin__` (bb's thread outline), or `__automatic__` (default)                                                                                                                                 |
 | `fileOpener.byExtension`              | JSON map of extension to plugin key or `__builtin__` (bb's preview), such as `{"md":"simple-notes/docs"}`; a missing extension is Automatic                                                                   |
 | `fileOpener.byFilename`               | JSON map of lowercase file name or `*` pattern to plugin key or `__builtin__`, such as `{".env.*":"monaco-editor/monaco"}`; claimed names route before extensions, and a missing name is Automatic            |
 | `codeFence.byLanguage`                | JSON map of code fence language to plugin key or `__builtin__` (bb's code block); a missing language is Automatic                                                                                             |
 | `messageDirective.byName`             | JSON map of directive name to plugin key or `__builtin__` (show as text); a name several plugins claim shows a plugin picker in the message until it is listed                                                |
+| `pluginPart.byName`                   | JSON map of a replaceable part of a plugin, `<pluginId>:<slot>`, to plugin key or `__builtin__` (the owner's own part); a missing part is Automatic                                                           |
 | `sidebar.pluginPanelOrder`            | Navigation destination order                                                                                                                                                                                  |
 | `sidebar.visiblePluginPanels`         | Navigation destinations shown, or `null` for every destination                                                                                                                                                |
 | `sidebar.footerOrder`                 | Footer action order                                                                                                                                                                                           |
@@ -1082,7 +1084,8 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `threadContextCard.collapsedSections` | Folded thread context card sections (`<pluginId>/<sectionId>`, or `bb--core/<sectionId>` for bb's own); sections start open and the list is shared by every thread                                            |
 | `infoPanel.collapsedSections`         | Collapsed thread Info panel sections as `<pluginId>/<sectionId>`, such as `bb--core/forks` or `bb--git/commits`; legacy bare ids still resolve                                                                |
 
-A legacy `__builtin__` thread list selection resolves to the bundled plugin.
+A legacy `__builtin__` thread list or terminal selection resolves to the bundled
+plugin.
 
 The provider keys above pick which plugin draws a surface only one plugin can
 draw, with one rule for every slot and every map key, bb's bundled plugins
@@ -1263,8 +1266,9 @@ The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
 (currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
-`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, and `mcpGateway`) turn on, and the rest stay off. An experiment you set yourself keeps your value
-either way.
+`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, `mcpGateway`,
+`sidebarPagination`, and `storedTimeline`) turn on, and the rest stay off. An
+experiment you set yourself keeps your value either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
 
@@ -1326,6 +1330,22 @@ either way.
   Header values such as API keys are stored encrypted on the server and are
   never returned. While it is off, the plugin registers nothing: no
   `bb mcp-gateway` command and no MCP address; stored connections are kept.
+- `storedTimeline` (on for early adopters) keeps each thread's timeline rows in
+  the server's database, and in memory until nobody has read the thread for ten
+  minutes, instead of rebuilding them from the thread's events. The rows are a
+  copy that can be made again: when the setting that shaped them, the thread's
+  history or bb's own row format changes, bb makes them again from the events.
+  Each time a thread settles, bb compares the kept rows of its latest page with
+  rebuilt ones; if they differ it logs `A kept thread timeline is wrong` with
+  the thread and the field, and rebuilds that thread's timeline as before until
+  the next restart. While it is off, timelines are rebuilt as before and kept
+  rows are removed in the background.
+- `sharing` lets the owner invite other people to this bb with a link and choose
+  what each of them can see and do (Viewer, Editor or Admin on a thread, a project
+  or the whole bb). It needs Require sign-in, which can't be turned off while other
+  people use the bb. While the experiment is off, only the owner can use the bb: other
+  people's requests answer 401 `sharing_off`, and their roles are kept. See
+  `bb guide people`.
 - `bbHarness` (on for early adopters) turns on the bb harness plugin: an
   agent that runs inside the bb server and reaches machines only through its
   tools, so a thread needs no project, environment or machine. While it is

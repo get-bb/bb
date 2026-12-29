@@ -1,4 +1,7 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import plugin from "./server";
 
@@ -25,14 +28,19 @@ it("reads an absolute host file with an explicit host and no environment", async
     sdk: { files: { read } },
   });
   try {
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
     await expect(
       harness.callRpc("read", { path, source }),
     ).resolves.toMatchObject({ kind: "text", content, absolutePath: path });
     await expect(
       harness.callRpc("read", { path: "example.ts", source }),
     ).rejects.toThrow("Host file paths must be absolute");
-    expect(read).toHaveBeenCalledExactlyOnceWith({ hostId, rootPath, path });
+    expect(read).toHaveBeenCalledExactlyOnceWith({
+      hostId,
+      rootPath,
+      path,
+      signal: expect.any(AbortSignal),
+    });
   } finally {
     await harness.lifecycle.dispose();
   }
@@ -55,7 +63,7 @@ it("lists an explicit host file's folder on that host", async () => {
     sdk: { files: { listPaths } },
   });
   try {
-    await plugin(bb);
+    await startPlugin(plugin, { bb });
     await expect(
       harness.callRpc("tree", { path: "/fixture/project/example.ts", source }),
     ).resolves.toEqual({

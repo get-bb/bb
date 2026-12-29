@@ -49,6 +49,7 @@ import {
   findStoredItemTurnIdInRange,
   getStoredItemTreeSequenceRange,
   getStoredProviderSession,
+  getStoredTurnRequestEventBefore,
   getStoredTurnRequestEventForTurn,
   hasTimelineGroupingContextChangesInRange,
   getTurnFinalAgentMessageEventRow,
@@ -77,7 +78,7 @@ import {
   listOpenBackgroundTaskItemRowsForHost,
   listOpenBackgroundTaskItemRowsForThread,
   listOpenTurnInputAcceptedRowsByThreadIds,
-  listOwnerStoppedBackgroundTaskRowsForHost,
+  listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost,
   listStoredThreadInteractionLifecycleRows,
   listStoredThreadNoticeAndInteractionRows,
   listStoredBufferedTextDeltaRowsByItems,
@@ -88,6 +89,7 @@ import {
   listStoredEventRowMetadata,
   listStoredEventRows,
   listStoredEventRowsByParentToolCallIds,
+  listStoredEventRowsAtSequences,
   listStoredEventRowsInSequenceRange,
   listStoredItemLifecycleRowsByItems,
   listStoredRootConversationOutlineEventRows,
@@ -629,6 +631,15 @@ const LIVE_TURN_COST_CASES: readonly QueryCostCase[] = [
     variant: LIVE_TURN,
     run: (db, fixture) =>
       getLastStoredTurnRequestEvent(db, fixture.liveTurn.threadId),
+  },
+  {
+    name: `${EVENTS}#getStoredTurnRequestEventBefore`,
+    variant: LIVE_TURN,
+    run: (db, fixture) =>
+      getStoredTurnRequestEventBefore(db, {
+        beforeSequence: Number.MAX_SAFE_INTEGER,
+        threadId: fixture.liveTurn.threadId,
+      }),
   },
   {
     name: `${EVENTS}#listCommandItemDataByItemIds`,
@@ -1260,6 +1271,17 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
       }),
   },
   {
+    name: `${EVENTS}#listStoredEventRowsAtSequences`,
+    run: (db, fixture) =>
+      listStoredEventRowsAtSequences(db, {
+        maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
+        sequences: fixture.turns
+          .slice(-20)
+          .map(({ completedSequence }) => completedSequence),
+        threadId: fixture.threadId,
+      }),
+  },
+  {
     name: `${EVENTS}#listAppendedEventRows`,
     run: (db, fixture) =>
       listAppendedEventRows(db, {
@@ -1467,13 +1489,13 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: fixture.hostId }),
   },
   {
-    name: `${EVENTS}#listOwnerStoppedBackgroundTaskRowsForHost`,
+    name: `${EVENTS}#listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost`,
     growsWith: {
       history:
         "Probes each live thread on the host for settled background tasks, and the seed grows the host's threads",
     },
     run: (db, fixture) =>
-      listOwnerStoppedBackgroundTaskRowsForHost(db, {
+      listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost(db, {
         hostId: fixture.hostId,
         settledSinceMs: 0,
       }),

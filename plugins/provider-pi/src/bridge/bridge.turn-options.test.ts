@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type {
   BridgeJsonRpcObject,
   BridgeJsonRpcOutputMessage,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 import {
   FULL_PERMISSION_OPTIONS,
   type FakePiBridgeHarness,
@@ -69,7 +69,8 @@ function providerThreadIdFor(threadId: string): string {
   const providerThreadId = (identity?.params as { providerThreadId?: unknown })
     .providerThreadId;
   expect(typeof providerThreadId).toBe("string");
-  if (typeof providerThreadId !== "string") throw new Error("missing provider thread identity");
+  if (typeof providerThreadId !== "string")
+    throw new Error("missing provider thread identity");
   return providerThreadId;
 }
 
@@ -118,12 +119,69 @@ it(
 );
 
 it(
+  "switches to a model added after the session started",
+  async () => {
+    const threadId = "thr_turn_options_catalog";
+    const path = join(harness.workspaceDir, "models.json");
+    vi.stubEnv("FAKE_PI_MODELS_FILE", path);
+    const mini = {
+      provider: "fake-provider",
+      id: "fake-mini",
+      name: "Mini",
+      input: ["text"],
+      reasoning: false,
+      contextWindow: 32_000,
+    };
+    writeFileSync(path, JSON.stringify([mini]));
+    await harness.startThread(threadId, { options: MINI });
+    const providerThreadId = providerThreadIdFor(threadId);
+    expect((await turnStart(1, threadId, "first", MINI)).error).toBeUndefined();
+    const seen = await harness.waitForTurnBoundary(threadId);
+
+    const full = {
+      ...mini,
+      id: "fake-model",
+      name: "Full",
+      reasoning: true,
+      contextWindow: 200_000,
+    };
+    writeFileSync(path, JSON.stringify([mini, full]));
+    const catalog = await harness.request(2, "model/list", {
+      cwd: harness.workspaceDir,
+      envVars: {},
+    });
+    expect(catalog.result).toMatchObject({
+      models: expect.arrayContaining([
+        expect.objectContaining({ id: FULL_MODEL.model }),
+      ]),
+    });
+
+    const switched = await turnStart(3, threadId, "second", FULL_MODEL);
+    expect(switched.error).toBeUndefined();
+    await harness.waitForTurnBoundary(threadId, seen);
+    expect(contextWindowSizes(threadId).at(-1)).toBe(200_000);
+    expect(sessionReplacements(threadId)).toMatchObject([
+      { providerThreadId, contextLost: false },
+    ]);
+    expect(
+      harness
+        .deltasOf(threadId)
+        .slice(seen)
+        .filter((delta) => delta.kind === "input.accepted"),
+    ).toHaveLength(1);
+  },
+  TURN_OPTIONS_TEST_TIMEOUT_MS,
+);
+
+it(
   "rebuilds the session on the model a later turn carries",
   async () => {
     const threadId = "thr_turn_options_model";
     const start = await harness.startThread(threadId, { options: MINI });
     const originalProviderThreadId = providerThreadIdFor(threadId);
-    expect(start.result).toMatchObject({ providerThreadId: originalProviderThreadId });
+    expect(start.result).toMatchObject({
+      providerThreadId: originalProviderThreadId,
+    });
 
     expect((await turnStart(1, threadId, "first", MINI)).error).toBeUndefined();
     let seen = await harness.waitForTurnBoundary(threadId, 0);

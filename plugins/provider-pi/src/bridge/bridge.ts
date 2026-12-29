@@ -13,13 +13,13 @@ import {
   THREAD_DELTA_GRAMMAR_V3,
   THREAD_DELTA_NOTIFICATION_METHOD,
   buildShellEnvOverrides,
-  experimental_buildProviderCliEnv as buildProviderCliEnv,
+  buildProviderCliEnv,
   bridgeRequestEnvelopeSchema,
   createBridgeIo,
   createBridgeLineHandler,
   createPendingToolCallTracker,
   decodeBridgeJsonRpcResponse,
-  experimental_defineProviderBridge,
+  defineProviderBridge,
   initializeParamsSchema,
   providerInstallationRunParamsSchema,
   providerInstallationStatusParamsSchema,
@@ -39,7 +39,7 @@ import {
   type InitializeResult,
   type ThreadDelta,
   type ThreadEventContextWindowUsage,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { createPiDeltaTranslator } from "../delta-translation.js";
 import {
@@ -1293,7 +1293,7 @@ function piSessionPaths(): {
   return { env: process.env, bridgeDataDir };
 }
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const providerBridge = defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeDataDir = context.dataDir;

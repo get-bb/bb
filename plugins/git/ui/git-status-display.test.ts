@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { experimental_PluginRpcCallError } from "@get-bb/plugin-sdk";
+import { CallError } from "@get-bb/plugin/server";
 import type { WorkspaceStatus } from "../contract.js";
 import {
   makeWorkspaceMergeBase,
@@ -85,7 +85,7 @@ describe("gitStatusErrorMessage", () => {
   it("shows the Git plugin's refusal message", () => {
     expect(
       gitStatusErrorMessage(
-        new experimental_PluginRpcCallError({
+        new CallError({
           code: "conflict",
           message: "Environment is still starting.",
         }),
@@ -96,7 +96,7 @@ describe("gitStatusErrorMessage", () => {
   it("hides transport and handler failures behind a generic message", () => {
     expect(
       gitStatusErrorMessage(
-        new experimental_PluginRpcCallError({
+        new CallError({
           code: "transport_error",
           message: "bb connect hit a temporary problem",
         }),

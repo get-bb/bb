@@ -1,4 +1,4 @@
-import { defineService, remote, state } from "@get-bb/plugin-sdk/next";
+import { defineService, method, state } from "@get-bb/plugin";
 import * as v from "valibot";
 
 export const MAX_SELECTED_HOSTS = 256;
@@ -28,15 +28,17 @@ const hostConfigurationSchema = v.strictObject({
   hosts: v.array(hostSummarySchema),
 });
 
-export const keepAwake = defineService("keep-awake:configuration", {
-  getConfiguration: state({
-    method: "getConfiguration",
-    input: v.null(),
+export const KeepAwake = defineService("keep-awake", {
+  configuration: state({
+    description:
+      "Whether Keep Awake is on, for which machines, and every machine",
     output: hostConfigurationSchema,
+    alias: "getConfiguration",
   }),
-  setConfiguration: remote({
-    method: "setConfiguration",
+  update: method({
+    description: "Turn Keep Awake on or off and choose its machines",
     input: keepAwakeConfigurationSchema,
     output: hostConfigurationSchema,
+    alias: "setConfiguration",
   }),
 });

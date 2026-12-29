@@ -11,6 +11,7 @@ import {
   getThreadEventRewriteGeneration,
   pendingInteractions,
   threadPruningCursors,
+  threadPruningWork,
   threads,
 } from "@bb/db";
 import {
@@ -379,6 +380,34 @@ describe("thread pruning sweep", () => {
       expect(caughtUp).toEqual(await getTimeline(harness, thread.id));
       notify.mockRestore();
       debug.mockRestore();
+    });
+  });
+
+  it("drains queued policies when cursor picks together would exhaust the sweep", async () => {
+    await withTestHarness(async (harness) => {
+      const thread = seed(harness, 2);
+      let elapsed = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+      harness.db.$client.function("charge_cursor_write", () => {
+        elapsed += 11;
+        return 0;
+      });
+      harness.db.run(sql`
+        CREATE TEMP TRIGGER charge_pruning_cursor AFTER UPDATE ON thread_pruning_cursors
+        WHEN NEW.scope = '' BEGIN SELECT charge_cursor_write(); END
+      `);
+
+      for (let pass = 0; pass < 5; pass++)
+        await runPruning(harness, THREAD_PRUNING_SWEEP_LIMITS, Date.now());
+
+      expect(
+        harness.db
+          .select({ policy: threadPruningWork.policy })
+          .from(threadPruningWork)
+          .where(eq(threadPruningWork.threadId, thread.id))
+          .all(),
+      ).toEqual([]);
+      expect(sequences(harness, thread.id)).toEqual([2]);
     });
   });
 

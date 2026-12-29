@@ -105,6 +105,7 @@ const PORT_SHARE_TOO_OLD =
   "this bb's connect plugin is too old for port sharing — update bb and reconnect";
 
 interface PendingHttp {
+  method: string;
   resolve: (response: Response) => void;
   writer: WritableStreamDefaultWriter<Uint8Array> | null;
   writeChain: Promise<void>;
@@ -607,6 +608,7 @@ export class TunnelDO {
         );
       }, RESP_HEAD_TIMEOUT_MS);
       this.pendingHttp.set(streamId, {
+        method: request.method,
         resolve,
         writer: null,
         writeChain: Promise.resolve(),
@@ -784,7 +786,12 @@ export class TunnelDO {
         >();
         let response: Response;
         try {
-          response = relayedResponse(readable, frame.status, headers);
+          response = relayedResponse(
+            readable,
+            frame.status,
+            headers,
+            entry.method,
+          );
         } catch {
           this.pendingHttp.delete(frame.streamId);
           entry.resolve(

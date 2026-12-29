@@ -479,15 +479,16 @@ Returns: `UiPreferenceResponse<Key>`
   mcpGateway?: boolean;
   performanceDiagnostics?: boolean;
   pluginUpdates?: boolean;
-  reasoningSlider?: boolean;
   replyToThreads?: boolean;
   serverMove?: boolean;
   serverRoutes?: boolean;
+  sharing?: boolean;
   sidebarPagination?: boolean;
+  storedTimeline?: boolean;
 }
 ```
 
-Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; mcpGateway: boolean; sidebarPagination: boolean; reasoningSlider: boolean; }`
+Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; mcpGateway: boolean; sidebarPagination: boolean; storedTimeline: boolean…`
 
 ## system.updateGeneralSettings
 

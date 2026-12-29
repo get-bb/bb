@@ -1,24 +1,31 @@
 import {
+  Cli,
+  Storage,
+  type Client,
+  AiServices,
+  type AiServiceStatus,
+} from "@get-bb/plugin";
+import {
+  CliError,
   cliCommand,
   defineCli,
-  defineRpcContract,
-  PluginCliError,
-  type BbPluginApi,
-  type PluginAiServiceStatus,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import { Buffer } from "node:buffer";
+import {
+  Account,
+  type AccountFetchInput,
+  type AccountFetchResult,
+  type AccountStatus,
+} from "bb-plugin-bb-account/contract";
 import { z } from "zod";
 import {
-  ACCOUNT_PLUGIN_ID,
-  accountFetchMethod,
-  accountFetchOutputSchema,
-  accountStatusMethod,
-  accountStatusSchema,
-  type Account,
-  type AccountFetchInput,
-  type AccountFetchOutput,
-  type AccountStatus,
-} from "./account-contract.js";
+  BbAi,
+  usageSchema,
+  type BbAiOverview,
+  type BbAiUsage,
+} from "./contract.js";
 import { formatResetTime, formatUsage } from "./format.js";
 
 export const BB_AI_SERVICE_ID = "bb";
@@ -86,14 +93,6 @@ const completeResponseSchema = z.object({
   }),
 });
 
-export const usageSchema = z.object({
-  day: z.string(),
-  spentMicros: z.number().nonnegative(),
-  limitMicros: z.number().nonnegative(),
-  resetsAt: z.number(),
-});
-export type BbAiUsage = z.infer<typeof usageSchema>;
-
 const gatewayErrorSchema = z.object({
   error: z.object({
     code: z.string(),
@@ -102,39 +101,7 @@ const gatewayErrorSchema = z.object({
   }),
 });
 
-const statusViewSchema = z.discriminatedUnion("ready", [
-  z.object({ ready: z.literal(true) }),
-  z.object({ ready: z.literal(false), message: z.string() }),
-]);
-
-const overviewSchema = z.object({
-  enabled: z.boolean(),
-  account: z.discriminatedUnion("state", [
-    z.object({ state: z.literal("unavailable") }),
-    z.object({ state: z.literal("signed-out") }),
-    z.object({
-      state: z.literal("signed-in"),
-      githubLogin: z.string().nullable(),
-      name: z.string(),
-    }),
-  ]),
-  status: statusViewSchema,
-  usage: usageSchema.nullable(),
-  usageError: z.string().nullable(),
-});
-export type BbAiOverview = z.infer<typeof overviewSchema>;
-
-export const bbAiRpcContract = defineRpcContract({
-  overview: { input: z.null(), output: overviewSchema },
-  setEnabled: {
-    experimental_description:
-      "Turn bb cloud on or off. While off, bb cloud reports not ready and sends nothing to getbb.app.",
-    input: z.object({ enabled: z.boolean() }).strict(),
-    output: overviewSchema,
-  },
-});
-
-const OFF_STATUS: PluginAiServiceStatus = {
+const OFF_STATUS: AiServiceStatus = {
   ready: false,
   message: BB_CLOUD_OFF_MESSAGE,
 };
@@ -149,11 +116,13 @@ interface GatewayFailure {
   resetsAt: number | null;
 }
 
-function accountKey(account: Account): string {
+type SignedIn = Extract<AccountStatus, { state: "signed-in" }>;
+
+function accountKey({ account }: SignedIn): string {
   return JSON.stringify([account.baseUrl, account.userId]);
 }
 
-function gatewayFailure(response: AccountFetchOutput): GatewayFailure {
+function gatewayFailure(response: AccountFetchResult): GatewayFailure {
   if (response.status === 401) {
     return { message: SIGN_IN_MESSAGE, resetsAt: null };
   }
@@ -175,21 +144,31 @@ function limitReachedMessage(until: number): string {
   return `Daily limit reached; resets ${formatResetTime(until)} UTC`;
 }
 
-export default async function plugin(bb: BbPluginApi): Promise<void> {
+const inject = [Cli, Storage] as const;
+const optional = [Account, AiServices] as const;
+const provides = [BbAi] as const;
+export default definePlugin({ inject, optional, provides, apply });
+
+async function apply(
+  ctx: ServerContext<typeof inject, typeof provides, typeof optional>,
+): Promise<void> {
   const stored = z
     .boolean()
-    .safeParse(await bb.storage.kv.get<unknown>(ENABLED_KEY));
+    .safeParse(await ctx.storage.kv.get<unknown>(ENABLED_KEY));
   let enabled = stored.success ? stored.data : true;
   let exhaustion: Exhaustion | null = null;
 
+  let accounts: Client<typeof Account> | null = null;
+  ctx.inject([Account], ({ bbAccount }) => {
+    accounts = bbAccount;
+    return () => {
+      accounts = null;
+    };
+  });
+
   async function accountStatus(): Promise<AccountStatus | null> {
     try {
-      return await bb.sdk.plugins.callRpc({
-        pluginId: ACCOUNT_PLUGIN_ID,
-        method: accountStatusMethod,
-        input: {},
-        outputSchema: accountStatusSchema,
-      });
+      return (await accounts?.status()) ?? null;
     } catch {
       return null;
     }
@@ -197,20 +176,15 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
 
   async function currentAccountKey(): Promise<string | null> {
     const current = await accountStatus();
-    return current?.signedIn === true ? accountKey(current.account) : null;
+    return current?.state === "signed-in" ? accountKey(current) : null;
   }
 
-  function accountFetch(
-    input: AccountFetchInput,
+  async function accountFetch(
+    input: Omit<AccountFetchInput, "timeoutMs"> & { timeoutMs?: number },
     signal?: AbortSignal,
-  ): Promise<AccountFetchOutput> {
-    return bb.sdk.plugins.callRpc({
-      pluginId: ACCOUNT_PLUGIN_ID,
-      method: accountFetchMethod,
-      input,
-      outputSchema: accountFetchOutputSchema,
-      ...(signal === undefined ? {} : { signal }),
-    });
+  ): Promise<AccountFetchResult> {
+    if (accounts === null) throw new Error(ACCOUNT_DOWN_MESSAGE);
+    return accounts.fetch(input, signal && { signal });
   }
 
   function exhaustedUntil(key: string): number | null {
@@ -218,18 +192,19 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     return exhaustion.until > Date.now() ? exhaustion.until : null;
   }
 
-  function statusFor(account: AccountStatus | null): PluginAiServiceStatus {
+  function statusFor(account: AccountStatus | null): AiServiceStatus {
     if (account === null)
       return { ready: false, message: ACCOUNT_DOWN_MESSAGE };
-    if (!account.signedIn) return { ready: false, message: SIGN_IN_MESSAGE };
-    const until = exhaustedUntil(accountKey(account.account));
+    if (account.state !== "signed-in")
+      return { ready: false, message: SIGN_IN_MESSAGE };
+    const until = exhaustedUntil(accountKey(account));
     if (until !== null) {
       return { ready: false, message: limitReachedMessage(until) };
     }
     return { ready: true };
   }
 
-  async function status(): Promise<PluginAiServiceStatus> {
+  async function status(): Promise<AiServiceStatus> {
     if (!enabled) return OFF_STATUS;
     return statusFor(await accountStatus());
   }
@@ -243,8 +218,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     if (!enabled) throw new Error(BB_CLOUD_OFF_MESSAGE);
     const account = await accountStatus();
     if (account === null) throw new Error(ACCOUNT_DOWN_MESSAGE);
-    if (!account.signedIn) throw new Error(SIGN_IN_MESSAGE);
-    const key = accountKey(account.account);
+    if (account.state !== "signed-in") throw new Error(SIGN_IN_MESSAGE);
+    const key = accountKey(account);
     const until = exhaustedUntil(key);
     if (until !== null) throw new Error(limitReachedMessage(until));
     const payload = await body();
@@ -329,7 +304,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     const account = await accountStatus();
     let usageView: BbAiUsage | null = null;
     let usageError: string | null = null;
-    if (enabled && account?.signedIn === true) {
+    if (enabled && account?.state === "signed-in") {
       try {
         usageView = await usage();
       } catch (error) {
@@ -341,7 +316,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       account:
         account === null
           ? { state: "unavailable" }
-          : account.signedIn
+          : account.state === "signed-in"
             ? {
                 state: "signed-in",
                 githubLogin: account.account.githubLogin,
@@ -355,23 +330,25 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   }
 
   async function setEnabled(next: boolean): Promise<BbAiOverview> {
-    await bb.storage.kv.set(ENABLED_KEY, next);
+    await ctx.storage.kv.set(ENABLED_KEY, next);
     enabled = next;
     return overview();
   }
 
-  bb.experimental_aiServices.register({
-    id: BB_AI_SERVICE_ID,
-    displayName: "bb cloud",
-    complete: (prompt, { signal }) => complete(prompt, signal),
-    transcribe: (audio, { signal, hint }) => transcribe(audio, hint, signal),
-    status,
+  ctx.inject([AiServices], ({ aiServices }) => {
+    aiServices.register({
+      id: BB_AI_SERVICE_ID,
+      displayName: "bb cloud",
+      complete: (prompt, { signal }) => complete(prompt, signal),
+      transcribe: (audio, { signal, hint }) => transcribe(audio, hint, signal),
+      status,
+    });
   });
 
-  bb.rpc.register(bbAiRpcContract, {
+  ctx.provide(BbAi, {
     overview,
-    setEnabled: ({ enabled: next }, context) => {
-      if (context.experimental_caller.kind !== "client") {
+    setEnabled: ({ enabled: next }, { plugin }) => {
+      if (plugin !== "bb") {
         throw new Error(
           "only you can turn bb cloud on or off, with `bb ai on|off`",
         );
@@ -380,7 +357,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     },
   });
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "ai",
       summary:
@@ -453,8 +430,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
           options: { json: JSON_OPTION },
           async run(input) {
             const account = await accountStatus();
-            if (account?.signedIn !== true) {
-              throw new PluginCliError("Not signed in to a bb account", {
+            if (account?.state !== "signed-in") {
+              throw new CliError("Not signed in to a bb account", {
                 code: "signed_out",
                 hint: "Run `bb account login`.",
               });

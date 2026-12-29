@@ -1,3 +1,4 @@
+import { useIsMember } from "@/lib/membership";
 import { useScreenPainted } from "@/hooks/useScreenPainted";
 import { defineSplit } from "@/lib/define-split";
 import type { SidebarUpdatesBadgeProps } from "./SidebarUpdatesBadge";
@@ -14,5 +15,8 @@ const SidebarUpdatesBadge = defineSplit<SidebarUpdatesBadgeProps>({
 });
 
 export function LazySidebarUpdatesBadge(props: SidebarUpdatesBadgeProps) {
-  return useScreenPainted() ? <SidebarUpdatesBadge {...props} /> : null;
+  const isMember = useIsMember();
+  return useScreenPainted() && !isMember ? (
+    <SidebarUpdatesBadge {...props} />
+  ) : null;
 }

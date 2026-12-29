@@ -215,6 +215,7 @@ interface NodeSurface {
 type ExpectedBbSdkKey =
   | "experimental_access"
   | "experimental_desktopBrowsers"
+  | "experimental_people"
   | "experimental_promptHistory"
   | "experimental_server"
   | "environments"
@@ -295,6 +296,9 @@ type ExpectedPluginsKey =
   | "experimental_startUpdate"
   | "experimental_updateJobs"
   | "callRpc"
+  | "callService"
+  | "listServices"
+  | "chooseService"
   | "catalog"
   | "checkUpdates"
   | "disable"

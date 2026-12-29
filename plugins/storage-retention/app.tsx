@@ -1,7 +1,11 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { icon, navigation } from "@get-bb/plugin-sdk/next/app";
-import { useObserve, createContextHook } from "@get-bb/plugin-sdk/next/react";
-import { retention } from "./src/contract.js";
+import { Hosts, Navigate, Shell, System, type Client } from "@get-bb/plugin";
+import {
+  definePlugin,
+  useEvent,
+  useObserve,
+  useService,
+} from "@get-bb/plugin/app";
+import { Retention } from "./src/contract.js";
 import { toast } from "sonner";
 import {
   Fragment,
@@ -13,13 +17,11 @@ import {
   type ReactNode,
 } from "react";
 import {
-  experimental_Icon as PluginIcon,
-  experimental_copyToClipboard,
-  useBbNavigate,
+  Icon as PluginIcon,
+  copyToClipboard,
   useRealtimeConnectionState,
-  useSdk,
-  type PluginNavPanelProps,
-} from "@get-bb/plugin-sdk/app";
+  type NavPanelProps,
+} from "@get-bb/plugin/ui";
 import { DatabaseRestoreIcon } from "./icons/database-restore.js";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -75,9 +77,7 @@ import {
 type HostReport = import("./src/storage-types.js").HostStorageResponse;
 type Hosts = import("./src/storage-types.js").HostStorageListResponse["hosts"];
 type LargeFileTotals = NonNullable<HostReport["report"]>["archivedLargeFiles"];
-type Machine = Awaited<
-  ReturnType<ReturnType<typeof useSdk>["hosts"]["list"]>
->[number];
+type Machine = Awaited<ReturnType<Client<typeof Hosts, "app">["list"]>>[number];
 const PANEL = "storage";
 const ARCHIVE_PRESETS = [7, 14, 30, 60, 90, 180, 365];
 const COLD_STORE_PRESETS = [7, 14, 30, 60, 90];
@@ -251,7 +251,7 @@ const COLD_STORAGE_SUMMARY = {
   after: null,
 } as const;
 
-function StoragePanel(props: PluginNavPanelProps) {
+function StoragePanel(props: NavPanelProps) {
   const [attempt, retry] = useState(0);
   return (
     <StorageView
@@ -261,8 +261,8 @@ function StoragePanel(props: PluginNavPanelProps) {
     />
   );
 }
-function StorageView(props: PluginNavPanelProps & { retryPolicy: () => void }) {
-  const { retention, on } = useEntry();
+function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
+  const retention = useService(Retention);
   const source = useMemo(() => retention.policy(), [retention]);
   const snapshot = useObserve(source);
   const [state, updateState] = useState<State | null>(null);
@@ -277,7 +277,8 @@ function StorageView(props: PluginNavPanelProps & { retryPolicy: () => void }) {
         description: message(snapshot.error),
       });
   }, [snapshot, state]);
-  const sdk = useSdk();
+  const hosts = useService(Hosts);
+  const system = useService(System);
   const notifySuccess = useStorageSuccessToast();
   const [data, setData] = useState<StorageData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -287,8 +288,8 @@ function StorageView(props: PluginNavPanelProps & { retryPolicy: () => void }) {
     try {
       const [reports, machines, config, coldStorage] = await Promise.all([
         retention.hosts(),
-        sdk.hosts.list({ type: "persistent" }),
-        sdk.system.config(),
+        hosts.list({ type: "persistent" }),
+        system.config(),
         retention.coldThreads(COLD_STORAGE_SUMMARY),
       ]);
       if (request !== refreshRevision.current) return;
@@ -304,7 +305,7 @@ function StorageView(props: PluginNavPanelProps & { retryPolicy: () => void }) {
     } catch (error) {
       if (request === refreshRevision.current) setLoadError(message(error));
     }
-  }, [retention, sdk]);
+  }, [hosts, retention, system]);
   const previousScans = useRef(
     new Map<string, { scannedAt: number | undefined; status: string }>(),
   );
@@ -467,13 +468,9 @@ function StorageView(props: PluginNavPanelProps & { retryPolicy: () => void }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  useEffect(
-    () =>
-      on("retention/changed", () => {
-        void refresh();
-      }),
-    [on, refresh],
-  );
+  useEvent(Retention, "changed", () => {
+    void refresh();
+  });
   const coldStorageChanges = useColdStorageChanges();
   const coldSummaryRequest = useRef(0);
   useEffect(() => {
@@ -551,8 +548,8 @@ function StoragePage({
   notifySuccess: NotifySuccess;
   requestScan: RequestScan;
 }) {
-  const { retention } = useEntry();
-  const navigate = useBbNavigate();
+  const retention = useService(Retention);
+  const navigate = useService(Navigate);
   const hosts = data?.hosts ?? [];
   const machines = data?.machines ?? {};
   const primaryHostId = data?.primaryHostId ?? null;
@@ -1922,14 +1919,9 @@ function sortsAfter(entry: ColdThread, cursor: ColdThreadCursor): boolean {
 
 function useColdStorageChanges(): number {
   const [changes, setChanges] = useState(0);
-  const { on } = useEntry();
-  useEffect(
-    () =>
-      on("retention/coldChanged", () => {
-        setChanges((count) => count + 1);
-      }),
-    [on],
-  );
+  useEvent(Retention, "coldChanged", () => {
+    setChanges((count) => count + 1);
+  });
   return changes;
 }
 
@@ -2001,8 +1993,8 @@ function ColdStorageSummary({
 }
 
 function ColdStoragePage() {
-  const { retention } = useEntry();
-  const navigate = useBbNavigate();
+  const retention = useService(Retention);
+  const navigate = useService(Navigate);
   const changes = useColdStorageChanges();
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState<string | null>(null);
@@ -2758,7 +2750,7 @@ function ExternalWorktrees({
   confirmation: ReactNode;
   onRemove: (worktree: ExternalWorktree, label: string) => void;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const groups = new Map<string, ExternalWorktree[]>();
   for (const worktree of worktrees)
@@ -3003,7 +2995,7 @@ function DeveloperStorage({
   onRemove: (entry: DeveloperEntry, label: string) => void;
   onRemoveSelected: (entries: DeveloperEntry[], key: string) => void;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -3087,7 +3079,7 @@ function DeveloperStorage({
       return next;
     });
   const copyPath = async (value: string, label: string) => {
-    if (await experimental_copyToClipboard({ text: value })) {
+    if (await copyToClipboard({ text: value })) {
       setCopyStatus({ text: `${label} copied`, failed: false });
     } else {
       setCopyStatus({
@@ -3485,15 +3477,14 @@ function StorageBreakdown({
   );
 }
 
-const entry = definePlugin({
-  runtime: "app",
-  inject: ["slots", retention],
+export default definePlugin({
+  inject: [Hosts, Navigate, Retention, Shell, System],
   apply(ctx) {
-    ctx.slots.register(icon, {
+    ctx.shell.icon.add({
       name: "DatabaseRestore",
       component: DatabaseRestoreIcon,
     });
-    ctx.slots.register(navigation, {
+    ctx.shell.navPanel.add({
       id: PANEL,
       title: "Storage & retention",
       icon: "DatabaseRestore",
@@ -3502,5 +3493,3 @@ const entry = definePlugin({
     });
   },
 });
-const useEntry = createContextHook<typeof entry>();
-export default entry;

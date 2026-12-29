@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  UrlLink,
-  experimental_useExperiment as useExperiment,
-  experimental_useRpcQuery as useRpcQuery,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
+import { UrlLink, useExperiment } from "@get-bb/plugin/ui";
+import type { Client } from "@get-bb/plugin";
+import { useObserve, useRefresh, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import {
@@ -24,7 +21,7 @@ import {
 } from "@bb/shared-ui/settings-section";
 import { EXPERIMENT_KEY } from "./src/declaration.js";
 import {
-  signInsRpcContract,
+  SignInsService,
   type SignIn,
   type SignInAccount,
   type SignInProvider,
@@ -34,7 +31,7 @@ import {
 const STEP_WAIT_MS = 20_000;
 const RETRY_MS = 2_000;
 
-type Rpc = ReturnType<typeof useRpc<typeof signInsRpcContract>>;
+type Rpc = Client<typeof SignInsService, "app">;
 type Kind = "subscription" | "key";
 type Timer = ReturnType<typeof setTimeout> | undefined;
 type What = "subscription" | "key" | "sign-out" | "rename" | "add";
@@ -183,7 +180,7 @@ function SignInAttempt({
     const mine = {};
     shown.current = mine;
     rpc
-      .call("signIns.start", {
+      .start({
         provider: provider.id,
         kind: "subscription",
         ...(account === undefined ? {} : { account }),
@@ -192,7 +189,7 @@ function SignInAttempt({
       .then(
         (started) => {
           if (shown.current !== mine) {
-            void rpc.call("signIns.cancel", { id: started.id }).catch(() => {});
+            void rpc.cancel({ id: started.id }).catch(() => {});
             return;
           }
           latest.current = started;
@@ -207,7 +204,7 @@ function SignInAttempt({
       const left = latest.current;
       latest.current = null;
       if (left !== null && left.status === "waiting") {
-        void rpc.call("signIns.cancel", { id: left.id }).catch(() => {});
+        void rpc.cancel({ id: left.id }).catch(() => {});
       }
     };
   }, [account, add, provider.id, rpc]);
@@ -218,21 +215,19 @@ function SignInAttempt({
     if (waitingId === null) return;
     const asking = { stopped: false, timer: undefined as Timer };
     const ask = (): void => {
-      rpc
-        .call("signIns.step", { id: waitingId, rev, waitMs: STEP_WAIT_MS })
-        .then(
-          (next) => {
-            if (asking.stopped) return;
-            if (next.rev === rev && next.status === "waiting") {
-              asking.timer = setTimeout(ask, 0);
-            } else {
-              setStep(next);
-            }
-          },
-          () => {
-            if (!asking.stopped) asking.timer = setTimeout(ask, RETRY_MS);
-          },
-        );
+      rpc.step({ id: waitingId, rev, waitMs: STEP_WAIT_MS }).then(
+        (next) => {
+          if (asking.stopped) return;
+          if (next.rev === rev && next.status === "waiting") {
+            asking.timer = setTimeout(ask, 0);
+          } else {
+            setStep(next);
+          }
+        },
+        () => {
+          if (!asking.stopped) asking.timer = setTimeout(ask, RETRY_MS);
+        },
+      );
     };
     ask();
     return () => {
@@ -252,7 +247,7 @@ function SignInAttempt({
       if (current === null || current.prompt === null) return;
       setBusy(true);
       rpc
-        .call("signIns.answer", {
+        .answer({
           id: current.id,
           promptId: current.prompt.id,
           value,
@@ -388,7 +383,7 @@ function KeyForm({
         setBusy(true);
         setError(null);
         rpc
-          .call("signIns.setKey", {
+          .setKey({
             provider: provider.id,
             key: key.trim(),
             ...(account === undefined ? {} : { account }),
@@ -462,7 +457,7 @@ function RenameForm({
         setBusy(true);
         setError(null);
         rpc
-          .call("signIns.rename", {
+          .rename({
             provider: provider.id,
             account: account.id,
             label: label.trim(),
@@ -725,7 +720,7 @@ function AccountRow({
           disabled={busy}
           onClick={() =>
             call(() =>
-              rpc.call("signIns.signOut", {
+              rpc.signOut({
                 provider: provider.id,
                 ...(several ? { account: account.id } : {}),
               }),
@@ -746,7 +741,7 @@ function AccountRow({
           busy={busy}
           onMakeDefault={() =>
             call(() =>
-              rpc.call("signIns.setDefault", {
+              rpc.setDefault({
                 provider: provider.id,
                 account: account.id,
               }),
@@ -988,29 +983,26 @@ export function ModelSignIns() {
 }
 
 function SignIns() {
-  const rpc = useRpc<typeof signInsRpcContract>();
-  const list = useRpcQuery({
-    contract: signInsRpcContract,
-    method: "signIns.list",
-    input: null,
-  });
+  const rpc = useService(SignInsService);
+  const list = useObserve(rpc.list());
+  const { refresh } = useRefresh();
   const [open, setOpen] = useState<Open>(null);
   const [all, setAll] = useState(false);
-  const refetch = list.refetch;
   const changed = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+    void refresh(rpc.list());
+  }, [refresh, rpc]);
 
-  if (list.data === undefined) {
+  const data = list.status === "loading" ? undefined : list.data;
+  if (data === undefined) {
     return (
-      <SettingsListMessage tone={list.error === null ? "muted" : "error"}>
-        {list.error === null
+      <SettingsListMessage tone={list.status === "error" ? "error" : "muted"}>
+        {list.status !== "error"
           ? "Loading…"
           : `The sign-ins could not be read: ${list.error.message}`}
       </SettingsListMessage>
     );
   }
-  const providers = list.data.providers;
+  const providers = data.providers;
   const signedIn = providers.filter((provider) => provider.accounts.length > 0);
   const offered = providers.filter(
     (provider) => provider.accounts.length === 0,

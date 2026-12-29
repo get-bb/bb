@@ -538,7 +538,7 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     expect(entry?.app.bundle?.compatible).toBe(true);
   }, 120_000);
 
-  it("serves the archived .324 app unchanged while ignoring a stale 0.x server build", async () => {
+  it("serves the archived .304 app unchanged while ignoring a stale 0.x server build", async () => {
     const rootDir = join(
       harness.config.dataDir,
       "fixtures",
@@ -552,7 +552,7 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     await mkdir(dist, { recursive: true });
     const bundle = await readFile(
       new URL(
-        "../../../../../packages/plugin-sdk/scripts/regression/archive/0.6.324.bundle",
+        "../../../../../packages/plugin-sdk/scripts/regression/archive/0.6.304.bundle",
         import.meta.url,
       ),
     );
@@ -560,9 +560,9 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       artifactFormatVersion: 1,
       pluginId: "archive",
       pluginVersion: "0.1.0",
-      sdkVersion: "0.6.324",
+      sdkVersion: "0.6.304",
       sdkMajor: 0,
-      builtWith: { bbVersion: "0.0.0-test", pluginSdkVersion: "0.6.324" },
+      builtWith: { bbVersion: "0.0.0-test", pluginSdkVersion: "0.6.304" },
       runtimeSlots: [],
     });
     await writeFile(join(dist, "app.js"), bundle);
@@ -588,7 +588,7 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       expect(entry?.status).toBe("running");
       const app = entry?.app.bundle;
       expect(app).toMatchObject({
-        sdkVersion: "0.6.324",
+        sdkVersion: "0.6.304",
         compatible: true,
         runtimeSlots: [],
       });

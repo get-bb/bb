@@ -2,6 +2,8 @@ import {
   ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE,
   ACCESS_UNAUTHENTICATED_ERROR_CODE,
   APP_SHELL_ACCESS_ELEMENT_ID,
+  PERSON_REMOVED_ERROR_CODE,
+  SHARING_OFF_ERROR_CODE,
   appShellAccessStateSchema,
   type AccessSessionResponse,
 } from "@bb/server-contract";
@@ -9,10 +11,16 @@ import { useSyncExternalStore } from "react";
 import { asHttpError } from "./http-error";
 
 export const PAIR_ROUTE_PATH = "/pair";
+export const JOIN_ROUTE_PATH = "/join";
 
-export type AccessSignOutReason =
-  | typeof ACCESS_UNAUTHENTICATED_ERROR_CODE
-  | typeof ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE;
+const SIGN_OUT_REASONS = [
+  ACCESS_UNAUTHENTICATED_ERROR_CODE,
+  ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE,
+  PERSON_REMOVED_ERROR_CODE,
+  SHARING_OFF_ERROR_CODE,
+] as const;
+
+export type AccessSignOutReason = (typeof SIGN_OUT_REASONS)[number];
 
 export type AccessState =
   | { signedIn: true }
@@ -62,10 +70,13 @@ export function readAccessStateFromAppShell(doc: Document): AppShellAccess {
     return "unknown";
   }
   if (!parsed.success) return "unknown";
-  if (parsed.data.authenticated) return "signed-in";
+  const { authenticated, problem } = parsed.data;
+  if (authenticated) return "signed-in";
   setAccessState({
     signedIn: false,
-    reason: ACCESS_UNAUTHENTICATED_ERROR_CODE,
+    reason:
+      SIGN_OUT_REASONS.find((known) => known === problem) ??
+      ACCESS_UNAUTHENTICATED_ERROR_CODE,
   });
   return "signed-out";
 }
@@ -93,9 +104,8 @@ export function watchSessionOnSocketLoss(args: {
           setAccessState({
             signedIn: false,
             reason:
-              session.problem === ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE
-                ? session.problem
-                : ACCESS_UNAUTHENTICATED_ERROR_CODE,
+              SIGN_OUT_REASONS.find((known) => known === session.problem) ??
+              ACCESS_UNAUTHENTICATED_ERROR_CODE,
           });
         },
         () => {},
@@ -114,12 +124,9 @@ function errorCode(error: unknown): string | null {
 
 export function reportAccessError(error: unknown): void {
   const code = errorCode(error);
-  if (
-    state.signedIn &&
-    (code === ACCESS_UNAUTHENTICATED_ERROR_CODE ||
-      code === ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE)
-  ) {
-    setAccessState({ signedIn: false, reason: code });
+  const reason = SIGN_OUT_REASONS.find((known) => known === code);
+  if (state.signedIn && reason !== undefined) {
+    setAccessState({ signedIn: false, reason });
   }
 }
 

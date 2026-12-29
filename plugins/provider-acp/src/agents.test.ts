@@ -11,7 +11,7 @@ import {
 import { acpProviderDeclaration } from "./declaration.js";
 import { KNOWN_ACP_AGENTS, RESERVED_ACP_PROVIDER_IDS } from "./known-agents.js";
 import { REGISTRY_ICON_AGENT_IDS } from "./registry-icons.js";
-import { experimental_acpLaunchSpecSchema } from "@get-bb/plugin-sdk/provider-bridge/acp";
+import { acpLaunchSpecSchema } from "@get-bb/plugin/provider-bridge/acp";
 
 const reserved = RESERVED_ACP_PROVIDER_IDS;
 
@@ -103,9 +103,7 @@ describe("parseCustomAcpAgents", () => {
     const [agent] = parsed.agents;
     if (agent === undefined) throw new Error("expected the agent to parse");
     const launch = customAcpAgentDefinition(agent).launch;
-    expect(experimental_acpLaunchSpecSchema.safeParse(launch).success).toBe(
-      true,
-    );
+    expect(acpLaunchSpecSchema.safeParse(launch).success).toBe(true);
     expect(launch.nativeSkillRoots).toEqual({
       user: [".amp/skills"],
       project: [".amp"],
@@ -146,7 +144,7 @@ describe("custom agent icons", () => {
       .object({
         bb: z.object({
           branding: z.object({
-            experimental_icons: z.record(z.string(), z.string()),
+            icons: z.record(z.string(), z.string()),
           }),
         }),
       })
@@ -155,7 +153,7 @@ describe("custom agent icons", () => {
           readFileSync(new URL("../package.json", import.meta.url), "utf8"),
         ),
       );
-    const declared = manifest.bb.branding.experimental_icons;
+    const declared = manifest.bb.branding.icons;
     for (const agentId of REGISTRY_ICON_AGENT_IDS) {
       const path = declared[`registry-${agentId}`];
       expect(path).toBe(`./icons/registry-${agentId}.svg`);
@@ -251,8 +249,8 @@ describe("custom agents that report usage", () => {
     )!;
     expect(acpProviderDeclaration(known)).toMatchObject({
       maintenance: { usage: true, installation: false },
-      experimental_visibility: "installed",
-      experimental_bridgeOptions: {
+      visibility: "installed",
+      bridgeOptions: {
         acpDialect: "antigravity",
         acpLaunchSpec: { command: "agy", args: ["acp"] },
       },
@@ -270,7 +268,7 @@ describe("custom agents that report usage", () => {
     );
     expect(acpProviderDeclaration(custom)).toMatchObject({
       maintenance: { usage: true },
-      experimental_bridgeOptions: {
+      bridgeOptions: {
         acpDialect: "antigravity",
         acpLaunchSpec: { command: "/custom/agy" },
       },
@@ -314,7 +312,7 @@ describe("acpProviderDeclaration", () => {
     expect(byId.get("acp-grok")?.capabilities.fork).toBe("none");
     expect(byId.get("acp-opencode")?.capabilities.fork).toBe("tip");
     expect(byId.get("acp-antigravity")?.capabilities.fork).toBe("tip");
-    expect(byId.get("acp-grok")?.experimental_bridgeOptions).toMatchObject({
+    expect(byId.get("acp-grok")?.bridgeOptions).toMatchObject({
       acpDialect: "grok",
       acpLaunchSpec: {
         command: "grok",
@@ -326,12 +324,12 @@ describe("acpProviderDeclaration", () => {
       },
     });
     expect(
-      byId.get("acp-grok")?.experimental_bridgeOptions?.["acpLaunchSpec"],
+      byId.get("acp-grok")?.bridgeOptions?.["acpLaunchSpec"],
     ).not.toHaveProperty("modelCli");
     expect(
-      byId.get("acp-grok")?.experimental_bridgeOptions?.["acpLaunchSpec"],
+      byId.get("acp-grok")?.bridgeOptions?.["acpLaunchSpec"],
     ).not.toHaveProperty("reasoningCli");
-    expect(byId.get("acp-opencode")?.experimental_bridgeOptions).toMatchObject({
+    expect(byId.get("acp-opencode")?.bridgeOptions).toMatchObject({
       acpDialect: "opencode",
     });
     expect(byId.get("acp-opencode")?.maintenance).toEqual({

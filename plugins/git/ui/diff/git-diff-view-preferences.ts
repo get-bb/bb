@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useLocalStorage } from "usehooks-ts";
-import type { CodeOverflowMode } from "@get-bb/plugin-sdk";
+import type { CodeOverflowMode } from "@get-bb/plugin/ui";
 
 export type GitDiffDisplayMode = "unified" | "split";
 export type GitDiffDisplayModeChangeHandler = (

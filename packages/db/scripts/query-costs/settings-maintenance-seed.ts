@@ -7,7 +7,6 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import type { DbConnection } from "../../src/connection.js";
 import {
-  setAiServiceSelection,
   setAppKeybindingOverrides,
   setAppSettings,
   setAutoAppUpdate,
@@ -921,12 +920,6 @@ function seedSettings(db: DbConnection): void {
     earlyAdopter: true,
   });
   setAppKeybindingOverrides(db, keybindingOverrides());
-  setAiServiceSelection(db, "thread-title", {
-    mode: "service",
-    pluginId: "bb-cloud",
-    serviceId: "titles",
-  });
-  setAiServiceSelection(db, "voice", { mode: "off" });
   setPluginSafeMode(db, false);
   setRequireSignIn(db, false);
   setDisabledProviderIds(db, ["opencode", "plugin:slack/assistant"]);

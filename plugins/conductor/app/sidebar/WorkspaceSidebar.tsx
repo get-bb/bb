@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  experimental_resolveThreadStatus as resolveThreadStatus,
-  experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
-  experimental_ThreadStatusGlyph as ThreadStatusGlyph,
-  experimental_useArchiveEnvironmentThreads as useArchiveEnvironmentThreads,
-  experimental_usePluginId as usePluginId,
-  experimental_useSidebarThreads as useSidebarThreads,
+  resolveThreadStatus,
+  ThreadActionsContextMenu,
+  ThreadStatusGlyph,
+  useArchiveEnvironmentThreads,
+  usePluginId,
+  useSidebarThreads,
   ThreadTitle,
   useBbContext,
-  useBbNavigate,
   useSidebarThreadDraftIds,
   useSidebarThreadRowStatuses,
-  type PluginSidebarProject,
-  type PluginSidebarThread,
-  type PluginThreadListProps,
-} from "@get-bb/plugin-sdk/app";
+  type SidebarProject,
+  type SidebarThread,
+  type ThreadListProps,
+} from "@get-bb/plugin/ui";
+import { Composer } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -327,7 +328,7 @@ function ProjectBlock({
   pullRequests,
   onNavigate,
 }: {
-  project: PluginSidebarProject;
+  project: SidebarProject;
   workspaces: readonly Workspace[];
   expanded: boolean;
   activeWorkspaceKey: string | null;
@@ -336,7 +337,7 @@ function ProjectBlock({
   pullRequests: ReadonlyMap<string, WorkspacePullRequest>;
   onNavigate(): void;
 }) {
-  const navigate = useBbNavigate();
+  const composer = useService(Composer);
   const name = project.isPersonal ? "Personal" : project.name;
   return (
     <div data-conductor-project={project.id} className="flex flex-col gap-px">
@@ -374,7 +375,7 @@ function ProjectBlock({
             icon="Plus"
             onClick={() => {
               setProjectExpanded(project.id, true);
-              navigate.toCompose({ projectId: project.id, focusPrompt: true });
+              composer.open({ projectId: project.id, focusPrompt: true });
               onNavigate();
             }}
           />
@@ -410,14 +411,14 @@ export function WorkspaceSidebar({
   activeThreadId,
   activeProjectId,
   onNavigate,
-}: PluginThreadListProps) {
+}: ThreadListProps) {
   const state = useSidebarThreads();
   const model = useMemo(
     () => buildWorkspaceSidebarModel(state.threads, state.projects),
     [state.threads, state.projects],
   );
   const newChatEnvironmentId = openNewChatEnvironmentId(
-    useBbContext().experimental_pluginPanel,
+    useBbContext().pluginPanel,
     usePluginId(),
   );
   const activeWorkspaceKey =

@@ -27,11 +27,29 @@ to inspect their published contracts. RPC calls accept JSON through
 `bb settings usage --json` and `bb.sdk.system.usageLimits()` remain the
 host-local provider-maintenance view; they do not aggregate shared pool accounts.
 
-Codex, Claude Code, and ACP provider plugins explicitly implement the usage contract
-for their own providers. Account Pooler implements it for shared accounts. The
-contract is owned here and copied into each source; no additional adapter plugin,
-provider-kit helper, or core runtime convention is required. Other providers must
-explicitly implement the contract to appear in these displays.
+The Codex, Claude Code and ACP plugins report their own accounts, and Account Pooler
+its shared ones. To show accounts of another provider, answer the hooks `list` and
+`read` of `UsageSources` in your plugin:
+
+```ts
+import { definePlugin } from "@get-bb/plugin/server";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
+
+export default definePlugin({
+  optional: [UsageSources],
+  apply(ctx) {
+    ctx.inject([UsageSources], (child) => {
+      child.on("bb--provider-usage/list", () => listAccounts());
+      child.on("bb--provider-usage/read", ({ resourceId, refresh }) =>
+        readAccount(resourceId, refresh),
+      );
+    });
+  },
+});
+```
+
+Plugins that publish the older `provider-usage.v1.*` methods keep working. A plugin
+that does both is asked once, through the hooks.
 
 OpenCode's host-local source reports OpenCode Go subscription limits when a Go
 Console account or API key is configured on the selected machine. Its five-hour, weekly, and monthly

@@ -150,7 +150,10 @@ export interface DaemonSocketEvents {
 
 export function createDaemonSocketEvents(
   deps: WorkSessionDeps &
-    Pick<AppDeps, "hub" | "logger" | "sharedPorts" | "terminalSessions"> &
+    Pick<
+      AppDeps,
+      "hub" | "logger" | "sharedPorts" | "terminalSessions" | "terminalShells"
+    > &
     LoggedPendingInteractionWorkSessionDeps,
   target: DaemonSocketTarget,
   plugins?: Pick<
@@ -284,7 +287,7 @@ export function onDaemonSocketOpen(
 }
 
 export function onDaemonSocketMessage(
-  deps: WorkSessionDeps & Pick<AppDeps, "sharedPorts" | "terminalSessions">,
+  deps: WorkSessionDeps & Pick<AppDeps, "sharedPorts" | "terminalShells">,
   args: DaemonSocketMessageArgs,
   plugins?: Pick<
     PluginService,
@@ -337,7 +340,7 @@ export function onDaemonSocketMessage(
         SERVER_MOVE_FENCED_DAEMON_MESSAGE_TYPES.has(message.type)
       ) {
         if (message.type === "terminal.opened") {
-          deps.terminalSessions.refuseDaemonTerminalOpen({
+          deps.terminalShells.refuseDaemonTerminalOpen({
             message,
             sessionId: args.sessionId,
           });
@@ -482,7 +485,7 @@ export function onDaemonSocketMessage(
       if (message.type === "machine.shutdown-ack") {
         return;
       }
-      deps.terminalSessions.handleDaemonTerminalMessage({
+      deps.terminalShells.handleDaemonTerminalMessage({
         hostId: args.hostId,
         message,
         sessionId: args.sessionId,

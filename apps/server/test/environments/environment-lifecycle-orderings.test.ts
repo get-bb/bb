@@ -26,18 +26,16 @@ import {
 } from "@bb/host-daemon-contract";
 import { createBbSdk } from "@bb/sdk/core";
 import { createHttpTransport } from "@bb/sdk/node";
-import type {
-  BbPluginApi,
-  ExperimentalHostSignals,
-  PluginRpcContract,
-} from "@get-bb/plugin-sdk";
-import type { ExperimentalHostEntry } from "@get-bb/plugin-sdk/host";
-import { loadCheckoutPlugin } from "../helpers/checkout-plugin.js";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startHost } from "@get-bb/plugin/testing/host";
 import {
-  experimental_createHostEntryHarness,
-  type ExperimentalHostEntryHarness,
-} from "@get-bb/plugin-sdk/testing/host";
+  rpcContract,
+  type GraphService,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
+import {
+  loadCheckoutPlugin,
+  loadServerPlugin,
+} from "../helpers/checkout-plugin.js";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -63,6 +61,8 @@ const execFileAsync = promisify(execFile);
 const WORKTREE_PLUGIN_ID = "environment-git-worktree";
 const CHECKOUT_PLUGIN_ID = "environment-project-checkout";
 const WORKTREE_PROVIDER_ID = "git-worktree";
+const CHECKOUT_ATTACH = `${CHECKOUT_PLUGIN_ID}.svc.${CHECKOUT_PLUGIN_ID}.checkout.attach`;
+const WORKTREE_REMOVE = `${WORKTREE_PLUGIN_ID}.svc.${WORKTREE_PLUGIN_ID}.host.remove`;
 const MINUTE_MS = 60_000;
 const RETIRE_GRACE_PASSED_MS = 6 * MINUTE_MS;
 const PLUGIN_HOST_CALL_TIMEOUT_MS = 15 * MINUTE_MS;
@@ -78,10 +78,8 @@ const GIT_ENV = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 
-type HostHarness = ExperimentalHostEntryHarness<
-  PluginRpcContract,
-  ExperimentalHostSignals
->;
+type HostEntry = Parameters<typeof startHost>[0];
+type HostHarness = ReturnType<typeof startHost>;
 type ProviderRemoveContext = Parameters<
   PluginEnvironmentProviderRecord["provider"]["remove"]
 >[0];
@@ -89,6 +87,7 @@ type MachineName = "a" | "b";
 type CheckoutInput = "path" | "default";
 type ViolationKind =
   | "removed-in-use"
+  | "removed-before-retire"
   | "work-lost"
   | "create-raced"
   | "refused"
@@ -136,18 +135,12 @@ interface ThreadSnapshot {
   environmentId: string | null;
 }
 
-const pluginModuleSchema = z.object({
-  default: z.custom<(bb: BbPluginApi) => Promise<void>>(
-    (value) => typeof value === "function",
-  ),
-});
-const hostFactorySchema = z.custom<
-  () => ExperimentalHostEntry<PluginRpcContract, ExperimentalHostSignals>
->((value) => typeof value === "function");
-const contractModuleSchema = (name: string) =>
-  z
-    .object({ [name]: z.custom<PluginRpcContract>() })
-    .transform((module) => module[name]!);
+const hostEntryFactorySchema = z.custom<() => HostEntry>(
+  (value) => typeof value === "function",
+);
+const serviceSchema = z.custom<GraphService>(
+  (value) => typeof value === "object" && value !== null && "members" in value,
+);
 const threadIdSchema = z.object({ id: z.string() });
 const sessionOpenSchema = z.object({ sessionId: z.string() });
 const restorableSchema = z.object({ canRestoreEnvironment: z.boolean() });
@@ -169,26 +162,29 @@ const plugins = [
     server: loadCheckoutPlugin(),
     createHost: importPluginFile(CHECKOUT_PLUGIN_ID, "host.ts").then(
       (module) =>
-        z.object({ createCheckoutHostEntry: hostFactorySchema }).parse(module)
-          .createCheckoutHostEntry,
+        z
+          .object({ createCheckoutHostEntry: hostEntryFactorySchema })
+          .parse(module).createCheckoutHostEntry,
     ),
-    contract: importPluginFile(CHECKOUT_PLUGIN_ID, "contract.ts").then(
-      (module) => contractModuleSchema("checkoutHostContract").parse(module),
+    service: importPluginFile(CHECKOUT_PLUGIN_ID, "contract.ts").then(
+      (module) =>
+        z.object({ ProjectCheckout: serviceSchema }).parse(module)
+          .ProjectCheckout,
     ),
   },
   {
     pluginId: WORKTREE_PLUGIN_ID,
     providerId: WORKTREE_PROVIDER_ID,
-    server: importPluginFile(WORKTREE_PLUGIN_ID, "server.ts").then(
-      (module) => pluginModuleSchema.parse(module).default,
-    ),
+    server: loadServerPlugin(WORKTREE_PLUGIN_ID),
     createHost: importPluginFile(WORKTREE_PLUGIN_ID, "host.ts").then(
       (module) =>
-        z.object({ createWorktreeHostEntry: hostFactorySchema }).parse(module)
-          .createWorktreeHostEntry,
+        z
+          .object({ createWorktreeHostEntry: hostEntryFactorySchema })
+          .parse(module).createWorktreeHostEntry,
     ),
-    contract: importPluginFile(WORKTREE_PLUGIN_ID, "contract.ts").then(
-      (module) => contractModuleSchema("worktreeHostContract").parse(module),
+    service: importPluginFile(WORKTREE_PLUGIN_ID, "contract.ts").then(
+      (module) =>
+        z.object({ WorktreeHost: serviceSchema }).parse(module).WorktreeHost,
     ),
   },
 ];
@@ -246,6 +242,7 @@ class Machine {
   readonly worktreesRoot: string;
   readonly failures: string[] = [];
   readonly hostEntries = new Map<string, HostHarness>();
+  readonly retiredEnvironmentIds = new Set<string>();
   private readonly holds: Hold[] = [];
   private readonly pendingAttaches = new Map<string, () => void>();
   private readonly setupHooks = new Map<
@@ -288,8 +285,8 @@ class Machine {
     for (const plugin of plugins) {
       this.hostEntries.set(
         plugin.pluginId,
-        experimental_createHostEntryHarness((await plugin.createHost)(), {
-          experimental_paths: {
+        startHost((await plugin.createHost)(), {
+          paths: {
             dataDir: join(
               this.hostDataDir,
               "plugins",
@@ -314,8 +311,7 @@ class Machine {
   }
 
   async dispose(): Promise<void> {
-    for (const entry of this.hostEntries.values())
-      await entry.experimental_dispose();
+    for (const entry of this.hostEntries.values()) await entry.stop();
   }
 
   hold(key: string): { reached: Promise<void>; release: () => void } {
@@ -373,7 +369,7 @@ class Machine {
             throw new Error(`No host entry for ${command.pluginId}`);
           return {
             output: jsonValueSchema.parse(
-              await entry.experimental_call(command.method, command.input),
+              await entry.call(command.method, command.input),
             ),
           };
         }),
@@ -427,6 +423,11 @@ class Machine {
           this.respond(sessionId, requestId, command, {
             aborted: cancel !== undefined,
           });
+          return;
+        }
+        if (command.type === "environment.retire") {
+          this.retiredEnvironmentIds.add(command.environmentId);
+          this.respond(sessionId, requestId, command, {});
           return;
         }
         if (command.type === "environment.inspect_cleanup") {
@@ -694,6 +695,7 @@ class Machine {
   async reconnect(args: { restarted: boolean }): Promise<void> {
     if (args.restarted) {
       this.instanceId = `${this.instanceId}-restarted`;
+      this.retiredEnvironmentIds.clear();
       for (const hook of this.setupHooks.values()) hook.cancel();
       this.setupHooks.clear();
     }
@@ -786,7 +788,7 @@ class World {
     });
     const records: PluginEnvironmentProviderRecord[] = [];
     for (const plugin of plugins) {
-      const contract = await plugin.contract;
+      const contract = rpcContract(await plugin.service);
       const fake = createFakePluginHost({
         pluginId: plugin.pluginId,
         sdk: {
@@ -975,13 +977,26 @@ class World {
     const holders = [
       ...new Set([...this.liveUsers(rows.map((row) => row.id)), ...joining]),
     ].sort();
-    for (const row of rows)
+    const machine =
+      context.hostId === null
+        ? null
+        : ((this.machines.get("a")?.hostId === context.hostId
+            ? this.machines.get("a")
+            : this.machines.get("b")) ?? null);
+    for (const row of rows) {
       if (holders.length > 0)
         this.violation(
           "removed-in-use",
           this.environmentLabel(row.id),
           `removed while ${holders.join(", ")} still used it`,
         );
+      if (machine !== null && !machine.retiredEnvironmentIds.has(row.id))
+        this.violation(
+          "removed-before-retire",
+          this.environmentLabel(row.id),
+          "removed before environment.retire was sent to the host daemon",
+        );
+    }
   }
 
   private violation(kind: ViolationKind, subject: string, detail: string) {
@@ -1162,7 +1177,7 @@ class World {
     return this.step(
       `create checkout ${first}, ${second} and ${third} together`,
       async () => {
-        const attach = `${CHECKOUT_PLUGIN_ID}.attach`;
+        const attach = CHECKOUT_ATTACH;
         const firstAttach = this.machine().hold(attach);
         const creating = [
           this.createThread(first, this.checkoutRequest("a", "path")),
@@ -1236,7 +1251,7 @@ class World {
   }
 
   failNextCheckoutAttach() {
-    this.machine().failures.push(`${CHECKOUT_PLUGIN_ID}.attach`);
+    this.machine().failures.push(CHECKOUT_ATTACH);
   }
 
   recoverIfNeeded(label: string) {
@@ -1620,7 +1635,6 @@ interface Ordering {
   run(world: World): Promise<void>;
 }
 
-const WORKTREE_REMOVE = `${WORKTREE_PLUGIN_ID}.remove`;
 const RETIRE_MS = 7 * MINUTE_MS;
 
 const ORDERINGS: Ordering[] = [

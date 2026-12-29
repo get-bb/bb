@@ -1,5 +1,5 @@
 import { useMemo, useRef, useSyncExternalStore } from "react";
-import type { PluginThreadActionsInlineItem } from "@get-bb/plugin-sdk/app";
+import type { ThreadActionsInlineItem } from "@get-bb/plugin/ui";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { useThreadSelectionStore } from "./threadSelection.js";
 
@@ -7,7 +7,7 @@ const SELECTION_GROUP = "5_selection";
 
 export interface ThreadSelectionMenu {
   selection: readonly SidebarThread[];
-  inline: readonly PluginThreadActionsInlineItem[];
+  inline: readonly ThreadActionsInlineItem[];
   onEscapeKeyDown: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }

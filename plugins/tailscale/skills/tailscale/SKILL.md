@@ -1,48 +1,56 @@
 ---
 name: tailscale
-description: "Check, set up, or remove Tailscale Serve access to this bb (https://<machine>.<tailnet>.ts.net) with bb tailscale."
+description: "Sets up, checks, and removes access to this bb over Tailscale. Use when the user wants a ts.net address for bb, or it stops working."
 ---
 
 # Tailscale
 
-The tailscale plugin makes this bb reachable at
-`https://<machine>.<tailnet>.ts.net` through Tailscale Serve. The tailnet is
-the access boundary; there is no bb sign-in on this route.
+This plugin serves bb at `https://<machine>.<tailnet>.ts.net`. Anyone on the
+tailnet can open it: there is no bb sign-in on this route.
 
-- `bb tailscale status [--json]` prints the state, the address, the tailnet,
-  whether `https://<address>/health` answers from this bb, and what to fix.
-  States: `not-installed`, `not-running`, `logged-out`, `needs-approval`,
-  `needs-magicdns`, `needs-https` (turn it on at `adminUrl`), `not-served`
-  (run setup), `conflict` (443 and bb's own port are both used by other
-  services), `served`, `error`. `--json` adds `serve` (`port`, `url`,
-  `owner` `bb` | `adopted`, `funnel`) and `https` (`ok`, `error`).
-- `bb tailscale setup [--json]` runs
-  `tailscale serve --bg --yes --https=443 <bb's loopback URL>` on the server's
-  machine, or `--https=<bb's port>` (for example 38886) when 443 is taken. A
-  port counts as taken when Tailscale Serve already uses it or something
-  already listens on this machine's tailnet address at that port, so it never
-  replaces another service's mapping or shadows bb bound to every interface.
-  A mapping to bb made by hand is adopted unchanged.
-- `bb tailscale teardown [--json]` removes only the mapping bb created; it
-  refuses to remove an adopted one and prints the `tailscale serve` command
-  that would.
+It is an official plugin that isn't installed by default:
+`bb plugin install tailscale`.
 
-Only run `setup` or `teardown` when the user asks: both change the server
-machine's Tailscale configuration.
+```sh
+bb tailscale status [--json]
+bb tailscale setup [--json]
+bb tailscale teardown [--json]
+```
 
-The plugin changes Serve only on `setup` and `teardown`. Stopping bb or
-disabling the plugin (`bb plugin disable bb--tailscale`) leaves the mapping in
-place; `teardown` (Settings → Tailscale → Remove) is how to turn it off.
+Run `setup` or `teardown` only when the user asks. Both change the server
+machine's Tailscale configuration. Never turn on Tailscale Funnel for bb, which
+would make it public; `status` warns when it is on.
 
-On Linux, a `setup` that fails with an operator message needs
-`sudo tailscale set --operator=$USER` on the server's machine first. Never turn
-on Tailscale Funnel for bb; `status` warns when it is on.
+## Status
 
-Install the plugin with `bb plugin install tailscale` (it is an official
-plugin bundled with bb but not installed by default).
+`status` prints the state, the address, whether bb answers at `/health` there,
+and what to fix:
 
-Once `status` is `served`, bb accepts the address as a request host without
-`BB_APP_URL`, and it is the server access route `tailscale` (a private overlay
-route). New machines install over the first working route in the Settings →
-Machines order; put it first with `bb server access order tailscale`.
-`bb server access list` shows every route.
+- `served`: it works.
+- `not-served`: run `setup`.
+- `not-installed`, `not-running`, `logged-out`, `needs-approval`,
+  `needs-magicdns`, `needs-https`: the user fixes this in Tailscale. HTTPS is
+  turned on at `adminUrl`.
+- `conflict`: other services use both port 443 and bb's own port.
+- `error`: read the message.
+
+`--json` adds `serve` (`port`, `url`, `owner` as `bb` or `adopted`, `funnel`)
+and `https` (`ok`, `error`).
+
+## Setup and teardown
+
+`setup` maps port 443 to bb, or bb's own port (such as 38886) when 443 is taken.
+It never replaces another service's mapping, and adopts one already made for bb
+by hand. If it fails on Linux with an operator message, run
+`sudo tailscale set --operator=$USER` on the server's machine first.
+
+`teardown` removes only a mapping bb made. For an adopted one it prints the
+`tailscale serve` command to run. Stopping bb or disabling the plugin leaves the
+mapping in place, so `teardown` is the way to turn it off.
+
+## As a server route
+
+Once `served`, bb accepts the address without `BB_APP_URL`, and new machines can
+use it as the `tailscale` access route. They install over the first working
+route: put it first with `bb server access order tailscale`, and see the routes
+with `bb server access list`.

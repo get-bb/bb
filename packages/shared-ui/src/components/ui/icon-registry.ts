@@ -124,6 +124,7 @@ export const EXTENDED_ICON_NAMES = [
   "Sparkles",
   "Square",
   "SquareUnlock02",
+  "StopCircle",
   "Star",
   "TextWrap",
   "TimeSchedule",

@@ -4,13 +4,26 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderAlone,
   screen,
   waitFor,
 } from "@testing-library/react";
-import { useContext, useLayoutEffect, useState } from "react";
+import { compile } from "tailwindcss";
+import { Features, transform } from "lightningcss";
+import {
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { threadsQueryKey } from "@/hooks/queries/query-keys";
+import {
+  currentPersonQueryKey,
+  peopleQueryKey,
+  systemConfigQueryKey,
+  threadsQueryKey,
+} from "@/hooks/queries/query-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadQueuedMessage } from "@bb/domain";
 import {
@@ -35,6 +48,15 @@ import {
   type QueuedEditorTypeaheadLayout,
 } from "@/components/promptbox/queued-editor-typeahead-layout";
 import { resetPluginLogoStoreForTest } from "@/lib/plugin-logos";
+
+const render = (ui: ReactElement) =>
+  renderAlone(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        {children}
+      </QueryClientProvider>
+    ),
+  });
 
 const bottomAnchorMocks = vi.hoisted(() => ({
   scrollElement: null as HTMLElement | null,
@@ -217,6 +239,50 @@ describe("QueuedMessagesList", () => {
     expect(button.hasAttribute("disabled")).toBe(false);
     fireEvent.click(button);
     expect(onSend).toHaveBeenCalledWith("failed-row");
+  });
+
+  it("names another person before their message, on the first line", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    const me = { id: "usr_me", name: "Sawyer", isOwner: true, removedAt: null };
+    const tom = { id: "usr_tom", name: "Tom", isOwner: false, removedAt: null };
+    queryClient.setQueryData(systemConfigQueryKey(), {
+      experiments: { sharing: true },
+    });
+    queryClient.setQueryData(currentPersonQueryKey(), {
+      person: me,
+      several: true,
+    });
+    queryClient.setQueryData(peopleQueryKey(), { people: [me, tom] });
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <QueuedMessagesList
+          queuedMessages={[
+            {
+              ...makeQueuedMessage("q_tom", "Then commit it"),
+              senderUserId: tom.id,
+            },
+            { ...makeQueuedMessage("q_me", "And push"), senderUserId: me.id },
+          ]}
+          sendDisabled={false}
+          actionDisabled={false}
+          processingMessageId={null}
+          processingAction={null}
+          onSend={noop}
+          onReorder={noop}
+          onSetGroupBoundary={noop}
+          onEdit={noop}
+          onChangeSendTime={noopAsync}
+          onDelete={noop}
+        />
+      </QueryClientProvider>,
+    );
+    const names = [
+      ...container.querySelectorAll("[data-queued-message-person]"),
+    ];
+    expect(names.map((name) => name.textContent)).toEqual(["Tom"]);
+    expect(names[0]?.parentElement?.textContent).toContain("Then commit it");
   });
 
   it("labels non-user senders and refreshes their names from the thread cache", async () => {
@@ -681,6 +747,42 @@ describe("QueuedMessagesList", () => {
     expect(getByRole("dialog")).toBeTruthy();
   });
 
+  it("reveals single-row controls on mouse hover without advertised hover support", async () => {
+    const { container } = renderQueuedMessages([
+      makeQueuedMessage("q_one", "Review results"),
+    ]);
+    expandQueue();
+    const row = container.querySelector("[data-queued-message-row]");
+    const actions = row?.querySelector("[data-queued-message-actions]");
+    if (!row || !actions) throw new Error("Missing queue row or actions");
+
+    const compiler = await compile(
+      "@theme { --breakpoint-md: 48rem; } @tailwind utilities;",
+    );
+    const css = compiler.build([...actions.classList]);
+    const style = document.createElement("style");
+    style.textContent = transform({
+      filename: "queue.css",
+      code: Buffer.from(css),
+      include: Features.Nesting,
+    })
+      .code.toString()
+      .replaceAll("(width >= 48rem)", "screen");
+    document.head.append(style);
+    try {
+      fireEvent.mouseOver(row);
+      expect(row.matches(":hover")).toBe(true);
+      const { display, opacity, pointerEvents } = getComputedStyle(actions);
+      expect({ display, opacity, pointerEvents }).toEqual({
+        display: "flex",
+        opacity: "1",
+        pointerEvents: "auto",
+      });
+    } finally {
+      style.remove();
+    }
+  });
+
   it("expands one row's actions inline and resets them outside the queue", () => {
     const { getByRole, getByText, queryByRole } = renderQueuedMessages([
       makeQueuedMessage("q_one", "First queued message"),
@@ -780,6 +882,7 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_two",
           queuedMessageIndex: 0,
           content: <div data-testid="inline-queue-editor">Inline editor</div>,
+          onCollapse: noop,
           onDismiss,
         }}
         sendDisabled={false}
@@ -840,6 +943,7 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_missing",
           queuedMessageIndex: 0,
           content: <div>Inline editor</div>,
+          onCollapse: noop,
           onDismiss: noop,
         }}
         sendDisabled={false}
@@ -895,6 +999,7 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_0",
           queuedMessageIndex: 0,
           content: <div>Inline editor</div>,
+          onCollapse: noop,
           onDismiss: noop,
         }}
       />,
@@ -918,6 +1023,7 @@ describe("QueuedMessagesList", () => {
   });
 
   it("keeps an explicitly collapsed inline editor collapsed after dismissal", async () => {
+    const onCollapse = vi.fn();
     const onDismiss = vi.fn();
     const queuedMessages = [
       makeQueuedMessage("q_one", "First queued message"),
@@ -943,13 +1049,15 @@ describe("QueuedMessagesList", () => {
           queuedMessageId: "q_one",
           queuedMessageIndex: 0,
           content: <div>Inline editor</div>,
+          onCollapse,
           onDismiss,
         }}
       />,
     );
 
     fireEvent.click(getByRole("button", { name: "Collapse queued messages" }));
-    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(onCollapse).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
 
     rerender(<QueuedMessagesList {...sharedProps} />);
 
@@ -1010,6 +1118,7 @@ describe("QueuedMessagesList", () => {
                     queuedMessageId: "q_one",
                     queuedMessageIndex: 0,
                     content: <div>Inline editor</div>,
+                    onCollapse: noop,
                     onDismiss: noop,
                   }
                 : undefined
@@ -1157,6 +1266,7 @@ describe("QueuedMessagesList", () => {
               queuedMessageId: "q_editing",
               queuedMessageIndex: 1,
               content: <div>Inline editor</div>,
+              onCollapse: noop,
               onDismiss: noop,
             }}
             sendDisabled={false}
@@ -1244,6 +1354,7 @@ describe("QueuedMessagesList", () => {
               queuedMessageId: "q_editing",
               queuedMessageIndex: 1,
               content: <div>Inline editor</div>,
+              onCollapse: noop,
               onDismiss: noop,
             }}
             sendDisabled={false}
@@ -1349,6 +1460,7 @@ describe("QueuedMessagesList", () => {
                     layout={{ height: 120, isOpen: true }}
                   />
                 ),
+                onCollapse: noop,
                 onDismiss: noop,
               }}
               sendDisabled={false}

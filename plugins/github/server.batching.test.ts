@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import plugin, { githubRpcContract } from "./server";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { GitHub } from "./contract";
+import plugin from "./server";
 
 const fake = vi.hoisted(() => ({
   responses: new Map<string, string | Error>(),
   calls: [] as string[][],
 }));
-vi.mock("@get-bb/plugin-sdk/process", () => ({
-  experimental_execHostFileCallback(
+vi.mock("@get-bb/plugin/process", () => ({
+  execHostFileCallback(
     file: string,
     args: string[],
     options: { timeout: number; maxBuffer: number },
@@ -68,7 +72,7 @@ async function start(repos = "acme/one") {
     sdk: { projects: { list: async () => [] } },
   });
   hosts.push(host);
-  await plugin(host.bb);
+  await startPlugin(plugin, { bb: host.bb });
   return host;
 }
 
@@ -82,7 +86,7 @@ it("maps all four lists into SQLite and preserves closed/merged filtering", asyn
   expect(
     bb.storage.database().prepare("SELECT count(*) AS n FROM items").get(),
   ).toEqual({ n: 5 });
-  const { items } = githubRpcContract.listItems.output.parse(
+  const { items } = GitHub.members.listItems.output.parse(
     await harness.behavior.callRpc("listItems", { state: "closed" }),
   );
   expect(items.map((item: { state: string }) => item.state).sort()).toEqual([
@@ -242,7 +246,7 @@ it("answers a mention search with the newest 8 open matches through the index", 
   if (provider === undefined) throw new Error("issue provider missing");
   const db = bb.storage.database();
   const prepare = vi.spyOn(db, "prepare");
-  const results = provider.search({
+  const results = await provider.search({
     query: "title",
     trigger: "@",
     projectId: "project-1",

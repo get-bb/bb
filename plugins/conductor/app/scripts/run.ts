@@ -1,13 +1,30 @@
 import { toast } from "sonner";
 import type {
-  ExperimentalPluginActionContext,
-  PluginBrowserBbSdk,
-} from "@get-bb/plugin-sdk/app";
+  Environments,
+  Files,
+  Navigate,
+  Terminals,
+  Threads,
+} from "@get-bb/plugin";
+import type { AppContext } from "@get-bb/plugin/app";
 import {
   parseSettingsFile,
   SETTINGS_FILES,
   type WorkspaceScripts,
 } from "./settings.js";
+
+type Context = Pick<
+  AppContext<
+    readonly [
+      typeof Environments,
+      typeof Files,
+      typeof Navigate,
+      typeof Terminals,
+      typeof Threads,
+    ]
+  >,
+  "environments" | "files" | "navigate" | "terminals" | "threads"
+>;
 
 const RUN_TERMINAL_TITLE = "Run";
 
@@ -26,14 +43,13 @@ function encodeBase64(text: string): string {
 }
 
 async function readWorkspaceScripts(
-  sdk: PluginBrowserBbSdk,
+  files: Context["files"],
   hostId: string,
   workspacePath: string,
 ): Promise<WorkspaceScripts | null> {
   for (const file of SETTINGS_FILES) {
     try {
-      const result = await sdk.files.read({
-        hostId,
+      const result = await files.onHost(hostId).read({
         rootPath: workspacePath,
         path: `${workspacePath}/${file}`,
       });
@@ -50,24 +66,22 @@ async function readWorkspaceScripts(
 }
 
 export async function runWorkspaceScript(
-  { sdk, navigate }: Pick<ExperimentalPluginActionContext, "sdk" | "navigate">,
+  { environments, files, navigate, terminals, threads }: Context,
   threadId: string,
   workspaceThreadIds: readonly string[] = [threadId],
 ): Promise<void> {
-  const thread = await sdk.threads.get({ threadId });
+  const thread = await threads.get(threadId);
   if (thread.environmentId === null) {
     toast.error("This thread has no workspace to run in.");
     return;
   }
-  const environment = await sdk.environments.get({
-    environmentId: thread.environmentId,
-  });
+  const environment = await environments.get(thread.environmentId);
   if (environment.path === null) {
     toast.error("This workspace has no checkout to run in.");
     return;
   }
   const scripts = await readWorkspaceScripts(
-    sdk,
+    files,
     environment.hostId,
     environment.path,
   );
@@ -79,11 +93,11 @@ export async function runWorkspaceScript(
   }
   if (scripts.runMode === "nonconcurrent") {
     const lists = await Promise.all([
-      sdk.terminals.list({
+      terminals.list({
         scope: { kind: "environment", environmentId: environment.id },
       }),
       ...[...new Set([threadId, ...workspaceThreadIds])].map((id) =>
-        sdk.terminals.list({ scope: { kind: "thread", threadId: id } }),
+        terminals.list({ scope: { kind: "thread", threadId: id } }),
       ),
     ]);
     const sessions = lists.flatMap((list) => list.sessions);
@@ -95,24 +109,21 @@ export async function runWorkspaceScript(
             session.status === "running",
         )
         .map((session) =>
-          sdk.terminals
-            .close({ terminalId: session.id, mode: "force" })
-            .catch(() => undefined),
+          terminals.close(session.id, { mode: "force" }).catch(() => undefined),
         ),
     );
   }
-  const terminal = await sdk.terminals.create({
+  const terminal = await terminals.create({
     scope: { kind: "thread", threadId },
     cols: 120,
     rows: 32,
     title: RUN_TERMINAL_TITLE,
     start: { mode: "shell" },
   });
-  await navigate.experimental_openTerminal({
+  await navigate.openTerminal({
     terminalId: terminal.id,
   });
-  await sdk.terminals.input({
-    terminalId: terminal.id,
+  await terminals.input(terminal.id, {
     dataBase64: encodeBase64(`${scripts.run}\n`),
   });
 }

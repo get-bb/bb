@@ -450,13 +450,38 @@ describe("SidebarUpdatesBadge", () => {
     expect(rowStates(card)).toEqual([["Codex1.0.0 → 1.1.0", "available"]]);
   });
 
+  it("keeps the nightly version in the heading and out of the restart action", async () => {
+    const version = "0.49.20-nightly.67890543298.2";
+    desktopState.isDesktop = true;
+    appUpdateState.status = appUpdateStatus({
+      support: { kind: "unsupported", reason: "desktop" },
+      desktopUpdateSupported: true,
+      autoUpdate: false,
+      available: {
+        behindSince: null,
+        channel: "nightly",
+        commit: null,
+        commitCount: null,
+        subjects: [],
+        version,
+      },
+    });
+    renderBadge({ desktopUpdateReady: true });
+
+    const card = await openCard();
+    const bb = within(card).getByRole("region", { name: "bb update" });
+    expect(within(bb).getByText(`bb ${version}`)).toBeTruthy();
+    const restart = within(bb).getByRole("button");
+    expect(restart.textContent).toBe("Restart bb now");
+  });
+
   it("restarts bb into the update from the card, asking first when threads run", async () => {
     appUpdateState.status = appUpdateStatus({ runningThreadCount: 2 });
     renderBadge({ appUpdateAvailable: true });
 
     const card = await openCard();
     fireEvent.click(
-      within(card).getByRole("button", { name: "Restart into bb 0.49.0 now" }),
+      within(card).getByRole("button", { name: "Restart bb now" }),
     );
     expect(applyAppUpdateMock).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("dialog");

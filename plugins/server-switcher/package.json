@@ -6,7 +6,7 @@
   "description": "Switch servers, add one, or sign in to bb Connect from the sidebar footer in bb Desktop and the mobile app.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.317"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Server switcher",
@@ -32,12 +32,15 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "cron-parser": "^5.10.7",
+    "hono": "4.13.23",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

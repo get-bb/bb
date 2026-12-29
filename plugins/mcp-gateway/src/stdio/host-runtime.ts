@@ -2,7 +2,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { constants } from "node:fs";
 import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { experimental_spawnHostProcess as spawnHostProcess } from "@get-bb/plugin-sdk/process";
+import { spawnHostProcess } from "@get-bb/plugin/process";
 import { MAX_MESSAGE_BYTES, hostDigest } from "./contract.js";
 import type { HostLaunch, ProcessExit } from "./contract.js";
 import { isAbsolutePath } from "./spec.js";

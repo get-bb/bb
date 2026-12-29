@@ -1,7 +1,6 @@
-import { useObserve, useService } from "@get-bb/plugin-sdk/next/react";
-import { settingsSection } from "@get-bb/plugin-sdk/next/app";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { createSettingsModel, settingsModel } from "./model.js";
+import { Shell } from "@get-bb/plugin";
+import { definePlugin, useObserve } from "@get-bb/plugin/app";
+import { createSettingsModel, type SettingsModel } from "./model.js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -10,12 +9,10 @@ import {
   SettingsListMessage,
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
-import { keepAwake } from "./configuration.js";
-function KeepAwakeSettings() {
-  const model = useService(settingsModel);
-  const state = useObserve(model);
-  if (!model || !state) return null;
-  const { view, saveState, error } = state;
+import { KeepAwake } from "./configuration.js";
+
+function KeepAwakeSettings({ model }: { model: SettingsModel }) {
+  const { view, saveState, error } = useObserve(model);
   const { updateConfiguration } = model;
 
   function selectMode(mode: "all" | "selected"): void {
@@ -176,15 +173,15 @@ function KeepAwakeSettings() {
 }
 
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots", keepAwake],
+  inject: [Shell, KeepAwake],
   apply(ctx) {
-    const service = ctx.configuration;
-    const model = createSettingsModel(service.getConfiguration(), service);
-    ctx.provide(settingsModel, model);
-    ctx.slots.register(settingsSection, {
+    const model = createSettingsModel(
+      ctx.keepAwake.configuration(),
+      ctx.keepAwake,
+    );
+    ctx.shell.settingsSection.add({
       id: "configuration",
-      component: KeepAwakeSettings,
+      component: () => <KeepAwakeSettings model={model} />,
     });
   },
 });

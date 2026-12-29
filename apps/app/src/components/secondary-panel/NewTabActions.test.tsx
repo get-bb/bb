@@ -18,6 +18,13 @@ import { newTabActionOrderAtom } from "./newTabActionsAtoms";
 
 vi.mock("@/components/commands/AppCommandProvider", () => ({
   useAppCommandShortcut: () => null,
+  useAppCommandShortcuts: (commands: readonly string[]) =>
+    new Map(
+      commands.map((command) => [
+        command,
+        { label: `keys for ${command}`, ariaKeyshortcuts: "Control+K" },
+      ]),
+    ),
   useIsAppCommandModifierHeld: () => false,
 }));
 
@@ -115,6 +122,26 @@ describe("NewTabActions", () => {
     renderActions([sideChat.id, START_TERMINAL_ID], [sideChat]);
 
     expect(actionLabels()).toEqual(["Start side chat", "Start terminal"]);
+  });
+
+  it("shows a plugin action's shortcut and trailing component", () => {
+    renderActions(
+      [],
+      [
+        {
+          ...sideChat,
+          command: "plugin:side-chat/open",
+          trailing: <button type="button">Pick machine</button>,
+        },
+      ],
+    );
+
+    expect(
+      screen
+        .getByRole("button", { name: /^Start side chat/ })
+        .getAttribute("aria-keyshortcuts"),
+    ).toBe("Control+K");
+    expect(screen.getByRole("button", { name: "Pick machine" })).toBeTruthy();
   });
 
   it("appends an action the saved order has never seen", () => {

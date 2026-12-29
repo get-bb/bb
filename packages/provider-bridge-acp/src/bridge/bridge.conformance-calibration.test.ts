@@ -39,6 +39,7 @@ it("passes the canonical protocol suite against the fake agent", async () => {
       promptInput: [{ type: "text", text: "say hello", mentions: [] }],
       zeroWorkPromptInput: [{ type: "text", text: "/compact", mentions: [] }],
       interruptiblePromptInput: [{ type: "text", text: "hang", mentions: [] }],
+      turnSetupOptions: { envVars: { CONFORMANCE_SETTING: "changed" } },
       options: {
         permissionMode: "full",
         permissionScope: "full",
@@ -82,6 +83,7 @@ it("passes the canonical protocol suite against the fake agent", async () => {
     "turn/settles-without-activity": "pass",
     "session/threads-independent": "pass",
     "stop/interrupt-settles-before-result": "pass",
+    "stop/nothing-after-result": "pass",
   });
 
   expect(report.passed).toBe(true);

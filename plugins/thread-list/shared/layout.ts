@@ -1,7 +1,8 @@
-import { defineService, state, remote } from "@get-bb/plugin-sdk/next";
+import { defineService, event, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import {
   PREFERENCE_KEYS,
+  PLUGIN_ID,
   PREFERENCES_CHANGED_CHANNEL,
   preferenceDefinitions,
   preferencesChangedSignalSchema,
@@ -22,34 +23,35 @@ const preferenceValuesSchema = z.object(
 const changeResult = z
   .object({ key: preferenceKeySchema, value: z.unknown() })
   .strict();
-export const layout = defineService(
-  ":layout",
-  {
-    current: state({
-      method: "listPreferences",
-      legacyTag: "preferences",
-      input: z.null(),
-      output: z.object({ preferences: preferenceValuesSchema }).strict(),
-    }),
-    set: remote({
-      method: "setPreference",
-      input: z
-        .object({
-          key: preferenceKeySchema,
-          value: z.unknown(),
-          origin: z.string().min(1).optional(),
-        })
-        .strict(),
-      output: changeResult,
-    }),
-    reset: remote({
-      method: "resetPreference",
-      input: z.object({ key: preferenceKeySchema }).strict(),
-      output: changeResult,
-    }),
-  },
-  {
-    events: { changed: preferencesChangedSignalSchema },
-    channels: { changed: PREFERENCES_CHANGED_CHANNEL },
-  },
-);
+export const LAYOUT_TAG = "preferences";
+
+export const Layout = defineService(`${PLUGIN_ID}/layout`, {
+  current: state({
+    access: "own",
+    alias: "listPreferences",
+    tags: () => [LAYOUT_TAG],
+    output: z.object({ preferences: preferenceValuesSchema }).strict(),
+  }),
+  set: method({
+    access: "own",
+    alias: "setPreference",
+    input: z
+      .object({
+        key: preferenceKeySchema,
+        value: z.unknown(),
+        origin: z.string().min(1).optional(),
+      })
+      .strict(),
+    output: changeResult,
+  }),
+  reset: method({
+    access: "own",
+    alias: "resetPreference",
+    input: z.object({ key: preferenceKeySchema }).strict(),
+    output: changeResult,
+  }),
+  changed: event(preferencesChangedSignalSchema, {
+    access: "own",
+    alias: PREFERENCES_CHANGED_CHANNEL,
+  }),
+});

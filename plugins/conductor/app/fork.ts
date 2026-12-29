@@ -1,22 +1,26 @@
 import { toast } from "sonner";
 import {
-  experimental_useProviders as useProviders,
-  experimental_useThread as useThread,
-  type ExperimentalMessageActionDataInput,
-  type ExperimentalMessageActionItemInput,
-} from "@get-bb/plugin-sdk/app";
+  Providers,
+  Threads,
+  type Environments,
+  type Navigate,
+} from "@get-bb/plugin";
+import { useObserve, useService, type AppContext } from "@get-bb/plugin/app";
+import {
+  type MessageActionDataInput,
+  type MessageActionItemInput,
+} from "@get-bb/plugin/ui";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
-export function useForkable({
-  threadId,
-}: ExperimentalMessageActionDataInput): boolean {
-  const { thread } = useThread(threadId);
-  const { providers } = useProviders();
+export function useForkable({ threadId }: MessageActionDataInput): boolean {
+  const { data: thread } = useObserve(useService(Threads).observe(threadId));
+  const { data: providers } = useObserve(useService(Providers).observe());
   return (
-    thread !== null &&
+    thread !== undefined &&
     thread.environmentId !== null &&
     thread.archivedAt === null &&
+    providers !== undefined &&
     providers.some(
       (provider) =>
         provider.id === thread.providerId && provider.capabilities.supportsFork,
@@ -25,23 +29,21 @@ export function useForkable({
 }
 
 export async function forkToNewWorkspace(
-  context: Pick<
-    ExperimentalMessageActionItemInput<boolean>,
-    "message" | "sdk" | "navigate"
-  >,
+  context: Pick<MessageActionItemInput<unknown>, "message"> &
+    Pick<
+      AppContext<
+        readonly [typeof Environments, typeof Navigate, typeof Threads]
+      >,
+      "environments" | "navigate" | "threads"
+    >,
 ): Promise<void> {
-  const { sdk, navigate } = context;
-  const source = await sdk.threads.get({
-    threadId: context.message.threadId,
-  });
+  const { environments, navigate, threads } = context;
+  const source = await threads.get(context.message.threadId);
   const environmentId = source.environmentId;
   const environment =
-    environmentId === null
-      ? null
-      : await sdk.environments.get({ environmentId });
+    environmentId === null ? null : await environments.get(environmentId);
   try {
-    const fork = await sdk.threads.fork({
-      sourceThreadId: source.id,
+    const fork = await threads.fork(source.id, {
       sourceSeqEnd: context.message.sourceSeqEnd,
       ...(source.title === null ? {} : { title: source.title }),
       environment: {

@@ -34,12 +34,15 @@ export async function usage({
             method,
           );
         },
-        callRpc: async ({ pluginId, method, input }) => {
+        callRpc: async ({ pluginId, method, input, outputSchema }) => {
           trace.push([pluginId, method, structuredClone(input)]);
           if (method === "provider-usage.v1.listResources") {
             if (pluginId === "alpha") {
               await tick();
-              if (step === "malformed") return { resources: 42 };
+              if (step === "malformed") {
+                outputSchema?.parse({ resources: 42 });
+                return { resources: 42 };
+              }
             }
             return {
               label: pluginId,

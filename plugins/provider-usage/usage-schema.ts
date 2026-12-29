@@ -60,11 +60,6 @@ export const usageSnapshotSchema = z.strictObject({
   machines: z.array(usageMachineSchema),
 });
 
-export const usageRpcSuccessSchema = z.strictObject({
-  ok: z.literal(true),
-  result: usageSnapshotSchema,
-});
-
 export type ProviderUsage = z.infer<typeof providerUsageSchema>;
 export type UsageWindow = z.infer<typeof usageWindowSchema>;
 export type UsageProvider = z.infer<typeof usageProviderSchema>;

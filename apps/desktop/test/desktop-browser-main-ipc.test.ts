@@ -283,9 +283,41 @@ function oversizedBrowserUrl(): string {
 }
 
 describe("registerDesktopBrowserIpc", () => {
+  it("refuses a bb window that is showing another site", async () => {
+    const manager = new RecordingDesktopBrowserViewManager();
+    registerDesktopBrowserIpc(manager, () => false);
+    const { sender } = createTrustedRenderer("main-window");
+
+    sendBrowserIpc({
+      channel: BB_DESKTOP_BROWSER_ATTACH_CHANNEL,
+      payload: {
+        threadId: "thread-1",
+        tabId: "browser:a",
+        url: "http://127.0.0.1:38886/health",
+        bounds: { x: 0, y: 0, width: 9, height: 9 },
+        visible: false,
+      },
+      sender,
+    });
+    await expect(
+      electronMock.handlers.get(BB_DESKTOP_BROWSER_EVALUATE_CHANNEL)?.(
+        { sender },
+        {
+          tabId: "browser:a",
+          expression: "1",
+          world: "main",
+          channel: "x",
+        },
+      ),
+    ).resolves.toMatchObject({ ok: false });
+
+    expect(manager.attachCalls).toEqual([]);
+    expect(manager.evaluateCalls).toEqual([]);
+  });
+
   it("evaluates page expressions only for valid requests from BrowserWindow-owned senders", async () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const handler = electronMock.handlers.get(
       BB_DESKTOP_BROWSER_EVALUATE_CHANNEL,
@@ -322,7 +354,7 @@ describe("registerDesktopBrowserIpc", () => {
 
   it("dispatches valid browser commands only from BrowserWindow-owned senders", () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const untrustedSender = createUntrustedSender();
     const attachRequest: BbDesktopBrowserAttachRequest = {
@@ -379,7 +411,7 @@ describe("registerDesktopBrowserIpc", () => {
 
   it("dispatches thread discarding only for valid requests from BrowserWindow-owned senders", () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const channel = BB_DESKTOP_BROWSER_SET_THREAD_DISCARDED_CHANNEL;
     for (const payload of [
@@ -411,7 +443,7 @@ describe("registerDesktopBrowserIpc", () => {
 
   it("lists the distinct threads with pages in the calling window only", async () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const otherRenderer = createTrustedRenderer("other-window");
     const tab = (tabId: string, threadId: string): DesktopBrowserNativeTab => ({
@@ -452,7 +484,7 @@ describe("registerDesktopBrowserIpc", () => {
 
   it("dispatches validated find-in-page requests and rejects malformed ones", () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const untrustedSender = createUntrustedSender();
     const findRequest: BbDesktopBrowserFindInPageRequest = {
@@ -510,7 +542,7 @@ describe("registerDesktopBrowserIpc", () => {
 
   it("rejects malformed attach and navigate payloads before manager dispatch", () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const validAttachRequest: BbDesktopBrowserAttachRequest = {
       threadId: "thread-1",
@@ -551,7 +583,7 @@ describe("registerDesktopBrowserIpc", () => {
 
   it("rejects malformed bounds, visibility, and tab-command payloads", () => {
     const manager = new RecordingDesktopBrowserViewManager();
-    registerDesktopBrowserIpc(manager);
+    registerDesktopBrowserIpc(manager, () => true);
     const renderer = createTrustedRenderer("main-window");
     const boundsRequest: BbDesktopBrowserSetBoundsRequest = {
       tabId: "browser:a",

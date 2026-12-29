@@ -32,6 +32,7 @@ import {
 } from "./thread-list-cache-data";
 import {
   allHostQueryKeyPrefix,
+  allPeopleQueryKeyPrefix,
   allMachineEnvironmentQueryKeyPrefix,
   allPluginCatalogSearchQueryKeyPrefix,
   allPluginContributionsQueryKeyPrefix,
@@ -594,6 +595,10 @@ export const REALTIME_SYSTEM_CHANGE_REGISTRY = {
   "app-update-changed": {
     dirty: [dirtyAppUpdateStatusQueries],
   },
+  "people-changed": {
+    dirty: [() => [allPeopleQueryKeyPrefix()]],
+  },
+  "presence-changed": { dirty: [] },
 } satisfies SystemChangeRegistry;
 
 type ThreadChangeFlushPriority = "debounced" | "immediate";

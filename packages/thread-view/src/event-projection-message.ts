@@ -105,6 +105,7 @@ export interface EventProjectionUserMessage extends EventProjectionMessageBase {
   messageSeq: number;
   initiator: ThreadTurnInitiator;
   senderThreadId: string | null;
+  senderUserId?: string;
   systemMessageKind: SystemMessageKind;
   systemMessageSubject: SystemMessageSubject | null;
   turnRequest: EventProjectionTurnRequest;
@@ -430,6 +431,7 @@ export interface EventProjectionUserQuestionLifecycleMessage extends EventProjec
   >;
   questions: PendingInteractionUserQuestionQuestion[];
   answers: Record<string, PendingInteractionUserAnswer> | null;
+  answeredByUserId?: string;
   statusReason: string | null;
 }
 

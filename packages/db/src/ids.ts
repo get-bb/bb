@@ -73,3 +73,15 @@ export function createTerminalSessionId(): string {
 export function createAccessCredentialId(): string {
   return createId("acc");
 }
+
+export function createUserId(): string {
+  return createId("usr");
+}
+
+export function createAccessInviteId(): string {
+  return createId("inv");
+}
+
+export function createMemberThreadSectionId(): string {
+  return createId("sec");
+}

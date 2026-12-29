@@ -24,7 +24,11 @@ import {
   serverArchiveManifestSchema,
 } from "./manifest.js";
 import { findRelativePathConflict } from "./relative-path.js";
-import { isServerOwnedPath } from "./server-owned-paths.js";
+import {
+  isServerOwnedPath,
+  isServerOwnedPluginDirectoryName,
+  PLUGINS_DIR_NAME,
+} from "./server-owned-paths.js";
 import {
   encodeTarFileHeader,
   TAR_END_OF_ARCHIVE,
@@ -32,6 +36,8 @@ import {
 } from "./tar-format.js";
 
 const READ_CHUNK_BYTES = 256 * 1024;
+const MAX_PLUGIN_SNAPSHOT_FILE_BYTES = 256 * 1024;
+const PLUGIN_SNAPSHOT_BUDGET_BYTES = 16 * 1024 * 1024;
 
 export interface ServerArchiveSourceFile {
   sourcePath: string;
@@ -54,6 +60,7 @@ interface PlannedArchiveFile {
   sourcePath: string;
   mode: number;
   entry: ServerArchiveManifestEntry;
+  snapshot: Buffer | null;
 }
 
 async function openSourceFile(sourcePath: string): Promise<FileHandle> {
@@ -123,21 +130,43 @@ async function* readFileChunks(
   }
 }
 
+function isPluginStatePath(path: string): boolean {
+  const [root, plugin, directory, name] = path.split("/", 4);
+  return (
+    root === PLUGINS_DIR_NAME &&
+    (directory === "files" || directory === "secrets") &&
+    name !== undefined &&
+    isServerOwnedPluginDirectoryName(plugin ?? "")
+  );
+}
+
 async function planArchiveFile(
   file: ServerArchiveSourceFile,
+  remainingSnapshotBytes: number,
 ): Promise<PlannedArchiveFile> {
   const handle = await openSourceFile(file.sourcePath);
   try {
     const stats = await handle.stat();
     const hash = createHash("sha256");
+    const limit = Math.min(
+      MAX_PLUGIN_SNAPSHOT_FILE_BYTES,
+      remainingSnapshotBytes,
+    );
+    let snapshotChunks: Buffer[] | null = isPluginStatePath(file.archivePath)
+      ? []
+      : null;
     let size = 0;
     for await (const chunk of readFileChunks(handle, null)) {
       hash.update(chunk);
       size += chunk.length;
+      if (size > limit) snapshotChunks = null;
+      snapshotChunks?.push(chunk);
     }
     return {
       sourcePath: file.sourcePath,
       mode: stats.mode & 0o777,
+      snapshot:
+        snapshotChunks === null ? null : Buffer.concat(snapshotChunks, size),
       entry: { path: file.archivePath, size, sha256: hash.digest("hex") },
     };
   } finally {
@@ -166,6 +195,11 @@ async function* generateTarChunks(
       mode: file.mode,
       mtime,
     });
+    if (file.snapshot !== null) {
+      yield file.snapshot;
+      yield tarPadding(file.entry.size);
+      continue;
+    }
     const handle = await openSourceFile(file.sourcePath);
     try {
       const hash = createHash("sha256");
@@ -217,8 +251,11 @@ export async function writeServerArchive(
 ): Promise<WriteServerArchiveResult> {
   assertArchivePaths(args.files);
   const plannedFiles: PlannedArchiveFile[] = [];
+  let remainingSnapshotBytes = PLUGIN_SNAPSHOT_BUDGET_BYTES;
   for (const file of args.files) {
-    plannedFiles.push(await planArchiveFile(file));
+    const planned = await planArchiveFile(file, remainingSnapshotBytes);
+    remainingSnapshotBytes -= planned.snapshot?.length ?? 0;
+    plannedFiles.push(planned);
   }
   const manifest = serverArchiveManifestSchema.parse({
     ...args.manifest,

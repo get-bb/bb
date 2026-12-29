@@ -10,17 +10,16 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
-import type {
-  PluginComposerApi,
-  PluginComposerScope,
-} from "@get-bb/plugin-sdk/app";
-import type {
-  promptLibraryRpcContract,
-  RecentPromptRow,
-  StarredPromptRow,
-  searchPromptsInputSchema,
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
+import type { PluginComposerApi } from "@get-bb/plugin-sdk";
+import type { ComposerApi, ComposerScope } from "@get-bb/plugin/ui";
+import {
+  PromptLibrary,
+  type RecentPromptRow,
+  type StarredPromptRow,
+  type searchPromptsInputSchema,
 } from "./contract.js";
 
 let pickerWidth = 728;
@@ -114,7 +113,7 @@ function recentRow(
 
 function render(
   options: {
-    scope?: PluginComposerScope;
+    scope?: ComposerScope;
     draft?: string;
     starred?: StarredPromptRow[];
     recent?: RecentPromptRow[];
@@ -123,7 +122,7 @@ function render(
   const search = vi.fn(
     async (
       _input: z.input<typeof searchPromptsInputSchema>,
-    ): Promise<z.output<typeof promptLibraryRpcContract.search.output>> => ({
+    ): Promise<z.output<typeof PromptLibrary.members.search.output>> => ({
       loading: false,
       historyError: null,
       prompts: [
@@ -132,14 +131,14 @@ function render(
       ],
     }),
   );
-  const star = vi.fn(() => ({ id: "prompt_new" }));
-  const unstar = vi.fn(() => ({ unstarred: true }));
+  const star = vi.fn((_input: object) => ({ id: "prompt_new" }));
+  const unstar = vi.fn((_input: object) => ({ unstarred: true }));
   const setTitle = vi.fn(
     ({ id, title }: { id: string; title: string | null }) => ({ id, title }),
   );
-  const markUsed = vi.fn(() => null);
-  const recordInsertion = vi.fn(() => null);
-  const slot = renderSlot<object, typeof promptLibraryRpcContract>(
+  const markUsed = vi.fn((_input: object) => {});
+  const recordInsertion = vi.fn(() => {});
+  const slot = renderSlot(
     popup,
     {},
     {
@@ -154,7 +153,16 @@ function render(
         },
         text: options.draft ?? "",
       },
-      rpc: { search, star, unstar, markUsed, setTitle, recordInsertion },
+      services: [
+        fakeService(PromptLibrary, {
+          search: (input) => search(input),
+          star: (input) => star(input),
+          unstar: (input) => unstar(input),
+          markUsed: (input) => markUsed(input),
+          setTitle: (input) => setTitle(input),
+          recordInsertion: () => recordInsertion(),
+        }),
+      ],
     },
   );
   return { slot, search, star, unstar, markUsed, setTitle, recordInsertion };

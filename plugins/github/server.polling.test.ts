@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server";
 
 const fake = vi.hoisted(() => ({
@@ -8,8 +11,8 @@ const fake = vi.hoisted(() => ({
   latency: 0,
 }));
 
-vi.mock("@get-bb/plugin-sdk/process", () => ({
-  experimental_execHostFileCallback(
+vi.mock("@get-bb/plugin/process", () => ({
+  execHostFileCallback(
     file: string,
     args: string[],
     _options: object,
@@ -71,7 +74,7 @@ async function start(count: number) {
     sdk: { projects: { list: async () => [] } },
   });
   hosts.push(host);
-  await plugin(host.bb);
+  await startPlugin(plugin, { bb: host.bb });
   const service = host.harness.runService("sync");
   await vi.advanceTimersByTimeAsync(0);
   return { ...host, ...service };

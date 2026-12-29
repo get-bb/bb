@@ -43,8 +43,10 @@ Messaging:
   delivered message (a timeline whose `maxSeq` reaches it already shows the
   message), or null when nothing was recorded, such as `/clear`. A queued answer
   carries the complete row as `queuedMessage`, including its `id`, `waitingOn`,
-  and `sendAt`. A deferred message waits for a thread
-  that failed while it was deferred, and delivers when the thread is retried.
+  and `sendAt`. When a turn ends before
+  the agent read a steered message, bb puts the message back in the queue. If
+  the turn failed, the message joins the thread's next turn as soon as that turn
+  starts, whether a retry or a new message starts it.
 
   --plan sends the same structured /plan command the composer's plan action
   sends, so the agent proposes a plan for approval before executing (Claude

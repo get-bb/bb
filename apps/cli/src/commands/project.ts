@@ -66,6 +66,7 @@ interface ProjectDiscoveryCommandOptions {
   limit?: string;
   provider?: string;
   query?: string;
+  thread?: string;
 }
 
 function addProjectWorkspaceRoutingOptions(command: Command): Command {
@@ -509,6 +510,7 @@ export function registerProjectCommands(
   addProjectWorkspaceRoutingOptions(project.command("commands <id>"))
     .description("List provider commands and skills available to a project")
     .requiredOption("--provider <id>", "Provider ID")
+    .option("--thread <id>", "List what this thread's session would see")
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (id: string, opts: ProjectDiscoveryCommandOptions) => {
@@ -516,6 +518,7 @@ export function registerProjectCommands(
         const result = await createCliBbSdk(getUrl()).projects.commands({
           projectId: id,
           provider: opts.provider ?? "",
+          ...(opts.thread !== undefined ? { threadId: opts.thread } : {}),
           ...(await resolveMachineEnvironmentRouting(opts, serverUrl)),
         });
         printJsonResult(result);

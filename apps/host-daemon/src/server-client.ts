@@ -211,6 +211,7 @@ interface OpenSessionArgs {
   loadedEnvironments:
     | HostDaemonLoadedEnvironment[]
     | Promise<HostDaemonLoadedEnvironment[]>;
+  runningTerminalIds: string[];
 }
 
 export interface ServerClient {
@@ -409,6 +410,7 @@ export function createServerClient(
         openThreadWork: args.openThreadWork,
         undeliveredEventThreadIds: args.undeliveredEventThreadIds,
         loadedEnvironments: await args.loadedEnvironments,
+        runningTerminalIds: args.runningTerminalIds,
         route: target.route,
       };
       const response = await fetchFn(

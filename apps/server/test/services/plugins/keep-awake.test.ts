@@ -45,7 +45,7 @@ describe("builtin Keep Awake plugin", () => {
         type: "plugin.host.call",
         contributedEnv: [],
         pluginId: "keep-awake",
-        method: "setEnabled",
+        method: "svc.keep-awake.machine.setEnabled",
         input: { enabled: false },
       });
 
@@ -66,7 +66,7 @@ describe("builtin Keep Awake plugin", () => {
         type: "plugin.host.call",
         contributedEnv: [],
         pluginId: "keep-awake",
-        method: "setEnabled",
+        method: "svc.keep-awake.machine.setEnabled",
         input: { enabled: true },
       });
       const current = responder.requests[1].command;
@@ -92,7 +92,7 @@ describe("builtin Keep Awake plugin", () => {
       await vi.waitFor(() =>
         expect(responder.requests[5]?.command).toMatchObject({
           type: "plugin.host.call",
-          method: "setEnabled",
+          method: "svc.keep-awake.machine.setEnabled",
           input: { enabled: true },
         }),
       );

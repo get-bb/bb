@@ -137,7 +137,15 @@ function selectLiveOutline(
   return (timeline) => ({
     contextBoundarySeq: timeline.contextBoundarySeq,
     items: collectConversationRows(timeline.rows)
-      .filter((row) => row.role === role)
+      .filter(
+        (row) =>
+          row.role === role &&
+          !(
+            row.role === "user" &&
+            row.initiator === "system" &&
+            row.systemMessageKind !== "unlabeled"
+          ),
+      )
       .map(rowItem),
   });
 }

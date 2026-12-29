@@ -1,16 +1,31 @@
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
-import { expect, it, vi } from "vitest";
+import { definePlugin, HttpError } from "@get-bb/plugin/server";
+import { Hosts, Providers } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
-} from "@get-bb/plugin-sdk/testing";
-import { registerUsageSource as plugin } from "./usage-source.js";
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
+import { expect, it, vi } from "vitest";
+import { createUsageSource } from "./usage-source.js";
 import {
-  usageListMethod,
-  usageFetchMethod,
   usageMeasurementSchema,
-  usageResourceListSchema,
+  UsageSources,
+} from "@get-bb/plugins/provider-usage";
+import {
+  UsageSource,
+  usageFetchMethod,
+  usageListMethod,
 } from "./usage-contract.js";
+
+const usageResourceListSchema = UsageSources.members.list.output;
+
+const plugin = definePlugin({
+  inject: [Hosts, Providers],
+  provides: [UsageSource],
+  apply(ctx) {
+    ctx.provide(UsageSource, createUsageSource(ctx));
+  },
+});
 
 it("publishes only its own maintenance providers without a display and only measures the requested resource", async () => {
   const collect = vi.fn(async () => ({
@@ -33,7 +48,7 @@ it("publishes only its own maintenance providers without a display and only meas
         ],
         get: async ({ hostId }) => {
           if (hostId === "missing")
-            throw new experimental_BbHttpError({
+            throw new HttpError({
               status: 404,
               code: null,
               message: "Host not found",
@@ -71,7 +86,7 @@ it("publishes only its own maintenance providers without a display and only meas
     },
   });
   try {
-    plugin(bb);
+    await startPlugin(plugin, { bb });
     const list = async () =>
       usageResourceListSchema.parse(
         await harness.behavior.callRpc(usageListMethod, {}),
@@ -102,6 +117,7 @@ it("publishes only its own maintenance providers without a display and only meas
       hostId: "online",
       providerId: "claude-code",
       refresh: false,
+      signal: expect.any(AbortSignal),
     });
     await read("online", "claude-code");
     expect(collect).toHaveBeenCalledTimes(1);
@@ -168,7 +184,7 @@ it("forwards validated provider-owned identity and normalization metadata while 
     },
   });
   try {
-    plugin(bb);
+    await startPlugin(plugin, { bb });
     const value = usageMeasurementSchema.parse(
       await harness.behavior.callRpc(usageFetchMethod, {
         resourceId: JSON.stringify(["host", "claude-code"]),
@@ -229,7 +245,7 @@ it("coalesces concurrent reads and makes a forced refresh wait for a fresh colle
     },
   });
   try {
-    plugin(bb);
+    await startPlugin(plugin, { bb });
     const read = (refresh: boolean) =>
       harness.behavior.callRpc(usageFetchMethod, {
         resourceId: JSON.stringify(["host", "claude-code"]),

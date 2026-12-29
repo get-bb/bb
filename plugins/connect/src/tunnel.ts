@@ -17,7 +17,7 @@ import {
   TunnelSession,
   type StreamOriginResult,
 } from "@bb/tunnel-client";
-import type { PluginLogger } from "@get-bb/plugin-sdk";
+import type { Logger } from "@get-bb/plugin/server";
 import { deriveConnectBaseUrl } from "@bb/connect-client";
 import type { SharedCredential } from "bb-plugin-bb-account/src/client.js";
 import type { Account } from "bb-plugin-bb-account/src/schemas.js";
@@ -51,7 +51,7 @@ interface ConnectTunnelOptions {
   enabled: boolean;
   getLoopbackBaseUrl: () => string;
   getTunnelMarker: () => { header: string; value: string };
-  log: PluginLogger;
+  log: Logger;
   onStatusChange?: (status: ConnectStatus) => void;
 }
 

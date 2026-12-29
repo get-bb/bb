@@ -14,16 +14,17 @@ import {
   readRetryHandoff,
   RETRY_DECISION_WAIT_MS,
   type RetryHandoff,
-  type GetRetryDecisions,
-  type FindRetryDecision,
+  type ReadDecision,
   type RetryHandoffApi,
 } from "./retry-handoff.js";
 import { publishAutomationChange } from "./realtime.js";
+import type { AutomationTrigger } from "./schemas.js";
 import type { ScriptRunScope } from "./script-runner.js";
 import { computeNextScheduledTime } from "./schedule-helpers.js";
 import {
   errorMessage,
   executeAgentRun,
+  readTargetThread,
   executeScriptRun,
   type AgentRunApi,
   type AgentThreads,
@@ -67,9 +68,9 @@ async function readFailedRunHandoff(
   db: Db,
   args: {
     automation: AutomationRow;
+    trigger: AutomationTrigger;
     now: number;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
   },
 ): Promise<RetryHandoff> {
   const [latestRun] = listAutomationRuns(db, {
@@ -81,7 +82,10 @@ async function readFailedRunHandoff(
     latestRun.status !== "failed" ||
     latestRun.trigger !== "schedule" ||
     latestRun.threadId === null ||
-    latestRun.finishedAt === null
+    latestRun.finishedAt === null ||
+    args.trigger.triggerType === "once" ||
+    args.now >=
+      computeNextScheduledTime({ ...args.trigger, now: latestRun.startedAt })
   ) {
     return { kind: "re-run" };
   }
@@ -90,8 +94,8 @@ async function readFailedRunHandoff(
     handoff = await readRetryHandoff(bb, {
       threadId: latestRun.threadId,
       failedAt: latestRun.finishedAt,
-      getRetryDecisions: args.getRetryDecisions,
-      fallback: args.fallback,
+      failedRequestId: latestRun.failedRequestId,
+      readDecision: args.readDecision,
       now: args.now,
     });
   } catch (error) {
@@ -122,16 +126,17 @@ async function processDueAutomation(
     agentHostsAvailable: boolean;
     resolveWorkingDirectory: ScriptWorkingDirectoryResolver;
     scriptRuns: ScriptRunScope;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
+    signal: AbortSignal;
   },
 ): Promise<void> {
   if (args.automation.nextRunAt === null) return;
   const expectedNextRunAt = args.automation.nextRunAt;
   let newNextRunAt: number | null;
   let execution;
+  let trigger: AutomationTrigger;
   try {
-    const trigger = parseAutomationTrigger(args.automation.triggerConfig);
+    trigger = parseAutomationTrigger(args.automation.triggerConfig);
     execution = parseAutomationExecution(args.automation.execution);
     newNextRunAt =
       trigger.triggerType === "once"
@@ -155,13 +160,18 @@ async function processDueAutomation(
   const handoff: RetryHandoff =
     execution.mode === "agent"
       ? await readFailedRunHandoff(bb, db, {
-          getRetryDecisions: args.getRetryDecisions,
-          fallback: args.fallback,
+          readDecision: args.readDecision,
           automation: args.automation,
+          trigger,
           now: args.now,
         })
       : { kind: "re-run" };
   if (handoff.kind === "wait") return;
+  const target =
+    execution.mode === "agent" && handoff.kind === "re-run"
+      ? await readTargetThread(bb, args)
+      : null;
+  if (args.signal.aborted) return;
   const claim = claimAutomationScheduledRun(db, {
     automationId: args.automation.id,
     expectedNextRunAt,
@@ -181,6 +191,7 @@ async function processDueAutomation(
   if (execution.mode === "agent") {
     await executeAgentRun(bb, db, {
       threads: args.threads,
+      target,
       automation: args.automation,
       run: claim.run,
       execution,
@@ -228,8 +239,8 @@ export async function sweepDueAutomations(
     pluginDataDir: string;
     serverHostId: string | null;
     scriptRuns: ScriptRunScope;
-    getRetryDecisions?: GetRetryDecisions;
-    fallback: FindRetryDecision;
+    readDecision: ReadDecision;
+    signal: AbortSignal;
     now?: number;
   },
 ): Promise<void> {
@@ -243,17 +254,18 @@ export async function sweepDueAutomations(
     serverHostId: args.serverHostId,
   });
   for (const automation of due) {
+    if (args.signal.aborted) return;
     try {
       await processDueAutomation(bb, db, {
         threads: args.threads,
-        getRetryDecisions: args.getRetryDecisions,
-        fallback: args.fallback,
+        readDecision: args.readDecision,
         pluginDataDir: args.pluginDataDir,
         automation,
         now,
         agentHostsAvailable,
         resolveWorkingDirectory,
         scriptRuns: args.scriptRuns,
+        signal: args.signal,
       });
     } catch (error) {
       bb.logger.error(

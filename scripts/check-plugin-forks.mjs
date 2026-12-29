@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -15,6 +16,10 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { SHIMMED_TYPE_PACKAGES } from "../packages/plugin-build/src/runtime-shims.mjs";
+import {
+  contractDependencies,
+  writeContractPackage,
+} from "./lib/contract-package.mjs";
 import { affectedPluginForks } from "./lib/ci-plugin-forks.mjs";
 import {
   forkPluginPackageJson,
@@ -31,7 +36,7 @@ const USAGE =
   "Copies each forkable built-in plugin (scripts/forkable-plugins.json) out of\n" +
   "the monorepo the way a fork would: the component registry items its @/\n" +
   "imports name are written into the copy, and it installs published packages\n" +
-  "plus a packed @get-bb/plugin-sdk. Then it runs the copy's typecheck, tests,\n" +
+  "plus packed copies of the @get-bb packages. Then it runs the copy's typecheck, tests,\n" +
   "and `bb plugin build`. Plugins run --concurrency at a time (default: up to\n" +
   "4), and every failure is reported at the end. --changed-from selects changed\n" +
   "plugins only when every changed file belongs to a forkable plugin; shared or\n" +
@@ -230,7 +235,40 @@ async function vendorRegistryItems(target) {
   };
 }
 
-async function checkPlugin(pluginDir, workDir, sdkTarball, log) {
+async function pack(workDir, log, label, cwd) {
+  const packed = JSON.parse(
+    await step(
+      log,
+      label,
+      "pnpm",
+      [
+        "--config.ignore-scripts=true",
+        "pack",
+        "--json",
+        "--pack-destination",
+        workDir,
+      ],
+      { cwd },
+    ),
+  );
+  return join(workDir, basename(packed.filename));
+}
+
+const contractTarballs = new Map();
+function contractTarball(source, name, workDir) {
+  let tarball = contractTarballs.get(name);
+  if (tarball === undefined) {
+    tarball = realpath(join(source, "node_modules", name))
+      .then((plugin) =>
+        writeContractPackage(plugin, join(workDir, "contracts", name)),
+      )
+      .then((cwd) => pack(workDir, [], `Pack ${name}`, cwd));
+    contractTarballs.set(name, tarball);
+  }
+  return tarball;
+}
+
+async function checkPlugin(pluginDir, workDir, sdkTarballs, log) {
   const source = join(repoRoot, pluginDir);
   const target = join(workDir, basename(pluginDir));
   await cp(source, target, {
@@ -256,7 +294,17 @@ async function checkPlugin(pluginDir, workDir, sdkTarball, log) {
     await readFile(join(source, "package.json"), "utf8"),
   );
   const forked = forkPluginPackageJson(manifest, {
-    sdkSpecifier: `file:../${basename(sdkTarball)}`,
+    packages: new Map(
+      [
+        ...sdkTarballs,
+        ...(await Promise.all(
+          contractDependencies(manifest).map(async (name) => [
+            name,
+            await contractTarball(source, name, workDir),
+          ]),
+        )),
+      ].map(([name, tarball]) => [name, `file:../${basename(tarball)}`]),
+    ),
     workspaceBinsByPackage: await workspaceBinsFor(pluginDir, manifest),
     registryDependencies: registry.packages,
   });
@@ -265,7 +313,7 @@ async function checkPlugin(pluginDir, workDir, sdkTarball, log) {
     `${JSON.stringify(forked.manifest, null, 2)}\n`,
   );
   log.push(
-    `  package.json: @get-bb/plugin-sdk from the packed SDK, registry packages in place of @bb/shared-ui${
+    `  package.json: @get-bb packages and plugin contracts from packed copies, registry packages in place of @bb/shared-ui${
       forked.droppedDevDependencies.length > 0
         ? `; dropped workspace tooling ${forked.droppedDevDependencies.join(", ")}`
         : ""
@@ -333,7 +381,7 @@ try {
   const printLog = { push: (line) => console.log(line) };
   await step(
     printLog,
-    "Build @get-bb/plugin-sdk and the bb CLI",
+    "Build @get-bb/plugin and the bb CLI",
     "pnpm",
     [
       "exec",
@@ -341,30 +389,28 @@ try {
       "run",
       "build",
       "build:types",
+      "--filter=@get-bb/plugin",
       "--filter=@get-bb/plugin-sdk",
+      "--filter=@get-bb/plugins",
       "--filter=@bb/cli",
       "--output-logs=errors-only",
     ],
     { cwd: repoRoot },
   );
-  const packed = Object.values(
-    JSON.parse(
-      await step(
-        printLog,
-        "Pack @get-bb/plugin-sdk",
-        "npm",
-        ["pack", "--json", "--ignore-scripts", "--pack-destination", workDir],
-        { cwd: join(repoRoot, "packages", "plugin-sdk") },
-      ),
-    ),
-  );
-  if (packed.length !== 1) {
-    throw new Error(`Unexpected npm pack output: ${JSON.stringify(packed)}`);
-  }
-  const sdkTarball = join(workDir, packed[0].filename);
-  if (evidenceDir !== null) {
-    await mkdir(evidenceDir, { recursive: true });
-    await cp(sdkTarball, join(evidenceDir, basename(sdkTarball)));
+  const sdkTarballs = [];
+  for (const dir of ["plugin-sdk", "plugin", "plugins"]) {
+    const name = `@get-bb/${dir}`;
+    const tarball = await pack(
+      workDir,
+      printLog,
+      `Pack ${name}`,
+      join(repoRoot, "packages", dir),
+    );
+    sdkTarballs.push([name, tarball]);
+    if (evidenceDir !== null) {
+      await mkdir(evidenceDir, { recursive: true });
+      await cp(tarball, join(evidenceDir, basename(tarball)));
+    }
   }
   const longRunningPlugins = new Set([
     "plugins/provider-pi",
@@ -388,7 +434,7 @@ try {
         let stage = "success";
         console.log(`Checking ${pluginDir} …`);
         try {
-          await checkPlugin(pluginDir, workDir, sdkTarball, log);
+          await checkPlugin(pluginDir, workDir, sdkTarballs, log);
         } catch (error) {
           failures.push({ pluginDir, error });
           stage =

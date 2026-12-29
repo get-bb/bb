@@ -1,8 +1,27 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-import { listRunningAutomationRuns, migrations } from "./data.js";
+import {
+  Background,
+  Cli,
+  Files,
+  Hosts,
+  People,
+  Projects,
+  Providers,
+  Server,
+  Storage,
+  System,
+  Threads,
+} from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { ProviderRetry } from "@get-bb/plugins/provider-retry";
+import { accessibleService } from "./access.js";
+import {
+  listRunningAutomationRuns,
+  migrations,
+  setAutomationRunFailedRequest,
+} from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
-import { automations, type AutomationChange } from "./contract.js";
+import { Automations, type AutomationChange } from "./contract.js";
 import {
   errorMessage,
   reconcileRunningAutomationRuns,
@@ -11,51 +30,57 @@ import {
 import { registerAutomationCli } from "./cli.js";
 import { createScriptRunScope } from "./script-runner.js";
 import { createAutomationService } from "./service.js";
-import { remoteRetryDecision } from "./retry-handoff.js";
+import { followRetryDecisions } from "./retry-handoff.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
   inject: [
-    "files",
-    "system",
-    "background",
-    "server",
-    "hosts",
-    "cli",
-    "logger",
-    "storage",
-    "threads",
-    "projects",
-    "providers",
+    Background,
+    Cli,
+    Files,
+    Hosts,
+    People,
+    Projects,
+    Providers,
+    Server,
+    Storage,
+    System,
+    Threads,
   ],
-  provides: { automations },
+  optional: [ProviderRetry],
+  provides: [Automations],
   async apply(ctx) {
     const bb = {
       pluginId: ctx.pluginId,
-      logger: ctx.logger,
+      logger: ctx.log,
       hosts: ctx.hosts,
       threads: ctx.threads,
       projects: ctx.projects,
       server: ctx.server,
+      actAs: ctx.people.actAs,
       changed(event: AutomationChange) {
         if (ctx.signal.aborted) return;
-        void ctx.emit("automations/changed", event).catch((error: unknown) => {
+        void provided.emit("changed", event).catch((error: unknown) => {
           if (!ctx.signal.aborted)
-            ctx.logger.warn(
+            ctx.log.warn(
               "Could not publish automation change: " + errorMessage(error),
             );
         });
       },
     };
-    const fallback = remoteRetryDecision(ctx);
-    const db = ctx.storage.database();
+    const readDecision = followRetryDecisions(ctx);
+    const db = ctx.storage.sqlite();
     ctx.storage.migrate(db, migrations);
     const pluginDataDir = pluginDataDirFromDb(db);
-    await ingestLegacyImport({ bb: ctx, db, pluginDataDir });
+    await ingestLegacyImport({
+      bb: { storage: ctx.storage, logger: ctx.log },
+      db,
+      pluginDataDir,
+    });
     const scriptRuns = createScriptRunScope();
     ctx.effect(() => () => scriptRuns.stop());
 
-    const service = createAutomationService({
+    const everything = createAutomationService({
       system: ctx.system,
       projects: ctx.projects,
       providers: ctx.providers,
@@ -66,8 +91,11 @@ export default definePlugin({
       scriptRuns,
     });
 
-    ctx.provide("automations", {
+    const service = accessibleService(ctx.people, db, everything);
+
+    const provided = ctx.provide(Automations, {
       ...service,
+      create: (input) => service.create(input),
       list: async (input) => service.list(input),
       pause: async (input) => service.pause(input),
       resume: async (input) => service.resume(input),
@@ -84,8 +112,17 @@ export default definePlugin({
         ).read({ path }),
     });
 
-    ctx.on("thread/settled", (event) => {
-      settleAutomationRunsForThread(bb, db, event);
+    const failedRunIds = new Map<string, string[]>();
+    ctx.on("threads/settled", (event) => {
+      const settled = settleAutomationRunsForThread(bb, db, event);
+      if (event.outcome === "failed" && settled.length > 0)
+        failedRunIds.set(event.thread.id, settled);
+      else failedRunIds.delete(event.thread.id);
+    });
+    ctx.on("threads/turnFailed", ({ threadId, requestId }) => {
+      for (const runId of failedRunIds.get(threadId) ?? [])
+        setAutomationRunFailedRequest(db, { runId, requestId });
+      failedRunIds.delete(threadId);
     });
 
     ctx.background.service("automation-sweep", async (run) => {
@@ -105,14 +142,14 @@ export default definePlugin({
           serverHostId ??= (await ctx.system.config()).primaryHostId;
           await sweepDueAutomations(bb, db, {
             threads: ctx.threads,
-            fallback,
-            getRetryDecisions: () => ctx.get("provider-retry:decisions"),
+            readDecision,
             pluginDataDir,
             serverHostId,
             scriptRuns,
+            signal: run.signal,
           });
         } catch (error) {
-          ctx.logger.error(`Automation sweep failed: ${errorMessage(error)}`);
+          ctx.log.error(`Automation sweep failed: ${errorMessage(error)}`);
         }
         await run.sleep(SWEEP_INTERVAL_MS);
       }

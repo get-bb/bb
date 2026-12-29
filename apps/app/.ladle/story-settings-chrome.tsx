@@ -2,17 +2,15 @@ import type { CSSProperties, ReactNode } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { AppPageHeader } from "@/components/layout/AppPageHeader";
 import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
+import { SettingsPage } from "@/components/settings/SettingsPage";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
+import type { HiddenSettings } from "@/settings-frame/settings-search";
 import {
-  SettingsPage,
-  settingsPageOwnsHeader,
-} from "@/components/settings/SettingsPage";
-import type { PluginSettingsEntry } from "@/components/settings/plugin-settings-entries";
-import type { SettingsSearchCondition } from "@/components/settings/settings-search";
-import {
-  SETTINGS_NAV_SECTIONS,
   type SettingsSectionId,
-  getSettingsTargetPath,
-} from "@/components/settings/settings-sections";
+  getSettingsSectionPath,
+  isSettingsSectionId,
+} from "@/lib/settings-sections";
 import {
   Sidebar,
   SidebarInset,
@@ -41,20 +39,36 @@ export function useSettingsStoryRoute(): SettingsStoryRoute {
   if (projectMatch?.params.projectId !== undefined) {
     return { kind: "project", id: projectMatch.params.projectId };
   }
-  const section = SETTINGS_NAV_SECTIONS.find((entry) =>
+  const section = CORE_SETTINGS_SECTIONS.find((entry) =>
     entry.id === "general"
       ? pathname === SETTINGS_ROUTE_PATH
-      : getSettingsTargetPath({ section: entry.id }) === pathname,
+      : getSettingsSectionPath(entry.id) === pathname,
   );
-  return { kind: "section", id: section?.id ?? "general" };
+  return {
+    kind: "section",
+    id:
+      section !== undefined && isSettingsSectionId(section.id)
+        ? section.id
+        : "general",
+  };
 }
 
-const STORY_SEARCH_CONDITIONS: ReadonlySet<SettingsSearchCondition> = new Set([
-  "cliCommand",
-  "desktopBrowser",
-  "filePreferences",
-  "performanceDiagnostics",
-]);
+const STORY_HIDDEN_SETTINGS: HiddenSettings = {
+  general: ["Ask before quitting", "Rewrite localhost links"],
+  appearance: [
+    "Navigation",
+    "Sidebar thread list",
+    "Source code",
+    "Diffs",
+    "Terminal",
+    "Composer",
+    "Thread header title",
+    "Thread outline",
+    "Markdown",
+  ],
+  files: ["File openers"],
+  updates: ["Plugins"],
+};
 
 const STORY_PLUGIN_ENTRIES: readonly PluginSettingsEntry[] = [
   {
@@ -100,6 +114,9 @@ export function SettingsStoryChrome({
       : route.kind === "project"
         ? "projects"
         : "machines");
+  const activeEntry = CORE_SETTINGS_SECTIONS.find(
+    (entry) => entry.id === resolvedActiveSection,
+  );
 
   return (
     <SidebarProvider
@@ -114,7 +131,7 @@ export function SettingsStoryChrome({
             activePluginId: null,
             activeSection: resolvedActiveSection,
             pluginEntries: STORY_PLUGIN_ENTRIES,
-            sections: SETTINGS_NAV_SECTIONS,
+            sections: CORE_SETTINGS_SECTIONS,
           }}
           onResizeMouseDown={() => {}}
           pluginSettingSearch={{
@@ -122,7 +139,7 @@ export function SettingsStoryChrome({
             isLoading: false,
             onActivate: () => {},
           }}
-          searchConditions={STORY_SEARCH_CONDITIONS}
+          hiddenSettings={STORY_HIDDEN_SETTINGS}
           testIdPrefix="settings-story"
         />
       </Sidebar>
@@ -142,10 +159,10 @@ export function SettingsStoryChrome({
             ) : (
               <PageShell contentClassName="pt-4 md:pt-5">
                 <div className="mx-auto w-full max-w-3xl pb-10">
-                  {settingsPageOwnsHeader(resolvedActiveSection) ? (
+                  {activeEntry?.layout === "own-header" ? (
                     children
                   ) : (
-                    <SettingsPage section={resolvedActiveSection}>
+                    <SettingsPage description={activeEntry?.description}>
                       {children}
                     </SettingsPage>
                   )}

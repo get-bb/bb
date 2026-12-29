@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PluginCodeThemeData } from "@get-bb/plugin-sdk/app";
+import type { CodeThemeData } from "@get-bb/plugin/ui";
 import {
   applyCodeTheme,
   editorBackground,
@@ -7,9 +7,7 @@ import {
   toMonacoTheme,
 } from "./monaco-theme.js";
 
-function theme(
-  overrides: Partial<PluginCodeThemeData> = {},
-): PluginCodeThemeData {
+function theme(overrides: Partial<CodeThemeData> = {}): CodeThemeData {
   return {
     name: "bb:nord:light:1f4c9a2b",
     type: "light",

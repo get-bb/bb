@@ -168,6 +168,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "ai-services",
+    pluginId: "bb--ai-services",
+    defaultEnabled: true,
+  },
+  {
     name: "git",
     pluginId: "bb--git",
     defaultEnabled: true,
@@ -198,8 +203,18 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "skills-marketplace",
+    pluginId: "bb--skills-marketplace",
+    defaultEnabled: true,
+  },
+  {
     name: "navigation",
     pluginId: "navigation",
+    defaultEnabled: true,
+  },
+  {
+    name: "prompt-history",
+    pluginId: "bb--prompt-history",
     defaultEnabled: true,
   },
   {
@@ -228,6 +243,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "share",
+    pluginId: "bb--share",
+    defaultEnabled: true,
+  },
+  {
     name: "agent-annotations",
     pluginId: "agent-annotations",
     defaultEnabled: false,
@@ -250,6 +270,16 @@ export const BUILTIN_PLUGINS = [
   {
     name: "composer",
     pluginId: "bb--composer",
+    defaultEnabled: true,
+  },
+  {
+    name: "local-network",
+    pluginId: "bb--local-network",
+    defaultEnabled: true,
+  },
+  {
+    name: "terminals",
+    pluginId: "bb--terminals",
     defaultEnabled: true,
   },
   {
@@ -297,6 +327,11 @@ export const OFFICIAL_PLUGINS = [
     name: "tasks",
     pluginId: "tasks",
     defaultEnabled: true,
+  },
+  {
+    name: "task-dependencies",
+    pluginId: "bb--task-dependencies",
+    defaultEnabled: false,
   },
   {
     name: "theme-preview",

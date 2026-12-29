@@ -191,6 +191,40 @@ describe("TimelineSelectionMenu", () => {
     await waitFor(() => expect(menuTop()).toBe(firstTop + 60));
   });
 
+  it("runs a selection action on click when a touch has no pointer-up", () => {
+    const run = vi.fn(async () => {});
+    const onDismiss = vi.fn();
+    const selection = makeSelection();
+    mockLiveSelection(selection.rect);
+    render(
+      <TimelineSelectionMenu
+        selection={selection}
+        actions={[
+          {
+            key: "summarize",
+            pluginId: "demo",
+            icon: null,
+            label: "Summarize",
+            placement: "selection",
+            disabled: false,
+            run,
+          },
+        ]}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Summarize" });
+    fireEvent.pointerDown(button, { pointerType: "touch" });
+    fireEvent.touchStart(button);
+    fireEvent.mouseDown(button);
+    fireEvent.click(button);
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith("selection");
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it("activates a touch action on pointer-up without waiting for click", () => {
     const onAddToChat = vi.fn();
     const onDismiss = vi.fn();

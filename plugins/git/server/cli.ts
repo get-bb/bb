@@ -2,10 +2,10 @@ import { isValidGitBranchName } from "@bb/domain";
 import {
   cliCommand,
   defineCli,
-  experimental_PluginRpcRefusal,
-  PluginCliError,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+  Refusal,
+  CliError,
+  type CliResult,
+} from "@get-bb/plugin/server";
 import type { GitFileSideQuery, WorkspaceDiffTarget } from "../contract.js";
 import type { GitReads } from "./reads.js";
 import type { GitViewed } from "./viewed.js";
@@ -55,7 +55,7 @@ function json(value: unknown) {
 }
 
 function fail(message: string): never {
-  throw new PluginCliError(message, { code: "invalid_value" });
+  throw new CliError(message, { code: "invalid_value" });
 }
 
 function branchName(value: string): string {
@@ -64,13 +64,13 @@ function branchName(value: string): string {
 }
 
 function withCoreErrors<Input extends { options: object }>(
-  run: (input: Input) => Promise<PluginCliResult>,
+  run: (input: Input) => Promise<CliResult>,
 ) {
-  return async (input: Input): Promise<PluginCliResult> => {
+  return async (input: Input): Promise<CliResult> => {
     try {
       return await run(input);
     } catch (error) {
-      if (!(error instanceof PluginCliError)) throw error;
+      if (!(error instanceof CliError)) throw error;
       const hint = error.hint === undefined ? {} : { hint: error.hint };
       const envelope = {
         ok: false,
@@ -173,12 +173,7 @@ function unavailableMessage(
 }
 
 const REFUSAL_CLI_ERRORS: Readonly<
-  Partial<
-    Record<
-      experimental_PluginRpcRefusal["code"],
-      { code: string; message: string }
-    >
-  >
+  Partial<Record<Refusal["code"], { code: string; message: string }>>
 > = {
   not_found: {
     code: "environment_not_found",
@@ -208,25 +203,41 @@ function httpErrorBody(
 }
 
 function toCliError(error: unknown): never {
-  if (error instanceof experimental_PluginRpcRefusal) {
+  if (error instanceof Refusal) {
     const mapped = REFUSAL_CLI_ERRORS[error.code];
-    throw new PluginCliError(mapped?.message ?? error.message, {
+    throw new CliError(mapped?.message ?? error.message, {
       code: mapped?.code ?? error.code,
     });
   }
   const body = httpErrorBody(error);
-  if (body !== null)
-    throw new PluginCliError(body.message, { code: body.code });
+  if (body !== null) throw new CliError(body.message, { code: body.code });
   throw error;
 }
 
-function guarded<Args extends unknown[], Result>(
-  read: (...args: Args) => Promise<Result>,
-): (...args: Args) => Promise<Result> {
-  return (...args) => read(...args).catch(toCliError);
-}
+type Role = "viewer" | "editor";
+type Target = string | { environmentId: string };
 
-export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
+export function createGitCli(
+  gitReads: GitReads,
+  gitViewed: GitViewed,
+  require: (role: Role, environmentId: string) => Promise<void>,
+) {
+  function guarded<Args extends [Target, ...unknown[]], Result>(
+    read: (...args: Args) => Promise<Result>,
+    role: Role = "viewer",
+  ): (...args: Args) => Promise<Result> {
+    return async (...args) => {
+      try {
+        const [target] = args;
+        await require(role, typeof target === "string"
+          ? target
+          : target.environmentId);
+        return await read(...args);
+      } catch (error) {
+        return toCliError(error);
+      }
+    };
+  }
   const reads = {
     status: guarded(gitReads.status),
     diff: guarded(gitReads.diff),
@@ -237,8 +248,8 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
   };
   const viewed = {
     list: guarded(gitViewed.list),
-    mark: guarded(gitViewed.mark),
-    clear: guarded(gitViewed.clear),
+    mark: guarded(gitViewed.mark, "editor"),
+    clear: guarded(gitViewed.clear, "editor"),
   };
   async function currentRevision(
     environmentId: string,
@@ -247,19 +258,20 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
   ): Promise<string> {
     const result = await reads.files(environmentId, target, false, "bypass");
     if (result.outcome !== "available") {
-      throw new PluginCliError(
+      throw new CliError(
         `Diff files unavailable: ${unavailableMessage(result)}`,
       );
     }
     const file = result.files.find((entry) => entry.path === path);
     if (file === undefined) {
-      throw new PluginCliError(`${path} is not a changed file in this diff.`);
+      throw new CliError(`${path} is not a changed file in this diff.`);
     }
     return file.revision;
   }
 
   return defineCli({
     name: "git",
+    access: "everyone",
     summary: "Read an environment's git status, changed files and diffs",
     description:
       "Runs git on the environment's machine. Mark files Viewed the way the Diff tab does.",
@@ -451,7 +463,7 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
             buildFileSideQuery(options),
           );
           if (side.outcome === "unavailable") {
-            throw new PluginCliError(side.message, { code: side.code });
+            throw new CliError(side.message, { code: side.code });
           }
           const result = side.file;
           if (options.json) return json(result);

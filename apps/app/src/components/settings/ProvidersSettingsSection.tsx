@@ -37,7 +37,7 @@ import {
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "./sortable-settings-rows";
+} from "@/components/ui/sortable-settings-rows";
 
 function idleTimeoutLabel(minutes: number): string {
   return minutes === 0 ? "ASAP" : `${minutes} minutes`;

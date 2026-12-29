@@ -1,3 +1,4 @@
+import { withPlainNames } from "@get-bb/plugin-sdk/internal/plain-names";
 import { useCallback, useMemo } from "react";
 import { useStore } from "jotai";
 import {
@@ -59,7 +60,7 @@ import { openThreadForPlugin } from "./plugin-navigation-hooks";
 import { openNewThread } from "./split-layout/openNewThread";
 import { getProjectComposeRoutePath } from "./route-paths";
 import { useThreadRequests } from "@/lib/thread-requests";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 export { lookupCachedThread, resolveThread } from "./cached-thread.js";
 const EMPTY_THREADS: readonly PluginSidebarThread[] = [];
 const EMPTY_PROJECTS: readonly PluginSidebarProject[] = [];
@@ -210,7 +211,7 @@ export function useSidebarThreads(
 
   return useMemo<PluginSidebarThreadsState>(() => {
     if (scoped) {
-      return {
+      return withPlainNames({
         experimental_archived: null,
         status:
           projectThreads !== undefined
@@ -225,17 +226,17 @@ export function useSidebarThreads(
         experimental_hosts: hosts ?? [],
         projects: EMPTY_PROJECTS,
         sections: EMPTY_SECTIONS,
-      };
+      });
     }
     if (navigation === undefined) {
-      return {
+      return withPlainNames({
         experimental_archived: archiveState,
         status: query.isError ? "error" : "loading",
         threads: EMPTY_THREADS,
         experimental_hosts: hosts ?? [],
         projects: EMPTY_PROJECTS,
         sections: EMPTY_SECTIONS,
-      };
+      });
     }
     const allProjects = [...navigation.projects, navigation.personalProject];
     const selected = new Map<string, ThreadListEntry>();
@@ -251,7 +252,7 @@ export function useSidebarThreads(
         }
       }
     }
-    return {
+    return withPlainNames({
       experimental_archived: archiveState,
       status: !active && archiveState !== null ? archiveState.status : "ready",
       threads: [...selected.values()].map((thread) =>
@@ -276,7 +277,7 @@ export function useSidebarThreads(
             },
           }
         : {}),
-    };
+    });
   }, [
     navigation,
     paginate,

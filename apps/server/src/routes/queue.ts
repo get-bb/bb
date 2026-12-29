@@ -7,6 +7,7 @@ import {
 } from "@bb/server-contract";
 import { ApiError } from "../errors.js";
 import type { AppDeps } from "../types.js";
+import { viewDeps } from "../services/access/access-check.js";
 import { toThreadQueuedMessage } from "../services/threads/thread-queued-messages.js";
 
 /**
@@ -26,7 +27,7 @@ export function registerQueueRoutes(app: Hono, deps: AppDeps): void {
 
   get(publicApiRoutes.queue.list, (context, query) => {
     return context.json(
-      listQueuedThreadMessagesForApi(deps.db, {
+      listQueuedThreadMessagesForApi(viewDeps(context, deps).db, {
         ...(query.threadId !== undefined ? { threadId: query.threadId } : {}),
         ...(query.waitHolder !== undefined
           ? { waitHolder: query.waitHolder }

@@ -164,14 +164,8 @@ import {
   upsertHostServerAccessGrant,
 } from "../../src/data/host-server-access-grants.js";
 import {
-  countTerminalSessions,
-  createTerminalSession,
-  getTerminalSession,
-  listOpenTerminalSessionIdsOnHost,
-  listTerminalSessions,
+  listTerminalSessionsChangedSince,
   pruneExitedTerminalSessions,
-  updateTerminalSession,
-  updateTerminalSessions,
 } from "../../src/data/terminal-sessions.js";
 import { noopNotifier } from "../../src/notifier.js";
 import type { DbConnection } from "../../src/connection.js";
@@ -504,12 +498,15 @@ const ENVIRONMENT_CASES: readonly Case[] = [
     name: `${ENVIRONMENTS}#listProviderLifecycleEnvironments`,
     growsWith: {
       history:
-        "Returns every lifecycle environment of the provider, and the seed grows them",
+        "Returns every unused environment without a retire time, and the seed grows them",
     },
     run: (db) =>
-      listProviderLifecycleEnvironments(db, "git-worktree", {
+      listProviderLifecycleEnvironments(db, {
+        providerId: "git-worktree",
         pluginId: "environment-git-worktree",
-        teardownMessage: HOSTS_ENVIRONMENTS_BLOCKED_TEARDOWN_MESSAGE,
+        blockedTeardownMessage: HOSTS_ENVIRONMENTS_BLOCKED_TEARDOWN_MESSAGE,
+        retireGraceMs: 300_000,
+        now: Date.now(),
       }),
   },
   {
@@ -1368,68 +1365,12 @@ const GRANT_CASES: readonly Case[] = [
 
 const TERMINAL_CASES: readonly Case[] = [
   {
-    name: `${TERMINALS}#createTerminalSession`,
-    run: (db, _fixture, seed) =>
-      createTerminalSession(db, {
-        cols: 120,
-        rows: 40,
-        daemonSessionId: seed.machineActiveSessionId,
-        environmentId: null,
-        hostId: seed.machineHostId,
-        initialCwd: seed.hostPathCwd,
-        status: "starting",
-        threadId: null,
-        title: "zsh",
-      }),
-  },
-  {
-    name: `${TERMINALS}#listTerminalSessions`,
-    run: (db) =>
-      listTerminalSessions(db, { scope: { kind: "all" }, visible: true }),
-  },
-  {
-    name: `${TERMINALS}#countTerminalSessions`,
-    run: (db, _fixture, seed) =>
-      countTerminalSessions(db, {
-        scope: {
-          kind: "host-path",
-          hostId: seed.busyHostId,
-          cwd: seed.hostPathCwd,
-        },
-        visible: true,
-      }),
-  },
-  {
-    name: `${TERMINALS}#getTerminalSession`,
-    run: (db, _fixture, seed) =>
-      getTerminalSession(db, {
-        kind: "terminal",
-        terminalId: seed.exitedTerminalId,
-      }),
-  },
-  {
-    name: `${TERMINALS}#updateTerminalSession`,
-    run: (db, _fixture, seed) =>
-      updateTerminalSession(db, {
-        scope: { kind: "terminal", terminalId: seed.exitedTerminalId },
-        update: { kind: "title", title: "pnpm test" },
-      }),
-  },
-  {
-    name: `${TERMINALS}#updateTerminalSessions`,
+    name: `${TERMINALS}#listTerminalSessionsChangedSince`,
     growsWith: {
       history:
-        "Exits every disconnected terminal session on the host, and the seed grows the sessions",
+        "Copies every terminal session that an older bb left, once, when the Terminals plugin starts",
     },
-    run: (db, _fixture, seed) =>
-      updateTerminalSessions(db, {
-        scope: {
-          kind: "host",
-          hostId: seed.busyHostId,
-          statuses: ["disconnected"],
-        },
-        update: { kind: "exit", closeReason: "daemon-disconnect" },
-      }),
+    run: (db) => listTerminalSessionsChangedSince(db, 0),
   },
   {
     name: `${TERMINALS}#pruneExitedTerminalSessions`,
@@ -1438,11 +1379,6 @@ const TERMINAL_CASES: readonly Case[] = [
         exitedBefore: Date.now() - EXITED_TERMINAL_RETENTION_MS,
         limit: TERMINAL_PRUNE_BATCH,
       }),
-  },
-  {
-    name: `${TERMINALS}#listOpenTerminalSessionIdsOnHost`,
-    run: (db, _fixture, seed) =>
-      listOpenTerminalSessionIdsOnHost(db, seed.machineHostId),
   },
 ];
 

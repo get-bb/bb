@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { TasksAccess } from "../access";
+import type { TasksServices } from "../services";
 import type { Attachment, TasksStore } from "../db";
 import {
   attachmentDownloadUrl,
@@ -48,7 +49,7 @@ interface DatabaseListRow {
 }
 
 type PluginHttpContext = Parameters<
-  Parameters<BbPluginApi["http"]["route"]>[2]
+  Parameters<TasksServices["http"]["route"]>[2]
 >[0];
 
 class AttachmentRequestError extends Error {
@@ -91,9 +92,9 @@ function removeAttachmentDescriptionReferences(
   return markdown.replace(new RegExp(`!\\[[^\\]]*\\]\\(${url}\\)`, "g"), "");
 }
 
-function pluginDataDirectory(bb: BbPluginApi): string {
-  const main = bb.storage
-    .database()
+function pluginDataDirectory(services: TasksServices): string {
+  const main = services.storage
+    .sqlite()
     .prepare<[], DatabaseListRow>("PRAGMA database_list")
     .all()
     .find((database) => database.name === "main");
@@ -107,7 +108,7 @@ function requireStoreRoot(store: TasksStore): string {
   const root = storeRoots.get(store);
   if (!root) {
     throw new Error(
-      "Tasks attachment helpers require registerAttachments(bb, store) first",
+      "Tasks attachment helpers require registerAttachments(services, store) first",
     );
   }
   return root;
@@ -126,7 +127,7 @@ function pathInside(root: string, blobPath: string): string {
 }
 
 export async function removeAttachmentBlobs(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksStore,
   attachments: readonly Pick<Attachment, "id" | "blobPath">[],
 ): Promise<void> {
@@ -142,7 +143,7 @@ export async function removeAttachmentBlobs(
     if (result.status === "fulfilled") return [];
     const attachment = attachments[index];
     const message = errorMessage(result.reason);
-    bb.log.warn(
+    services.log.warn(
       `failed to remove attachment blob ${attachment?.id ?? "unknown"}: ${message}`,
     );
     return [result.reason];
@@ -416,7 +417,7 @@ function errorResponse(context: PluginHttpContext, error: unknown): Response {
 }
 
 export async function deleteAttachmentById(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksStore,
   attachmentId: string,
   options: {
@@ -448,7 +449,7 @@ export async function deleteAttachmentById(
   }
 
   try {
-    await (options.removeBlobs ?? removeAttachmentBlobs)(bb, store, [
+    await (options.removeBlobs ?? removeAttachmentBlobs)(services, store, [
       attachment,
     ]);
   } catch (error) {
@@ -458,12 +459,12 @@ export async function deleteAttachmentById(
     store.updateTask(ownerTask.id, { description: nextDescription });
   }
   if (!store.deleteAttachment(attachment.id)) return null;
-  invalidateAttachmentChanged(bb, store, attachment);
+  invalidateAttachmentChanged(services, store, attachment);
   return attachment;
 }
 
 export function invalidateAttachmentChanged(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksStore,
   attachment: Attachment,
 ): void {
@@ -474,99 +475,114 @@ export function invalidateAttachmentChanged(
       : undefined);
   const task = taskId ? store.getTask(taskId) : undefined;
   if (!task) {
-    bb.log.warn(`failed to invalidate attachment change ${attachment.id}`);
+    services.log.warn(
+      `failed to invalidate attachment change ${attachment.id}`,
+    );
     return;
   }
-  bb.rpc.experimental_invalidate(
-    attachmentsChangedTags(task.id, attachment.commentId),
-  );
+  services.refresh(attachmentsChangedTags(task.id, attachment.commentId));
 }
 
 export function registerAttachments(
-  bb: BbPluginApi,
+  services: TasksServices,
   store: TasksStore,
   options: {
     removeBlobs?: typeof removeAttachmentBlobs;
+    within?: TasksAccess["within"];
   } = {},
 ): void {
-  const root = pluginDataDirectory(bb);
+  const { within = async (run) => run() } = options;
+  const root = pluginDataDirectory(services);
   storeRoots.set(store, root);
 
-  bb.http.route(
+  services.http.route(
     "POST",
     UPLOAD_PATH,
-    async (context) => {
-      try {
-        const parameters = attachmentParameters(context);
-        const body = await readRequestBody(context.req.raw);
-        const attachment = await persistAttachment(
-          store,
-          parameters.owner,
-          parameters.fileName,
-          parameters.mime,
-          body.byteLength,
-          (destinationPath) => writeFile(destinationPath, body),
-        );
-        invalidateAttachmentChanged(bb, store, attachment);
-        return context.json(
-          {
-            attachmentId: attachment.id,
-            url: attachmentDownloadUrl(attachment.id),
-          },
-          201,
-        );
-      } catch (error) {
-        return errorResponse(context, error);
-      }
-    },
-    { auth: "token" },
+    (context) =>
+      within(async () => {
+        try {
+          const parameters = attachmentParameters(context);
+          const body = await readRequestBody(context.req.raw);
+          const attachment = await persistAttachment(
+            store,
+            parameters.owner,
+            parameters.fileName,
+            parameters.mime,
+            body.byteLength,
+            (destinationPath) => writeFile(destinationPath, body),
+          );
+          invalidateAttachmentChanged(services, store, attachment);
+          return context.json(
+            {
+              attachmentId: attachment.id,
+              url: attachmentDownloadUrl(attachment.id),
+            },
+            201,
+          );
+        } catch (error) {
+          return errorResponse(context, error);
+        }
+      }),
+    { auth: "token", access: "everyone" },
   );
 
-  bb.http.route("GET", DOWNLOAD_PATH, async (context) => {
-    const attachmentId = context.req.query("attachmentId")?.trim();
-    const attachment = attachmentId
-      ? store.getAttachment(attachmentId)
-      : undefined;
-    if (!attachment)
-      return context.json({ error: "attachment not found" }, 404);
+  services.http.route(
+    "GET",
+    DOWNLOAD_PATH,
+    (context) =>
+      within(async () => {
+        const attachmentId = context.req.query("attachmentId")?.trim();
+        const attachment = attachmentId
+          ? store.getAttachment(attachmentId)
+          : undefined;
+        if (!attachment)
+          return context.json({ error: "attachment not found" }, 404);
 
-    const absolutePath = pathInside(root, attachment.blobPath);
-    try {
-      await stat(absolutePath);
-    } catch {
-      return context.json({ error: "attachment not found" }, 404);
-    }
-    const disposition = isInlineRasterMime(attachment.mime)
-      ? "inline"
-      : "attachment";
-    return new Response(new Uint8Array(await readFile(absolutePath)), {
-      headers: {
-        "Content-Type": attachment.mime,
-        "Content-Length": String(attachment.sizeBytes),
-        "Content-Disposition": buildContentDisposition(
-          disposition,
-          attachment.fileName,
-        ),
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  });
+        const absolutePath = pathInside(root, attachment.blobPath);
+        try {
+          await stat(absolutePath);
+        } catch {
+          return context.json({ error: "attachment not found" }, 404);
+        }
+        const disposition = isInlineRasterMime(attachment.mime)
+          ? "inline"
+          : "attachment";
+        return new Response(new Uint8Array(await readFile(absolutePath)), {
+          headers: {
+            "Content-Type": attachment.mime,
+            "Content-Length": String(attachment.sizeBytes),
+            "Content-Disposition": buildContentDisposition(
+              disposition,
+              attachment.fileName,
+            ),
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }),
+    { access: "everyone" },
+  );
 
-  bb.http.route("DELETE", DELETE_PATH, async (context) => {
-    const attachmentId = context.req.query("attachmentId")?.trim();
-    try {
-      const attachment = attachmentId
-        ? await deleteAttachmentById(bb, store, attachmentId, {
-            removeBlobs: options.removeBlobs,
-            removeDescriptionReferences:
-              context.req.query("removeDescriptionReferences") === "true",
-          })
-        : null;
-      if (!attachment)
-        return context.json({ error: "attachment not found" }, 404);
-      return context.json({ deleted: true });
-    } catch (error) {
-      return errorResponse(context, error);
-    }
-  });
+  services.http.route(
+    "DELETE",
+    DELETE_PATH,
+    (context) =>
+      within(async () => {
+        const attachmentId = context.req.query("attachmentId")?.trim();
+        try {
+          const attachment = attachmentId
+            ? await deleteAttachmentById(services, store, attachmentId, {
+                removeBlobs: options.removeBlobs,
+                removeDescriptionReferences:
+                  context.req.query("removeDescriptionReferences") === "true",
+              })
+            : null;
+          if (!attachment)
+            return context.json({ error: "attachment not found" }, 404);
+          return context.json({ deleted: true });
+        } catch (error) {
+          return errorResponse(context, error);
+        }
+      }),
+    { access: "everyone" },
+  );
 }

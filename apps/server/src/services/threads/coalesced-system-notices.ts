@@ -1,4 +1,5 @@
 import {
+  afterCommit,
   createQueuedThreadMessageInTransaction,
   getThread,
   deleteCoalescedQueuedThreadMessageInTransaction,
@@ -108,19 +109,14 @@ export function postCoalescedSystemNotice<State>(
     },
     { behavior: "immediate" },
   );
-  switch (write.kind) {
-    case "none":
-      return null;
-    case "withdrawn":
-      emitPluginMessageCancelled(toThreadQueuedMessage(write.row));
-      deps.hub.notifyThread(args.threadId, ["queue-changed"]);
-      return null;
-    case "created":
+  if (write.kind === "none") return null;
+  afterCommit(deps.db, () => {
+    if (write.kind === "created") {
       emitPluginMessageQueued(toThreadQueuedMessage(write.row));
-      deps.hub.notifyThread(args.threadId, ["queue-changed"]);
-      return write.row;
-    case "merged":
-      deps.hub.notifyThread(args.threadId, ["queue-changed"]);
-      return write.row;
-  }
+    } else if (write.kind === "withdrawn") {
+      emitPluginMessageCancelled(toThreadQueuedMessage(write.row));
+    }
+    deps.hub.notifyThread(args.threadId, ["queue-changed"]);
+  });
+  return write.kind === "withdrawn" ? null : write.row;
 }

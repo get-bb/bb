@@ -1,41 +1,71 @@
-import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
+import { definePlugin } from "@get-bb/plugin/server";
 
-import { createStore, registerTasksApi } from "./api";
+import { createTasksAccess } from "./access";
+import { createStore, registerHandlers } from "./api";
 import { registerAttachments } from "./attachments";
 import { registerTasksCli } from "./cli";
-import { registerDelegation } from "./delegate";
+import { Tasks } from "./contract";
+import { handlers as delegationHandlers } from "./delegate";
 import { registerLifecycle } from "./lifecycle";
 import { registerMentions } from "./mentions";
+import { publicTasks } from "./public-tasks";
+import {
+  optional,
+  required,
+  type TaskRef,
+  type TasksServices,
+} from "./services";
+import { TasksUi } from "./shared/contract";
+import { taskChangedTags } from "./shared/tags";
 
 const TASKS_PLUGIN_NAME = "Tasks";
 export const TASKS_PLUGIN_VERSION = "0.1.2";
 
-const tasksRpcContract = defineRpcContract({
-  ping: {
-    input: z.null(),
-    output: z.object({ ok: z.literal(true), version: z.string() }),
+export default definePlugin({
+  inject: required,
+  optional,
+  provides: [Tasks, TasksUi],
+  async apply(ctx) {
+    ctx.log.info(`${TASKS_PLUGIN_NAME} ${TASKS_PLUGIN_VERSION} loaded`);
+
+    const services: TasksServices = {
+      ...ctx,
+      refresh(tags) {
+        ui.refreshTags(tags);
+        tasks.refreshTags(tags);
+      },
+      changed(changed, alsoRefresh = []) {
+        services.refresh([...changed.flatMap(taskChangedTags), ...alsoRefresh]);
+        for (const { id, projectId } of changed) announce({ id, projectId });
+      },
+    };
+    const access = createTasksAccess(ctx, createStore(ctx.storage.sqlite()));
+    const { store } = access;
+    const handlers = registerHandlers(services, store);
+    const ui = ctx.provide(TasksUi, {
+      ...access.handlers(handlers),
+      ...access.handlers(delegationHandlers(services, store)),
+      ping: () => ({ ok: true as const, version: TASKS_PLUGIN_VERSION }),
+    });
+    const tasks = ctx.provide(
+      Tasks,
+      access.handlers({
+        ...publicTasks(handlers),
+        canEdit: (taskId: string) => access.canEdit(taskId),
+      }),
+    );
+    function announce(task: TaskRef) {
+      void tasks.emit("changed", task).catch((error: unknown) => {
+        ctx.log.warn(`Could not announce task ${task.id}: ${String(error)}`);
+      });
+    }
+
+    registerAttachments(services, store.tasks, { within: access.within });
+    registerTasksCli({ ...services, cli: access.cli }, store, {
+      name: TASKS_PLUGIN_NAME,
+      version: TASKS_PLUGIN_VERSION,
+    });
+    registerMentions(services, store, access);
+    await registerLifecycle(services, store);
   },
 });
-
-function statusPayload() {
-  return { name: TASKS_PLUGIN_NAME, version: TASKS_PLUGIN_VERSION };
-}
-
-export default async function plugin(bb: BbPluginApi) {
-  bb.log.info(`${TASKS_PLUGIN_NAME} ${TASKS_PLUGIN_VERSION} loaded`);
-
-  const store = createStore(bb);
-  registerTasksApi(bb, store);
-  registerAttachments(bb, store.tasks);
-  registerTasksCli(bb, store, statusPayload());
-  registerDelegation(bb, store);
-  registerMentions(bb, store);
-  await registerLifecycle(bb, store);
-
-  bb.rpc.register(tasksRpcContract, {
-    ping(): { ok: true; version: string } {
-      return { ok: true, version: TASKS_PLUGIN_VERSION };
-    },
-  });
-}

@@ -1,17 +1,20 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { Environments, Files, Threads } from "@get-bb/plugin";
 import {
-  experimental_BbHttpError,
-  experimental_normalizeHostPath as normalizeHostPath,
-  experimental_resolveHostPath as resolveHostPath,
-  experimental_isHostPathWithin as isHostPathWithin,
-  defineRpcContract,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
-import { z } from "zod";
+  definePlugin,
+  HttpError,
+  normalizeHostPath,
+  resolveHostPath,
+  isHostPathWithin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import { inlineLocalAssets, type ReadLocalAsset } from "./assets.js";
-
-export const MAX_PREVIEW_BYTES = 5 * 1024 * 1024;
+import {
+  InlineVis,
+  MAX_PREVIEW_BYTES,
+  type PreviewTarget,
+} from "./contract.js";
 
 type PreviewKind = "html" | "markdown";
 
@@ -80,89 +83,20 @@ export function resolveContainedPreviewPath(
   return absolute;
 }
 
-const previewTargetSchema = z.discriminatedUnion("kind", [
-  z
-    .object({
-      kind: z.literal("workspace"),
-      environmentId: z.string(),
-      path: z.string(),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal("thread-storage"),
-      threadId: z.string(),
-      path: z.string(),
-    })
-    .strict(),
-]);
-
-export type PreviewTarget = z.infer<typeof previewTargetSchema>;
-
 interface PreviewRoot {
   rootPath: string;
   hostId: string;
 }
 
-export const inlineVisRpcContract = defineRpcContract({
-  inlineAssets: {
-    input: z
-      .object({
-        target: previewTargetSchema,
-        content: z.string().max(MAX_PREVIEW_BYTES),
-      })
-      .strict(),
-    output: z.object({ content: z.string() }).strict(),
-  },
-  preparePreview: {
-    input: z
-      .object({
-        threadId: z.string().trim().min(1),
-        file: z
-          .string()
-          .transform((value) => requireRelativePreviewFile(value)),
-        source: z
-          .string()
-          .trim()
-          .pipe(z.enum(["workspace", "thread-storage"]))
-          .default("workspace"),
-        embedAssets: z.boolean(),
-      })
-      .strict(),
-    output: z.discriminatedUnion("kind", [
-      z.object({ kind: z.literal("not-found"), file: z.string() }).strict(),
-      z
-        .object({
-          kind: z.literal("html"),
-          file: z.string(),
-          source: z.enum(["workspace", "thread-storage"]),
-          target: previewTargetSchema,
-          url: z.string(),
-          content: z.string(),
-          sha256: z.string(),
-        })
-        .strict(),
-      z
-        .object({
-          kind: z.literal("markdown"),
-          file: z.string(),
-          source: z.enum(["workspace", "thread-storage"]),
-          target: previewTargetSchema,
-          rootPath: z.string(),
-          content: z.string(),
-        })
-        .strict(),
-    ]),
-  },
-});
-
-export default async function plugin(bb: BbPluginApi) {
+const inject = [Environments, Files, Threads] as const;
+const provides = [InlineVis] as const;
+export default definePlugin({ inject, provides, apply });
+function apply(ctx: ServerContext<typeof inject, typeof provides>) {
   function assetReader(root: PreviewRoot): ReadLocalAsset {
     return async (file) => {
-      const result = await bb.sdk.files.read({
+      const result = await ctx.files.onHost(root.hostId).read({
         path: resolveContainedPreviewPath(root.rootPath, file),
         rootPath: root.rootPath,
-        hostId: root.hostId,
       });
       return {
         bytes: Buffer.from(result.content, result.contentEncoding),
@@ -172,7 +106,7 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   async function threadStorageRoot(threadId: string): Promise<PreviewRoot> {
-    const storage = await bb.sdk.threads.storageLocation({ threadId });
+    const storage = await ctx.threads.storage.location(threadId);
     return { rootPath: storage.storageRootPath, hostId: storage.hostId };
   }
 
@@ -180,9 +114,7 @@ export default async function plugin(bb: BbPluginApi) {
     if (target.kind === "thread-storage") {
       return threadStorageRoot(target.threadId);
     }
-    const environment = await bb.sdk.environments.get({
-      environmentId: target.environmentId,
-    });
+    const environment = await ctx.environments.get(target.environmentId);
     if (environment.path === null || environment.hostId === null) {
       throw new Error(
         "This environment has no folder path — inline-vis needs a live environment.",
@@ -191,7 +123,7 @@ export default async function plugin(bb: BbPluginApi) {
     return { rootPath: environment.path, hostId: environment.hostId };
   }
 
-  bb.rpc.register(inlineVisRpcContract, {
+  ctx.provide(InlineVis, {
     async inlineAssets({ target, content }) {
       const file = requireRelativePreviewFile(target.path);
       const root = await targetRoot(target);
@@ -202,7 +134,8 @@ export default async function plugin(bb: BbPluginApi) {
         }),
       };
     },
-    async preparePreview({ threadId, file, source, embedAssets }) {
+    async preparePreview({ threadId, file: requested, source, embedAssets }) {
+      const file = requireRelativePreviewFile(requested);
       let rootPath: string;
       let hostId: string;
       let target: PreviewTarget;
@@ -211,8 +144,7 @@ export default async function plugin(bb: BbPluginApi) {
         ({ rootPath, hostId } = await threadStorageRoot(threadId));
         target = { kind: source, threadId, path: file };
       } else {
-        const thread = await bb.sdk.threads.get({
-          threadId,
+        const thread = await ctx.threads.get(threadId, {
           include: "environment",
         });
 
@@ -246,13 +178,12 @@ export default async function plugin(bb: BbPluginApi) {
 
       let result;
       try {
-        result = await bb.sdk.files.read({
+        result = await ctx.files.onHost(hostId).read({
           path: absolutePath,
           rootPath,
-          hostId,
         });
       } catch (error) {
-        if (error instanceof experimental_BbHttpError && error.status === 404) {
+        if (error instanceof HttpError && error.status === 404) {
           return { kind: "not-found" as const, file };
         }
         throw error;

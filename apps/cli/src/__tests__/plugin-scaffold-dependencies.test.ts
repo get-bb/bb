@@ -25,7 +25,10 @@ async function generatedSourceFiles(rootDir: string): Promise<string[]> {
         if (!DIRS_WITHOUT_BUNDLED_SOURCE.has(entry.name)) {
           await walk(entryPath);
         }
-      } else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
+      } else if (
+        /\.tsx?$/.test(entry.name) &&
+        !/\.(?:d|test|config)\.tsx?$/.test(entry.name)
+      ) {
         files.push(entryPath);
       }
     }
@@ -81,7 +84,10 @@ async function sdkOptionalPeers(): Promise<Set<string>> {
   return new Set(Object.keys(manifest.peerDependencies ?? {}));
 }
 
-async function scaffoldWithDependencies(workDir: string): Promise<{
+async function scaffoldWithDependencies(
+  workDir: string,
+  previewApi: boolean,
+): Promise<{
   targetDir: string;
   dependencies: string[];
   devDependencies: string[];
@@ -92,6 +98,7 @@ async function scaffoldWithDependencies(workDir: string): Promise<{
     targetDir,
     packageName,
     bbVersion: "0.9.0",
+    previewApi,
   });
   const manifest: {
     dependencies?: Record<string, string>;
@@ -104,7 +111,10 @@ async function scaffoldWithDependencies(workDir: string): Promise<{
   };
 }
 
-describe("scaffold dependency classification", () => {
+describe.each([
+  { api: "@get-bb/plugin-sdk", previewApi: false },
+  { api: "@get-bb/plugin", previewApi: true },
+])("scaffold dependency classification on $api", ({ previewApi }) => {
   let workDir: string;
 
   beforeEach(async () => {
@@ -116,7 +126,10 @@ describe("scaffold dependency classification", () => {
   });
 
   it("declares every bundled import as a dependency", async () => {
-    const { targetDir, dependencies } = await scaffoldWithDependencies(workDir);
+    const { targetDir, dependencies } = await scaffoldWithDependencies(
+      workDir,
+      previewApi,
+    );
 
     const misdeclared: string[] = [];
     for (const file of await generatedSourceFiles(targetDir)) {
@@ -135,8 +148,10 @@ describe("scaffold dependency classification", () => {
   });
 
   it("declares every runtime-shimmed package as a type-only devDependency", async () => {
-    const { dependencies, devDependencies } =
-      await scaffoldWithDependencies(workDir);
+    const { dependencies, devDependencies } = await scaffoldWithDependencies(
+      workDir,
+      previewApi,
+    );
 
     expect(
       SHIMMED_TYPE_PACKAGES.filter((name) => !devDependencies.includes(name)),
@@ -147,8 +162,10 @@ describe("scaffold dependency classification", () => {
   });
 
   it("declares every optional peer the backend test harness imports", async () => {
-    const { dependencies, devDependencies } =
-      await scaffoldWithDependencies(workDir);
+    const { dependencies, devDependencies } = await scaffoldWithDependencies(
+      workDir,
+      previewApi,
+    );
     const declared = new Set([...dependencies, ...devDependencies]);
     const optionalPeers = await sdkOptionalPeers();
 
@@ -160,7 +177,10 @@ describe("scaffold dependency classification", () => {
   });
 
   it("keeps host-provided packages out of dependencies", async () => {
-    const { dependencies } = await scaffoldWithDependencies(workDir);
+    const { dependencies } = await scaffoldWithDependencies(
+      workDir,
+      previewApi,
+    );
 
     expect(
       dependencies.filter(

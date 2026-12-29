@@ -10,6 +10,7 @@ import {
   nextThreadStatus,
   transitionThreadLifecycle,
   type ThreadLifecycleEffect,
+  type ThreadLifecycleInput,
   type ThreadLifecycleState,
 } from "../../../src/services/threads/lifecycle/machine.js";
 
@@ -33,6 +34,7 @@ function request(
   return {
     hostId: "host-1",
     kind: "steer",
+    messages: null,
     phase: "sent",
     requestId: "req-1",
     sentAt: 1,
@@ -457,6 +459,22 @@ describe("stops", () => {
     expect(transition.next.stop).toBeNull();
   });
 
+  it("goes back to active when the turn a stop aimed at is not the one that runs", () => {
+    const transition = transitionThreadLifecycle(
+      state({
+        status: "stopping",
+        activeTurnId: "turn-newer",
+        stop: { ...ackedStop, ackedAt: null, sentAt: 2 },
+      }),
+      { type: "stop.answered", answer: { kind: "retained" }, now: 3 },
+    );
+    expect(transition.next.status).toBe("active");
+    expect(transition.next.stop).toBeNull();
+    expect(transition.effects).toEqual([
+      { kind: "drain-queue", wake: "turn-started" },
+    ]);
+  });
+
   it("revives instead of re-stopping when an idle release finds the agent's own turn", () => {
     const transition = transitionThreadLifecycle(
       state({ status: "idle", stop: ackedStop }),
@@ -688,6 +706,7 @@ const STATUS_MOVES: readonly ThreadStatusMove[] = [
   "run.succeeded",
   "run.failed",
   "stop.requested",
+  "stop.missed",
   "stop.settled",
 ];
 
@@ -999,4 +1018,121 @@ describe("lost daemons and thread starts", () => {
     );
     expect(kinds(refused.transition.effects)).toContain("append-system-error");
   });
+});
+
+describe("a steer the agent took but has not read", () => {
+  const messages: ThreadTurnRequestState["messages"] = [
+    {
+      content: [{ type: "text", text: "read me", mentions: [] }],
+      senderUserId: null,
+      model: "model-1",
+      reasoningLevel: "medium",
+      permissionMode: "full",
+      serviceTier: "default",
+      payload: { kind: "inline" },
+      systemNotice: null,
+    },
+  ];
+  const returned = {
+    kind: "return-to-queue",
+    requests: [{ messages, requestId: "req-1" }],
+  };
+  const unread = request({ messages, phase: "unread" });
+  const running = { status: "active", activeTurnId: "turn-1" } as const;
+
+  it("stays with bb when the agent answers, and is done when the agent reads it", () => {
+    const answered = transitionThreadLifecycle(
+      state({ ...running, requests: [request({ messages })] }),
+      {
+        type: "request.answered",
+        requestId: "req-1",
+        answer: { kind: "accepted", threadStart: null },
+      },
+    );
+    expect(answered.next.requests).toEqual([unread]);
+
+    const read = transitionThreadLifecycle(
+      state({ ...running, requests: answered.next.requests }),
+      { type: "request.accepted", requestId: "req-1" },
+    );
+    expect(read.next.requests).toEqual([]);
+    expect(read.effects).toEqual([]);
+  });
+
+  it.each([
+    { type: "turn.completed", turnId: "turn-1", status: "completed" },
+    { type: "turn.completed", turnId: "turn-1", status: "failed" },
+    { type: "turn.completed", turnId: "turn-1", status: "interrupted" },
+    { type: "provider.failed", unstartedRequestId: null },
+    { type: "daemon.lost", reason: "host-daemon-restarted", resuming: true },
+    { type: "daemon.lost", reason: "host-connection-lost", resuming: false },
+    {
+      type: "daemon.reported",
+      commandsPending: false,
+      eventsPending: false,
+      now: 2,
+      revivalBlocked: false,
+      running: false,
+      sameInstance: false,
+    },
+    {
+      type: "stop.finalized",
+      fence: false,
+      providerCheckpointId: null,
+      now: 2,
+    },
+    { type: "server-work.lost" },
+  ] satisfies ThreadLifecycleInput[])(
+    "goes back to the queue once when the run ends by $type",
+    (input) => {
+      const ended = transitionThreadLifecycle(
+        state({ ...running, requests: [unread] }),
+        input,
+      );
+      expect(ended.next.requests).toEqual([]);
+      expect(
+        ended.effects.filter((effect) => effect.kind === "return-to-queue"),
+      ).toEqual([returned]);
+      expect(rejections(ended.effects)).toEqual([]);
+    },
+  );
+
+  it.each([
+    { type: "server.restarted" },
+    { type: "steer-read.overdue" },
+    {
+      type: "daemon.reported",
+      commandsPending: false,
+      eventsPending: false,
+      now: 2,
+      revivalBlocked: false,
+      running: true,
+      sameInstance: true,
+    },
+  ] satisfies ThreadLifecycleInput[])(
+    "stays with a turn that still runs after $type",
+    (input) => {
+      const kept = transitionThreadLifecycle(
+        state({ ...running, requests: [unread] }),
+        input,
+      );
+      expect(kept.next.requests).toEqual([unread]);
+      expect(kinds(kept.effects)).not.toContain("return-to-queue");
+    },
+  );
+
+  it.each([{ archived: true }, { deleted: true }])(
+    "is rejected instead of queued when the thread takes no more messages",
+    (gone) => {
+      const ended = transitionThreadLifecycle(
+        state({ ...running, ...gone, requests: [unread] }),
+        { type: "turn.completed", turnId: "turn-1", status: "completed" },
+      );
+      expect(ended.next.requests).toEqual([]);
+      expect(kinds(ended.effects)).not.toContain("return-to-queue");
+      expect(rejections(ended.effects)).toEqual([
+        { requestId: "req-1", reason: "steer_unconfirmed" },
+      ]);
+    },
+  );
 });

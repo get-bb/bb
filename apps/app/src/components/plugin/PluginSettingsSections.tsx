@@ -1,7 +1,5 @@
-import {
-  usePluginSlotKind,
-  type PluginSettingsSectionSlot,
-} from "@/lib/plugin-slots";
+import { usePluginSettingsSections } from "@/hooks/usePluginSettingsSections";
+import type { PluginSettingsSectionSlot } from "@/lib/plugin-slots";
 import { useOrderedReveal } from "@/lib/lazy-parts";
 import { PluginSlotMount } from "./PluginSlotMount";
 
@@ -12,7 +10,7 @@ const ORDERED_SETTINGS_SECTIONS = {
 };
 
 export function PluginSettingsSections({ pluginId }: { pluginId: string }) {
-  const settingsSections = usePluginSlotKind("settingsSections");
+  const settingsSections = usePluginSettingsSections();
   const sections = settingsSections.filter(
     (section) =>
       section.pluginId === pluginId && section.experimental_page === undefined,
@@ -21,15 +19,18 @@ export function PluginSettingsSections({ pluginId }: { pluginId: string }) {
   return <PluginSettingsSectionList sections={sections} />;
 }
 
-export function PluginMobileSettingsSections({
+export function PluginPageSettingsSections({
+  page,
   pluginId,
 }: {
-  pluginId: string | null;
+  page: NonNullable<PluginSettingsSectionSlot["experimental_page"]>;
+  pluginId?: string | null;
 }) {
-  const settingsSections = usePluginSlotKind("settingsSections");
+  const settingsSections = usePluginSettingsSections();
   const sections = settingsSections.filter(
     (section) =>
-      section.experimental_page === "mobile" && section.pluginId === pluginId,
+      section.experimental_page === page &&
+      (pluginId === undefined || section.pluginId === pluginId),
   );
   if (sections.length === 0) return null;
   return <PluginSettingsSectionList sections={sections} />;

@@ -1,4 +1,4 @@
-import type { ThreadQueue } from "@get-bb/plugin-sdk/next";
+import type { Client, Threads } from "@get-bb/plugin";
 
 export interface QueuedRetry {
   id: string;
@@ -7,7 +7,7 @@ export interface QueuedRetry {
 }
 
 export async function listQueuedRetries(
-  queue: ThreadQueue,
+  queue: Client<typeof Threads>["queue"],
   threadId?: string,
 ): Promise<QueuedRetry[]> {
   const rows = await queue.list(threadId === undefined ? {} : { threadId });
@@ -21,7 +21,7 @@ export async function listQueuedRetries(
 }
 
 export async function findQueuedRetry(
-  queue: ThreadQueue,
+  queue: Client<typeof Threads>["queue"],
   threadId: string,
 ): Promise<QueuedRetry | null> {
   const rows = await listQueuedRetries(queue, threadId);

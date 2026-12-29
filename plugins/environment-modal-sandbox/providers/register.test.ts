@@ -1,6 +1,12 @@
 import type { JsonValue } from "@get-bb/plugin-sdk";
-import type { PluginMachineProviderProgress } from "@get-bb/plugin-sdk/machine-provider";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  type MachineProviderProgress,
+  EnvironmentProviders,
+  MachineProviders,
+} from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { SandboxBackend } from "./sandbox-backend.js";
@@ -13,7 +19,7 @@ const resourceSchema = z
 type Inputs = z.infer<typeof inputsSchema>;
 type Resource = z.infer<typeof resourceSchema>;
 
-const report: PluginMachineProviderProgress = {
+const report: MachineProviderProgress = {
   step() {},
   log() {},
 };
@@ -58,10 +64,15 @@ it("registers a non-Modal backend through the shared extension point", async () 
   Object.assign(bb.experimental_machines, { bootstrap });
   const onConnected = vi.fn(async () => {});
 
-  registerSandboxBackend(bb, backend, {
-    now: () => 1,
-    onConnected,
-  });
+  await startPlugin(
+    definePlugin({
+      inject: [EnvironmentProviders, MachineProviders],
+      apply(ctx) {
+        registerSandboxBackend(ctx, backend, { now: () => 1, onConnected });
+      },
+    }),
+    { bb },
+  );
 
   const machine = harness.registrations.machineProviders.get("example-sandbox");
   expect(machine?.reachableServerRouteKinds).toEqual(["relay", "custom"]);

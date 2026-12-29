@@ -1,5 +1,6 @@
-import { definePlugin, type HostHandlers } from "@get-bb/plugin-sdk/next";
-import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
+import type { Implementation } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/host";
+import { killProcessesWithCwdUnder } from "@get-bb/plugin/host";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -8,7 +9,7 @@ import {
   removeDeveloperEntries,
 } from "./developer-storage.js";
 import { randomUUID } from "node:crypto";
-import { hostStorageContract } from "./host-contract.js";
+import { Machine } from "./host-contract.js";
 import {
   inspectCheckouts,
   inspectGitWorktree,
@@ -35,15 +36,16 @@ function assertStorageEntry(rootPath: string, name: string) {
 
 export function createStorageHostEntry() {
   return definePlugin({
-    runtime: "host",
-    contract: hostStorageContract,
-    apply: storageHandlers,
+    provides: [Machine],
+    apply(ctx) {
+      ctx.provide(Machine, storageHandlers());
+    },
   });
 }
 
 export default createStorageHostEntry();
 
-function storageHandlers(): HostHandlers<typeof hostStorageContract> {
+function storageHandlers(): Implementation<typeof Machine> {
   return {
     inspectDeveloperEntries: (input, context) =>
       inspectDeveloperEntries(input, context.signal),
@@ -163,7 +165,7 @@ function storageHandlers(): HostHandlers<typeof hostStorageContract> {
         if (isFsErrorWithCode(error, "ENOENT")) return { removed: [] };
         throw error;
       }
-      await experimental_killProcessesWithCwdUnder({
+      await killProcessesWithCwdUnder({
         directories: names
           .filter((name) => !name.startsWith(".bb-trash-"))
           .map((name) => path.join(root, name)),

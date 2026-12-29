@@ -1,3 +1,4 @@
+import { withPlainNames } from "@get-bb/plugin-sdk/internal/plain-names";
 import { PageShell } from "@/components/ui/page-shell.js";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
@@ -56,7 +57,9 @@ export function PluginPanelView({
         slotKind="navPanel"
         slotId={panel.id}
       >
-        <panel.component subPath={subPath} experimental_search={search} />
+        <panel.component
+          {...withPlainNames({ subPath, experimental_search: search })}
+        />
       </PluginSlotMount>
     </div>
   );

@@ -5,6 +5,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   placeholder,
 } from "drizzle-orm";
@@ -18,6 +19,7 @@ import type {
 } from "@bb/domain";
 import type { DbQueryConnection, DbTransaction } from "../connection.js";
 import { prepareCachedQuery } from "../connection.js";
+import type { ThreadTurnRequestMessage } from "../thread-turn-request-message.js";
 import {
   environments,
   threadRunStates,
@@ -28,6 +30,7 @@ import {
 export interface ThreadTurnRequestState {
   hostId: string;
   kind: ThreadTurnRequestKind;
+  messages: ThreadTurnRequestMessage[] | null;
   phase: ThreadTurnRequestPhase;
   requestId: string;
   sentAt: number;
@@ -59,6 +62,7 @@ const prepareThreadTurnRequests = (db: DbQueryConnection) =>
     .select({
       hostId: threadTurnRequests.hostId,
       kind: threadTurnRequests.kind,
+      messages: threadTurnRequests.messages,
       phase: threadTurnRequests.phase,
       requestId: threadTurnRequests.requestId,
       sentAt: threadTurnRequests.sentAt,
@@ -323,6 +327,26 @@ export function listThreadIdsWithTurnRequestsForHost(
     .selectDistinct({ threadId: threadTurnRequests.threadId })
     .from(threadTurnRequests)
     .where(eq(threadTurnRequests.hostId, args.hostId))
+    .all()
+    .map((row) => row.threadId);
+}
+
+export function listThreadIdsWithOverdueUnreadSteers(
+  db: DbQueryConnection,
+  args: { before: number },
+): string[] {
+  return db
+    .selectDistinct({ threadId: threadTurnRequests.threadId })
+    .from(threadTurnRequests)
+    .innerJoin(threads, eq(threads.id, threadTurnRequests.threadId))
+    .where(
+      and(
+        eq(threadTurnRequests.phase, "unread"),
+        lt(threadTurnRequests.sentAt, args.before),
+        inArray(threads.status, ["idle", "error"]),
+        lt(threads.statusChangedAt, args.before),
+      ),
+    )
     .all()
     .map((row) => row.threadId);
 }

@@ -65,7 +65,9 @@ Slot props contracts (versioned, additive-only):
 - `settingsSection` → `{}` (deliberately no props in V1). Rendered on the
   plugin detail page below the host-rendered declarative settings
   form for running, needs-configuration, and degraded plugins. Registration:
-  `{ id, title?, description?, component }`; `title` is an optional host-rendered
+  `{ id, title?, description?, experimental_access?, component }`; on a bb that
+  several people use only the owner sees it, unless `experimental_access` is
+  `"everyone"`; `title` is an optional host-rendered
   section heading and `description` is optional supporting copy rendered with
   that heading; put your heading there instead of your own `h3`. Build the
   body from `npx shadcn add @bb/settings-section`, the primitives bb's own
@@ -342,15 +344,18 @@ and testable outside the plugin runtime.
 
 ## Tab API migration
 
-Use `app.slots.experimental_tab` for tabs on thread and plugin navigation pages.
-Declare `context: { kind: "thread" }` for `{ threadId, environment }`, or
-`context: { kind: "nav-panel", panelId: "board" }` for `{ subPath }`.
+Use `app.slots.experimental_tab` for every side panel tab.
+Declare `context: { kind: "thread" }` for `{ threadId, environment }`,
+`context: { kind: "nav-panel", panelId: "board" }` for `{ subPath }`, or
+`context: { kind: "panel" }` for a tab in
+[every side panel](frontend-panel-tabs.md#one-tab-for-every-side-panel).
 `environment` is `{ id }` taken straight from the thread, null only when the
 thread has no environment; read anything else about it (status, path) yourself
 and show the tab's own loading, failure and Retry.
 Choose `availability: "fixed"` for one non-closable destination or `"action"`
 for a launcher opening closable instances with persisted JSON `params`.
-Only actions accept `run`, default `params`, and per-open `params`/`title`.
+Only actions accept `run`, default `params`, per-open `params`/`title`/`key`, and
+`usePresentation` and `onClose` ([live tabs](frontend-panel-tabs.md#tabs-that-change-while-open)).
 `useVisible` receives the context props and controls the fixed tab or launcher;
 hiding a launcher leaves existing instances intact. Components and hooks run
 inside plugin context and crash isolation. `tooltip` defaults to `title` and

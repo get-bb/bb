@@ -11,13 +11,22 @@ export const experimentKeys = [
   "bbHarness",
   "mcpGateway",
   "sidebarPagination",
-  "reasoningSlider",
+  "storedTimeline",
+  "sharing",
 ] as const;
 export const experimentKeySchema = z.enum(experimentKeys);
 export type ExperimentKey = z.infer<typeof experimentKeySchema>;
 
 export const experimentsSchema = z.record(experimentKeySchema, z.boolean());
 export type Experiments = z.infer<typeof experimentsSchema>;
+
+export const graduatedExperiments = { reasoningSlider: true };
+
+export const reportedExperimentsSchema = z.record(
+  z.enum([...experimentKeys, "reasoningSlider"]),
+  z.boolean(),
+);
+export type ReportedExperiments = z.infer<typeof reportedExperimentsSchema>;
 
 export const experimentUpdatesSchema = z.partialRecord(
   experimentKeySchema,
@@ -36,7 +45,8 @@ export const defaultExperiments: Experiments = {
   bbHarness: false,
   mcpGateway: false,
   sidebarPagination: false,
-  reasoningSlider: false,
+  storedTimeline: false,
+  sharing: false,
 };
 
 export const earlyAdopterExperiments: Experiments = {
@@ -50,5 +60,6 @@ export const earlyAdopterExperiments: Experiments = {
   bbHarness: true,
   mcpGateway: true,
   sidebarPagination: true,
-  reasoningSlider: false,
+  storedTimeline: true,
+  sharing: false,
 };

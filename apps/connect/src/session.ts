@@ -200,6 +200,7 @@ interface ResolvedServer {
     credentialHash: string | null;
     revokedAt: Date | null;
     lastSeenAt: Date | null;
+    acceptsJoins: boolean;
   };
 }
 
@@ -250,6 +251,7 @@ export async function resolveLabels(
         credentialHash: server.credentialHash,
         revokedAt: server.revokedAt,
         lastSeenAt: server.lastSeenAt,
+        acceptsJoins: server.acceptsJoins,
       })
       .from(server)
       .where(inArray(server.subdomain, wanted)),
@@ -301,6 +303,7 @@ export async function resolveLabels(
         credentialHash: row.credentialHash,
         revokedAt: row.revokedAt,
         lastSeenAt: row.lastSeenAt,
+        acceptsJoins: row.acceptsJoins,
       },
     });
   }
@@ -326,6 +329,7 @@ async function lookupLabel(
         credentialHash: server.credentialHash,
         revokedAt: server.revokedAt,
         lastSeenAt: server.lastSeenAt,
+        acceptsJoins: server.acceptsJoins,
       })
       .from(server)
       .where(eq(server.subdomain, label))
@@ -340,6 +344,7 @@ async function lookupLabel(
         credentialHash: serverRow.credentialHash,
         revokedAt: serverRow.revokedAt,
         lastSeenAt: serverRow.lastSeenAt,
+        acceptsJoins: serverRow.acceptsJoins,
       },
     };
   }

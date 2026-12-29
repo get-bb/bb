@@ -7,12 +7,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type {
-  PluginSidebarThread,
-  PluginThreadActionTarget,
-} from "@get-bb/plugin-sdk/app";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
+import type { SidebarThread, ThreadActionTarget } from "@get-bb/plugin/ui";
 import { openReply } from "./app";
 
 const app = await loadPluginApp(() => import("./app"));
@@ -25,7 +22,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function sidebarThread(id: string): PluginSidebarThread {
+function sidebarThread(id: string): SidebarThread {
   return {
     id,
     projectId: "project-one",
@@ -64,14 +61,14 @@ function sidebarThread(id: string): PluginSidebarThread {
     host: {
       id: "host-one",
       name: "Laptop",
-      experimental_icon: "machine:unknown",
+      icon: "machine:unknown",
     },
     createdAt: 1,
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: [],
+    statusChangedAt: 0,
+    workEnvironmentIds: [],
   };
 }
 
@@ -82,6 +79,7 @@ function mountReply(send: (args: { threadId: string }) => Promise<unknown>) {
     { component: Overlay },
     {},
     {
+      appContext: app,
       sidebarThreads: { threads: [sidebarThread("a"), sidebarThread("b")] },
       sdk: {
         threads: {
@@ -174,7 +172,7 @@ describe("the selection menu entry", () => {
     { id: "a", archivedAt: null },
     { id: "b", archivedAt: null },
     { id: "c", archivedAt: 5 },
-  ] as unknown as PluginThreadActionTarget[];
+  ] as unknown as ThreadActionTarget[];
 
   it("opens the reply for the selection's unarchived threads", async () => {
     mountReply(async () => {});

@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-export const TAILSCALE_REALTIME_CHANNEL = "tailscale";
-
 export const tailscaleStateSchema = z.enum([
   "not-installed",
   "not-running",

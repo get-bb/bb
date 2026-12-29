@@ -1,5 +1,5 @@
-import { LOCAL_SCRIPT_TASK_TYPE } from "@get-bb/plugin-sdk/provider-bridge";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import { LOCAL_SCRIPT_TASK_TYPE } from "@get-bb/plugin/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import type { JobView, ScriptJobStatus } from "./script-jobs.js";
 import { toolKey } from "./translate.js";
 

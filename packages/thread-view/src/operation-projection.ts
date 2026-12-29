@@ -37,6 +37,7 @@ export interface OperationProjectionState {
     EventProjectionPluginFormLifecycleMessage
   >;
   threadOperationsById: Map<string, EventProjectionOperationMessage>;
+  touched: Set<EventProjectionMessage> | null;
 }
 
 export function createOperationProjectionState(
@@ -51,6 +52,7 @@ export function createOperationProjectionState(
     userQuestionsByInteractionId: new Map(),
     pluginFormsByInteractionId: new Map(),
     threadOperationsById: new Map(),
+    touched: null,
   };
 }
 
@@ -144,6 +146,7 @@ function upsertKeyedLifecycleMessage<
 
   updateMessageBounds(existing, args.incoming);
   args.mergeExisting(existing, args.incoming);
+  args.state.touched?.add(existing);
 }
 
 function lifecycleMessageKey(
@@ -321,6 +324,9 @@ function mergeUserQuestionLifecycleMessage(
   existing.lifecycle = incoming.lifecycle;
   existing.questions = incoming.questions;
   existing.answers = incoming.answers;
+  if (incoming.answeredByUserId !== undefined) {
+    existing.answeredByUserId = incoming.answeredByUserId;
+  }
   existing.statusReason = incoming.statusReason;
 }
 
@@ -350,6 +356,7 @@ export function onCompactionBegin(
 
   const existing = state.openCompactionsByKey.get(payload.key);
   if (existing) {
+    state.touched?.add(existing);
     existing.sourceSeqEnd = Math.max(existing.sourceSeqEnd, meta.seq);
     existing.createdAt = Math.max(existing.createdAt, meta.createdAt);
     existing.status = "pending";
@@ -394,6 +401,7 @@ export function onCompactionEnd(
 ): void {
   const existing = state.openCompactionsByKey.get(payload.key);
   if (existing) {
+    state.touched?.add(existing);
     existing.sourceSeqEnd = Math.max(existing.sourceSeqEnd, meta.seq);
     existing.createdAt = Math.max(existing.createdAt, meta.createdAt);
     existing.completedAt = meta.createdAt;
@@ -472,6 +480,7 @@ export function finalizeOpenCompactionsForTurn(
     if (message.status === "pending") {
       settledPending = true;
     }
+    args.state.touched?.add(message);
     finalizeOpenCompaction(message, args.meta, args.status, args.detail);
   }
   return settledPending;
@@ -489,6 +498,7 @@ export function interruptOpenCompactions(
       continue;
     }
 
+    args.state.touched?.add(message);
     finalizeOpenCompaction(message, args.meta, "interrupted", undefined);
   }
 }

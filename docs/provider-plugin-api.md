@@ -74,7 +74,7 @@ bb.providers.register({
   reasoningLevels: [
     // picker options; model/list is precise
     // experimental_icon marks a mutually
-    // exclusive mode button beside the experimental reasoning slider.
+    // exclusive mode button beside the reasoning slider.
     // Example: { id: "persistent", label: "Persistent", experimental_icon: "Infinity" }
     { id: "low", label: "Low" },
     { id: "high", label: "High" },
@@ -514,10 +514,11 @@ wait for that model's reasoning discovery; the result is cached.
 ## 6. Distribution
 
 Bridges are delivered as content-addressed plugin artifacts. On install or
-reload the server builds `dist/host.js` and records its digest; thread
-commands carry `{pluginId, digest}`, and the host daemon downloads the
-bytes, verifies the digest before caching them, and runs the artifact with
-its own node. It is the same artifact and cache as the plugin's host RPC
+reload the server builds `dist/host.js`, records its digest, and copies it to
+its data directory. Thread commands carry `{pluginId, digest}`, and the host
+daemon downloads the copy, verifies the digest before caching it, and runs the
+artifact with its own node. An upgrade that replaces `dist/host.js` takes
+effect at the next load. It is the same artifact and cache as the plugin's host RPC
 entry. There is no daemon-bundled provider path: a first-party provider ships
 the same way a marketplace provider does. Trust is installation trust,
 identical to every other plugin: a bridge runs only for an installed, enabled

@@ -1,4 +1,4 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { defineService, method, slot } from "@get-bb/plugin";
 import { z } from "zod";
 import {
   BRANCH_LIST_LIMIT_MAX,
@@ -28,18 +28,6 @@ export const workspaceDiffTargetSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type WorkspaceDiffTarget = z.infer<typeof workspaceDiffTargetSchema>;
-
-export const rawDiffFileStatSchema = z.object({
-  path: z.string(),
-  previousPath: z.string().nullable(),
-  statusLetter: z.enum(["A", "M", "D", "R", "C", "T"]),
-  additions: z.number().int().nonnegative(),
-  deletions: z.number().int().nonnegative(),
-  binary: z.boolean(),
-  origin: z.enum(["tracked", "untracked"]),
-  revision: z.string().min(1),
-});
-export type RawDiffFileStat = z.infer<typeof rawDiffFileStatSchema>;
 
 export const threadGitDiffResponseSchema = z.object({
   diff: z.string(),
@@ -146,6 +134,18 @@ export const workspaceStatusSchema = z.object({
   allChanges: workspaceChangeTotalsSchema,
 });
 export type WorkspaceStatus = z.infer<typeof workspaceStatusSchema>;
+
+export const rawDiffFileStatSchema = z.object({
+  path: z.string(),
+  previousPath: z.string().nullable(),
+  statusLetter: z.enum(["A", "M", "D", "R", "C", "T"]),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  binary: z.boolean(),
+  origin: z.enum(["tracked", "untracked"]),
+  revision: z.string().min(1),
+});
+export type RawDiffFileStat = z.infer<typeof rawDiffFileStatSchema>;
 
 export const GIT_DIFF_TAB_ID = "diff";
 export const GIT_SHOW_CHANGES_SETTING = "showGitChanges";
@@ -490,103 +490,113 @@ const snapshotPartSchema = <T extends z.ZodType>(available: T) =>
     unavailableSchema,
   ]);
 
-export const gitHostContract = defineRpcContract({
-  status: {
-    experimental_retryable: true,
-    input: hostPathSchema
-      .extend({
-        freshness: hostReadFreshnessSchema,
-        mergeBaseBranch: z.string().min(1).optional(),
-      })
-      .strict(),
-    output: hostReadResultSchema(workspaceStatusSchema),
-  },
-  diff: {
-    experimental_retryable: true,
-    input: hostPathSchema
-      .extend({
-        freshness: hostReadFreshnessSchema,
-        target: workspaceDiffTargetSchema,
-        maxDiffBytes: z.number().int().min(1).max(GIT_DIFF_MAX_DIFF_BYTES),
-        maxFileListBytes: z
-          .number()
-          .int()
-          .min(1)
-          .max(GIT_DIFF_MAX_FILE_LIST_BYTES),
-      })
-      .strict(),
-    output: hostReadResultSchema(threadGitDiffResponseSchema),
-  },
-  files: {
-    experimental_retryable: true,
-    input: hostPathSchema
-      .extend({ freshness: hostReadFreshnessSchema, ...hostFilesInputShape })
-      .strict(),
-    output: z.discriminatedUnion("outcome", [
-      fingerprintedAvailableSchema(hostFilesSchema),
-      unavailableSchema,
-    ]),
-  },
-  snapshot: {
-    experimental_retryable: true,
-    input: hostPathSchema
-      .extend({
-        freshness: hostReadFreshnessSchema,
-        mergeBaseBranch: z.string().min(1).optional(),
-        statusUnless: fingerprintSchema.optional(),
-        files: z
-          .array(
-            z
-              .object({
-                ...hostFilesInputShape,
-                unless: fingerprintSchema.optional(),
-              })
-              .strict(),
-          )
-          .max(GIT_SNAPSHOT_MAX_FILE_LISTS),
-      })
-      .strict(),
-    output: hostReadResultSchema(
-      z
-        .object({
-          status: snapshotPartSchema(workspaceStatusSchema),
-          files: z.array(snapshotPartSchema(hostFilesSchema)),
+export const GitHost = defineService(
+  "bb--git/host",
+  {
+    status: method({
+      retryable: true,
+      input: hostPathSchema
+        .extend({
+          freshness: hostReadFreshnessSchema,
+          mergeBaseBranch: z.string().min(1).optional(),
         })
         .strict(),
-    ),
-  },
-  patches: {
-    experimental_retryable: true,
-    input: hostPathSchema
-      .extend({
-        freshness: hostReadFreshnessSchema,
-        target: workspaceDiffTargetSchema,
-        ignoreWhitespace: z.boolean(),
-        paths: z.array(z.string().min(1)).min(1).max(GIT_PATCHES_MAX_KEYS),
-      })
-      .strict(),
-    output: hostReadResultSchema(
-      z
-        .object({
-          patches: z.array(diffPatchEntrySchema),
-          deferred: z.array(z.string().min(1)),
+      output: hostReadResultSchema(workspaceStatusSchema),
+    }),
+    diff: method({
+      retryable: true,
+      input: hostPathSchema
+        .extend({
+          freshness: hostReadFreshnessSchema,
+          target: workspaceDiffTargetSchema,
+          maxDiffBytes: z.number().int().min(1).max(GIT_DIFF_MAX_DIFF_BYTES),
+          maxFileListBytes: z
+            .number()
+            .int()
+            .min(1)
+            .max(GIT_DIFF_MAX_FILE_LIST_BYTES),
         })
         .strict(),
-    ),
+      output: hostReadResultSchema(threadGitDiffResponseSchema),
+    }),
+    files: method({
+      retryable: true,
+      input: hostPathSchema
+        .extend({ freshness: hostReadFreshnessSchema, ...hostFilesInputShape })
+        .strict(),
+      output: z.discriminatedUnion("outcome", [
+        fingerprintedAvailableSchema(hostFilesSchema),
+        unavailableSchema,
+      ]),
+    }),
+    snapshot: method({
+      retryable: true,
+      input: hostPathSchema
+        .extend({
+          freshness: hostReadFreshnessSchema,
+          mergeBaseBranch: z.string().min(1).optional(),
+          statusUnless: fingerprintSchema.optional(),
+          files: z
+            .array(
+              z
+                .object({
+                  ...hostFilesInputShape,
+                  unless: fingerprintSchema.optional(),
+                })
+                .strict(),
+            )
+            .max(GIT_SNAPSHOT_MAX_FILE_LISTS),
+        })
+        .strict(),
+      output: hostReadResultSchema(
+        z
+          .object({
+            status: snapshotPartSchema(workspaceStatusSchema),
+            files: z.array(snapshotPartSchema(hostFilesSchema)),
+          })
+          .strict(),
+      ),
+    }),
+    patches: method({
+      retryable: true,
+      input: hostPathSchema
+        .extend({
+          freshness: hostReadFreshnessSchema,
+          target: workspaceDiffTargetSchema,
+          ignoreWhitespace: z.boolean(),
+          paths: z.array(z.string().min(1)).min(1).max(GIT_PATCHES_MAX_KEYS),
+        })
+        .strict(),
+      output: hostReadResultSchema(
+        z
+          .object({
+            patches: z.array(diffPatchEntrySchema),
+            deferred: z.array(z.string().min(1)),
+          })
+          .strict(),
+      ),
+    }),
+    branches: method({
+      retryable: true,
+      input: hostPathSchema
+        .extend({
+          query: z.string().max(BRANCH_LIST_QUERY_MAX_LENGTH).optional(),
+          limit: z.number().int().min(1).max(BRANCH_LIST_LIMIT_MAX),
+          selectedBranch: z.string().min(1).optional(),
+        })
+        .strict(),
+      output: gitBranchOptionsSchema,
+    }),
+    fetchRemoteBranches: method({
+      input: hostPathSchema,
+      output: z.object({ ok: z.literal(true) }).strict(),
+    }),
   },
-  branches: {
-    experimental_retryable: true,
-    input: hostPathSchema
-      .extend({
-        query: z.string().max(BRANCH_LIST_QUERY_MAX_LENGTH).optional(),
-        limit: z.number().int().min(1).max(BRANCH_LIST_LIMIT_MAX),
-        selectedBranch: z.string().min(1).optional(),
-      })
-      .strict(),
-    output: gitBranchOptionsSchema,
-  },
-  fetchRemoteBranches: {
-    input: hostPathSchema,
-    output: z.object({ ok: z.literal(true) }).strict(),
-  },
-});
+  { on: "host" },
+);
+
+export const GitDiff = defineService(
+  "bb--git/diff",
+  { actions: slot<{ environmentId: string }>({ alias: "diff-actions" }) },
+  { on: "app" },
+);

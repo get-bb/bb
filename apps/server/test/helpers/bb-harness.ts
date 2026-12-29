@@ -128,6 +128,19 @@ export async function installBbHarnessPlugin(
   return entry;
 }
 
+export async function installAiServices(
+  harness: Pick<TestAppHarness, "pluginService">,
+): Promise<void> {
+  const entry = await harness.pluginService.install("builtin:ai-services", {
+    kind: "root",
+  });
+  if (entry.status !== "running") {
+    throw new Error(
+      `the AI services plugin is ${entry.statusDetail ?? entry.status}`,
+    );
+  }
+}
+
 export async function installBbHarness(
   harness: TestAppHarness,
   mode?: ToolMode,
@@ -161,6 +174,7 @@ export interface EchoAsked {
 export interface EchoReply {
   text?: string;
   error?: string;
+  toolCall?: { name: string; arguments: Record<string, unknown> };
 }
 
 export interface TestSeam {
@@ -184,18 +198,29 @@ export function setSeam(seam: TestSeam): void {
   (globalThis as Record<string, unknown>).__bbHarnessTestSeam = seam;
 }
 
-type HostHandler = (
+export type HostHandler = (
   input: unknown,
   context: unknown,
 ) => unknown | Promise<unknown>;
 
-let hostHandlers: Record<string, HostHandler> = {};
+let machinesMade = 0;
+
+export async function importHostHandlers(): Promise<
+  Record<string, HostHandler>
+> {
+  machinesMade += 1;
+  const entry = (await import(
+    `${join(BB_HARNESS_PLUGIN_ROOT, "host.ts")}?machine=${machinesMade}`
+  )) as { default: { handlers: Record<string, HostHandler> } };
+  return entry.default.handlers;
+}
 
 export async function loadHostHandlers(): Promise<void> {
-  const entry = (await import(join(BB_HARNESS_PLUGIN_ROOT, "host.ts"))) as {
-    default: { handlers: Record<string, HostHandler> };
-  };
-  hostHandlers = entry.default.handlers;
+  await importHostHandlers();
+}
+
+export function hostMethodName(wireMethod: string): string {
+  return wireMethod.replace("svc.bb--harness.machine.", "");
 }
 
 export interface Machine {
@@ -216,7 +241,7 @@ export function connectMachine(
   });
   const running = new Map<string, AbortController>();
   const lifecycle = new AbortController();
-  const handlers = hostHandlers;
+  const handlers = importHostHandlers();
   const dataDir = options.dataDir ?? join(tmpdir(), `bb-machine-${host.id}`);
   const machine: Machine = {
     hostId: host.id,
@@ -245,7 +270,10 @@ export function connectMachine(
         }
         return { ok: true, result: { disposed: true } } as never;
       }
-      if (command.type === "environment.hook.run") {
+      if (
+        command.type === "environment.hook.run" ||
+        command.type === "environment.retire"
+      ) {
         return { ok: true, result: {} } as never;
       }
       if (command.type === "environment.attach") {
@@ -263,12 +291,13 @@ export function connectMachine(
       if (command.type !== "plugin.host.call") {
         throw new Error(`Unexpected RPC ${command.type}`);
       }
-      const handler = handlers[command.method];
+      const handler = (await handlers)[command.method];
       if (handler === undefined) {
         throw new Error(`The host entry has no method ${command.method}`);
       }
-      machine.methods.push(command.method);
-      machine.inputs.push({ method: command.method, input: command.input });
+      const method = hostMethodName(command.method);
+      machine.methods.push(method);
+      machine.inputs.push({ method, input: command.input });
       const abort = new AbortController();
       running.set(command.callId, abort);
       try {

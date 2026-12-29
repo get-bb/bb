@@ -129,6 +129,50 @@ describe("query plan auditor", () => {
   });
 
   it.skipIf(process.platform === "win32")(
+    "attributes a method's query in a plugin without a src folder",
+    () => {
+      const root = realpathSync(
+        mkdtempSync(join(tmpdir(), "bb-query-plan-guard-")),
+      );
+      const file = join(root, "plugins/demo/store.cjs");
+      mkdirSync(join(root, "plugins/demo"), { recursive: true });
+      writeFileSync(
+        file,
+        `exports.Store = class Store {
+  constructor(db) { this.db = db; }
+  all() { return this.db.$client.prepare("select id from events").all(); }
+};
+`,
+      );
+      const auditDatabase = createMigratedConnection().$client;
+      const findings: QueryPlanFindingReport[] = [];
+      const auditor = createQueryPlanAuditor({
+        auditDatabase,
+        bundle: null,
+        onFinding: (finding) => findings.push(finding),
+        onQueued: () => {},
+      });
+      const db = createMigratedConnection({ queryPlanObserver: () => auditor });
+      try {
+        const { Store } = requireOutsideVitest(file);
+        new Store(db).all();
+        auditor.flush();
+        expect(findings).toEqual([
+          expect.objectContaining({
+            rule: "full-scan",
+            table: "events",
+            caller: "plugins/demo/store.cjs#all",
+          }),
+        ]);
+      } finally {
+        db.$client.close();
+        auditDatabase.close();
+        rmSync(root, { force: true, recursive: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
     "audits a bundled query after it returns and attributes it to its source module",
     async () => {
       const root = realpathSync(

@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  experimental_matchesShortcutKey as matchesShortcutKey,
-  type ExperimentalShortcutKeyEvent,
-} from "@get-bb/plugin-sdk/app";
+import { matchesShortcutKey, type ShortcutKeyEvent } from "@get-bb/plugin/ui";
 import {
   TASK_STATUSES,
   type Label,
@@ -54,7 +51,7 @@ export const PRIORITY_MENU_ORDER: readonly TaskPriority[] = [
 
 const SHORTCUT_DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-function shortcutDigit(event: ExperimentalShortcutKeyEvent): string {
+function shortcutDigit(event: ShortcutKeyEvent): string {
   return (
     SHORTCUT_DIGITS.find((digit) => matchesShortcutKey(event, digit)) ??
     event.key

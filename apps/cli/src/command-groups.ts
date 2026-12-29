@@ -73,6 +73,11 @@ export const CORE_COMMAND_GROUPS: readonly CommandGroup[] = [
     (m) => (program, deps) => m.registerAccessCommands(program, deps.getUrl),
   ),
   group(
+    "people",
+    () => import("./commands/people.js"),
+    (m) => (program, deps) => m.registerPeopleCommands(program, deps.getUrl),
+  ),
+  group(
     "updates",
     () => import("./commands/updates.js"),
     (m) => (program, deps) => m.registerUpdatesCommands(program, deps.getUrl),

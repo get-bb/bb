@@ -115,10 +115,10 @@ describe("a configured entry that replaces a shipped agent", () => {
     expect(agent.nativeRootsResolver).toBe(omp.nativeRootsResolver);
 
     const declaration = acpProviderDeclaration(agent);
-    expect(declaration.experimental_nativeSkillRoots).toEqual(
-      acpProviderDeclaration(omp).experimental_nativeSkillRoots,
+    expect(declaration.nativeSkillRoots).toEqual(
+      acpProviderDeclaration(omp).nativeSkillRoots,
     );
-    expect(declaration.experimental_resolvesNativeRoots).toBe(true);
+    expect(declaration.resolvesNativeRoots).toBe(true);
 
     const homeDir = path.join(tempRoot, "home");
     const args = { cwd: null, homeDir, env: {} };
@@ -145,11 +145,11 @@ describe("a configured entry that replaces a shipped agent", () => {
       shipped("acp-omp").nativeRootsResolver,
     );
     const declaration = acpProviderDeclaration(agent);
-    expect(declaration.experimental_nativeSkillRoots).toEqual({
+    expect(declaration.nativeSkillRoots).toEqual({
       user: [".private/skills"],
       project: [],
     });
-    expect(declaration.experimental_resolvesNativeRoots).toBe(true);
+    expect(declaration.resolvesNativeRoots).toBe(true);
   });
 
   it("gives a new id nothing to inherit", () => {
@@ -157,8 +157,8 @@ describe("a configured entry that replaces a shipped agent", () => {
     expect(bare.launch.nativeSkillRoots).toBeUndefined();
     expect(bare.nativeRootsResolver).toBeUndefined();
     const bareDeclaration = acpProviderDeclaration(bare);
-    expect(bareDeclaration.experimental_nativeSkillRoots).toBeUndefined();
-    expect(bareDeclaration.experimental_resolvesNativeRoots).toBeUndefined();
+    expect(bareDeclaration.nativeSkillRoots).toBeUndefined();
+    expect(bareDeclaration.resolvesNativeRoots).toBeUndefined();
 
     const declared = onlyAgent(
       replacing({
@@ -174,7 +174,7 @@ describe("a configured entry that replaces a shipped agent", () => {
     });
     expect(declared.nativeRootsResolver).toBeUndefined();
     expect(
-      acpProviderDeclaration(declared).experimental_resolvesNativeRoots,
+      acpProviderDeclaration(declared).resolvesNativeRoots,
     ).toBeUndefined();
   });
 });

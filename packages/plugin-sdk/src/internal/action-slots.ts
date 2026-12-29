@@ -1,43 +1,31 @@
-import type { PluginAppBuilder } from "../app-contract.js";
 import type {
-  MessageActionRegistration,
-  NewThreadPanelActionRegistration,
-} from "../slot-contracts.js";
+  PluginAppBuilder,
+  PluginMessageActionRegistration,
+} from "../app-contract.js";
+import type { MessageActionRegistration } from "../slot-contracts.js";
+import { withPlainNames } from "./preview-names.js";
 import { requireFunction } from "./composer-customization-validation.js";
-import { composerTarget } from "./composer-slots.js";
+import { activeComposer } from "./composer-api.js";
 
-export function registerPanelAction(
-  slots: PluginAppBuilder["slots"],
-  { id, title, icon, layout, component, run }: NewThreadPanelActionRegistration,
-) {
-  if (run !== undefined) requireFunction("slots.register", "run", run);
-  slots.experimental_newThreadPanelAction({
-    id,
-    title,
-    icon,
-    layout,
-    component,
-    ...(run === undefined
-      ? {}
-      : { run: ({ projectId, panel }) => run({ projectId, panel }) }),
-  });
-}
 export function registerMessageAction(
   slots: PluginAppBuilder["slots"],
-  {
-    id,
-    title,
-    icon,
-    placement,
-    surfaces,
-    group,
-    order,
-    useData,
-    item,
-    selectionItem,
-    run,
-  }: MessageActionRegistration<unknown>,
+  registration: MessageActionRegistration<unknown>,
 ) {
+  slots.messageAction<unknown>(nativeMessageAction(registration));
+}
+export function nativeMessageAction({
+  id,
+  title,
+  icon,
+  placement,
+  surfaces,
+  group,
+  order,
+  useData,
+  item,
+  selectionItem,
+  run,
+}: MessageActionRegistration<unknown>): PluginMessageActionRegistration<unknown> {
   for (const [name, value] of Object.entries({
     useData,
     item,
@@ -46,7 +34,7 @@ export function registerMessageAction(
   })) {
     if (value !== undefined) requireFunction("slots.register", name, value);
   }
-  slots.messageAction<unknown>({
+  return {
     id,
     title,
     icon,
@@ -64,8 +52,20 @@ export function registerMessageAction(
     ...(item === undefined
       ? {}
       : {
-          experimental_item: ({ message, requestEdit, data, panel }) =>
-            item({ message, requestEdit, data, panel }),
+          experimental_item: ({
+            message,
+            requestEdit,
+            data,
+            panel,
+            composer,
+          }) =>
+            item({
+              message: withPlainNames(message),
+              requestEdit,
+              data,
+              panel,
+              composer: activeComposer(composer),
+            }),
         }),
     ...(selectionItem === undefined
       ? {}
@@ -75,8 +75,17 @@ export function registerMessageAction(
             requestEdit,
             data,
             panel,
+            composer,
             selection,
-          }) => selectionItem({ message, requestEdit, data, panel, selection }),
+          }) =>
+            selectionItem({
+              message: withPlainNames(message),
+              requestEdit,
+              data,
+              panel,
+              composer: activeComposer(composer),
+              selection,
+            }),
         }),
     ...(run === undefined
       ? {}
@@ -84,11 +93,11 @@ export function registerMessageAction(
           run: ({ threadId, message, selectedText, composer, panel }) =>
             run({
               threadId,
-              message,
+              message: withPlainNames(message),
               selectedText,
-              composer: composer === null ? null : composerTarget(composer),
+              composer: activeComposer(composer),
               panel,
             }),
         }),
-  });
+  };
 }
