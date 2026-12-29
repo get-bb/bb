@@ -50,9 +50,10 @@ export function RoleMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
+          type="button"
+          variant="ghost"
           size="sm"
-          className="shrink-0 justify-between gap-2"
+          className="shrink-0 gap-1.5 px-2 font-normal text-subtle-foreground"
           aria-label={label}
           disabled={disabled}
         >

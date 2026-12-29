@@ -19,7 +19,6 @@ import {
   serverOrigin,
 } from "../server-credentials.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
-import { collectOption } from "./helpers.js";
 import { resolveMachineId } from "./machine.js";
 
 interface JsonOptions {
@@ -31,11 +30,7 @@ interface PlaceOptions extends JsonOptions {
   project?: string;
 }
 
-interface MachineOptions extends PlaceOptions {
-  machine: string[];
-}
-
-interface InviteOptions extends MachineOptions {
+interface InviteOptions extends PlaceOptions {
   role: string;
   for?: string;
   uses?: string;
@@ -53,7 +48,7 @@ const ACTIONS: Record<string, string> = {
   "invite-revoked": "took an invite back",
   "role-given": "gave a role",
   "role-removed": "took a role away",
-  "thread-machines": "chose the machines of a thread for",
+  "thread-machines": "chose the machines of a thread",
   "made-private": "made private",
   "made-shared": "made visible again",
   "machine-shared": "shared a machine",
@@ -67,23 +62,6 @@ const placeOf = ({ project, thread }: PlaceOptions) => ({
   ...(project === undefined ? {} : { projectId: project }),
   ...(thread === undefined ? {} : { threadId: thread }),
 });
-
-/** Undefined when nothing was asked, and empty for "none". */
-async function machineIds(
-  sdk: BbSdkAreas,
-  { machine }: MachineOptions,
-): Promise<string[] | undefined> {
-  if (machine.length === 0) return undefined;
-  if (machine.includes("none")) {
-    if (machine.length > 1)
-      throw new Error(
-        'Use --machine none alone, or name machines without "none"',
-      );
-    return [];
-  }
-  const hosts = await sdk.hosts.list();
-  return machine.map((target) => resolveMachineId(hosts, target));
-}
 
 function parseLimit(
   value: string | undefined,
@@ -146,6 +124,22 @@ function table(head: string[], rows: string[][]): void {
   );
 }
 
+function describeMachines({ machines, threadMachines }: PlaceAccessResponse) {
+  if (threadMachines === null) return null;
+  const names = new Map(
+    [...machines, ...threadMachines.always, ...threadMachines.chosen].map(
+      ({ id, name }) => [id, name],
+    ),
+  );
+  return names.size === 0
+    ? `No machines are chosen for this thread, so its agents can't run commands while somebody else can write to it. Choose with: bb people machines <name...> --thread <id>${
+        threadMachines.suggested.length === 0
+          ? ""
+          : `. Used here so far: ${threadMachines.suggested.map(({ name }) => name).join(", ")}`
+      }`
+    : `Every Editor and Admin here can run any command on ${[...names.values()].join(", ")}, through the agents.`;
+}
+
 function printAccess(
   access: PlaceAccessResponse,
   all: readonly Person[],
@@ -170,18 +164,13 @@ function printAccess(
       because[from],
     ]),
   );
-  for (const { machines, personId } of access.people) {
-    const given = machines.filter((machine) => machine.given);
-    if (given.length > 0)
-      console.log(
-        `With ${nameOf.get(personId) ?? personId} in it, agents here may use ${given.map(({ name }) => name).join(", ")}.`,
-      );
-  }
   if (access.invites.length > 0)
     console.log(
       `Open invites: ${access.invites.map(({ id, role }) => `${id} (${role})`).join(", ")}`,
     );
-  if (access.machines.length > 0)
+  const machines = describeMachines(access);
+  if (machines !== null) console.log(machines);
+  else if (access.machines.length > 0)
     console.log(
       `Agents of an Editor run commands on ${access.machines.map(({ name }) => name).join(", ")}.`,
     );
@@ -230,12 +219,6 @@ export function registerPeopleCommands(
   const project = [
     "--project <id>",
     "For one project and its threads",
-  ] as const;
-  const machine = [
-    "--machine <id-or-name>",
-    "With --thread and an Editor or Admin: a machine that the agents there may use with this person in the thread (repeatable, or none)",
-    collectOption,
-    [] as string[],
   ] as const;
 
   group
@@ -294,7 +277,6 @@ export function registerPeopleCommands(
     .requiredOption("--role <role>", "viewer, editor or admin")
     .option(...thread)
     .option(...project)
-    .option(...machine)
     .option("--for <name>", "Who it is for, for your own list")
     .option("--uses <count>", "How many people can use it (1)")
     .option("--days <count>", "How long it works, up to 30 days (7)")
@@ -307,7 +289,6 @@ export function registerPeopleCommands(
         const created = await people(sdk).createInvite({
           ...placeOf(opts),
           role: parseRole(opts.role),
-          hostIds: await machineIds(sdk, opts),
           note: opts.for,
           maxUses: parseCount("--uses", opts.uses),
           days: parseCount("--days", opts.days),
@@ -326,6 +307,12 @@ export function registerPeopleCommands(
         console.log(
           `It works until ${time(expiresAt)}. Send it only to the person it is for: whoever opens it first gets in.`,
         );
+        if (place.level === "thread" && role !== "viewer") {
+          const machines = describeMachines(
+            await people(sdk).access({ threadId: place.id }),
+          );
+          if (machines !== null) console.log(machines);
+        }
       }),
     );
 
@@ -433,18 +420,15 @@ export function registerPeopleCommands(
     )
     .option(...thread)
     .option(...project)
-    .option(...machine)
     .option(...json)
     .action(
-      action(async (person: string, role: string, opts: MachineOptions) => {
-        const sdk = createCliBbSdk(getUrl());
-        const area = people(sdk);
+      action(async (person: string, role: string, opts: PlaceOptions) => {
+        const area = people(createCliBbSdk(getUrl()));
         const { people: all } = await area.list();
         const access = await area.setRole({
           ...placeOf(opts),
           personId: findPerson(all, person).id,
           role: role === "none" ? null : parseRole(role),
-          hostIds: await machineIds(sdk, opts),
         });
         if (outputJson(opts, access)) return;
         printAccess(access, all);
@@ -475,6 +459,38 @@ export function registerPeopleCommands(
         if (outputJson(opts, access)) return;
         printAccess(access, (await area.list()).people);
       }),
+    );
+
+  group
+    .command("machines [machines...]")
+    .description(
+      "Choose the shared machines of a thread, by name or ID, or none. Everyone who can write to it can run any command on them, through its agents. Without machines, show them",
+    )
+    .requiredOption(...thread)
+    .option(...json)
+    .action(
+      action(
+        async (machines: string[], opts: JsonOptions & { thread: string }) => {
+          const sdk = createCliBbSdk(getUrl());
+          if (machines.length > 1 && machines.includes("none"))
+            throw new Error('Name the machines, or say "none" alone');
+          const hosts = await sdk.hosts.list();
+          const access =
+            machines.length === 0
+              ? await people(sdk).access({ threadId: opts.thread })
+              : await people(sdk).setMachines({
+                  threadId: opts.thread,
+                  hostIds: machines
+                    .filter((name) => name !== "none")
+                    .map((name) => resolveMachineId(hosts, name)),
+                });
+          if (outputJson(opts, access)) return;
+          console.log(
+            describeMachines(access) ??
+              "You can only read this thread, so you can't use its machines.",
+          );
+        },
+      ),
     );
 
   group

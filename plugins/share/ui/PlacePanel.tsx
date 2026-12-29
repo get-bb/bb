@@ -1,7 +1,7 @@
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Sharing } from "@get-bb/plugin/bb-only";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,9 +19,10 @@ import {
   type Invite,
   type Person,
   type Place,
+  type Role,
 } from "../people";
 import { InviteForm } from "./InviteForm";
-import { MachinesMenu, type MachineChoice } from "./MachinesMenu";
+import { MachineList, WHOEVER_JOINS } from "./MachineList";
 import { PersonMark } from "./PersonMark";
 import { RoleMenu, roleLabel } from "./RoleMenu";
 
@@ -29,7 +30,7 @@ type Entry = Access["people"][number];
 
 const FROM: Record<Entry["from"], string | null> = {
   here: null,
-  owner: "Owner of this bb",
+  owner: null,
   maker: "Started this thread",
   parent: "From the thread above",
   project: "From the project",
@@ -115,7 +116,8 @@ export function InviteRow({
       </div>
       <Button
         size="sm"
-        variant="outline"
+        variant="ghost"
+        className="px-2 font-normal text-subtle-foreground"
         disabled={busy}
         aria-label={`Withdraw the invite for ${invite.note || "someone"}`}
         onClick={() =>
@@ -131,9 +133,11 @@ export function InviteRow({
 function AddPerson({
   place,
   people,
+  before,
 }: {
   place: Place;
   people: readonly Person[];
+  before(role: Role): Promise<unknown>;
 }) {
   const sharing = useService(Sharing);
   const { busy, change } = useChange();
@@ -141,7 +145,12 @@ function AddPerson({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="outline" disabled={busy}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-2 px-2 font-normal text-subtle-foreground"
+          disabled={busy}
+        >
           <Icon name="Plus" className="size-3.5" />
           Add someone who is here
         </Button>
@@ -151,13 +160,14 @@ function AddPerson({
           <DropdownMenuItem
             key={person.id}
             onSelect={() =>
-              void change(() =>
-                sharing.setRole({
+              void change(async () => {
+                await before("editor");
+                await sharing.setRole({
                   ...place,
                   personId: person.id,
                   role: "editor",
-                }),
-              )
+                });
+              })
             }
           >
             <PersonMark person={person} small />
@@ -169,34 +179,6 @@ function AddPerson({
   );
 }
 
-const RUNS_HERE = "This thread runs here";
-
-function machineChoices(access: Access, entry: Entry): MachineChoice[] {
-  const has = new Map(entry.machines.map((machine) => [machine.id, machine]));
-  const here = new Set(access.machines.map(({ id }) => id));
-  const listed = new Map(
-    [...access.machinesToGive, ...entry.machines].map(({ id, name }) => [
-      id,
-      name,
-    ]),
-  );
-  return [...listed].map(([id, name]) => {
-    const machine = has.get(id);
-    const own = machine !== undefined && !machine.given;
-    return {
-      id,
-      name,
-      checked: machine !== undefined,
-      fixed: own,
-      ...(own
-        ? { detail: "Through another role" }
-        : here.has(id)
-          ? { detail: RUNS_HERE }
-          : {}),
-    };
-  });
-}
-
 const placeWord = (level: Access["place"]["level"]) =>
   level === "server" ? "this bb" : `this ${level}`;
 
@@ -204,6 +186,7 @@ export function PlacePanel({ place }: { place: Place }) {
   const sharing = useService(Sharing);
   const { busy, change } = useChange();
   const me = useMe();
+  const [draft, setDraft] = useState<{ name: string; role: Role }>();
   const { error, value: access } = useLive(keyOf(place), () =>
     sharing.access(place),
   );
@@ -225,29 +208,39 @@ export function PlacePanel({ place }: { place: Place }) {
   const mayChange = access.role === "admin";
   const people = everyone.people.filter(({ removedAt }) => removedAt === null);
   const word = placeWord(access.place.level);
-  const isThread = access.place.level === "thread";
-  const writers = access.people.filter(
-    ({ from, role }) => from !== "owner" && role !== "viewer",
-  );
-  const usable = new Map(
-    [
-      ...access.machines,
-      ...(writers[0]?.machines ?? []).filter(({ id }) =>
-        writers.every(({ machines }) =>
-          machines.some((machine) => machine.id === id),
-        ),
+  const machines = access.machines.map(({ name }) => name);
+  const { threadMachines } = access;
+  const covered = access.threadCount - 1;
+  const writes = ({ role }: { role: Role }) => role !== "viewer";
+  const joining = [
+    ...access.invites.filter(writes).map(({ note }) => note || WHOEVER_JOINS),
+    ...(draft !== undefined && draft.name !== "" && writes(draft)
+      ? [draft.name]
+      : []),
+  ];
+  const writers = [
+    ...access.people
+      .filter((entry) => writes(entry) && entry.from !== "owner")
+      .flatMap(({ personId }) =>
+        personId === me.person?.id
+          ? ["You"]
+          : people.filter(({ id }) => id === personId).map(({ name }) => name),
       ),
-    ].map(({ id, name }) => [id, name]),
-  );
-  const machines = [...usable.values()];
-  const without =
-    isThread && access.machinesToGive.length > 0 && machines.length === 0
-      ? writers
-          .filter((entry) => entry.machines.length === 0)
-          .flatMap(({ personId }) =>
-            people.filter(({ id }) => id === personId).map(({ name }) => name),
-          )
-      : [];
+    ...joining,
+  ];
+  const keepMachines = async (role: Role) => {
+    if (
+      threadMachines === null ||
+      threadMachines.suggested.length === 0 ||
+      place.threadId === undefined ||
+      !writes({ role })
+    )
+      return;
+    await sharing.setMachines({
+      threadId: place.threadId,
+      hostIds: threadMachines.suggested.map(({ id }) => id),
+    });
+  };
   return (
     <div className="space-y-4">
       {access.private ? (
@@ -256,125 +249,116 @@ export function PlacePanel({ place }: { place: Place }) {
           don&apos;t count here. Admins of this bb still see it.
         </p>
       ) : null}
-      <ul aria-label={`People with access to ${word}`}>
-        {access.people.map((entry) => {
-          const person = people.find(({ id }) => id === entry.personId);
-          if (person === undefined) return null;
-          return (
-            <PersonRow
-              key={person.id}
-              person={person}
-              detail={FROM[entry.from]}
-            >
-              {mayChange &&
-              isThread &&
-              !isFixed(entry) &&
-              entry.role !== "viewer" &&
-              access.machinesToGive.length > 0 ? (
-                <MachinesMenu
-                  choices={machineChoices(access, entry)}
-                  label={`Machines with ${person.name}`}
-                  busy={busy}
-                  onChoose={(hostIds) =>
-                    void change(() =>
-                      sharing.setRole({
-                        ...place,
-                        personId: person.id,
-                        role: entry.role,
-                        hostIds,
-                      }),
-                    )
-                  }
-                />
-              ) : null}
-              {mayChange && !isFixed(entry) ? (
-                <RoleMenu
-                  role={entry.role}
-                  label={`Role of ${person.name}`}
-                  disabled={busy}
-                  onChoose={(role) =>
-                    void change(() =>
-                      sharing.setRole({ ...place, personId: person.id, role }),
-                    )
-                  }
-                  onRemove={
-                    entry.from === "here"
-                      ? {
-                          label: `Remove from ${word}`,
-                          run: () =>
-                            void change(() =>
-                              sharing.setRole({
-                                ...place,
-                                personId: person.id,
-                                role: null,
-                              }),
-                            ),
-                        }
-                      : undefined
-                  }
-                />
-              ) : (
-                <span className="shrink-0 text-xs text-subtle-foreground">
-                  {roleLabel(entry.role)}
-                </span>
-              )}
-            </PersonRow>
-          );
-        })}
-        {access.invites.map((invite) => (
-          <InviteRow
-            key={invite.id}
-            invite={invite}
-            detail={`${roleLabel(invite.role)}${
-              invite.hostIds.length === 0
-                ? ""
-                : ` with ${access.machinesToGive
-                    .filter(({ id }) => invite.hostIds.includes(id))
-                    .map(({ name }) => name)
-                    .join(", ")}`
-            }, not used yet`}
-          />
-        ))}
-      </ul>
-      {mayChange ? (
-        <>
-          {without.length === 0 ? null : (
-            <p className="text-xs text-warning" role="note">
-              The agents in this thread can&apos;t use your machines while{" "}
-              {without.join(" and ")} can write here. Choose the machines they
-              should keep.
-            </p>
-          )}
+      {!mayChange ? null : !me.mayInvite ? (
+        <p className="text-xs text-subtle-foreground">
+          Only the owner and Admins of this bb can invite someone new.
+        </p>
+      ) : me.sharing === "needs-sign-in" ? (
+        <NeedsSignIn />
+      ) : (
+        <InviteForm
+          place={place}
+          onDraft={setDraft}
+          beforeInvite={keepMachines}
+        />
+      )}
+      <div>
+        <ul aria-label={`People with access to ${word}`}>
+          {access.people.map((entry) => {
+            const person = people.find(({ id }) => id === entry.personId);
+            if (person === undefined) return null;
+            return (
+              <PersonRow
+                key={person.id}
+                person={person}
+                detail={FROM[entry.from]}
+              >
+                {mayChange && !isFixed(entry) ? (
+                  <RoleMenu
+                    role={entry.role}
+                    label={`Role of ${person.name}`}
+                    disabled={busy}
+                    onChoose={(role) =>
+                      void change(() =>
+                        sharing.setRole({
+                          ...place,
+                          personId: person.id,
+                          role,
+                        }),
+                      )
+                    }
+                    onRemove={
+                      entry.from === "here"
+                        ? {
+                            label: `Remove from ${word}`,
+                            run: () =>
+                              void change(() =>
+                                sharing.setRole({
+                                  ...place,
+                                  personId: person.id,
+                                  role: null,
+                                }),
+                              ),
+                          }
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <span className="shrink-0 px-2 text-xs text-subtle-foreground">
+                    {entry.from === "owner" ? "Owner" : roleLabel(entry.role)}
+                  </span>
+                )}
+              </PersonRow>
+            );
+          })}
+          {access.invites.map((invite) => (
+            <InviteRow
+              key={invite.id}
+              invite={invite}
+              detail={`${roleLabel(invite.role)}, not used yet`}
+            />
+          ))}
+        </ul>
+        {mayChange ? (
           <AddPerson
             place={place}
+            before={keepMachines}
             people={people.filter(
               ({ id, isOwner }) =>
                 !isOwner &&
                 !access.people.some(({ personId }) => personId === id),
             )}
           />
-          {!me.mayInvite ? (
-            <p className="text-xs text-subtle-foreground">
-              Only the owner and Admins of this bb can invite someone new.
-            </p>
-          ) : me.sharing === "needs-sign-in" ? (
-            <NeedsSignIn />
-          ) : (
-            <InviteForm
-              place={place}
-              machines={access.machinesToGive}
-              here={access.machines}
-            />
-          )}
+        ) : null}
+      </div>
+      {threadMachines === null || place.threadId === undefined ? (
+        mayChange ? (
           <p className="text-xs text-subtle-foreground">
-            {access.place.level === "thread" && access.threadCount > 1
-              ? `The ${access.threadCount - 1} threads under it come along. `
-              : null}
             Editors and Admins make agents run commands
             {machines.length === 0 ? "" : ` on ${machines.join(", ")}`}, with
             everything that machine can reach. Give those roles only to people
             you trust.
           </p>
+        ) : null
+      ) : (
+        <MachineList
+          threadId={place.threadId}
+          machines={threadMachines}
+          here={access.machines}
+          mayChange={mayChange}
+          names={writers}
+          joining={joining.length > 0}
+          viewers={access.people.some(({ role }) => role === "viewer")}
+        />
+      )}
+      {mayChange ? (
+        <>
+          {access.place.level === "thread" && covered > 0 ? (
+            <p className="text-xs text-subtle-foreground">
+              All of this also counts for the{" "}
+              {covered === 1 ? "thread" : `${covered} threads`} under it.
+            </p>
+          ) : null}
           {access.mayBePrivate ? (
             <label className="flex items-start justify-between gap-4">
               <span>

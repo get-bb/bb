@@ -156,11 +156,6 @@ export const accessInvites = sqliteTable(
     level: text("level").$type<AccessLevel>().notNull(),
     targetId: text("target_id").notNull(),
     role: text("role").$type<AccessRole>().notNull(),
-    /** Only for a thread: the machines that come with the role. */
-    hostIds: text("host_ids", { mode: "json" })
-      .$type<string[]>()
-      .notNull()
-      .default([]),
     note: text("note").notNull(),
     maxUses: integer("max_uses").notNull(),
     uses: integer("uses").notNull().default(0),
@@ -186,14 +181,6 @@ export const accessGrants = sqliteTable(
     level: text("level").$type<AccessLevel>().notNull(),
     targetId: text("target_id").notNull(),
     role: text("role").$type<AccessRole>().notNull(),
-    /**
-     * Only for a thread: machines that its agents may use although this person
-     * can write to them.
-     */
-    hostIds: text("host_ids", { mode: "json" })
-      .$type<string[]>()
-      .notNull()
-      .default([]),
     inviteId: text("invite_id").references(() => accessInvites.id, {
       onDelete: "set null",
     }),
@@ -209,6 +196,18 @@ export const accessGrants = sqliteTable(
     index("access_grants_invite_idx").on(table.inviteId),
   ],
 );
+
+/**
+ * The machines that the agents of a shared thread may use for everyone who can
+ * write to it. A thread without a row follows the thread above it.
+ */
+export const threadMachineLists = sqliteTable("thread_machine_lists", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => threads.id, { onDelete: "cascade" }),
+  hostIds: text("host_ids", { mode: "json" }).$type<string[]>().notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
 
 export const accessLog = sqliteTable(
   "access_log",

@@ -46,11 +46,11 @@ owner, because somebody else's agent could use it. Agents in threads are not aff
 `bb access login` or stop sharing the machine.
 
 Someone who was given only a thread can use no machine, and then neither can the agents
-there. So choose the machines that these agents keep, with `--machine` on
-`bb people invite` and `bb people give`, or in the Share dialog of the thread. They count
-for the agents of that thread and of the threads under it, and only while the machine is
-shared. The person can't use them anywhere else, but can ask those agents to run any
-command there.
+there. So a shared thread has one list of machines, for everyone: each Editor and Admin of
+the thread can run any command on them, by asking its agents. Choose them with
+`bb people machines`, or in the Share dialog. They count for the agents of that thread and
+of the threads under it, and only while the machine is shared. Nobody can use them
+elsewhere because of it. The Share dialog starts with the machines the thread has used.
 
 People can add a machine of their own, with Add a machine in Settings or with
 `bb machine create --provider manual`. It starts out not shared: only they, the owner and
@@ -70,19 +70,19 @@ machine shared with `bb connect expose` stay the owner's alone.
 A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neither.
 
 - `bb people list [--all]` lists who uses this bb. `bb people me` says who you are.
-- `bb people invite --role <role> [--thread <id> | --project <id>] [--machine <id-or-name>]
-  [--for <name>] [--uses <count>] [--days <count>] [--url <origin>]` makes a link that lets
-  someone in.
+- `bb people invite --role <role> [--thread <id> | --project <id>] [--for <name>]
+  [--uses <count>] [--days <count>] [--url <origin>]` makes a link that lets someone in.
   It works once and for 7 days unless you say otherwise. bb shows it only now. Only
   the owner and Admins of the whole bb can invite.
 - `bb people invites` lists the open ones, and `bb people revoke-invite <id>` takes one back.
 - `bb people join <link> --name <name>` joins from a terminal and signs that CLI in.
   In a browser, open the link.
 - `bb people access [--thread <id> | --project <id>]` shows who can reach a place and why.
-- `bb people give <person> <viewer|editor|admin|none> [--thread <id> | --project <id>]
-  [--machine <id-or-name>]` gives a role to someone who is here already, by name or ID.
-  Repeat `--machine` for several, and use `--machine none` to take them away. Without it
-  they stay as they are.
+- `bb people give <person> <viewer|editor|admin|none> [--thread <id> | --project <id>]`
+  gives a role to someone who is here already, by name or ID.
+- `bb people machines [<name-or-id>... | none] --thread <id>` chooses the machines of a
+  shared thread, in place of those it had. Whoever joins later can use them too. Without
+  names it shows them. You can only choose machines that are yours to share.
 - `bb people private <on|off> --thread <id>` hides a thread, or a project with `--project`.
 - `bb people rename <name> [--person <person>]` and `bb people remove <person>`.
   Removing signs out all their devices. Their threads and messages stay.
@@ -104,8 +104,7 @@ All of them take `--json`.
 
 An agent works for everyone who can write to its thread. So it reaches only what all
 of them can reach, and commands about anything else answer "not found" or "access
-denied". The machines given with somebody's role on the thread count as theirs there.
-Things that belong to one person, such as their saved prompts and memories,
+denied". The machines chosen for the thread count as reached by everyone there. Things that belong to one person, such as their saved prompts and memories,
 are out of its reach in a thread where several people write.
 
 Before you share something for the user, tell them who gets access and to what, and

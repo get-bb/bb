@@ -20,10 +20,13 @@ A role on this bb counts in every project, a role in a project counts in its thr
 
 Editors and Admins make agents run commands on your machines, with everything those machines can reach. Invite people you would give a shell.
 
+A shared thread has one list of machines, for everyone in it. Each Editor and Admin there can run any command on them, through the agents, and so can whoever joins later. The list starts with the machines the thread has used. Change it in the Share dialog.
+
 ## From the terminal
 
 ```bash
 bb people invite --thread thr_a --role editor --for Sam
+bb people machines bee --thread thr_a
 bb people access --thread thr_a
 ```
 

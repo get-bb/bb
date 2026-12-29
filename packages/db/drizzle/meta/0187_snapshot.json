@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c6817b8c-6811-4937-a697-b4919f7df7a6",
+  "id": "5a4d6368-ad41-4cdf-89f9-21755b1df5e0",
   "prevId": "b9841ed8-c433-4035-9885-4d5c833b8063",
   "tables": {
     "access_credentials": {
@@ -176,14 +176,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "host_ids": {
-          "name": "host_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
-        },
         "invite_id": {
           "name": "invite_id",
           "type": "text",
@@ -321,14 +313,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "host_ids": {
-          "name": "host_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
         },
         "note": {
           "name": "note",
@@ -5740,6 +5724,51 @@
           "name": "thread_environment_links_thread_id_environment_id_pk"
         }
       },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "thread_machine_lists": {
+      "name": "thread_machine_lists",
+      "columns": {
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "host_ids": {
+          "name": "host_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "thread_machine_lists_thread_id_threads_id_fk": {
+          "name": "thread_machine_lists_thread_id_threads_id_fk",
+          "tableFrom": "thread_machine_lists",
+          "tableTo": "threads",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

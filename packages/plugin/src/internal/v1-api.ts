@@ -248,6 +248,7 @@ export const v1Api = {
   "bb.sdk.experimental_people.remove": { to: "sharing.remove" },
   "bb.sdk.experimental_people.rename": { to: "sharing.rename" },
   "bb.sdk.experimental_people.revokeInvite": { to: "sharing.revokeInvite" },
+  "bb.sdk.experimental_people.setMachines": { to: "sharing.setMachines" },
   "bb.sdk.experimental_people.setPluginAudience": {
     to: "sharing.setPluginAudience",
   },

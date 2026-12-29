@@ -16,6 +16,7 @@ import {
   type TestCaller,
 } from "../helpers/people.js";
 import {
+  seedEvent,
   seedHost,
   seedProjectWithSource,
   seedThread,
@@ -329,13 +330,9 @@ describe("who may do what", () => {
     });
     expect(body.people).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          personId: getOwnerUserId(server.db),
-          role: "admin",
-          from: "owner",
-        }),
-        { personId: nia.id, role: "viewer", from: "project", machines: [] },
-        { personId: oli.id, role: "editor", from: "here", machines: [] },
+        { personId: getOwnerUserId(server.db), role: "admin", from: "owner" },
+        { personId: nia.id, role: "viewer", from: "project" },
+        { personId: oli.id, role: "editor", from: "here" },
       ]),
     );
     const ofProject = await owner.call(
@@ -354,83 +351,84 @@ describe("who may do what", () => {
     expect((await nia.call("GET", "/people/log")).status).toBe(403);
   });
 
-  it("gives a thread's agents machines along with somebody's role", async () => {
+  it("gives everyone who can write to a thread its machines, through its agents", async () => {
     const box = seedHost(server.deps, { name: "box" }).id;
-    const ada = addPerson(server, "Ada");
-    const shared = seedThread(server.deps, { projectId: project }).id;
+    const hidden = seedHost(server.deps, { name: "hidden" }).id;
+    setHostSharing(server.db, { hostId: hidden, isShared: false });
+    const quiet = seedProjectWithSource(server.deps, {
+      hostId: host,
+      name: "Quiet",
+      path: "/tmp/quiet",
+    }).project.id;
+    const shared = seedThread(server.deps, { projectId: quiet }).id;
     const agent = agentOf(server, shared);
-    const set = (change: object, from: TestCaller = owner) =>
-      from.call("PUT", "/people/access", {
-        personId: ada.id,
-        threadId: shared,
-        ...change,
-      });
+    const ada = addPerson(server, "Ada");
+    const choose = (hostIds: string[], from: TestCaller = owner) =>
+      from.call("PUT", "/people/machines", { threadId: shared, hostIds });
+    const read = async (from: TestCaller = owner) =>
+      (await from.call("GET", `/people/access?threadId=${shared}`)).body
+        .threadMachines;
     const hosts = async (caller: TestCaller) =>
       (await caller.call("GET", "/hosts")).body.map(
         ({ id }: { id: string }) => id,
       );
-    const machinesOfAda = ({ body }: { body: any }) =>
-      body.people.find(({ personId }: any) => personId === ada.id).machines;
 
-    const without = await set({ role: "editor" });
-    expect(without.body.machinesToGive).toContainEqual({
-      id: box,
-      name: "box",
+    // Before anyone joins, it offers what the thread has used.
+    seedEvent(server.deps, {
+      threadId: shared,
+      sequence: 1,
+      providerThreadId: "provider_1",
+      type: "item/started",
+      scope: { kind: "turn", turnId: "turn_1" },
+      data: {
+        item: {
+          type: "commandExecution",
+          id: "item_1",
+          command: "ls",
+          cwd: "box:~/work",
+          status: "pending",
+          approvalStatus: null,
+        },
+      },
     });
+    expect(await read()).toMatchObject({
+      chosen: [],
+      suggested: [{ id: box, name: "box" }],
+    });
+
+    give(server.db, ada.id, "thread", shared, "editor");
+    expect(await read()).toMatchObject({ chosen: [], suggested: [] });
     expect(await hosts(agent)).toEqual([]);
 
-    const given = await set({ role: "editor", hostIds: [box] });
-    expect(machinesOfAda(given)).toEqual([
-      { id: box, name: "box", given: true },
-    ]);
+    const { body } = await choose([box]);
+    expect(body.threadMachines.chosen).toEqual([{ id: box, name: "box" }]);
     expect(await hosts(agent)).toEqual([box]);
     expect(await hosts(ada)).toEqual([]);
-    // Another role keeps them, and Viewer takes them away.
-    expect(machinesOfAda(await set({ role: "admin" }))).toHaveLength(1);
-    const { entries } = (await owner.call("GET", "/people/log?limit=2")).body;
-    expect(entries).toMatchObject([
-      { action: "role-given", role: "admin" },
-      { action: "thread-machines", subject: { name: "Ada" } },
-    ]);
-    expect(entries[1].detail).toContain(": box");
-    // An Admin of the thread can't give away a machine of somebody else.
-    const own = await ada.call("GET", `/people/access?threadId=${shared}`);
-    expect(own.body.machinesToGive).toEqual([]);
-    const bob = addPerson(server, "Bob");
-    expect(
-      await set({ personId: bob.id, role: "editor", hostIds: [box] }, ada),
-    ).toMatchObject({ status: 409, body: { code: "machine_not_shareable" } });
-    expect(await set({ role: "viewer", hostIds: [box] })).toMatchObject({
-      status: 400,
-      body: { code: "machines_need_editor" },
-    });
-    await set({ role: "viewer" });
-    expect(machinesOfAda(await set({ role: "editor" }))).toEqual([]);
-    expect(
-      (
-        await owner.call("PUT", "/people/access", {
-          personId: ada.id,
-          projectId: project,
-          role: "editor",
-          hostIds: [box],
-        })
-      ).status,
-    ).toBe(400);
-    setHostSharing(server.db, { hostId: box, isShared: false });
-  });
+    const { entries } = (await owner.call("GET", "/people/log?limit=1")).body;
+    expect(entries[0]).toMatchObject({ action: "thread-machines" });
+    expect(entries[0].detail).toContain(": box");
 
-  it("gives them with an invite too", async () => {
-    const box = seedHost(server.deps, { name: "invited box" }).id;
-    const shared = seedThread(server.deps, { projectId: project }).id;
-    const { body } = await invite(owner, {
-      threadId: shared,
-      role: "editor",
-      hostIds: [box],
+    // Whoever joins later has them too, and sees them.
+    const bob = addPerson(server, "Bob");
+    give(server.db, bob.id, "thread", shared, "admin");
+    expect(await hosts(agent)).toEqual([box]);
+    expect(await read(ada)).toMatchObject({
+      chosen: [{ id: box }],
+      available: [],
     });
-    expect(body.invite.hostIds).toEqual([box]);
-    expect((await join(body.token, "Zoe")).status).toBe(200);
-    const hosts = await agentOf(server, shared).call("GET", "/hosts");
-    expect(hosts.body.map(({ id }: { id: string }) => id)).toEqual([box]);
+    const nia = addPerson(server, "Nia");
+    give(server.db, nia.id, "thread", shared, "viewer");
+    expect(await read(nia)).toBeNull();
+
+    // Only for an Admin of the thread, and only with machines of their own.
+    expect((await choose([], ada)).status).toBe(403);
+    expect(await choose([box, host], bob)).toMatchObject({
+      status: 409,
+      body: { code: "machine_not_shareable" },
+    });
+    expect((await choose([hidden])).status).toBe(409);
+    expect((await choose([], bob)).status).toBe(200);
+    expect(await hosts(agent)).toEqual([]);
     setHostSharing(server.db, { hostId: box, isShared: false });
   });
 

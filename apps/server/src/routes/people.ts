@@ -63,6 +63,9 @@ export function registerPeopleRoutes(
   put(routes.setPrivate, (context, payload) =>
     context.json(people.setPrivate(getCaller(context), payload)),
   );
+  put(routes.setMachines, (context, payload) =>
+    context.json(people.setMachines(getCaller(context), payload)),
+  );
   get(routes.listInvites, (context) =>
     context.json({ invites: people.invites(getCaller(context)) }),
   );

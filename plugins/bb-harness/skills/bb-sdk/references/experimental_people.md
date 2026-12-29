@@ -1,6 +1,6 @@
 # bb SDK: experimental_people
 
-20 methods of `experimental_people`: experimental_people.
+21 methods of `experimental_people`: experimental_people.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -17,7 +17,7 @@ Who can reach a thread, a project or, with neither, the whole bb.
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; machines: {…`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
 
 ## experimental_people.createInvite
 
@@ -26,7 +26,6 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 ```ts
 {
   days?: number;
-  hostIds?: string[];
   maxUses?: number;
   note?: string;
   projectId?: string;
@@ -35,7 +34,7 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 }
 ```
 
-Returns: `{ invite: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; hostIds: string[]; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }; token: string; path: string; }`
+Returns: `{ invite: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }; token: string; path: string; }`
 
 ## experimental_people.join
 
@@ -93,7 +92,7 @@ Returns: `{ people: { id: string; name: string; isOwner: boolean; removedAt: num
 }
 ```
 
-Returns: `{ invites: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; hostIds: string[]; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }[]; }`
+Returns: `{ invites: { id: string; place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; }[]; }`
 
 ## experimental_people.log
 
@@ -194,6 +193,21 @@ Returns: `{ id: string; name: string; isOwner: boolean; removedAt: number | null
 
 Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
 
+## experimental_people.setMachines
+
+Chooses the shared machines of a thread. Everyone who can write to it can run commands on them, through its agents. Empty takes them all away.
+
+`args`:
+
+```ts
+{
+  hostIds: string[];
+  threadId: string;
+}
+```
+
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
+
 ## experimental_people.setPluginAudience
 
 `args`:
@@ -219,7 +233,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; machines: {…`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
 
 ## experimental_people.setRole
 
@@ -227,7 +241,6 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 
 ```ts
 {
-  hostIds?: string[];
   personId: string;
   projectId?: string;
   role: "admin" | "editor" | null | "viewer";
@@ -235,7 +248,7 @@ Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: 
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; machines: {…`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
 
 ## experimental_people.shared
 

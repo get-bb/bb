@@ -6,15 +6,9 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { useLive } from "../live";
-import {
-  useChange,
-  useMe,
-  type Machine,
-  type Place,
-  type Role,
-} from "../people";
-import { MachinesMenu } from "./MachinesMenu";
+import { useChange, useMe, type Place, type Role } from "../people";
 import { RoleMenu } from "./RoleMenu";
 
 function isOwnComputer(origin: string): boolean {
@@ -41,20 +35,24 @@ const day = (at: number) =>
     day: "numeric",
   });
 
+const BOX =
+  "flex items-center gap-1 rounded-md border border-input p-1 focus-within:border-ring";
+const FIELD =
+  "h-7 min-w-0 flex-1 border-0 bg-transparent px-2 shadow-none focus-visible:ring-0";
+
 export function InviteForm({
   place,
-  machines = [],
-  here = [],
+  onDraft,
+  beforeInvite,
 }: {
   place: Place;
-  machines?: readonly Machine[];
-  here?: readonly Machine[];
+  onDraft?(draft: { name: string; role: Role }): void;
+  beforeInvite?(role: Role): Promise<unknown>;
 }) {
   const sharing = useService(Sharing);
   const address = useAddress();
   const [note, setNote] = useState("");
   const [role, setRole] = useState<Role>("editor");
-  const [chosen, setChosen] = useState<readonly string[]>([]);
   const [made, setMade] = useState<{
     link: string;
     note: string;
@@ -63,32 +61,26 @@ export function InviteForm({
   const [copied, setCopied] = useState(false);
   const { busy, change } = useChange();
   const me = useMe()?.person;
-  const choices = machines.map((machine) => ({
-    ...machine,
-    checked: chosen.includes(machine.id),
-    fixed: false,
-    ...(here.some(({ id }) => id === machine.id)
-      ? { detail: "This thread runs here" }
-      : {}),
-  }));
-  const given = choices.filter(({ checked }) => checked);
-  const givesMachines = role !== "viewer" && choices.length > 0;
+
+  const draft = (name: string, next: Role) => {
+    setNote(name);
+    setRole(next);
+    onDraft?.({ name: name.trim(), role: next });
+  };
 
   const make = async (event: FormEvent) => {
     event.preventDefault();
-    const created = await change(() =>
-      sharing.createInvite({
+    const created = await change(async () => {
+      await beforeInvite?.(role);
+      return sharing.createInvite({
         ...place,
         role,
-        ...(givesMachines && given.length > 0
-          ? { hostIds: given.map(({ id }) => id) }
-          : {}),
         ...(note.trim() === "" ? {} : { note: note.trim() }),
-      }),
-    );
+      });
+    });
     if (created === undefined) return;
     setCopied(false);
-    setNote("");
+    draft("", role);
     setMade({
       link: `${address ?? window.location.origin}${created.path}`,
       note: created.invite.note,
@@ -96,87 +88,78 @@ export function InviteForm({
     });
   };
 
+  if (made !== null)
+    return (
+      <div className="space-y-2">
+        <div className={BOX}>
+          <Input
+            readOnly
+            className={cn(FIELD, "font-mono text-xs")}
+            aria-label="Invite link"
+            value={made.link}
+            onFocus={(event) => event.target.select()}
+          />
+          <Button
+            type="button"
+            size="sm"
+            className="shrink-0"
+            onClick={() =>
+              void copyToClipboard({ text: made.link }).then(() =>
+                setCopied(true),
+              )
+            }
+          >
+            <Icon name={copied ? "Check" : "Copy"} className="size-3.5" />
+            {copied ? "Copied" : "Copy link"}
+          </Button>
+        </div>
+        <p className="text-xs text-subtle-foreground">
+          Send it to {made.note === "" ? "one person" : made.note}. It works
+          once, until {day(made.ends)}. bb doesn&apos;t show it again.{" "}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground"
+            onClick={() => setMade(null)}
+          >
+            Invite someone else
+          </button>
+        </p>
+        {address === null ? (
+          <p className="text-xs text-warning" role="note">
+            This address works only on this computer. Open bb on an address that
+            the other person can reach, then make the link there. You can turn
+            one on under Settings → Machines.
+          </p>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className="space-y-2">
-      <form
-        onSubmit={(event) => void make(event)}
-        className="flex flex-wrap items-center gap-2"
-      >
+      <form onSubmit={(event) => void make(event)} className={BOX}>
         <Input
-          className="h-8 min-w-32 flex-1"
+          className={FIELD}
           aria-label="Who the invite is for"
-          placeholder="Who is it for?"
+          placeholder="Invite by name"
           maxLength={80}
           value={note}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => draft(event.target.value, role)}
         />
-        <RoleMenu role={role} label="Role of the invite" onChoose={setRole} />
-        {givesMachines ? (
-          <MachinesMenu
-            choices={choices}
-            label="Machines of the invite"
-            onChoose={setChosen}
-          />
-        ) : null}
-        <Button type="submit" size="sm" disabled={busy}>
-          Make invite link
+        <RoleMenu
+          role={role}
+          label="Role of the invite"
+          onChoose={(next) => draft(note, next)}
+        />
+        <Button type="submit" size="sm" className="shrink-0" disabled={busy}>
+          Create link
         </Button>
       </form>
-      {!givesMachines ? null : given.length === 0 ? (
-        <p className="text-xs text-warning" role="note">
-          {here.length === 0
-            ? "The agents in this thread lose your machines when this person joins. Choose the machines they should keep."
-            : `When this person joins, the agents in this thread can use no machine besides ${here.map(({ name }) => name).join(", ")}. Choose the machines they should keep.`}
-        </p>
-      ) : (
-        <p className="text-xs text-subtle-foreground">
-          Through the agents in this thread, this person can run any command on{" "}
-          {given.map(({ name }) => name).join(", ")}.
-        </p>
-      )}
       {me?.isOwner && me.name === "Owner" ? (
         <p className="text-xs text-subtle-foreground">
           The invite says it is from “Owner”. You can set your name under
           Settings → People.
         </p>
       ) : null}
-      {made === null ? null : (
-        <div className="space-y-1.5 rounded-md border border-border bg-surface-recessed/50 p-3">
-          <div className="flex items-center gap-2">
-            <Input
-              readOnly
-              className="h-8 min-w-0 flex-1 font-mono text-xs"
-              aria-label="Invite link"
-              value={made.link}
-              onFocus={(event) => event.target.select()}
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void copyToClipboard({ text: made.link }).then(() =>
-                  setCopied(true),
-                )
-              }
-            >
-              <Icon name={copied ? "Check" : "Copy"} className="size-3.5" />
-              {copied ? "Copied" : "Copy"}
-            </Button>
-          </div>
-          <p className="text-xs text-subtle-foreground">
-            Send it to {made.note === "" ? "one person" : made.note}. It works
-            once, until {day(made.ends)}. bb doesn&apos;t show it again.
-          </p>
-          {address === null ? (
-            <p className="text-xs text-warning" role="note">
-              This address works only on this computer. Open bb on an address
-              that the other person can reach, then make the link there. You can
-              turn one on under Settings → Machines.
-            </p>
-          ) : null}
-        </div>
-      )}
     </div>
   );
 }

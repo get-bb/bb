@@ -130,6 +130,7 @@ export const routeNeeds: RouteNeeds<typeof publicApiRoutes> = {
     access: "handler",
     setRole: "handler",
     setPrivate: "handler",
+    setMachines: "handler",
     listInvites: "handler",
     createInvite: "handler",
     revokeInvite: "handler",

@@ -347,6 +347,7 @@ function dropTurnRequestMessagesColumn(db: DbConnection): void {
 }
 
 export function dropUsersSchema(db: DbConnection): void {
+  db.$client.exec("DROP TABLE IF EXISTS thread_machine_lists");
   dropTurnRequestMessagesColumn(db);
   dropPeopleSchema(db);
   dropThreadTimelineTables(db);

@@ -32,7 +32,7 @@ export function describeChange(entry: LogEntry): string {
     case "role-removed":
       return `${actor} removed ${subject} from ${where}`;
     case "thread-machines":
-      return `${actor} chose the machines for ${subject} in ${detail ?? "a thread"}`;
+      return `${actor} chose the machines of ${detail ?? "a thread"}`;
     case "person-removed":
       return `${actor} removed ${subject} from this bb`;
     case "made-private":

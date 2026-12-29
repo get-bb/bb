@@ -27,6 +27,7 @@ import {
   setHostSharing,
   setMemberThreadState,
   setPrivate,
+  setThreadHostIds,
   updateThread,
   upsertHost,
   type AccessTarget,
@@ -257,29 +258,22 @@ describe("an agent's reach", () => {
   });
 });
 
-describe("machines that come with a role on a thread", () => {
-  const giveWith = (id: string, hostIds: string[], role: AccessRole = "editor") =>
-    setGrant(db, {
-      userId: sam,
-      target: on.thread(id),
-      role,
-      hostIds,
-      inviteId: null,
-      grantedByUserId: owner,
-    });
+describe("the machines of a shared thread", () => {
   const agentOn = (threadId: string, hostId: string) =>
     roleOnHost(db, agentReach(db, threadId), hostId);
+  const choose = (threadId: string, hostIds: string[]) =>
+    setThreadHostIds(db, { threadId, hostIds });
 
-  it("are for the agents of that thread and those under it, not for the person", () => {
+  it("are for the agents there and in the threads under it, not for the people", () => {
     const bee = upsertHost(db, noopNotifier, { name: "bee" }).id;
     const laptop = upsertHost(db, noopNotifier, { name: "laptop" }).id;
     const shared = thread();
     const child = thread({ parent: shared });
-    giveWith(shared, []);
+    give(sam, on.thread(shared), "editor");
     expect(agentOn(shared, bee)).toBeNull();
     expect(agentReach(db, shared).works()).toBe(false);
 
-    giveWith(shared, [bee]);
+    choose(shared, [bee]);
     expect([agentOn(shared, bee), agentOn(child, bee)]).toEqual([
       "editor",
       "editor",
@@ -289,24 +283,21 @@ describe("machines that come with a role on a thread", () => {
     expect(roleOnHost(db, personReach(db, sam), bee)).toBeNull();
     expect(personReach(db, sam).works()).toBe(false);
 
-    // The nearest role decides, and with it its machines.
-    giveWith(child, []);
+    // The nearest choice decides, also when it is none.
+    choose(child, []);
     expect([agentOn(shared, bee), agentOn(child, bee)]).toEqual([
       "editor",
       null,
     ]);
   });
 
-  it("need everyone who can write there, and a machine that is still shared", () => {
+  it("count for everyone who joins, while the machine is still shared", () => {
     const bee = upsertHost(db, noopNotifier, { name: "bee" }).id;
     const shared = thread();
-    giveWith(shared, [bee]);
+    choose(shared, [bee]);
+    give(sam, on.thread(shared), "editor");
     const lee = createPerson(db, { displayName: "Lee" }).id;
-    give(lee, on.thread(shared), "viewer");
-    expect(agentOn(shared, bee)).toBe("editor");
-    give(lee, on.thread(shared), "editor");
-    expect(agentOn(shared, bee)).toBeNull();
-    removePerson(db, lee);
+    give(lee, on.thread(shared), "admin");
     expect(agentOn(shared, bee)).toBe("editor");
     setHostSharing(db, { hostId: bee, isShared: false });
     expect(agentOn(shared, bee)).toBeNull();

@@ -18,6 +18,7 @@ import {
   hosts,
   projectSources,
   threadEnvironmentLinks,
+  threadMachineLists,
   threads,
   users,
 } from "../schema.js";
@@ -70,8 +71,6 @@ interface UserGrants {
   server: AccessRole | null;
   projects: ReadonlyMap<string, AccessRole>;
   threads: ReadonlyMap<string, AccessRole>;
-  /** The machines that came with a role on a thread. */
-  threadHosts: ReadonlyMap<string, readonly string[]>;
 }
 
 interface ProjectPlace {
@@ -84,6 +83,7 @@ interface GrantCache {
   byUser: Map<string, UserGrants>;
   present: Map<string, boolean>;
   others: boolean | undefined;
+  threadHosts: ReadonlyMap<string, readonly string[]> | undefined;
 }
 
 const caches = new WeakMap<object, GrantCache>();
@@ -97,13 +97,14 @@ function cacheOf(db: DbQueryConnection): GrantCache {
       byUser: new Map(),
       present: new Map(),
       others: undefined,
+      threadHosts: undefined,
     };
     caches.set(root, cache);
   }
   return cache;
 }
 
-/** Call after every change of a grant, a person or a private project. */
+/** Call after every change of a grant, a person, a private project or the machines of a thread. */
 export function forgetCachedAccess(db: DbQueryConnection): void {
   caches.delete(rootConnectionOf(db) ?? db);
 }
@@ -117,7 +118,6 @@ function grantsOf(db: DbQueryConnection, userId: string): UserGrants {
     project: new Map<string, AccessRole>(),
     thread: new Map<string, AccessRole>(),
   };
-  const threadHosts = new Map<string, readonly string[]>();
   for (const grant of db
     .select()
     .from(accessGrants)
@@ -125,15 +125,8 @@ function grantsOf(db: DbQueryConnection, userId: string): UserGrants {
     .all()) {
     if (grant.level === "server") server = grant.role;
     else byLevel[grant.level].set(grant.targetId, grant.role);
-    if (grant.level === "thread")
-      threadHosts.set(grant.targetId, grant.hostIds);
   }
-  const grants = {
-    server,
-    projects: byLevel.project,
-    threads: byLevel.thread,
-    threadHosts,
-  };
+  const grants = { server, projects: byLevel.project, threads: byLevel.thread };
   cache.byUser.set(userId, grants);
   return grants;
 }
@@ -339,7 +332,6 @@ const NOTHING: UserGrants = {
   server: null,
   projects: new Map(),
   threads: new Map(),
-  threadHosts: new Map(),
 };
 
 /** False for someone who was removed from this bb. */
@@ -387,30 +379,34 @@ export function personReach(db: DbQueryConnection, userId: string): Reach {
   return reach;
 }
 
-const NO_HOSTS: readonly string[] = [];
-
 /**
- * The machines that came with somebody's role on this thread, or on the nearest
- * thread above it where they were given one. They are for the agents there: the
- * person can't use them anywhere else.
+ * The machines chosen for a thread, or for the nearest thread above it that has
+ * a choice. Null when nobody chose any. They are for the agents there: people
+ * can't use them anywhere else.
  */
-export function listThreadHostsOf(
+export function listThreadHostIds(
   db: DbQueryConnection,
-  userId: string,
   start: ThreadPlace,
-): readonly string[] {
-  const { threadHosts } = grantsOf(db, userId);
-  if (threadHosts.size === 0) return NO_HOSTS;
+): readonly string[] | null {
+  const cache = cacheOf(db);
+  const lists = (cache.threadHosts ??= new Map(
+    db
+      .select()
+      .from(threadMachineLists)
+      .all()
+      .map(({ hostIds, threadId }) => [threadId, hostIds]),
+  ));
+  if (lists.size === 0) return null;
   let thread: ThreadPlace | null = start;
   for (let depth = 0; thread !== null && depth < MAX_PARENTS; depth += 1) {
-    const hostIds = threadHosts.get(thread.id);
+    const hostIds = lists.get(thread.id);
     if (hostIds !== undefined) return hostIds;
     thread =
       thread.parentThreadId === null
         ? null
         : getThreadPlace(db, thread.parentThreadId);
   }
-  return NO_HOSTS;
+  return null;
 }
 
 /** Everyone who can write to a thread, and so everyone its agent works for. */
@@ -429,8 +425,8 @@ export function listThreadSenders(
 
 /**
  * What the agent of a thread can reach: only what everyone who can write to that
- * thread can reach. Otherwise anyone could ask it for what they can't see. A
- * machine that came with somebody's role on the thread counts as theirs here.
+ * thread can reach. Otherwise anyone could ask it for what they can't see. The
+ * machines chosen for the thread count as reached by all of them.
  */
 export function agentReach(db: DbQueryConnection, threadId: string): Reach {
   const self = getThreadPlace(db, threadId);
@@ -438,11 +434,9 @@ export function agentReach(db: DbQueryConnection, threadId: string): Reach {
   const people =
     self === null || !hasOtherPeople(db)
       ? [personReach(db, ownerId)]
-      : listThreadSenders(db, self).map((id) =>
-          withThreadHosts(
-            personReach(db, id),
-            listThreadHostsOf(db, id, self),
-          ),
+      : withThreadHosts(
+          listThreadSenders(db, self).map((id) => personReach(db, id)),
+          listThreadHostIds(db, self) ?? [],
         );
   const common = (ask: (reach: Reach) => AccessRole | null) =>
     people.reduce<AccessRole | null>(
@@ -466,18 +460,25 @@ export function agentReach(db: DbQueryConnection, threadId: string): Reach {
   };
 }
 
-function withThreadHosts(reach: Reach, hostIds: readonly string[]): Reach {
-  if (hostIds.length === 0 || reach.everything) return reach;
-  return {
-    ...reach,
-    works: () => true,
-    host: (host) => {
-      const role = reach.host(host);
-      return host.isShared && hostIds.includes(host.id)
-        ? strongerRole(role, "editor")
-        : role;
-    },
-  };
+function withThreadHosts(
+  people: readonly Reach[],
+  hostIds: readonly string[],
+): readonly Reach[] {
+  if (hostIds.length === 0) return people;
+  return people.map((reach) =>
+    reach.everything
+      ? reach
+      : {
+          ...reach,
+          works: () => true,
+          host: (host) => {
+            const role = reach.host(host);
+            return host.isShared && hostIds.includes(host.id)
+              ? strongerRole(role, "editor")
+              : role;
+          },
+        },
+  );
 }
 
 export function roleOnThread(

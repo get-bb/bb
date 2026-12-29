@@ -8,7 +8,6 @@ import {
   hasOtherPeople,
   isPersonalProject,
   isPresent,
-  listThreadHostsOf,
   listThreadSenders,
   personReach,
   projectsOfSharedThreads,
@@ -253,6 +252,18 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
       }),
   },
   {
+    name: `${PEOPLE}#setThreadHostIds`,
+    run: (db, fixture) =>
+      people.setThreadHostIds(db, {
+        threadId: fixture.threadId,
+        hostIds: [fixture.hostId],
+      }),
+  },
+  {
+    name: `${PEOPLE}#listHostIdsUsedByThread`,
+    run: (db, fixture) => people.listHostIdsUsedByThread(db, fixture.threadId),
+  },
+  {
     name: `${PEOPLE}#setHostSharing`,
     run: (db, fixture) =>
       people.setHostSharing(db, { hostId: fixture.hostId, isShared: true }),
@@ -355,12 +366,6 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
     prepare: fresh,
     run: (db, fixture) =>
       listThreadSenders(db, getThreadPlace(db, fixture.threadId)!),
-  },
-  {
-    name: `${ROLES}#listThreadHostsOf`,
-    prepare: fresh,
-    run: (db, fixture, seed) =>
-      listThreadHostsOf(db, seed.guest, getThreadPlace(db, fixture.threadId)!),
   },
   {
     name: `${ROLES}#agentReach`,

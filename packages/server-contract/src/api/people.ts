@@ -82,18 +82,6 @@ const onePlace = ({ projectId, threadId }: SharedPlace) =>
   threadId === undefined || projectId === undefined;
 const ONE_PLACE = "Name a thread or a project, not both";
 
-/** Machines for the agents of one thread, and of the threads under it. */
-const threadHostIdsSchema = z.array(z.string().min(1)).max(100);
-const machinesOnlyOnThreads = ({
-  hostIds,
-  threadId,
-}: {
-  hostIds?: string[];
-  threadId?: string;
-}) => hostIds === undefined || threadId !== undefined;
-const MACHINES_ONLY_ON_THREADS =
-  "Machines come only with a role on a thread. An Editor of a project or of the whole bb can use every shared machine.";
-
 export const placeSummarySchema = z
   .object({
     level: accessLevelSchema,
@@ -109,8 +97,6 @@ export const inviteSchema = z
     id: z.string(),
     place: placeSummarySchema,
     role: accessRoleSchema,
-    /** The machines that come with the role, for the agents of the thread. */
-    hostIds: z.array(z.string()),
     note: z.string(),
     maxUses: z.number().int(),
     uses: z.number().int(),
@@ -120,6 +106,10 @@ export const inviteSchema = z
   })
   .strict();
 export type Invite = z.infer<typeof inviteSchema>;
+
+const placeMachineSchema = z
+  .object({ id: z.string(), name: z.string() })
+  .strict();
 
 export const placeAccessResponseSchema = z
   .object({
@@ -136,20 +126,6 @@ export const placeAccessResponseSchema = z
           role: accessRoleSchema,
           /** Given here, or what else gives them this role. */
           from: z.enum(["here", "owner", "maker", "parent", "project", "bb"]),
-          /**
-           * The machines that the agents of this thread keep while this person
-           * can write to them. Only Admins of the thread see them.
-           */
-          machines: z.array(
-            z
-              .object({
-                id: z.string(),
-                name: z.string(),
-                /** Came with the role on the thread, and can be taken away there. */
-                given: z.boolean(),
-              })
-              .strict(),
-          ),
         })
         .strict(),
     ),
@@ -157,11 +133,28 @@ export const placeAccessResponseSchema = z
     /** How many threads come with this place. */
     threadCount: z.number().int(),
     /** Where an Editor's agents run commands. */
-    machines: z.array(z.object({ id: z.string(), name: z.string() }).strict()),
-    /** The machines that the caller can give with a role on this thread. */
-    machinesToGive: z.array(
-      z.object({ id: z.string(), name: z.string() }).strict(),
-    ),
+    machines: z.array(placeMachineSchema),
+    /**
+     * The machines of a shared thread: everyone who can write to it can run
+     * commands on them through its agents, and through those under it. Null for
+     * other places, and for someone who can only read.
+     */
+    threadMachines: z
+      .object({
+        /** Chosen for this thread, or for the one above it. */
+        chosen: z.array(placeMachineSchema),
+        /** Everyone who can write here can use these without a choice. */
+        always: z.array(placeMachineSchema),
+        /**
+         * Used by this thread, and still in its agents' reach. Choose them before
+         * someone joins, or the agents lose them. Empty once somebody chose.
+         */
+        suggested: z.array(placeMachineSchema),
+        /** What the caller can choose from. */
+        available: z.array(placeMachineSchema),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type PlaceAccessResponse = z.infer<typeof placeAccessResponseSchema>;
@@ -172,16 +165,21 @@ export const setPersonRoleRequestSchema = z
     personId: z.string().min(1),
     /** Null takes away what was given here. */
     role: accessRoleSchema.nullable(),
-    /**
-     * Shared machines that the agents of the thread may use although this person
-     * can write to them. Left out, they stay as they are.
-     */
-    hostIds: threadHostIdsSchema.optional(),
   })
   .strict()
-  .refine(onePlace, ONE_PLACE)
-  .refine(machinesOnlyOnThreads, MACHINES_ONLY_ON_THREADS);
+  .refine(onePlace, ONE_PLACE);
 export type SetPersonRoleRequest = z.infer<typeof setPersonRoleRequestSchema>;
+
+export const setThreadMachinesRequestSchema = z
+  .object({
+    threadId: z.string().min(1),
+    /** Shared machines. Empty takes them all away. */
+    hostIds: z.array(z.string().min(1)).max(100),
+  })
+  .strict();
+export type SetThreadMachinesRequest = z.infer<
+  typeof setThreadMachinesRequestSchema
+>;
 
 export const setPlacePrivateRequestSchema = z
   .object({ ...placeFields, private: z.boolean() })
@@ -195,19 +193,13 @@ export const createInviteRequestSchema = z
   .object({
     ...placeFields,
     role: accessRoleSchema,
-    /**
-     * Shared machines that the agents of the thread may use although whoever
-     * joins can write to them. None when left out.
-     */
-    hostIds: threadHostIdsSchema.optional(),
     /** Who it is for, for your own list. */
     note: z.string().trim().max(PERSON_NAME_MAX_LENGTH).optional(),
     maxUses: z.number().int().min(1).max(INVITE_MAX_USES).optional(),
     days: z.number().int().min(1).max(INVITE_MAX_DAYS).optional(),
   })
   .strict()
-  .refine(onePlace, ONE_PLACE)
-  .refine(machinesOnlyOnThreads, MACHINES_ONLY_ON_THREADS);
+  .refine(onePlace, ONE_PLACE);
 export type CreateInviteRequest = z.infer<typeof createInviteRequestSchema>;
 
 export const createInviteResponseSchema = z

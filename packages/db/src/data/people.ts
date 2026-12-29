@@ -20,6 +20,7 @@ import {
   pendingInteractions,
   pluginAudiences,
   projects,
+  threadMachineLists,
   threads,
   userIdentities,
   users,
@@ -30,7 +31,10 @@ import {
   type AccessTarget,
 } from "./access-roles.js";
 import { setMemberThreadState } from "./member-state.js";
+import { listEnvironmentsLinkedToThread } from "./thread-environment-links.js";
 import { getOwnerUserId } from "./users.js";
+
+const COMMANDS_READ = 500;
 
 export type PersonRow = typeof users.$inferSelect;
 export type AccessGrantRow = typeof accessGrants.$inferSelect;
@@ -198,8 +202,6 @@ export function setGrant(
     userId: string;
     target: AccessTarget;
     role: AccessRole;
-    /** The machines that come with a role on a thread. */
-    hostIds?: readonly string[];
     inviteId: string | null;
     grantedByUserId: string | null;
   },
@@ -207,7 +209,6 @@ export function setGrant(
   const now = Date.now();
   const set = {
     role: args.role,
-    hostIds: [...(args.hostIds ?? [])],
     inviteId: args.inviteId,
     grantedByUserId: args.grantedByUserId,
     updatedAt: now,
@@ -256,7 +257,6 @@ export function createInvite(
     tokenHash: string;
     target: AccessTarget;
     role: AccessRole;
-    hostIds?: string[];
     note: string;
     maxUses: number;
     expiresAt: number;
@@ -395,6 +395,66 @@ export function setPrivate(
       .where(eq(threads.id, target.id))
       .run();
   forgetCachedAccess(db);
+}
+
+/** Chooses the machines that the agents of a shared thread may use. */
+export function setThreadHostIds(
+  db: DbQueryConnection,
+  { hostIds, threadId }: { threadId: string; hostIds: readonly string[] },
+): void {
+  const set = { hostIds: [...hostIds], updatedAt: Date.now() };
+  db.insert(threadMachineLists)
+    .values({ threadId, ...set })
+    .onConflictDoUpdate({ target: threadMachineLists.threadId, set })
+    .run();
+  forgetCachedAccess(db);
+}
+
+/**
+ * The machines that a thread worked on: those of its environments, and those
+ * where bb harness ran its latest commands, which it records as "machine:folder".
+ */
+export function listHostIdsUsedByThread(
+  db: DbConnection,
+  threadId: string,
+): string[] {
+  const commands = db
+    .select({ data: events.data })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, threadId),
+        eq(events.type, "item/started"),
+        eq(events.itemKind, "commandExecution"),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(COMMANDS_READ)
+    .as("commands");
+  const cwd = sql`json_extract(${commands.data}, '$.item.cwd')`;
+  const names = db
+    .selectDistinct({
+      name: sql<string | null>`substr(${cwd}, 1, instr(${cwd}, ':') - 1)`,
+    })
+    .from(commands)
+    .all()
+    .flatMap(({ name }) => (name === null || name === "" ? [] : [name]));
+  const named =
+    names.length === 0
+      ? []
+      : db
+          .select({ id: hosts.id })
+          .from(hosts)
+          .where(inArray(hosts.name, names))
+          .all();
+  return [
+    ...new Set([
+      ...listEnvironmentsLinkedToThread(db, threadId).map(
+        ({ hostId }) => hostId,
+      ),
+      ...named.map(({ id }) => id),
+    ]),
+  ];
 }
 
 export function setHostSharing(

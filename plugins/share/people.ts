@@ -15,6 +15,7 @@ export type Access = Result<"access">;
 export type Invite = Access["invites"][number];
 export type Role = Access["role"];
 export type Machine = Access["machines"][number];
+export type ThreadMachines = NonNullable<Access["threadMachines"]>;
 export type Shared = Result<"shared">;
 export type LogEntry = Result<"log">["entries"][number];
 
