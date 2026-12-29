@@ -7,7 +7,7 @@ import {
   renderHook,
   screen,
 } from "@testing-library/react";
-import type { ThreadContextSegmentReference } from "@get-bb/plugin/experimental-ui";
+import type { ThreadContextSegmentReference } from "@get-bb/plugin/ui";
 import { Fragment, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentPullRequest, PullRequest } from "../contract";
@@ -58,14 +58,11 @@ vi.mock("@get-bb/plugin/app", async (original) => ({
   useRefresh: () => ({ refresh: () => {}, refreshing: false }),
   useMutation: () => ({ run: sdk.mutate, pending: sdk.isPending ? [[]] : [] }),
 }));
-vi.mock("@get-bb/plugin/ui", async (original) => ({
-  ...(await original<typeof import("@get-bb/plugin/ui")>()),
-  useSettings: () => ({ values: sdk.settings, isLoading: false }),
-}));
 vi.mock("@get-bb/plugin-sdk/app", () => ({ experimental_Icon: () => null }));
-vi.mock("@get-bb/plugin/experimental-ui", async (original) => {
+vi.mock("@get-bb/plugin/ui", async (original) => {
   return {
-    ...(await original<typeof import("@get-bb/plugin/experimental-ui")>()),
+    ...(await original<typeof import("@get-bb/plugin/ui")>()),
+    useSettings: () => ({ values: sdk.settings, isLoading: false }),
     copyToClipboard: async () => true,
     useEnvironment: (environmentId: string) => {
       sdk.environmentReads.push(environmentId);

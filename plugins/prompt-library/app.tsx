@@ -14,8 +14,6 @@ import {
   Icon,
   matchesShortcutKey,
   usePluginId,
-} from "@get-bb/plugin/experimental-ui";
-import {
   Markdown,
   useBbContext,
   useComposer,

@@ -15,7 +15,7 @@ import {
   type CodexOpenAiApiKeyCredentials,
 } from "./codex-auth.js";
 import { AiServiceFailure } from "./failure.js";
-import { sliceUtf16Head } from "@get-bb/plugin/host";
+import { sliceUtf16Head } from "@get-bb/plugin";
 
 type InferenceCompleteCommand = CodexAiCompleteInput;
 type VoiceTranscribeCommand = CodexAiTranscribeInput;

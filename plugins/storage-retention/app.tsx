@@ -19,8 +19,6 @@ import {
 import {
   Icon as PluginIcon,
   copyToClipboard,
-} from "@get-bb/plugin/experimental-ui";
-import {
   useRealtimeConnectionState,
   type NavPanelProps,
 } from "@get-bb/plugin/ui";

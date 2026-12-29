@@ -9,7 +9,7 @@ import {
   useAppPanel,
   useEnvironment,
   type EnvironmentState,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Hosts, Threads } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";

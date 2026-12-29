@@ -23,8 +23,9 @@ import {
   useSidebarThreads,
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
-} from "@get-bb/plugin/experimental-ui";
-import type { FollowUpRequest, SidebarThread } from "@get-bb/plugin/ui";
+  type FollowUpRequest,
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Shell, Threads, ThreadsView } from "@get-bb/plugin";
 

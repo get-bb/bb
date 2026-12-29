@@ -490,8 +490,8 @@ connected machine and takes the machine ID first.
 
 App entries use definePlugin from @get-bb/plugin/app, with useService,
 useObserve, useMutation, useRefresh and Outlet. bb's components are in
-@get-bb/plugin/ui, and in @get-bb/plugin/experimental-ui while they may still
-change. Services that may still change are in @get-bb/plugin/experimental.
+@get-bb/plugin/ui. Services that may still change are in
+@get-bb/plugin/experimental.
 Test with startPlugin and fakeService from @get-bb/plugin/testing.
 
 Declare @get-bb/plugin in dependencies, because Git installs leave out

@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Icon } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";

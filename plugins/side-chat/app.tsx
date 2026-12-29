@@ -3,15 +3,16 @@ import { toast } from "sonner";
 import { Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
-import { Markdown, ThreadChat } from "@get-bb/plugin/ui";
-import type {
-  MessageAction,
-  MessageActionItemInput,
-  ThreadTabActionContext,
-  PanelController,
-  ThreadActionTabProps,
-  ThreadChatMessageAction,
-} from "@get-bb/plugin/experimental-ui";
+import {
+  Markdown,
+  ThreadChat,
+  type MessageAction,
+  type MessageActionItemInput,
+  type ThreadTabActionContext,
+  type PanelController,
+  type ThreadActionTabProps,
+  type ThreadChatMessageAction,
+} from "@get-bb/plugin/ui";
 import { SideChat } from "./contract.js";
 
 const PANEL_ACTION_ID = "side-chat";

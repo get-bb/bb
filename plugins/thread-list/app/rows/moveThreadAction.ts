@@ -4,15 +4,13 @@ import { toast } from "sonner";
 import {
   THREAD_ACTION_GROUPS,
   useSidebarThreads,
-} from "@get-bb/plugin/experimental-ui";
+  type ThreadAction,
+  type ThreadActionBulkItemInput,
+  type ThreadActionItemInput,
+  type ThreadActionTarget,
+} from "@get-bb/plugin/ui";
 import { Threads, type Client } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import type {
-  ThreadAction,
-  ThreadActionBulkItemInput,
-  ThreadActionItemInput,
-  ThreadActionTarget,
-} from "@get-bb/plugin/ui";
 import {
   buildSidebarEntitySectionId,
   normalizeSidebarSectionOrder,

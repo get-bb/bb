@@ -1,4 +1,4 @@
-import type { ThreadTabProps } from "@get-bb/plugin/experimental-ui";
+import type { ThreadTabProps } from "@get-bb/plugin/ui";
 import { useThreadWorktreeIds } from "../worktrees.js";
 import { useGitRepoCount, useGitStatus } from "../queries.js";
 

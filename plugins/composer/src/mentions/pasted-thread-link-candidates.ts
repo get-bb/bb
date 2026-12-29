@@ -1,4 +1,4 @@
-import type { ComposerThreadLinkTarget } from "@get-bb/plugin/experimental-ui";
+import type { ComposerThreadLinkTarget } from "@get-bb/plugin/ui";
 
 export type ThreadLinkParser = (url: string) => ComposerThreadLinkTarget | null;
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAtomValue, useStore } from "jotai";
-import { usePluginId } from "@get-bb/plugin/experimental-ui";
+import { usePluginId } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Layout } from "../../shared/layout.js";

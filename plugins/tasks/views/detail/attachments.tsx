@@ -1,4 +1,4 @@
-import { saveFile } from "@get-bb/plugin/experimental-ui";
+import { saveFile } from "@get-bb/plugin/ui";
 import { useEffect, useState } from "react";
 import { attachmentDownloadUrl } from "../../shared/attachments.js";
 import type { Attachment } from "../../shared/contract.js";

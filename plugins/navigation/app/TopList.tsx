@@ -11,7 +11,7 @@ import {
   useSidebarNavigation,
   useSidebarNavigationSplit,
   type SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { Button } from "@/components/ui/button";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";

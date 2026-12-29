@@ -27,7 +27,7 @@ import {
 import type {
   TerminalConnection,
   TerminalRendererProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { useMediaQuery } from "@/components/ui/hooks/use-media-query";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { toast } from "sonner";

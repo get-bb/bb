@@ -1,4 +1,4 @@
-import type { Badge, BadgeTone } from "@get-bb/plugin/experimental-ui";
+import type { Badge, BadgeTone } from "@get-bb/plugin/ui";
 import { cn } from "@/lib/utils";
 
 const RAIL_MAX_DRAWN_COUNT = 9;

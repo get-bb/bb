@@ -5,7 +5,7 @@ import {
   promptMentionClipboardAttributes,
   PromptMentionIcon,
   useThreadTitleDisplayText,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { cn } from "@/lib/utils";
 import { PromptMentionLinkContext } from "./prompt-mention-link";
 import { parsePromptEditorMentionAttrs } from "./prompt-editor-serialization";

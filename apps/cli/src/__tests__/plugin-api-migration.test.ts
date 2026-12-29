@@ -31,15 +31,14 @@ describe("bb plugin migrate --api", () => {
     await migration.apply();
     expect(await readFile(join(dir!, "app.tsx"), "utf8")).toBe(
       [
-        'import { Icon } from "@get-bb/plugin/experimental-ui";',
-        'import { type NavPanelProps, Markdown } from "@get-bb/plugin/ui";',
+        'import { Icon, type NavPanelProps, Markdown } from "@get-bb/plugin/ui";',
         'import { definePluginApp } from "@get-bb/plugin-sdk/app";',
         "export const Page = (props: NavPanelProps) => <Icon name={props.path} />;",
         "export default definePluginApp(() => {});",
       ].join("\n"),
     );
     expect(summary(migration.steps)).toEqual([
-      "3 definePluginApp → definePlugin from @get-bb/plugin/app",
+      "2 definePluginApp → definePlugin from @get-bb/plugin/app",
     ]);
   });
 
@@ -55,10 +54,10 @@ describe("bb plugin migrate --api", () => {
     await migration.apply();
     expect(await readFile(join(dir!, "app.tsx"), "utf8")).toBe(
       [
-        'import { Icon as experimental_Icon } from "@get-bb/plugin/experimental-ui";',
+        'import { Icon as experimental_Icon } from "@get-bb/plugin/ui";',
         'import { Icon } from "./icon";',
         "export const icons = [experimental_Icon, Icon];",
-        'export { Icon as BbIcon } from "@get-bb/plugin/experimental-ui";',
+        'export { Icon as BbIcon } from "@get-bb/plugin/ui";',
       ].join("\n"),
     );
   });

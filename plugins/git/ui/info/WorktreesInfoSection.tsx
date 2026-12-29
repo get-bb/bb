@@ -4,7 +4,7 @@ import {
   machineIconName,
   ThreadInfoEnvironmentRows,
   type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Icon } from "@bb/shared-ui/icon";
 import { INFO_LIST_LEADING_CLASS } from "@bb/shared-ui/info-list-row";
 import { cn } from "@bb/shared-ui/lib/utils";

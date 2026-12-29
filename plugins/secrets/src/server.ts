@@ -9,9 +9,15 @@ import {
   type ServerContext,
   type CliContext,
   type CliResult,
-  sliceUtf16Head,
 } from "@get-bb/plugin/server";
-import { Cli, Files, Hosts, Interactions, Threads } from "@get-bb/plugin";
+import {
+  Cli,
+  Files,
+  Hosts,
+  Interactions,
+  Threads,
+  sliceUtf16Head,
+} from "@get-bb/plugin";
 import { z } from "zod";
 import { secretNameSchema, secretRequest } from "./secret-request.js";
 import { Secrets } from "./contract.js";

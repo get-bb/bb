@@ -6,7 +6,7 @@ import type {
   TaskThread,
 } from "../../shared/contract.js";
 import { Outlet } from "@get-bb/plugin/app";
-import { matchesShortcutKey } from "@get-bb/plugin/experimental-ui";
+import { matchesShortcutKey } from "@get-bb/plugin/ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { observeSharedResize } from "@/lib/shared-resize-observer";

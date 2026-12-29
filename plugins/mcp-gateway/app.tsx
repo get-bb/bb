@@ -1,4 +1,4 @@
-import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
+import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
 import { Interactions, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";

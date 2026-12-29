@@ -1,4 +1,4 @@
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import { copyToClipboard } from "@get-bb/plugin/ui";
 import { toast } from "sonner";
 
 export async function copyText(

@@ -23,9 +23,8 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { MessageDirectiveProps } from "@get-bb/plugin/ui";
-import { sliceUtf16Head } from "@get-bb/plugin/experimental-ui";
-import { Shell, ThreadsView } from "@get-bb/plugin";
+import { type MessageDirectiveProps } from "@get-bb/plugin/ui";
+import { Shell, ThreadsView, sliceUtf16Head } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import {
   BrowserAutomation,

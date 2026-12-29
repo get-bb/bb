@@ -11,7 +11,7 @@ import {
 import type {
   TerminalConnectOptions,
   TerminalRendererProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copyText } from "./copy-text";

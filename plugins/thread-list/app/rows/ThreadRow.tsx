@@ -37,8 +37,6 @@ import {
   useThreadActions,
   useSidebarThreadSplit,
   ProviderIcon,
-} from "@get-bb/plugin/experimental-ui";
-import {
   ThreadTitle,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,

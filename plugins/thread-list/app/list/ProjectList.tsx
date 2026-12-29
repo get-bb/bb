@@ -20,9 +20,9 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import { useProviders } from "@get-bb/plugin/experimental-ui";
-import { Composer, Hosts, Threads } from "@get-bb/plugin";
-import { useService } from "@get-bb/plugin/app";
+import type { ProvidersState } from "@get-bb/plugin/ui";
+import { Composer, Hosts, Providers, Threads } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import { ThreadSections } from "@get-bb/plugin/experimental";
 import {
   SidebarRenameProvider,
@@ -1293,6 +1293,8 @@ export function MachineModeSections({
   );
 }
 
+const NO_PROVIDERS: ProvidersState["providers"] = [];
+
 function toThreadListStatus(
   status: ReturnType<typeof useSidebarData>["status"],
 ): ThreadListStatus {
@@ -1306,7 +1308,8 @@ function ProjectListComponent({
   const threadCalls = useService(Threads);
   const threadSections = useService(ThreadSections);
   const composer = useService(Composer);
-  const { providers } = useProviders();
+  const providers =
+    useObserve(useService(Providers).observe()).data ?? NO_PROVIDERS;
   const {
     status,
     sections,

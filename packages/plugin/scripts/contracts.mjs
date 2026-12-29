@@ -28,10 +28,19 @@ const api = {
   types: (scope) => `${scope}/plugin/dist/contract`,
   // What changed on purpose after a preview. A released 1.0 gets no exceptions.
   accepted: {
-    "1.0.0-rc.1": {
-      "app.Shell":
-        "a tab's action gets its own input, and bb's services from ctx",
-    },
+    "app.Shell":
+      "a tab's action gets its own input, and bb's services from ctx",
+    "@get-bb/plugin/server: matchFileName": "it is in @get-bb/plugin",
+    "@get-bb/plugin/server: sliceUtf16Head": "it is in @get-bb/plugin",
+    "@get-bb/plugin/server: threadDisplayTitle": "it is in @get-bb/plugin",
+    "@get-bb/plugin/host: sliceUtf16Head": "it is in @get-bb/plugin",
+    "@get-bb/plugin/host: sliceUtf16Tail": "it is in @get-bb/plugin",
+    "app.Shell.newThreadPanelAction": "shell.tab does the same",
+    "app.ThreadsView": "threadsView.contextItem took the place of three slots",
+    "app.ThreadsView.contextSegment": "threadsView.contextItem does the same",
+    "app.ThreadsView.contextCardRow": "threadsView.contextItem does the same",
+    "app.ThreadsView.contextCardSection":
+      "threadsView.contextItem does the same",
   },
 };
 /** The services of bb's own plugins. */
@@ -50,12 +59,14 @@ export const plugins = {
 };
 
 export const unexpected = (version, problems, kit = api) =>
-  problems.filter(
-    (problem) =>
-      !Object.keys(kit.accepted[version] ?? {}).some((path) =>
-        problem.startsWith(`${path} `),
-      ),
-  );
+  version.includes("-")
+    ? problems.filter(
+        (problem) =>
+          !Object.keys(kit.accepted).some((path) =>
+            problem.startsWith(`${path} `),
+          ),
+      )
+    : problems;
 
 export async function currentDeclarations() {
   const files = {};

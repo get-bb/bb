@@ -13,7 +13,7 @@ import {
   type ComposerContributions,
   type ComposerMenuSelection,
   type ComposerPromptAction as PromptBoxAction,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { COARSE_POINTER_PROMPT_ICON_ACTION_BUTTON_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@/components/ui/chrome-style-tokens";

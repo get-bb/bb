@@ -33,8 +33,6 @@ const skillsView = {
 };
 vi.mock("@get-bb/plugin/ui", () => ({
   Markdown: ({ content }: { content: string }) => <div>{content}</div>,
-}));
-vi.mock("@get-bb/plugin/experimental-ui", () => ({
   useCanOpenFileExternally: () => false,
 }));
 

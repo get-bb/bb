@@ -31,10 +31,10 @@ import { blurActiveKeyboardInputWithin } from "@bb/shared-ui/overlay-trigger";
 import { Pill } from "@bb/shared-ui/pill";
 import { TruncateStart } from "@bb/shared-ui/truncate-start";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
-import { useBranches } from "@get-bb/plugin/experimental-ui";
-import type {
-  JsonValue,
-  EnvironmentProviderInputsProps,
+import {
+  useBranches,
+  type JsonValue,
+  type EnvironmentProviderInputsProps,
 } from "@get-bb/plugin/ui";
 import { Navigate, Shell } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";

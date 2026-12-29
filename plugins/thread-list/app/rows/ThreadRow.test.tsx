@@ -25,6 +25,7 @@ import type {
   SidebarThread,
   SidebarThreadRowStatus,
   ProvidersState,
+  ThreadActionEntry,
 } from "@get-bb/plugin/ui";
 import {
   loadPluginApp,
@@ -34,7 +35,6 @@ import {
   type TestThreadBulkActionsResolver,
   renderSlot,
 } from "@get-bb/plugin/testing/app";
-import type { ThreadActionEntry } from "@get-bb/plugin/experimental-ui";
 import {
   makeSidebarEnvironment,
   makeSidebarThread,

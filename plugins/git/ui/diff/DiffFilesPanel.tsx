@@ -9,7 +9,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCanOpenFileExternally,
   type LiveFileTarget,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { getDiffShadowRoots } from "@bb/shared-ui/git-diff/patch-text";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import type { RequestDiffFileContents } from "@bb/shared-ui/git-diff/card-body";

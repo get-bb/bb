@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import type { PendingInteractionProps } from "@get-bb/plugin/ui";
+import { Icon, type PendingInteractionProps } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

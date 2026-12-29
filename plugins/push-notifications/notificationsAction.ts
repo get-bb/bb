@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
-import { THREAD_ACTION_GROUPS } from "@get-bb/plugin/experimental-ui";
 import {
+  THREAD_ACTION_GROUPS,
   useSettings,
   type ThreadAction,
   type ThreadActionBulkItemInput,

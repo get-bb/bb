@@ -5,7 +5,6 @@ import {
   cliCommand,
   defineCli,
   definePlugin,
-  sliceUtf16Head,
   type ServerContext,
   type SettingDescriptors,
 } from "@get-bb/plugin/server";
@@ -17,6 +16,7 @@ import {
   Storage,
   Threads,
   type Client,
+  sliceUtf16Head,
 } from "@get-bb/plugin";
 import { PullRequestStatus } from "@get-bb/plugins/github-pr-status";
 import { z } from "zod";

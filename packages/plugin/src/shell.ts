@@ -33,7 +33,6 @@ type ShellMembers = {
   readonly providerIcon: Entry<"@bb/providerIcon">;
   readonly environmentProviderInputs: Entry<"@bb/environmentProviderInputs">;
   readonly machineProviderInputs: Entry<"@bb/machineProviderInputs">;
-  readonly newThreadPanelAction: Entry<"@bb/newThreadPanelAction">;
 };
 /** The app's frame: pages, settings, commands and renderers. */
 export const Shell = declare(
@@ -57,7 +56,6 @@ export const Shell = declare(
     providerIcon: "slot",
     environmentProviderInputs: "slot",
     machineProviderInputs: "slot",
-    newThreadPanelAction: "slot",
   },
   "app",
 ) as unknown as Service<"shell", ShellMembers, "app">;
@@ -80,9 +78,6 @@ type ThreadsViewMembers = Calls<Core.ThreadRequests> & {
   readonly infoRow: Entry<"@bb/threadInfoRow">;
   readonly infoSection: Entry<"@bb/threadInfoSection">;
   readonly contextItem: Entry<"@bb/threadContextItem">;
-  readonly contextSegment: Entry<"@bb/threadContextSegment">;
-  readonly contextCardRow: Entry<"@bb/threadContextCardRow">;
-  readonly contextCardSection: Entry<"@bb/threadContextCardSection">;
   readonly headerRow: Entry<"@bb/threadHeaderRow">;
   readonly headerTitle: Entry<"@bb/threadHeaderTitle">;
   readonly rail: Entry<"@bb/threadRail">;
@@ -103,9 +98,6 @@ export const ThreadsView = declare(
     infoRow: "slot",
     infoSection: "slot",
     contextItem: "slot",
-    contextSegment: "slot",
-    contextCardRow: "slot",
-    contextCardSection: "slot",
     headerRow: "slot",
     headerTitle: "slot",
     rail: "slot",

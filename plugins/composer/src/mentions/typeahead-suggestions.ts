@@ -1,10 +1,10 @@
-import type { ComposerAttachment } from "@get-bb/plugin/ui";
 import type {
+  ComposerAttachment,
   ComposerCommandSuggestion,
   ComposerCommandSuggestionGroup,
   ComposerCommandTrigger,
   ComposerMentionSuggestion,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { isImageAttachment } from "../attachments";
 import type { MentionTarget } from "../editor/composer-mentions";
 

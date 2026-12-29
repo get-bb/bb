@@ -8,7 +8,7 @@ import {
   InfoSection,
   ThreadContextCardRow,
   useExperiment,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Navigate } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";

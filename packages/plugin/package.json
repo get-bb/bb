@@ -43,12 +43,6 @@
       "import": "./dist/ui.js",
       "default": "./dist/ui.js"
     },
-    "./experimental-ui": {
-      "source": "./src/experimental-ui.ts",
-      "types": "./dist/experimental-ui.d.ts",
-      "import": "./dist/experimental-ui.js",
-      "default": "./dist/experimental-ui.js"
-    },
     "./host": {
       "source": "./src/host.ts",
       "types": "./dist/host.d.ts",
@@ -90,6 +84,18 @@
       "types": "./dist/tables.d.ts",
       "import": "./dist/tables.js",
       "default": "./dist/tables.js"
+    },
+    "./bb-only": {
+      "source": "./src/bb-only/index.ts",
+      "types": "./dist/bb-only/index.d.ts",
+      "import": "./dist/bb-only/index.js",
+      "default": "./dist/bb-only/index.js"
+    },
+    "./bb-only/app": {
+      "source": "./src/bb-only/app.ts",
+      "types": "./dist/bb-only/app.d.ts",
+      "import": "./dist/bb-only/app.js",
+      "default": "./dist/bb-only/app.js"
     },
     "./testing": {
       "source": "./src/testing/index.ts",

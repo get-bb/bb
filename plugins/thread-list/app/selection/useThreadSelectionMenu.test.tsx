@@ -10,8 +10,7 @@ import { makePluginProject, makeSidebarThread } from "../model/fixtures.js";
 import { resetPreferencesSyncForTest } from "../preferences/preferences-sync.js";
 
 installTestPluginRuntime();
-const { ThreadActionsContextMenu } =
-  await import("@get-bb/plugin/experimental-ui");
+const { ThreadActionsContextMenu } = await import("@get-bb/plugin/ui");
 const { useThreadSelectionMenu } = await import("./useThreadSelectionMenu.js");
 const {
   ThreadSelectionProvider,

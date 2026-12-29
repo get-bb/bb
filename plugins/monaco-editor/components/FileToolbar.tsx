@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import { copyToClipboard } from "@get-bb/plugin/ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { cn } from "@/lib/utils";
 

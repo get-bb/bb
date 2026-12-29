@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   Icon as RegisteredIcon,
   type useThreadActions,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { TasksEditor } from "../../editor/tasks-editor.js";
 import { Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { saveFile } from "@get-bb/plugin/experimental-ui";
+import { saveFile } from "@get-bb/plugin/ui";
 import {
   useMentionItems,
   useTasksQuery,

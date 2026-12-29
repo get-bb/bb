@@ -6,8 +6,8 @@ import {
   ProviderIcon,
   useSidebarThreads,
   usePluginId,
-} from "@get-bb/plugin/experimental-ui";
-import { useBbContext } from "@get-bb/plugin/ui";
+  useBbContext,
+} from "@get-bb/plugin/ui";
 import {
   useCallback,
   useEffect,

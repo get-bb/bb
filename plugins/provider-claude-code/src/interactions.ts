@@ -41,7 +41,7 @@ import {
   getClaudeFileEditPath,
   parseClaudeBashCommand,
 } from "./tool-classification.js";
-import { sliceUtf16Head } from "@get-bb/plugin/host";
+import { sliceUtf16Head } from "@get-bb/plugin";
 
 interface ClaudeSessionRulesArgs {
   permissions: PendingInteractionGrantedPermissionProfile;

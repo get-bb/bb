@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
-import { Outlet as PlainOutlet, type SlotNames } from "./app.js";
-import type { DataSlot, Service } from "./contract.js";
-import { drawOutlet, useScope } from "./scope.js";
+import { Outlet as PlainOutlet, type SlotNames } from "../app.js";
+import type { DataSlot, Service } from "../contract.js";
+import { drawOutlet, useScope } from "../scope.js";
 
 export type DataSlotNames<S extends Service> = {
   [K in keyof S["members"]]: S["members"][K] extends {

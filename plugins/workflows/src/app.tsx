@@ -48,8 +48,9 @@ import {
 import {
   useAppPanel,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useComposer, type MessageDirectiveProps } from "@get-bb/plugin/ui";
+  useComposer,
+  type MessageDirectiveProps,
+} from "@get-bb/plugin/ui";
 import {
   Workflows,
   type WorkflowCallView,

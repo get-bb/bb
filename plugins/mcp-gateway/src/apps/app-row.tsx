@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, useExperiment } from "@get-bb/plugin/experimental-ui";
-import type { TimelineRendererProps } from "@get-bb/plugin/ui";
+import {
+  Icon,
+  useExperiment,
+  type TimelineRendererProps,
+} from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";

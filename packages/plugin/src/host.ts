@@ -265,7 +265,5 @@ export {
   experimental_resolveVendorPluginRoots as resolveVendorPluginRoots,
   experimental_runVcsProcess as runVcsProcess,
   experimental_sanitizeInheritedChildProcessEnv as sanitizeInheritedChildProcessEnv,
-  experimental_sliceUtf16Head as sliceUtf16Head,
-  experimental_sliceUtf16Tail as sliceUtf16Tail,
   experimental_spawnPortableOutputProcess as spawnPortableOutputProcess,
 } from "@get-bb/plugin-sdk/host";
