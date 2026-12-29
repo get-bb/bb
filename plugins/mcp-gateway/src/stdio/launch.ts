@@ -426,7 +426,9 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
       lastActivity: startedAt,
     };
     held.add(live);
-    await Promise.all(stopped.map((other) => other.transport.close()));
+    await Promise.all(
+      stopped.map((other) => other.transport.close().catch(() => undefined)),
+    );
     return transport;
   };
 

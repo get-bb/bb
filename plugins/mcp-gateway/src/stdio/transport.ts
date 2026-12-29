@@ -96,9 +96,12 @@ export class HostProcessTransport implements Transport {
   async close(): Promise<void> {
     if (this.#finished) return;
     this.#closing = true;
-    this.#disconnect();
-    await this.#stop();
-    this.#finish({ code: null, signal: null, error: null }, true);
+    try {
+      this.#disconnect();
+    } finally {
+      await this.#stop();
+      this.#finish({ code: null, signal: null, error: null }, true);
+    }
   }
 
   async #stop(): Promise<void> {

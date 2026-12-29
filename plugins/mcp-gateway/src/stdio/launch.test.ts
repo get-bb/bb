@@ -29,6 +29,7 @@ import { createHostRuntime } from "./host-runtime.js";
 import type { HostRuntime } from "./host-runtime.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./launch.js";
 import type { MachineInfo } from "./launch.js";
+import { HostProcessTransport } from "./transport.js";
 import type { StdioHost } from "./transport.js";
 import { StdioHost as StdioHostService } from "./contract.js";
 
@@ -75,6 +76,7 @@ function createRig(
   options: {
     idleMs?: number;
     maxPerMachine?: () => number;
+    failing?: Set<"start" | "stop">;
     askLaunch?: (rig: Rig) => AskLaunch;
   } = {},
 ): Rig {
@@ -105,10 +107,16 @@ function createRig(
   const machine = worker.service(StdioHostService);
   const host: StdioHost = {
     resolve: (_hostId, ...args) => machine.resolve(...args),
-    start: (_hostId, ...args) => machine.start(...args),
+    start: async (_hostId, ...args) => {
+      if (options.failing?.has("start")) throw new Error("the host is away");
+      return machine.start(...args);
+    },
     write: (_hostId, ...args) => machine.write(...args),
     read: (_hostId, ...args) => machine.read(...args),
-    stop: (_hostId, ...args) => machine.stop(...args),
+    stop: async (_hostId, ...args) => {
+      if (options.failing?.has("stop")) throw new Error("the host is away");
+      return machine.stop(...args);
+    },
   };
   const machines = new Map<string, MachineInfo>([
     [HOST_ID, { id: HOST_ID, name: "bee", online: true, permission: "full" }],
@@ -592,6 +600,58 @@ describe("local-command connections", () => {
           expect(answer).toMatch(/^echo: |limit 1/u);
         expect(answers.join()).toContain("echo: ");
       }
+    });
+
+    it("gives a place back when a start fails, or when stopping the idle one does", async () => {
+      const failing = new Set<"start" | "stop">();
+      const rig = createRig({ maxPerMachine: () => 1, failing });
+      await commands(rig, ["one", "two"]);
+
+      failing.add("start").add("stop");
+      for (const slug of ["one", "two", "one"])
+        expect(await echo(rig, slug)).toContain("the host is away");
+      failing.clear();
+      expect(await echo(rig, "one")).toBe("echo: one");
+
+      failing.add("stop");
+      expect(await echo(rig, "two")).toBe("echo: two");
+      failing.clear();
+      expect(await echo(rig, "one")).toBe("echo: one");
+      expect(runs(rig, ["one", "two"])).toEqual(["one"]);
+    });
+
+    it("gives a place back and stops the process even when its client fails to close", async () => {
+      const calls: string[] = [];
+      const host: StdioHost = {
+        resolve: () => Promise.reject(new Error("unused")),
+        start: () => Promise.resolve({ pid: 1 }),
+        write: () => Promise.resolve({ written: 1 }),
+        read: () => new Promise(() => undefined),
+        stop: async () => {
+          calls.push("stop");
+          return { stopped: true };
+        },
+      };
+      const { hostId, ...launch } = spec();
+      const transport = new HostProcessTransport(host, {
+        hostId,
+        session: "session_1",
+        launch,
+        digest: launchDigest(spec()),
+        env: {},
+        events: {
+          started: () => undefined,
+          stderr: () => undefined,
+          activity: () => undefined,
+          exited: () => calls.push("exited"),
+        },
+      });
+      transport.onclose = () => {
+        throw new Error("the client failed to close");
+      };
+      await transport.start();
+      await expect(transport.close()).rejects.toThrow("failed to close");
+      expect(calls).toEqual(["stop", "exited"]);
     });
 
     it("stays within it when several start at once", async () => {
