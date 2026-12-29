@@ -8,6 +8,7 @@ import {
 } from "./errors.js";
 import { createAddressGuard, systemResolve } from "./guard.js";
 import type { AddressGuard, Resolve } from "./guard.js";
+import { requestOfflineAccess } from "./offline-access.js";
 import { idpMetadataSchema } from "./store.js";
 import type {
   IdpMetadata,
@@ -532,6 +533,7 @@ export function createOrganization(options: OrganizationOptions): Organization {
         createHash("sha256").update(verifier).digest("base64url"),
       );
       url.searchParams.set("code_challenge_method", "S256");
+      requestOfflineAccess(url, stored.issuer);
       await guardFor(stored.issuer).check(url);
       const expiresAt = now() + PENDING_TTL_MS;
       store.saveIdpPending(

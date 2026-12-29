@@ -247,7 +247,7 @@ export function createOAuthRig(
     organizationEnded,
     async setUpOrganization(secret = true) {
       await organization.configure({
-        issuer: IDP_ISSUER,
+        issuer: idp.issuer,
         clientId: IDP_CLIENT.id,
         ...(secret ? { clientSecret: IDP_CLIENT.secret } : {}),
       });
