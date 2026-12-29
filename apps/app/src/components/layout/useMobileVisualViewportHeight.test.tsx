@@ -431,6 +431,34 @@ describe("useMobileVisualViewportHeight", () => {
       });
     });
 
+    it("follows the viewport when the keyboard opens and the resize reports the old height", async () => {
+      const visualViewport = new FakeVisualViewport();
+      visualViewport.height = 852;
+      visualViewport.offsetTop = 0;
+      await withElementClientHeight(
+        document.body,
+        () => 852,
+        () =>
+          withFakeVisualViewport(visualViewport, async () => {
+            render(<VisualViewportShell />);
+            act(() => {
+              screen.getByTestId("editor").focus();
+              visualViewport.dispatchEvent(new Event("resize"));
+            });
+            await flushScheduledViewportPass();
+            const shell = screen.getByTestId("shell");
+            expect(shell.style.height).toBe("");
+
+            visualViewport.height = 516;
+
+            await waitFor(() => expect(shell.style.height).toBe("516px"));
+            expect(
+              document.body.style.getPropertyValue("--bb-shell-height"),
+            ).toBe("516px");
+          }),
+      );
+    });
+
     it("keeps the keyboard height when an editor is focused again at once", async () => {
       await openKeyboard(async ({ editor, shell }) => {
         act(() => {

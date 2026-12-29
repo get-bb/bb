@@ -83,7 +83,7 @@ function attachMobileVisualViewportHeight(
         visualViewport.height !== height ||
         visualViewport.offsetTop !== offsetTop
       ) {
-        updateHeight();
+        scheduleUpdate();
       } else if (performance.now() < deadline) {
         watchFrame = window.requestAnimationFrame(check);
       }
@@ -92,7 +92,11 @@ function attachMobileVisualViewportHeight(
   };
   const updateHeight = () => {
     applyHeight();
-    if (restoreImmediatelyOnKeyboardDismissal && appliedOverride !== null) {
+    if (
+      restoreImmediatelyOnKeyboardDismissal &&
+      (appliedOverride !== null ||
+        isKeyboardFocusTarget(document.activeElement))
+    ) {
       watchForSilentChange();
     } else {
       stopWatching();
