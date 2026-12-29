@@ -31,7 +31,7 @@ import {
 } from "./contracts.js";
 import { z } from "zod";
 import { PARENT_TOKEN_ENV, PARENT_URL_ENV } from "./parent-pool.js";
-import { pluginRouteMethod, pluginRouteSchema } from "./plugin-route.js";
+import { pluginRouteMethod, pluginRouteSchema } from "../contract.js";
 import { AccountStore, HubTokenStore } from "./store.js";
 import {
   createAccountPoolPlugin,

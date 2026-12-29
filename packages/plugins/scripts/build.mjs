@@ -61,7 +61,12 @@ await build({
 const types = await rollup({
   input: entries,
   external,
-  plugins: [dts({ respectExternal: true })],
+  plugins: [
+    dts({
+      compilerOptions: { moduleResolution: ts.ModuleResolutionKind.Bundler },
+      respectExternal: true,
+    }),
+  ],
   treeshake: { moduleSideEffects: false },
   onwarn(warning) {
     throw new Error(warning.message);

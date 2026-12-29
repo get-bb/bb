@@ -1,4 +1,32 @@
 {
+  "account-pool/route": {
+    "version": "1.0",
+    "members": {
+      "route": "method caf7c1a155c9"
+    }
+  },
+  "bb-account": {
+    "version": "1.0",
+    "members": {
+      "fetch": "method 6417c64ccf66",
+      "status": "method fb77c57a43f7",
+      "waitForStatusChange": "method 848100e20956"
+    }
+  },
+  "bb-account/setup": {
+    "version": "1.0",
+    "members": {
+      "adoptConnectCredential": "method 6ae2aa8cc16f",
+      "cancelLogin": "method 3f13190f737d",
+      "changed": "event 330c477f18b4",
+      "confirmRefusedCredential": "method adb24a300bed",
+      "connectCredential": "method 152236236f4f",
+      "pollLogin": "method 8029ce642e9f",
+      "redeemCode": "method b31333507812",
+      "signOut": "method 4a26556241e8",
+      "startLogin": "method 98d04d464c22"
+    }
+  },
   "bb--git": {
     "version": "2.0",
     "members": {
@@ -30,10 +58,10 @@
     }
   },
   "provider-retry": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
-      "availability": "hook 8dce09414a61",
-      "decision": "method 98b8431366ba"
+      "availability": "hook 4ed4a8b3f4d4",
+      "decision": "method e1ff68644fe9"
     }
   },
   "bb--skills": {
