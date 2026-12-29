@@ -24,6 +24,22 @@ await esbuild.build({
   minify: true,
   legalComments: "none",
 });
+await esbuild.build({
+  entryPoints: [path.join(pluginRoot, "src/picture-worker.ts")],
+  outfile: path.join(outDir, "picture-worker.js"),
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node22",
+  minify: true,
+  legalComments: "none",
+  banner: {
+    js: [
+      'import { createRequire as __createRequire } from "node:module";',
+      "const require = __createRequire(import.meta.url);",
+    ].join("\n"),
+  },
+});
 await copyFile(
   fromCodemode.resolve("quickjs-wasi/quickjs.wasm"),
   path.join(outDir, "quickjs.wasm"),
