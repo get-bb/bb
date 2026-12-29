@@ -4,7 +4,7 @@ import { copyToClipboard, copyToClipboardWithToast } from "@/lib/clipboard";
 import type { PromptTextMention } from "@bb/domain";
 import { useMemo } from "react";
 import { CollapsibleMessageText } from "./ConversationMessageContent";
-import { MessageActionBar } from "./MessageActionBar";
+import { MessageActionBar, PROSE_COLUMN_INSET_CLASS } from "./MessageActionBar";
 import type { ThreadTimelineMessageAction } from "./types";
 
 const NO_MENTIONS: readonly PromptTextMention[] = [];
@@ -48,21 +48,24 @@ export function PeopleNoteRow({
           side === "end" ? "ml-auto items-end" : "items-start",
         )}
       >
+        {continuesRun ? null : (
+          <div
+            className={cn(
+              "mb-1 max-w-full truncate text-xs text-muted-foreground",
+              PROSE_COLUMN_INSET_CLASS,
+            )}
+          >
+            {sender === null ? (
+              "To people here"
+            ) : (
+              <>
+                <span className={sender.textColor}>{sender.name}</span> to
+                people here
+              </>
+            )}
+          </div>
+        )}
         <div className="max-w-full rounded-xl border border-dashed border-border px-4 py-2.5 text-sm leading-relaxed text-foreground">
-          {continuesRun ? null : (
-            <div className="text-xs text-muted-foreground">
-              {sender === null ? (
-                "To people here"
-              ) : (
-                <>
-                  <span className={cn("font-medium", sender.textColor)}>
-                    {sender.name}
-                  </span>{" "}
-                  to people here
-                </>
-              )}
-            </div>
-          )}
           <CollapsibleMessageText mentions={NO_MENTIONS} text={text} />
         </div>
         <MessageActionBar

@@ -433,12 +433,18 @@ function UserConversationMessage({
             side === "end" ? "items-end" : "items-start",
           )}
         >
+          {sender === null || continuesRun ? null : (
+            <div
+              className={cn(
+                "mb-1 max-w-full truncate text-xs",
+                PROSE_COLUMN_INSET_CLASS,
+                sender.textColor,
+              )}
+            >
+              {sender.name}
+            </div>
+          )}
           <div className="max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground">
-            {sender === null || continuesRun ? null : (
-              <div className={cn("text-xs font-medium", sender.textColor)}>
-                {sender.name}
-              </div>
-            )}
             {messageText ? (
               <CollapsibleMessageText
                 mentions={mentions}
