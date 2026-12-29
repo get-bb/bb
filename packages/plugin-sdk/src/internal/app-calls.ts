@@ -49,7 +49,7 @@ import {
   themeCalls,
   threadSectionCalls,
 } from "./more-services.js";
-import { aiServiceClient } from "./next-system.js";
+import { aiServiceClient } from "./system-services.js";
 import { serverMoveService } from "./server-move.js";
 import { terminalService } from "./terminals.js";
 import { threadService } from "./threads.js";
@@ -158,7 +158,7 @@ function threads(
     events: { follow: _follow, ...events },
     queue: { recheck: _recheck, ...queue },
     ...calls
-  } = threadService(sdk, signal, true, { follow: onServer, recheck: onServer });
+  } = threadService(sdk, signal, { follow: onServer, recheck: onServer });
   return {
     ...calls,
     events,
@@ -244,15 +244,15 @@ const calls: Readonly<Record<string, Make>> = {
   threads,
   projects: (sdk, signal) =>
     ({
-      ...withoutListeners(projectResources(sdk, signal, true)),
+      ...withoutListeners(projectResources(sdk, signal)),
       sidebarBootstrap: async (options) =>
         sdk().projects.sidebarBootstrap(options),
     }) satisfies Calls<Projects> & MoreOfProjects,
   environments: (sdk, signal) =>
-    withoutListeners(environmentResources(sdk, signal, true)),
+    withoutListeners(environmentResources(sdk, signal)),
   hosts: (sdk, signal, products) =>
     ({
-      ...withoutListeners(hostResources(sdk, signal, true)),
+      ...withoutListeners(hostResources(sdk, signal)),
       async pickFolder(hostId, options) {
         const dialogs = products["@bb/dialogs"];
         if (!dialogs)
@@ -263,7 +263,7 @@ const calls: Readonly<Record<string, Make>> = {
   providers: (sdk, signal, products) =>
     providers(sdk, signal, products["@bb/providers"]),
   files: fileService,
-  terminals: (sdk, signal) => terminalService(sdk, signal, true),
+  terminals: (sdk, signal) => terminalService(sdk, signal),
   system(sdk, signal) {
     const { guide: _, ...system } = systemService(sdk, signal);
     return { ...withoutListeners(system), ...moreOfSystem(sdk, signal) };

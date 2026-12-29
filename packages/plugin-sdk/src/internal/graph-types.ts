@@ -50,7 +50,35 @@ export type {
   ProviderState,
   ProviderStates,
 } from "../providers.js";
-export type { AiServices } from "../next-system.js";
+export type { AiServices } from "../system-services.js";
+type WithoutEvents<T> = Omit<T, "onChange" | "onConfigChange">;
+export type Threads = WithoutEvents<import("../threads.js").Threads>;
+export type Projects = WithoutEvents<import("../resources.js").Projects>;
+export type Environments = WithoutEvents<
+  import("../resources.js").Environments
+>;
+export type Hosts = WithoutEvents<import("../resources.js").Hosts>;
+export type System = WithoutEvents<import("../system.js").System>;
+export type { Agents } from "../agents.js";
+export type { Providers } from "../providers.js";
+export type { Workspace } from "../workspace.js";
+export type { Files } from "../files.js";
+export type { Terminals } from "../terminals.js";
+export type { Preferences } from "../preferences.js";
+export type { Background } from "../background.js";
+export type { AppThreads, Observable, ThreadSnapshot } from "../client.js";
+export type { AppDialogs, AppSidebar } from "../sidebar.js";
+export type { AppPreferences } from "../preferences.js";
+export type { AppProviders } from "../providers.js";
+export type { AppSystem } from "../system.js";
+export type { AppTerminals } from "../terminals.js";
+export type { WorkspaceSnapshot } from "../workspace.js";
+export type {
+  AppEnvironments,
+  AppHosts,
+  AppProjects,
+  ResourceSnapshot,
+} from "../resources.js";
 export type { MoreOfSystem } from "./system.js";
 export type { Composer, Navigation, ThreadRequests } from "../surface.js";
 export type { DispatchContext } from "../decision-events.js";

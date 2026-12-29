@@ -1,11 +1,6 @@
 import { canonicalPluginReadInput, type JsonValue } from "@bb/domain";
 import { wireInput } from "../service.js";
-type Scope = {
-  legacyGroup?: import("../service.js").LegacyGroup;
-  legacyTag?: string;
-  keyed?: boolean;
-  tagsForKey?: (key: string) => readonly string[];
-};
+type Scope = { keyed?: boolean };
 function fingerprint(value: JsonValue) {
   const text = canonicalPluginReadInput(value);
   let a = 0x811c9dc5,
@@ -32,43 +27,8 @@ export function streamKeys(input: JsonValue) {
 export function readTag(method: string, identity: JsonValue) {
   return "read:" + method + ":" + fingerprint(identity);
 }
-export function checkGroup(scope: Scope) {
-  const group = scope.legacyGroup;
-  if (group === undefined) return;
-  if (
-    !group ||
-    typeof group.name !== "string" ||
-    !group.name.trim() ||
-    group.name.includes(":") ||
-    group.name === "read" ||
-    group.name === "stream" ||
-    typeof group.by !== "string" ||
-    !group.by.trim() ||
-    scope.keyed ||
-    scope.tagsForKey !== undefined ||
-    scope.legacyTag !== undefined
-  )
-    throw new TypeError("Invalid legacy state group");
-}
 export function readTags(method: string, scope: Scope, value: unknown) {
   const input = wireInput(value, method);
-  if (scope.legacyGroup !== undefined) {
-    checkGroup(scope);
-    const { by, name } = scope.legacyGroup;
-    const key =
-      input &&
-      typeof input === "object" &&
-      !Array.isArray(input) &&
-      Object.hasOwn(input, by)
-        ? input[by]
-        : undefined;
-    if (typeof key !== "string" || !key.trim())
-      throw new TypeError("Expected a nonempty state group ID: " + by);
-    return [name + ":" + key];
-  }
   if (!scope.keyed) return [readTag(method, input)];
-  return streamKeys(input).flatMap((key) => {
-    const aliases = scope.tagsForKey?.(key);
-    return aliases?.length ? [...aliases] : [readTag(method, key)];
-  });
+  return streamKeys(input).map((key) => readTag(method, key));
 }

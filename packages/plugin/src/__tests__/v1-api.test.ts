@@ -176,7 +176,6 @@ const plumbing: readonly RegExp[] = [
 interface Row {
   readonly name: string;
   readonly kind: string;
-  readonly preview?: boolean;
 }
 const sdk = fileURLToPath(new URL("../../../plugin-sdk", import.meta.url));
 
@@ -189,10 +188,10 @@ describe("V1 coverage", () => {
   });
 
   it("covers every V1 call, event, hook and app export", async () => {
-    const { inspectSdk } = (await import(
-      `${sdk}/scripts/parity-surface.mjs`
-    )) as { inspectSdk(root: string): Row[] };
-    const rows = inspectSdk(sdk).filter((row) => !row.preview);
+    const { v1Surface } = (await import(`${sdk}/scripts/v1-surface.mjs`)) as {
+      v1Surface(root: string): Row[];
+    };
+    const rows = v1Surface(sdk);
     const calls = rows.filter(
       ({ kind }) => kind === "method" || kind === "property",
     );
@@ -227,9 +226,7 @@ describe("V1 coverage", () => {
           }
         ).exports,
       )
-        .filter(
-          ([name]) => !/^\.\/(?:internal|next|bb-only)|acp-next/u.test(name),
-        )
+        .filter(([name]) => !/^\.\/(?:internal|bb-only)|acp-next/u.test(name))
         .map(([name, { types }]) => ({ name, path: `${dir}/${types}` }));
     const [old, now] = [await typesOf(sdk), await typesOf(root)];
     const program = ts.createProgram(

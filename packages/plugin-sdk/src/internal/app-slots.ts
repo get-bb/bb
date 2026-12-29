@@ -13,7 +13,6 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
   requireSlotId,
   requireFunction,
@@ -42,12 +41,19 @@ export interface AppSlotEntry {
   readonly pluginId: string;
   readonly data: unknown;
 }
+/** A child outlet owned by this entry. Exclude contributors by plugin id before choosing a winner. */
+export type AppOutlet<Props extends object> = (props: {
+  input: Props;
+  exclude?: readonly string[];
+  children?: ReactNode;
+}) => ReactNode;
 export interface AppOutletEntries {
   useEntries(): readonly AppSlotEntry[];
 }
-export interface CollectingAppSlots extends AppSlots {
+export interface CollectingAppSlots {
+  register(target: string | targets.Interaction, registration: object): unknown;
   declare<Props extends object>(
-    name: string | targets.Slot<Props>,
+    name: string,
     options?: {
       mode: "single" | "list";
       owner?: string;
@@ -183,11 +189,6 @@ export function collectAppSlots(
   return {
     declare(name, options) {
       const kind = "slots.declare";
-      if (typeof name !== "string") {
-        if (!pluginId || !name.key.startsWith(pluginId + ":"))
-          throw new Error("Expected an owned slot: " + name.key);
-        name = name.key.slice(pluginId.length + 1);
-      }
       const id = requireSlotId(kind, name);
       requireUniqueId(kind, outlets, id);
       const mode = options === undefined ? "list" : options.mode;
@@ -208,15 +209,7 @@ export function collectAppSlots(
     register,
   };
   function register(
-    target: typeof targets.sidebarFooter,
-    registration: ExperimentalSidebarFooterDisclosureRegistration,
-  ): targets.SidebarFooterController;
-  function register(
-    target: string | targets.Slot<object> | targets.Interaction,
-    registration: object,
-  ): void;
-  function register(
-    target: string | targets.Slot<object> | targets.Interaction,
+    target: string | targets.Interaction,
     registration: {
       id?: string;
       order?: number;
@@ -408,7 +401,6 @@ export function collectAppSlots(
       });
       return;
     }
-    if (typeof target === "object" && target) target = target.key;
     if (
       typeof target !== "string" ||
       !/^[a-z0-9][a-z0-9-]*:[a-zA-Z0-9_-]+$/.test(target)

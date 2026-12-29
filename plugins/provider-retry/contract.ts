@@ -58,11 +58,5 @@ export const ProviderRetry = defineService(
     description:
       "Automatic retries of failed turns, and what was decided for each one.",
     version: "1.1",
-    formerly: {
-      "provider-retry:decisions": {
-        getDecision: "decision",
-        read: "decision.get",
-      },
-    },
   },
 );

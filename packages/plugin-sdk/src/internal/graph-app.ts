@@ -7,8 +7,11 @@ import type {
   Observable,
   StreamSnapshot,
 } from "../client.js";
-import type { AppOutlet } from "../next-app.js";
-import type { AppOutletEntries, CollectingAppSlots } from "./app-slots.js";
+import type {
+  AppOutlet,
+  AppOutletEntries,
+  CollectingAppSlots,
+} from "./app-slots.js";
 import { plainData } from "./plain-data.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";

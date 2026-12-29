@@ -1134,23 +1134,6 @@
         "topo"
       ]
     },
-    "@bb/cordis-trial#typecheck": {
-      "dependsOn": [
-        "@get-bb/plugin#build",
-        "@get-bb/plugin-sdk#build:types",
-        "topo"
-      ]
-    },
-    "@bb/cordis-trial#test": {
-      "dependsOn": [
-        "//#ensure-native-modules",
-        "@get-bb/plugin#build",
-        "@get-bb/plugin-sdk#build",
-        "topo"
-      ],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"],
-      "outputs": []
-    },
     "@bb/render-invariants#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",

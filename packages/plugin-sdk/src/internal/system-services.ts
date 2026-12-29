@@ -4,7 +4,7 @@ import type {
   MachineEnvironment,
   Platform,
   SystemSettings,
-} from "../next-system.js";
+} from "../system-services.js";
 function scopedSystem(resolve: ResolveSdk, signal: AbortSignal) {
   return () => {
     signal.throwIfAborted();

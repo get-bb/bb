@@ -9,9 +9,6 @@ import type {
 } from "../client.js";
 
 import { canonicalPluginReadInput } from "@bb/domain";
-import { pluginEvents } from "../plugin-events.js";
-import { mountServices, resolveOwners } from "../service.js";
-import { eventChannel } from "./channels.js";
 type Listener = () => void;
 type Watch = (
   read: StreamRead,
@@ -184,27 +181,6 @@ export function createClientRegistry() {
       }
       const binding: ClientBinding = {
         products,
-        bindPlugin(declared, transport, ready) {
-          const services = resolveOwners(declared, pluginId);
-          return {
-            hooks: pluginEvents(
-              signal,
-              services,
-              (service, name, fn, options) =>
-                binding.events!(service)(name, fn, options),
-            ),
-            clients: mountServices(services, transport, ready, binding),
-          };
-        },
-        events: (service) => (name, handler, options) => {
-          const events = products["@bb/realtime"];
-          if (!events) throw Error("Missing plugin event transport");
-          return events.on(
-            eventChannel(pluginId, service, name),
-            handler,
-            options,
-          );
-        },
         get threads() {
           if (!threads) throw new Error("Missing app threads service");
           return threads;

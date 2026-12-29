@@ -45,14 +45,10 @@ const usageRequestSchema = z.strictObject({
 });
 export type UsageRequest = z.infer<typeof usageRequestSchema>;
 
-export const UsageReports = defineService(
-  "bb--provider-usage/usage",
-  {
-    getUsage: method({
-      input: usageRequestSchema,
-      output: usageSnapshotSchema,
-      alias: "getUsage",
-    }),
-  },
-  { formerly: { "bb--provider-usage:usage": { getUsage: "getUsage" } } },
-);
+export const UsageReports = defineService("bb--provider-usage/usage", {
+  getUsage: method({
+    input: usageRequestSchema,
+    output: usageSnapshotSchema,
+    alias: "getUsage",
+  }),
+});

@@ -106,11 +106,9 @@ describe("bb plugin migrate --api", () => {
         "    .threads.list({});",
         "};",
       ].join("\n"),
-      "preview.ts": 'import { threads } from "@get-bb/plugin-sdk/next";',
     });
     expect(files).toEqual([]);
     expect(summary(steps)).toEqual([
-      "1 @get-bb/plugin-sdk/next → @get-bb/plugin",
       "1 BbPluginApi → the ctx argument of apply",
       '4 events.on("thread.idle") → ctx.on("threads/idle", …)',
       '5 experimental_hooks.on("message.dispatch") → ctx.on("threads/beforeDispatch", …)',

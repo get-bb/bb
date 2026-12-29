@@ -1,28 +1,5 @@
-import { decisionEvents } from "../decision-events.js";
-export { dispatchSerial } from "../local-events.js";
-import {
-  background,
-  cli,
-  legacy,
-  logger,
-  settings,
-  storage,
-  threads,
-  hosts,
-  environments,
-  agents,
-  providers,
-  workspace,
-  files,
-  terminals,
-  system,
-  preferences,
-  projects,
-} from "../injection.js";
-export { createContextRuntime } from "./context-runtime.js";
-export { readTags } from "./read-tags.js";
+export { dispatchSerial } from "./dispatch-serial.js";
 export { bindBackground } from "../background.js";
-export { createWatch } from "./stream-owner.js";
 export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
 import { createHash } from "node:crypto";
@@ -4595,41 +4572,4 @@ export function normalizeRpcJsonResult(
   }
 
   return visit(value);
-}
-
-const serverCapabilities = new Set<string>([
-  "@bb/realtime",
-  "@bb/environmentProviders",
-  "@bb/machineProviders",
-  "@bb/http",
-  "@bb/server",
-  "@bb/machineEnvironment",
-  "@bb/aiServices",
-  "@bb/platform",
-  "@bb/systemSettings",
-  preferences,
-  system,
-  terminals,
-  files,
-  "@bb/mentions",
-  "@bb/interactions",
-  "@bb/sidebar",
-  "@bb/dialogs",
-  workspace,
-  providers,
-  agents,
-  projects,
-  environments,
-  hosts,
-  threads,
-  ...Object.keys(decisionEvents).map((name) => "@bb/" + name),
-  background,
-  cli,
-  legacy,
-  logger,
-  storage,
-  settings,
-]);
-export function isServerCapability(key: string) {
-  return serverCapabilities.has(key);
 }

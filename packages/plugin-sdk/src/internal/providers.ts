@@ -73,9 +73,8 @@ export function providerService(
   registrar: PluginProviders,
   resolve: ResolveSdk,
   signal: AbortSignal,
-  direct: boolean,
 ): Providers {
-  const directory: Providers = {
+  return {
     ...providerCalls(resolve, signal),
     register(declaration) {
       signal.throwIfAborted();
@@ -134,36 +133,4 @@ export function providerService(
       });
     },
   };
-  if (direct) return directory;
-  const compatible = {
-    ...directory,
-    byId(id: string) {
-      const providerId = resourceId(id);
-      return {
-        id,
-        models: (options?: ProviderModelsOptions) =>
-          directory.models(id, options),
-        state: (options?: Parameters<Providers["state"]>[1]) =>
-          directory.state(id, options),
-        usage: (options?: Parameters<Providers["usage"]>[0]) =>
-          directory.usage(id, options),
-        setEnabled: (enabled: boolean) => directory.setEnabled(id, enabled),
-        contributeEnv(
-          resolve: Parameters<PluginProviders["experimental_contributeEnv"]>[1],
-        ) {
-          signal.throwIfAborted();
-          registrar.experimental_contributeEnv(providerId, resolve);
-        },
-        contributeEnvHealth(
-          resolve: Parameters<
-            PluginProviders["experimental_contributeEnvHealth"]
-          >[1],
-        ) {
-          signal.throwIfAborted();
-          registrar.experimental_contributeEnvHealth(providerId, resolve);
-        },
-      };
-    },
-  };
-  return compatible;
 }

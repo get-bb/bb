@@ -48,10 +48,6 @@ export interface GraphService {
   readonly version?: string;
   readonly core?: boolean;
   readonly description?: string;
-  /** Preview service names, and the member or V1 method behind each old member. */
-  readonly formerly?: Readonly<
-    Record<string, Readonly<Record<string, string>>>
-  >;
   readonly members: Readonly<Record<string, GraphMember>>;
 }
 

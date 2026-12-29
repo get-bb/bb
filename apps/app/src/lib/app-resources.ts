@@ -19,7 +19,7 @@ import type {
   AppEnvironments,
   Observable,
   ResourceSnapshot,
-} from "@get-bb/plugin-sdk/next";
+} from "@get-bb/plugin-sdk/internal/graph-types";
 import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
 import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
@@ -72,13 +72,7 @@ function resources<D extends object, T extends object, K extends QueryKey>(
     checkId(id);
     return observe(id, options(id), target(id));
   }
-  return {
-    observe: read,
-    byId(id: string) {
-      checkId(id);
-      return { id, observe: () => read(id) };
-    },
-  };
+  return { observe: read };
 }
 function checkId(id: string) {
   if (typeof id !== "string" || !id.trim())
@@ -204,7 +198,7 @@ export function providerResources(
     signal,
     (data: Awaited<ReturnType<typeof sdk.system.usageLimits>>) => data,
   );
-  const providers: AppProviders = {
+  return {
     observe: () =>
       directory("directory", systemProviderCatalogQueryOptions(), system),
     models(id, route) {
@@ -232,25 +226,6 @@ export function providerResources(
       );
     },
   };
-  const compatible = {
-    ...providers,
-    byId(id: string) {
-      checkId(id);
-      return {
-        id,
-        models: (route?: Parameters<AppProviders["models"]>[1]) => ({
-          observe: () => providers.models(id, route),
-        }),
-        state: (route?: Parameters<AppProviders["state"]>[1]) => ({
-          observe: () => providers.state(id, route),
-        }),
-        usage: (route?: Parameters<AppProviders["usage"]>[1]) => ({
-          observe: () => providers.usage(id, route),
-        }),
-      };
-    },
-  };
-  return compatible;
 }
 
 function directory<D extends object, K extends QueryKey>(
@@ -365,7 +340,10 @@ export function createAppWorkspace(
       return stop;
     },
   };
-  return { observe: () => view, tabs: tabs.byId };
+  return {
+    observe: () => view,
+    tabs: (id: string) => ({ observe: () => tabs.observe(id) }),
+  };
 }
 
 function terminalResources(
@@ -374,7 +352,7 @@ function terminalResources(
 ): AppTerminals {
   type Session = Awaited<ReturnType<typeof sdk.terminals.get>>;
   const observe = observations(client, signal, (data: Session) => data);
-  const sessions: AppTerminals = {
+  return {
     observe(terminalId) {
       checkId(terminalId);
       const key = terminalSessionQueryKey(terminalId);
@@ -397,19 +375,6 @@ function terminalResources(
       return sdk.terminals.output({ ...options, terminalId, signal: scope });
     },
   };
-  const compatible = {
-    ...sessions,
-    byId(id: string) {
-      checkId(id);
-      return {
-        id,
-        observe: () => sessions.observe(id),
-        output: (opts?: Parameters<AppTerminals["output"]>[1]) =>
-          sessions.output(id, opts),
-      };
-    },
-  };
-  return compatible;
 }
 function sidebarService(client: QueryClient, signal: AbortSignal): AppSidebar {
   const observe = observations(

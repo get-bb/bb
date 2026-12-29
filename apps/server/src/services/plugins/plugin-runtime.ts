@@ -2745,18 +2745,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
 
     function describeSource(value: unknown): Source {
       const parsed = parseServerEntry(value);
-      const key =
-        parsed.syntax === "plugin" ? parsed.value.experiment : undefined;
+      const key = parsed.experiment;
       const experiment =
         key === undefined
           ? undefined
           : { key, on: experimentValue(deps.db, key) };
       const entry =
-        parsed.syntax === "plugin" && experiment?.on === false
-          ? { ...parsed, value: withoutExperiment(parsed.value) }
-          : parsed;
+        experiment?.on === false ? withoutExperiment(parsed) : parsed;
       const { descriptors, required, live, kept } = parseEntrySettings(
-        entry.syntax === "plugin" ? entry.value.settings : {},
+        entry.settings,
       );
       return {
         entry,
