@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { toast } from "sonner";
 import type { AppSettings, ExperimentUpdates } from "@bb/domain";
 import { System, type Client } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
+import { showErrorToast } from "@get-bb/plugin/ui";
 import {
   createConfigEdits,
   withEdits,
@@ -21,7 +21,8 @@ function editsFor(system: SystemCalls) {
     edits = createConfigEdits({
       saveGeneral: (settings) => system.settings.updateGeneral(settings),
       saveExperiments: (updates) => system.settings.updateExperiments(updates),
-      onError: (message) => toast.error(message),
+      onError: (error, fallbackMessage) =>
+        showErrorToast({ error, fallbackMessage }),
     });
     editsOf.set(system, edits);
   }

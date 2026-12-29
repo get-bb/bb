@@ -62,7 +62,10 @@ it("goes back and says so when saving fails", async () => {
   expect(read(config).experiments.serverMove).toBe(
     config.experiments.serverMove,
   );
-  expect(onError).toHaveBeenCalledWith("Failed to update experiments.");
+  expect(onError).toHaveBeenCalledWith(
+    new Error("offline"),
+    "Failed to update experiments.",
+  );
 });
 
 it("sends every waiting general change together, in order", async () => {

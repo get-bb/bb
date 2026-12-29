@@ -15,7 +15,7 @@ interface Edit {
 interface ConfigEditsOptions {
   saveGeneral(settings: AppSettings): Promise<unknown>;
   saveExperiments(updates: ExperimentUpdates): Promise<unknown>;
-  onError(message: string): void;
+  onError(error: unknown, message: string): void;
 }
 
 const sameValue = (left: unknown, right: unknown) =>
@@ -67,9 +67,9 @@ export function createConfigEdits({
       edit.savedOver = latest;
       if (latest !== null && isShown(edit, latest))
         change(edits.filter((other) => other !== edit));
-    } catch {
+    } catch (error) {
       change(edits.filter((other) => other !== edit));
-      onError(message);
+      onError(error, message);
     }
   }
   function add(part: Part, patch: Edit["patch"]): Edit {
