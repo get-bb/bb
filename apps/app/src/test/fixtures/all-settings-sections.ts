@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { addedTo, loadPluginApp } from "@get-bb/plugin/testing/app";
 import { SettingsView } from "../../../../../plugins/settings/contract";
 import { readSettingsSections } from "@/lib/settings-sections";
@@ -11,9 +12,10 @@ const app = await loadPluginApp(
 export const ALL_SETTINGS_SECTIONS = readSettingsSections([
   ...coreSettingsSlots,
   ...addedTo(app, SettingsView, "section").map((entry) => ({
+    ...entry,
     kind: "contribution" as const,
     target: SETTINGS_SLOTS.section,
-    ...entry,
+    component: entry.component as ComponentType<object>,
     order: Number(Reflect.get(entry, "order")),
     pluginId: "bb--settings",
     generation: 0,

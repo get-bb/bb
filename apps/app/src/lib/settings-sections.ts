@@ -2,10 +2,7 @@ import type { ComponentType } from "react";
 import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 import type { PluginSlotSnapshot } from "@/lib/plugin-slots";
-import {
-  coreSettingsSectionLabel,
-  isSettingsSectionId,
-} from "@/settings-sections";
+import { isSettingsSectionId } from "@/settings-sections";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "./settings-slots";
 
 export type SettingsSectionId = ExperimentalSettingsSection;
@@ -50,7 +47,7 @@ export function readSettingsSections(
 
 export function readSettingsSlot<Props extends object>(
   slots: PluginSlotSnapshot["appSlots"],
-  slot: "searchVisibility" | "background",
+  slot: "searchVisibility" | "background" | "detail",
 ): readonly SettingsSlotEntry<Props>[] {
   return entriesOf(
     slots,
@@ -59,7 +56,6 @@ export function readSettingsSlot<Props extends object>(
 }
 
 export { isSettingsSectionId };
-export const getSettingsSectionLabel = coreSettingsSectionLabel;
 
 export function getSettingsSectionPath(id: string): string {
   return id === "general"

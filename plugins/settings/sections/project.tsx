@@ -1,46 +1,26 @@
-import {
-  ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION,
-  ScopedMachineEnvironmentSettings,
-} from "@/components/settings/MachineEnvironmentSettings";
-import { getSettingsSectionLabel } from "@/lib/settings-sections";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMemo, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import "@bb/shared-ui/icon-extended";
 import {
   findLocalPathProjectSourceForHost,
   getHostPathBasename,
+  PERMISSION_MODE_OPTIONS,
   type Host,
   type LocalPathProjectSource,
   type ProjectSourceFolder,
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
-import { persistentHostIconName } from "@/lib/host-display";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ResourceOverflowMenu } from "@bb/shared-ui/resource-list";
-import { ProjectPathDialog } from "@/components/dialogs/ProjectPathDialog";
 import {
   ProjectDeleteDialog,
   type ProjectDeleteDialogTarget,
 } from "@bb/shared-ui/project-delete-dialog";
 import {
-  ProjectMachineSetupDialog,
-  type ProjectMachineSetupDialogTarget,
-} from "@/components/dialogs/ProjectMachineSetupDialog";
-import {
   ProjectRenameDialog,
   type ProjectRenameDialogTarget,
 } from "@bb/shared-ui/project-rename-dialog";
-import {
-  ProjectSourceDeleteDialog,
-  type ProjectSourceDeleteDialogTarget,
-} from "@/components/dialogs/ProjectSourceDeleteDialog";
-import {
-  formatGitRemote,
-  pluralize,
-} from "@/components/settings/ProjectsSettingsSection";
-import { PageShell } from "@/components/ui/page-shell.js";
-import { PageHeaderActions } from "@/components/layout/page-header-actions";
 import {
   SettingsBadge,
   SettingsDetailRow,
@@ -52,40 +32,109 @@ import {
   SettingsRowList,
   SettingsSection,
 } from "@bb/shared-ui/settings-section";
-import {
-  useAddLocalProjectSource,
-  useDeleteProject,
-  useUpdateProject,
-} from "@/hooks/mutations/project-mutations";
-import {
-  useAddProjectSourceFolder,
-  useDeleteLocalProjectSource,
-  useRemoveProjectSourceFolder,
-  useUpdateProjectSourceFolder,
-  useUpdateLocalProjectSource,
-} from "@/hooks/mutations/project-settings-mutations";
-import {
-  isHostPathMissing,
-  useHostPathExistence,
-} from "@/hooks/queries/host-path-queries";
-import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
-import { useProjectDefaultExecutionOptions } from "@/hooks/queries/project-default-execution-options-query";
-import { useProjectSourceFolders } from "@/hooks/queries/project-source-folders-query";
-import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
-import {
-  useLocalPathPicker,
-  type LocalPathSubmitParams,
-} from "@/hooks/useLocalPathPicker";
-import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
-import { getSettingsTargetPath } from "@/lib/settings-sections";
+import { Navigate, Projects } from "@get-bb/plugin";
+import { Outlet, useService } from "@get-bb/plugin/app";
+import { machineIconName, UrlLink } from "@get-bb/plugin/ui";
+import {
+  SettingsView,
+  type ProjectFolderDialogs,
+  type SettingsDetailProps,
+} from "../contract";
+import { environmentVariablesSection } from "../sections";
+import { useSystemConfig } from "../shared/config";
+import { isHostPathMissing, useHostPathExistence } from "../shared/host-paths";
+import {
+  formatGitRemote,
+  lastingMachines,
+  pluralize,
+  useDeleteProject,
+  useMachines,
+  useProjects,
+  useRenameProject,
+  useThreadCounts,
+  type SettingsProject,
+} from "../shared/projects";
+import { readAgainOn, withQueries } from "../shared/queries";
+import {
+  ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION,
+  ScopedMachineEnvironmentSettings,
+} from "./environment-variables";
+import {
+  ProjectSourceDeleteDialog,
+  type ProjectSourceDeleteDialogTarget,
+} from "./project-source-delete-dialog";
+
+const FOLDERS_KEY = ["project-folders"];
 
 const FOLDERS_DESCRIPTION =
   "Where this project lives on each machine, plus extra folders its threads there can also read and write. A machine needs a main folder before it can run threads for this project. Folder changes apply from each thread's next turn.";
 
 const DEFAULTS_DESCRIPTION =
   "What new threads in this project start with. bb remembers the last options you used here.";
+
+function useThreadDefaults(projectId: string) {
+  const projects = useService(Projects);
+  return useQuery({
+    queryKey: ["project-defaults", projectId],
+    queryFn: ({ signal }) =>
+      projects.defaultExecutionOptions(projectId, { signal }),
+    staleTime: 10_000,
+    placeholderData: (previous) => previous,
+  });
+}
+
+function useSourceFolders(source: LocalPathProjectSource) {
+  const projects = useService(Projects);
+  return useQuery({
+    queryKey: [...FOLDERS_KEY, source.projectId, source.id],
+    queryFn: ({ signal }) =>
+      projects.sources.folders.list(source.projectId, {
+        sourceId: source.id,
+        signal,
+      }),
+    staleTime: 10_000,
+    meta: readAgainOn("project-sources-changed"),
+  });
+}
+
+function useRemoveFolder() {
+  const projects = useService(Projects);
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorMessage: "Failed to remove folder." },
+    mutationFn: async ({ projectId, sourceId, id }: ProjectSourceFolderKey) => {
+      await projects.sources.folders.remove(projectId, {
+        sourceId,
+        folderId: id,
+      });
+    },
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: FOLDERS_KEY }),
+  });
+}
+
+function useDeleteSource() {
+  const projects = useService(Projects);
+  return useMutation({
+    meta: { errorMessage: "Failed to remove source." },
+    mutationFn: async ({
+      projectId,
+      sourceId,
+    }: {
+      projectId: string;
+      sourceId: string;
+    }) => {
+      await projects.sources.delete(projectId, { sourceId });
+    },
+  });
+}
+
+interface ProjectSourceFolderKey {
+  projectId: string;
+  sourceId: string;
+  id: string;
+}
 
 interface FolderItemProps {
   path: string;
@@ -179,11 +228,8 @@ function MachineFolders({
   onChangeFolder,
 }: MachineFoldersProps) {
   const connected = host.status === "connected";
-  const foldersQuery = useProjectSourceFolders({
-    projectId: source.projectId,
-    sourceId: source.id,
-  });
-  const removeFolder = useRemoveProjectSourceFolder();
+  const foldersQuery = useSourceFolders(source);
+  const removeFolder = useRemoveFolder();
   return (
     <>
       <FolderItem
@@ -233,7 +279,7 @@ function MachineFolders({
               removeFolder.mutate({
                 projectId: source.projectId,
                 sourceId: source.id,
-                folderId: folder.id,
+                id: folder.id,
               })
             }
           />
@@ -245,6 +291,7 @@ function MachineFolders({
 
 interface MachineItemProps extends Omit<MachineFoldersProps, "source"> {
   isPrimary: boolean;
+  machineHref: string;
   source: LocalPathProjectSource | null;
   onSetUp: () => void;
   onAddFolder: () => void;
@@ -253,6 +300,7 @@ interface MachineItemProps extends Omit<MachineFoldersProps, "source"> {
 function MachineItem({
   host,
   isPrimary,
+  machineHref,
   source,
   pending,
   onSetUp,
@@ -264,7 +312,7 @@ function MachineItem({
     <SettingsListItem
       leading={
         <Icon
-          name={persistentHostIconName(host)}
+          name={machineIconName(host)}
           className={cn(
             "size-4 text-muted-foreground",
             !connected && "opacity-60",
@@ -272,12 +320,9 @@ function MachineItem({
         />
       }
       title={
-        <Link
-          to={getSettingsTargetPath({ machineId: host.id })}
-          className="hover:underline"
-        >
+        <UrlLink href={machineHref} className="hover:underline">
           {host.name}
-        </Link>
+        </UrlLink>
       }
       badge={isPrimary ? "primary" : undefined}
       meta={[!connected && "Offline"]}
@@ -317,28 +362,17 @@ function MachineItem({
   );
 }
 
-function LoadingShell({ children }: { children: ReactNode }) {
-  return (
-    <PageShell contentClassName="pt-4 md:pt-5">
-      <div className="mx-auto w-full max-w-3xl">{children}</div>
-    </PageShell>
-  );
-}
-
-export function ProjectDetailSettingsView() {
-  const { projectId } = useParams<{ projectId: string }>();
-  const navigate = useNavigate();
-  const sidebarNavigationQuery = useSidebarNavigation();
-  const hostsQuery = useHosts();
-  const systemConfig = useSystemConfig();
-  const defaultsQuery = useProjectDefaultExecutionOptions({ projectId });
-  const updateProject = useUpdateProject();
+function ProjectSettings({ Actions, id, onRemoved }: SettingsDetailProps) {
+  const navigate = useService(Navigate);
+  const { projects, failed: projectsFailed } = useProjects();
+  const threadCounts = useThreadCounts();
+  const { hosts: machines, failed: machinesFailed } = useMachines();
+  const primaryHostId = useSystemConfig()?.primaryHostId ?? null;
+  const defaultsQuery = useThreadDefaults(id);
+  const updateProject = useRenameProject();
   const deleteProject = useDeleteProject();
-  const addLocalSource = useAddLocalProjectSource();
-  const updateLocalSource = useUpdateLocalProjectSource();
-  const deleteSource = useDeleteLocalProjectSource();
-  const addFolder = useAddProjectSourceFolder();
-  const updateFolder = useUpdateProjectSourceFolder();
+  const deleteSource = useDeleteSource();
+  const [folders, setFolders] = useState<ProjectFolderDialogs | null>(null);
 
   const [renameTarget, setRenameTarget] =
     useState<ProjectRenameDialogTarget | null>(null);
@@ -346,82 +380,23 @@ export function ProjectDetailSettingsView() {
     useState<ProjectDeleteDialogTarget | null>(null);
   const [sourceDeleteTarget, setSourceDeleteTarget] =
     useState<ProjectSourceDeleteDialogTarget | null>(null);
-  const [machineSetupTarget, setMachineSetupTarget] =
-    useState<ProjectMachineSetupDialogTarget | null>(null);
   const [now] = useState(Date.now);
 
-  const projects = sidebarNavigationQuery.data?.projects;
-  const project = useMemo(
-    () => projects?.find((entry) => entry.id === projectId) ?? null,
-    [projectId, projects],
+  const [beingDeleted, setBeingDeleted] = useState<SettingsProject | null>(
+    null,
   );
+  const project =
+    projects?.find((entry) => entry.id === id) ??
+    (beingDeleted?.id === id ? beingDeleted : null);
   const projectSources = project?.sources;
   const sources = useMemo(() => projectSources ?? [], [projectSources]);
-  const projectName = project?.name ?? "";
-  const everyHost = useMemo(
-    () => selectHosts(hostsQuery.data, "all"),
-    [hostsQuery.data],
-  );
-  const persistentHosts = useMemo(
-    () => selectHosts(hostsQuery.data, "persistent"),
-    [hostsQuery.data],
-  );
+  const everyHost = useMemo(() => machines ?? [], [machines]);
+  const persistentHosts = useMemo(() => lastingMachines(machines), [machines]);
   const [showAllMachines, setShowAllMachines] = useState(false);
   const hosts = showAllMachines ? everyHost : persistentHosts;
   const hiddenMachineCount = everyHost.length - persistentHosts.length;
-  const primaryHostId = systemConfig.data?.primaryHostId ?? null;
 
-  const localSourcePending =
-    addLocalSource.isPending ||
-    updateLocalSource.isPending ||
-    addFolder.isPending ||
-    updateFolder.isPending;
-  const localSourceSubmit = useCallback(
-    ({ path, hostId, target, closeDialog }: LocalPathSubmitParams) => {
-      if (!projectId) return;
-      if (target.kind === "add-source") {
-        addLocalSource.mutate(
-          { projectId, path, hostId },
-          { onSuccess: closeDialog },
-        );
-      } else if (target.kind === "add-folder") {
-        addFolder.mutate(
-          { projectId, sourceId: target.sourceId, path },
-          { onSuccess: closeDialog },
-        );
-      } else if (target.kind === "change-folder") {
-        updateFolder.mutate(
-          {
-            projectId,
-            sourceId: target.sourceId,
-            folderId: target.folderId,
-            path,
-          },
-          { onSuccess: closeDialog },
-        );
-      } else if (target.kind === "update") {
-        const source = sources.find((candidate) => candidate.hostId === hostId);
-        if (!source) return;
-        updateLocalSource.mutate(
-          { projectId, sourceId: source.id, path },
-          { onSuccess: closeDialog },
-        );
-      }
-    },
-    [
-      addFolder,
-      addLocalSource,
-      projectId,
-      sources,
-      updateFolder,
-      updateLocalSource,
-    ],
-  );
-  const localSourcePicker = useLocalPathPicker({
-    isPending: localSourcePending,
-    submit: localSourceSubmit,
-  });
-  const pickerHostId = localSourcePicker.hostId;
+  const pickerHostId = folders?.hostId ?? null;
   const pickerHostSourcePaths = useMemo(
     () =>
       pickerHostId
@@ -435,54 +410,25 @@ export function ProjectDetailSettingsView() {
     pickerHostId,
     pickerHostSourcePaths,
   );
+  const saving = folders?.saving ?? false;
 
-  const openSetUp = useCallback(
-    (host: Host) => {
-      if (!project) return;
-      if (host.id === pickerHostId) {
-        localSourcePicker.openPicker({
-          kind: "add-source",
-          projectId: project.id,
-          projectName: project.name,
-        });
-        return;
-      }
-      setMachineSetupTarget({
-        projectId: project.id,
-        projectName: project.name,
-        gitRemoteUrl: project.gitRemoteUrl,
-        hostId: host.id,
-        hostName: host.name,
-      });
-    },
-    [localSourcePicker, pickerHostId, project],
-  );
-
-  if (sidebarNavigationQuery.isError || hostsQuery.isError) {
+  if (projectsFailed || machinesFailed) {
     return (
-      <LoadingShell>
-        <p className="text-sm text-destructive" role="alert">
-          Couldn't load this project.
-        </p>
-      </LoadingShell>
+      <p className="text-sm text-destructive" role="alert">
+        Couldn't load this project.
+      </p>
     );
   }
 
-  if (projects === undefined || hostsQuery.data === undefined) {
-    return (
-      <LoadingShell>
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      </LoadingShell>
-    );
+  if (projects === undefined || machines === undefined) {
+    return <p className="text-sm text-muted-foreground">Loading…</p>;
   }
 
   if (project === null) {
     return (
-      <LoadingShell>
-        <p className="text-sm text-muted-foreground">
-          This project no longer exists.
-        </p>
-      </LoadingShell>
+      <p className="text-sm text-muted-foreground">
+        This project no longer exists.
+      </p>
     );
   }
 
@@ -503,9 +449,9 @@ export function ProjectDetailSettingsView() {
         )?.label ?? defaults.permissionMode);
 
   return (
-    <PageShell contentClassName="pt-4 md:pt-5">
-      <div className="mx-auto w-full max-w-3xl space-y-6 pb-10">
-        <PageHeaderActions>
+    <>
+      <div className="space-y-6 pb-10">
+        <Actions>
           <ResourceOverflowMenu
             label={`${project.name} actions`}
             items={[
@@ -522,7 +468,7 @@ export function ProjectDetailSettingsView() {
               },
             ]}
           />
-        </PageHeaderActions>
+        </Actions>
         <div className="flex min-w-0 items-center gap-2">
           {configuredCount === 0 ? (
             <SettingsBadge>needs setup</SettingsBadge>
@@ -534,7 +480,7 @@ export function ProjectDetailSettingsView() {
               ? `${configuredCount} of ${pluralize(hosts.length, "machine")}`
               : pluralize(configuredCount, "machine")}
             {" · "}
-            {pluralize(project.threads.length, "thread")}
+            {pluralize(threadCounts.get(project.id) ?? 0, "thread")}
           </p>
         </div>
 
@@ -551,10 +497,17 @@ export function ProjectDetailSettingsView() {
                   host.id,
                 );
                 const isPickerHost = host.id === pickerHostId;
+                const onMachine = {
+                  projectId: project.id,
+                  projectName: project.name,
+                  hostId: host.id,
+                  hostName: host.name,
+                };
                 return (
                   <MachineItem
                     key={host.id}
                     host={host}
+                    machineHref={`${navigate.settingsHref({ section: "machines" })}/${encodeURIComponent(host.id)}`}
                     isPrimary={hosts.length > 1 && host.id === primaryHostId}
                     source={source ?? null}
                     isPathInvalid={
@@ -563,41 +516,40 @@ export function ProjectDetailSettingsView() {
                       isHostPathMissing(pathExistence, source.path)
                     }
                     isOnlySource={sources.length <= 1}
-                    pending={localSourcePending || deleteSource.isPending}
-                    onSetUp={() => openSetUp(host)}
+                    pending={
+                      folders === null || saving || deleteSource.isPending
+                    }
+                    onSetUp={() =>
+                      folders?.open({
+                        ...onMachine,
+                        kind: "set-up",
+                        gitRemoteUrl: project.gitRemoteUrl,
+                      })
+                    }
                     onChangePath={() => {
                       if (!source) return;
-                      localSourcePicker.openPicker({
+                      folders?.open({
+                        ...onMachine,
                         kind: "update",
-                        projectId: project.id,
-                        projectName,
                         currentPath: source.path,
-                        hostId: host.id,
-                        hostName: host.name,
                       });
                     }}
                     onAddFolder={() => {
                       if (!source) return;
-                      localSourcePicker.openPicker({
+                      folders?.open({
+                        ...onMachine,
                         kind: "add-folder",
-                        projectId: project.id,
-                        projectName,
                         sourceId: source.id,
-                        hostId: host.id,
-                        hostName: host.name,
                       });
                     }}
                     onChangeFolder={(folder) => {
                       if (!source) return;
-                      localSourcePicker.openPicker({
+                      folders?.open({
+                        ...onMachine,
                         kind: "change-folder",
-                        projectId: project.id,
-                        projectName,
                         sourceId: source.id,
                         folderId: folder.id,
                         currentPath: folder.path,
-                        hostId: host.id,
-                        hostName: host.name,
                       });
                     }}
                     onRemove={() => {
@@ -691,7 +643,7 @@ export function ProjectDetailSettingsView() {
 
         <ScopedMachineEnvironmentSettings
           projectId={project.id}
-          title={getSettingsSectionLabel("environment-variables")}
+          title={environmentVariablesSection.label}
           description={ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION}
         />
 
@@ -717,22 +669,10 @@ export function ProjectDetailSettingsView() {
         </SettingsSection>
       </div>
 
-      <ProjectPathDialog
-        target={localSourcePicker.projectPathDialog.target}
-        pending={localSourcePending}
-        platform={localSourcePicker.platform}
-        hostId={localSourcePicker.hostId}
-        hostName={localSourcePicker.hostName}
-        onOpenChange={localSourcePicker.projectPathDialog.onOpenChange}
-        onSubmit={localSourcePicker.submitProjectPath}
-      />
-
-      <ProjectMachineSetupDialog
-        target={machineSetupTarget}
-        onOpenChange={(open) => {
-          if (!open) setMachineSetupTarget(null);
-        }}
-        onComplete={() => setMachineSetupTarget(null)}
+      <Outlet
+        of={SettingsView}
+        slot="projectFolders"
+        props={{ onReady: setFolders }}
       />
 
       <ProjectSourceDeleteDialog
@@ -755,9 +695,9 @@ export function ProjectDetailSettingsView() {
         onOpenChange={(open) => {
           if (!open && !updateProject.isPending) setRenameTarget(null);
         }}
-        onRename={(id, name) =>
+        onRename={(projectId, name) =>
           updateProject.mutate(
-            { id, name },
+            { id: projectId, name },
             { onSuccess: () => setRenameTarget(null) },
           )
         }
@@ -769,17 +709,19 @@ export function ProjectDetailSettingsView() {
         onOpenChange={(open) => {
           if (!open && !deleteProject.isPending) setDeleteTarget(null);
         }}
-        onDelete={(id) =>
-          deleteProject.mutate(id, {
+        onDelete={(projectId) => {
+          setBeingDeleted(project);
+          deleteProject.mutate(projectId, {
             onSuccess: () => {
               setDeleteTarget(null);
-              void navigate(getSettingsTargetPath({ section: "projects" }), {
-                replace: true,
-              });
+              onRemoved();
             },
-          })
-        }
+            onError: () => setBeingDeleted(null),
+          });
+        }}
       />
-    </PageShell>
+    </>
   );
 }
+
+export default withQueries(ProjectSettings);

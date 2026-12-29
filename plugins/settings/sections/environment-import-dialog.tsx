@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { Textarea } from "@bb/shared-ui/textarea";
-import { parseEnvFile, type ParsedEnvEntry } from "@/lib/parse-env-file";
+import { parseEnvFile, type ParsedEnvEntry } from "../shared/parse-env-file";
 
 export function MachineEnvironmentImportDialog({
   open,

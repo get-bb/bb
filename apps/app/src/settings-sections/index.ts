@@ -7,13 +7,16 @@ import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
 import { browserSection } from "./browser";
 import { filesSection } from "./files";
-import { projectsSection } from "./projects";
 import { machinesSection } from "./machines";
-import { environmentVariablesSection } from "./environment-variables";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
-import { sectionView, sectionVisibility, SettingsPluginPage } from "./parts";
+import {
+  sectionView,
+  sectionVisibility,
+  SettingsPluginPage,
+  SettingsProjectFolders,
+} from "./parts";
 
 const sectionOrder: readonly ExperimentalSettingsSection[] = [
   "general",
@@ -52,17 +55,9 @@ const sections = {
     component: sectionView("BrowserSettingsSection"),
   },
   files: { data: filesSection, component: sectionView("FilesSettings") },
-  projects: {
-    data: projectsSection,
-    component: sectionView("ProjectsSettingsSection"),
-  },
   machines: {
     data: machinesSection,
     component: sectionView("MachinesSettings"),
-  },
-  "environment-variables": {
-    data: environmentVariablesSection,
-    component: sectionView("MachineEnvironmentSettings"),
   },
   updates: {
     data: updatesSection,
@@ -138,11 +133,13 @@ export const coreSettingsSlots = [
     0,
     SettingsPluginPage as ComponentType<object>,
   ),
+  contribution(
+    SETTINGS_SLOTS.projectFolders,
+    "folder-dialogs",
+    0,
+    SettingsProjectFolders as ComponentType<object>,
+  ),
 ];
-
-export function coreSettingsSectionLabel(id: CoreSettingsSection): string {
-  return sections[id].data.label;
-}
 
 function isCoreSettingsSection(id: string): id is CoreSettingsSection {
   return Object.hasOwn(sections, id);

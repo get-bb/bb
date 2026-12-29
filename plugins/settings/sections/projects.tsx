@@ -1,9 +1,7 @@
-import { SettingsPage } from "@/components/settings/SettingsPage";
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useMemo, useState, type MouseEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { arrayMove } from "@dnd-kit/sortable";
 import type { Host } from "@bb/domain";
-import type { ProjectWithThreadsResponse } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import "@bb/shared-ui/icon-extended";
 import { Icon } from "@bb/shared-ui/icon";
@@ -13,7 +11,6 @@ import {
   ResourceRowDetailChevron,
   targetsResourceAction,
 } from "@bb/shared-ui/resource-list";
-import { ProjectPathDialog } from "@/components/dialogs/ProjectPathDialog";
 import {
   ProjectDeleteDialog,
   type ProjectDeleteDialogTarget,
@@ -28,29 +25,29 @@ import {
   SettingsSection,
 } from "@bb/shared-ui/settings-section";
 import {
-  useDeleteProject,
-  useUpdateProject,
-} from "@/hooks/mutations/project-mutations";
-import { useReorderProject } from "@/hooks/mutations/project-settings-mutations";
-import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
-import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
-import { useQuickCreateProject } from "@/hooks/useQuickCreateProject";
-import {
   SortableSettingsRowList,
   useSortableSettingsRow,
 } from "@bb/shared-ui/sortable-settings-rows";
-import { getSettingsTargetPath } from "@/lib/settings-sections";
-
-export function formatGitRemote(url: string): string {
-  const sshMatch = /^[^@]+@([^:]+):(.+?)(?:\.git)?$/.exec(url);
-  if (sshMatch) return `${sshMatch[1]}/${sshMatch[2]}`;
-  try {
-    const parsed = new URL(url);
-    return `${parsed.host}${parsed.pathname.replace(/\.git$/, "")}`;
-  } catch {
-    return url;
-  }
-}
+import { Navigate, Projects } from "@get-bb/plugin";
+import { Outlet, useService } from "@get-bb/plugin/app";
+import { UrlLink } from "@get-bb/plugin/ui";
+import {
+  SettingsView,
+  type ProjectFolderDialogs,
+  type SettingsPageProps,
+} from "../contract";
+import {
+  formatGitRemote,
+  lastingMachines,
+  pluralize,
+  useDeleteProject,
+  useMachines,
+  useProjects,
+  useRenameProject,
+  useThreadCounts,
+  type SettingsProject,
+} from "../shared/projects";
+import { withQueries } from "../shared/queries";
 
 export interface ProjectReorderRequest {
   order: string[];
@@ -75,10 +72,6 @@ export function buildProjectReorderRequest(
   };
 }
 
-export function pluralize(count: number, singular: string): string {
-  return `${count} ${count === 1 ? singular : `${singular}s`}`;
-}
-
 interface ProjectSummary {
   configuredMachineCount: number;
   onlineMachineCount: number;
@@ -86,7 +79,7 @@ interface ProjectSummary {
 }
 
 function summarizeMachines(
-  project: ProjectWithThreadsResponse,
+  project: SettingsProject,
   hostById: ReadonlyMap<string, Host>,
 ): ProjectSummary {
   let configuredMachineCount = 0;
@@ -112,8 +105,30 @@ function machineLabel(summary: ProjectSummary): string {
   return `${summary.configuredMachineCount} of ${summary.totalMachineCount} machines`;
 }
 
+function openDetail(event: MouseEvent<HTMLElement>): void {
+  if (targetsResourceAction(event)) return;
+  event.currentTarget.querySelector("a")?.click();
+}
+
+function useReorderProject() {
+  const projects = useService(Projects);
+  return useMutation({
+    meta: { errorMessage: "Failed to reorder project." },
+    mutationFn: ({
+      id,
+      ...request
+    }: {
+      id: string;
+      previousProjectId: string | null;
+      nextProjectId: string | null;
+    }) => projects.reorder(id, request),
+  });
+}
+
 interface SortableProjectRowProps {
-  project: ProjectWithThreadsResponse;
+  project: SettingsProject;
+  detailHref: string;
+  threadCount: number;
   summary: ProjectSummary;
   dragDisabled: boolean;
   onRename: () => void;
@@ -122,6 +137,8 @@ interface SortableProjectRowProps {
 
 function SortableProjectRow({
   project,
+  detailHref,
+  threadCount,
   summary,
   dragDisabled,
   onRename,
@@ -132,8 +149,6 @@ function SortableProjectRow({
     disabled: dragDisabled,
     label: project.name,
   });
-  const navigate = useNavigate();
-  const detailPath = getSettingsTargetPath({ projectId: project.id });
   const remoteLabel =
     project.gitRemoteUrl === null
       ? null
@@ -155,13 +170,10 @@ function SortableProjectRow({
       <div
         data-project-row
         className="group -mx-2 flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-state-hover focus-within:bg-state-hover"
-        onClick={(event) => {
-          if (targetsResourceAction(event)) return;
-          void navigate(detailPath);
-        }}
+        onClick={openDetail}
       >
-        <Link
-          to={detailPath}
+        <UrlLink
+          href={detailHref}
           aria-label={`Open ${project.name} settings`}
           className="min-w-0 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -190,12 +202,12 @@ function SortableProjectRow({
                   {machineLabel(summary)}
                 </span>
                 <span className="shrink-0">
-                  {pluralize(project.threads.length, "thread")}
+                  {pluralize(threadCount, "thread")}
                 </span>
               </div>
             </div>
           </div>
-        </Link>
+        </UrlLink>
         <div className="flex shrink-0 items-center gap-1">
           <ResourceOverflowMenu
             label={`${project.name} actions`}
@@ -216,20 +228,23 @@ function SortableProjectRow({
   );
 }
 
-export function ProjectsSettingsSection() {
-  const sidebarNavigationQuery = useSidebarNavigation();
-  const hostsQuery = useHosts();
-  const updateProject = useUpdateProject();
+function ProjectsSettings({ Actions }: SettingsPageProps) {
+  const { projects: serverProjects, failed } = useProjects();
+  const threadCounts = useThreadCounts();
+  const machines = useMachines().hosts;
+  const projectsHref = useService(Navigate).settingsHref({
+    section: "projects",
+  });
+  const updateProject = useRenameProject();
   const deleteProject = useDeleteProject();
   const reorderProject = useReorderProject();
-  const quickCreateProject = useQuickCreateProject();
+  const [folders, setFolders] = useState<ProjectFolderDialogs | null>(null);
   const [renameTarget, setRenameTarget] =
     useState<ProjectRenameDialogTarget | null>(null);
   const [deleteTarget, setDeleteTarget] =
     useState<ProjectDeleteDialogTarget | null>(null);
   const [optimisticOrder, setOptimisticOrder] = useState<string[] | null>(null);
 
-  const serverProjects = sidebarNavigationQuery.data?.projects;
   const [orderedProjects, setOrderedProjects] = useState(serverProjects);
   if (orderedProjects !== serverProjects) {
     setOrderedProjects(serverProjects);
@@ -250,10 +265,7 @@ export function ProjectsSettingsSection() {
     () => projects?.map((project) => project.id) ?? [],
     [projects],
   );
-  const hosts = useMemo(
-    () => selectHosts(hostsQuery.data, "persistent"),
-    [hostsQuery.data],
-  );
+  const hosts = useMemo(() => lastingMachines(machines), [machines]);
   const hostById = useMemo(
     () => new Map<string, Host>(hosts.map((host) => [host.id, host])),
     [hosts],
@@ -276,23 +288,20 @@ export function ProjectsSettingsSection() {
   };
 
   return (
-    <SettingsPage
-      action={
+    <>
+      <Actions>
         <Button
           variant="outline"
           size="sm"
-          disabled={
-            !quickCreateProject.isAvailable || quickCreateProject.isCreating
-          }
-          onClick={quickCreateProject.openCreateDialog}
+          disabled={!folders?.canCreate}
+          onClick={() => folders?.open({ kind: "create" })}
         >
           <Icon name="Plus" className="size-3.5" />
           Add a project
         </Button>
-      }
-    >
+      </Actions>
       <SettingsSection>
-        {sidebarNavigationQuery.isError ? (
+        {failed ? (
           <p className="text-sm text-destructive" role="alert">
             Couldn't load projects.
           </p>
@@ -313,6 +322,8 @@ export function ProjectsSettingsSection() {
               <SortableProjectRow
                 key={project.id}
                 project={project}
+                detailHref={`${projectsHref}/${encodeURIComponent(project.id)}`}
+                threadCount={threadCounts.get(project.id) ?? 0}
                 summary={summarizeMachines(project, hostById)}
                 dragDisabled={dragDisabled}
                 onRename={() => {
@@ -332,15 +343,10 @@ export function ProjectsSettingsSection() {
         )}
       </SettingsSection>
 
-      <ProjectPathDialog
-        target={quickCreateProject.projectPathDialog.target}
-        pending={quickCreateProject.isCreating}
-        platform={quickCreateProject.platform}
-        hostId={quickCreateProject.hostId}
-        hostName={quickCreateProject.hostName}
-        hosts={quickCreateProject.hosts}
-        onOpenChange={quickCreateProject.projectPathDialog.onOpenChange}
-        onSubmit={quickCreateProject.submitProjectPath}
+      <Outlet
+        of={SettingsView}
+        slot="projectFolders"
+        props={{ onReady: setFolders }}
       />
 
       <ProjectRenameDialog
@@ -369,6 +375,8 @@ export function ProjectsSettingsSection() {
           })
         }
       />
-    </SettingsPage>
+    </>
   );
 }
+
+export default withQueries(ProjectsSettings);

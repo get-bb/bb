@@ -1,52 +1,62 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Projects, System } from "@get-bb/plugin";
+import { fakeInApp } from "@get-bb/plugin/testing/app";
 import type { MachineEnvironmentList } from "@bb/server-contract";
-import {
-  MachineEnvironmentSettings,
-  ScopedMachineEnvironmentSettings,
-} from "./MachineEnvironmentSettings";
+import { always, renderSection, testConfig } from "../testing/render-section";
 
-vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
-  useSidebarNavigation: () => ({
-    data: { projects: [{ id: "proj-a", name: "Project A" }] },
-  }),
-}));
-
-const mocks = vi.hoisted(() => ({
+const mocks = {
   list: vi.fn(),
   replace: vi.fn(),
   projectList: vi.fn(),
   projectReplace: vi.fn(),
-}));
-vi.mock("@/hooks/queries/system-queries", () => ({
-  useSystemConfig: () => ({
-    data: { generalSettings: { machineGitCredentialsEnabled: true } },
-  }),
-}));
-vi.mock("@/hooks/mutations/settings-mutations", () => ({
-  useUpdateGeneralSettings: () => ({ isPending: false, mutate: vi.fn() }),
-}));
-vi.mock("@/lib/sdk", () => ({
-  sdk: {
-    projects: {
-      machineEnvironment: mocks.projectList,
-      replaceMachineEnvironment: mocks.projectReplace,
-    },
-    system: {
-      machineEnvironment: mocks.list,
-      replaceMachineEnvironment: mocks.replace,
-    },
-  },
-}));
+  updateGeneral: vi.fn(),
+};
+
+function core() {
+  const config = always(testConfig);
+  const projects = always([
+    { id: "proj_personal", name: "Personal", sources: [] },
+    { id: "project-a", name: "Project A", sources: [] },
+  ]);
+  return [
+    fakeInApp(System, {
+      observe: () => config,
+      settings: { updateGeneral: mocks.updateGeneral } as never,
+      machineEnvironment: {
+        list: mocks.list,
+        replace: mocks.replace,
+      } as never,
+    }),
+    fakeInApp(Projects, {
+      observe: () => projects as never,
+      machineEnvironment: {
+        list: mocks.projectList,
+        replace: mocks.projectReplace,
+      } as never,
+    }),
+  ];
+}
+
+async function choose(scope: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: /^Scope/ }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: scope }));
+}
+
+async function showProject() {
+  mocks.list.mockResolvedValue({
+    builtInGit: { status: "disabled", statusMessage: "Disabled" },
+    variables: [],
+  });
+  await renderSection("environment-variables", core());
+  await screen.findByRole("button", { name: "Add variable" });
+  await choose("Project A");
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -66,15 +76,7 @@ async function show(
     builtInGit: { status, statusMessage: "Git status" },
     variables: [{ name: "API_KEY", value: null, secret: true, note: null }],
   });
-  render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
-      <MachineEnvironmentSettings />
-    </QueryClientProvider>,
-  );
+  await renderSection("environment-variables", core());
   await screen.findByDisplayValue("API_KEY");
 }
 
@@ -127,17 +129,7 @@ it("saves an empty project override without copying inherited secrets and remove
     inheritedVariables: [inherited],
   };
   mocks.projectList.mockResolvedValue(view);
-  render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
-      <MemoryRouter>
-        <ScopedMachineEnvironmentSettings projectId="project-a" />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+  await showProject();
   fireEvent.click(
     await screen.findByRole("button", { name: "Override REGION" }),
   );
@@ -147,8 +139,7 @@ it("saves an empty project override without copying inherited secrets and remove
   mocks.projectList.mockResolvedValue({ ...view, variables: [inherited] });
   fireEvent.click(screen.getByRole("button", { name: "Save variables" }));
   await waitFor(() =>
-    expect(mocks.projectReplace).toHaveBeenCalledWith({
-      projectId: "project-a",
+    expect(mocks.projectReplace).toHaveBeenCalledWith("project-a", {
       variables: [{ name: "REGION", value: "", note: null }],
     }),
   );
@@ -161,8 +152,7 @@ it("saves an empty project override without copying inherited secrets and remove
   mocks.projectList.mockResolvedValue(view);
   fireEvent.click(screen.getByRole("button", { name: "Save variables" }));
   await waitFor(() =>
-    expect(mocks.projectReplace).toHaveBeenLastCalledWith({
-      projectId: "project-a",
+    expect(mocks.projectReplace).toHaveBeenLastCalledWith("project-a", {
       variables: [],
     }),
   );
@@ -188,13 +178,7 @@ it("imports an inherited variable as one override and rejects partial malformed 
       { name: "REGION", value: null, secret: true, note: null },
     ],
   });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
-        <ScopedMachineEnvironmentSettings projectId="project-a" />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+  await showProject();
   await screen.findByRole("button", { name: "Override REGION" });
   fireEvent.click(screen.getByRole("button", { name: "Import from .env" }));
   fireEvent.change(screen.getByLabelText("Environment file contents"), {
@@ -211,8 +195,7 @@ it("imports an inherited variable as one override and rejects partial malformed 
   expect(screen.queryByRole("button", { name: "Override REGION" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save variables" }));
   await waitFor(() =>
-    expect(mocks.projectReplace).toHaveBeenCalledWith({
-      projectId: "project-a",
+    expect(mocks.projectReplace).toHaveBeenCalledWith("project-a", {
       variables: [{ name: "REGION", value: "west", note: null }],
     }),
   );
@@ -227,21 +210,68 @@ it("replaces an inherited row in place instead of appending the override", async
       { name: "REGION", value: null, secret: true, note: null },
     ],
   });
-  render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
-      <MemoryRouter>
-        <ScopedMachineEnvironmentSettings projectId="project-a" />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+  await showProject();
   await screen.findByRole("button", { name: "Override REGION" });
   expect(variableNameOrder()).toEqual(["ALPHA", "REGION", "ZULU"]);
   fireEvent.click(screen.getByRole("button", { name: "Override REGION" }));
   expect(variableNameOrder()).toEqual(["ALPHA", "REGION", "ZULU"]);
   expect(screen.getByRole("button", { name: "Remove REGION" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Override REGION" })).toBeNull();
+});
+
+it("lists the projects without the personal one, and links back to the global variables", async () => {
+  mocks.projectList.mockResolvedValue({
+    builtInGit: { status: "disabled", statusMessage: "Disabled" },
+    variables: [],
+    inheritedVariables: [
+      { name: "REGION", value: null, secret: true, note: null },
+    ],
+  });
+  await showProject();
+  await screen.findByRole("button", { name: "Override REGION" });
+  expect(
+    screen
+      .getAllByRole("link", { name: "global settings" })
+      .map((link) => link.getAttribute("href")),
+  ).toEqual([
+    "/settings/environment-variables",
+    "/settings/environment-variables",
+  ]);
+  fireEvent.pointerDown(screen.getByRole("button", { name: /^Scope/ }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  expect(
+    (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+  ).toEqual(["All projects", "Project A"]);
+});
+
+it("turns the automatic token off at once and reads the list again", async () => {
+  mocks.updateGeneral.mockResolvedValue({});
+  await show();
+  expect(mocks.list).toHaveBeenCalledOnce();
+  const toggle = screen.getByRole("switch", { name: "Automatic GH_TOKEN" });
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(toggle.getAttribute("aria-checked")).toBe("false"),
+  );
+  expect(mocks.updateGeneral).toHaveBeenCalledWith(
+    expect.objectContaining({ machineGitCredentialsEnabled: false }),
+  );
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+});
+
+it("reads the variables again when somebody else changes them", async () => {
+  mocks.list.mockResolvedValue({
+    builtInGit: { status: "disabled", statusMessage: "Disabled" },
+    variables: [],
+  });
+  const slot = await renderSection("environment-variables", core());
+  await screen.findByRole("button", { name: "Add variable" });
+  mocks.list.mockResolvedValue({
+    builtInGit: { status: "disabled", statusMessage: "Disabled" },
+    variables: [{ name: "API_KEY", value: null, secret: true, note: null }],
+  });
+  await slot.tell("config-changed");
+  expect(await screen.findByDisplayValue("API_KEY")).toBeTruthy();
 });

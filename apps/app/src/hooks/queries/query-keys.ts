@@ -30,7 +30,6 @@ export const PROJECT_SOURCE_BRANCHES_QUERY_KEY = "projectSourceBranches";
 const PROJECT_DEFAULT_EXECUTION_OPTIONS_QUERY_KEY =
   "projectDefaultExecutionOptions";
 const PROJECT_PROMPT_HISTORY_QUERY_KEY = "projectPromptHistory";
-const PROJECT_SOURCE_FOLDERS_QUERY_KEY = "projectSourceFolders";
 export const SIDEBAR_NAVIGATION_QUERY_KEY = "sidebarNavigation";
 export const THREADS_QUERY_KEY = "threads";
 const THREAD_SEARCH_QUERY_KEY = "threadSearch";
@@ -60,7 +59,6 @@ const THREAD_TIMELINE_TURN_SUMMARY_DETAILS_QUERY_KEY =
   "threadTimelineTurnSummaryDetails";
 const SYSTEM_PROVIDERS_QUERY_KEY = "systemProviders";
 const SYSTEM_MACHINE_PROVIDERS_QUERY_KEY = "systemMachineProviders";
-const MACHINE_ENVIRONMENT_QUERY_KEY = "machine-environment";
 const SYSTEM_CONFIG_QUERY_KEY = "systemConfig";
 const UI_PREFERENCES_QUERY_KEY = "uiPreferences";
 const PEOPLE_QUERY_KEY = "people";
@@ -138,18 +136,6 @@ type AllProjectSourceBranchesQueryKeyPrefix = readonly [
 type ProjectSourceBranchesQueryKeyPrefix = readonly [
   typeof PROJECT_SOURCE_BRANCHES_QUERY_KEY,
   string,
-];
-type ProjectSourceFoldersQueryKey = readonly [
-  typeof PROJECT_SOURCE_FOLDERS_QUERY_KEY,
-  string,
-  string,
-];
-type ProjectSourceFoldersQueryKeyPrefix = readonly [
-  typeof PROJECT_SOURCE_FOLDERS_QUERY_KEY,
-  string,
-];
-type AllProjectSourceFoldersQueryKeyPrefix = readonly [
-  typeof PROJECT_SOURCE_FOLDERS_QUERY_KEY,
 ];
 type ProjectDefaultExecutionOptionsQueryKey = readonly [
   typeof PROJECT_DEFAULT_EXECUTION_OPTIONS_QUERY_KEY,
@@ -424,13 +410,6 @@ type SystemMachineProvidersQueryKey = readonly [
 type AllSystemMachineProvidersQueryKeyPrefix = readonly [
   typeof SYSTEM_MACHINE_PROVIDERS_QUERY_KEY,
 ];
-type MachineEnvironmentQueryKey = readonly [
-  typeof MACHINE_ENVIRONMENT_QUERY_KEY,
-  string | null,
-];
-type AllMachineEnvironmentQueryKeyPrefix = readonly [
-  typeof MACHINE_ENVIRONMENT_QUERY_KEY,
-];
 type SystemConfigQueryKey = readonly [typeof SYSTEM_CONFIG_QUERY_KEY];
 type UiPreferencesQueryKey = readonly [typeof UI_PREFERENCES_QUERY_KEY];
 type SystemThemeQueryKey = readonly [typeof SYSTEM_THEME_QUERY_KEY, string];
@@ -645,23 +624,6 @@ export function projectDefaultExecutionOptionsQueryKey({
   projectId,
 }: ProjectDefaultExecutionOptionsQueryKeyArgs): ProjectDefaultExecutionOptionsQueryKey {
   return [PROJECT_DEFAULT_EXECUTION_OPTIONS_QUERY_KEY, projectId];
-}
-
-export function projectSourceFoldersQueryKey(
-  projectId: string,
-  sourceId: string,
-): ProjectSourceFoldersQueryKey {
-  return [PROJECT_SOURCE_FOLDERS_QUERY_KEY, projectId, sourceId];
-}
-
-export function projectSourceFoldersQueryKeyPrefix(
-  projectId: string,
-): ProjectSourceFoldersQueryKeyPrefix {
-  return [PROJECT_SOURCE_FOLDERS_QUERY_KEY, projectId];
-}
-
-export function allProjectSourceFoldersQueryKeyPrefix(): AllProjectSourceFoldersQueryKeyPrefix {
-  return [PROJECT_SOURCE_FOLDERS_QUERY_KEY];
 }
 
 export function projectPromptHistoryQueryKeyPrefix(): ProjectPromptHistoryQueryKeyPrefix {
@@ -1042,16 +1004,6 @@ export function systemMachineProvidersQueryKey(): SystemMachineProvidersQueryKey
 
 export function allSystemMachineProvidersQueryKeyPrefix(): AllSystemMachineProvidersQueryKeyPrefix {
   return [SYSTEM_MACHINE_PROVIDERS_QUERY_KEY];
-}
-
-export function machineEnvironmentQueryKey(
-  projectId: string | null,
-): MachineEnvironmentQueryKey {
-  return [MACHINE_ENVIRONMENT_QUERY_KEY, projectId];
-}
-
-export function allMachineEnvironmentQueryKeyPrefix(): AllMachineEnvironmentQueryKeyPrefix {
-  return [MACHINE_ENVIRONMENT_QUERY_KEY];
 }
 
 export function systemCliSkillsQueryKey(): SystemCliSkillsQueryKey {

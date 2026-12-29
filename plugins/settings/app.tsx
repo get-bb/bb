@@ -1,6 +1,7 @@
 import {
   Access,
   AiServices,
+  Hosts,
   Navigate,
   People,
   Projects,
@@ -16,17 +17,24 @@ import {
   archivedSection,
   communitySection,
   devicesSection,
+  environmentVariablesSection,
   experimentsSection,
   mobileSection,
   peopleSection,
+  projectsSection,
   providersSection,
 } from "./sections";
 
 const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
+const ProjectsSettings = lazy(() => import("./sections/projects"));
+const ProjectSettings = lazy(() => import("./sections/project"));
 const MobileSettings = lazy(() => import("./sections/mobile"));
 const DevicesSettings = lazy(() => import("./sections/devices"));
 const PeopleSettings = lazy(() => import("./sections/people"));
+const EnvironmentVariables = lazy(
+  () => import("./sections/environment-variables"),
+);
 const ArchivedThreads = lazy(() => import("./sections/archived"));
 const Community = lazy(() => import("./sections/community"));
 const Experiments = lazy(() => import("./sections/experiments"));
@@ -40,6 +48,7 @@ export default definePlugin({
   inject: [
     Access,
     AiServices,
+    Hosts,
     Navigate,
     People,
     Projects,
@@ -50,7 +59,7 @@ export default definePlugin({
   ],
   provides: [SettingsView],
   apply(ctx) {
-    const { section, searchVisibility } = ctx.provide(SettingsView, {});
+    const { section, detail, searchVisibility } = ctx.provide(SettingsView, {});
     section.add({
       id: "providers",
       order: 10,
@@ -63,6 +72,13 @@ export default definePlugin({
       data: aiServicesSection,
       component: AiServicesSettings,
     });
+    section.add({
+      id: "projects",
+      order: 70,
+      data: projectsSection,
+      component: ProjectsSettings,
+    });
+    detail.add({ id: "projects", component: ProjectSettings });
     section.add({
       id: "mobile",
       order: 90,
@@ -80,6 +96,12 @@ export default definePlugin({
       order: 110,
       data: peopleSection,
       component: PeopleSettings,
+    });
+    section.add({
+      id: "environment-variables",
+      order: 120,
+      data: environmentVariablesSection,
+      component: EnvironmentVariables,
     });
     section.add({
       id: "experiments",

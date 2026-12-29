@@ -15,10 +15,10 @@ import { AppRoutes } from "./App";
 vi.mock("./components/layout/AppLayout", () => ({
   AppLayout: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-vi.mock("./views/ProjectDetailSettingsView", () => ({
-  ProjectDetailSettingsView: () => {
-    const { projectId } = useParams();
-    return <h1>Project detail: {projectId}</h1>;
+vi.mock("./views/SettingsDetailView", () => ({
+  SettingsDetailView: ({ param }: { param: string }) => {
+    const id = useParams()[param];
+    return <h1>Project detail: {id}</h1>;
   },
 }));
 vi.mock("./views/SettingsView", () => ({

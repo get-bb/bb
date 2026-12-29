@@ -1,12 +1,7 @@
-import { nanoid } from "nanoid";
-import { Link } from "react-router-dom";
 import { OptionPicker } from "@bb/shared-ui/option-picker";
-import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { Icon } from "@bb/shared-ui/icon";
 import { useState, type ReactNode } from "react";
 import { Switch } from "@bb/shared-ui/switch";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
-import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   machineEnvironmentSetSchema,
@@ -15,19 +10,25 @@ import {
 } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Input } from "@bb/shared-ui/input";
-import { sdk } from "@/lib/sdk";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
-import { getSettingsTargetPath } from "@/lib/settings-sections";
-import { MachineEnvironmentImportDialog } from "@/components/settings/MachineEnvironmentImportDialog";
-import type { ParsedEnvEntry } from "@/lib/parse-env-file";
-import {
-  invalidateMachineEnvironment,
-  invalidateSystemConfig,
-} from "@/hooks/cache-owners/system-cache-effects";
-import { machineEnvironmentQueryKey } from "@/hooks/queries/query-keys";
 import { SettingsInfoNote } from "@bb/shared-ui/settings-info-note";
+import { Navigate, Projects, System } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { UrlLink } from "@get-bb/plugin/ui";
+import { useSystemConfig, useUpdateGeneralSettings } from "../shared/config";
+import type { ParsedEnvEntry } from "../shared/parse-env-file";
+import { useProjects } from "../shared/projects";
+import { readAgainOn, withQueries } from "../shared/queries";
+import { MachineEnvironmentImportDialog } from "./environment-import-dialog";
 
 const GLOBAL_SCOPE = "global";
+const VARIABLES_KEY = ["machine-environment"];
+
+let addedRows = 0;
+function newRowId(): string {
+  addedRows += 1;
+  return `new-${addedRows}`;
+}
 
 type DraftRow = Omit<MachineEnvironmentVariable, "value"> & {
   id: string;
@@ -42,9 +43,9 @@ type EnvironmentEntry =
 export const ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION =
   "Global variables are available to bb-managed processes on every connected machine. Project variables override them for work in that project.";
 
-export function MachineEnvironmentSettings() {
+function EnvironmentVariables() {
   const [scope, setScope] = useState(GLOBAL_SCOPE);
-  const projects = useSidebarNavigation().data?.projects ?? [];
+  const projects = useProjects().projects ?? [];
   const selected = projects.find((project) => project.id === scope) ?? null;
   return (
     <div className="space-y-4">
@@ -95,14 +96,21 @@ export function ScopedMachineEnvironmentSettings({
   title?: string;
 }) {
   const queryClient = useQueryClient();
-  const settings = useSystemConfig().data?.generalSettings;
+  const system = useService(System);
+  const project = useService(Projects);
+  const navigate = useService(Navigate);
+  const settings = useSystemConfig()?.generalSettings;
   const updateSettings = useUpdateGeneralSettings();
   const query = useQuery({
-    queryKey: machineEnvironmentQueryKey(projectId),
+    queryKey: [...VARIABLES_KEY, projectId],
     queryFn: async () =>
       projectId === null
-        ? { ...(await sdk.system.machineEnvironment()), inheritedVariables: [] }
-        : sdk.projects.machineEnvironment({ projectId }),
+        ? {
+            ...(await system.machineEnvironment.list()),
+            inheritedVariables: [],
+          }
+        : project.machineEnvironment.list(projectId),
+    meta: readAgainOn("config-changed"),
   });
   const save = async (rows: readonly DraftRow[]) => {
     const input = {
@@ -112,12 +120,15 @@ export function ScopedMachineEnvironmentSettings({
         note: row.note,
       })),
     };
-    if (projectId === null) await sdk.system.replaceMachineEnvironment(input);
-    else await sdk.projects.replaceMachineEnvironment({ ...input, projectId });
+    if (projectId === null) await system.machineEnvironment.replace(input);
+    else await project.machineEnvironment.replace(projectId, input);
   };
   return (
     <MachineEnvironmentSettingsContent
       key={projectId ?? GLOBAL_SCOPE}
+      globalSettingsHref={navigate.settingsHref({
+        section: "environment-variables",
+      })}
       projectScope={projectId !== null}
       scopeControl={scopeControl}
       title={title}
@@ -129,15 +140,13 @@ export function ScopedMachineEnvironmentSettings({
       gitSwitchDisabled={!settings}
       onSave={save}
       onSaved={() => {
-        invalidateMachineEnvironment({ queryClient });
-        invalidateSystemConfig({ queryClient });
+        void queryClient.invalidateQueries({ queryKey: VARIABLES_KEY });
       }}
       onSaveFailed={() => void query.refetch()}
       onSetGitCredentials={(enabled) => {
         if (!settings) return;
-        updateSettings.mutate(
-          { machineGitCredentialsEnabled: enabled },
-          { onSuccess: () => void query.refetch() },
+        void updateSettings({ machineGitCredentialsEnabled: enabled }).then(
+          () => query.refetch(),
         );
       }}
     />
@@ -158,7 +167,9 @@ export function MachineEnvironmentSettingsContent({
   onSaved,
   onSaveFailed,
   onSetGitCredentials,
+  globalSettingsHref,
 }: {
+  globalSettingsHref: string;
   description?: string;
   title?: string;
   environment: MachineEnvironmentList | null;
@@ -236,7 +247,7 @@ export function MachineEnvironmentSettingsContent({
     setDraft([
       ...rows,
       {
-        id: nanoid(),
+        id: newRowId(),
         nameLocked: false,
         name: "",
         value: "",
@@ -252,7 +263,7 @@ export function MachineEnvironmentSettingsContent({
       if (existing) next[index] = { ...existing, value: entry.value };
       else
         next.push({
-          id: nanoid(),
+          id: newRowId(),
           nameLocked: false,
           name: entry.name,
           value: entry.value,
@@ -302,6 +313,7 @@ export function MachineEnvironmentSettingsContent({
         {(environment !== null || loadFailed) && (
           <MachineEnvironmentAutomaticRow
             git={git}
+            globalSettingsHref={globalSettingsHref}
             enabled={gitCredentialsEnabled}
             switchDisabled={gitSwitchDisabled}
             projectScope={projectScope}
@@ -323,6 +335,7 @@ export function MachineEnvironmentSettingsContent({
             entry.kind === "inherited" ? (
               <MachineEnvironmentInheritedRow
                 key={`inherited:${entry.variable.name}`}
+                globalSettingsHref={globalSettingsHref}
                 variable={entry.variable}
                 disabled={disabled}
                 onOverride={() => override(entry.variable)}
@@ -438,14 +451,14 @@ const ROW_GRID_CLASS_NAME =
   "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[32rem]/variable:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]";
 const ROW_CAPTION_CLASS_NAME = "text-xs leading-snug text-subtle-foreground";
 
-function GlobalSettingsLink() {
+function GlobalSettingsLink({ href }: { href: string }) {
   return (
-    <Link
-      to={getSettingsTargetPath({ section: "environment-variables" })}
+    <UrlLink
+      href={href}
       className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       global settings
-    </Link>
+    </UrlLink>
   );
 }
 
@@ -467,7 +480,9 @@ export function MachineEnvironmentAutomaticRow({
   overrideDisabled = false,
   onSetEnabled,
   onOverride,
+  globalSettingsHref,
 }: {
+  globalSettingsHref: string;
   git: MachineEnvironmentList["builtInGit"] | undefined;
   enabled: boolean;
   switchDisabled?: boolean;
@@ -551,7 +566,7 @@ export function MachineEnvironmentAutomaticRow({
           {projectScope ? (
             <>
               {" Managed in "}
-              <GlobalSettingsLink />.
+              <GlobalSettingsLink href={globalSettingsHref} />.
             </>
           ) : null}
         </span>
@@ -564,7 +579,9 @@ export function MachineEnvironmentInheritedRow({
   variable,
   disabled = false,
   onOverride,
+  globalSettingsHref,
 }: {
+  globalSettingsHref: string;
   variable: MachineEnvironmentVariable;
   disabled?: boolean;
   onOverride: () => void;
@@ -599,7 +616,7 @@ export function MachineEnvironmentInheritedRow({
         <RowScope>Global</RowScope>
         {variable.note ?? (
           <>
-            Inherited from <GlobalSettingsLink />.
+            Inherited from <GlobalSettingsLink href={globalSettingsHref} />.
           </>
         )}
       </p>
@@ -690,3 +707,5 @@ export function MachineEnvironmentVariableRow({
     </div>
   );
 }
+
+export default withQueries(EnvironmentVariables);

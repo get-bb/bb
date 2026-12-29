@@ -1,5 +1,8 @@
+import type { ComponentType, ReactNode } from "react";
 import type { ExperimentKey } from "@bb/domain";
 import type { IconName } from "@bb/shared-ui/icon";
+import type { ProjectPathDialogTarget } from "@/components/dialogs/ProjectPathDialog";
+import type { ProjectMachineSetupDialogTarget } from "@/components/dialogs/ProjectMachineSetupDialog";
 
 export interface SettingsSectionData {
   readonly label: string;
@@ -17,6 +20,28 @@ export interface SettingsSectionData {
   };
 }
 
+export interface SettingsPageProps {
+  readonly Actions: ComponentType<{ readonly children: ReactNode }>;
+}
+
+export interface SettingsDetailProps extends SettingsPageProps {
+  readonly id: string;
+  readonly onRemoved: () => void;
+}
+
+export type ProjectFolderTask =
+  | Exclude<ProjectPathDialogTarget, { kind: "add-source" }>
+  | (ProjectMachineSetupDialogTarget & { readonly kind: "set-up" });
+
+export interface SettingsProjectFoldersProps {
+  readonly onReady: (dialogs: {
+    readonly canCreate: boolean;
+    readonly saving: boolean;
+    readonly hostId: string | null;
+    readonly open: (task: ProjectFolderTask) => void;
+  }) => void;
+}
+
 export interface SettingsVisibilityProps {
   readonly onHiddenChange: (titles: readonly string[]) => void;
 }
@@ -30,7 +55,9 @@ export const SETTINGS_PLUGIN_ID = "bb--settings";
 
 export const SETTINGS_SLOTS = {
   section: "bb--settings:view_section",
+  detail: "bb--settings:view_detail",
   searchVisibility: "bb--settings:view_searchVisibility",
   background: "bb--settings:view_background",
   pluginPage: "bb--settings:view_pluginPage",
+  projectFolders: "bb--settings:view_projectFolders",
 } as const;

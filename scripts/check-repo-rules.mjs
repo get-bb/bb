@@ -21,7 +21,7 @@ const SETTINGS_SCREEN_ENTRY_FILES = new Set([
   "apps/app/src/components/plugin/PluginSettings.tsx",
   "apps/app/src/settings-sections/parts.ts",
   "apps/app/src/views/MachineSettingsView.tsx",
-  "apps/app/src/views/ProjectDetailSettingsView.tsx",
+  "apps/app/src/views/SettingsDetailView.tsx",
   "apps/app/src/views/SettingsView.tsx",
 ]);
 

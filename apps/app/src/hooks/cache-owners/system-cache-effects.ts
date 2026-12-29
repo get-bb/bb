@@ -8,7 +8,6 @@ import {
   allEnvironmentFilePreviewQueryKeyPrefix,
   allEnvironmentQueryKeyPrefix,
   allHostQueryKeyPrefix,
-  allMachineEnvironmentQueryKeyPrefix,
   allProjectPathsQueryKeyPrefix,
   allSystemExecutionOptionsQueryKeyPrefix,
   allSystemMachineProvidersQueryKeyPrefix,
@@ -148,15 +147,6 @@ export function invalidateSystemConfig({ queryClient }: QueryClientArg): void {
 
 export function invalidateUiPreferences({ queryClient }: QueryClientArg): void {
   invalidateQueryKeys({ queryClient, queryKeys: [uiPreferencesQueryKey()] });
-}
-
-export function invalidateMachineEnvironment({
-  queryClient,
-}: QueryClientArg): void {
-  invalidateQueryKeys({
-    queryClient,
-    queryKeys: [allMachineEnvironmentQueryKeyPrefix()],
-  });
 }
 
 export function invalidateSystemProviders({

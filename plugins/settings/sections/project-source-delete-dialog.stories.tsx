@@ -1,10 +1,8 @@
 import {
   ProjectSourceDeleteDialogContent,
   type ProjectSourceDeleteDialogTarget,
-} from "./ProjectSourceDeleteDialog";
-import { HOST_NAMES } from "../../../.ladle/story-fixtures";
-import { StoryCard, StoryRow } from "../../../.ladle/story-card";
-import { DialogStage } from "../../../.ladle/story-dialog-stage";
+} from "./project-source-delete-dialog";
+import { DialogStage, StoryCard, StoryRow } from "../testing/story-card";
 
 export default {
   title: "dialogs/Project Source Delete",
@@ -14,7 +12,7 @@ const noop = () => {};
 
 const localHostTarget: ProjectSourceDeleteDialogTarget = {
   id: "src_local",
-  label: HOST_NAMES.local,
+  label: "MacBook Pro",
 };
 
 const longTarget: ProjectSourceDeleteDialogTarget = {

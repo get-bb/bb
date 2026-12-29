@@ -2,7 +2,14 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { defaultAppSettings, defaultExperiments } from "@bb/domain";
-import { Access, Navigate, Projects, System, Threads } from "@get-bb/plugin";
+import {
+  Access,
+  Hosts,
+  Navigate,
+  Projects,
+  System,
+  Threads,
+} from "@get-bb/plugin";
 import {
   addedTo,
   fakeInApp,
@@ -12,7 +19,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { SettingsView } from "./contract";
 import type { SystemConfig } from "./shared/config-edits";
-import { always } from "./testing/render-section";
+import { Actions, always } from "./testing/render-section";
 
 const config = {
   status: "ready",
@@ -24,15 +31,24 @@ const config = {
 } as const;
 const updateExperiments = vi.fn(() => new Promise<never>(() => {}));
 const openUrl = vi.fn(() => true);
+const noProjects = always([] as never);
+const noMachines = always([] as never);
 const app = await loadPluginApp(() => import("./app"), {
   core: [
     fakeInApp(Access, { listCredentials: async () => ({ credentials: [] }) }),
+    fakeInApp(Hosts, { observe: () => noMachines }),
     fakeInApp(Navigate, { openUrl, settingsHref: () => "/settings" }),
-    fakeInApp(Projects, { observe: () => always([] as never) }),
+    fakeInApp(Projects, { observe: () => noProjects }),
     fakeInApp(Threads, { list: async () => [] }),
     fakeInApp(System, {
       observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
       settings: { updateExperiments } as never,
+      machineEnvironment: {
+        list: async () => ({
+          builtInGit: { status: "disabled", statusMessage: "Disabled" },
+          variables: [],
+        }),
+      } as never,
     }),
   ],
 });
@@ -43,7 +59,7 @@ afterEach(cleanup);
 it.each(sections.map((section) => [section.id, section] as const))(
   "shows every setting that search lists for %s",
   async (_id, section) => {
-    renderSlot(section, {});
+    renderSlot(section, { Actions });
     const titles = section.data.search.settings.map(({ title }) => title);
     await waitFor(() => {
       const anchors = [
@@ -58,7 +74,7 @@ const sectionNamed = (id: string) =>
   sections.find((section) => section.id === id)!;
 
 it("shows an experiment as on before bb has answered", async () => {
-  renderSlot(sectionNamed("experiments"), {});
+  renderSlot(sectionNamed("experiments"), { Actions });
   const toggle = await screen.findByRole("switch", { name: "Server move" });
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(toggle);
@@ -67,7 +83,7 @@ it("shows an experiment as on before bb has answered", async () => {
 });
 
 it("opens the community links", async () => {
-  renderSlot(sectionNamed("community"), {});
+  renderSlot(sectionNamed("community"), { Actions });
   fireEvent.click(await screen.findByRole("button", { name: "Join Discord" }));
   expect(openUrl).toHaveBeenCalledWith("https://discord.gg/kvBU6tJhcJ");
 });

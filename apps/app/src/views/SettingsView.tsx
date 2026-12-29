@@ -7,6 +7,7 @@ import { SettingsSlotEntryMount } from "@/components/settings/SettingsSlotEntryM
 import { useSettingsNavState } from "@/components/settings/settings-nav";
 import { useRevealSettingsSearchTarget } from "@/components/settings/useRevealSettingsSearchTarget";
 import { PageShell } from "@/components/ui/page-shell.js";
+import { PageHeaderActions } from "@/components/layout/page-header-actions";
 import { SettingsInfoNote } from "@bb/shared-ui/settings-info-note";
 import { useIsMember } from "@/lib/membership";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
@@ -42,7 +43,7 @@ function SettingsSectionContent({ section }: { section: SettingsNavSection }) {
     <SettingsSlotEntryMount
       entry={section}
       slot={SETTINGS_SLOTS.section}
-      input={{}}
+      input={{ Actions: PageHeaderActions }}
     />
   );
   if (section.layout === "own-header") return content;
@@ -76,7 +77,7 @@ function SettingsContent() {
       <SettingsSlotEntryMount
         entry={section}
         slot={SETTINGS_SLOTS.section}
-        input={{}}
+        input={{ Actions: PageHeaderActions }}
       />
     );
   }

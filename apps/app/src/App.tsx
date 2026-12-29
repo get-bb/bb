@@ -107,9 +107,9 @@ const PluginsView = lazy(() =>
     default: m.PluginsView,
   })),
 );
-const ProjectDetailSettingsView = lazy(() =>
-  import("./views/ProjectDetailSettingsView").then((m) => ({
-    default: m.ProjectDetailSettingsView,
+const SettingsDetailView = lazy(() =>
+  import("./views/SettingsDetailView").then((m) => ({
+    default: m.SettingsDetailView,
   })),
 );
 const MachineSettingsView = lazy(() =>
@@ -365,7 +365,9 @@ export function AppRoutes() {
           />
           <Route
             path={SETTINGS_PROJECT_ROUTE_PATH}
-            element={<ProjectDetailSettingsView />}
+            element={
+              <SettingsDetailView section="projects" param="projectId" />
+            }
           />
           <Route
             path={LEGACY_PROJECT_SETTINGS_ROUTE_PATH}

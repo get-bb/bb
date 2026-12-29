@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode } from "react";
 import { z } from "zod";
 import type { ExperimentKey } from "@bb/domain";
 import type { IconName } from "@bb/shared-ui/icon";
@@ -15,6 +16,7 @@ const settingsChanges = [
   "archived-changed",
   "parent-changed",
   "people-changed",
+  "project-sources-changed",
 ] as const;
 export type SettingsChange = (typeof settingsChanges)[number];
 export const isSettingsChange = (change: string): change is SettingsChange =>
@@ -42,6 +44,15 @@ export type SettingsSectionData = {
   };
 };
 
+export type SettingsPageProps = {
+  readonly Actions: ComponentType<{ readonly children: ReactNode }>;
+};
+
+export type SettingsDetailProps = SettingsPageProps & {
+  readonly id: string;
+  readonly onRemoved: () => void;
+};
+
 export type SettingsVisibilityProps = {
   readonly onHiddenChange: (titles: readonly string[]) => void;
 };
@@ -51,13 +62,53 @@ export type SettingsPluginPageProps = {
   readonly pluginId?: string;
 };
 
+type ProjectOnMachine = {
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly hostId: string;
+  readonly hostName: string;
+};
+export type ProjectFolderTask =
+  | { readonly kind: "create" }
+  | (ProjectOnMachine & {
+      readonly kind: "set-up";
+      readonly gitRemoteUrl: string | null;
+    })
+  | (ProjectOnMachine & {
+      readonly kind: "update";
+      readonly currentPath: string;
+    })
+  | (ProjectOnMachine & {
+      readonly kind: "add-folder";
+      readonly sourceId: string;
+    })
+  | (ProjectOnMachine & {
+      readonly kind: "change-folder";
+      readonly sourceId: string;
+      readonly folderId: string;
+      readonly currentPath: string;
+    });
+
+export type ProjectFolderDialogs = {
+  readonly canCreate: boolean;
+  readonly saving: boolean;
+  readonly hostId: string | null;
+  readonly open: (task: ProjectFolderTask) => void;
+};
+
+export type SettingsProjectFoldersProps = {
+  readonly onReady: (dialogs: ProjectFolderDialogs) => void;
+};
+
 export const SettingsView = defineService(
   "bb--settings/view",
   {
-    section: slot<{}, SettingsSectionData>(),
+    section: slot<SettingsPageProps, SettingsSectionData>(),
+    detail: plainSlot<SettingsDetailProps>(),
     searchVisibility: plainSlot<SettingsVisibilityProps>(),
     background: plainSlot(),
     pluginPage: plainSlot<SettingsPluginPageProps>(),
+    projectFolders: plainSlot<SettingsProjectFoldersProps>(),
   },
   { on: "app" },
 );

@@ -4,9 +4,8 @@ import { MachinesSettingsSection } from "./MachinesSettingsSection";
 
 export { BrowserSettingsSection } from "./BrowserSettingsSection";
 export { KeyboardSettingsSection } from "./KeyboardSettingsSection";
-export { MachineEnvironmentSettings } from "./MachineEnvironmentSettings";
 export { MarketplacesSettingsSection } from "./MarketplacesSettingsSection";
-export { ProjectsSettingsSection } from "./ProjectsSettingsSection";
+export { SettingsProjectFolders } from "./SettingsProjectFolders";
 export { UpdatesSettingsSection } from "./UpdatesSettingsSection";
 export { AppearanceSettings } from "./sections/appearance";
 export { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";

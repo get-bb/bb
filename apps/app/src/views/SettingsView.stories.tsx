@@ -16,9 +16,7 @@ import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInp
 import { FileOpenerChoicesSection } from "@/components/settings/PluginChoiceSettings";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
-import { MachineEnvironmentSettings } from "@/components/settings/MachineEnvironmentSettings";
 import { MachinesSettingsSection } from "@/components/settings/MachinesSettingsSection";
-import { ProjectsSettingsSection } from "@/components/settings/ProjectsSettingsSection";
 import {
   SettingsStoryChrome,
   type SettingsStoryRoute,
@@ -31,10 +29,7 @@ import {
 import type { ThemePreference } from "@/hooks/useTheme";
 import type { AudioInputDeviceOption } from "@/hooks/useAudioInputDevices";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
-import {
-  SETTINGS_MACHINE_ROUTE_PATH,
-  SETTINGS_PROJECT_ROUTE_PATH,
-} from "@/lib/route-paths";
+import { SETTINGS_MACHINE_ROUTE_PATH } from "@/lib/route-paths";
 import { AppearanceSettingsSection } from "@/components/settings/sections/appearance";
 import {
   LocalOpenTargetSettingsSection,
@@ -45,7 +40,6 @@ import {
   PrivacySettingsSection,
 } from "@/components/settings/sections/general";
 import { MachineSettingsView } from "./MachineSettingsView";
-import { ProjectDetailSettingsView } from "./ProjectDetailSettingsView";
 
 export default {
   title: "settings/Settings",
@@ -332,16 +326,7 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       </Routes>
     );
   }
-  if (route.kind === "project") {
-    return (
-      <Routes>
-        <Route
-          path={SETTINGS_PROJECT_ROUTE_PATH}
-          element={<ProjectDetailSettingsView />}
-        />
-      </Routes>
-    );
-  }
+  if (route.kind === "project") return null;
 
   switch (route.id) {
     case "appearance":
@@ -350,12 +335,8 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return <KeyboardSettingsSection />;
     case "files":
       return <FilePreferencesStory />;
-    case "projects":
-      return <ProjectsSettingsSection />;
     case "machines":
       return <MachinesSettingsSection />;
-    case "environment-variables":
-      return <MachineEnvironmentSettings />;
     case "updates":
       return <SettingsUpdatesStory />;
     case "marketplaces":

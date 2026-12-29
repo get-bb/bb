@@ -13,9 +13,9 @@ import {
 } from "@/lib/route-paths";
 import { resolveSettingsRoute } from "./settings-nav";
 import {
-  getSettingsSectionLabel,
   getSettingsTargetPath,
   type SettingsNavSection,
+  type SettingsSectionId,
 } from "@/lib/settings-sections";
 
 interface SettingsCrumb {
@@ -45,11 +45,18 @@ function settingsTitle(trail: readonly SettingsCrumb[]): ExperimentalPageTitle {
   };
 }
 
-function withLeaf(
-  parent: SettingsCrumb,
+function underSection(
+  { sections }: SettingsPageTitleNames,
+  id: SettingsSectionId,
   leaf: string | undefined,
 ): SettingsCrumb[] {
-  return leaf === undefined ? [parent] : [parent, { label: leaf }];
+  const label = sections.find((section) => section.id === id)?.label;
+  return [
+    ...(label === undefined
+      ? []
+      : [{ label, to: getSettingsTargetPath({ section: id }) }]),
+    ...(leaf === undefined ? [] : [{ label: leaf }]),
+  ];
 }
 
 export function resolveSettingsPageTitle(
@@ -62,26 +69,14 @@ export function resolveSettingsPageTitle(
     .projectId;
   if (projectId !== undefined) {
     return settingsTitle(
-      withLeaf(
-        {
-          label: getSettingsSectionLabel("projects"),
-          to: getSettingsTargetPath({ section: "projects" }),
-        },
-        names.projectName(projectId),
-      ),
+      underSection(names, "projects", names.projectName(projectId)),
     );
   }
   const hostId = matchPath(SETTINGS_MACHINE_ROUTE_PATH, pathname)?.params
     .hostId;
   if (hostId !== undefined) {
     return settingsTitle(
-      withLeaf(
-        {
-          label: getSettingsSectionLabel("machines"),
-          to: getSettingsTargetPath({ section: "machines" }),
-        },
-        names.machineName(hostId),
-      ),
+      underSection(names, "machines", names.machineName(hostId)),
     );
   }
   const { activePluginId, activeSection } = resolveSettingsRoute({
@@ -100,11 +95,9 @@ export function resolveSettingsPageTitle(
       : undefined;
   if (installedPluginId !== undefined) {
     return settingsTitle(
-      withLeaf(
-        {
-          label: getSettingsSectionLabel("plugins"),
-          to: getSettingsTargetPath({ section: "plugins" }),
-        },
+      underSection(
+        names,
+        "plugins",
         names.pluginName(installedPluginId) ?? installedPluginId,
       ),
     );

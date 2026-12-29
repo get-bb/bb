@@ -49,6 +49,7 @@ export default {
     "../../plugins/provider-usage/*.stories.tsx",
     "../../plugins/environment-git-worktree/*.stories.tsx",
     "../../plugins/composer/src/**/*.stories.tsx",
+    "../../plugins/settings/sections/*.stories.tsx",
   ],
   defaultStory: "",
   viteConfig: "./.ladle/vite.config.ts",

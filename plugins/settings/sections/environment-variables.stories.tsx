@@ -6,13 +6,14 @@ import {
   MachineEnvironmentInheritedRow,
   MachineEnvironmentSettingsContent,
   MachineEnvironmentVariableRow,
-} from "./MachineEnvironmentSettings";
-import { StoryCard, StoryRow } from "../../../.ladle/story-card";
+} from "./environment-variables";
+import { StoryCard, StoryRow } from "../testing/story-card";
 
 export default {
   title: "settings/Machine Environment",
 };
 
+const GLOBAL_HREF = "/settings/environment-variables";
 const noop = () => {};
 const noopSave = async () => {};
 
@@ -70,6 +71,7 @@ function Stage({
   return (
     <div className="w-full max-w-3xl">
       <MachineEnvironmentSettingsContent
+        globalSettingsHref={GLOBAL_HREF}
         environment={environment}
         loadFailed={loadFailed}
         gitCredentialsEnabled={gitCredentialsEnabled}
@@ -138,7 +140,7 @@ function GlobalSettingsStage() {
 
 export function Scopes() {
   return (
-    <StoryCard labelWidth="200px">
+    <StoryCard>
       <StoryRow
         label="Settings → Environment variables"
         hint="the header leads, then the scope control; switching projects must not reflow the header"
@@ -161,7 +163,7 @@ export function Scopes() {
 
 export function Section() {
   return (
-    <StoryCard labelWidth="200px">
+    <StoryCard>
       <StoryRow
         label="first run"
         hint="nothing configured yet, so the automatic GH_TOKEN row is the whole section"
@@ -238,13 +240,14 @@ const rowHandlers = {
 
 export function Rows() {
   return (
-    <StoryCard labelWidth="200px">
+    <StoryCard>
       <StoryRow
         label="automatic · logged in"
         hint="read-only name and masked value, a switch in the action slot, and the command that produced it"
       >
         <RowStage>
           <MachineEnvironmentAutomaticRow
+            globalSettingsHref={GLOBAL_HREF}
             git={LOGGED_IN}
             enabled
             onSetEnabled={noop}
@@ -258,6 +261,7 @@ export function Rows() {
       >
         <RowStage>
           <MachineEnvironmentAutomaticRow
+            globalSettingsHref={GLOBAL_HREF}
             git={SIGNED_OUT}
             enabled
             onSetEnabled={noop}
@@ -271,6 +275,7 @@ export function Rows() {
       >
         <RowStage>
           <MachineEnvironmentAutomaticRow
+            globalSettingsHref={GLOBAL_HREF}
             git={GIT_OFF}
             enabled={false}
             onSetEnabled={noop}
@@ -284,6 +289,7 @@ export function Rows() {
       >
         <RowStage>
           <MachineEnvironmentAutomaticRow
+            globalSettingsHref={GLOBAL_HREF}
             git={LOGGED_IN}
             enabled
             projectScope
@@ -409,10 +415,12 @@ export function Rows() {
       >
         <RowStage>
           <MachineEnvironmentInheritedRow
+            globalSettingsHref={GLOBAL_HREF}
             variable={secret("ANTHROPIC_API_KEY")}
             onOverride={noop}
           />
           <MachineEnvironmentInheritedRow
+            globalSettingsHref={GLOBAL_HREF}
             variable={secret("DATABASE_URL", "Points at the staging replica.")}
             onOverride={noop}
           />

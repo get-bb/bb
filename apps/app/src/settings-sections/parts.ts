@@ -1,6 +1,7 @@
 import { createElement, use, type ComponentType } from "react";
 import type {
   SettingsPluginPageProps,
+  SettingsProjectFoldersProps,
   SettingsVisibilityProps,
 } from "@/lib/settings-slots";
 
@@ -58,4 +59,8 @@ export function SettingsPluginPage(props: SettingsPluginPageProps) {
     pluginPages.useModule().PluginPageSettingsSections,
     props,
   );
+}
+
+export function SettingsProjectFolders(props: SettingsProjectFoldersProps) {
+  return createElement(views.useModule().SettingsProjectFolders, props);
 }

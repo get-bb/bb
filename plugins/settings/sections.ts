@@ -69,6 +69,16 @@ export const experimentsSection: SettingsSectionData = {
   },
 };
 
+export const projectsSection: SettingsSectionData = {
+  label: "Projects",
+  icon: "FolderGit",
+  layout: "own-header",
+  search: {
+    keywords: ["repositories", "folders", "workspaces"],
+    settings: [],
+  },
+};
+
 export const mobileSection: SettingsSectionData = {
   label: "Mobile",
   icon: "Smartphone",
@@ -120,6 +130,16 @@ export const peopleSection: SettingsSectionData = {
       "multiplayer",
       "access",
     ],
+    settings: [],
+  },
+};
+
+export const environmentVariablesSection: SettingsSectionData = {
+  label: "Environment variables",
+  icon: "Lock",
+  ownedByOwner: "all",
+  search: {
+    keywords: ["env", "secrets", "tokens", "gh_token"],
     settings: [],
   },
 };
