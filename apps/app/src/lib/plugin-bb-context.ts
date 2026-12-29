@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import type { BbContext } from "@get-bb/plugin-sdk";
 import { withPlainNames } from "@get-bb/plugin-sdk/internal/plain-names";
 import { useRouteState } from "@/hooks/useRouteState";
-import { paneContentForPathname } from "@/views/thread-detail/splitThreadNavigation";
+import { paneContentForPathname } from "@/lib/split-layout/splitThreadNavigation";
 
 export function useBbContext(): BbContext {
   const { projectId, threadId } = useRouteState();

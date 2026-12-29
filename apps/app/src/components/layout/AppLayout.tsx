@@ -133,7 +133,7 @@ import { useMobileVisualViewportHeight } from "./useMobileVisualViewportHeight";
 import { isIOSWebKit } from "@/lib/ios-webkit";
 import { wsManager } from "@/lib/ws";
 import { openThread } from "@/lib/split-layout/openThread";
-import { paneContentForPathname } from "@/views/thread-detail/splitThreadNavigation";
+import { paneContentForPathname } from "@/lib/split-layout/splitThreadNavigation";
 import { useAppSettingsRouteMemory } from "@/hooks/useAppSettingsRouteMemory";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { BackToAppCommandHandler } from "./BackToAppCommandHandler";

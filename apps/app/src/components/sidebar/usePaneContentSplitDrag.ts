@@ -29,7 +29,7 @@ import {
   shouldEngageSidebarSplitDrag,
   type SplitDragFallbackTarget,
 } from "@/lib/split-drag";
-import { paneContentRoute } from "@/views/thread-detail/splitThreadNavigation";
+import { paneContentRoute } from "@/lib/split-layout/splitThreadNavigation";
 
 const SIDEBAR_SELECTOR = '[data-sidebar="sidebar"]';
 const MAIN_CONTENT_SELECTOR = "main";

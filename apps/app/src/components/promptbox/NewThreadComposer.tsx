@@ -147,9 +147,9 @@ import {
   resolveNewThreadHostEnvironmentProvider,
   resolveRootComposeEffectiveEnvironmentValue,
   type SelectedReuseEnvironment,
-} from "@/views/root-compose-environment-selection";
+} from "./root-compose-environment-selection";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
-import { resolveRootComposeThreadEnvironment } from "@/views/root-compose-thread-environment";
+import { resolveRootComposeThreadEnvironment } from "./root-compose-thread-environment";
 import {
   MACHINE_SERVER_ACCESS_TITLE,
   machineServerAccessBlockedReason,

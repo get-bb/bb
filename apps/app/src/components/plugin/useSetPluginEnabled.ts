@@ -14,7 +14,7 @@ import {
   getPluginPanelRoutePluginId,
   getRootComposeRoutePath,
 } from "@/lib/route-paths";
-import { focusedPaneRoute } from "@/views/thread-detail/splitThreadNavigation";
+import { focusedPaneRoute } from "@/lib/split-layout/splitThreadNavigation";
 
 export function useSetPluginEnabled() {
   const store = useStore();

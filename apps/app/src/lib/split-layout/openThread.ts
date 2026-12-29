@@ -1,6 +1,6 @@
 import type { ThreadOpenSplit } from "@bb/server-contract";
 import { getThreadLocationPath } from "@/lib/route-paths";
-import { applyThreadOpenToLayout } from "@/views/thread-detail/splitThreadNavigation";
+import { applyThreadOpenToLayout } from "./splitThreadNavigation";
 import { splitLayoutAtom } from "./atoms";
 import { findPaneByThread, type SplitLayout } from "./index";
 

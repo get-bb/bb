@@ -104,7 +104,7 @@ import {
   reconcileLayoutForContent,
   replaceOriginPaneContent,
   threadPaneContent,
-} from "./splitThreadNavigation";
+} from "@/lib/split-layout/splitThreadNavigation";
 import { ThreadDetailWorkerPoolProvider } from "./ThreadDetailWorkerPoolProvider";
 import {
   getBbDesktopInfo,

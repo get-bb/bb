@@ -39,7 +39,7 @@ import {
   resolveHostEnvironmentProvider,
   resolveNewThreadHostEnvironmentProvider,
   resolveRootComposeEffectiveEnvironmentValue,
-} from "./root-compose-environment-selection";
+} from "@/components/promptbox/root-compose-environment-selection";
 
 describe("resolveHostEnvironmentProvider", () => {
   const checkoutProvider = makeProjectProvider("project-checkout");

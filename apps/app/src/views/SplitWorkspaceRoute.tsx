@@ -15,7 +15,7 @@ import type { PaneContent } from "@/lib/split-layout";
 import { useRouteState } from "@/hooks/useRouteState";
 import { LegacyProjectComposeRedirect } from "./LegacyProjectComposeRedirect";
 import { SplitThreadArea } from "./thread-detail/SplitThreadArea";
-import { paneContentForPathname } from "./thread-detail/splitThreadNavigation";
+import { paneContentForPathname } from "@/lib/split-layout/splitThreadNavigation";
 import { LazyPluginsView } from "./ToolsViewSplits";
 
 disableGlobalCursorStyles();

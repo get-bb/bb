@@ -3,7 +3,7 @@ import type {
   CreateThreadEnvironmentArgs,
   SystemEnvironmentProvider,
 } from "@bb/server-contract";
-import { resolveRootComposeThreadEnvironment } from "@/views/root-compose-thread-environment";
+import { resolveRootComposeThreadEnvironment } from "@/components/promptbox/root-compose-thread-environment";
 import { newThreadEnvironmentArgsToSeed } from "./new-thread-environment-seed";
 
 const PROJECT_ID = "proj_1";

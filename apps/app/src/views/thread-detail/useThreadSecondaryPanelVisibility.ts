@@ -4,14 +4,11 @@ import type {
   WorkspaceFileTabState,
 } from "@bb/client-core";
 import type { ThreadSecondaryPanel } from "@/lib/thread-secondary-panel";
-import type { FileOpenerOverride } from "@/lib/plugin-slot-resolvers";
+import type { ThreadSecondaryPanelFileOpenOptions } from "@/hooks/useLocalFileLinkOpener";
 
 type ThreadSecondaryPanelThreadId = string | undefined;
 
 type ThreadSecondaryPanelOpenHandler = (panel: ThreadSecondaryPanel) => void;
-export interface ThreadSecondaryPanelFileOpenOptions {
-  viewer?: FileOpenerOverride;
-}
 export type ThreadSecondaryPanelWorkspaceFileOpenHandler = (
   file: WorkspaceFileTabState,
   options?: ThreadSecondaryPanelFileOpenOptions,

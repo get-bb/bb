@@ -702,7 +702,7 @@ component's `subPath` prop.
 Docs: `frontend-hooks-and-ui.md`.
 
 Core callers: derived with `paneContentForPathname`
-(`apps/app/src/views/thread-detail/splitThreadNavigation.ts`), the same parse
+(`apps/app/src/lib/split-layout/splitThreadNavigation.ts`), the same parse
 `AppLayout` uses to pick the plugin panel it mounts.
 
 Plugin caller: Conductor's sidebar highlights the workspace whose Untitled

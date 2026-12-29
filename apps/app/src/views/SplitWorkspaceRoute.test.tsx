@@ -8,7 +8,7 @@ import type { PaneContent } from "@/lib/split-layout";
 import {
   paneContentForPathname,
   paneContentRoute,
-} from "./thread-detail/splitThreadNavigation";
+} from "@/lib/split-layout/splitThreadNavigation";
 import SplitWorkspaceRoute from "./SplitWorkspaceRoute";
 
 const workspaceLifecycle = vi.hoisted(() => ({ mounts: 0, unmounts: 0 }));

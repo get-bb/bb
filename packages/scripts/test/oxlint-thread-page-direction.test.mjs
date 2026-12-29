@@ -60,6 +60,12 @@ describe("bb/thread-page-direction", () => {
     ).toEqual([1, 2, 3, 4]);
   });
 
+  it("flags only imports of the thread screen in the app around the pages", async () => {
+    expect(await reportedLines("components/layout/App.tsx", IMPORTS)).toEqual([
+      1, 4,
+    ]);
+  });
+
   it("leaves the thread page itself alone", async () => {
     expect(
       await reportedLines("views/thread-detail/View.tsx", IMPORTS),

@@ -8,7 +8,11 @@ import { useThreadStorageLocation } from "@/hooks/queries/thread-panel-queries";
 import { useLiveFileOpenTargets } from "@/hooks/useLiveFileOpenTargets";
 import type { AppFilePreviewIntent } from "@/lib/app-navigation-host";
 import { resolveThreadLocalFileLink } from "@/lib/thread-local-file-links";
-import type { ThreadSecondaryPanelFileOpenOptions } from "@/views/thread-detail/useThreadSecondaryPanelVisibility";
+import type { FileOpenerOverride } from "@/lib/plugin-slot-resolvers";
+
+export interface ThreadSecondaryPanelFileOpenOptions {
+  viewer?: FileOpenerOverride;
+}
 
 type ResolveLocalFileLinkArgs = Parameters<
   typeof resolveThreadLocalFileLink

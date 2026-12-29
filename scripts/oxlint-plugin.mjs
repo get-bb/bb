@@ -256,17 +256,37 @@ const forkablePluginImports = {
   },
 };
 
+const threadScreenFolder = "views/thread-detail/";
 const threadPageFolders = [
-  "views/thread-detail/",
+  threadScreenFolder,
   "components/thread/banner/",
   "components/thread/composer/",
   "components/thread/pending-interactions/",
   "components/thread/queue/",
   "components/thread/timeline/",
 ];
-const threadPageParts = [
-  { folder: "components/promptbox/", name: "composer" },
-  { folder: "components/secondary-panel/", name: "side panel" },
+const threadPageNeighbors = [
+  {
+    folders: ["components/promptbox/"],
+    name: "composer",
+    pageFolders: threadPageFolders,
+  },
+  {
+    folders: ["components/secondary-panel/"],
+    name: "side panel",
+    pageFolders: threadPageFolders,
+  },
+  {
+    folders: [
+      "components/layout/",
+      "components/sidebar/",
+      "components/ui/",
+      "hooks/",
+      "lib/",
+    ],
+    name: "app around the pages",
+    pageFolders: [threadScreenFolder],
+  },
 ];
 
 const threadPageDirection = {
@@ -275,8 +295,11 @@ const threadPageDirection = {
       .replaceAll("\\", "/")
       .split("/apps/app/src/")
       .at(-1);
-    const part = threadPageParts.find(({ folder }) => file.startsWith(folder));
-    if (!part) return {};
+    const neighbor = threadPageNeighbors.find(({ folders }) =>
+      folders.some((folder) => file.startsWith(folder)),
+    );
+    if (!neighbor) return {};
+    const { name, pageFolders } = neighbor;
 
     function check(node) {
       const { source } = node;
@@ -286,10 +309,10 @@ const threadPageDirection = {
       const target = source.value.startsWith("@/")
         ? source.value.slice(2)
         : path.posix.join(path.posix.dirname(file), source.value);
-      if (threadPageFolders.some((folder) => `${target}/`.startsWith(folder))) {
+      if (pageFolders.some((folder) => `${target}/`.startsWith(folder))) {
         context.report({
           node,
-          message: `The ${part.name} is also used outside the thread page, so it cannot import ${target}. Take what it needs as a prop, or move the shared file out of the folders of the thread page.`,
+          message: `The ${name} is also used outside the thread page, so it cannot import ${target}. Take what it needs as a prop, or move the shared file out of the folders of the thread page.`,
         });
       }
     }

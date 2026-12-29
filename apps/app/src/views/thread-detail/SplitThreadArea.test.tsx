@@ -72,7 +72,7 @@ import {
   secondaryPanelWidthPercentAtom,
 } from "@/components/secondary-panel/threadSecondaryPanelAtoms";
 import { SplitThreadArea } from "./SplitThreadArea";
-import { applyThreadOpenToLayout } from "./splitThreadNavigation";
+import { applyThreadOpenToLayout } from "@/lib/split-layout/splitThreadNavigation";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { LocationProbe } from "@/test/location-probe";
 
