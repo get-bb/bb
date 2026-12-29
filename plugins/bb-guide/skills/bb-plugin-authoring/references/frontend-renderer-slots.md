@@ -41,10 +41,9 @@
   the connection, and shows its own message for a terminal that is starting or
   gone. Registration: `{ id, title, description?, component, preload? }`; bb
   calls `preload` when the user opens a panel that can hold terminals.
-  **Exclusive** (see exclusive-slots.md); the pick is `terminal.provider`, and
-  `__builtin__` draws the terminal built into the app, which also takes over
-  when the component crashes. bb's own terminal is the bundled
-  `plugins/terminals` plugin; copy it to make your own.
+  **Exclusive** (see exclusive-slots.md); the pick is `terminal.provider`. bb's
+  own terminal is the bundled `plugins/terminals` plugin, which also takes over
+  when another plugin's component crashes; copy it to make your own.
   Props: `{ session, isOpen, autoFocus, onAutoFocusHandled, findRequest,
   copyOnSelect, appearance, connect, dispatchAppCommandKey, openUrl, openFile,
   addToChat, onTitleChange, tapFeedback }`. Call `connect` once per `session.id`

@@ -4467,8 +4467,8 @@ global, other plugins' surfaces included; replacements receive
 - **Purpose:** bb's own terminal is the bundled `plugins/terminals` plugin
   (`bb--terminals`), built on this slot.
 - **Selection:** the shared exclusive-slot rule with `terminal.provider`.
-  `__builtin__` is the older copy in the app, which also takes over after a
-  crash. It stays for one release, and then the plugin is the only one.
+  The app has no terminal of its own: a saved `__builtin__` means the bundled one,
+  which also takes over when another plugin's terminal crashes.
 - **Core callers:** `apps/app/src/components/thread/terminal/TerminalHost.tsx`
   mounts it in thread panels, on the New thread screen, in plugin panels and in
   the setup guide's sign-in step.

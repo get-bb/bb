@@ -16,11 +16,7 @@ import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
 import { markPluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 import { settleLazyModules } from "@/test/lazy-modules";
-import {
-  drawTerminalsWith,
-  isDrawnByPlugin,
-  TERMINALS_UNDER_TEST,
-} from "@/test/fixtures/terminals-plugin";
+import { registerTerminalsPlugin } from "@/test/fixtures/terminals-plugin";
 
 const preferences = vi.hoisted(() => ({ terminalCopyOnSelect: true }));
 
@@ -75,8 +71,6 @@ function spyOnSuccessToasts() {
   return success;
 }
 
-let isPlugin = false;
-
 async function mountTerminal() {
   const open = Terminal.prototype.open;
   const opened = new Promise<Terminal>((resolve) => {
@@ -97,7 +91,6 @@ async function mountTerminal() {
   );
   const mountedTerminal = await settleLazyModules(opened);
   expect(view.container.querySelector(".xterm-screen")).not.toBeNull();
-  expect(isDrawnByPlugin(view.container)).toBe(isPlugin);
   await act(
     () =>
       new Promise<void>((resolve) => {
@@ -107,11 +100,8 @@ async function mountTerminal() {
   return { terminal: mountedTerminal, view };
 }
 
-describe.each(TERMINALS_UNDER_TEST)("clipboard in %s", (terminalUnderTest) => {
-  beforeEach(async () => {
-    isPlugin = terminalUnderTest === "the Terminals plugin";
-    await drawTerminalsWith(terminalUnderTest);
-  });
+describe("clipboard in a terminal", () => {
+  beforeEach(registerTerminalsPlugin);
 
   it("copies only the finished drag selection and shows one success notification", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
