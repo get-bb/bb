@@ -1197,6 +1197,76 @@ describe.concurrent("worktree host entry", () => {
     await harness.host.stop();
   });
 
+  it("keeps another thread's clean checkout when restoring a shared branch", async ({
+    onTestFinished,
+  }) => {
+    const { sourcePath, dataDir } =
+      await createSourceRepository(onTestFinished);
+    const harness = createHarness(dataDir);
+    onTestFinished(() => harness.host.stop());
+    const branchName = "bb/shared";
+    await git(sourcePath, "branch", branchName);
+    const restore = (pathKey: string) =>
+      harness.create({
+        ...createInput({
+          operationId: pathKey,
+          sourcePath,
+          pathKey,
+          branchName,
+        }),
+        branchMode: "reuse-existing",
+      });
+
+    const first = await restore("thr_first-2");
+    if (first.status !== "created") throw new Error(first.message);
+    const holder = await hostGit.findWorktreeForBranch(sourcePath, branchName);
+    expect(holder).not.toBeNull();
+    const second = await restore("thr_second-2");
+
+    expect(existsSync(join(first.path, ".git"))).toBe(true);
+    expect(await hostGit.findWorktreeForBranch(sourcePath, branchName)).toBe(
+      holder,
+    );
+    expect(second).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining("checked out in another worktree"),
+    });
+
+    expect(await restore("thr_first-3")).toMatchObject({ status: "created" });
+    expect(existsSync(first.path)).toBe(false);
+  });
+
+  it("keeps another thread's clean checkout when a worktree is named", async ({
+    onTestFinished,
+  }) => {
+    const { sourcePath, dataDir } =
+      await createSourceRepository(onTestFinished);
+    const harness = createHarness(dataDir);
+    onTestFinished(() => harness.host.stop());
+    const create = async (pathKey: string, branchName: string) => {
+      const created = await harness.create(
+        createInput({ operationId: pathKey, sourcePath, pathKey, branchName }),
+      );
+      if (created.status !== "created") throw new Error(created.message);
+      return created.path;
+    };
+    const first = await create("thr_first-1", "bb/shared");
+    const second = await create("thr_second-1", "bb/second");
+
+    expect(
+      await harness.nameBranch({
+        operationId: "name",
+        sourcePath,
+        path: second,
+        branchName: "bb/shared",
+      }),
+    ).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining("checked out in another worktree"),
+    });
+    expect(existsSync(join(first, ".git"))).toBe(true);
+  });
+
   it("leaves a dirty earlier attempt alone when it holds the branch", async ({
     onTestFinished,
   }) => {

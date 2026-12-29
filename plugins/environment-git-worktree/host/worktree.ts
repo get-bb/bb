@@ -150,27 +150,42 @@ async function realpathOrResolved(target: string): Promise<string> {
   }
 }
 
-async function isPathInside(root: string, target: string): Promise<boolean> {
-  const relative = path.relative(
-    await realpathOrResolved(root),
-    await realpathOrResolved(target),
+async function worktreeOwner(
+  root: string,
+  worktreePath: string,
+): Promise<string | null> {
+  const inside = [
+    path.relative(root, worktreePath),
+    path.relative(
+      await realpathOrResolved(root),
+      await realpathOrResolved(worktreePath),
+    ),
+  ].find(
+    (relative) =>
+      relative !== "" &&
+      !relative.startsWith("..") &&
+      !path.isAbsolute(relative),
   );
-  return (
-    relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-  );
+  return inside?.split(path.sep)[0]?.replace(/-\d+$/u, "") ?? null;
 }
 
 async function removeAbandonedAttemptWorktree(args: {
   sourcePath: string;
   ownWorktreesRoot: string;
+  worktreePath: string;
   branchName: string;
   onProgress: ProgressCallback | undefined;
   signal: AbortSignal | undefined;
 }): Promise<void> {
   const holder = await findWorktreeForBranch(args.sourcePath, args.branchName);
-  if (holder === null || !(await isPathInside(args.ownWorktreesRoot, holder))) {
-    return;
-  }
+  if (holder === null) return;
+  const owner = await worktreeOwner(args.ownWorktreesRoot, holder);
+  if (owner === null) return;
+  if (owner !== (await worktreeOwner(args.ownWorktreesRoot, args.worktreePath)))
+    throw new WorkspaceError(
+      "branch_in_use",
+      `Branch ${args.branchName} is checked out in another worktree at ${holder}, so it was left alone. Switch that worktree to another branch or remove it, then try again.`,
+    );
   throwIfProvisionAborted(args.signal);
   const status = await runGit(["status", "--porcelain"], {
     cwd: holder,
@@ -648,6 +663,7 @@ export async function createWorktree(
     await removeAbandonedAttemptWorktree({
       sourcePath: args.sourcePath,
       ownWorktreesRoot: args.ownWorktreesRoot,
+      worktreePath: args.targetPath,
       branchName,
       onProgress: args.onProgress,
       signal: args.signal,
@@ -770,6 +786,7 @@ export async function nameWorktreeBranch(args: {
   await removeAbandonedAttemptWorktree({
     sourcePath: args.sourcePath,
     ownWorktreesRoot: args.ownWorktreesRoot,
+    worktreePath: args.path,
     branchName: args.branchName,
     onProgress: args.onProgress,
     signal: args.signal,
