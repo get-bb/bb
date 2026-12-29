@@ -5,6 +5,7 @@ import {
   ThreadListVisibilityMenuItems,
   type ThreadListVisibilityGroup,
 } from "./ThreadListVisibility.js";
+import { ArchivedThreadsDrawer } from "./ArchivedThreadsDrawer.js";
 import { SidebarDraftPresenceSync } from "./sidebarDraftPresence.js";
 import {
   memo,
@@ -1320,7 +1321,6 @@ function ProjectListComponent({
     sections,
     projects,
     personalProject,
-    archived,
     page,
     projectNamesById,
   } = useSidebarData();
@@ -1833,33 +1833,15 @@ function ProjectListComponent({
                 : "Load more threads"}
           </Button>
         )}
-        {archived !== null && (
-          <>
-            {status === "ready" && archived.status !== "ready" && (
-              <div role="status">
-                {archived.status === "error"
-                  ? "Archived threads unavailable"
-                  : "Loading archived threads…"}
-              </div>
-            )}
-            {archived.hasNextPage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={archived.isFetchingNextPage}
-                onClick={() => void archived.fetchNextPage()}
-                aria-label="Load more archived threads"
-              >
-                {archived.isFetchingNextPage
-                  ? "Loading…"
-                  : archived.isFetchNextPageError
-                    ? "Retry loading"
-                    : "Show more"}
-              </Button>
-            )}
-          </>
-        )}
       </ProjectListShell>
+      <ArchivedThreadsDrawer
+        selectedThreadId={selectedThreadId}
+        collapsedThreadIds={collapsedThreadIds}
+        collapsedEnvironmentIds={collapsedEnvironmentIds}
+        onProjectSelect={onProjectSelect}
+        onToggleThreadCollapsed={toggleThreadCollapsed}
+        onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
+      />
       {sectionCreateDialog}
       {sectionDeleteDialogContent}
     </SidebarHeaderActionsProvider>

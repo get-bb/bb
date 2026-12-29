@@ -165,6 +165,64 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
+  it("lists archived threads in a drawer that starts closed, latest first", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    const fetchNextPage = vi.fn(async () => {});
+    renderList(
+      {},
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [],
+          threads: [
+            makeSidebarThread({
+              id: "thr_old",
+              projectId: "proj_app",
+              title: "Archived first",
+              archivedAt: 10,
+              createdAt: 9,
+            }),
+            makeSidebarThread({
+              id: "thr_new",
+              projectId: "proj_web",
+              title: "Archived last",
+              archivedAt: 20,
+              createdAt: 1,
+            }),
+          ],
+          archived: {
+            status: "ready",
+            hasNextPage: true,
+            isFetchingNextPage: false,
+            isFetchNextPageError: false,
+            fetchNextPage,
+          },
+        },
+      },
+    );
+    const drawer = await screen.findByTestId("sidebar-archived-drawer");
+    const toggle = within(drawer).getByRole("button", { name: "Archived" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(drawer).queryByText("Archived last")).toBeNull();
+
+    fireEvent.click(toggle);
+    await within(drawer).findByText("Archived last");
+    expect(
+      Array.from(drawer.querySelectorAll("[data-sidebar-thread-id]"), (row) =>
+        row.getAttribute("data-sidebar-thread-id"),
+      ),
+    ).toEqual(["thr_new", "thr_old"]);
+    fireEvent.click(
+      within(drawer).getByRole("button", {
+        name: "Show more archived threads",
+      }),
+    );
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(toggle);
+    expect(within(drawer).queryByText("Archived last")).toBeNull();
+  });
+
   it.each([false, true])(
     "offers Load more in Custom without replacing pinned rows (mobile: %s)",
     async (mobile) => {
