@@ -113,6 +113,7 @@
     "version": "1.0",
     "members": {
       "background": "slot 38576924f34f",
+      "pluginPage": "slot 38576924f34f",
       "searchVisibility": "slot 38576924f34f",
       "section": "slot 12e5f2013089"
     }

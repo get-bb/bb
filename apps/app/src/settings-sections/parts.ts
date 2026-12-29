@@ -1,5 +1,8 @@
 import { createElement, use, type ComponentType } from "react";
-import type { SettingsVisibilityProps } from "@/lib/settings-slots";
+import type {
+  SettingsPluginPageProps,
+  SettingsVisibilityProps,
+} from "@/lib/settings-slots";
 
 function loadedOnce<Module>(load: () => Promise<Module>) {
   let loaded: Module | null = null;
@@ -27,6 +30,10 @@ const visibilities = loadedOnce(
   () => import("@/components/settings/settings-section-visibility"),
 );
 
+const pluginPages = loadedOnce(
+  () => import("@/components/plugin/PluginSettingsSections"),
+);
+
 export const loadSettingsViews = views.load;
 export const loadSettingsVisibilities = visibilities.load;
 
@@ -44,4 +51,11 @@ export function sectionVisibility(
   return function SettingsVisibilityPart(props) {
     return createElement(visibilities.useModule()[name], props);
   };
+}
+
+export function SettingsPluginPage(props: SettingsPluginPageProps) {
+  return createElement(
+    pluginPages.useModule().PluginPageSettingsSections,
+    props,
+  );
 }

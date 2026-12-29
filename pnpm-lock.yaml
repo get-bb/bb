@@ -7188,6 +7188,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
       sonner:
         specifier: ^2.0.8
         version: 2.0.8(patch_hash=1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7222,6 +7225,9 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      '@types/qrcode':
+        specifier: ^1.5.6
+        version: 1.5.6
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3

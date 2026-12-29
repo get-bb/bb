@@ -14,6 +14,7 @@ const settingsChanges = [
   "thread-deleted",
   "archived-changed",
   "parent-changed",
+  "people-changed",
 ] as const;
 export type SettingsChange = (typeof settingsChanges)[number];
 export const isSettingsChange = (change: string): change is SettingsChange =>
@@ -45,12 +46,18 @@ export type SettingsVisibilityProps = {
   readonly onHiddenChange: (titles: readonly string[]) => void;
 };
 
+export type SettingsPluginPageProps = {
+  readonly page: "people" | "mobile";
+  readonly pluginId?: string;
+};
+
 export const SettingsView = defineService(
   "bb--settings/view",
   {
     section: slot<{}, SettingsSectionData>(),
     searchVisibility: plainSlot<SettingsVisibilityProps>(),
     background: plainSlot(),
+    pluginPage: plainSlot<SettingsPluginPageProps>(),
   },
   { on: "app" },
 );

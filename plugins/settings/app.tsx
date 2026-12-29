@@ -1,6 +1,8 @@
 import {
+  Access,
   AiServices,
   Navigate,
+  People,
   Projects,
   Providers,
   System,
@@ -13,12 +15,18 @@ import {
   aiServicesSection,
   archivedSection,
   communitySection,
+  devicesSection,
   experimentsSection,
+  mobileSection,
+  peopleSection,
   providersSection,
 } from "./sections";
 
 const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
+const MobileSettings = lazy(() => import("./sections/mobile"));
+const DevicesSettings = lazy(() => import("./sections/devices"));
+const PeopleSettings = lazy(() => import("./sections/people"));
 const ArchivedThreads = lazy(() => import("./sections/archived"));
 const Community = lazy(() => import("./sections/community"));
 const Experiments = lazy(() => import("./sections/experiments"));
@@ -30,8 +38,10 @@ const ExperimentsVisibility = lazy(() =>
 
 export default definePlugin({
   inject: [
+    Access,
     AiServices,
     Navigate,
+    People,
     Projects,
     Providers,
     Settings,
@@ -52,6 +62,24 @@ export default definePlugin({
       order: 20,
       data: aiServicesSection,
       component: AiServicesSettings,
+    });
+    section.add({
+      id: "mobile",
+      order: 90,
+      data: mobileSection,
+      component: MobileSettings,
+    });
+    section.add({
+      id: "devices",
+      order: 100,
+      data: devicesSection,
+      component: DevicesSettings,
+    });
+    section.add({
+      id: "people",
+      order: 110,
+      data: peopleSection,
+      component: PeopleSettings,
     });
     section.add({
       id: "experiments",

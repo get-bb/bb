@@ -9,14 +9,11 @@ import { browserSection } from "./browser";
 import { filesSection } from "./files";
 import { projectsSection } from "./projects";
 import { machinesSection } from "./machines";
-import { mobileSection } from "./mobile";
-import { devicesSection } from "./devices";
-import { peopleSection } from "./people";
 import { environmentVariablesSection } from "./environment-variables";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
-import { sectionView, sectionVisibility } from "./parts";
+import { sectionView, sectionVisibility, SettingsPluginPage } from "./parts";
 
 const sectionOrder: readonly ExperimentalSettingsSection[] = [
   "general",
@@ -63,12 +60,6 @@ const sections = {
     data: machinesSection,
     component: sectionView("MachinesSettings"),
   },
-  mobile: { data: mobileSection, component: sectionView("MobileAppSection") },
-  devices: {
-    data: devicesSection,
-    component: sectionView("DevicesSettingsSection"),
-  },
-  people: { data: peopleSection, component: sectionView("PeopleSettings") },
   "environment-variables": {
     data: environmentVariablesSection,
     component: sectionView("MachineEnvironmentSettings"),
@@ -140,6 +131,12 @@ export const coreSettingsSlots = [
     "files",
     0,
     sectionView("KeepLocalOpenTargetsLoaded"),
+  ),
+  contribution(
+    SETTINGS_SLOTS.pluginPage,
+    "plugin-sections",
+    0,
+    SettingsPluginPage as ComponentType<object>,
   ),
 ];
 

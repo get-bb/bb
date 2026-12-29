@@ -13,10 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
-import {
-  MachineAccessSettings,
-  MobileServerAccess,
-} from "@/components/machines/MachineAccessSettings";
+import { MachineAccessSettings } from "@/components/machines/MachineAccessSettings";
 
 type SystemConfig = ReturnType<typeof makeSystemConfig>;
 type ServerAccessProvider = SystemConfig["serverAccess"]["providers"][number];
@@ -241,39 +238,4 @@ it("follows a plugin route through setup, readiness, and failure, leaving remova
   expect(namesIn("Routes")).toEqual(["Relay"]);
   expect(within(relayRow()).getByText("Credential revoked")).toBeTruthy();
   expect(within(relayRow()).getByRole("link", { name: "Fix" })).toBeTruthy();
-});
-
-it("shows the phone only ready routes, and every plugin route's section", () => {
-  render(
-    <TooltipProvider>
-      <MemoryRouter>
-        <MobileServerAccess
-          renderPluginSettings={(pluginId) => <p>{`${pluginId} pairing`}</p>}
-        />
-      </MemoryRouter>
-    </TooltipProvider>,
-  );
-  expect(screen.getByText(/No route is ready yet/)).toBeTruthy();
-  expect(screen.getByText("relay-plugin pairing")).toBeTruthy();
-
-  setProviders([
-    {
-      ...LAN,
-      availability: { status: "available", serverUrl: "http://10.0.0.5:1" },
-      urls: ["http://10.0.0.5:1"],
-    },
-    {
-      ...RELAY,
-      availability: { status: "available", serverUrl: "https://r.example" },
-      urls: ["https://r.example"],
-    },
-    MANUAL,
-  ]);
-  const ready = screen.getByRole("list", { name: "Ready routes" });
-  expect(
-    within(ready)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent),
-  ).toEqual(["Local networkhttp://10.0.0.5:1", "Relayhttps://r.example"]);
-  expect(screen.getByText("relay-plugin pairing")).toBeTruthy();
 });

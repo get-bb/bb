@@ -1,7 +1,7 @@
 import type { ServerAccessStatus } from "@bb/server-contract";
 import { MANUAL_SERVER_ACCESS_PROVIDER_ID, type AppSettings } from "@bb/domain";
 import { isLocalOnlyUrl } from "@/lib/loopback-hostname";
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
@@ -656,98 +656,6 @@ function AddRouteRow({
         )}
       </div>
     </SettingsRow>
-  );
-}
-
-export function MobileServerAccess({
-  renderPluginSettings,
-}: {
-  renderPluginSettings: (pluginId: string) => ReactNode;
-}) {
-  const machineAccess = useMachineAccess();
-  return (
-    <MobileServerAccessContent
-      machineAccess={machineAccess}
-      renderPluginSettings={renderPluginSettings}
-    />
-  );
-}
-
-export function MobileServerAccessContent({
-  machineAccess,
-  renderPluginSettings,
-}: {
-  machineAccess: MachineAccessState;
-  renderPluginSettings: (pluginId: string) => ReactNode;
-}) {
-  const title = "Connect your phone";
-  const readyRoutes = machineAccess.routes.filter(
-    (route) => route.provider.availability.status === "available",
-  );
-  return (
-    <section aria-label={title} className="space-y-3">
-      <div>
-        <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="mt-1 text-xs text-subtle-foreground">
-          Your phone reaches bb over the same routes as your machines.{" "}
-          <Link
-            className="underline underline-offset-2 hover:text-foreground"
-            to={getSettingsTargetPath({ section: "machines" })}
-          >
-            Change routes
-          </Link>
-        </p>
-      </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="px-4 py-3">
-          {machineAccess.access === undefined ? (
-            <MachineAccessLoading />
-          ) : readyRoutes.length === 0 ? (
-            <p className="text-sm text-subtle-foreground">
-              No route is ready yet. Set one up in{" "}
-              <Link
-                className="underline underline-offset-2 hover:text-foreground"
-                to={getSettingsTargetPath({ section: "machines" })}
-              >
-                Settings → Machines
-              </Link>
-              .
-            </p>
-          ) : (
-            <ul
-              aria-label="Ready routes"
-              className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2"
-            >
-              {readyRoutes.map(({ provider }) => (
-                <li
-                  key={provider.id}
-                  aria-label={provider.displayName}
-                  className="col-span-2 grid grid-cols-subgrid items-baseline text-sm"
-                >
-                  <span className="shrink-0 text-foreground">
-                    {provider.displayName}
-                  </span>
-                  {provider.urls.length > 0 ? (
-                    <RouteAddresses urls={provider.urls} />
-                  ) : (
-                    <span className="min-w-0 break-words text-xs text-subtle-foreground [overflow-wrap:anywhere]">
-                      {provider.description}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {machineAccess.routes.map(({ provider }) =>
-            provider.pluginId === null ? null : (
-              <Fragment key={provider.id}>
-                {renderPluginSettings(provider.pluginId)}
-              </Fragment>
-            ),
-          )}
-        </div>
-      </div>
-    </section>
   );
 }
 

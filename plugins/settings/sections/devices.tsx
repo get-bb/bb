@@ -1,60 +1,73 @@
-import type {
-  AccessCredential,
-  AccessPairing,
-  SetRequireSignInResponse,
-} from "@bb/sdk/browser";
-import { ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE } from "@bb/server-contract";
+import {
+  ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE,
+  type AccessCredential,
+  type AccessPairing,
+  type SetRequireSignInResponse,
+} from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { Pill } from "@bb/shared-ui/pill";
 import { Switch } from "@bb/shared-ui/switch";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { pairingLink } from "@/components/access/pairing-code";
-import { redeemPairingCode } from "@/components/access/redeem-pairing";
-import { CopyButton } from "@/components/ui/copy-button";
 import {
   SettingsRow,
   SettingsRowList,
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
-import { getHttpErrorMessage, asHttpError } from "@/lib/http-error";
 import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
-import {
-  accessCredentialsQueryKey,
-  invalidateAccessCredentials,
-} from "@/hooks/cache-owners/access-credentials-cache-owner";
-import { writeCachedRequireSignIn } from "@/hooks/cache-owners/system-config-cache-owner";
-import { useIsMember } from "@/lib/membership";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
-import { getBbDesktopInfo } from "@/lib/bb-desktop";
-import { sdk } from "@/lib/sdk";
+import { Access, type Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { useSystemConfig } from "../shared/config";
+import { CopyButton } from "../shared/copy-button";
+import { httpErrorCode, httpErrorText } from "../shared/error-text";
+import { useIsMember } from "../shared/membership";
+import { withQueries } from "../shared/queries";
 
-function errorText(error: unknown): string {
-  const httpError = asHttpError(error);
-  return (
-    (httpError === null ? null : getHttpErrorMessage(httpError)) ??
-    "Request failed."
-  );
+type AccessCalls = Client<typeof Access, "app">;
+
+const CREDENTIALS_KEY = ["access", "credentials"];
+const NOT_A_DEVICE_TARGET = "not_device_target";
+
+type PairServer = (request: {
+  code: string;
+}) => Promise<{ ok: true } | { ok: false; code: string; message: string }>;
+
+async function redeemPairingCode(
+  access: AccessCalls,
+  code: string,
+): Promise<void> {
+  const desktop: unknown = Reflect.get(window, "bbDesktop");
+  if (
+    typeof desktop === "object" &&
+    desktop !== null &&
+    "pairServer" in desktop
+  ) {
+    const { pairServer } = desktop as { pairServer: PairServer };
+    const result = await pairServer.call(desktop, { code });
+    if (result.ok) return;
+    if (result.code !== NOT_A_DEVICE_TARGET) throw new Error(result.message);
+  }
+  await access.redeemPairing({ kind: "browser", code });
 }
 
 async function changeRequireSignIn(
+  access: AccessCalls,
   enabled: boolean,
 ): Promise<SetRequireSignInResponse> {
   try {
-    return await sdk.experimental_access.setRequireSignIn({ enabled });
+    return await access.setRequireSignIn({ enabled });
   } catch (error) {
-    if (
-      asHttpError(error)?.code !== ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE
-    ) {
+    if (httpErrorCode(error) !== ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE) {
       throw error;
     }
   }
-  const pairing = await sdk.experimental_access.createPairing();
-  await redeemPairingCode(pairing.code, getBbDesktopInfo());
-  return sdk.experimental_access.setRequireSignIn({ enabled });
+  const pairing = await access.createPairing();
+  await redeemPairingCode(access, pairing.code);
+  return access.setRequireSignIn({ enabled });
 }
 
 function useNow(intervalMs: number): number {
@@ -113,7 +126,7 @@ function isLoopbackOrigin(origin: string): boolean {
 }
 
 function usePairingLinkOrigin(): string | null {
-  const serverUrl = useSystemConfig().data?.serverUrl ?? null;
+  const serverUrl = useSystemConfig()?.serverUrl ?? null;
   if (!isLoopbackOrigin(window.location.origin)) return window.location.origin;
   return serverUrl !== null && !isLoopbackOrigin(serverUrl)
     ? new URL(serverUrl).origin
@@ -134,7 +147,9 @@ function PairingPanel({
   const expired = remainingMs <= 0;
   const linkOrigin = usePairingLinkOrigin();
   const link =
-    linkOrigin === null ? null : pairingLink(linkOrigin, pairing.code);
+    linkOrigin === null
+      ? null
+      : `${linkOrigin}/pair#code=${encodeURIComponent(pairing.code)}`;
   return (
     <div className="@container/device-pairing min-w-0">
       <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-recessed/50 px-3 py-3 @min-[32rem]/device-pairing:flex-row @min-[32rem]/device-pairing:items-start">
@@ -265,41 +280,53 @@ function SignInNote() {
   );
 }
 
-export function DevicesSettingsSection() {
+function DevicesSettings() {
+  const access = useService(Access);
   const queryClient = useQueryClient();
   const now = useNow(60_000);
   const isMember = useIsMember();
-  const requireSignIn = useSystemConfig().data?.requireSignIn ?? false;
+  const config = useSystemConfig();
+  const latestConfig = useLatestRef(config);
+  const [saved, setSaved] = useState<{
+    over: typeof config;
+    requireSignIn: boolean;
+  } | null>(null);
+  const requireSignIn =
+    saved !== null && saved.over === config
+      ? saved.requireSignIn
+      : (config?.requireSignIn ?? false);
   const change = useMutation({
-    mutationFn: changeRequireSignIn,
+    mutationFn: (enabled: boolean) => changeRequireSignIn(access, enabled),
     meta: { errorMessage: "Could not change whether bb requires sign-in." },
     onSuccess: (result) => {
-      writeCachedRequireSignIn(queryClient, result.requireSignIn);
-      invalidateAccessCredentials(queryClient);
+      setSaved({
+        over: latestConfig.current,
+        requireSignIn: result.requireSignIn,
+      });
+      void queryClient.invalidateQueries({ queryKey: CREDENTIALS_KEY });
     },
   });
   const checked = change.isPending ? change.variables : requireSignIn;
   const credentials = useQuery({
-    queryKey: accessCredentialsQueryKey,
-    queryFn: ({ signal }) =>
-      sdk.experimental_access.listCredentials({ signal }),
+    queryKey: CREDENTIALS_KEY,
+    queryFn: ({ signal }) => access.listCredentials({ signal }),
   });
   const [pairing, setPairing] = useState<AccessPairing | null>(null);
   const mint = useMutation({
-    mutationFn: () => sdk.experimental_access.createPairing(),
+    mutationFn: () => access.createPairing(),
     meta: { errorMessage: "Could not make a pairing code." },
     onSuccess: setPairing,
   });
   const revoke = useMutation({
     mutationFn: (credential: AccessCredential) =>
-      sdk.experimental_access.revokeCredential({ id: credential.id }),
+      access.revokeCredential(credential.id),
     meta: { errorMessage: "Could not revoke that device." },
     onSuccess: (_result, credential) => {
       if (credential.current) {
         window.location.reload();
         return;
       }
-      invalidateAccessCredentials(queryClient);
+      void queryClient.invalidateQueries({ queryKey: CREDENTIALS_KEY });
     },
   });
 
@@ -382,7 +409,7 @@ export function DevicesSettingsSection() {
           </p>
         ) : credentials.isError ? (
           <p className="text-sm text-destructive" role="alert">
-            {errorText(credentials.error)}
+            {httpErrorText(credentials.error) ?? "Request failed."}
           </p>
         ) : list.length === 0 ? (
           <p className="text-sm text-subtle-foreground">
@@ -407,3 +434,5 @@ export function DevicesSettingsSection() {
     </>
   );
 }
+
+export default withQueries(DevicesSettings);

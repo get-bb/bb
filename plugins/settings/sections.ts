@@ -69,6 +69,61 @@ export const experimentsSection: SettingsSectionData = {
   },
 };
 
+export const mobileSection: SettingsSectionData = {
+  label: "Mobile",
+  icon: "Smartphone",
+  search: {
+    keywords: ["phone", "ios", "iphone", "android", "testflight", "apk"],
+    settings: [],
+  },
+};
+
+export const devicesSection: SettingsSectionData = {
+  label: "Devices",
+  icon: "SquareUnlock02",
+  description: "Sign in other browsers, phones and computers to this bb.",
+  experiments: ["serverRoutes", "sharing"],
+  search: {
+    keywords: [
+      "sign in",
+      "sign out",
+      "pairing code",
+      "access",
+      "revoke",
+      "browsers",
+      "lan",
+      "tailscale",
+    ],
+    settings: [
+      {
+        title: "Sign in another device",
+        keywords: ["pair", "qr code", "pairing code"],
+      },
+      { title: "Signed-in devices", keywords: ["revoke", "sign out"] },
+    ],
+  },
+};
+
+export const peopleSection: SettingsSectionData = {
+  label: "People",
+  icon: "UserRound",
+  description: "Invite people to this bb and choose what they can do.",
+  experiments: ["sharing"],
+  search: {
+    keywords: [
+      "share",
+      "sharing",
+      "invite",
+      "members",
+      "team",
+      "roles",
+      "multiplayer",
+      "access",
+    ],
+    settings: [],
+  },
+};
+
 export const communitySection: SettingsSectionData = {
   label: "Help & community",
   icon: "MessageSquare",

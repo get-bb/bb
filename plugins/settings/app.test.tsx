@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { defaultAppSettings, defaultExperiments } from "@bb/domain";
-import { Navigate, Projects, System, Threads } from "@get-bb/plugin";
+import { Access, Navigate, Projects, System, Threads } from "@get-bb/plugin";
 import {
   addedTo,
   fakeInApp,
@@ -26,7 +26,8 @@ const updateExperiments = vi.fn(() => new Promise<never>(() => {}));
 const openUrl = vi.fn(() => true);
 const app = await loadPluginApp(() => import("./app"), {
   core: [
-    fakeInApp(Navigate, { openUrl }),
+    fakeInApp(Access, { listCredentials: async () => ({ credentials: [] }) }),
+    fakeInApp(Navigate, { openUrl, settingsHref: () => "/settings" }),
     fakeInApp(Projects, { observe: () => always([] as never) }),
     fakeInApp(Threads, { list: async () => [] }),
     fakeInApp(System, {

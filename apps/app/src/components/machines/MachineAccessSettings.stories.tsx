@@ -1,8 +1,5 @@
 import type { ServerAccessStatus } from "@bb/server-contract";
-import {
-  MachineAccessSettingsContent,
-  MobileServerAccessContent,
-} from "@/components/machines/MachineAccessSettings";
+import { MachineAccessSettingsContent } from "@/components/machines/MachineAccessSettings";
 import {
   CONNECT_PAIRED,
   CONNECT_UNAVAILABLE,
@@ -145,28 +142,6 @@ export function Section() {
             disabled: true,
             saving: true,
           })}
-        />
-      </StoryRow>
-      <StoryRow
-        label="phone summary, nothing ready"
-        hint="Settings → Mobile before any route is set up"
-      >
-        <MobileServerAccessContent
-          machineAccess={machineAccessState(CONNECT_UNPAIRED)}
-          renderPluginSettings={() => null}
-        />
-      </StoryRow>
-      <StoryRow
-        label="phone summary"
-        hint="Settings → Mobile lists ready routes; plugin routes add their pairing section"
-      >
-        <MobileServerAccessContent
-          machineAccess={machineAccessState(LAN_ON)}
-          renderPluginSettings={(pluginId) => (
-            <p className="rounded-md border border-border px-3 py-2 text-xs text-subtle-foreground">
-              Settings from the {pluginId} plugin
-            </p>
-          )}
         />
       </StoryRow>
     </StoryCard>

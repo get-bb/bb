@@ -7,6 +7,7 @@ import {
   createClientRegistry,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { createAppWorkspace, providerResources } from "@/lib/app-resources";
+import { createAppOutlet } from "@/components/plugin/AppOutlet";
 import { createAppThreads } from "@/lib/app-threads";
 import { getPluginBoundSdk } from "@/lib/plugin-bound-sdk";
 import { sdk } from "@/lib/sdk";
@@ -16,6 +17,10 @@ import {
   type RpcQueryHost,
 } from "@get-bb/plugin-sdk/internal/rpc-query-host";
 
+function providersOnly(client: QueryClient, signal: AbortSignal): object {
+  return { "@bb/providers": providerResources(client, signal) };
+}
+
 export function collectFixturePlugin(
   pluginId: string,
   definition: PluginAppDefinition,
@@ -23,6 +28,10 @@ export function collectFixturePlugin(
   call: RpcQueryHost["call"] = async (id, method) => {
     throw new Error(`Unexpected call to ${id}: ${method}`);
   },
+  resources: (
+    client: QueryClient,
+    signal: AbortSignal,
+  ) => object = providersOnly,
 ) {
   const realtime = (id: string) => appRealtime(id, signal, () => () => {});
   const queryClient = new QueryClient({
@@ -41,7 +50,7 @@ export function collectFixturePlugin(
     createAppThreads(queryClient, signal),
     {
       "@bb/sdk": getPluginBoundSdk(sdk, pluginId, queryClient),
-      "@bb/providers": providerResources(queryClient, signal),
+      ...resources(queryClient, signal),
       "@bb/realtime": realtime(pluginId),
       ...appActions(
         signal,
@@ -54,7 +63,7 @@ export function collectFixturePlugin(
   const collected = collectPluginAppRegistrations(
     definition,
     undefined,
-    undefined,
+    createAppOutlet,
     { signal, call },
     clients.binding,
     {

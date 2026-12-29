@@ -35,10 +35,10 @@ import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { setMembership } from "@/lib/membership";
 import { sdk } from "@/lib/sdk";
 
-vi.mock(
-  "@/hooks/queries/system-queries",
-  () => import("@/test/question-shortcuts-system-queries-mock"),
-);
+vi.mock("@/hooks/queries/system-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/queries/system-queries")>()),
+  ...(await import("@/test/question-shortcuts-system-queries-mock")),
+}));
 vi.mock("@/lib/bb-desktop", () => ({ getBbDesktopInfo: () => null }));
 const pane = vi.hoisted(() => ({ isFocused: true }));
 vi.mock("@/views/thread-detail/PaneContext", () => ({

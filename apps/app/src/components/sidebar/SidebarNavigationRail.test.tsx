@@ -124,7 +124,8 @@ vi.mock("@/hooks/useUpdateInventory", () => ({
     isLoading: false,
   }),
 }));
-vi.mock("@/hooks/queries/system-queries", () => ({
+vi.mock("@/hooks/queries/system-queries", async (original) => ({
+  ...(await original<typeof import("@/hooks/queries/system-queries")>()),
   useSystemProviders: () => ({ data: [] }),
   useSystemConfig: () => ({ data: undefined }),
 }));

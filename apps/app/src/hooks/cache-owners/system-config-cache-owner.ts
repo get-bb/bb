@@ -1,5 +1,4 @@
 import { cancelOptimisticQueries } from "./optimistic-query-cancellation";
-import { setQueryDataOverInFlightFetch } from "./cache-effect-utils";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   applyAppKeybindingOverrides,
@@ -166,16 +165,4 @@ export function rollbackExperimentsCacheTransaction({
     ...current,
     experiments: { ...current.experiments, ...reverted },
   });
-}
-
-export function writeCachedRequireSignIn(
-  queryClient: QueryClient,
-  requireSignIn: boolean,
-): void {
-  setQueryDataOverInFlightFetch<SystemConfigResponse>(
-    queryClient,
-    systemConfigQueryKey(),
-    (current) =>
-      current === undefined ? current : { ...current, requireSignIn },
-  );
 }
