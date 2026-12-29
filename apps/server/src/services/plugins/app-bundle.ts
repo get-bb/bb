@@ -196,7 +196,7 @@ async function loadPluginIconAsset(
   path: string,
 ): Promise<PluginBrandingAssetSnapshot> {
   const bytes = await readFile(path);
-  assertValidPluginIconSvg(bytes, `bb.branding.experimental_icons["${name}"]`);
+  assertValidPluginIconSvg(bytes, `bb.branding.icons["${name}"]`);
   const hash = brandingAssetHash(bytes);
   return {
     url: `/api/v1/plugins/${encodeURIComponent(pluginId)}/assets/icons/${encodeURIComponent(name)}.svg?h=${hash}`,

@@ -19,7 +19,7 @@ const DECLARED_ICON_NAMES = Object.keys(
     .object({
       bb: z.object({
         branding: z.object({
-          experimental_icons: z.record(z.string(), z.string()),
+          icons: z.record(z.string(), z.string()),
         }),
       }),
     })
@@ -27,7 +27,7 @@ const DECLARED_ICON_NAMES = Object.keys(
       JSON.parse(
         readFileSync(new URL("./package.json", import.meta.url), "utf8"),
       ),
-    ).bb.branding.experimental_icons,
+    ).bb.branding.icons,
 );
 
 function customAgents(...agents: unknown[]): string {

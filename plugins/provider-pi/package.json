@@ -17,7 +17,7 @@
     "server": "./server.ts",
     "host": "./src/host.ts",
     "app": "./app.tsx",
-    "experimental_providers": [
+    "providers": [
       {
         "kind": "agent",
         "id": "pi",

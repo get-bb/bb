@@ -272,7 +272,9 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "threadTimelineResponseSchema.rows.contentDeferred",
       "threadTimelineResponseSchema.timelinePage.olderRowUpdates.contentDeferred",
       "threadTimelineResponseSchema.rows.outputPreview",
+      "threadTimelineResponseSchema.rows.outputPreview.fullOutputAvailability",
       "threadTimelineResponseSchema.timelinePage.olderRowUpdates.outputPreview",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.outputPreview.fullOutputAvailability",
     ],
   },
   {

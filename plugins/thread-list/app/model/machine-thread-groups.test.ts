@@ -36,7 +36,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_b",
           name: "host_b",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
       createThread({ id: "thr_2", host: null }),
@@ -45,7 +45,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_gone",
           name: "host_gone",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
       createThread({
@@ -53,7 +53,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_a",
           name: "host_a",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
       createThread({
@@ -61,7 +61,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_b",
           name: "host_b",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
     ];
@@ -93,7 +93,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_b",
           name: "host_b",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
     ];
@@ -115,7 +115,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_b",
           name: "host_b",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
       createThread({
@@ -123,7 +123,7 @@ describe("buildMachineThreadGroups", () => {
         host: {
           id: "host_a",
           name: "host_a",
-          experimental_icon: "machine:unknown",
+          icon: "machine:unknown",
         },
       }),
     ];

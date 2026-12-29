@@ -65,7 +65,7 @@ it("starts an exported bridge with its plugin-scoped directories", async () => {
   const fixture = await createFixture(
     [
       "let context = null;",
-      "export const experimental_providerBridge = {",
+      "export const providerBridge = {",
       "  experimental_apiVersion: 1,",
       "  start(value) { context = value; },",
       "  handleLine(line) {",
@@ -102,7 +102,7 @@ it("refuses an artifact with no bridge export, naming the plugin", async () => {
 
   expect(result.code).toBe(1);
   expect(result.stderr).toContain('plugin "provider-fixture"');
-  expect(result.stderr).toContain("experimental_providerBridge");
+  expect(result.stderr).toContain('exports no "providerBridge"');
 });
 
 it("refuses a bridge export from an unsupported api version", async () => {

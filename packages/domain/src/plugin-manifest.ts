@@ -45,6 +45,7 @@ const pluginBrandingSchema = z
       })
       .strict()
       .optional(),
+    icons: pluginBrandingIconsSchema.optional(),
     experimental_icons: pluginBrandingIconsSchema.optional(),
   })
   .strict()
@@ -76,22 +77,23 @@ const pluginBrandingSchema = z
     },
   );
 
+export const pluginManifestProvidersSchema = z.array(
+  z
+    .object({
+      kind: z.enum(["agent"]),
+      id: requiredManifestString,
+      displayName: requiredManifestString,
+    })
+    .strict(),
+);
+
 const pluginBbManifestSchema = z
   .object({
     name: requiredManifestString,
     description: requiredManifestString,
     branding: pluginBrandingSchema,
-    experimental_providers: z
-      .array(
-        z
-          .object({
-            kind: z.enum(["agent"]),
-            id: requiredManifestString,
-            displayName: requiredManifestString,
-          })
-          .strict(),
-      )
-      .optional(),
+    providers: pluginManifestProvidersSchema.optional(),
+    experimental_providers: pluginManifestProvidersSchema.optional(),
     server: requiredManifestString,
     app: requiredManifestString.optional(),
     host: requiredManifestString.optional(),
@@ -130,3 +132,18 @@ export const pluginPackageJsonSchema = z
   .passthrough();
 
 export type PluginPackageJson = z.infer<typeof pluginPackageJsonSchema>;
+
+/** The declared icons, with the name of the manifest field they came from. */
+export function pluginManifestIcons({
+  branding,
+}: Pick<PluginPackageJson["bb"], "branding">) {
+  return branding.icons === undefined
+    ? {
+        field: "bb.branding.experimental_icons",
+        icons: branding.experimental_icons ?? {},
+      }
+    : { field: "bb.branding.icons", icons: branding.icons };
+}
+export const pluginManifestProviders = (
+  bb: Pick<PluginPackageJson["bb"], "providers" | "experimental_providers">,
+) => bb.providers ?? bb.experimental_providers ?? [];

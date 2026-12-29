@@ -13,7 +13,7 @@
     "description": "Notifications for threads that need attention on mobile, web, and desktop",
     "branding": {
       "icon": "BellDot",
-      "experimental_icons": {
+      "icons": {
         "ringing": "./icons/ringing.svg",
         "off": "./icons/off.svg"
       }

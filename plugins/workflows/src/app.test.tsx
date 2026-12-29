@@ -5,9 +5,9 @@ import type { ComponentType } from "react";
 import {
   loadPluginApp,
   renderSlot,
-  type CapturedPluginApp,
+  type LoadedApp,
   type RenderSlotOptions,
-} from "@get-bb/plugin-sdk/testing/app";
+} from "@get-bb/plugin/testing/app";
 import { definePlugin } from "@get-bb/plugin/server";
 import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { threadRunsTag, Workflows, type WorkflowRunView } from "../contract.js";
@@ -41,7 +41,7 @@ async function refreshTags(threadId: string): Promise<string[]> {
 }
 
 async function mount<Props extends object>(
-  select: (app: CapturedPluginApp) => { component: ComponentType<Props> },
+  select: (app: LoadedApp) => { component: ComponentType<Props> },
   props: NoInfer<Props>,
   {
     rpc,
@@ -160,7 +160,7 @@ const run: WorkflowRunView = {
 };
 
 describe("workflow composer banner", () => {
-  const banner = (app: CapturedPluginApp) =>
+  const banner = (app: LoadedApp) =>
     app.composerCustomizations[0]!.banners![0]!;
 
   it("re-collapses the stack after every run finishes and new runs start", async () => {

@@ -61,14 +61,14 @@ function sidebarThread(id: string): SidebarThread {
     host: {
       id: "host-one",
       name: "Laptop",
-      experimental_icon: "machine:unknown",
+      icon: "machine:unknown",
     },
     createdAt: 1,
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: [],
+    statusChangedAt: 0,
+    workEnvironmentIds: [],
   };
 }
 

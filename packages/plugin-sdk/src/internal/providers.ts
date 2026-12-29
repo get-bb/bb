@@ -1,5 +1,11 @@
-import type { PluginProviders } from "@get-bb/plugin-sdk";
+import type {
+  PluginProviderDeclaration,
+  PluginProviderOptionDescriptor,
+  PluginProviders,
+} from "@get-bb/plugin-sdk";
 import type { Providers, ProviderModelsOptions } from "../providers.js";
+import type { ProviderOptionDescriptor } from "./plain-names.js";
+import { withPreviewNames } from "./preview-names.js";
 import { resourceId, scopedRequest, type ResolveSdk } from "./resources.js";
 export function providerCalls(
   resolve: ResolveSdk,
@@ -57,6 +63,12 @@ export function providerCalls(
   };
 }
 
+type V1ServerBridge = ReturnType<
+  NonNullable<PluginProviderDeclaration["experimental_serverBridge"]>
+>;
+const nativeOption = (option: ProviderOptionDescriptor) =>
+  withPreviewNames(option, ["icon"]) as PluginProviderOptionDescriptor;
+
 export function providerService(
   registrar: PluginProviders,
   resolve: ResolveSdk,
@@ -76,10 +88,20 @@ export function providerService(
         nativeSkillRoots,
         nativeCommandRoots,
         resolvesNativeRoots,
+        guidedSignIn,
+        serviceTiers,
+        reasoningLevels,
         ...rest
       } = declaration;
       return registrar.register({
         ...rest,
+        ...(serviceTiers && { serviceTiers: serviceTiers.map(nativeOption) }),
+        ...(reasoningLevels && {
+          reasoningLevels: reasoningLevels.map(nativeOption),
+        }),
+        ...(guidedSignIn === undefined
+          ? {}
+          : { internal_DO_NOT_USE_guidedSignIn: guidedSignIn }),
         ...(bridgeOptions === undefined
           ? {}
           : { experimental_bridgeOptions: bridgeOptions }),
@@ -91,7 +113,12 @@ export function providerService(
           : { experimental_placement: placement }),
         ...(serverBridge === undefined
           ? {}
-          : { experimental_serverBridge: serverBridge }),
+          : {
+              experimental_serverBridge: (...args) =>
+                withPreviewNames(serverBridge(...args), [
+                  "backgroundScriptStop",
+                ]) as V1ServerBridge,
+            }),
         ...(activeTurnDisplay === undefined
           ? {}
           : { experimental_activeTurnDisplay: activeTurnDisplay }),

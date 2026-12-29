@@ -204,6 +204,7 @@ import {
   reconcileComposerMentions,
   type ComposerHandleTarget,
 } from "../internal/composer-handle.js";
+import { withPlainNames } from "../internal/preview-names.js";
 import { composerDraftFromInsertParts } from "../internal/composer-draft-transforms.js";
 import { normalizePluginThreadRowStatus } from "../internal/composer-customization-validation.js";
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
@@ -2044,7 +2045,7 @@ function useTestSidebarThreads(
   ) {
     return sidebarThreads;
   }
-  return { ...sidebarThreads, experimental_page: undefined };
+  return withPlainNames({ ...sidebarThreads, experimental_page: undefined });
 }
 
 const testPluginSdkApp = {
@@ -3781,7 +3782,7 @@ export function renderSlot<
   const sidebarShortcuts = new Map(
     Object.entries(options.sidebarShortcuts ?? {}),
   );
-  const sidebarThreads: PluginSidebarThreadsState = {
+  const sidebarThreads: PluginSidebarThreadsState = withPlainNames({
     experimental_page: options.sidebarThreads?.experimental_page,
     experimental_archived:
       options.sidebarThreads?.experimental_archived ?? null,
@@ -3790,7 +3791,7 @@ export function renderSlot<
     experimental_hosts: options.sidebarThreads?.experimental_hosts ?? [],
     projects: options.sidebarThreads?.projects ?? [],
     sections: options.sidebarThreads?.sections ?? [],
-  };
+  });
   const providers: PluginProvidersState = {
     status: options.providers?.status ?? "ready",
     providers: options.providers?.providers ?? [],
@@ -4234,12 +4235,12 @@ export function renderSlot<
     realtimeHandlers,
     realtimeConnection,
     settingsState: { values: options.settings, isLoading: false },
-    bbContext: {
+    bbContext: withPlainNames({
       projectId,
       threadId,
       experimental_pluginPanel:
         options.context?.experimental_pluginPanel ?? null,
-    },
+    }),
     pluginId: options.pluginId ?? "test-plugin",
     questionFormHost: {
       density: "default",

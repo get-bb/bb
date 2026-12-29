@@ -3413,7 +3413,7 @@ function shutdownGracefully(message: string): void {
   });
 }
 
-export const experimental_providerBridge = defineProviderBridge({
+export const providerBridge = defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeTempDir = context.tempDir;

@@ -7,7 +7,7 @@ import {
   startPlugin,
 } from "@get-bb/plugin/testing";
 import { UsageSources } from "@get-bb/plugins/provider-usage";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import claudeCodePlugin from "../server.js";
 import hostEntry from "./host.js";
 
@@ -56,10 +56,10 @@ describe("the Claude Code provider settings", () => {
 
 describe("the Claude Code host entry", () => {
   it("answers the native-roots method the daemon calls by name", async () => {
-    const harness = experimental_createHostEntryHarness(hostEntry);
+    const harness = startHost(hostEntry);
     try {
       await expect(
-        harness.experimental_call("resolveNativeRoots", {
+        harness.call("resolveNativeRoots", {
           providerId: "claude-code",
           cwd: null,
         }),
@@ -69,7 +69,7 @@ describe("the Claude Code host entry", () => {
         ]),
       });
     } finally {
-      await harness.experimental_dispose();
+      await harness.stop();
     }
   });
 });

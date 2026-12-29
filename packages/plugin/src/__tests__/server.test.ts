@@ -25,10 +25,7 @@ import {
 } from "../services.js";
 import { definePlugin as defineHost } from "../host.js";
 import { definePlugin } from "../server.js";
-import {
-  experimental_createHostEntryHarness,
-  startHost,
-} from "../testing/host.js";
+import { startHost } from "../testing/host.js";
 import {
   createFakePluginHost,
   fakeService,
@@ -597,7 +594,18 @@ describe("the fake bb", () => {
           experimental_startUpdate: record("update"),
           experimental_updateJobs: { get: record("job") },
           marketplaces: { setEnabled: record("market") },
-          updateSettings: record("settings"),
+          updateSettings: async (input) => {
+            calls.push(["settings", input]);
+            return {
+              schema: {
+                notes: {
+                  type: "string",
+                  label: "Notes",
+                  experimental_multiline: true,
+                },
+              },
+            } as never;
+          },
         },
         skills: {
           getContent: record("content"),
@@ -621,7 +629,10 @@ describe("the fake bb", () => {
           await plugins.startUpdate("p1");
           await plugins.updateJobs.get("j1");
           await plugins.marketplaces.setEnabled("m1", { enabled: false });
-          await plugins.updateSettings("p1", { values: { a: 1 } });
+          const { schema } = await plugins.updateSettings("p1", {
+            values: { a: 1 },
+          });
+          expect(schema["notes"]).toMatchObject({ multiline: true });
           await skills.getContent("s1", {
             projectId: "pr1",
             environmentId: null,
@@ -862,15 +873,17 @@ it("answers a machine method under its V1 name too", async () => {
       apply: (ctx) =>
         ctx.provide(Machine, { scan: (path, { deep }) => `${path} ${deep}` }),
     });
-  expect(entry().contract["scanFolder"]!.experimental_retryable).toBe(true);
+  expect(entry()).toMatchObject({
+    contract: { scanFolder: { experimental_retryable: true } },
+  });
   const worker = startHost(entry());
   expect(await worker.service(Machine).scan("/a", { deep: true })).toBe(
     "/a true",
   );
   await worker.stop();
-  const old = experimental_createHostEntryHarness(entry());
+  const old = startHost(entry());
   await expect(
-    old.experimental_call("scanFolder", { path: "/a", deep: false }),
+    old.call("scanFolder", { path: "/a", deep: false }),
   ).resolves.toBe("/a false");
 });
 

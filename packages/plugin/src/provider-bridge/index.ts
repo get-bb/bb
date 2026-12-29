@@ -1,3 +1,21 @@
+import {
+  experimental_defineProviderBridge,
+  type ProviderBridgeDefinition,
+  type ProviderBridgeEntry,
+} from "@get-bb/plugin-sdk/provider-bridge";
+
+/** What `defineProviderBridge` makes. Export it as `providerBridge` from the `bb.host` entry. */
+export type ProviderBridge = Omit<
+  ProviderBridgeEntry,
+  "experimental_apiVersion"
+>;
+/** The name of that export. */
+export const PROVIDER_BRIDGE_EXPORT_NAME = "providerBridge";
+/** The process that bb runs on a machine to talk to your provider. */
+export const defineProviderBridge = experimental_defineProviderBridge as (
+  definition: ProviderBridgeDefinition,
+) => ProviderBridge;
+
 // For a plugin that connects a model provider: the protocol its bridge speaks, and
 // the parts to build one.
 export {
@@ -13,7 +31,6 @@ export {
   MAX_REASONING_EFFORT,
   MEDIUM_REASONING_EFFORT,
   PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
-  PROVIDER_BRIDGE_EXPORT_NAME,
   PROVIDER_BRIDGE_PROTOCOL_VERSION,
   ProviderRequestDecodeError,
   ProviderResponseEncodeError,
@@ -75,7 +92,6 @@ export {
   experimental_clampPercent as clampPercent,
   experimental_commandOutput as commandOutput,
   experimental_compareVersions as compareVersions,
-  experimental_defineProviderBridge as defineProviderBridge,
   experimental_downloadedInstallerCommand as downloadedInstallerCommand,
   experimental_fileReadPresentation as fileReadPresentation,
   experimental_formatCommand as formatCommand,
@@ -272,7 +288,6 @@ export type {
   PromptInput,
   ProviderBridgeContext,
   ProviderBridgeDefinition,
-  ProviderBridgeEntry,
   ProviderErrorCategory,
   ProviderErrorInfo,
   ProviderHealth,

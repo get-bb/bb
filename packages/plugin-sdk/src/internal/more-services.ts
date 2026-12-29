@@ -2,10 +2,12 @@ import type { BoundCall } from "../resources.js";
 import type {
   Access,
   Plugins,
+  PluginSettings,
   Skills,
   Theme,
   ThreadSections,
 } from "./graph-types.js";
+import { withPlainNames } from "./preview-names.js";
 import { resourceId, type ResolveSdk } from "./resources.js";
 
 type Method = (this: unknown, ...args: unknown[]) => unknown;
@@ -27,9 +29,21 @@ function callsOf<Area extends object>(open: () => Area) {
   };
 }
 
+type V1Settings = Awaited<
+  ReturnType<ReturnType<ResolveSdk>["plugins"]["getSettings"]>
+>;
+const plainSettings = ({ schema, ...settings }: V1Settings) => ({
+  ...settings,
+  schema: Object.fromEntries(
+    Object.entries(schema).map(([key, field]) => [key, withPlainNames(field)]),
+  ) as PluginSettings["schema"],
+});
+
 export function pluginCalls(resolve: ResolveSdk): Plugins {
   const api = () => resolve().plugins;
   const { same, first } = callsOf(api);
+  const getSettings = first("getSettings", "pluginId");
+  const updateSettings = first("updateSettings", "pluginId");
   const jobs = callsOf(() => api().installJobs);
   const updates = callsOf(() => api().experimental_updateJobs);
   const catalog = callsOf(() => api().catalog);
@@ -40,8 +54,9 @@ export function pluginCalls(resolve: ResolveSdk): Plugins {
     disable: first("disable", "pluginId"),
     reload: same("reload"),
     remove: first("remove", "pluginId"),
-    getSettings: first("getSettings", "pluginId"),
-    updateSettings: first("updateSettings", "pluginId"),
+    getSettings: async (...args) => plainSettings(await getSettings(...args)),
+    updateSettings: async (...args) =>
+      plainSettings(await updateSettings(...args)),
     getSource: first("getSource", "pluginId"),
     token: first("token", "pluginId"),
     install: same("install"),

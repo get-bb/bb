@@ -1389,7 +1389,7 @@ describe(
         server,
         `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
       );
-      const stop = server.bridge.experimental_backgroundScriptStop;
+      const stop = server.bridge.backgroundScriptStop;
       expect(await stop?.({ threadId: THREAD, jobId })).toEqual({
         stopped: true,
       });

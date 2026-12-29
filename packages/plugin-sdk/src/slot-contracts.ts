@@ -13,6 +13,7 @@ import type {
   ExperimentalSidebarFooterActionRegistration,
   ExperimentalSidebarFooterActionContext,
   ComposerCustomization as NativeCustomization,
+  ComposerSubmitOptions as NativeSubmitOptions,
   ComposerPlusMenuItem,
   ExperimentalComposerActionContext,
   ExperimentalComposerCommandRegistration,
@@ -30,6 +31,11 @@ import type {
   ExperimentalThreadRowMetadataRegistration,
   ExperimentalThreadTabActionContext,
 } from "@get-bb/plugin-sdk";
+import type {
+  ThreadChatMessageReference,
+  PageEntry,
+  Plain,
+} from "./internal/plain-names.js";
 
 export const browserToolbarAction = "@bb/browserToolbarAction";
 export const composerRenderer = "@bb/composerRenderer";
@@ -91,12 +97,6 @@ export const command = "@bb/command";
 export const threadAction = "@bb/threadAction";
 export const threadRowMetadata = "@bb/threadRowMetadata";
 
-type Plain<T> = T extends object
-  ? {
-      [K in keyof T as K extends `experimental_${infer Name}` ? Name : K]: T[K];
-    }
-  : never;
-
 type Native = PluginAppBuilder["slots"];
 export type MessageDirectiveProps = PluginMessageDirectiveProps;
 export type CodeFenceRendererProps = ExperimentalCodeFenceRendererProps;
@@ -114,6 +114,7 @@ export type FileOpenerRegistration = Omit<
  */
 export type ComposerApi = Omit<
   Plain<PluginComposerApi>,
+  | "submit"
   // Older ways to do what `replace` and `insert` do.
   | "setText"
   | "updateText"
@@ -121,7 +122,15 @@ export type ComposerApi = Omit<
   | "addQuote"
   | "insertMention"
   | "removeMention"
->;
+> & {
+  /**
+   * Send the draft, as the Send button does. `mode` says what happens when the
+   * thread is working, `data` goes to this plugin's `beforeDispatch`. Rejects
+   * when the composer cannot send.
+   */
+  submit(options?: ComposerSubmitOptions): Promise<void>;
+};
+export type ComposerSubmitOptions = Plain<NativeSubmitOptions>;
 export type CommandContext = Pick<
   PluginCommandContext,
   "threadId" | "projectId" | "panel"
@@ -220,12 +229,12 @@ export type NewThreadPanelActionRegistration = Omit<
 };
 export type MessageActionItemInput<Data> = Pick<
   ExperimentalMessageActionItemInput<Data>,
-  "panel" | "message" | "data" | "requestEdit"
-> & { composer: ComposerApi | null };
+  "panel" | "data" | "requestEdit"
+> & { composer: ComposerApi | null; message: ThreadChatMessageReference };
 export type MessageActionSelectionInput<Data> = Pick<
   ExperimentalMessageActionSelectionInput<Data>,
-  "panel" | "message" | "data" | "requestEdit" | "selection"
-> & { composer: ComposerApi | null };
+  "panel" | "data" | "requestEdit" | "selection"
+> & { composer: ComposerApi | null; message: ThreadChatMessageReference };
 /** What a callback of V1 gets on top of its own input. Here, inject the service instead. */
 type InjectedInstead = "sdk" | "navigate" | "threadRequests" | "composer";
 type TabInput<Context> = Omit<Context, InjectedInstead>;
@@ -239,7 +248,9 @@ type WithTabRun<T> = T extends {
       run?(input: TabInput<Context>): void | Promise<void>;
     }
   : T;
-type TabRegistration = WithTabRun<Plain<Registration<"experimental_tab">>>;
+type TabRegistration = PageEntry<
+  WithTabRun<Plain<Registration<"experimental_tab">>>
+>;
 export type MessageActionRegistration<Data = undefined> = Omit<
   Plain<PluginMessageActionRegistration<Data>>,
   "item" | "selectionItem" | "run"
@@ -251,8 +262,8 @@ export type MessageActionRegistration<Data = undefined> = Omit<
   run?(
     input: Pick<
       PluginMessageActionContext,
-      "panel" | "threadId" | "message" | "selectedText"
-    > & { composer: ComposerApi | null },
+      "panel" | "threadId" | "selectedText"
+    > & { composer: ComposerApi | null; message: ThreadChatMessageReference },
   ): void | Promise<void>;
 };
 
@@ -287,7 +298,7 @@ export interface SlotRegistrations {
   [messageDirective]: Parameters<Native["messageDirective"]>[0];
   [codeFenceRenderer]: Parameters<Native["experimental_codeFenceRenderer"]>[0];
   [fileOpener]: FileOpenerRegistration;
-  [navigation]: Plain<Parameters<Native["navPanel"]>[0]>;
+  [navigation]: PageEntry<Plain<Parameters<Native["navPanel"]>[0]>>;
   [settingsSection]: Plain<Parameters<Native["settingsSection"]>[0]>;
   [homepageSection]: Plain<Parameters<Native["homepageSection"]>[0]>;
   [tab]: TabRegistration;

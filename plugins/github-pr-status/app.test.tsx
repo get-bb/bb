@@ -87,8 +87,8 @@ function thread(
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: workEnvironmentIds,
+    statusChangedAt: 0,
+    workEnvironmentIds: workEnvironmentIds,
   };
 }
 

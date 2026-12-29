@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import hostEntry from "bb-plugin-bb--mcp-gateway/host.js";
 import { registerHostRpcResponder } from "./host-rpc.js";
 import type { Cleanup } from "./mcp-gateway-agents.js";
@@ -21,8 +21,8 @@ export async function connectGatewayMachine(
 ): Promise<GatewayMachine> {
   const dataDir = await mkdtemp(join(tmpdir(), "bb-mcp-machine-"));
   const { host, session } = seedHostSession(server.deps, { name });
-  const harness = experimental_createHostEntryHarness(hostEntry, {
-    experimental_paths: { dataDir, tempDir: dataDir },
+  const harness = startHost(hostEntry, {
+    paths: { dataDir, tempDir: dataDir },
   });
   const calls: { method: string; input: unknown }[] = [];
   const responder = registerHostRpcResponder(server, {
@@ -41,7 +41,7 @@ export async function connectGatewayMachine(
       }
       calls.push({ method: command.method, input: command.input });
       try {
-        const output = await harness.experimental_call(
+        const output = await harness.call(
           command.method as never,
           command.input as never,
         );
@@ -57,7 +57,7 @@ export async function connectGatewayMachine(
   });
   cleanup(async () => {
     responder.unregister();
-    await harness.experimental_dispose();
+    await harness.stop();
     await rm(dataDir, {
       recursive: true,
       force: true,

@@ -1,15 +1,24 @@
 import {
+  loadPluginApp as load,
+  mountPluginContentScripts as mountScripts,
   renderSlot as render,
   type CapturedPluginApp,
+  type LoadPluginAppOptions,
   type RenderedSlot,
-  type RenderSlotOptions,
+  type RenderSlotOptions as NativeRenderSlotOptions,
 } from "@get-bb/plugin-sdk/testing/app";
+import {
+  withPreviewNames,
+  type BbContext,
+  type SidebarThreadsState,
+  type ThreadRowMetadataRegistration,
+} from "@get-bb/plugin-sdk/internal/plain-names";
 import {
   slotTarget,
   type GraphService,
 } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type { ComponentType } from "react";
-import type { SlotNames, SlotProps } from "../app.js";
+import type { AppPlugin, SlotNames, SlotProps } from "../app.js";
 import type { SlotData } from "../bb-only/app.js";
 import type { FakeService, Served, ServedInApp } from "./index.js";
 import type {
@@ -37,9 +46,40 @@ function servedBy(service: object) {
   return { owner: contract.id.split("/")[0]!, served, inApp };
 }
 
+/** What an app entry adds to bb. */
+export type LoadedApp = Omit<CapturedPluginApp, "threadRowMetadata"> & {
+  threadRowMetadata: readonly ThreadRowMetadataRegistration<unknown>[];
+};
+type AppModule = { default: AppPlugin };
+/** Apply an app entry with a test runtime, to read or render what it adds. */
+export const loadPluginApp = load as unknown as (
+  source: AppPlugin | AppModule | (() => Promise<AppPlugin | AppModule>),
+  options?: LoadPluginAppOptions,
+) => Promise<LoadedApp>;
+
+/** Start what the entry adds outside of React, such as its effects. */
+export const mountPluginContentScripts = mountScripts as unknown as (
+  app: LoadedApp,
+  ...options: Parameters<typeof mountScripts> extends [unknown, ...infer Rest]
+    ? Rest
+    : never
+) => ReturnType<typeof mountScripts>;
+
+export interface RenderSlotOptions extends Omit<
+  NativeRenderSlotOptions,
+  "context" | "sidebarThreads"
+> {
+  /** What `useBbContext` returns. A field you leave out is null. */
+  context?: Partial<BbContext>;
+  /** What `useSidebarThreads` returns. Without it: ready, and empty. */
+  sidebarThreads?: Partial<SidebarThreadsState>;
+  /** Stand-ins for the services that the view uses. */
+  services?: readonly AnyFake[];
+}
+
 /** What a loaded app adds to a slot of another plugin's service, to pass to `renderSlot`. */
 export function addedTo<S extends Service, const K extends SlotNames<S>>(
-  app: CapturedPluginApp,
+  app: LoadedApp,
   service: S,
   slot: K,
 ): {
@@ -73,12 +113,22 @@ export function renderSlot<Props extends object>(
   {
     services = [],
     rpc,
+    context,
+    sidebarThreads,
     ...options
-  }: RenderSlotOptions & { services?: readonly AnyFake[] } = {},
+  }: RenderSlotOptions = {},
 ): RenderedSlot & { settled(): Promise<void> } {
   const fakes = services.map(servedBy);
   const slot = render<Props>(registration, props, {
     ...options,
+    ...(context && { context: withPreviewNames(context, ["pluginPanel"]) }),
+    ...(sidebarThreads && {
+      sidebarThreads: withPreviewNames(sidebarThreads, [
+        "page",
+        "archived",
+        "hosts",
+      ]) as NativeRenderSlotOptions["sidebarThreads"],
+    }),
     rpc: Object.assign({}, rpc, ...fakes.map(({ served }) => served?.handlers)),
     appServices: Object.fromEntries(
       fakes.flatMap(({ inApp }) => (inApp ? [[inApp.key, inApp.model]] : [])),

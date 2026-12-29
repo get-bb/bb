@@ -418,7 +418,7 @@ export function WorkspaceSidebar({
     [state.threads, state.projects],
   );
   const newChatEnvironmentId = openNewChatEnvironmentId(
-    useBbContext().experimental_pluginPanel,
+    useBbContext().pluginPanel,
     usePluginId(),
   );
   const activeWorkspaceKey =

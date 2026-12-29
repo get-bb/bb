@@ -801,7 +801,7 @@ function EnvironmentThreadGroupHeader({
   });
   const iconName = getEnvironmentLabelIconName(
     providerLookup,
-    representativeThread.host?.experimental_icon ?? null,
+    representativeThread.host?.icon ?? null,
   );
   const rollup = useHiddenThreadsStatus(
     isCollapsed ? hiddenThreads : NO_HIDDEN_THREADS,

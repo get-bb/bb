@@ -27,7 +27,7 @@ import {
 import { createBbSdk } from "@bb/sdk/core";
 import { createHttpTransport } from "@bb/sdk/node";
 import { createFakePluginHost } from "@get-bb/plugin/testing";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import {
   rpcContract,
   type GraphService,
@@ -78,8 +78,8 @@ const GIT_ENV = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 
-type HostEntry = Parameters<typeof experimental_createHostEntryHarness>[0];
-type HostHarness = ReturnType<typeof experimental_createHostEntryHarness>;
+type HostEntry = Parameters<typeof startHost>[0];
+type HostHarness = ReturnType<typeof startHost>;
 type ProviderRemoveContext = Parameters<
   PluginEnvironmentProviderRecord["provider"]["remove"]
 >[0];
@@ -283,8 +283,8 @@ class Machine {
     for (const plugin of plugins) {
       this.hostEntries.set(
         plugin.pluginId,
-        experimental_createHostEntryHarness((await plugin.createHost)(), {
-          experimental_paths: {
+        startHost((await plugin.createHost)(), {
+          paths: {
             dataDir: join(
               this.hostDataDir,
               "plugins",
@@ -309,8 +309,7 @@ class Machine {
   }
 
   async dispose(): Promise<void> {
-    for (const entry of this.hostEntries.values())
-      await entry.experimental_dispose();
+    for (const entry of this.hostEntries.values()) await entry.stop();
   }
 
   hold(key: string): { reached: Promise<void>; release: () => void } {
@@ -368,7 +367,7 @@ class Machine {
             throw new Error(`No host entry for ${command.pluginId}`);
           return {
             output: jsonValueSchema.parse(
-              await entry.experimental_call(command.method, command.input),
+              await entry.call(command.method, command.input),
             ),
           };
         }),

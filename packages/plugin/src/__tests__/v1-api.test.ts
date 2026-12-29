@@ -79,7 +79,11 @@ type MissingInApp = {
     : never;
 }[keyof typeof v1Api];
 
-type PlainName<K> = K extends `experimental_${infer Name}` ? Name : K;
+type PlainName<K> = K extends
+  | `experimental_${infer Name}`
+  | `internal_DO_NOT_USE_${infer Name}`
+  ? Name
+  : K;
 type Names<T> = T extends unknown
   ? T extends string | null | undefined
     ? never
@@ -293,7 +297,10 @@ describe("V1 coverage", () => {
           : [],
       );
     const exported = lists("@get-bb/plugin-sdk/app");
-    const slotTypes = lists("@get-bb/plugin-sdk/internal/graph-types");
+    const slotTypes = [
+      ...lists("@get-bb/plugin-sdk/internal/graph-types"),
+      ...lists("@get-bb/plugin-sdk/internal/plain-names"),
+    ];
     const names: readonly string[] = v1UiExports["@get-bb/plugin/ui"];
     expect(names).toEqual(expect.arrayContaining(exported));
     for (const name of names.filter((name) => !exported.includes(name))) {

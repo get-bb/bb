@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pluginPackageJsonSchema } from "@bb/domain";
+import { pluginManifestIcons, pluginPackageJsonSchema } from "@bb/domain";
 import type { PluginSettingValue } from "@get-bb/plugin-sdk";
 import type { NormalizedPluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { testFactory } from "@get-bb/plugin-sdk/next";
@@ -22,7 +22,7 @@ async function declaredIconNames(pluginId: string): Promise<string[]> {
       ),
     ),
   );
-  return Object.keys(manifest.bb.branding.experimental_icons ?? {});
+  return Object.keys(pluginManifestIcons(manifest.bb).icons);
 }
 
 type V1Factory = ReturnType<typeof testFactory>;

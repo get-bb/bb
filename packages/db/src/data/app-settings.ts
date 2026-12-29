@@ -5,7 +5,7 @@ import {
   appSettingsSchema,
   defaultAppSettings,
   disabledProviderIdsSchema,
-  pluginPackageJsonSchema,
+  pluginManifestProvidersSchema,
   serverAccessOriginsSchema,
   type AppKeybindingOverrides,
   type AppSettings,
@@ -262,11 +262,9 @@ export function setDisabledProviderIds(
   writeValue(db, DISABLED_PROVIDER_IDS_KEY, providerIds, Date.now());
 }
 
-const pluginProviderCatalogSchema =
-  pluginPackageJsonSchema.shape.bb.shape.experimental_providers
-    .unwrap()
-    .element.omit({ kind: true })
-    .array();
+const pluginProviderCatalogSchema = pluginManifestProvidersSchema.element
+  .omit({ kind: true })
+  .array();
 
 function pluginProviderCatalogKey(pluginId: string): string {
   return `pluginProviders:${pluginId}`;

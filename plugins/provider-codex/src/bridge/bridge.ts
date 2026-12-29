@@ -3109,7 +3109,7 @@ function killAllChildren(): void {
 /** @internal Test cleanup for bridge tests that create a persistent child. */
 export const experimental_killAllChildrenForTests = killAllChildren;
 
-export const experimental_providerBridge = defineProviderBridge({
+export const providerBridge = defineProviderBridge({
   handleLine,
   onClose: () => {
     killAllChildren();

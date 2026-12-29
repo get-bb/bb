@@ -42,6 +42,15 @@ function guidedSignIn(
   return deps.providerRegistry.get(providerId)?.guidedSignIn ?? false;
 }
 
+function setupFields(signIn: boolean, planLabel: string | null) {
+  return {
+    guidedSignIn: signIn,
+    setupPlanLabel: planLabel,
+    internal_DO_NOT_USE_guidedSignIn: signIn,
+    internal_DO_NOT_USE_setupGuidePlanLabel: planLabel,
+  };
+}
+
 function unknownProviderState(
   deps: LoggedWorkSessionDeps,
   provider: ProviderInfo,
@@ -60,8 +69,7 @@ function unknownProviderState(
     canUpdate: false,
     loginCommand: null,
     localLoginCommand: null,
-    internal_DO_NOT_USE_guidedSignIn: guidedSignIn(deps, provider.id),
-    internal_DO_NOT_USE_setupGuidePlanLabel: null,
+    ...setupFields(guidedSignIn(deps, provider.id), null),
   };
 }
 
@@ -103,9 +111,10 @@ async function toProviderState(
     displayName: provider.displayName,
     ...result.health,
     localLoginCommand: result.health.localLoginCommand ?? null,
-    internal_DO_NOT_USE_guidedSignIn: guidedSignIn(deps, provider.id),
-    internal_DO_NOT_USE_setupGuidePlanLabel:
-      result.health.internal_DO_NOT_USE_setupGuidePlanLabel ?? null,
+    ...setupFields(
+      guidedSignIn(deps, provider.id),
+      result.health.setupPlanLabel ?? null,
+    ),
   };
   if (health.status !== "unauthenticated" && health.status !== "expired") {
     return health;
@@ -123,7 +132,7 @@ async function toProviderState(
     planLabel: contributed.label,
     loginCommand: null,
     localLoginCommand: null,
-    internal_DO_NOT_USE_setupGuidePlanLabel: null,
+    ...setupFields(health.guidedSignIn, null),
   };
 }
 

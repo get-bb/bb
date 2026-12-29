@@ -37,7 +37,7 @@ function Selection() {
         {...(menu === null
           ? {}
           : {
-              experimental_bulkThreads: menu.selection,
+              bulkThreads: menu.selection,
               inline: menu.inline,
               onEscapeKeyDown: menu.onEscapeKeyDown,
               onCloseAutoFocus: menu.onCloseAutoFocus,

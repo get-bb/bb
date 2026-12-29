@@ -293,9 +293,10 @@ export function threadService(
       async outline(threadId, options) {
         return api().conversationOutline(request(threadId, options));
       },
-      async turnSummary(threadId, options) {
-        return api().timelineTurnSummaryDetails(request(threadId, options));
-      },
+      turnSummary: (async (threadId, options) =>
+        api().timelineTurnSummaryDetails(
+          request(threadId, options),
+        )) as ThreadOperations["timeline"]["turnSummary"],
     },
     storage: {
       async location(threadId, options) {

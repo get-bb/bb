@@ -172,7 +172,7 @@ let sidebarDataCache: SidebarDataCacheEntry | null = null;
 
 export function getSidebarData(state: SidebarThreadsState): SidebarData {
   const cached = sidebarDataCache;
-  const hosts = state.experimental_hosts ?? EMPTY_HOSTS;
+  const hosts = state.hosts ?? EMPTY_HOSTS;
   if (
     cached !== null &&
     cached.status === state.status &&
@@ -234,15 +234,15 @@ export function useSidebarData() {
     lifecycles.length === 1 &&
     lifecycles[0] === "active";
   const state = useSidebarThreads({
-    experimental_lifecycles: lifecycles,
-    experimental_enabled: preferencesReady,
-    experimental_paginateActive: paginate,
+    lifecycles: lifecycles,
+    enabled: preferencesReady,
+    paginateActive: paginate,
   });
   return useMemo(
     () => ({
       ...getSidebarData(state),
-      archived: state.experimental_archived,
-      page: state.experimental_page,
+      archived: state.archived,
+      page: state.page,
     }),
     [state],
   );

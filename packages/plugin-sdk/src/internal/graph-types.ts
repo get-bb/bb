@@ -10,6 +10,7 @@ import type {
 import type { BoundCall, ChangeEvent, HostChange } from "../resources.js";
 import type { Interaction } from "../interactions.js";
 import type { InteractionProps } from "../slot-contracts.js";
+import type { Plain } from "./preview-names.js";
 
 export type {
   InternalDoNotUseSetupFailureDetail as SetupFailureDetail,
@@ -42,10 +43,41 @@ export type {
   TerminalStarted,
 } from "../terminals.js";
 export type { Interaction, Interactions } from "../interactions.js";
-export type { ProviderDeclaration } from "../providers.js";
+export type {
+  ProviderDeclaration,
+  ProviderServerBridge,
+  ProviderServerBridgeFactory,
+  ProviderState,
+  ProviderStates,
+} from "../providers.js";
 export type { AiServices } from "../next-system.js";
 export type { MoreOfSystem } from "./system.js";
 export type { Composer, Navigation, ThreadRequests } from "../surface.js";
+export type { DispatchContext } from "../decision-events.js";
+export type { MentionSearch as MentionSearchContext } from "../mentions.js";
+export type { HttpRouteOptions } from "./server-services.js";
+export type {
+  BbContext,
+  DiffProps,
+  FileLinkProps,
+  FixedTabReference,
+  LiveFileTarget,
+  MarkdownProps,
+  ThreadChatMessageReference,
+  NavPanelProps,
+  ProviderOptionDescriptor,
+  SidebarThread,
+  SidebarThreadsOptions,
+  SidebarThreadsState,
+  TabTargetReference,
+  ThreadActionsContextMenuProps,
+  ThreadChatMessageAction,
+  ThreadChatProps,
+  ThreadRowMetadataDataInput,
+  ThreadRowMetadataLineProps,
+  ThreadRowMetadataProps,
+  ThreadRowMetadataRegistration,
+} from "./plain-names.js";
 export type {
   BrowserToolbarActionProps,
   CommandContext,
@@ -54,6 +86,7 @@ export type {
   ComposerCommandRegistration,
   ComposerCustomization,
   ComposerMenuItem,
+  ComposerSubmitOptions,
   DiffRendererProps,
   FileOpenerProps,
   FileOpenerSource,
@@ -155,6 +188,12 @@ type InstallJobCall<K extends keyof InstallJobs> = BoundCall<
   "jobId"
 >;
 type UpdateJobs = PluginApi["experimental_updateJobs"];
+type V1PluginSettings = Awaited<ReturnType<PluginApi["getSettings"]>>;
+/** The settings that a plugin declares, and their values. */
+export type PluginSettings = Omit<V1PluginSettings, "schema"> & {
+  schema: Record<string, PlainEach<V1PluginSettings["schema"][string]>>;
+};
+type PlainEach<T> = T extends unknown ? Plain<T> : never;
 /** The plugins of this bb: install, update, set up and call them. */
 export interface Plugins {
   list: PluginApi["list"];
@@ -163,8 +202,12 @@ export interface Plugins {
   /** Load one plugin again, or all of them. */
   reload: PluginApi["reload"];
   remove: PluginCall<"remove">;
-  getSettings: PluginCall<"getSettings">;
-  updateSettings: PluginCall<"updateSettings">;
+  getSettings(
+    ...args: Parameters<PluginCall<"getSettings">>
+  ): Promise<PluginSettings>;
+  updateSettings(
+    ...args: Parameters<PluginCall<"updateSettings">>
+  ): Promise<PluginSettings>;
   /** Where a plugin was installed from. */
   getSource: PluginCall<"getSource">;
   /** The token for requests from outside, such as a webhook. */

@@ -78,7 +78,7 @@ is never mistaken for a selection.
 host glyph (`"Zap"`) or a plugin-relative SVG path (`"./icons/echo.svg"`) —
 plus one `bb.branding.icon` itself refuses: one of the plugin's declared
 icons by its namespaced glyph (`"<pluginId>/<name>"`, an entry of
-`bb.branding.experimental_icons`; the plugin id must be this plugin's and
+`bb.branding.icons`; the plugin id must be this plugin's and
 the name declared, else the plugin fails to load). A path-shaped SVG is
 served as declared behind `nosniff` and a `default-src 'none'` CSP; it is
 not in the manifest, so `bb plugin build` cannot check it — keep it free of
@@ -189,7 +189,7 @@ name:
 // host.ts (bb.host)
 import { experimental_defineProviderBridge } from "@get-bb/plugin-sdk/provider-bridge";
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const providerBridge = experimental_defineProviderBridge({
   handleLine(line) {
     /* one JSON-RPC line from the runtime */
   },
@@ -247,7 +247,7 @@ an optional last argument and otherwise use the bridge's own environment). Launc
 declaration for its exact signature.
 
 For an ACP agent, use `@get-bb/plugin-sdk/provider-bridge/acp`. Re-export
-`experimental_acpProviderBridge` as `experimental_providerBridge`. Supply a
+`experimental_acpProviderBridge` as `providerBridge`. Supply a
 validated `acpLaunchSpec` and an ACP dialect in the static bridge options. The
 public ACP entrypoint includes the bridge, launch schema, agent probe, model
 catalog, tool, and dialect contracts. It ships the `acp` (generic), `grok`,

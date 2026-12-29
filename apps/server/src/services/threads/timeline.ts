@@ -1,3 +1,4 @@
+import { timelineOutputPreview } from "@bb/server-contract";
 import {
   projectConversationOutlineIncrementally,
   type CarriedSteers,
@@ -420,12 +421,13 @@ export function readRetainedOutputPreviews(
       continue;
     }
     const available = truncation.truncatedAt > now;
-    byCallId.set(item.id, {
-      experimental_fullOutputAvailability: available
-        ? availablePreview
-        : "retention-expired",
-      totalChars: truncation.originalLength,
-    });
+    byCallId.set(
+      item.id,
+      timelineOutputPreview(
+        available ? availablePreview : "retention-expired",
+        truncation.originalLength,
+      ),
+    );
     if (
       available &&
       (expiresAt === null || truncation.truncatedAt < expiresAt)
