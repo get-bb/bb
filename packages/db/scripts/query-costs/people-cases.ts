@@ -149,10 +149,6 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
     run: (db, _fixture, seed) => people.removePerson(db, seed.editor),
   },
   {
-    name: `${PEOPLE}#restorePerson`,
-    run: (db, _fixture, seed) => people.restorePerson(db, seed.editor),
-  },
-  {
     name: `${PEOPLE}#getUserByIdentity`,
     run: (db) =>
       people.getUserByIdentity(db, {
