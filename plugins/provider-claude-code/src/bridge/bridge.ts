@@ -133,6 +133,10 @@ import {
   type ToolCallForwarder,
 } from "./tool-proxy-mcp.js";
 import { buildContributedMcpServers } from "./contributed-mcp-servers.js";
+import {
+  hasMcpServerConnected,
+  rememberMcpServerConnected,
+} from "./mcp-connection-history.js";
 import { BB_BRIDGE_MCP_SERVER_NAME } from "../tool-classification.js";
 import {
   type ClaudeInteractiveResponse,
@@ -426,6 +430,7 @@ function nextInteractiveRequestId(): string {
 let configuredSkillRoots: { id: string; path: string }[] | null = null;
 let skillPluginsRoot: string | null = null;
 let bridgeTempDir: string | null = null;
+let bridgeDataDir: string | null = null;
 
 function assembleSkillPlugins(
   roots: readonly { id: string; path: string }[],
@@ -1704,6 +1709,8 @@ function announceClaudeMcpSignIns(
   threadId: string,
   servers: readonly ClaudeMcpServerState[],
 ): void {
+  const dataDir = bridgeDataDir;
+  if (dataDir === null) return;
   const needingSignIn = threadSession.attachment.mcpServersNeedingSignIn;
   const deltas: ThreadDelta[] = [];
   let pending = false;
@@ -1715,9 +1722,11 @@ function announceClaudeMcpSignIns(
       pending = true;
     } else if (server.status === "connected") {
       needingSignIn.delete(server.name);
+      rememberMcpServerConnected(dataDir, server.name);
     } else if (
       server.status === "needs-auth" &&
-      !needingSignIn.has(server.name)
+      !needingSignIn.has(server.name) &&
+      hasMcpServerConnected(dataDir, server.name)
     ) {
       needingSignIn.add(server.name);
       deltas.push({
@@ -3417,6 +3426,7 @@ export const providerBridge = defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeTempDir = context.tempDir;
+    bridgeDataDir = context.dataDir;
   },
   onSigterm: () => {
     shutdownGracefully(
