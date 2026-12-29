@@ -7,13 +7,6 @@ export type Channel<S extends StandardSchemaV1> = {
   readonly name: string;
   readonly schema: S;
 };
-export function defineChannel<S extends StandardSchemaV1>(
-  name: string,
-  schema: S,
-): Channel<S> {
-  if (!name.trim()) throw new TypeError("Expected a channel name");
-  return Object.freeze({ name, schema });
-}
 export interface AppRealtime {
   on<S extends StandardSchemaV1>(
     channel: Channel<S>,
@@ -22,7 +15,7 @@ export interface AppRealtime {
   ): () => void;
 }
 
-export type ConnectionEvent =
+type ConnectionEvent =
   import("../resources.js").ChangeEvent<"realtime:connection">;
 export interface Realtime {
   publish<S extends StandardSchemaV1>(
