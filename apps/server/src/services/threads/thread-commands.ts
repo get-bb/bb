@@ -120,7 +120,6 @@ interface PrepareTurnSubmitCommandPayloadArgs {
   providerThreadId?: string;
   target: TurnSubmitTarget;
   thread: Thread;
-  allowMissingCredentials?: boolean;
 }
 
 interface FinalizeTurnSubmitCommandPayloadArgs {
@@ -462,7 +461,6 @@ export async function prepareTurnSubmitCommandPayload(
     thread: args.thread,
     environment: args.environment,
     model: args.execution.model,
-    allowMissingCredentials: args.allowMissingCredentials,
   });
   return buildPreparedTurnSubmitCommandPayload({
     deps,

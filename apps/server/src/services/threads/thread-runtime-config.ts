@@ -65,7 +65,6 @@ interface ResolveThreadRuntimeCommandConfigArgs {
   environment: ThreadRuntimeCommandEnvironment;
   model: string;
   thread: Thread;
-  allowMissingCredentials?: boolean;
 }
 
 interface ResolvePermissionEscalationArgs {
@@ -357,7 +356,6 @@ export async function resolveThreadRuntimeCommandConfig(
           projectId: project.id,
           hostId: host.id,
         },
-        allowMissingCredentials: args.allowMissingCredentials,
       }),
     ),
     [

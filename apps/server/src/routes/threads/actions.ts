@@ -619,7 +619,6 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       permissionEscalation: "deny",
       target: { mode: "auto", expectedTurnId: null, interrupt: true },
       thread,
-      allowMissingCredentials: true,
     });
     const result = await runLiveHostCommand(deps, {
       command: {
