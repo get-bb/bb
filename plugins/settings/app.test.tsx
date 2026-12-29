@@ -26,6 +26,7 @@ import {
   fakeOpenTargets,
   fakePluginChoices,
   pluginChoice,
+  testCommands,
 } from "./testing/local-settings";
 
 const config = {
@@ -50,6 +51,8 @@ const app = await loadPluginApp(() => import("./app"), {
     fakeInApp(LocalSettings, {
       ...fakeAppearance(),
       browserImport: null,
+      isDesktop: false,
+      commands: { observe: () => always(testCommands) },
       openTargets: fakeOpenTargets(),
       pluginChoices: fakePluginChoices([
         pluginChoice({}),

@@ -8,6 +8,20 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
+  allowsBareKeyShortcut,
+  appShortcutFromInput,
+  appShortcutMatchesQuery,
+  areAppShortcutsEqual,
+  canAssignAppShortcut,
+  getCommandShortcut,
+  getShortcutConflicts,
+  isAppCommandAvailableForClient,
+  presentAppShortcut,
+  resetCommandShortcutOverride,
+  resolvePluginCommandDefaults,
+  setCommandShortcutOverride,
+} from "@bb/client-core";
+import {
   defaultAppSettings,
   findAppKeybindingOverride,
   keyboardPlatform,
@@ -21,39 +35,23 @@ import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { Switch } from "@bb/shared-ui/switch";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { APP_COMMAND_GROUPS } from "@/lib/app-command-metadata";
-import {
-  areAppShortcutsEqual,
-  appShortcutFromInput,
-  allowsBareKeyShortcut,
-  canAssignAppShortcut,
-  getCommandShortcut,
-  getShortcutConflicts,
-  isAppCommandAvailableForClient,
-  resetCommandShortcutOverride,
-  setCommandShortcutOverride,
-} from "@/lib/keyboard-shortcut-settings";
-import {
-  browserPlatform,
-  presentAppShortcut,
-  appShortcutMatchesQuery,
-} from "@/lib/app-keybindings";
-import { useIsMember } from "@/lib/membership";
-import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
-import { useUpdateKeyboardSettings } from "@/hooks/mutations/settings-page-mutations";
-import { pluginCommandId } from "@bb/domain";
-import { usePluginCommandBindings } from "@/hooks/usePluginCommandBindings";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
 import {
   SettingsBadge,
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
 import { ShortcutPill } from "@bb/shared-ui/shortcut-pill";
-import { PageHeaderActions } from "@/components/layout/page-header-actions";
-import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
+import { System } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
+import { LocalSettings, type Commands } from "@get-bb/plugin/bb-only";
+import { showErrorToast } from "@get-bb/plugin/ui";
+import type { SettingsPageProps } from "../contract";
+import { useSystemConfig, useUpdateGeneralSettings } from "../shared/config";
 
+const browserPlatform = () => navigator.platform;
+
+const EMPTY_DEFAULTS: AppDefaultKeybindings = [];
 const EMPTY_OVERRIDES: AppKeybindingOverrides = [];
 const SETTINGS_SHORTCUT_PILL_CLASS =
   "rounded-none bg-transparent px-0 py-0 text-foreground opacity-100";
@@ -475,35 +473,64 @@ const KeyboardCommandRow = memo(
   },
 );
 
-export function KeyboardSettingsSection() {
-  const systemConfig = useSystemConfig();
+function useSaveShortcuts() {
+  const { settings } = useService(System);
+  const [saving, setSaving] = useState(false);
+  const save = useCallback(
+    (overrides: AppKeybindingOverrides, onError: () => void) => {
+      setSaving(true);
+      settings
+        .replaceKeyboard(overrides)
+        .catch((error: unknown) => {
+          showErrorToast({
+            error,
+            fallbackMessage: "Failed to update keyboard shortcuts.",
+          });
+          onError();
+        })
+        .finally(() => setSaving(false));
+    },
+    [settings],
+  );
+  return { save, saving };
+}
+
+export default function KeyboardSettings({ Actions }: SettingsPageProps) {
+  const commands = useObserve(useService(LocalSettings).commands.observe());
+  return commands.data === undefined ? null : (
+    <KeyboardSettingsSection commands={commands.data} Actions={Actions} />
+  );
+}
+
+function KeyboardSettingsSection({
+  commands: { bundled, groups: commandGroups, pluginDefaults },
+  Actions,
+}: SettingsPageProps & { commands: Commands }) {
+  const { isDesktop, isMember } = useService(LocalSettings);
+  const config = useSystemConfig();
   const updateGeneralSettings = useUpdateGeneralSettings();
-  const {
-    isPending: isKeyboardSettingsPending,
-    mutate: mutateKeyboardSettings,
-  } = useUpdateKeyboardSettings();
-  const isDesktop = getBbDesktopInfo() !== null;
+  const { save, saving } = useSaveShortcuts();
   const platform = browserPlatform();
-  const generalSettings =
-    systemConfig.data?.generalSettings ?? defaultAppSettings;
-  const {
-    defaults,
-    commands,
-    conflicts: defaultConflicts,
-  } = usePluginCommandBindings();
-  const commandGroups = useMemo(
-    () => [
-      ...APP_COMMAND_GROUPS,
-      {
-        label: "Plugin commands",
-        commands: commands.map((command) => ({
-          command: pluginCommandId(command.pluginId, command.id),
-          label: command.title,
-          description: `Plugin: ${command.pluginId}`,
-        })),
-      },
+  const generalSettings = config?.generalSettings ?? defaultAppSettings;
+  const builtInDefaults = config?.defaultKeybindings ?? EMPTY_DEFAULTS;
+  const serverOverrides = config?.keybindingOverrides ?? EMPTY_OVERRIDES;
+  const { defaults, conflicts: defaultConflicts } = useMemo(
+    () =>
+      resolvePluginCommandDefaults(
+        [...builtInDefaults, ...pluginDefaults],
+        serverOverrides,
+        isDesktop,
+        platform,
+        bundled,
+      ),
+    [
+      builtInDefaults,
+      bundled,
+      isDesktop,
+      platform,
+      pluginDefaults,
+      serverOverrides,
     ],
-    [commands],
   );
   const labels = useMemo(
     () =>
@@ -521,8 +548,6 @@ export function KeyboardSettingsSection() {
     shortcut: AppShortcut;
     conflicts: KeyboardCommandId[];
   } | null>(null);
-  const serverOverrides =
-    systemConfig.data?.keybindingOverrides ?? EMPTY_OVERRIDES;
   const serverOverridesKey = JSON.stringify(serverOverrides);
   const [draft, setDraft] = useState<{
     sourceKey: string;
@@ -635,11 +660,9 @@ export function KeyboardSettingsSection() {
     ) => {
       setLastAppliedCommand(pending);
       setDraft({ sourceKey, value: next });
-      mutateKeyboardSettings(next, {
-        onError: () => setDraft({ sourceKey, value: previous }),
-      });
+      save(next, () => setDraft({ sourceKey, value: previous }));
     },
-    [mutateKeyboardSettings],
+    [save],
   );
 
   const assignCommand = useCallback(
@@ -710,39 +733,41 @@ export function KeyboardSettingsSection() {
     [applyOverrides],
   );
 
-  const pendingCommand = isKeyboardSettingsPending ? lastAppliedCommand : null;
-  const isMember = useIsMember();
-  const locked = isMember || systemConfig.data === undefined;
-  const disabled = locked || isKeyboardSettingsPending;
+  const pendingCommand = saving ? lastAppliedCommand : null;
+  const memberIsLooking = useObserve(isMember.observe()).data;
+  const locked = memberIsLooking || config === null;
+  const disabled = locked || saving;
   const customizedCommands = [...commandRowModels.values()].filter(
     (row) => row.availableOnClient && row.customized,
   );
   const hasOverrides = customizedCommands.length > 0;
 
+  const resetAll = (
+    <Button
+      disabled={disabled || !hasOverrides}
+      onClick={() =>
+        applyOverrides(
+          customizedCommands.reduce(
+            (next, row) =>
+              resetCommandShortcutOverride(next, row.command, platform),
+            overrides,
+          ),
+          null,
+          overrides,
+          serverOverridesKey,
+        )
+      }
+      size="sm"
+      type="button"
+      variant="outline"
+    >
+      Reset all
+    </Button>
+  );
+
   return (
     <SettingsSection>
-      <PageHeaderActions>
-        <Button
-          disabled={disabled || !hasOverrides}
-          onClick={() =>
-            applyOverrides(
-              customizedCommands.reduce(
-                (next, row) =>
-                  resetCommandShortcutOverride(next, row.command, platform),
-                overrides,
-              ),
-              null,
-              overrides,
-              serverOverridesKey,
-            )
-          }
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Reset all
-        </Button>
-      </PageHeaderActions>
+      <Actions>{resetAll}</Actions>
       <div className="space-y-5">
         <SettingsWithControl
           description="Show shortcut badges after holding Command or Control."
@@ -753,7 +778,7 @@ export function KeyboardSettingsSection() {
             checked={generalSettings.showKeyboardHints}
             disabled={locked}
             onCheckedChange={(showKeyboardHints) =>
-              updateGeneralSettings.mutate({ showKeyboardHints })
+              void updateGeneralSettings({ showKeyboardHints })
             }
           />
         </SettingsWithControl>
@@ -805,8 +830,7 @@ export function KeyboardSettingsSection() {
         <fieldset
           className={cn(
             "m-0 min-w-0 space-y-5 border-0 p-0",
-            isKeyboardSettingsPending &&
-              "[&:disabled_button:not([disabled])]:opacity-100",
+            saving && "[&:disabled_button:not([disabled])]:opacity-100",
           )}
           disabled={disabled}
         >

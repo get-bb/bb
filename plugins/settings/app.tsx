@@ -26,6 +26,7 @@ import {
   environmentVariablesSection,
   experimentsSection,
   filesSection,
+  keyboardSection,
   machinesSection,
   mobileSection,
   peopleSection,
@@ -41,6 +42,7 @@ const AppearanceVisibility = lazy(() =>
     default: module.AppearanceVisibility,
   })),
 );
+const Keyboard = lazy(() => import("./sections/keyboard"));
 const Browser = lazy(() => import("./sections/browser"));
 const Files = lazy(() => import("./sections/files"));
 const FilesVisibility = lazy(() =>
@@ -115,6 +117,12 @@ export default definePlugin({
       component: Appearance,
     });
     searchVisibility.add({ id: "appearance", component: AppearanceVisibility });
+    section.add({
+      id: "keyboard",
+      order: 40,
+      data: keyboardSection,
+      component: Keyboard,
+    });
     section.add({
       id: "browser",
       order: 50,

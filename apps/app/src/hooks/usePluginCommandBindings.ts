@@ -9,7 +9,7 @@ import { useBuiltinPluginIds, usePluginSlotKind } from "@/lib/plugin-slots";
 import { browserPlatform } from "@/lib/app-keybindings";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { pluginCommandDefaults } from "@/lib/plugin-command-defaults";
-import { resolvePluginCommandDefaults } from "@/lib/plugin-command-keybindings";
+import { resolvePluginCommandDefaults } from "@bb/client-core";
 
 const EMPTY_DEFAULTS: AppDefaultKeybindings = [];
 const EMPTY_OVERRIDES: AppKeybindingOverrides = [];

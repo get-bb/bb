@@ -7170,6 +7170,9 @@ importers:
 
   plugins/settings:
     dependencies:
+      '@bb/client-core':
+        specifier: workspace:*
+        version: link:../../packages/client-core
       '@bb/domain':
         specifier: workspace:*
         version: link:../../packages/domain

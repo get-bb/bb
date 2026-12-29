@@ -51,3 +51,7 @@ export * from "./panel/array-move.js";
 
 export * from "./localhost-link-rewrite.js";
 export * from "./routes/route-paths.js";
+
+export * from "./keyboard/app-shortcuts.js";
+export * from "./keyboard/plugin-command-defaults.js";
+export * from "./keyboard/shortcut-settings.js";

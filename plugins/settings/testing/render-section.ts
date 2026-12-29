@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { defaultAppSettings, defaultExperiments } from "@bb/domain";
 import { Navigate, System } from "@get-bb/plugin";
 import {
@@ -23,7 +23,8 @@ export function always<Data>(data: Data) {
   return { subscribe: () => () => {}, getSnapshot: () => snapshot };
 }
 
-export const Actions = ({ children }: { children: ReactNode }) => children;
+export const Actions = ({ children }: { children: ReactNode }) =>
+  createElement("header", null, children);
 
 const defaults = (): CoreFake[] => {
   const config = always(testConfig);

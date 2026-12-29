@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import type { ComponentType } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -17,7 +18,15 @@ import {
   SETTINGS_SECTION_ROUTE_PATH,
 } from "@/lib/route-paths";
 import { readSettingsSections } from "@/lib/settings-sections";
-import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
+import {
+  PageHeaderActionsProvider,
+  PageHeaderActionsTarget,
+} from "@/components/layout/page-header-actions";
+import {
+  SETTINGS_SLOTS,
+  type SettingsSectionData,
+  type SettingsPageProps,
+} from "@/lib/settings-slots";
 import { loadSettingsViews } from "@/settings-sections/parts";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
@@ -41,6 +50,17 @@ const backups: SettingsSectionData = {
   },
 };
 
+function Backups({ Actions }: SettingsPageProps) {
+  return (
+    <>
+      <p>Two backups</p>
+      <Actions>
+        <button>Back up</button>
+      </Actions>
+    </>
+  );
+}
+
 function addBackupsSection() {
   setPluginSlotRegistrations(
     "backups",
@@ -52,7 +72,7 @@ function addBackupsSection() {
           id: "backups",
           order: 135,
           data: backups,
-          component: () => <p>Two backups</p>,
+          component: Backups as ComponentType<object>,
         },
       ],
     }),
@@ -100,8 +120,16 @@ it("lists, finds and shows a section that a plugin adds, until the plugin stops"
     ],
     { initialEntries: ["/settings/backups"] },
   );
-  render(<RouterProvider router={router} />, { wrapper });
+  render(
+    <PageHeaderActionsProvider>
+      <PageHeaderActionsTarget />
+      <RouterProvider router={router} />
+    </PageHeaderActionsProvider>,
+    { wrapper },
+  );
   expect(await screen.findByText("Two backups")).toBeTruthy();
+  const header = within(screen.getByTestId("page-header-actions"));
+  expect(header.getByRole("button", { name: "Back up" })).toBeTruthy();
 
   act(resetPluginSlotStoreForTest);
   expect(await screen.findByText("All settings")).toBeTruthy();

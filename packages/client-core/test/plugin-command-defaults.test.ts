@@ -8,8 +8,8 @@ import {
 import {
   resolvePluginCommandDefaults,
   shortcutsConflict,
-} from "./plugin-command-keybindings";
-import { setCommandShortcutOverride } from "./keyboard-shortcut-settings";
+} from "../src/keyboard/plugin-command-defaults.js";
+import { setCommandShortcutOverride } from "../src/keyboard/shortcut-settings.js";
 
 const shortcut: AppShortcut = {
   key: "i",
@@ -62,7 +62,13 @@ describe("plugin command keybindings", () => {
       binding("plugin:second/open"),
     ];
     for (const ordered of [defaults, [...defaults].reverse()]) {
-      const result = resolvePluginCommandDefaults(ordered, [], false, "Linux", NO_BUNDLED);
+      const result = resolvePluginCommandDefaults(
+        ordered,
+        [],
+        false,
+        "Linux",
+        NO_BUNDLED,
+      );
       expect(applyAppKeybindingOverrides(result.defaults, [])).toEqual([]);
       expect(result.conflicts.get("plugin:first/open")).toEqual([
         "plugin:second/open",

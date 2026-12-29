@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { defaultAppSettings } from "@bb/domain";
 import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInputSettingsSection";
-import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
 import {
   SettingsStoryChrome,
@@ -170,8 +169,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
   if (route.kind === "machine" || route.kind === "project") return null;
 
   switch (route.id) {
-    case "keyboard":
-      return <KeyboardSettingsSection />;
     case "updates":
       return <SettingsUpdatesStory />;
     case "marketplaces":

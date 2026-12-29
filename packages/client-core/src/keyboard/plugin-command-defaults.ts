@@ -9,7 +9,7 @@ import {
   type AppShortcut,
   type KeyboardCommandId,
 } from "@bb/domain";
-import { canAppKeybindingsFireTogether } from "./app-keybindings";
+import { canAppKeybindingsFireTogether } from "./app-shortcuts.js";
 
 export function shortcutsConflict(
   left: AppShortcut,

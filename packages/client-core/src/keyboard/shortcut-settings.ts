@@ -1,8 +1,8 @@
-import { shortcutsConflict } from "./plugin-command-keybindings";
+import { shortcutsConflict } from "./plugin-command-defaults.js";
 import {
   canAppKeybindingsFireTogether,
   isPageScopedAppKeybinding,
-} from "./app-keybindings";
+} from "./app-shortcuts.js";
 import {
   QUESTION_ACTION_APP_COMMAND_IDS,
   QUESTION_SELECT_APP_COMMAND_IDS,

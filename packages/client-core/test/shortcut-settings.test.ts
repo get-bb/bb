@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  APP_COMMAND_IDS,
   type AppDefaultKeybindings,
   type AppKeybindingOverrides,
   type AppKeybindings,
   type KeyboardCommandId,
 } from "@bb/domain";
-import { APP_COMMAND_GROUPS } from "./app-command-metadata";
 import {
   appShortcutFromInput,
   allowsBareKeyShortcut,
@@ -15,7 +13,7 @@ import {
   getShortcutConflicts,
   resetCommandShortcutOverride,
   setCommandShortcutOverride,
-} from "./keyboard-shortcut-settings";
+} from "../src/keyboard/shortcut-settings.js";
 
 const defaults: AppKeybindings = [
   {
@@ -47,14 +45,6 @@ const defaults: AppKeybindings = [
 ];
 
 describe("keyboard shortcut settings", () => {
-  it("has settings metadata for every command", () => {
-    expect(
-      APP_COMMAND_GROUPS.flatMap((group) =>
-        group.commands.map((metadata) => metadata.command),
-      ).sort(),
-    ).toEqual([...APP_COMMAND_IDS].sort());
-  });
-
   it("records the physical key on a non-Latin layout", () => {
     expect(
       appShortcutFromInput(

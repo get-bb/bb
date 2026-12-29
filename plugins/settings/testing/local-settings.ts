@@ -1,4 +1,5 @@
 import type {
+  Commands,
   FooterItemChoice,
   LocalSettings,
   OpenTarget,
@@ -113,5 +114,52 @@ export function fakeAppearance() {
     sidebarFooter: fakeSidebarFooter(),
   } satisfies LocalSettingsFake;
 }
+
+export const testCommands: Commands = {
+  groups: [
+    {
+      label: "Threads",
+      commands: [
+        {
+          command: "thread.new",
+          label: "New thread",
+          description: "Open the new thread page.",
+        },
+        {
+          command: "thread.rename",
+          label: "Rename thread",
+          description: "Rename the open thread.",
+        },
+        {
+          command: "thread.jump.1",
+          label: "Open thread 1",
+          description: "Open the first visible thread.",
+        },
+        {
+          command: "thread.previous",
+          label: "Previous thread",
+          description: "Open the thread above in the sidebar.",
+        },
+      ],
+    },
+    {
+      label: "Window and layout",
+      commands: [
+        {
+          command: "app.back",
+          label: "Back to app",
+          description: "Leave settings.",
+        },
+        {
+          command: "sidebar.toggle",
+          label: "Toggle sidebar",
+          description: "Show or hide it.",
+        },
+      ],
+    },
+  ],
+  pluginDefaults: [],
+  bundled: new Set(),
+};
 
 type LocalSettingsFake = Partial<Client<typeof LocalSettings, "app">>;
