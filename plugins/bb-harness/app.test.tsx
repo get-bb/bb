@@ -527,7 +527,7 @@ describe("bb harness's settings page", () => {
   });
 });
 
-it("marks the bb icon with the model's maker when it knows it", () => {
+it("shows the model's maker, or the bb icon alone when it doesn't know it", () => {
   const registered = app.providerIcons.find(
     ({ providerId }) => providerId === "bb-harness",
   );
