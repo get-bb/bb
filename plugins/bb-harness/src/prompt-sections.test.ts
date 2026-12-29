@@ -343,6 +343,7 @@ function buildRealBuiltInTools(): {
   });
   const skillTool = createSkillTool({
     enabled: () => true,
+    threadOf: async () => undefined,
     skills: () => ({
       list: () => Promise.resolve({ skills: [] }),
       getContent: () => Promise.resolve({ content: "" }),

@@ -325,6 +325,7 @@ function apply(
   const skillTool = createSkillTool({
     enabled: () => agentsGetSkills,
     skills: () => ctx.skills,
+    threadOf,
     projectOf: async (conversationId) => {
       const threadId = await threadOf(conversationId);
       return threadId === undefined

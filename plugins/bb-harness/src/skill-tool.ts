@@ -49,6 +49,7 @@ export interface SkillSource {
 export interface SkillToolArgs {
   enabled: () => boolean;
   skills: () => SkillSource;
+  threadOf: (conversationId: ConversationId) => Promise<string | undefined>;
   projectOf: (conversationId: ConversationId) => Promise<string | undefined>;
   machines: Machines;
   client: MachineHostClient;
@@ -133,13 +134,14 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
 
   async function fromServer(
     workspace: SkillWorkspace,
+    threadId: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<Found[]> {
     const source = args.skills();
     const { skills } = await source.list({ ...workspace, signal });
-    const online = (await args.machines.list()).filter(
-      (machine) => machine.online,
-    );
+    const online = (await args.machines.listFor(threadId)).shown
+      .filter((machine) => machine.online)
+      .sort((left, right) => Number(left.sandbox) - Number(right.sandbox));
     const roots = new Map<string, Promise<Machine | null>>();
     const holderOf = (skill: ListedSkill): Promise<Machine | null> => {
       const root = directoryOf(directoryOf(skill.filePath));
@@ -199,9 +201,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
   async function fromDirectory(
     machineName: string,
     directory: string,
+    threadId: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<Found[]> {
-    const machine = await args.machines.resolve(machineName);
+    const machine = await args.machines.resolve(machineName, threadId);
     const listed = await args.client.projectSkills(
       machine.id,
       { directory },
@@ -275,12 +278,18 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           "Give machine and directory together: the machine that has the project's checkout, and the checkout's path there.",
         );
       }
+      const threadId = await args.threadOf(api.conversationId);
       const notes: string[] = [];
       const found: Found[] = [];
       try {
         if (input.machine !== undefined && input.directory !== undefined) {
           found.push(
-            ...(await fromDirectory(input.machine, input.directory, signal)),
+            ...(await fromDirectory(
+              input.machine,
+              input.directory,
+              threadId,
+              signal,
+            )),
           );
         }
       } catch (error) {
@@ -297,7 +306,11 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
       } else {
         try {
           found.push(
-            ...(await fromServer({ projectId, environmentId: null }, signal)),
+            ...(await fromServer(
+              { projectId, environmentId: null },
+              threadId,
+              signal,
+            )),
           );
         } catch (error) {
           if (signal?.aborted === true) {

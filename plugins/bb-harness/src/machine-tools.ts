@@ -38,6 +38,7 @@ import {
 import {
   ceilingRefusal,
   describeAccess,
+  hiddenText,
   NO_MACHINES_TEXT,
   type Machine,
   type Machines,
@@ -480,6 +481,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     name: string,
     machineName: string,
     api: {
+      conversationId: ConversationId;
       now(): number;
       memo<T extends WorkMemo>(
         name: string,
@@ -501,7 +503,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     if (earlier !== undefined) {
       return { memo: earlier, first: false };
     }
-    const machine = await machines.resolve(machineName);
+    const machine = await machines.resolve(
+      machineName,
+      await args.threadOf?.(api.conversationId),
+    );
     const refusal = changes ? refused(machine) : null;
     if (refusal !== null) {
       return { refusal };
@@ -590,7 +595,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
   const list = defineTool<typeof listParameters>({
     name: "machines",
     description:
-      "List the machines this agent can reach: name, id, whether each is online, where its home directory is, and whether this thread made it. Call it before the first use of bash, read, write or edit.",
+      "List the machines this agent can reach: name, id, whether each is online, where its home directory is, and whether this thread made it. Sandboxes this thread did not make are only counted. Call it before the first use of bash, read, write or edit.",
     parameters: listParameters,
     replay: "safe",
     structuredOutputSchema: obj({
@@ -605,12 +610,13 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           madeByThisThread: bool(),
         }),
       ),
+      sandboxesNotListed: int(),
     }),
     execute: async (_input, api, context) => {
-      const found = await machines.list();
       const ownThreadId = await args.threadOf?.(api.conversationId);
+      const { shown, hidden } = await machines.listFor(ownThreadId);
       const described = await Promise.all(
-        found.map(async (machine: Machine) => {
+        shown.map(async (machine: Machine) => {
           const about = machine.online
             ? await client
                 .describe(machine.id, {
@@ -634,16 +640,17 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       );
       return {
         output: text(
-          described.length === 0
+          described.length === 0 && hidden === 0
             ? NO_MACHINES_TEXT
-            : described
-                .map(
+            : [
+                ...described.map(
                   (machine) =>
                     `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}${machine.madeByThisThread ? ", made by this thread" : ""}`,
-                )
-                .join("\n"),
+                ),
+                ...(hidden === 0 ? [] : [hiddenText(hidden)]),
+              ].join("\n"),
         ),
-        structuredOutput: { machines: described },
+        structuredOutput: { machines: described, sandboxesNotListed: hidden },
         details: { machines: described },
       };
     },
