@@ -1,5 +1,5 @@
 import { toRecord } from "@bb/core-ui";
-import type { Host, LastServerMove, ServerMoveStepId } from "@bb/domain";
+import type { LastServerMove, ServerMoveStepId } from "@bb/domain";
 import {
   isServerMoveReady,
   SERVER_MOVED_ERROR_CODE,
@@ -10,47 +10,12 @@ import {
 import { BbHttpError } from "@bb/sdk/browser";
 import {
   isServerMoveUnderway,
-  serverMoveCheckItemSchema,
-  type ServerMoveCheckItem,
-  type ServerMoveCheckResponse,
-  type ServerMoveCheckSeverity,
   type ServerMoveStatus,
   type ServerMoveStatusResponse,
 } from "@bb/server-contract";
 import { SERVER_MOVE_ARRIVAL_PARAM } from "./server-move-arrival";
 
 export const SERVER_MOVE_POLL_INTERVAL_MS = 1_000;
-
-const SERVER_MOVE_BLOCKED_ERROR_CODE = "server_move_blocked";
-
-export const SERVER_MOVE_SEVERITY_ORDER: readonly ServerMoveCheckSeverity[] = [
-  "blocker",
-  "warning",
-  "info",
-];
-
-interface CanMoveServerHereArgs {
-  host: Host;
-  primaryHostId: string | null;
-  move: ServerMoveStatus | null;
-  serverMoveEnabled: boolean;
-}
-
-export function canMoveServerHere({
-  host,
-  primaryHostId,
-  move,
-  serverMoveEnabled,
-}: CanMoveServerHereArgs): boolean {
-  return (
-    serverMoveEnabled &&
-    host.type === "persistent" &&
-    host.status === "connected" &&
-    host.lifecycle.phase === "active" &&
-    host.id !== primaryHostId &&
-    !isServerMoveUnderway(move)
-  );
-}
 
 export function serverMoveStepLabel(
   stepId: ServerMoveStepId,
@@ -72,68 +37,6 @@ export function serverMoveStepLabel(
     case "switch":
       return "Switching machines over";
   }
-}
-
-export function groupServerMoveCheckItems(
-  items: readonly ServerMoveCheckItem[],
-): Record<ServerMoveCheckSeverity, ServerMoveCheckItem[]> {
-  const groups: Record<ServerMoveCheckSeverity, ServerMoveCheckItem[]> = {
-    blocker: [],
-    warning: [],
-    info: [],
-  };
-  for (const item of items) {
-    groups[item.severity].push(item);
-  }
-  return groups;
-}
-
-interface ServerMoveStartGateArgs {
-  result: ServerMoveCheckResponse | null;
-  checking: boolean;
-  starting: boolean;
-  showAddress: boolean;
-  addressDraft: string;
-  checkedServerUrl: string | null;
-  archiveConfirmed: boolean;
-}
-
-export function serverMoveStartAllowed({
-  result,
-  checking,
-  starting,
-  showAddress,
-  addressDraft,
-  checkedServerUrl,
-  archiveConfirmed,
-}: ServerMoveStartGateArgs): boolean {
-  if (result === null || checking || starting || !result.canMove) {
-    return false;
-  }
-  if (result.items.some((item) => item.severity === "blocker")) {
-    return false;
-  }
-  if (
-    showAddress &&
-    (checkedServerUrl === null || addressDraft.trim() !== checkedServerUrl)
-  ) {
-    return false;
-  }
-  return result.existingTargetServerData === null || archiveConfirmed;
-}
-
-export function serverMoveBlockedItems(
-  error: unknown,
-): ServerMoveCheckItem[] | null {
-  if (
-    !(error instanceof BbHttpError) ||
-    error.code !== SERVER_MOVE_BLOCKED_ERROR_CODE
-  ) {
-    return null;
-  }
-  const details = toRecord(toRecord(error.body)?.details);
-  const parsed = serverMoveCheckItemSchema.array().safeParse(details?.items);
-  return parsed.success && parsed.data.length > 0 ? parsed.data : null;
 }
 
 export function movedServerUrlFromError(error: unknown): string | null {

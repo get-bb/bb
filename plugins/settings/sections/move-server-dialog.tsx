@@ -1,9 +1,12 @@
 import { useEffect, useId, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { formatServerDataSize, type Host } from "@bb/domain";
 import type {
   ServerMoveCheckItem,
+  ServerMoveCheckRequest,
   ServerMoveCheckResponse,
   ServerMoveCheckSeverity,
+  ServerMoveStartRequest,
 } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Checkbox } from "@bb/shared-ui/checkbox";
@@ -19,18 +22,34 @@ import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
-import {
-  useCheckServerMove,
-  useStartServerMove,
-} from "@/hooks/mutations/server-move-mutations";
-import { getMutationErrorMessage } from "@/lib/mutation-errors";
+import { ServerMove } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { errorText } from "../shared/error-text";
 import {
   SERVER_MOVE_SEVERITY_ORDER,
   groupServerMoveCheckItems,
   serverMoveBlockedItems,
   serverMoveStartAllowed,
-} from "./server-move";
+} from "../shared/server-move";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
+
+function useCheckServerMove() {
+  const serverMove = useService(ServerMove);
+  return useMutation({
+    meta: { showErrorToast: false },
+    mutationFn: (request: ServerMoveCheckRequest) =>
+      serverMove.checkMove(request),
+  });
+}
+
+function useStartServerMove() {
+  const serverMove = useService(ServerMove);
+  return useMutation({
+    meta: { showErrorToast: false },
+    mutationFn: (request: ServerMoveStartRequest) =>
+      serverMove.startMove(request),
+  });
+}
 
 type StartServerMoveMutation = ReturnType<typeof useStartServerMove>;
 
@@ -191,10 +210,7 @@ function MoveServerDialogContent({
       checking={checkMove.isPending}
       checkError={
         checkMove.isError
-          ? getMutationErrorMessage({
-              error: checkMove.error,
-              fallbackMessage: `Couldn't check ${target.name}.`,
-            })
+          ? errorText(checkMove.error, `Couldn't check ${target.name}.`)
           : null
       }
       showAddress={showAddress}
@@ -204,10 +220,7 @@ function MoveServerDialogContent({
       starting={startMove.isPending}
       startError={
         startMove.isError
-          ? getMutationErrorMessage({
-              error: startMove.error,
-              fallbackMessage: "Couldn't start the move.",
-            })
+          ? errorText(startMove.error, "Couldn't start the move.")
           : null
       }
       onAddressDraftChange={setAddressDraft}

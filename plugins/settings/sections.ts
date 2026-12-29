@@ -79,6 +79,22 @@ export const projectsSection: SettingsSectionData = {
   },
 };
 
+export const machinesSection: SettingsSectionData = {
+  label: "Machines",
+  icon: "Laptop",
+  layout: "own-header",
+  search: {
+    keywords: [
+      "hosts",
+      "computers",
+      "remote",
+      "connection method",
+      "server address",
+    ],
+    settings: [],
+  },
+};
+
 export const mobileSection: SettingsSectionData = {
   label: "Mobile",
   icon: "Smartphone",

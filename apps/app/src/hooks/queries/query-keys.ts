@@ -112,9 +112,7 @@ export interface ArchivedThreadsListFilters {
 
 export const ARCHIVED_THREADS_LIST_KIND = "archivedList";
 
-type HostsQueryKey =
-  | readonly [typeof HOSTS_QUERY_KEY]
-  | readonly [typeof HOSTS_QUERY_KEY, true];
+type HostsQueryKey = readonly [typeof HOSTS_QUERY_KEY];
 type HostQueryId = string | null | undefined;
 type HostQueryKey = readonly [typeof HOST_QUERY_KEY, HostQueryId];
 type AllHostQueryKeyPrefix = readonly [typeof HOST_QUERY_KEY];
@@ -478,8 +476,8 @@ interface ProjectDefaultExecutionOptionsQueryKeyArgs {
   projectId: string;
 }
 
-export function hostsQueryKey(includeCreating = false): HostsQueryKey {
-  return includeCreating ? [HOSTS_QUERY_KEY, true] : [HOSTS_QUERY_KEY];
+export function hostsQueryKey(): HostsQueryKey {
+  return [HOSTS_QUERY_KEY];
 }
 
 export function hostQueryKey(hostId: HostQueryId): HostQueryKey {
@@ -1020,12 +1018,6 @@ export function systemConfigQueryKey(): SystemConfigQueryKey {
 
 export function allPeopleQueryKeyPrefix(): readonly [typeof PEOPLE_QUERY_KEY] {
   return [PEOPLE_QUERY_KEY];
-}
-
-export function managedHostsQueryKey(
-  hostIds: readonly string[],
-): readonly [typeof PEOPLE_QUERY_KEY, "managed-hosts", ...string[]] {
-  return [PEOPLE_QUERY_KEY, "managed-hosts", ...hostIds];
 }
 
 export function peopleQueryKey(): readonly [typeof PEOPLE_QUERY_KEY, "list"] {

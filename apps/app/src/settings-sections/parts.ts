@@ -1,5 +1,6 @@
 import { createElement, use, type ComponentType } from "react";
 import type {
+  SettingsMachineToolsProps,
   SettingsPluginPageProps,
   SettingsProjectFoldersProps,
   SettingsVisibilityProps,
@@ -38,8 +39,13 @@ const pluginPages = loadedOnce(
 export const loadSettingsViews = views.load;
 export const loadSettingsVisibilities = visibilities.load;
 
+type PartWithProps = "SettingsMachineTools" | "SettingsProjectFolders";
+
 export function sectionView(
-  name: keyof Awaited<ReturnType<typeof loadSettingsViews>>,
+  name: Exclude<
+    keyof Awaited<ReturnType<typeof loadSettingsViews>>,
+    PartWithProps
+  >,
 ): ComponentType<object> {
   return function SettingsSectionPart() {
     return createElement(views.useModule()[name]);
@@ -63,4 +69,8 @@ export function SettingsPluginPage(props: SettingsPluginPageProps) {
 
 export function SettingsProjectFolders(props: SettingsProjectFoldersProps) {
   return createElement(views.useModule().SettingsProjectFolders, props);
+}
+
+export function SettingsMachineTools(props: SettingsMachineToolsProps) {
+  return createElement(views.useModule().SettingsMachineTools, props);
 }

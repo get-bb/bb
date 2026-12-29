@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/sidebar";
 import { useLocation } from "react-router-dom";
 import { Button } from "@bb/shared-ui/button";
-import { MachinesSettingsSection } from "@/components/settings/MachinesSettingsSection";
 import { UpdatesSettingsSection } from "@/components/settings/UpdatesSettingsSection";
 import { SettingsStoryChrome } from "../../../.ladle/story-settings-chrome";
 import { AppLayoutSidebar } from "@/components/layout/AppLayoutSidebar";
@@ -549,7 +548,9 @@ export function MachineNotices() {
     <SettingsStoryFixtures hosts={hosts}>
       {pathname === "/settings/machines" ? (
         <SettingsStoryChrome activeSection="machines">
-          <MachinesSettingsSection />
+          <p className="text-sm text-muted-foreground">
+            The Machines page lists the same machines.
+          </p>
         </SettingsStoryChrome>
       ) : (
         <SidebarProvider className="h-screen bg-background">

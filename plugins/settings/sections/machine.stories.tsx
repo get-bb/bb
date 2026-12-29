@@ -1,17 +1,18 @@
+import type { ReactNode } from "react";
 import type { Host, MachineLifecycle } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { MachineSettingsHeader } from "./MachineSettingsView";
-import {
-  MANUAL_MACHINE_PROVIDER,
-  MODAL_MACHINE_PROVIDER,
-} from "../../.ladle/machine-story-fixtures";
-import { StoryCard, StoryRow } from "../../.ladle/story-card";
+import { MachineSettingsHeader } from "./machine";
+import { manualProvider, modalProvider } from "../testing/machine-providers";
+import { StoryCard, StoryRow } from "../testing/story-card";
 
 export default {
   title: "settings/Machine page",
 };
 
 const noop = () => {};
+const Actions = ({ children }: { children: ReactNode }) => (
+  <div className="flex items-center gap-2">{children}</div>
+);
 const now = Date.parse("2026-09-09T12:00:00Z");
 const WEEKS_AGO = now - 3 * 7 * 24 * 60 * 60_000;
 
@@ -32,7 +33,7 @@ function sandbox(overrides: Partial<Host> = {}): Host {
   return makeHost({
     id: "host_sandbox",
     name: "Modal sandbox 3f9a",
-    machineProviderId: MODAL_MACHINE_PROVIDER.id,
+    machineProviderId: modalProvider.id,
     createdAt: now - 4 * 24 * 60 * 60_000,
     ...overrides,
   });
@@ -40,15 +41,16 @@ function sandbox(overrides: Partial<Host> = {}): Host {
 
 function Row({
   host,
-  machineProvider = MODAL_MACHINE_PROVIDER,
+  machineProvider = modalProvider,
   ...overrides
 }: {
   host: Host;
-  machineProvider?: typeof MODAL_MACHINE_PROVIDER | null;
+  machineProvider?: typeof modalProvider | null;
 } & Partial<Parameters<typeof MachineSettingsHeader>[0]>) {
   return (
     <div className="min-w-0 flex-1">
       <MachineSettingsHeader
+        Actions={Actions}
         host={host}
         machineProvider={machineProvider}
         platformLabel={null}
@@ -73,7 +75,7 @@ function Row({
 
 export function Header() {
   return (
-    <StoryCard labelWidth="220px" className="max-w-4xl">
+    <StoryCard>
       <StoryRow
         label="this machine"
         hint="the machine bb itself runs on: no provider, so no tag and no lifecycle actions"
@@ -100,10 +102,10 @@ export function Header() {
           host={makeHost({
             id: "host_build",
             name: "michael-build-box",
-            machineProviderId: MANUAL_MACHINE_PROVIDER.id,
+            machineProviderId: manualProvider.id,
             createdAt: now - 18 * 24 * 60 * 60_000,
           })}
-          machineProvider={MANUAL_MACHINE_PROVIDER}
+          machineProvider={manualProvider}
         />
       </StoryRow>
       <StoryRow
@@ -114,12 +116,12 @@ export function Header() {
           host={makeHost({
             id: "host_offline",
             name: "michael-old-laptop",
-            machineProviderId: MANUAL_MACHINE_PROVIDER.id,
+            machineProviderId: manualProvider.id,
             status: "disconnected",
             lastSeenAt: now - 2 * 24 * 60 * 60_000,
             createdAt: now - 90 * 24 * 60 * 60_000,
           })}
-          machineProvider={MANUAL_MACHINE_PROVIDER}
+          machineProvider={manualProvider}
         />
       </StoryRow>
       <StoryRow

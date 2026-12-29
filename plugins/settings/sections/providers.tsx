@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   defaultAppSettings,
   IDLE_PROVIDER_SESSION_TIMEOUT_MINUTES,
-  providerInfoSchema,
   type AppSettings,
   type CompletedTurnDisplay,
   type ProviderInfo,
@@ -40,37 +39,14 @@ import { Providers } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { ProviderIcon } from "@get-bb/plugin/ui";
 import { useSystemConfig, useUpdateGeneralSettings } from "../shared/config";
-import { readAgainOn, withQueries } from "../shared/queries";
-import { remembered } from "../shared/remembered";
+import {
+  providerChanges,
+  PROVIDERS_KEY,
+  useProviders,
+} from "../shared/providers";
+import { withQueries } from "../shared/queries";
 
-const LIST_KEY = ["providers", "list"];
 const CATALOG_KEY = ["providers", "catalog"];
-const lastProviders = remembered("providers", providerInfoSchema.array());
-const providerChanges = readAgainOn(
-  "config-changed",
-  "provider-registrations-changed",
-  "host-connected",
-  "host-disconnected",
-  "provider-cli-status-changed",
-);
-
-function useProviders() {
-  const providers = useService(Providers);
-  return useQuery({
-    queryKey: LIST_KEY,
-    queryFn: async ({ signal }) => {
-      const list = await providers.list({ signal });
-      lastProviders.write(list);
-      return list;
-    },
-    staleTime: 60_000,
-    placeholderData: () => {
-      const last = lastProviders.read();
-      return last?.length ? last : undefined;
-    },
-    meta: providerChanges,
-  });
-}
 
 function useProviderCatalog() {
   const providers = useService(Providers);
@@ -95,7 +71,7 @@ function useSetProviderEnabled() {
     }) => providers.setEnabled(providerId, enabled),
     onSuccess: async (catalog) => {
       queryClient.setQueryData(CATALOG_KEY, catalog);
-      await queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      await queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY });
     },
   });
 }

@@ -15,20 +15,13 @@ import type {
   ServerMoveStatus,
 } from "@bb/server-contract";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { sdk } from "@/lib/sdk";
-import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { MoveServerDialog } from "./MoveServerDialog";
-
-vi.mock("@/lib/sdk", () => ({
-  sdk: {
-    experimental_server: {
-      checkMove: vi.fn(),
-      moveStatus: vi.fn(),
-      startMove: vi.fn(),
-    },
-  },
-}));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  fakeMachines,
+  machineApi,
+  resetMachineApi,
+} from "../testing/fake-machines";
+import { renderSection } from "../testing/render-section";
 
 const TARGET = makeHost({ id: "host_desk", name: "desk" });
 
@@ -70,27 +63,28 @@ function startedMove(): ServerMoveStatus {
   };
 }
 
-function renderDialog() {
-  const onOpenChange = vi.fn();
-  const { wrapper } = createQueryClientTestHarness();
-  render(<MoveServerDialog target={TARGET} onOpenChange={onOpenChange} />, {
-    wrapper,
-  });
-  return { onOpenChange };
+async function renderDialog() {
+  await renderSection("machines", fakeMachines({ hosts: () => [TARGET] }));
+  fireEvent.pointerDown(
+    await screen.findByRole("button", { name: "desk actions" }),
+    { button: 0 },
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "Move server here" }),
+  );
+  await screen.findByRole("dialog");
 }
 
 function startButton(): HTMLElement {
   return screen.getByRole("button", { name: "Stop all and move" });
 }
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
+beforeEach(resetMachineApi);
+afterEach(cleanup);
 
 describe("MoveServerDialog", () => {
   it("checks the machine, groups the results by severity, and starts a bb connect move", async () => {
-    vi.mocked(sdk.experimental_server.checkMove).mockResolvedValue(
+    machineApi.checkMove.mockResolvedValue(
       checkResponse({
         items: [
           {
@@ -108,10 +102,8 @@ describe("MoveServerDialog", () => {
         ],
       }),
     );
-    vi.mocked(sdk.experimental_server.startMove).mockResolvedValue(
-      startedMove(),
-    );
-    const { onOpenChange } = renderDialog();
+    machineApi.startMove.mockResolvedValue(startedMove());
+    await renderDialog();
 
     expect(
       await screen.findByRole("heading", { name: "Move the server to desk" }),
@@ -129,20 +121,16 @@ describe("MoveServerDialog", () => {
       null,
     );
     expect(screen.queryByLabelText("New server address")).toBeNull();
-    expect(vi.mocked(sdk.experimental_server.checkMove)).toHaveBeenCalledTimes(
-      1,
-    );
-    expect(vi.mocked(sdk.experimental_server.checkMove)).toHaveBeenCalledWith({
+    expect(machineApi.checkMove).toHaveBeenCalledTimes(1);
+    expect(machineApi.checkMove).toHaveBeenCalledWith({
       targetHostId: TARGET.id,
       serverUrl: null,
     });
 
     fireEvent.click(startButton());
 
-    await waitFor(() => {
-      expect(onOpenChange).toHaveBeenCalledWith(false);
-    });
-    expect(vi.mocked(sdk.experimental_server.startMove)).toHaveBeenCalledWith({
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(machineApi.startMove).toHaveBeenCalledWith({
       targetHostId: TARGET.id,
       serverUrl: null,
       stopRunningWork: true,
@@ -151,7 +139,7 @@ describe("MoveServerDialog", () => {
   });
 
   it("asks for the new address when the server has no bb connect handle and re-checks with it", async () => {
-    vi.mocked(sdk.experimental_server.checkMove)
+    machineApi.checkMove
       .mockResolvedValueOnce(
         checkResponse({
           mode: "direct",
@@ -174,10 +162,8 @@ describe("MoveServerDialog", () => {
           serverUrl: "https://desk.example.com",
         }),
       );
-    vi.mocked(sdk.experimental_server.startMove).mockResolvedValue(
-      startedMove(),
-    );
-    renderDialog();
+    machineApi.startMove.mockResolvedValue(startedMove());
+    await renderDialog();
 
     const address = await screen.findByLabelText("New server address");
     expect(
@@ -191,9 +177,7 @@ describe("MoveServerDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check address" }));
 
     await waitFor(() => {
-      expect(
-        vi.mocked(sdk.experimental_server.checkMove),
-      ).toHaveBeenLastCalledWith({
+      expect(machineApi.checkMove).toHaveBeenLastCalledWith({
         targetHostId: TARGET.id,
         serverUrl: "https://desk.example.com",
       });
@@ -210,7 +194,7 @@ describe("MoveServerDialog", () => {
     });
     expect(startButton().hasAttribute("disabled")).toBe(true);
     fireEvent.click(startButton());
-    expect(vi.mocked(sdk.experimental_server.startMove)).not.toHaveBeenCalled();
+    expect(machineApi.startMove).not.toHaveBeenCalled();
 
     fireEvent.change(address, {
       target: { value: "https://desk.example.com" },
@@ -218,19 +202,17 @@ describe("MoveServerDialog", () => {
     fireEvent.click(startButton());
 
     await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.startMove)).toHaveBeenCalledWith(
-        {
-          targetHostId: TARGET.id,
-          serverUrl: "https://desk.example.com",
-          stopRunningWork: true,
-          archiveExistingTargetServerData: false,
-        },
-      );
+      expect(machineApi.startMove).toHaveBeenCalledWith({
+        targetHostId: TARGET.id,
+        serverUrl: "https://desk.example.com",
+        stopRunningWork: true,
+        archiveExistingTargetServerData: false,
+      });
     });
   });
 
   it("keeps Stop all and move disabled while any blocker remains, even if canMove disagrees", async () => {
-    vi.mocked(sdk.experimental_server.checkMove)
+    machineApi.checkMove
       .mockResolvedValueOnce(
         checkResponse({
           canMove: true,
@@ -251,7 +233,7 @@ describe("MoveServerDialog", () => {
         }),
       )
       .mockResolvedValue(checkResponse());
-    renderDialog();
+    await renderDialog();
 
     const blockers = await screen.findByRole("region", {
       name: "Fix before moving",
@@ -261,23 +243,22 @@ describe("MoveServerDialog", () => {
     ).toBeDefined();
     expect(startButton().hasAttribute("disabled")).toBe(true);
     fireEvent.click(startButton());
-    expect(vi.mocked(sdk.experimental_server.startMove)).not.toHaveBeenCalled();
+    expect(machineApi.startMove).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
 
     await waitFor(() => {
       expect(startButton().hasAttribute("disabled")).toBe(false);
     });
-    expect(vi.mocked(sdk.experimental_server.checkMove)).toHaveBeenCalledTimes(
-      2,
-    );
-    expect(
-      vi.mocked(sdk.experimental_server.checkMove),
-    ).toHaveBeenLastCalledWith({ targetHostId: TARGET.id, serverUrl: null });
+    expect(machineApi.checkMove).toHaveBeenCalledTimes(2);
+    expect(machineApi.checkMove).toHaveBeenLastCalledWith({
+      targetHostId: TARGET.id,
+      serverUrl: null,
+    });
   });
 
   it("requires confirming that the existing bb data on the machine gets archived", async () => {
-    vi.mocked(sdk.experimental_server.checkMove).mockResolvedValue(
+    machineApi.checkMove.mockResolvedValue(
       checkResponse({
         existingTargetServerData: {
           path: "/Users/sawyer/.bb",
@@ -293,10 +274,8 @@ describe("MoveServerDialog", () => {
         ],
       }),
     );
-    vi.mocked(sdk.experimental_server.startMove).mockResolvedValue(
-      startedMove(),
-    );
-    renderDialog();
+    machineApi.startMove.mockResolvedValue(startedMove());
+    await renderDialog();
 
     const confirmation = await screen.findByRole("checkbox", {
       name: /Archive the existing bb data at \/Users\/sawyer\/\.bb/u,
@@ -309,19 +288,17 @@ describe("MoveServerDialog", () => {
     fireEvent.click(startButton());
 
     await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.startMove)).toHaveBeenCalledWith(
-        {
-          targetHostId: TARGET.id,
-          serverUrl: null,
-          stopRunningWork: true,
-          archiveExistingTargetServerData: true,
-        },
-      );
+      expect(machineApi.startMove).toHaveBeenCalledWith({
+        targetHostId: TARGET.id,
+        serverUrl: null,
+        stopRunningWork: true,
+        archiveExistingTargetServerData: true,
+      });
     });
   });
 
   it("surfaces a failed check inline and lets the user check again", async () => {
-    vi.mocked(sdk.experimental_server.checkMove)
+    machineApi.checkMove
       .mockRejectedValueOnce(
         new BbHttpError({
           status: 500,
@@ -334,7 +311,7 @@ describe("MoveServerDialog", () => {
         }),
       )
       .mockResolvedValue(checkResponse());
-    renderDialog();
+    await renderDialog();
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "desk did not answer in time",
@@ -353,10 +330,8 @@ describe("MoveServerDialog", () => {
   });
 
   it("shows the blockers the server reports when starting is refused and keeps the dialog open", async () => {
-    vi.mocked(sdk.experimental_server.checkMove).mockResolvedValue(
-      checkResponse(),
-    );
-    vi.mocked(sdk.experimental_server.startMove).mockRejectedValue(
+    machineApi.checkMove.mockResolvedValue(checkResponse());
+    machineApi.startMove.mockRejectedValue(
       new BbHttpError({
         status: 400,
         code: "server_move_blocked",
@@ -377,7 +352,7 @@ describe("MoveServerDialog", () => {
         },
       }),
     );
-    const { onOpenChange } = renderDialog();
+    await renderDialog();
 
     await waitFor(() => {
       expect(startButton().hasAttribute("disabled")).toBe(false);
@@ -390,6 +365,6 @@ describe("MoveServerDialog", () => {
     const blockers = screen.getByRole("region", { name: "Fix before moving" });
     expect(within(blockers).getByText("desk is suspending")).toBeDefined();
     expect(startButton().hasAttribute("disabled")).toBe(true);
-    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeDefined();
   });
 });

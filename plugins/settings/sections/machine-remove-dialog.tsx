@@ -7,13 +7,10 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { ConfirmDeleteDialog } from "@bb/shared-ui/confirm-delete-dialog";
-import { useRemoveHost } from "@/hooks/mutations/host-mutations";
 import { canForceRemoveMachine } from "@bb/shared-ui/machine-status";
-import { useMachineThreadPreview } from "@/hooks/queries/thread-queries";
-import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import { getThreadDisplayTitle } from "@/lib/thread-title";
-
-const MACHINE_THREAD_PREVIEW_LIMIT = 5;
+import { threadDisplayTitle } from "@get-bb/plugin";
+import { errorText } from "../shared/error-text";
+import { useMachineThreads, useRemoveMachine } from "../shared/machines";
 
 export function serverMachineRemoveDisabledReason(
   serverMoveEnabled: boolean,
@@ -34,12 +31,9 @@ export function machineRemovalConsequences(host: Host): string {
 }
 
 function MachineThreadPreviewList({ hostId }: { hostId: string }) {
-  const preview = useMachineThreadPreview({
-    hostId,
-    limit: MACHINE_THREAD_PREVIEW_LIMIT,
-  });
-  if (preview.data === undefined || preview.data.total === 0) return null;
-  const { threads, total } = preview.data;
+  const preview = useMachineThreads(hostId);
+  if (preview === undefined || preview.total === 0) return null;
+  const { threads, total } = preview;
   const hiddenCount = total - threads.length;
   const summary =
     total === 1
@@ -51,9 +45,7 @@ function MachineThreadPreviewList({ hostId }: { hostId: string }) {
       <ul className="list-disc space-y-0.5 pl-5 text-foreground marker:text-subtle-foreground">
         {threads.map((thread) => (
           <li key={thread.id}>
-            <span className="block truncate">
-              {getThreadDisplayTitle(thread)}
-            </span>
+            <span className="block truncate">{threadDisplayTitle(thread)}</span>
           </li>
         ))}
       </ul>
@@ -71,7 +63,7 @@ export function MachineRemoveDialog({
   onOpenChange: (open: boolean) => void;
   onRemoved?: (host: Host) => void;
 }) {
-  const removeHost = useRemoveHost();
+  const removeHost = useRemoveMachine();
   const force = target !== null && canForceRemoveMachine(target);
 
   return (
@@ -109,10 +101,7 @@ export function MachineRemoveDialog({
           <MachineThreadPreviewList hostId={target.id} />
           {removeHost.isError ? (
             <p className="text-sm text-destructive" role="alert">
-              {getMutationErrorMessage({
-                error: removeHost.error,
-                fallbackMessage: `Couldn't remove ${target.name}.`,
-              })}
+              {errorText(removeHost.error, `Couldn't remove ${target.name}.`)}
             </p>
           ) : null}
           <DialogFooter>

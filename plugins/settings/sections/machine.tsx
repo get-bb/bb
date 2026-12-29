@@ -1,34 +1,22 @@
-import { MachineLifecycleNoticeContent } from "@/components/machines/MachineLifecycleNotice";
-import { useMemo, useState, type ComponentProps } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import type { Host, PermissionMode } from "@bb/domain";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  PERMISSION_MODE_OPTIONS,
+  type Host,
+  type PermissionMode,
+} from "@bb/domain";
 import type { SystemMachineProvider } from "@bb/server-contract";
-import type { HostPlatform } from "@bb/host-daemon-contract";
 import { Button } from "@bb/shared-ui/button";
+import "@bb/shared-ui/icon-extended";
+import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { Pill } from "@bb/shared-ui/pill";
-import { ResourceOverflowMenu } from "@bb/shared-ui/resource-list";
-import { machineActions } from "@/components/machines/machine-actions";
-import { MachineLifecycleActions } from "@/components/machines/MachineLifecycleActions";
-import {
-  MachineRemoveDialog,
-  serverMachineRemoveDisabledReason,
-  machineRemovalConsequences,
-} from "@/components/machines/MachineRemoveDialog";
-import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
-import { MachineReconnectDialog } from "@/components/machines/MachineReconnectDialog";
-import { MoveServerDialog } from "@/components/machines/MoveServerDialog";
-import {
-  OldServerCopySection,
-  hasOldServerCopy,
-} from "@/components/machines/OldServerCopySection";
 import {
   machineStatusLabel,
   machineStatusTone,
 } from "@bb/shared-ui/machine-status";
-import { canMoveServerHere } from "@/components/machines/server-move";
-import { PageShell } from "@/components/ui/page-shell.js";
-import { PageHeaderActions } from "@/components/layout/page-header-actions";
+import { MachineStatusDot } from "@bb/shared-ui/machine-status-dot";
+import { Pill } from "@bb/shared-ui/pill";
+import { ResourceOverflowMenu } from "@bb/shared-ui/resource-list";
 import {
   SettingsBadge,
   SettingsDetailRow,
@@ -36,57 +24,50 @@ import {
   SettingsRowList,
   SettingsSection,
 } from "@bb/shared-ui/settings-section";
-import { appToast } from "@/components/ui/app-toast";
-import { MachineRenameDialog } from "@/components/settings/MachineRenameDialog";
-import { MachineTypeSettings } from "@/components/settings/MachineTypeSettings";
+import { Navigate } from "@get-bb/plugin";
+import { Outlet, useService } from "@get-bb/plugin/app";
+import { ProviderIcon, showErrorToast, UrlLink } from "@get-bb/plugin/ui";
 import {
-  useRenameHost,
-  useResumeHost,
-  useRetryHostCleanup,
-  useRetryHostUpdate,
-  useSuspendHost,
-  useUpdateHostPermissionCeiling,
-} from "@/hooks/mutations/host-mutations";
-import { useHosts } from "@/hooks/queries/host-queries";
-import { useSystemMachineProviders } from "@/hooks/queries/machine-provider-queries";
-import { useServerMoveStatus } from "@/hooks/queries/server-move-queries";
-import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
+  SettingsView,
+  type MachineTools,
+  type SettingsDetailProps,
+  type SettingsPageProps,
+} from "../contract";
+import { useSystemConfig } from "../shared/config";
+import { errorText } from "../shared/error-text";
+import { machineActions } from "../shared/machine-actions";
 import {
-  useSystemConfig,
-  useSystemProviders,
-} from "@/hooks/queries/system-queries";
-import { isProviderCliUpdateIssue } from "@/components/provider-cli/provider-cli-install";
-import { useUpdateInventory } from "@/hooks/useUpdateInventory";
-import { useHostDaemon } from "@/hooks/useHostDaemon";
+  platformLabelOf,
+  useAllProjects,
+  useMachineLifecycle,
+  useMachineList,
+  useMachineProviders,
+  useProviderCliStatus,
+  useRetryMachineUpdate,
+  useServerMoveStatus,
+  useSetPermissionLimit,
+  useUpdateMachine,
+} from "../shared/machines";
+import { useProviders } from "../shared/providers";
+import { withQueries } from "../shared/queries";
+import { canMoveServerHere } from "../shared/server-move";
 import {
-  formatHostUpdateStatus,
-  hostCanRetryUpdate,
-} from "@/lib/host-update-status";
+  MachineLifecycleActions,
+  MachineLifecycleNotice,
+  type MachineLifecycleNoticeState,
+} from "./machine-lifecycle";
 import {
-  getMutationErrorMessage,
-  showMutationErrorToast,
-} from "@/lib/mutation-errors";
-import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
-import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
-import { ProviderIconMark } from "@/components/plugin/ProviderIconMark";
-import { getProviderIconInfo } from "@/lib/provider-icon";
-import { getSettingsTargetPath } from "@/lib/settings-sections";
+  machineRemovalConsequences,
+  MachineRemoveDialog,
+  serverMachineRemoveDisabledReason,
+} from "./machine-remove-dialog";
+import { MachineRenameDialog } from "./machine-rename-dialog";
+import { MachineTypeSettings } from "./machine-type";
+import { MoveServerDialog } from "./move-server-dialog";
+import { hasOldServerCopy, OldServerCopySection } from "./old-server-copy";
 
 const PERMISSION_LIMIT_DESCRIPTION =
   "Highest permission mode any thread on the selected machine may run with. Threads that ask for more resolve down to it, and a provider that supports nothing this low can't run here.";
-
-const PLATFORM_LABELS: Record<HostPlatform, string | null> = {
-  darwin: "macOS",
-  linux: "Linux",
-  wsl: "WSL",
-  win32: "Windows",
-  unknown: null,
-};
-
-interface MachineProject {
-  id: string;
-  name: string;
-}
 
 function headerMeta({
   host,
@@ -166,6 +147,7 @@ function PermissionLimitCards({
 }
 
 export function MachineSettingsHeader({
+  Actions,
   host,
   machineProvider,
   platformLabel,
@@ -182,7 +164,7 @@ export function MachineSettingsHeader({
   onReconnect,
   canMoveServerHere,
   onMoveServerHere,
-}: {
+}: SettingsPageProps & {
   host: Host;
   machineProvider: SystemMachineProvider | null;
   platformLabel: string | null;
@@ -190,9 +172,7 @@ export function MachineSettingsHeader({
   isPrimary: boolean;
   isThisMachine: boolean;
   showServerBadge: boolean;
-  lifecycleNotice: ComponentProps<
-    typeof MachineLifecycleNoticeContent
-  >["notice"];
+  lifecycleNotice: MachineLifecycleNoticeState | null;
   lifecycleActionPending: boolean;
   onSuspend: () => void;
   onResume: () => void;
@@ -212,8 +192,8 @@ export function MachineSettingsHeader({
         {isThisMachine ? <SettingsBadge>This machine</SettingsBadge> : null}
         {showServerBadge ? <SettingsBadge>Server</SettingsBadge> : null}
       </div>
-      <MachineLifecycleNoticeContent notice={lifecycleNotice} />
-      <PageHeaderActions>
+      <MachineLifecycleNotice notice={lifecycleNotice} />
+      <Actions>
         <MachineLifecycleActions
           host={host}
           machineProvider={machineProvider}
@@ -235,48 +215,47 @@ export function MachineSettingsHeader({
             onMoveServerHere,
           })}
         />
-      </PageHeaderActions>
+      </Actions>
     </div>
   );
 }
 
-export function MachineSettingsView() {
-  const { hostId } = useParams<{ hostId: string }>();
-  const navigate = useNavigate();
+function MachineSettings({ Actions, id: hostId }: SettingsDetailProps) {
+  const navigate = useService(Navigate);
   const [openedAt] = useState(Date.now);
-  const hostsQuery = useHosts();
-  const { providers: machineProviders } = useSystemMachineProviders();
-  const systemConfig = useSystemConfig();
-  const { localDaemonHostId, platform: localDaemonPlatform } = useHostDaemon();
-  const sidebarNavigationQuery = useSidebarNavigation();
-  const updateInventory = useUpdateInventory();
-  const renameHost = useRenameHost();
-  const retryHostUpdate = useRetryHostUpdate();
-  const suspendHost = useSuspendHost();
-  const resumeHost = useResumeHost();
-  const retryHostCleanup = useRetryHostCleanup();
-  const updatePermissionCeiling = useUpdateHostPermissionCeiling();
+  const machines = useMachineList();
+  const machineProviders = useMachineProviders();
+  const config = useSystemConfig();
+  const allProjects = useAllProjects();
+  const [tools, setTools] = useState<MachineTools | null>(null);
+  const renameHost = useUpdateMachine();
+  const retryHostUpdate = useRetryMachineUpdate();
+  const {
+    suspend: suspendHost,
+    resume: resumeHost,
+    retryCleanup: retryHostCleanup,
+  } = useMachineLifecycle();
+  const updatePermissionCeiling = useSetPermissionLimit(tools);
   const serverMoveStatus = useServerMoveStatus();
   const [renameOpen, setRenameOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [moveServerOpen, setMoveServerOpen] = useState(false);
-  const [reconnectOpen, setReconnectOpen] = useState(false);
 
-  const hosts = hostsQuery.data;
+  const hosts = machines.data;
   const host = hosts?.find((candidate) => candidate.id === hostId) ?? null;
   const lifecycleMessage = host?.lifecycle.message ?? null;
   const lifecycleNotice =
     host === null
       ? null
       : { phase: host.lifecycle.phase, message: lifecycleMessage };
-  const primaryHostId = systemConfig.data?.primaryHostId ?? null;
-  const serverMoveEnabled = systemConfig.data?.experiments.serverMove ?? false;
+  const primaryHostId = config?.primaryHostId ?? null;
+  const serverMoveEnabled = config?.experiments.serverMove ?? false;
   const isPrimary = host !== null && host.id === primaryHostId;
   const showThisMachineBadge =
     (hosts?.filter((candidate) => candidate.type === "persistent").length ??
       0) > 1;
   const isThisMachine =
-    showThisMachineBadge && host !== null && host.id === localDaemonHostId;
+    showThisMachineBadge && host !== null && host.id === tools?.localHostId;
   const machineProvider =
     host?.machineProviderId === null || host?.machineProviderId === undefined
       ? null
@@ -284,84 +263,56 @@ export function MachineSettingsView() {
           (provider) => provider.id === host.machineProviderId,
         ) ?? null);
 
-  const projects: MachineProject[] = useMemo(() => {
-    const navigation = sidebarNavigationQuery.data?.projects ?? [];
-    return navigation
-      .filter((project) =>
+  const projects = useMemo(
+    () =>
+      (allProjects ?? []).filter((project) =>
         project.sources.some((source) => source.hostId === hostId),
-      )
-      .map((project) => ({ id: project.id, name: project.name }));
-  }, [hostId, sidebarNavigationQuery.data]);
-
-  const machine = updateInventory.machines.find(
-    (candidate) => candidate.host.id === hostId,
+      ),
+    [allProjects, hostId],
   );
-  const updateIssueCount = (machine?.issues ?? []).filter(
-    isProviderCliUpdateIssue,
-  ).length;
-  const providerRoster = useSystemProviders().data;
-  const installedProviders = useMemo(() => {
-    const status = machine?.providerStatus;
-    if (!status) return [];
-    return Object.entries(status).flatMap(([providerId, entry]) => {
-      if (!entry.installed) return [];
-      const provider = providerRoster?.find(
-        (candidate) => candidate.id === providerId,
-      );
-      return [
-        {
-          ...entry,
-          providerId,
-          provider,
-          ProviderIcon: getProviderIconInfo(
-            "agent",
-            providerId,
-            provider ?? null,
-          )?.icon,
-        },
-      ];
-    });
-  }, [machine?.providerStatus, providerRoster]);
 
-  const now = Math.max(openedAt, hostsQuery.dataUpdatedAt);
+  const providerCli = useProviderCliStatus(host);
+  const providerRoster = useProviders().data;
+  const installedProviders = Object.entries(providerCli.status ?? {}).flatMap(
+    ([providerId, entry]) =>
+      entry.installed
+        ? [
+            {
+              ...entry,
+              providerId,
+              provider: providerRoster?.find(({ id }) => id === providerId),
+            },
+          ]
+        : [],
+  );
+  const updateIssueCount = installedProviders.filter(
+    ({ versionUnsupported, needsUpdate }) => versionUnsupported || needsUpdate,
+  ).length;
+
+  const now = Math.max(openedAt, machines.dataUpdatedAt);
   const platformLabel =
-    host !== null &&
-    host.id === localDaemonHostId &&
-    localDaemonPlatform !== null
-      ? PLATFORM_LABELS[localDaemonPlatform]
-      : isPrimary && systemConfig.data?.primaryHostPlatform
-        ? PLATFORM_LABELS[systemConfig.data.primaryHostPlatform]
-        : null;
+    host === null ? null : platformLabelOf(host, tools, config);
 
   if (hosts === undefined) {
-    return (
-      <PageShell contentClassName="pt-4 md:pt-5">
-        <div className="mx-auto w-full max-w-3xl">
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        </div>
-      </PageShell>
-    );
+    return <p className="text-sm text-muted-foreground">Loading…</p>;
   }
 
   if (host === null) {
     return (
-      <PageShell contentClassName="pt-4 md:pt-5">
-        <div className="mx-auto w-full max-w-3xl">
-          <p className="text-sm text-muted-foreground">
-            Machine is no longer paired.
-          </p>
-        </div>
-      </PageShell>
+      <p className="text-sm text-muted-foreground">
+        Machine is no longer paired.
+      </p>
     );
   }
 
-  const updateStatus = formatHostUpdateStatus(host);
-  const lastServerMove = serverMoveStatus.data?.lastMove ?? null;
+  const updateStatus = tools?.updateOf(host);
+  const lastServerMove = serverMoveStatus?.lastMove ?? null;
 
   return (
-    <PageShell contentClassName="pt-4 md:pt-5">
-      <div className="mx-auto w-full max-w-3xl space-y-6 pb-10">
+    <>
+      <div className="space-y-6 pb-10">
         <MachineSettingsHeader
+          Actions={Actions}
           host={host}
           machineProvider={machineProvider}
           platformLabel={platformLabel}
@@ -383,15 +334,15 @@ export function MachineSettingsView() {
             setRenameOpen(true);
           }}
           canMoveServerHere={
-            systemConfig.data !== undefined &&
+            config !== null &&
             canMoveServerHere({
               host,
               primaryHostId,
-              move: serverMoveStatus.data?.move ?? null,
+              move: serverMoveStatus?.move ?? null,
               serverMoveEnabled,
             })
           }
-          onReconnect={() => setReconnectOpen(true)}
+          onReconnect={() => tools?.reconnect(host.id)}
           onMoveServerHere={() => setMoveServerOpen(true)}
         />
 
@@ -407,11 +358,12 @@ export function MachineSettingsView() {
             value={host.maxPermissionMode}
             disabled={updatePermissionCeiling.isPending}
             onSelect={(maxPermissionMode) =>
+              tools !== null &&
               updatePermissionCeiling.mutate(
                 { hostId: host.id, maxPermissionMode },
                 {
                   onError: (error) => {
-                    showMutationErrorToast({
+                    showErrorToast({
                       error,
                       fallbackMessage: `Couldn't change the permission limit for ${host.name}.`,
                     });
@@ -427,9 +379,9 @@ export function MachineSettingsView() {
             <SettingsDetailRow label="Installed">
               {host.status !== "connected" ? (
                 <span>Unavailable while offline</span>
-              ) : machine?.statusPending ? (
+              ) : providerCli.checking ? (
                 <span>Checking…</span>
-              ) : machine?.statusError ? (
+              ) : providerCli.failed ? (
                 <span>Status unavailable</span>
               ) : (
                 <>
@@ -440,23 +392,19 @@ export function MachineSettingsView() {
                           key={entry.providerId}
                           className="inline-flex min-w-0 items-center gap-1.5"
                         >
-                          {entry.ProviderIcon ? (
-                            <span
-                              data-provider-icon={entry.providerId}
-                              aria-hidden
-                              className="flex size-3.5 shrink-0 items-center justify-center"
-                            >
-                              {entry.provider === undefined ? (
-                                <entry.ProviderIcon className="size-3.5" />
-                              ) : (
-                                <ProviderIconMark
-                                  provider={entry.provider}
-                                  icon={entry.ProviderIcon}
-                                  className="size-3.5"
-                                />
-                              )}
-                            </span>
-                          ) : null}
+                          <span
+                            data-provider-icon={entry.providerId}
+                            aria-hidden
+                            className="flex size-3.5 shrink-0 items-center justify-center"
+                          >
+                            <ProviderIcon
+                              providerKind="agent"
+                              provider={
+                                entry.provider ?? { id: entry.providerId }
+                              }
+                              className="size-3.5"
+                            />
+                          </span>
                           <span>{entry.displayName}</span>
                           {entry.currentVersion ? (
                             <span>{entry.currentVersion}</span>
@@ -468,8 +416,8 @@ export function MachineSettingsView() {
                     <span>None installed</span>
                   )}
                   {updateIssueCount > 0 ? (
-                    <Link
-                      to={getSettingsTargetPath({ section: "updates" })}
+                    <UrlLink
+                      href={navigate.settingsHref({ section: "updates" })}
                       className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
                       <Pill
@@ -479,7 +427,7 @@ export function MachineSettingsView() {
                       >
                         {updateIssueCount} to fix
                       </Pill>
-                    </Link>
+                    </UrlLink>
                   ) : null}
                 </>
               )}
@@ -497,20 +445,20 @@ export function MachineSettingsView() {
                   {projects.map((project, index) => (
                     <span key={project.id}>
                       {index > 0 ? " · " : ""}
-                      <Link
-                        to={getSettingsTargetPath({ projectId: project.id })}
+                      <UrlLink
+                        href={`${navigate.settingsHref({ section: "projects" })}/${encodeURIComponent(project.id)}`}
                         className="hover:text-foreground"
                       >
                         {project.name}
-                      </Link>
+                      </UrlLink>
                     </span>
                   ))}
                 </span>
               )}
             </SettingsDetailRow>
             <SettingsDetailRow label="Updates">
-              <span>{updateStatus ?? "Up to date"}</span>
-              {hostCanRetryUpdate(host) ? (
+              <span>{updateStatus?.status ?? "Up to date"}</span>
+              {updateStatus?.canRetry ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -520,7 +468,7 @@ export function MachineSettingsView() {
                   onClick={() =>
                     retryHostUpdate.mutate(host.id, {
                       onSuccess: () => {
-                        appToast.success(
+                        toast.success(
                           `Update retry requested for ${host.name}`,
                         );
                       },
@@ -567,10 +515,7 @@ export function MachineSettingsView() {
         pending={renameHost.isPending}
         errorMessage={
           renameHost.isError
-            ? getMutationErrorMessage({
-                error: renameHost.error,
-                fallbackMessage: "Couldn't rename the machine.",
-              })
+            ? errorText(renameHost.error, "Couldn't rename the machine.")
             : null
         }
         onOpenChange={(open) => {
@@ -587,20 +532,21 @@ export function MachineSettingsView() {
       <MachineRemoveDialog
         target={removeOpen ? host : null}
         onOpenChange={setRemoveOpen}
-        onRemoved={() =>
-          void navigate(getSettingsTargetPath({ section: "machines" }))
-        }
-      />
-
-      <MachineReconnectDialog
-        target={reconnectOpen ? host : null}
-        onOpenChange={setReconnectOpen}
+        onRemoved={() => navigate.toSettings({ section: "machines" })}
       />
 
       <MoveServerDialog
         target={moveServerOpen ? host : null}
         onOpenChange={setMoveServerOpen}
       />
-    </PageShell>
+
+      <Outlet
+        of={SettingsView}
+        slot="machineTools"
+        props={{ onReady: setTools }}
+      />
+    </>
   );
 }
+
+export default withQueries(MachineSettings);

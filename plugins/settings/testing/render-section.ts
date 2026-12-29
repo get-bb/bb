@@ -31,6 +31,7 @@ const defaults = (): CoreFake[] => {
     fakeInApp(System, { observe: () => config }),
     fakeInApp(Navigate, {
       settingsHref: (target) => `/settings/${target?.section ?? ""}`,
+      toSettings: () => {},
     }),
   ];
 };

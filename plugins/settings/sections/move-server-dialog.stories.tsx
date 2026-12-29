@@ -5,9 +5,8 @@ import type {
 import {
   MoveServerDialogView,
   type MoveServerDialogViewProps,
-} from "./MoveServerDialog";
-import { StoryCard, StoryRow } from "../../../.ladle/story-card";
-import { DialogStage } from "../../../.ladle/story-dialog-stage";
+} from "./move-server-dialog";
+import { DialogStage, StoryCard, StoryRow } from "../testing/story-card";
 
 export default {
   title: "dialogs/Move Server",
@@ -87,7 +86,7 @@ function Stage(overrides: Partial<MoveServerDialogViewProps>) {
 
 export function Checklist() {
   return (
-    <StoryCard labelWidth="220px">
+    <StoryCard>
       <StoryRow
         label="checking"
         hint="the first check runs with no address; nothing to act on yet, so Stop all and move stays off"
@@ -144,7 +143,7 @@ export function Checklist() {
 
 export function DirectAddress() {
   return (
-    <StoryCard labelWidth="220px">
+    <StoryCard>
       <StoryRow
         label="address needed"
         hint="a direct-address server has no shared handle, so the dialog asks where machines should reach the new server"
@@ -205,7 +204,7 @@ export function DirectAddress() {
 
 export function ExistingData() {
   return (
-    <StoryCard labelWidth="220px">
+    <StoryCard>
       <StoryRow
         label="needs confirmation"
         hint="desk already has its own bb server data; it is archived, never merged, and only after the user says so"

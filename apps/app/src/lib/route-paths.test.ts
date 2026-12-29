@@ -21,18 +21,19 @@ import {
 import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 describe("route path helpers", () => {
-  it.each(["/projects/proj_one/settings", "/settings/projects/proj_one"])(
-    "resolves project settings links inside the app: %s",
-    (path) => {
-      const suffix = "?from=bookmark#checkouts";
-      expect(
-        resolveRouteHref({
-          currentOrigin: "https://bb.example",
-          href: `https://bb.example${path}${suffix}`,
-        }),
-      ).toEqual({ path: `${path}${suffix}` });
-    },
-  );
+  it.each([
+    "/projects/proj_one/settings",
+    "/settings/projects/proj_one",
+    "/settings/machines/host_one",
+  ])("resolves links to a page of the settings inside the app: %s", (path) => {
+    const suffix = "?from=bookmark#checkouts";
+    expect(
+      resolveRouteHref({
+        currentOrigin: "https://bb.example",
+        href: `https://bb.example${path}${suffix}`,
+      }),
+    ).toEqual({ path: `${path}${suffix}` });
+  });
 
   it("builds canonical projectless thread detail URLs", () => {
     expect(

@@ -1,7 +1,8 @@
-import type { Host } from "@bb/domain";
+import type { Host, MachineLifecycle } from "@bb/domain";
 import type { SystemMachineProvider } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
+import { cn } from "@bb/shared-ui/lib/utils";
 
 export interface MachineLifecycleAction {
   icon: IconName;
@@ -62,5 +63,31 @@ export function MachineLifecycleActions({
       <Icon name={action.icon} className="size-3.5" aria-hidden />
       {action.label}
     </Button>
+  );
+}
+
+export type MachineLifecycleNoticeState = Pick<MachineLifecycle, "phase"> & {
+  message: string | null;
+};
+
+export function MachineLifecycleNotice({
+  notice,
+}: {
+  notice: MachineLifecycleNoticeState | null;
+}) {
+  if (notice === null || notice.message === null) return null;
+  return (
+    <p
+      role="status"
+      aria-label="Machine maintenance"
+      className={cn(
+        "min-w-0 text-xs",
+        notice.phase === "suspending" || notice.phase === "resuming"
+          ? "text-subtle-foreground"
+          : "text-destructive-text",
+      )}
+    >
+      {notice.message}
+    </p>
   );
 }

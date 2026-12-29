@@ -7,13 +7,13 @@ import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
 import { browserSection } from "./browser";
 import { filesSection } from "./files";
-import { machinesSection } from "./machines";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
 import {
   sectionView,
   sectionVisibility,
+  SettingsMachineTools,
   SettingsPluginPage,
   SettingsProjectFolders,
 } from "./parts";
@@ -55,10 +55,6 @@ const sections = {
     component: sectionView("BrowserSettingsSection"),
   },
   files: { data: filesSection, component: sectionView("FilesSettings") },
-  machines: {
-    data: machinesSection,
-    component: sectionView("MachinesSettings"),
-  },
   updates: {
     data: updatesSection,
     component: sectionView("UpdatesSettingsSection"),
@@ -138,6 +134,18 @@ export const coreSettingsSlots = [
     "folder-dialogs",
     0,
     SettingsProjectFolders as ComponentType<object>,
+  ),
+  contribution(
+    SETTINGS_SLOTS.machineTools,
+    "machine-tools",
+    0,
+    SettingsMachineTools as ComponentType<object>,
+  ),
+  contribution(
+    SETTINGS_SLOTS.machineAccess,
+    "machine-access",
+    0,
+    sectionView("MachineAccessSettings"),
   ),
 ];
 

@@ -102,7 +102,7 @@ describe("thread detail bootstrap ingestion", () => {
     const other = makeHost({ id: "host_2", updatedAt: 1 });
     const staleFetch = deferred<Host[]>();
     vi.mocked(sdk.hosts.list).mockReturnValueOnce(staleFetch.promise);
-    const observer = new QueryObserver(queryClient, hostsQueryOptions(false));
+    const observer = new QueryObserver(queryClient, hostsQueryOptions());
     const unsubscribe = observer.subscribe(() => {});
     try {
       ingest(queryClient, { host: connected });

@@ -259,7 +259,7 @@ function listed<T extends { id: string }, K extends QueryKey>(
   return { ...one, observe };
 }
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
-  const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
+  const hosts = { ...hostsQueryOptions(), staleTime: 60000 };
   const projects = {
     queryKey: projectsQueryKey(),
     queryFn: ({ signal }: { signal: AbortSignal }) =>

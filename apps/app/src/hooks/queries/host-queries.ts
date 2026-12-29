@@ -8,25 +8,22 @@ import { keepNewerByUpdatedAt } from "@/hooks/cache-owners/cache-effect-utils";
 import { hostCloneDefaultPathQueryKey, hostsQueryKey } from "./query-keys";
 import type { QueryOptions } from "./query-helpers";
 
-export function useHosts(
-  options?: QueryOptions & { includeCreating?: boolean },
-) {
+export function useHosts(options?: QueryOptions) {
   const enabled = options?.enabled ?? true;
-  const includeCreating = options?.includeCreating ?? false;
   useHostListRealtimeSubscription({ enabled });
 
   return useQuery({
-    ...hostsQueryOptions(includeCreating),
+    ...hostsQueryOptions(),
     enabled,
     staleTime: 60_000,
   });
 }
 
-export function hostsQueryOptions(includeCreating: boolean) {
+export function hostsQueryOptions() {
   return queryOptions<Host[]>({
-    queryKey: hostsQueryKey(includeCreating),
+    queryKey: hostsQueryKey(),
     queryFn: async ({ client, queryKey, signal }) => {
-      const hosts = await sdk.hosts.list({ signal, includeCreating });
+      const hosts = await sdk.hosts.list({ signal });
       const cached = new Map(
         client.getQueryData<Host[]>(queryKey)?.map((host) => [host.id, host]),
       );

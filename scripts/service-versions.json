@@ -114,6 +114,8 @@
     "members": {
       "background": "slot 38576924f34f",
       "detail": "slot 38576924f34f",
+      "machineAccess": "slot 38576924f34f",
+      "machineTools": "slot 38576924f34f",
       "pluginPage": "slot 38576924f34f",
       "projectFolders": "slot 38576924f34f",
       "searchVisibility": "slot 38576924f34f",

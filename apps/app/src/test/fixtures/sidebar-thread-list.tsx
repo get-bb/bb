@@ -200,7 +200,7 @@ export function seedSidebarQueryClient(threadCount: number): QueryClient {
       ]),
     ),
   });
-  queryClient.setQueryData(hostsQueryKey(false), [
+  queryClient.setQueryData(hostsQueryKey(), [
     makeHost({ id: "host_test", name: "bee" }),
   ]);
   return queryClient;

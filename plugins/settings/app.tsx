@@ -6,10 +6,12 @@ import {
   People,
   Projects,
   Providers,
+  ServerMove,
   System,
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { lazy } from "@get-bb/plugin/ui";
 import { Settings, SettingsView } from "./contract";
 import {
@@ -19,6 +21,7 @@ import {
   devicesSection,
   environmentVariablesSection,
   experimentsSection,
+  machinesSection,
   mobileSection,
   peopleSection,
   projectsSection,
@@ -29,6 +32,8 @@ const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
 const ProjectsSettings = lazy(() => import("./sections/projects"));
 const ProjectSettings = lazy(() => import("./sections/project"));
+const MachinesSettings = lazy(() => import("./sections/machines"));
+const MachineSettings = lazy(() => import("./sections/machine"));
 const MobileSettings = lazy(() => import("./sections/mobile"));
 const DevicesSettings = lazy(() => import("./sections/devices"));
 const PeopleSettings = lazy(() => import("./sections/people"));
@@ -53,7 +58,9 @@ export default definePlugin({
     People,
     Projects,
     Providers,
+    ServerMove,
     Settings,
+    Sharing,
     System,
     Threads,
   ],
@@ -79,6 +86,13 @@ export default definePlugin({
       component: ProjectsSettings,
     });
     detail.add({ id: "projects", component: ProjectSettings });
+    section.add({
+      id: "machines",
+      order: 80,
+      data: machinesSection,
+      component: MachinesSettings,
+    });
+    detail.add({ id: "machines", component: MachineSettings });
     section.add({
       id: "mobile",
       order: 90,

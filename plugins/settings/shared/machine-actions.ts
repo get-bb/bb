@@ -2,10 +2,9 @@ import type { Host } from "@bb/domain";
 import type { SystemMachineProvider } from "@bb/server-contract";
 import { RETRY_ACTION_ICON } from "@bb/domain/update-state";
 import type { ResourceOverflowMenuItem } from "@bb/shared-ui/resource-list";
-import { serverMachineRemoveDisabledReason } from "@/components/machines/MachineRemoveDialog";
-import { machineLifecycleAction } from "@/components/machines/MachineLifecycleActions";
 import { canReconnectMachine } from "@bb/shared-ui/machine-status";
-import { hostCanRetryUpdate } from "@/lib/host-update-status";
+import { machineLifecycleAction } from "../sections/machine-lifecycle";
+import { serverMachineRemoveDisabledReason } from "../sections/machine-remove-dialog";
 
 export type MachineActionId =
   | "rename"
@@ -26,6 +25,7 @@ export interface MachineActionsArgs {
   isPrimary: boolean;
   canMoveServerHere: boolean;
   serverMoveEnabled?: boolean;
+  canRetryUpdate?: boolean;
   lifecycleActionPending?: boolean;
   retryUpdatePending?: boolean;
   onRename: () => void;
@@ -52,7 +52,7 @@ export function machineActions(args: MachineActionsArgs): MachineAction[] {
     });
 
   const onRetryUpdate = args.onRetryUpdate;
-  if (onRetryUpdate !== undefined && hostCanRetryUpdate(args.host))
+  if (onRetryUpdate !== undefined && args.canRetryUpdate === true)
     actions.push({
       id: "retry-update",
       label:

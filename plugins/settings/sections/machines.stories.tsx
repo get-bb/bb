@@ -1,12 +1,9 @@
 import type { Host, MachineLifecycle } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { MachineRowContent } from "./MachinesSettingsSection";
+import { MachineRowContent } from "./machines";
 import { SettingsRowList } from "@bb/shared-ui/settings-section";
-import {
-  MANUAL_MACHINE_PROVIDER,
-  MODAL_MACHINE_PROVIDER,
-} from "../../../.ladle/machine-story-fixtures";
-import { StoryCard, StoryRow } from "../../../.ladle/story-card";
+import { manualProvider, modalProvider } from "../testing/machine-providers";
+import { StoryCard, StoryRow } from "../testing/story-card";
 
 export default {
   title: "settings/Machines",
@@ -33,24 +30,26 @@ function sandbox(overrides: Partial<Host> = {}): Host {
     id: "host_sandbox",
     name: "Modal sandbox 3f9a",
     type: "ephemeral",
-    machineProviderId: MODAL_MACHINE_PROVIDER.id,
+    machineProviderId: modalProvider.id,
     ...overrides,
   });
 }
 
 function Row({
   host,
-  machineProvider = MODAL_MACHINE_PROVIDER,
+  machineProvider = modalProvider,
   ...overrides
 }: {
   host: Host;
-  machineProvider?: typeof MODAL_MACHINE_PROVIDER | null;
+  machineProvider?: typeof modalProvider | null;
 } & Partial<Parameters<typeof MachineRowContent>[0]>) {
   return (
     <div className="min-w-0 flex-1">
       <SettingsRowList>
         <MachineRowContent
           host={host}
+          detailHref={`/settings/machines/${host.id}`}
+          canRetryUpdate={false}
           isPrimary={false}
           isThisMachine={false}
           showServerBadge={false}
@@ -79,7 +78,7 @@ function Row({
 
 export function Rows() {
   return (
-    <StoryCard labelWidth="220px" className="max-w-4xl">
+    <StoryCard>
       <StoryRow
         label="this machine"
         hint="the machine bb itself runs on, labeled by a laptop icon and its name"
@@ -106,10 +105,10 @@ export function Rows() {
           host={makeHost({
             id: "host_build",
             name: "michael-build-box",
-            machineProviderId: MANUAL_MACHINE_PROVIDER.id,
+            machineProviderId: manualProvider.id,
             maxPermissionMode: "auto",
           })}
-          machineProvider={MANUAL_MACHINE_PROVIDER}
+          machineProvider={manualProvider}
           projectCount={2}
         />
       </StoryRow>
@@ -121,11 +120,11 @@ export function Rows() {
           host={makeHost({
             id: "host_offline",
             name: "michael-old-laptop",
-            machineProviderId: MANUAL_MACHINE_PROVIDER.id,
+            machineProviderId: manualProvider.id,
             status: "disconnected",
             lastSeenAt: now - 2 * 24 * 60 * 60_000,
           })}
-          machineProvider={MANUAL_MACHINE_PROVIDER}
+          machineProvider={manualProvider}
           projectCount={1}
         />
       </StoryRow>

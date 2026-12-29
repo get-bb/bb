@@ -1,7 +1,7 @@
 import { CliCommandSettingsSectionContent } from "@/components/settings/CliCommandSettingsSection";
 import { CliSkillsSettingsSectionContent } from "@/components/settings/CliSkillsSettingsSection";
 import { useEffect, useRef, useState } from "react";
-import { Route, Routes, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   defaultAppTheme,
   type AppTheme,
@@ -16,7 +16,6 @@ import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInp
 import { FileOpenerChoicesSection } from "@/components/settings/PluginChoiceSettings";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
-import { MachinesSettingsSection } from "@/components/settings/MachinesSettingsSection";
 import {
   SettingsStoryChrome,
   type SettingsStoryRoute,
@@ -29,7 +28,6 @@ import {
 import type { ThemePreference } from "@/hooks/useTheme";
 import type { AudioInputDeviceOption } from "@/hooks/useAudioInputDevices";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
-import { SETTINGS_MACHINE_ROUTE_PATH } from "@/lib/route-paths";
 import { AppearanceSettingsSection } from "@/components/settings/sections/appearance";
 import {
   LocalOpenTargetSettingsSection,
@@ -39,7 +37,6 @@ import {
   GeneralSettingsSection,
   PrivacySettingsSection,
 } from "@/components/settings/sections/general";
-import { MachineSettingsView } from "./MachineSettingsView";
 
 export default {
   title: "settings/Settings",
@@ -316,17 +313,7 @@ function FilePreferencesStory() {
 }
 
 function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
-  if (route.kind === "machine") {
-    return (
-      <Routes>
-        <Route
-          path={SETTINGS_MACHINE_ROUTE_PATH}
-          element={<MachineSettingsView />}
-        />
-      </Routes>
-    );
-  }
-  if (route.kind === "project") return null;
+  if (route.kind === "machine" || route.kind === "project") return null;
 
   switch (route.id) {
     case "appearance":
@@ -335,8 +322,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return <KeyboardSettingsSection />;
     case "files":
       return <FilePreferencesStory />;
-    case "machines":
-      return <MachinesSettingsSection />;
     case "updates":
       return <SettingsUpdatesStory />;
     case "marketplaces":

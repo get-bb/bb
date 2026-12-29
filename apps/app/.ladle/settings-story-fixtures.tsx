@@ -280,7 +280,6 @@ function createSettingsStoryQueryClient(hosts: Host[] = SETTINGS_STORY_HOSTS) {
     },
   });
   queryClient.setQueryData(hostsQueryKey(), hosts);
-  queryClient.setQueryData(hostsQueryKey(true), hosts);
   queryClient.setQueryData(systemConfigQueryKey(), systemConfig);
   queryClient.setQueryData(systemProvidersQueryKey(), systemProviders);
   queryClient.setQueryData(systemVersionQueryKey(), systemVersion);
@@ -317,7 +316,6 @@ export function SettingsStoryFixtures({
   const [queryClient] = useState(() => createSettingsStoryQueryClient(hosts));
   useEffect(() => {
     queryClient.setQueryData(hostsQueryKey(), hosts);
-    queryClient.setQueryData(hostsQueryKey(true), hosts);
   }, [hosts, queryClient]);
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

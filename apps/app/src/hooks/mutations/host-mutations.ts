@@ -1,75 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Host, MachineKind, PermissionMode } from "@bb/domain";
+import type { Host, PermissionMode } from "@bb/domain";
 import { apiClient } from "@/lib/api-server";
 import { request } from "@/lib/api";
 import { sdk } from "@/lib/sdk";
 import { invalidateHostListQueries } from "../cache-owners/mutation-cache-effects";
-import { applyHostRenameResult } from "../cache-owners/system-cache-effects";
-
-interface RenameHostRequest {
-  hostId: string;
-  name: string;
-}
-
-export function useRenameHost() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    meta: {
-      showErrorToast: false,
-    },
-    mutationFn: ({ hostId, name }: RenameHostRequest) =>
-      sdk.hosts.update({ hostId, name }),
-    onSuccess: (host) => {
-      applyHostRenameResult({ host, queryClient });
-      invalidateHostListQueries({ queryClient });
-    },
-  });
-}
-
-interface UpdateHostMachineSettingsRequest {
-  hostId: string;
-  kindOverride?: MachineKind | null;
-  notifyWhenOffline?: boolean | null;
-}
-
-export function useUpdateHostMachineSettings() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    meta: {
-      showErrorToast: false,
-    },
-    mutationFn: (request: UpdateHostMachineSettingsRequest) =>
-      sdk.hosts.update(request),
-    onSuccess: (host) => {
-      applyHostRenameResult({ host, queryClient });
-      invalidateHostListQueries({ queryClient });
-    },
-  });
-}
-
-export function useRemoveHost() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    meta: {
-      showErrorToast: false,
-    },
-    mutationFn: async ({
-      hostId,
-      force,
-    }: {
-      hostId: string;
-      force: boolean;
-    }) => {
-      await sdk.hosts.delete({ hostId, force });
-    },
-    onSuccess: () => {
-      invalidateHostListQueries({ queryClient });
-    },
-  });
-}
 
 interface UpdateHostPermissionCeilingRequest {
   hostId: string;
@@ -117,21 +51,9 @@ function useHostLifecycleMutation<Result>(
   });
 }
 
-export function useSuspendHost() {
-  return useHostLifecycleMutation((hostId) =>
-    sdk.hosts.experimental_suspend({ hostId }),
-  );
-}
-
 export function useResumeHost() {
   return useHostLifecycleMutation((hostId) =>
     sdk.hosts.experimental_resume({ hostId }),
-  );
-}
-
-export function useRetryHostCleanup() {
-  return useHostLifecycleMutation((hostId) =>
-    sdk.hosts.experimental_retryCleanup({ hostId }),
   );
 }
 

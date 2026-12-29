@@ -157,7 +157,7 @@ function renderFlow({
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  queryClient.setQueryData(hostsQueryOptions(false).queryKey, [
+  queryClient.setQueryData(hostsQueryOptions().queryKey, [
     makeHost({ id: "host_1", name: "bee", status: hostStatus }),
   ]);
   if (catalog !== undefined) {

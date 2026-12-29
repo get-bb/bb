@@ -21,8 +21,8 @@ import {
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
 import { Switch } from "@bb/shared-ui/switch";
-import { useUpdateHostMachineSettings } from "@/hooks/mutations/host-mutations";
-import { showMutationErrorToast } from "@/lib/mutation-errors";
+import { showErrorToast } from "@get-bb/plugin/ui";
+import { useUpdateMachine } from "../shared/machines";
 
 const DETECTED_VALUE = "detected";
 
@@ -48,7 +48,7 @@ export function offlineWarningDefaultText(kind: MachineKind | null): string {
 }
 
 export function MachineTypeSettings({ host }: { host: Host }) {
-  const update = useUpdateHostMachineSettings();
+  const update = useUpdateMachine();
   const save = (
     change: Pick<Host, "kindOverride"> | Pick<Host, "notifyWhenOffline">,
   ) =>
@@ -56,7 +56,7 @@ export function MachineTypeSettings({ host }: { host: Host }) {
       { hostId: host.id, ...change },
       {
         onError: (error) => {
-          showMutationErrorToast({
+          showErrorToast({
             error,
             fallbackMessage: `Couldn't change the settings for ${host.name}.`,
           });

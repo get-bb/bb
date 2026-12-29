@@ -3,12 +3,10 @@ import type {
   ServerMoveStatus,
   ServerMoveStepStatus,
 } from "@bb/server-contract";
-import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import {
   ServerMoveOverlayView,
   type ServerMoveOverlayViewProps,
 } from "./ServerMoveOverlayView";
-import { OldServerCopySectionView } from "./OldServerCopySection";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 
 export default {
@@ -297,51 +295,6 @@ export function Finished() {
             }),
           }}
         />
-      </StoryRow>
-    </StoryCard>
-  );
-}
-
-export function OldServerCopy() {
-  const lastMove = {
-    moveId: "move_1",
-    fromHostId: "host_laptop",
-    fromHostName: "MacBook Pro",
-    toHostId: "host_desk",
-    toHostName: "desk",
-    completedAt: now - 2 * 24 * 60 * 60_000,
-    oldCopyDeletedAt: null,
-  };
-  return (
-    <StoryCard labelWidth="220px" className="max-w-4xl">
-      <StoryRow
-        label="online"
-        hint="the old machine keeps the locked data as a backup until the user deletes it"
-      >
-        <div className="min-w-0 flex-1">
-          <OldServerCopySectionView
-            host={makeHost({ id: "host_laptop", name: "MacBook Pro" })}
-            lastMove={lastMove}
-            onDelete={noop}
-          />
-        </div>
-      </StoryRow>
-      <StoryRow
-        label="offline"
-        hint="deleting runs on that machine, so the action waits for it to come back"
-      >
-        <div className="min-w-0 flex-1">
-          <OldServerCopySectionView
-            host={makeHost({
-              id: "host_laptop",
-              name: "MacBook Pro",
-              status: "disconnected",
-              lastSeenAt: now - 60 * 60_000,
-            })}
-            lastMove={lastMove}
-            onDelete={noop}
-          />
-        </div>
       </StoryRow>
     </StoryCard>
   );

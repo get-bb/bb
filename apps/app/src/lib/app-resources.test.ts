@@ -39,9 +39,9 @@ it("uses one host list watch, filters unrelated changes and releases on unload",
   release();
   expect(off).not.toHaveBeenCalled();
   update.mockClear();
-  client.setQueryData(hostsQueryKey(false), [host, makeHost({ id: "other" })]);
+  client.setQueryData(hostsQueryKey(), [host, makeHost({ id: "other" })]);
   expect(update).not.toHaveBeenCalled();
-  client.setQueryData(hostsQueryKey(false), []);
+  client.setQueryData(hostsQueryKey(), []);
   expect(update).toHaveBeenCalledOnce();
   expect(other.getSnapshot().status).toBe("notFound");
   scope.abort();
@@ -390,7 +390,7 @@ it("observes core system and host directory changes until disposal", async () =>
   const resources = createAppResources(client, scope.signal),
     state = resources["@bb/system"].observe();
   const hosts = resources["@bb/hosts"].observe();
-  client.setQueryData(hostsQueryKey(false), [makeHost({ id: "h" })]);
+  client.setQueryData(hostsQueryKey(), [makeHost({ id: "h" })]);
   expect(hosts.getSnapshot().data?.[0]?.id).toBe("h");
   expect(config).not.toHaveBeenCalled();
   const stop = state.subscribe(() => {}),

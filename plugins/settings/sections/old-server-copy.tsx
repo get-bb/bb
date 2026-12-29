@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import type { Host, LastServerMove } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
 import {
@@ -8,14 +9,13 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { ConfirmDeleteDialog } from "@bb/shared-ui/confirm-delete-dialog";
-import { appToast } from "@/components/ui/app-toast";
 import {
   SettingsRow,
   SettingsRowList,
   SettingsSection,
 } from "@bb/shared-ui/settings-section";
-import { useDeleteOldServerCopy } from "@/hooks/mutations/server-move-mutations";
-import { getMutationErrorMessage } from "@/lib/mutation-errors";
+import { errorText } from "../shared/error-text";
+import { useDeleteOldServerCopy } from "../shared/machines";
 
 export function hasOldServerCopy(
   host: Host,
@@ -78,10 +78,10 @@ export function OldServerCopySection({
         </DialogHeader>
         {deleteOldCopy.isError ? (
           <p className="text-sm text-destructive-text" role="alert">
-            {getMutationErrorMessage({
-              error: deleteOldCopy.error,
-              fallbackMessage: `Couldn't delete the old server copy on ${host.name}.`,
-            })}
+            {errorText(
+              deleteOldCopy.error,
+              `Couldn't delete the old server copy on ${host.name}.`,
+            )}
           </p>
         ) : null}
         <DialogFooter>
@@ -93,7 +93,7 @@ export function OldServerCopySection({
               deleteOldCopy.mutate(host.id, {
                 onSuccess: (result) => {
                   setConfirmOpen(false);
-                  appToast.success(
+                  toast.success(
                     result.deleted
                       ? `Deleted the old server copy on ${host.name}`
                       : `No old server copy was left on ${host.name}`,

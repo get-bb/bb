@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import { z } from "zod";
-import type { ExperimentKey } from "@bb/domain";
+import type { ExperimentKey, Host, PermissionMode } from "@bb/domain";
+import type { SystemConfigResponse } from "@bb/server-contract";
 import type { IconName } from "@bb/shared-ui/icon";
 import { defineService, event, slot as plainSlot } from "@get-bb/plugin";
 import { slot } from "@get-bb/plugin/bb-only";
@@ -17,6 +18,7 @@ const settingsChanges = [
   "parent-changed",
   "people-changed",
   "project-sources-changed",
+  "server-move-changed",
 ] as const;
 export type SettingsChange = (typeof settingsChanges)[number];
 export const isSettingsChange = (change: string): change is SettingsChange =>
@@ -100,6 +102,29 @@ export type SettingsProjectFoldersProps = {
   readonly onReady: (dialogs: ProjectFolderDialogs) => void;
 };
 
+export type MachinePlatform = NonNullable<
+  SystemConfigResponse["primaryHostPlatform"]
+>;
+
+export type MachineTools = {
+  readonly localHostId: string | null;
+  readonly localPlatform: MachinePlatform | null;
+  readonly updateOf: (host: Host) => {
+    readonly status: string | null;
+    readonly canRetry: boolean;
+  };
+  readonly add: () => void;
+  readonly reconnect: (hostId: string) => void;
+  readonly setPermissionLimit: (
+    hostId: string,
+    maxPermissionMode: PermissionMode,
+  ) => Promise<void>;
+};
+
+export type SettingsMachineToolsProps = {
+  readonly onReady: (tools: MachineTools) => void;
+};
+
 export const SettingsView = defineService(
   "bb--settings/view",
   {
@@ -109,6 +134,8 @@ export const SettingsView = defineService(
     background: plainSlot(),
     pluginPage: plainSlot<SettingsPluginPageProps>(),
     projectFolders: plainSlot<SettingsProjectFoldersProps>(),
+    machineTools: plainSlot<SettingsMachineToolsProps>(),
+    machineAccess: plainSlot(),
   },
   { on: "app" },
 );

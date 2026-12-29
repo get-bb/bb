@@ -13,6 +13,7 @@ import type {
 } from "@bb/sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import type { PluginBrowserBbSdk } from "@get-bb/plugin-sdk";
+import { applyServerMoveStatus } from "@/hooks/cache-owners/server-move-cache-owner";
 import { invalidateEnvironmentActionQueries } from "@/hooks/cache-owners/environment-cache-effects";
 import {
   beginEnvironmentNameUpdateTransaction,
@@ -169,6 +170,14 @@ export function bindSdkToPlugin(
         } finally {
           transaction?.settle();
         }
+      },
+    },
+    experimental_server: {
+      ...sdk.experimental_server,
+      async startMove(args) {
+        const move = await sdk.experimental_server.startMove(args);
+        await applyServerMoveStatus({ move, queryClient });
+        return move;
       },
     },
     threadSections: {

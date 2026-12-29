@@ -112,11 +112,6 @@ const SettingsDetailView = lazy(() =>
     default: m.SettingsDetailView,
   })),
 );
-const MachineSettingsView = lazy(() =>
-  import("./views/MachineSettingsView").then((m) => ({
-    default: m.MachineSettingsView,
-  })),
-);
 const splitWorkspaceRouteModule = trackCriticalLoad(
   import("./views/SplitWorkspaceRoute"),
 );
@@ -361,7 +356,7 @@ export function AppRoutes() {
           <Route path={SETTINGS_PLUGIN_ROUTE_PATH} element={<SettingsView />} />
           <Route
             path={SETTINGS_MACHINE_ROUTE_PATH}
-            element={<MachineSettingsView />}
+            element={<SettingsDetailView section="machines" param="hostId" />}
           />
           <Route
             path={SETTINGS_PROJECT_ROUTE_PATH}

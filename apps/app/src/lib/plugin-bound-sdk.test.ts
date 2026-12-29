@@ -12,6 +12,7 @@ import {
   hostsQueryKey,
   hostQueryKey,
   projectsQueryKey,
+  serverMoveStatusQueryKey,
   sidebarNavigationQueryKey,
   threadListQueryKey,
   threadQueryKey,
@@ -124,6 +125,21 @@ function makeSdk() {
 }
 
 describe("bindSdkToPlugin", () => {
+  it("shows a server move that a plugin starts at once", async () => {
+    const { sdk, queryClient } = makeSdk();
+    const move = { moveId: "move_1", state: "preparing" };
+    const bound = bindSdkToPlugin(
+      { ...sdk, experimental_server: { startMove: async () => move } } as never,
+      "settings",
+      queryClient,
+    );
+    await bound.experimental_server.startMove({} as never);
+    expect(queryClient.getQueryData(serverMoveStatusQueryKey())).toEqual({
+      move,
+      lastMove: null,
+    });
+  });
+
   it("stamps the plugin as the origin of spawned and forked threads", async () => {
     const { sdk, queryClient, threads } = makeSdk();
     const bound = bindSdkToPlugin(sdk, "thread-list", queryClient);

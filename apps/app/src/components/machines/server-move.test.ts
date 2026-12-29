@@ -1,10 +1,8 @@
 import { SERVER_MOVE_STEP_IDS } from "@bb/domain";
 import { BbHttpError } from "@bb/sdk/browser";
 import type { ServerMoveStatus } from "@bb/server-contract";
-import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { describe, expect, it } from "vitest";
 import {
-  canMoveServerHere,
   movedServerUrlFromError,
   resolveServerMoveOverlay,
   serverMoveDestinationProbeUrl,
@@ -54,97 +52,6 @@ describe("serverMoveDestinationUrl", () => {
         "move_1",
       ),
     ).toBe("https://example.com/?bbServerMove=move_1");
-  });
-});
-
-describe("canMoveServerHere", () => {
-  const eligible = makeHost({ id: "host_desk" });
-
-  it("accepts a connected, active, persistent machine that is not the server", () => {
-    expect(
-      canMoveServerHere({
-        host: eligible,
-        primaryHostId: "host_laptop",
-        move: null,
-        serverMoveEnabled: true,
-      }),
-    ).toBe(true);
-  });
-
-  it("refuses every machine while the serverMove experiment is off", () => {
-    expect(
-      canMoveServerHere({
-        host: eligible,
-        primaryHostId: "host_laptop",
-        move: null,
-        serverMoveEnabled: false,
-      }),
-    ).toBe(false);
-  });
-
-  it.each([
-    ["the server machine", { host: eligible, primaryHostId: "host_desk" }],
-    [
-      "an offline machine",
-      {
-        host: makeHost({ id: "host_desk", status: "disconnected" }),
-        primaryHostId: "host_laptop",
-      },
-    ],
-    [
-      "an ephemeral sandbox",
-      {
-        host: makeHost({ id: "host_desk", type: "ephemeral" }),
-        primaryHostId: "host_laptop",
-      },
-    ],
-    [
-      "a suspended machine",
-      {
-        host: makeHost({
-          id: "host_desk",
-          lifecycle: {
-            phase: "suspended",
-            suspendedAt: 1,
-            message: null,
-            pendingLog: "",
-            teardown: null,
-          },
-        }),
-        primaryHostId: "host_laptop",
-      },
-    ],
-  ])("refuses %s", (_label, args) => {
-    expect(
-      canMoveServerHere({ ...args, move: null, serverMoveEnabled: true }),
-    ).toBe(false);
-  });
-
-  it.each([
-    "preparing",
-    "switching",
-    "recovery_required",
-    "completed",
-  ] as const)("refuses while a move is %s", (state) => {
-    expect(
-      canMoveServerHere({
-        host: eligible,
-        primaryHostId: "host_laptop",
-        move: move({ state }),
-        serverMoveEnabled: true,
-      }),
-    ).toBe(false);
-  });
-
-  it("allows a new move after the previous one failed", () => {
-    expect(
-      canMoveServerHere({
-        host: eligible,
-        primaryHostId: "host_laptop",
-        move: move({ state: "failed" }),
-        serverMoveEnabled: true,
-      }),
-    ).toBe(true);
   });
 });
 

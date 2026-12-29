@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
-import type { ExperimentKey } from "@bb/domain";
+import type { ExperimentKey, Host, PermissionMode } from "@bb/domain";
+import type { HostPlatform } from "@bb/host-daemon-contract";
 import type { IconName } from "@bb/shared-ui/icon";
 import type { ProjectPathDialogTarget } from "@/components/dialogs/ProjectPathDialog";
 import type { ProjectMachineSetupDialogTarget } from "@/components/dialogs/ProjectMachineSetupDialog";
@@ -42,6 +43,23 @@ export interface SettingsProjectFoldersProps {
   }) => void;
 }
 
+export interface SettingsMachineToolsProps {
+  readonly onReady: (tools: {
+    readonly localHostId: string | null;
+    readonly localPlatform: HostPlatform | null;
+    readonly updateOf: (host: Host) => {
+      readonly status: string | null;
+      readonly canRetry: boolean;
+    };
+    readonly add: () => void;
+    readonly reconnect: (hostId: string) => void;
+    readonly setPermissionLimit: (
+      hostId: string,
+      maxPermissionMode: PermissionMode,
+    ) => Promise<void>;
+  }) => void;
+}
+
 export interface SettingsVisibilityProps {
   readonly onHiddenChange: (titles: readonly string[]) => void;
 }
@@ -60,4 +78,6 @@ export const SETTINGS_SLOTS = {
   background: "bb--settings:view_background",
   pluginPage: "bb--settings:view_pluginPage",
   projectFolders: "bb--settings:view_projectFolders",
+  machineTools: "bb--settings:view_machineTools",
+  machineAccess: "bb--settings:view_machineAccess",
 } as const;

@@ -4,14 +4,19 @@ import { useService } from "@get-bb/plugin/app";
 import { useSystemConfig } from "./config";
 import { readAgainOn } from "./queries";
 
-export function useIsMember(): boolean {
+export function useMembership(): boolean | null {
   const people = useService(People);
-  const sharing = useSystemConfig()?.experiments.sharing === true;
-  const { data } = useQuery({
+  const config = useSystemConfig();
+  const sharing = config?.experiments.sharing === true;
+  const { data, isLoading } = useQuery({
     queryKey: ["me"],
     queryFn: () => people.me(),
     enabled: sharing,
     meta: readAgainOn("people-changed"),
   });
-  return data?.isOwner === false;
+  return config === null || isLoading ? null : data?.isOwner === false;
+}
+
+export function useIsMember(): boolean {
+  return useMembership() === true;
 }
