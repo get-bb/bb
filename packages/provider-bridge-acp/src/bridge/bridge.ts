@@ -220,7 +220,7 @@ interface PendingAcpPermission {
 interface AcpPendingTurnInput {
   clientRequestId: string;
   accepted: boolean;
-  agentMayHaveIt: boolean;
+  agentMayHaveIt?: boolean;
   input: PromptInput[];
   requestId: AcpBridgeRequestId | null;
   options: BridgeExecutionOptions;
@@ -4820,7 +4820,6 @@ async function handleRequest(
       const pending: AcpPendingTurnInput = {
         clientRequestId: params.clientRequestId,
         accepted: false,
-        agentMayHaveIt: false,
         input: params.input,
         requestId: request.id,
         options: params.options,
@@ -4849,7 +4848,6 @@ async function handleRequest(
           {
             clientRequestId: params.clientRequestId,
             accepted: false,
-            agentMayHaveIt: false,
             input: params.input,
             requestId: null,
             options: params.options,
@@ -4870,7 +4868,6 @@ async function handleRequest(
       deliverSteer(session, {
         clientRequestId: params.clientRequestId,
         accepted: false,
-        agentMayHaveIt: false,
         input: params.input,
         requestId: null,
         options: params.options,
