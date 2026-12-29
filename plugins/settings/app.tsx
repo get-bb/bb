@@ -22,6 +22,7 @@ import {
   devicesSection,
   environmentVariablesSection,
   experimentsSection,
+  filesSection,
   machinesSection,
   mobileSection,
   peopleSection,
@@ -32,6 +33,17 @@ import {
 const ProvidersSettings = lazy(() => import("./sections/providers"));
 const AiServicesSettings = lazy(() => import("./sections/ai-services"));
 const Browser = lazy(() => import("./sections/browser"));
+const Files = lazy(() => import("./sections/files"));
+const FilesVisibility = lazy(() =>
+  import("./sections/files-visibility").then((module) => ({
+    default: module.FilesVisibility,
+  })),
+);
+const KeepOpenTargetsLoaded = lazy(() =>
+  import("./sections/files-visibility").then((module) => ({
+    default: module.KeepOpenTargetsLoaded,
+  })),
+);
 const ProjectsSettings = lazy(() => import("./sections/projects"));
 const ProjectSettings = lazy(() => import("./sections/project"));
 const MachinesSettings = lazy(() => import("./sections/machines"));
@@ -69,7 +81,10 @@ export default definePlugin({
   ],
   provides: [SettingsView],
   apply(ctx) {
-    const { section, detail, searchVisibility } = ctx.provide(SettingsView, {});
+    const { section, detail, searchVisibility, background } = ctx.provide(
+      SettingsView,
+      {},
+    );
     section.add({
       id: "providers",
       order: 10,
@@ -88,6 +103,14 @@ export default definePlugin({
       data: browserSection,
       component: Browser,
     });
+    section.add({
+      id: "files",
+      order: 60,
+      data: filesSection,
+      component: Files,
+    });
+    searchVisibility.add({ id: "files", component: FilesVisibility });
+    background.add({ id: "files", component: KeepOpenTargetsLoaded });
     section.add({
       id: "projects",
       order: 70,

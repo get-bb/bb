@@ -4,10 +4,7 @@ import type { PluginChoice } from "@get-bb/plugin-sdk/internal/graph-types";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { ChoiceDropdownSetting } from "@bb/shared-ui/settings-choice-dropdown";
 import { createPluginChoices } from "@/lib/local-settings/plugin-choices";
-import {
-  FILE_OPENERS_TITLE,
-  MARKDOWN_SETTINGS_TITLE,
-} from "@/lib/plugin-choice-picks";
+import { MARKDOWN_SETTINGS_TITLE } from "@/lib/plugin-choice-picks";
 
 export function usePluginChoices() {
   const store = useStore();
@@ -40,21 +37,6 @@ function PluginChoiceRows({ group }: { group: PluginChoice["group"] }) {
 
 export function PluginSlotChoiceRows() {
   return <PluginChoiceRows group="interface" />;
-}
-
-export function FileOpenerChoicesSection() {
-  const { choices } = usePluginChoices();
-  if (!choices.some(({ group }) => group === "fileOpeners")) return null;
-  return (
-    <SettingsSection
-      title={FILE_OPENERS_TITLE}
-      description="Automatically use matching plugins, or choose a viewer for each file type. Right-click a file link for a one-off choice."
-    >
-      <div className="space-y-5">
-        <PluginChoiceRows group="fileOpeners" />
-      </div>
-    </SettingsSection>
-  );
 }
 
 export function MarkdownRendererChoicesSection() {

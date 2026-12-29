@@ -5,7 +5,6 @@ import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
 import { generalSection } from "./general";
 import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
-import { filesSection } from "./files";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
@@ -49,7 +48,6 @@ const sections = {
     data: keyboardSection,
     component: sectionView("KeyboardSettingsSection"),
   },
-  files: { data: filesSection, component: sectionView("FilesSettings") },
   updates: {
     data: updatesSection,
     component: sectionView("UpdatesSettingsSection"),
@@ -73,7 +71,6 @@ type CoreSettingsSection = keyof typeof sections;
 const visibilities = {
   general: sectionVisibility("GeneralVisibility"),
   appearance: sectionVisibility("AppearanceVisibility"),
-  files: sectionVisibility("FilesVisibility"),
   updates: sectionVisibility("UpdatesVisibility"),
 };
 
@@ -111,12 +108,6 @@ export const coreSettingsSlots = [
       index * 10,
       component as ComponentType<object>,
     ),
-  ),
-  contribution(
-    SETTINGS_SLOTS.background,
-    "files",
-    0,
-    sectionView("KeepLocalOpenTargetsLoaded"),
   ),
   contribution(
     SETTINGS_SLOTS.pluginPage,

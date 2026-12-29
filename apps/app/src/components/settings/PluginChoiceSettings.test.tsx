@@ -28,7 +28,6 @@ import {
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   MarkdownRendererChoicesSection,
-  FileOpenerChoicesSection,
   PluginSlotChoiceRows,
 } from "./PluginChoiceSettings";
 
@@ -45,7 +44,6 @@ function renderChoices() {
   render(
     <JotaiProvider store={store}>
       <PluginSlotChoiceRows />
-      <FileOpenerChoicesSection />
       <MarkdownRendererChoicesSection />
     </JotaiProvider>,
   );

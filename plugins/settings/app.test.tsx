@@ -21,6 +21,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SettingsView } from "./contract";
 import type { SystemConfig } from "./shared/config-edits";
 import { Actions, always } from "./testing/render-section";
+import {
+  fakeOpenTargets,
+  fakePluginChoices,
+  pluginChoice,
+} from "./testing/local-settings";
 
 const config = {
   status: "ready",
@@ -41,7 +46,11 @@ const app = await loadPluginApp(() => import("./app"), {
     fakeInApp(Navigate, { openUrl, settingsHref: () => "/settings" }),
     fakeInApp(Projects, { observe: () => noProjects }),
     fakeInApp(Threads, { list: async () => [] }),
-    fakeInApp(LocalSettings, { browserImport: null }),
+    fakeInApp(LocalSettings, {
+      browserImport: null,
+      openTargets: fakeOpenTargets(),
+      pluginChoices: fakePluginChoices([pluginChoice({})]),
+    }),
     fakeInApp(System, {
       observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
       settings: { updateExperiments } as never,
@@ -91,8 +100,31 @@ it("opens the community links", async () => {
 });
 
 it("hides a setting from search when this bb does not have it", async () => {
-  const [visibility] = addedTo(app, SettingsView, "searchVisibility");
+  for (const visibility of addedTo(app, SettingsView, "searchVisibility")) {
+    const onHiddenChange = vi.fn();
+    renderSlot(visibility, { onHiddenChange });
+    await waitFor(() => expect(onHiddenChange).toHaveBeenLastCalledWith([]));
+  }
+});
+
+it("hides the file settings that this device does not have", async () => {
+  const bare = await loadPluginApp(() => import("./app"), {
+    core: [
+      fakeInApp(LocalSettings, {
+        openTargets: fakeOpenTargets({ access: "unavailable" }),
+        pluginChoices: fakePluginChoices([]),
+      }),
+    ],
+  });
+  const files = addedTo(bare, SettingsView, "searchVisibility").find(
+    ({ id }) => id === "files",
+  );
   const onHiddenChange = vi.fn();
-  renderSlot(visibility!, { onHiddenChange });
-  await waitFor(() => expect(onHiddenChange).toHaveBeenLastCalledWith([]));
+  renderSlot(files!, { onHiddenChange });
+  await waitFor(() =>
+    expect(onHiddenChange).toHaveBeenLastCalledWith([
+      "Default apps",
+      "File openers",
+    ]),
+  );
 });

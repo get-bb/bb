@@ -5,6 +5,5 @@ export { SettingsMachineTools } from "./SettingsMachineTools";
 export { SettingsProjectFolders } from "./SettingsProjectFolders";
 export { UpdatesSettingsSection } from "./UpdatesSettingsSection";
 export { AppearanceSettings } from "./sections/appearance";
-export { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";
 export { GeneralSettings } from "./sections/general";
 export { InstalledPluginsSettings } from "./sections/installed-plugins";

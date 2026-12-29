@@ -60,15 +60,6 @@ function registerReplacementPlugin() {
         ],
         threadHeaderTitles: [{ id: "title", component: () => null }],
         threadRailOutlines: [{ id: "outline", component: () => null }],
-        fileOpeners: [
-          {
-            id: "editor",
-            title: `${pluginId} editor`,
-            extensions: ["md"],
-            filenames: [],
-            component: () => null,
-          },
-        ],
         codeFenceRenderers: [
           { id: "shell", languages: ["bash"], component: () => null },
         ],

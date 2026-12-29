@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
 
 import type { ReactNode } from "react";
-import {
-  act,
-  cleanup,
-  render,
-  renderHook,
-  screen,
-} from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider, useAtomValue } from "jotai";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,11 +26,6 @@ import {
   useComposerReplacement,
 } from "@/components/promptbox/composer-provider";
 import {
-  MarkdownRendererChoicesSection,
-  FileOpenerChoicesSection,
-  PluginSlotChoiceRows,
-} from "@/components/settings/PluginChoiceSettings";
-import {
   sidebarNavigationProviderAtom,
   useResolvedSidebarNavigation,
 } from "@/components/sidebar/sidebarNavigationProvider";
@@ -44,6 +33,7 @@ import {
   threadListProviderAtom,
   useThreadListReplacement,
 } from "@/components/sidebar/threadListProvider";
+import { createPluginChoices } from "@/lib/local-settings/plugin-choices";
 import { fileOpenerPreferenceAtom } from "@/lib/file-opener-preference";
 import { codeFencePicksAtom } from "@/lib/plugin-choice-picks";
 import {
@@ -257,16 +247,13 @@ function setUp(surface: PinnedSurface, pick: string = PINNED_KEY) {
   const resolved = renderHook(() => surface.useResolvedPluginId(), {
     wrapper,
   });
-  render(
-    <>
-      <PluginSlotChoiceRows />
-      <FileOpenerChoicesSection />
-      <MarkdownRendererChoicesSection />
-    </>,
-    { wrapper },
-  );
-  const settingText = () =>
-    screen.getByRole("button", { name: surface.settingLabel }).textContent;
+  const { rows } = createPluginChoices(store);
+  const settingText = () => {
+    const row = rows
+      .getSnapshot()
+      .data.find(({ menuLabel }) => menuLabel === surface.settingLabel);
+    return row?.options.find(({ key }) => key === row.selected)?.title;
+  };
   return { resolved, settingText };
 }
 

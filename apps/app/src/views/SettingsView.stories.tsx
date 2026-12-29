@@ -8,12 +8,7 @@ import {
   defaultAppSettings,
   type PluginThemeMeta,
 } from "@bb/domain";
-import type {
-  WorkspaceOpenTarget,
-  WorkspaceOpenTargetId,
-} from "@bb/host-daemon-contract";
 import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInputSettingsSection";
-import { FileOpenerChoicesSection } from "@/components/settings/PluginChoiceSettings";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
 import {
@@ -30,10 +25,6 @@ import type { AudioInputDeviceOption } from "@/hooks/useAudioInputDevices";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
 import { AppearanceSettingsSection } from "@/components/settings/sections/appearance";
 import {
-  LocalOpenTargetSettingsSection,
-  type LocalOpenTargetSettingsSectionProps,
-} from "@/components/settings/sections/files";
-import {
   GeneralSettingsSection,
   PrivacySettingsSection,
 } from "@/components/settings/sections/general";
@@ -42,58 +33,9 @@ export default {
   title: "settings/Settings",
 };
 
-type StoredTargetId = LocalOpenTargetSettingsSectionProps["directoryTargetId"];
-
 const audioInputDevices: AudioInputDeviceOption[] = [
   { deviceId: "macbook-mic", label: "MacBook Pro Microphone" },
   { deviceId: "studio-mic", label: "Studio Display Microphone" },
-];
-
-const vscodeTarget: WorkspaceOpenTarget = {
-  capabilities: {
-    openDirectory: true,
-    openFile: true,
-    openFileAtLine: true,
-  },
-  id: "vscode",
-  label: "VS Code",
-};
-
-const finderTarget: WorkspaceOpenTarget = {
-  capabilities: {
-    openDirectory: true,
-    openFile: false,
-    openFileAtLine: false,
-  },
-  id: "finder",
-  label: "Finder",
-};
-
-const terminalTarget: WorkspaceOpenTarget = {
-  capabilities: {
-    openDirectory: true,
-    openFile: false,
-    openFileAtLine: false,
-  },
-  id: "terminal",
-  label: "Terminal",
-};
-
-const defaultAppTarget: WorkspaceOpenTarget = {
-  capabilities: {
-    openDirectory: true,
-    openFile: true,
-    openFileAtLine: false,
-  },
-  id: "default-app",
-  label: "Default App",
-};
-
-const connectedTargets: WorkspaceOpenTarget[] = [
-  vscodeTarget,
-  finderTarget,
-  terminalTarget,
-  defaultAppTarget,
 ];
 
 const themePackPalettes: PluginThemeMeta[] = Array.from(
@@ -130,15 +72,9 @@ function useSettingsStoryState() {
     defaultAppSettings.managedBranchPrefix,
   );
   const [showDiagnosticEvents, setShowDiagnosticEvents] = useState(false);
-  const [directoryTargetId, setDirectoryTargetId] =
-    useState<StoredTargetId>("finder");
-  const [fileTargetId, setFileTargetId] =
-    useState<StoredTargetId>("default-app");
 
   return {
     appearance,
-    directoryTargetId,
-    fileTargetId,
     managedBranchPrefix,
     navigateToThreadAfterCreate,
     openLinksInAppBrowser,
@@ -157,8 +93,6 @@ function useSettingsStoryState() {
     setTelemetryEnabled,
     showDiagnosticEvents,
     setAppearance,
-    setDirectoryTargetId,
-    setFileTargetId,
     setManagedBranchPrefix,
     setNavigateToThreadAfterCreate,
     setOpenLinksInAppBrowser,
@@ -284,34 +218,6 @@ function AppearanceSettingsStory() {
   );
 }
 
-function FilePreferencesStory() {
-  const state = useSettingsStoryState();
-
-  function handleDirectoryTargetChange(targetId: WorkspaceOpenTargetId): void {
-    state.setDirectoryTargetId(targetId);
-  }
-
-  function handleFileTargetChange(targetId: WorkspaceOpenTargetId): void {
-    state.setFileTargetId(targetId);
-  }
-
-  return (
-    <>
-      <LocalOpenTargetSettingsSection
-        accessState="available"
-        directoryTargetId={state.directoryTargetId}
-        fileTargetId={state.fileTargetId}
-        hasDaemon={true}
-        onDirectoryTargetChange={handleDirectoryTargetChange}
-        onFileTargetChange={handleFileTargetChange}
-        onRequestAccess={async () => true}
-        targets={connectedTargets}
-      />
-      <FileOpenerChoicesSection />
-    </>
-  );
-}
-
 function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
   if (route.kind === "machine" || route.kind === "project") return null;
 
@@ -320,8 +226,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return <AppearanceSettingsStory />;
     case "keyboard":
       return <KeyboardSettingsSection />;
-    case "files":
-      return <FilePreferencesStory />;
     case "updates":
       return <SettingsUpdatesStory />;
     case "marketplaces":

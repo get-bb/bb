@@ -91,7 +91,6 @@ describe("HiddenSettingsCollector", () => {
         "Thread outline",
         "Markdown",
       ],
-      files: ["Default apps", "File openers"],
       updates: ["Plugins"],
     });
   });
@@ -107,15 +106,6 @@ describe("HiddenSettingsCollector", () => {
         ],
         diffRenderers: [
           { id: "diffs", title: "Inkwell diffs", component: () => null },
-        ],
-        fileOpeners: [
-          {
-            id: "editor",
-            title: "Inkwell editor",
-            extensions: ["md"],
-            filenames: [],
-            component: () => null,
-          },
         ],
       }),
     );
@@ -136,7 +126,6 @@ describe("HiddenSettingsCollector", () => {
         "Thread outline",
         "Markdown",
       ],
-      files: ["Default apps"],
       updates: ["Plugins"],
     });
   });

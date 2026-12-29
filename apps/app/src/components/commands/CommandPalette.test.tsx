@@ -44,6 +44,8 @@ import {
 } from "@/lib/plugin-thread-row-status";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { collectPluginAppRegistrations } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
+import { SETTINGS_SLOTS } from "@/lib/settings-slots";
+import { filesSection } from "../../../../../plugins/settings/sections";
 import { LocationProbe } from "@/test/location-probe";
 import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -2503,6 +2505,21 @@ describe("CommandPalette", () => {
   );
 
   it("only includes Files settings when local helper access is available", async () => {
+    setPluginSlotRegistrations(
+      "bb--settings",
+      makePluginRegistrationSet({
+        appSlots: [
+          {
+            kind: "contribution",
+            target: SETTINGS_SLOTS.section,
+            id: "files",
+            order: 60,
+            data: filesSection,
+            component: () => null,
+          },
+        ],
+      }),
+    );
     renderPalette();
     await openPalette();
     await waitFor(() => expect(searchField()).toBeTruthy());
