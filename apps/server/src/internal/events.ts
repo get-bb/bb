@@ -51,12 +51,14 @@ import {
   planTurnEnd,
   type TurnEndFollowUp,
 } from "../services/threads/turn-end-follow-ups.js";
-import type { ThreadLifecycleEffect } from "../services/threads/lifecycle/machine.js";
 import {
   runThreadLifecycleTransaction,
   type ThreadLifecycleOutcome,
 } from "../services/threads/lifecycle/run.js";
-import { finishThreadLifecycle } from "../services/threads/lifecycle/finish.js";
+import {
+  finishThreadLifecycle,
+  finishThreadLifecycleDuringIntake,
+} from "../services/threads/lifecycle/finish.js";
 import { deferAfterResponse } from "../services/lib/response-deferral.js";
 import { runtimeErrorLogFields } from "../services/lib/error-log-fields.js";
 import { dropSettledThreadSessionOptionSelections } from "../services/threads/thread-session-options.js";
@@ -320,8 +322,8 @@ async function applyEventEffects(
   deps: LoggedPendingInteractionWorkSessionDeps,
   events: HostDaemonEventEnvelope[],
   hostId: string | null,
-): Promise<TurnEndFollowUp[]> {
-  const followUps: TurnEndFollowUp[] = [];
+): Promise<EventFollowUp[]> {
+  const followUps: EventFollowUp[] = [];
   const failedParentNotificationThreadIds = new Set<string>();
   for (const entry of events) {
     try {
@@ -504,26 +506,22 @@ async function applyEventEffects(
   return followUps;
 }
 
-const EVENT_DEFERRED_LIFECYCLE_EFFECTS: ReadonlySet<
-  ThreadLifecycleEffect["kind"]
-> = new Set(["drain-queue"]);
+interface LifecycleEffectsFollowUp {
+  kind: "lifecycle-effects";
+  outcome: ThreadLifecycleOutcome;
+}
+
+type EventFollowUp = TurnEndFollowUp | LifecycleEffectsFollowUp;
 
 async function finishLifecycleFromEvents(
   deps: LoggedPendingInteractionWorkSessionDeps,
   outcome: ThreadLifecycleOutcome,
-  followUps: TurnEndFollowUp[],
+  followUps: EventFollowUp[],
 ): Promise<void> {
-  for (const effect of outcome.effects) {
-    if (effect.kind === "drain-queue") {
-      followUps.push({
-        kind: "queued-message-dispatch",
-        wake: { kind: effect.wake, threadId: outcome.threadId },
-      });
-    }
+  const waiting = await finishThreadLifecycleDuringIntake(deps, outcome);
+  if (waiting !== null) {
+    followUps.push({ kind: "lifecycle-effects", outcome: waiting });
   }
-  await finishThreadLifecycle(deps, outcome, {
-    skip: EVENT_DEFERRED_LIFECYCLE_EFFECTS,
-  });
 }
 
 function findUnstartedTurnRequestId(
@@ -541,7 +539,7 @@ function findUnstartedTurnRequestId(
 
 function deferEventFollowUpBatch(
   deps: LoggedPendingInteractionWorkSessionDeps,
-  followUps: TurnEndFollowUp[],
+  followUps: EventFollowUp[],
 ): void {
   if (followUps.length === 0) {
     return;
@@ -554,7 +552,9 @@ function deferEventFollowUpBatch(
     work: async () => {
       await Promise.all(
         followUps.map((followUp) =>
-          executeTurnEndFollowUpBestEffort(deps, followUp),
+          followUp.kind === "lifecycle-effects"
+            ? finishThreadLifecycle(deps, followUp.outcome)
+            : executeTurnEndFollowUpBestEffort(deps, followUp),
         ),
       );
     },

@@ -1,8 +1,9 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { environments, getThread as readThread, hosts } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
@@ -333,6 +334,38 @@ describe("a provider placed in the bb server", () => {
         .filter((row) => row.type === "client/turn/requested")
         .map((row) => (row.data.target as { kind: string }).kind),
     ).toEqual(["thread-start", "new-turn"]);
+  });
+
+  it("keeps storing events for another thread when a stopped request starts late", async () => {
+    const bridge = harness.deps.providerRegistry.get(PROVIDER_ID)?.serverBridge;
+    if (!bridge) throw new Error("Missing echo bridge");
+    const submit = bridge.submitTurn.bind(bridge);
+    const gate = createDeferredPromise<void>();
+    const submitting = vi
+      .spyOn(bridge, "submitTurn")
+      .mockImplementationOnce(async (turn) => {
+        await gate.promise;
+        return submit(turn);
+      });
+
+    const target = await createThread(harness, "slow start");
+    await waitFor("submission", () => submitting.mock.calls.length === 1);
+    expect(storedTypes(harness, target.id)).not.toContain("turn/started");
+    await api(harness, "POST", `/threads/${target.id}/stop`);
+    submitting.mockRestore();
+    gate.resolve();
+    await waitFor("the late turn to be stopped", () =>
+      bridgeCalls(target.id).includes("threadStop"),
+    );
+
+    const other = await createThread(harness, "instant reply");
+    await waitFor("the other turn to reach the bridge", () =>
+      bridgeCalls(other.id).includes("turnStart"),
+    );
+    await waitFor("the other thread's completion", () =>
+      completedTurns(harness, other.id).includes("completed"),
+    );
+    expect((await getThread(harness, target.id)).status).toBe("idle");
   });
 
   it("A4: the bridge opens a turn by itself with no user message", async () => {
