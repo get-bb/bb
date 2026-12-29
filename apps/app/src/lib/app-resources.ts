@@ -253,21 +253,34 @@ function directory<D extends object, K extends QueryKey>(
   const read = observations(client, signal, (data: D) => data);
   return { observe: () => read("directory", query, target) };
 }
-export function createAppResources(client: QueryClient, signal: AbortSignal) {
-  const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
-  const list = directory(client, signal, hosts, { kind: "host-list" });
-  const detail = resources(
+function listed<T extends { id: string }, K extends QueryKey>(
+  client: QueryClient,
+  signal: AbortSignal,
+  query: QueryObserverOptions<T[], Error, T[], T[], K> & { queryKey: K },
+  target: RealtimeSubscriptionTarget,
+) {
+  const all = directory(client, signal, query, target);
+  const one = resources(
     client,
     signal,
-    () => hosts,
-    () => ({ kind: "host-list" }),
-    (rows, id) => rows.find((host) => host.id === id),
+    () => query,
+    () => target,
+    (rows, id) => rows.find((row) => row.id === id),
   );
-  function observeHosts(): ReturnType<typeof list.observe>;
-  function observeHosts(id: string): ReturnType<typeof detail.observe>;
-  function observeHosts(id?: string) {
-    return id === undefined ? list.observe() : detail.observe(id);
+  function observe(): ReturnType<typeof all.observe>;
+  function observe(id: string): ReturnType<typeof one.observe>;
+  function observe(id?: string) {
+    return id === undefined ? all.observe() : one.observe(id);
   }
+  return { ...one, observe };
+}
+export function createAppResources(client: QueryClient, signal: AbortSignal) {
+  const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
+  const projects = {
+    queryKey: projectsQueryKey(),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      sdk.projects.list({ includePersonal: true, signal }),
+  };
   return {
     "@bb/preferences": directory(client, signal, uiPreferencesQueryOptions(), {
       kind: "system",
@@ -279,17 +292,9 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
     "@bb/sidebar": sidebarService(client, signal),
     "@bb/dialogs": dialogService(signal),
     "@bb/providers": providerResources(client, signal),
-    "@bb/projects": resources(
-      client,
-      signal,
-      () => ({
-        queryKey: projectsQueryKey(),
-        queryFn: ({ signal }) =>
-          sdk.projects.list({ includePersonal: true, signal }),
-      }),
-      () => ({ kind: "project-list" }),
-      (projects, id) => projects.find((project) => project.id === id),
-    ) satisfies AppProjects,
+    "@bb/projects": listed(client, signal, projects, {
+      kind: "project-list",
+    }) satisfies AppProjects,
     "@bb/environments": resources(
       client,
       signal,
@@ -297,10 +302,9 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
       (environmentId) => ({ kind: "environment-detail", environmentId }),
       (env) => env,
     ) satisfies AppEnvironments,
-    "@bb/hosts": {
-      ...detail,
-      observe: observeHosts,
-    } satisfies AppHosts,
+    "@bb/hosts": listed(client, signal, hosts, {
+      kind: "host-list",
+    }) satisfies AppHosts,
   };
 }
 

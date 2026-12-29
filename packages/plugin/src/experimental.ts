@@ -30,40 +30,6 @@ export const TerminalShells: CoreService<
   "terminal-shells",
   Core.TerminalShells
 > = core("terminal-shells", {});
-export const HostConnections: CoreService<
-  "host-connections",
-  Core.HostConnections
-> = core("host-connections", {});
-export const MachineEnvironment: CoreService<
-  "machine-environment",
-  Core.MachineEnvironment,
-  {},
-  Core.MachineEnvironment
-> = core("machine-environment", {});
-export const SystemSettings: CoreService<
-  "system-settings",
-  Core.SystemSettings,
-  {},
-  Core.SystemSettings
-> = core("system-settings", {});
-export const Platform: CoreService<
-  "platform",
-  Core.Platform,
-  {},
-  Core.Platform
-> = core("platform", {});
-export const Sidebar: CoreService<
-  "sidebar",
-  Core.Sidebar,
-  {},
-  Core.SidebarInApp
-> = core("sidebar", {});
-export const Dialogs: CoreService<
-  "dialogs",
-  Core.Dialogs,
-  {},
-  Core.AppDialogs
-> = core("dialogs", {});
 export const Lifecycle: CoreService<"lifecycle", Core.Lifecycle> = core(
   "lifecycle",
   {},
@@ -92,10 +58,6 @@ export const ThreadSections: CoreService<
   {},
   Core.ThreadSections
 > = core("thread-sections", {});
-export const Status: CoreService<"status", Core.Status, {}, Core.Status> = core(
-  "status",
-  {},
-);
 /** What a person sent before. The bundled Prompt history plugin provides it. */
 export const PromptHistory: CoreService<
   "prompt-history",

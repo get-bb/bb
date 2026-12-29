@@ -8,7 +8,7 @@ import {
   System,
   Threads,
 } from "@get-bb/plugin";
-import { HostConnections, ServerAccess } from "@get-bb/plugin/experimental";
+import { ServerAccess } from "@get-bb/plugin/experimental";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createAccountClient,
@@ -46,7 +46,6 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
       Agents,
       Background,
       Cli,
-      HostConnections,
       Hosts,
       Server,
       ServerAccess,
@@ -96,7 +95,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
 
       const shares = new ShareRegistry({
         kv: ctx.storage.kv,
-        hostConnections: ctx.hostConnections,
+        hosts: ctx.hosts,
         hostResolver,
         getLoopbackBaseUrl,
         getIdentity: () => tunnel.getIdentity(),
@@ -114,7 +113,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
         defaultBaseUrl: resolveDefaultConnectBaseUrl(process.env),
         enabled: ctx.settings.remoteAccess,
         getLoopbackBaseUrl,
-        getTunnelMarker: () => ctx.hostConnections.tunnelMarker(),
+        getTunnelMarker: () => ctx.server.tunnelMarker,
         log: ctx.log,
         onStatusChange: (status) => {
           void connect.emit("changed", status);

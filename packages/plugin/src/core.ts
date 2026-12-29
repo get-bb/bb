@@ -103,10 +103,11 @@ type ThreadMembers = {
 /** Threads, their messages, queue, timeline and history. */
 export const Threads: CoreService<
   "threads",
-  Next.Threads & {
-    /** Try every held message again, for example when a limit frees up. */
-    recheckQueue(): Promise<void>;
-  },
+  Next.Threads &
+    Graph.MoreOfThreads & {
+      /** Try every held message again, for example when a limit frees up. */
+      recheckQueue(): Promise<void>;
+    },
   ThreadMembers,
   Graph.ThreadsInApp
 > = core("threads", {
@@ -133,7 +134,7 @@ export const Threads: CoreService<
 
 export const Projects: CoreService<
   "projects",
-  Next.Projects,
+  Next.Projects & Graph.MoreOfProjects,
   { changed: Changed<"project", "projectId"> },
   Graph.ProjectsInApp
 > = core("projects", { changed: "event" });
@@ -151,7 +152,7 @@ export const Environments: CoreService<
 /** Connected machines. */
 export const Hosts: CoreService<
   "hosts",
-  Next.Hosts,
+  Next.Hosts & Graph.MoreOfHosts,
   {
     /** Read again after `reconnected`: bb may have missed changes while it was disconnected. */
     changed: Changed<"host", "hostId">;
@@ -215,9 +216,10 @@ export const Terminals: CoreService<
   Graph.TerminalsInApp
 > = core("terminals", { typed: "event" });
 
+/** bb itself: its version, updates, settings and what it is working on. */
 export const System: CoreService<
   "system",
-  Next.System,
+  Next.System & Graph.MoreOfSystem,
   {
     changed: Changed<"system", never>;
     configChanged: Changed<"config", never>;
@@ -264,7 +266,7 @@ export const Http: CoreService<
 /** Facts about the running server. */
 export const Server: CoreService<
   "server",
-  import("@get-bb/plugin-sdk/internal/graph-types").Server
+  import("@get-bb/plugin-sdk/internal/graph-types").Server & Graph.MoreOfServer
 > = core("server", {});
 
 /** Things a user can @-mention in a message. */

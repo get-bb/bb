@@ -5,6 +5,8 @@ import {
   defineService,
   event,
   Hosts,
+  Projects,
+  Server,
   hook,
   local,
   method,
@@ -517,6 +519,58 @@ describe("the fake bb", () => {
     const loop = harness.behavior.runService("loop");
     loop.controller.abort();
     await loop.done;
+  });
+
+  it("answers about bb itself, its machines and its sidebar", async () => {
+    const calls: unknown[] = [];
+    const record =
+      (name: string) =>
+      async (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return name as never;
+      };
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        hosts: { pickFolder: record("pick") },
+        projects: { sidebarBootstrap: record("sidebar") },
+        status: { get: record("status") },
+        system: {
+          acknowledgeAppUpdate: record("seen"),
+          deleteMachineEnvironmentVariable: record("forget"),
+          reloadConfig: record("reload"),
+        },
+        threads: { sidebarPage: record("page") },
+      },
+    });
+    let marker: unknown;
+    await startPlugin(
+      definePlugin({
+        inject: [Hosts, Projects, Server, System, Threads],
+        async apply(ctx) {
+          await ctx.hosts.pickFolder("h1", { clientHostId: "h2" });
+          await ctx.projects.sidebarBootstrap();
+          await ctx.system.status({ threadId: "t1" });
+          await ctx.system.updates.acknowledge({ version: "2" } as never);
+          await ctx.system.machineEnvironment.delete({ name: "A" });
+          await ctx.system.settings.reload();
+          await ctx.threads.sidebarPage({ cursor: "c" } as never);
+          marker = ctx.server.tunnelMarker;
+        },
+      }),
+      { bb },
+    );
+    const signal = expect.any(AbortSignal);
+    expect(calls).toEqual([
+      ["pick", { hostId: "h1", clientHostId: "h2", signal }],
+      ["sidebar", { signal }],
+      ["status", { threadId: "t1" }],
+      ["seen", { version: "2" }],
+      ["forget", { name: "A" }],
+      ["reload"],
+      ["page", { cursor: "c", signal }],
+    ]);
+    expect(marker).toEqual(bb.server.experimental_tunnelMarker);
   });
 
   it("reads the guide, and deletes what a moved server left behind", async () => {
