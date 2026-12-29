@@ -5,7 +5,7 @@ import {
   useObserve,
   useService,
 } from "@get-bb/plugin/app";
-import { Tasks, TasksView } from "bb-plugin-tasks/contract";
+import { Tasks, TasksView } from "@get-bb/plugins/tasks";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";

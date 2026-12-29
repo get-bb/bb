@@ -166,6 +166,7 @@ async function snapshot(dir, ref) {
       join(root, "plugins/git/node_modules"),
       join(root, "plugins/workflows/node_modules"),
       join(root, "plugins/docs/node_modules"),
+      join(root, "packages/plugins/node_modules"),
     ],
     external: ["better-sqlite3", "hono", "cron-parser", "zod"],
     bundle: true,

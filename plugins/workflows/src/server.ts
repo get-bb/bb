@@ -9,7 +9,7 @@ import {
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin, type AgentToolResult } from "@get-bb/plugin/server";
-import { ProviderRetry } from "bb-plugin-provider-retry/contract";
+import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
 import { migrations } from "./data.js";

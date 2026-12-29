@@ -4137,6 +4137,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -4155,9 +4158,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
-      bb-plugin-provider-retry:
-        specifier: workspace:*
-        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -7518,6 +7518,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -7536,9 +7539,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
-      bb-plugin-tasks:
-        specifier: workspace:*
-        version: link:../tasks
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -7967,6 +7967,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -7985,9 +7988,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
-      bb-plugin-provider-retry:
-        specifier: workspace:*
-        version: link:../provider-retry
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3

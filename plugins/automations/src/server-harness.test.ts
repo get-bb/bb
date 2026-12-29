@@ -15,7 +15,7 @@ import {
 import {
   ProviderRetry,
   type RetryDiagnostic,
-} from "bb-plugin-provider-retry/contract";
+} from "@get-bb/plugins/provider-retry";
 import { createScriptRunScope } from "./script-runner.js";
 import entry from "./server.js";
 import { createTestService as createAutomationService } from "./test-service.js";
