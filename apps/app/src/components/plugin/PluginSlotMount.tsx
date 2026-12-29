@@ -295,8 +295,6 @@ export function PluginSlotMount({
     <PluginContext.Provider value={pluginId}>
       <PluginSlotBoundary
         pluginId={pluginId}
-        slotKind={slotKind}
-        slotId={slotId}
         instanceKey={pluginSlotInstanceKey(
           pluginId,
           slotKind,
@@ -305,6 +303,8 @@ export function PluginSlotMount({
         )}
         fallback={crashFallback}
         {...(crashResetKey === undefined ? {} : { resetKey: crashResetKey })}
+        slotKind={slotKind}
+        slotId={slotId}
         {...(onCrash ? { onCrash } : {})}
       >
         {wrapRoot ? (
