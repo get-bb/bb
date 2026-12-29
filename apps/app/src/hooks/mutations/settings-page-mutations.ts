@@ -28,16 +28,17 @@ const experimentsMutationKey = [
   "experiments",
 ] as const;
 
-export function useUpdateExperiments() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export function experimentsMutationOptions(
+  queryClient: QueryClient,
+  system: Pick<typeof sdk.system, "updateExperiments"> = sdk.system,
+) {
+  return mutationOptions({
     mutationKey: experimentsMutationKey,
     meta: {
       errorMessage: "Failed to update experiments.",
     },
     mutationFn: (updates: ExperimentUpdates) =>
-      sdk.system.updateExperiments(updates),
+      system.updateExperiments(updates),
     onMutate: (updates) =>
       beginExperimentsCacheTransaction({ queryClient, updates }),
     onError: (_error, updates, transaction) => {
@@ -58,13 +59,21 @@ export function useUpdateExperiments() {
   });
 }
 
-export function keyboardSettingsMutationOptions(queryClient: QueryClient) {
+export function useUpdateExperiments() {
+  const queryClient = useQueryClient();
+  return useMutation(experimentsMutationOptions(queryClient));
+}
+
+export function keyboardSettingsMutationOptions(
+  queryClient: QueryClient,
+  system: Pick<typeof sdk.system, "updateKeyboardSettings"> = sdk.system,
+) {
   return mutationOptions({
     meta: {
       errorMessage: "Failed to update keyboard shortcuts.",
     },
     mutationFn: (overrides: AppKeybindingOverrides) =>
-      sdk.system.updateKeyboardSettings(overrides),
+      system.updateKeyboardSettings(overrides),
     onMutate: (overrides) =>
       beginKeyboardSettingsCacheTransaction({ overrides, queryClient }),
     onError: (_error, _overrides, context) => {
@@ -106,16 +115,25 @@ export function useChangeCliCommand() {
   });
 }
 
-export function useUpdateAppearance() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
+export function appearanceMutationOptions(
+  queryClient: QueryClient,
+  theme: Pick<typeof sdk.theme, "set"> = sdk.theme,
+) {
+  return mutationOptions({
     meta: {
       errorMessage: "Failed to update appearance.",
     },
-    mutationFn: (selection: AppThemeSelection) => sdk.theme.set(selection),
+    mutationFn: (selection: AppThemeSelection | string) =>
+      typeof selection === "string"
+        ? theme.set(selection)
+        : theme.set(selection),
     onSuccess: () => {
       invalidateSystemConfig({ queryClient });
     },
   });
+}
+
+export function useUpdateAppearance() {
+  const queryClient = useQueryClient();
+  return useMutation(appearanceMutationOptions(queryClient));
 }

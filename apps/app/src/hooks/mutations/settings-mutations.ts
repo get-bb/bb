@@ -30,7 +30,10 @@ export function isLastPendingSettingsWrite(queryClient: QueryClient): boolean {
   );
 }
 
-export function generalSettingsMutationOptions(queryClient: QueryClient) {
+export function generalSettingsMutationOptions(
+  queryClient: QueryClient,
+  system: Pick<typeof sdk.system, "updateGeneralSettings"> = sdk.system,
+) {
   return mutationOptions({
     mutationKey: generalSettingsMutationKey,
     scope: { id: generalSettingsMutationKey.join(":") },
@@ -42,7 +45,7 @@ export function generalSettingsMutationOptions(queryClient: QueryClient) {
       if (settings === undefined) {
         throw new Error("General settings have not loaded yet.");
       }
-      return sdk.system.updateGeneralSettings({ ...settings, ...patch });
+      return system.updateGeneralSettings({ ...settings, ...patch });
     },
     onMutate: (patch) =>
       beginGeneralSettingsCacheTransaction({ patch, queryClient }),
