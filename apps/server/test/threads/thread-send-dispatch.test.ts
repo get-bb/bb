@@ -3094,6 +3094,52 @@ describe("a turn request in flight when a turn ends", () => {
     });
   });
 
+  it("delivers steers a failed turn never read in the next turn, whatever starts it", async () => {
+    await withTestHarness(async (harness) => {
+      const { daemon, threadId } = activeThreadWithTurn(harness, 123);
+      await send(harness, threadId, "steer A", "steer");
+      const first = await heldSubmit(harness, threadId, "steer A");
+      await reportQueuedCommandSuccess(harness, first.queued, {
+        trace: { spans: [] },
+      });
+      daemon.activeTurnId = null;
+      await postProviderEvents(harness, daemon.sessionId, [
+        {
+          type: "turn/completed",
+          threadId,
+          providerThreadId: daemon.providerThreadId,
+          scope: turnScope("turn-1"),
+          status: "failed",
+          error: { message: "The agent process exited" },
+        },
+      ]);
+      await vi.waitFor(() => {
+        expect(getThread(harness.db, threadId)?.status).toBe("error");
+        expect(listQueuedThreadMessages(harness.db, threadId)).toHaveLength(1);
+      });
+
+      await send(harness, threadId, "send B", "auto");
+      const next = await heldSubmit(harness, threadId, "send B");
+      await deliverLikeDaemon(harness, daemon, next);
+
+      await vi.waitFor(() => {
+        expect(
+          listQueuedThreadCommands(harness, "turn.submit", threadId).filter(
+            (command) =>
+              command.type === "turn.submit" &&
+              command.requestId !== first.command.requestId &&
+              JSON.stringify(command.input).includes("steer A"),
+          ),
+        ).toEqual([
+          expect.objectContaining({
+            target: expect.objectContaining({ expectedTurnId: "turn-2" }),
+          }),
+        ]);
+      });
+      expect(listQueuedThreadMessages(harness.db, threadId)).toEqual([]);
+    });
+  });
+
   it("does not send a steer again when the agent reads it in the turn after the one it aimed at", async () => {
     await withTestHarness(async (harness) => {
       const { daemon, steer, threadId } = await steerAnsweredAfterItsTurnEnded(
