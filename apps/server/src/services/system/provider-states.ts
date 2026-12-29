@@ -6,6 +6,7 @@ import type {
 import type { ProviderInfo } from "@bb/domain";
 import type { HostDaemonBridgeLaunch } from "@bb/host-daemon-contract";
 import { getAppSettings } from "@bb/db";
+import { z } from "zod";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import type { ProviderRegistryService } from "../providers/provider-registry.js";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
@@ -49,6 +50,18 @@ function setupFields(signIn: boolean, planLabel: string | null) {
     internal_DO_NOT_USE_guidedSignIn: signIn,
     internal_DO_NOT_USE_setupGuidePlanLabel: planLabel,
   };
+}
+
+const previousHealth = z.object({
+  internal_DO_NOT_USE_setupGuidePlanLabel: z
+    .string()
+    .min(1)
+    .nullable()
+    .catch(null)
+    .describe("setupPlanLabel's name before. Copied providers still send it."),
+});
+function previousPlanLabel(health: object): string | null {
+  return previousHealth.parse(health).internal_DO_NOT_USE_setupGuidePlanLabel;
 }
 
 function unknownProviderState(
@@ -113,7 +126,7 @@ async function toProviderState(
     localLoginCommand: result.health.localLoginCommand ?? null,
     ...setupFields(
       guidedSignIn(deps, provider.id),
-      result.health.setupPlanLabel ?? null,
+      result.health.setupPlanLabel ?? previousPlanLabel(result.health),
     ),
   };
   if (health.status !== "unauthenticated" && health.status !== "expired") {

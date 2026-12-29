@@ -1,6 +1,6 @@
 {
   "protocolVersion": 297,
-  "sha256": "92b6e32ba8e68b6c363e6005b5dfe604390519a6840c4a659a794e73f77de451",
+  "sha256": "a911baca2b7ff559ae49843216bb5ed703aa501b5919b20dd399e9583e086cd1",
   "compatibleChanges": [
     {
       "sha256": "d1eee2b6017626a440010389edd00be42178d98d92de59869937937f4671b78b",
@@ -9,6 +9,10 @@
     {
       "sha256": "92b6e32ba8e68b6c363e6005b5dfe604390519a6840c4a659a794e73f77de451",
       "reason": "Only the provider.list_models response gains an optional routeProviderLabel. Protocol 297 daemons still return routeProviderId without a label, as exercised by test/contract.test.ts \"round-trips every online RPC response success variant through daemon websocket schemas\". No daemon request changes."
+    },
+    {
+      "sha256": "a911baca2b7ff559ae49843216bb5ed703aa501b5919b20dd399e9583e086cd1",
+      "reason": "Only the provider.health response changes: setupPlanLabel is optional and new, and its previous name is no longer in the schema. The health schema keeps fields it does not know, so both names pass through old and new daemons, and a daemon that sends neither is still valid (test/contract.test.ts)."
     }
   ]
 }
