@@ -421,6 +421,25 @@ describe("tool calls", () => {
     ]);
   });
 
+  it("starts a new synthesized message after steerInjected resets the active message", () => {
+    const session = model();
+    session.promptSubmitted();
+    const first = session.applySessionUpdate(agentChunk("```ui\nText(\"ok\")\n```"));
+    session.steerInjected();
+    const second = session.applySessionUpdate(agentChunk("Follow-up reply"));
+    expect(first.at(-1)).toMatchObject({
+      type: "message",
+      messageId: "bb-message-1",
+      idSource: "synthesized",
+    });
+    expect(second.at(-1)).toMatchObject({
+      type: "message",
+      messageId: "bb-message-2",
+      idSource: "synthesized",
+    });
+    expect(session.snapshot().messages).toHaveLength(2);
+  });
+
   it("drops finished calls and messages when the next prompt starts, keeping open calls", () => {
     const session = model();
     session.promptSubmitted();

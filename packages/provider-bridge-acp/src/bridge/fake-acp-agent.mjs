@@ -248,6 +248,7 @@ const steering = process.env.FAKE_ACP_STEERING;
 let firstSteerGate = process.env.FAKE_ACP_FIRST_STEER_GATE;
 const advertisesSessionSteering = [
   "inject",
+  "inject-after-ack",
   "prompt-required",
   "refuse",
 ].includes(steering);
@@ -1760,10 +1761,23 @@ async function handleMessage(message) {
         });
         return;
       }
-      if (steering === "inject" && activePromptId !== null) {
-        notifyUpdate(
-          messageChunk(`steered:${promptText(message.params?.prompt)}`),
+      if (
+        (steering === "inject" || steering === "inject-after-ack") &&
+        activePromptId !== null
+      ) {
+        const steeredChunk = messageChunk(
+          `steered:${promptText(message.params?.prompt)}`,
         );
+        if (steering === "inject-after-ack") {
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: { outcome: "injected" },
+          });
+          notifyUpdate(steeredChunk);
+          return;
+        }
+        notifyUpdate(steeredChunk);
         send({
           jsonrpc: "2.0",
           id: message.id,

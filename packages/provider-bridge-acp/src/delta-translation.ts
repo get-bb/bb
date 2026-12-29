@@ -601,6 +601,10 @@ export function createAcpDeltaTranslator(
     };
   }
 
+  function closeOpenTextStreams(): ThreadDelta[] {
+    return [closeThoughtStream(), closeAssistantStream()];
+  }
+
   interface AcpCloseArgs {
     context: AcpDeltaTranslationContext | undefined;
     event: AcpToolCallUpdateEvent;
@@ -1468,6 +1472,7 @@ export function createAcpDeltaTranslator(
   }
 
   return {
+    closeOpenTextStreams,
     configureInjectedTools,
     getInjectedToolBinding,
     hasOpenToolCalls,

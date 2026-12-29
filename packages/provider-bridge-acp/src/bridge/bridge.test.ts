@@ -4803,6 +4803,65 @@ describe("acp bridge", () => {
       expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
     });
 
+    it("closes open assistant text before accepting an injected steer so replies do not concatenate", async () => {
+      const { providerThreadId } = await startThread({
+        envVars: { FAKE_ACP_STEERING: "inject-after-ack" },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "slow\n```", mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          emittedDeltaKinds().includes("item.textDelta") ? true : undefined,
+        "initial assistant chunk",
+      );
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkm",
+        input: [{ type: "text", text: "follow-up", mentions: [] }],
+      });
+      expect((await waitForResponse(steer)).error).toBeUndefined();
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "completed",
+      });
+
+      expect(agentMessageTexts()).toEqual([
+        "echo:slow\n```",
+        "steered:follow-up",
+      ]);
+    });
+
+    it("closes open assistant text before starting a queued follow-up prompt in the same turn", async () => {
+      const { providerThreadId } = await startThread();
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "slow\n```", mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          emittedDeltaKinds().includes("item.textDelta") ? true : undefined,
+        "initial assistant chunk",
+      );
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkm",
+        interrupt: false,
+        input: [{ type: "text", text: "queued-follow-up", mentions: [] }],
+      });
+      expect((await waitForResponse(steer)).error).toBeUndefined();
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "completed",
+      });
+
+      expect(agentMessageTexts()).toEqual([
+        "echo:slow\n```",
+        "echo:queued-follow-up",
+      ]);
+    });
+
     const firstId = "creq_bcdefghjkm";
     const secondId = "creq_cdefghjkmn";
     const thirdId = "creq_defghjkmnp";

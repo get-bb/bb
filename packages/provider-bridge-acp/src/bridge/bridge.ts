@@ -3533,7 +3533,7 @@ async function pushSteer(
   try {
     outcome = await steering.send(steerAgent(session), {
       prompt,
-      accept: () => acceptTurnInput(session, pending),
+      accept: () => acceptTurnInput(session, pending, { closeOpenText: true }),
     });
   } catch {
     outcome = "refused";
@@ -3542,7 +3542,7 @@ async function pushSteer(
   if (index === -1) return;
   if (outcome === "injected") {
     session.queuedInputs.splice(index, 1);
-    acceptTurnInput(session, pending);
+    acceptTurnInput(session, pending, { closeOpenText: true });
     return;
   }
   if (outcome === "refused" && pending.interrupt) {
@@ -3589,14 +3589,24 @@ function toolCallRunning(session: AcpThreadSession): boolean {
 function acceptTurnInput(
   session: AcpThreadSession,
   pending: AcpPendingTurnInput,
+  options?: { closeOpenText?: boolean },
 ): void {
   if (pending.accepted) {
     return;
   }
   pending.accepted = true;
-  sendThreadDeltas(session.bbThreadId, [
-    { kind: "input.accepted", clientRequestId: pending.clientRequestId },
-  ]);
+  if (options?.closeOpenText) {
+    session.model.steerInjected();
+  }
+  sendThreadDeltas(
+    session.bbThreadId,
+    options?.closeOpenText
+      ? [
+          ...session.translator.closeOpenTextStreams(),
+          { kind: "input.accepted", clientRequestId: pending.clientRequestId },
+        ]
+      : [{ kind: "input.accepted", clientRequestId: pending.clientRequestId }],
+  );
   const requestId = takeTurnInputRequestId(pending);
   if (requestId !== null) {
     sendResult(requestId, { threadId: session.bbThreadId });
@@ -3725,6 +3735,7 @@ function runTurn(
 
   session.turnSettled = (async () => {
     let pending = firstInput;
+    let promptIndex = 0;
     for (;;) {
       if (session.stopping) {
         dropTurnInput(pending, "ACP session is stopping");
@@ -3765,7 +3776,9 @@ function runTurn(
           });
           if (!inputAccepted) {
             inputAccepted = true;
-            acceptTurnInput(session, pending);
+            acceptTurnInput(session, pending, {
+              closeOpenText: promptIndex > 0,
+            });
           }
           if (
             session.queuedInputs.some(
@@ -3838,6 +3851,7 @@ function runTurn(
               threadId: session.bbThreadId,
             });
           }
+          promptIndex += 1;
           pending = next;
           continue;
         }

@@ -65,6 +65,7 @@ export interface AcpSessionModel {
   agentWorkSettled(stopReason: string): AcpSessionEvent[];
   hasUnfinishedToolCalls(): boolean;
   closeUnfinishedToolCalls(status: string): AcpSessionEvent[];
+  steerInjected(): void;
 }
 
 const DEFAULT_PLAN_ID = "default";
@@ -758,6 +759,10 @@ export function createAcpSessionModel(
         events.push(toolCallEvent(toolCall, false, ["status"]));
       }
       return events;
+    },
+
+    steerInjected() {
+      currentMessage = null;
     },
   };
 }
