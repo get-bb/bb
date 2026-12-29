@@ -64,6 +64,7 @@ import {
   disposeParcelWatcherBackend,
   type HostWatcher,
 } from "@bb/host-watcher";
+import { disposeFolderWalker } from "./folder-walker.js";
 import { PluginHostManager } from "./plugin-host-manager.js";
 import {
   createMachineFactsReader,
@@ -1114,6 +1115,7 @@ export async function createHostDaemonApp(
       connectTunnel.shutdown();
       await watchManager.shutdown();
       disposeParcelWatcherBackend();
+      disposeFolderWalker();
       await terminalManager.shutdownAll();
       terminalManager.dispose();
       await cancelEnvironmentHooks(runtimeManager);
