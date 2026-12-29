@@ -88,6 +88,7 @@ export function listPluginInstructionContributions(): Array<{
 export async function resolvePluginProviderEnv(args: {
   providerId: string;
   context: ExperimentalPluginProviderEnvContext;
+  allowMissingCredentials?: boolean;
 }): Promise<HostDaemonContributedEnvEntry[]> {
   const active = contributions;
   if (!active?.resolveProviderEnv) return [];

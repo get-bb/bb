@@ -166,6 +166,15 @@ provider bridge reports `unauthenticated` or `expired`, and only when the same
 plugin registered an env resolver for that provider. Installation and unknown
 failures are preserved.
 
+With that pair registered, BB refuses to send a thread's turn when the env
+resolver throws, times out, or returns invalid entries. The error is retryable
+and names the plugin, not the cause; the cause goes to the plugin's log. A
+queued message is retried automatically. A direct send returns the error, and a
+new thread fails its setup; send the message again in either case. A result the
+resolver returns normally is used as is, so `[]` leaves the local login in use.
+Clearing a Goal and host-scoped requests, where `threadId` is `null`, continue
+without the entries.
+
 ### Native skill and command roots
 
 Declare fixed host-home or folder-relative roots with

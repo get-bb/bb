@@ -263,6 +263,63 @@ describe("plugin agent contributions reach thread runtime config", () => {
     }
   });
 
+  it("refuses a thread's environment when a credential plugin times out", async () => {
+    const db = createMigratedConnection();
+    const service = createPluginService({
+      aiServices: createAiServices({ changed: () => {} }),
+      telemetry: createNoopTelemetryService(),
+      db,
+      hub: {
+        getDaemonSessionIdForHost: () => null,
+        notifyPluginChanged: () => {},
+        onWatchedTargets: () => () => {},
+        notifyPluginSignal: () => 0,
+        notifySystem: () => {},
+      },
+      logger,
+      dataDir: join(pluginsDir, "credential-timeout-data"),
+      appVersion: "0.9.0",
+      loadTimeoutMs: 2_000,
+      providerEnvResolveTimeoutMs: 10,
+    });
+    try {
+      await service.installPath(
+        await writePlugin(pluginsDir, {
+          name: "bb-plugin-slow-credentials",
+          serverSource: `
+            export default function plugin(bb) {
+              bb.providers.experimental_contributeEnv("codex", () => new Promise(() => {}));
+              bb.providers.experimental_contributeEnvHealth("codex", () => null);
+            }
+          `,
+        }),
+      );
+
+      await expect(
+        service.resolveProviderEnv({
+          providerId: "codex",
+          context: { threadId: "thr_1", projectId: "proj_1", hostId: "host_1" },
+        }),
+      ).rejects.toMatchObject({
+        status: 503,
+        body: {
+          code: "provider_credentials_unavailable",
+          message:
+            'Plugin "slow-credentials" could not supply the credentials for codex. Try again.',
+          retryable: true,
+        },
+      });
+      await expect(
+        service.resolveProviderEnv({
+          providerId: "codex",
+          context: { threadId: null, projectId: null, hostId: "host_1" },
+        }),
+      ).resolves.toEqual({ entries: [] });
+    } finally {
+      await service.stop();
+    }
+  });
+
   afterEach(async () => {
     await harness.pluginService.stop();
     await harness.cleanup();
