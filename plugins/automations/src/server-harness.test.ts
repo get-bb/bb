@@ -12,6 +12,7 @@ import {
   fakeService,
   makeQueueEntry,
   makeThreadResponse,
+  makeTurnFailedEvent,
   PluginContextStaleError,
 } from "@get-bb/plugin/testing";
 import {
@@ -2198,12 +2199,15 @@ describe("automations server plugin harness", () => {
     await harness.dispose();
   });
 
-  async function failScheduledRun(harness: FakePluginHost["harness"]) {
+  async function failScheduledRun(
+    harness: FakePluginHost["harness"],
+    cron = "0 * * * *",
+  ) {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     const automation = await createAgentAutomation(harness, {
       name: "Morning brief",
-      trigger: { triggerType: "schedule", cron: "0 * * * *", timezone: "UTC" },
+      trigger: { triggerType: "schedule", cron, timezone: "UTC" },
     });
     vi.setSystemTime(new Date("2026-01-01T01:00:05.000Z"));
     const sweep = harness.runService("automation-sweep");
@@ -2432,6 +2436,147 @@ describe("automations server plugin harness", () => {
         );
         expect(after.nextRunAt).toBe(Date.parse("2026-01-01T02:00:00.000Z"));
       }
+      await harness.dispose();
+    },
+  );
+
+  it.each([
+    {
+      name: "runs its next occurrence after a retry of the failed turn ran",
+      cron: "* * * * *",
+      sweepAt: "2026-01-01T01:01:00.000Z",
+      status: "idle",
+      requests: [["creq_retry", FAILED_REQUEST_ID], [FAILED_REQUEST_ID]],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "runs its next occurrence while a retry of the failed turn is queued",
+      cron: "* * * * *",
+      sweepAt: "2026-01-01T01:01:00.000Z",
+      status: "error",
+      requests: [[FAILED_REQUEST_ID]],
+      queued: FAILED_REQUEST_ID,
+      reRuns: true,
+    },
+    {
+      name: "runs an occurrence that a late sweep takes together with the quick retry",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T02:00:05.000Z",
+      status: "idle",
+      requests: [["creq_retry", FAILED_REQUEST_ID], [FAILED_REQUEST_ID]],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "ignores a queued retry of another turn",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [["creq_other"], [FAILED_REQUEST_ID]],
+      queued: "creq_other",
+      reRuns: true,
+    },
+    {
+      name: "ignores a finished retry of another turn",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [
+        ["creq_other_retry", "creq_other"],
+        ["creq_other"],
+        [FAILED_REQUEST_ID],
+      ],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "finds its own retry behind a newer message",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [
+        ["creq_other"],
+        ["creq_retry", FAILED_REQUEST_ID],
+        [FAILED_REQUEST_ID],
+      ],
+      queued: null,
+      reRuns: false,
+    },
+    {
+      name: "does not take the failed retry itself for a newer one",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [
+        ["creq_other"],
+        [FAILED_REQUEST_ID, "creq_first"],
+        ["creq_first"],
+      ],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "follows the chain when a retry was the turn that failed",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "error",
+      requests: [[FAILED_REQUEST_ID, "creq_first"], ["creq_first"]],
+      queued: "creq_first",
+      reRuns: false,
+    },
+  ] as const)(
+    "gives a retry only its own quick retry: $name",
+    async ({ cron, sweepAt: at, status, requests, queued, reRuns }) => {
+      const { harness } = await bootAutomationsPlugin();
+      const automation = await failScheduledRun(harness, cron);
+      await harness.emitThreadEvent(
+        "turn.failed",
+        makeTurnFailedEvent({
+          threadId: "thr_spawned",
+          requestId: FAILED_REQUEST_ID,
+        }),
+      );
+      stubFailedThread(harness, {
+        status,
+        queuedRetryReason: null,
+        latestRequest: {},
+        providerRetry: "absent",
+      });
+      harness.sdk.stub(
+        "threads.events.list",
+        async () =>
+          requests.map(([requestId, retryOfRequestId]) => ({
+            type: "client/turn/requested",
+            data: {
+              requestId,
+              ...(retryOfRequestId && { retryOfRequestId, retryAttempt: 2 }),
+            },
+          })) as never,
+      );
+      if (queued !== null)
+        harness.sdk.stub(
+          "threads.queue.list",
+          async () =>
+            [
+              {
+                payload: {
+                  kind: "retry",
+                  retryOfTurnRequestId: queued,
+                  attempt: 2,
+                  reason: "Provider unavailable",
+                },
+              },
+            ] as never,
+        );
+
+      await sweepAt(harness, at, async () => {
+        expect(await listRuns(harness, automation.id)).toHaveLength(2);
+      });
+      expect(
+        (await listRuns(harness, automation.id)).map((run) => run.status),
+      ).toEqual([reRuns ? "running" : "skipped", "failed"]);
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(reRuns ? 2 : 1);
       await harness.dispose();
     },
   );

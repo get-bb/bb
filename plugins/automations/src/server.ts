@@ -14,7 +14,11 @@ import {
 import { definePlugin } from "@get-bb/plugin/server";
 import { ProviderRetry } from "@get-bb/plugins/provider-retry";
 import { accessibleService } from "./access.js";
-import { listRunningAutomationRuns, migrations } from "./data.js";
+import {
+  listRunningAutomationRuns,
+  migrations,
+  setAutomationRunFailedRequest,
+} from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
 import { Automations, type AutomationChange } from "./contract.js";
@@ -108,8 +112,17 @@ export default definePlugin({
         ).read({ path }),
     });
 
+    const failedRunIds = new Map<string, string[]>();
     ctx.on("threads/settled", (event) => {
-      settleAutomationRunsForThread(bb, db, event);
+      const settled = settleAutomationRunsForThread(bb, db, event);
+      if (event.outcome === "failed" && settled.length > 0)
+        failedRunIds.set(event.thread.id, settled);
+      else failedRunIds.delete(event.thread.id);
+    });
+    ctx.on("threads/turnFailed", ({ threadId, requestId }) => {
+      for (const runId of failedRunIds.get(threadId) ?? [])
+        setAutomationRunFailedRequest(db, { runId, requestId });
+      failedRunIds.delete(threadId);
     });
 
     ctx.background.service("automation-sweep", async (run) => {

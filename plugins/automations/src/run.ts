@@ -386,16 +386,17 @@ export function settleAutomationRunsForThread(
   bb: Changes & { pluginId: string },
   db: Db,
   event: ThreadSettledEvent,
-): void {
+): string[] {
   if (event.outcome === "deleted") {
     disableAutomationsForDeletedThreadEvent(bb, db, event.thread.id);
   }
   const outcome = settledRunOutcome(bb.pluginId, event);
-  if (outcome === null) return;
+  if (outcome === null) return [];
   const threadId = event.thread.id;
   const runs = listRunningAutomationRunsByThread(db, threadId);
   const now = Date.now();
   const changedProjects = new Set<string>();
+  const settledRunIds: string[] = [];
   for (const run of runs) {
     const closed = closeAutomationRun(db, {
       runId: run.id,
@@ -404,6 +405,7 @@ export function settleAutomationRunsForThread(
       now,
     });
     if (!closed) continue;
+    settledRunIds.push(run.id);
     const automation = getAutomation(db, closed.automationId);
     if (automation) changedProjects.add(automation.projectId);
   }
@@ -413,6 +415,7 @@ export function settleAutomationRunsForThread(
       "automation-runs-changed",
     ]);
   }
+  return settledRunIds;
 }
 
 type ReconcileOutcome =

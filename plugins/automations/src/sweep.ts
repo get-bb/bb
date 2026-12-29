@@ -18,6 +18,7 @@ import {
   type RetryHandoffApi,
 } from "./retry-handoff.js";
 import { publishAutomationChange } from "./realtime.js";
+import type { AutomationTrigger } from "./schemas.js";
 import type { ScriptRunScope } from "./script-runner.js";
 import { computeNextScheduledTime } from "./schedule-helpers.js";
 import {
@@ -66,6 +67,7 @@ async function readFailedRunHandoff(
   db: Db,
   args: {
     automation: AutomationRow;
+    trigger: AutomationTrigger;
     now: number;
     readDecision: ReadDecision;
   },
@@ -79,7 +81,10 @@ async function readFailedRunHandoff(
     latestRun.status !== "failed" ||
     latestRun.trigger !== "schedule" ||
     latestRun.threadId === null ||
-    latestRun.finishedAt === null
+    latestRun.finishedAt === null ||
+    args.trigger.triggerType === "once" ||
+    args.now >=
+      computeNextScheduledTime({ ...args.trigger, now: latestRun.startedAt })
   ) {
     return { kind: "re-run" };
   }
@@ -88,6 +93,7 @@ async function readFailedRunHandoff(
     handoff = await readRetryHandoff(bb, {
       threadId: latestRun.threadId,
       failedAt: latestRun.finishedAt,
+      failedRequestId: latestRun.failedRequestId,
       readDecision: args.readDecision,
       now: args.now,
     });
@@ -126,8 +132,9 @@ async function processDueAutomation(
   const expectedNextRunAt = args.automation.nextRunAt;
   let newNextRunAt: number | null;
   let execution;
+  let trigger: AutomationTrigger;
   try {
-    const trigger = parseAutomationTrigger(args.automation.triggerConfig);
+    trigger = parseAutomationTrigger(args.automation.triggerConfig);
     execution = parseAutomationExecution(args.automation.execution);
     newNextRunAt =
       trigger.triggerType === "once"
@@ -153,6 +160,7 @@ async function processDueAutomation(
       ? await readFailedRunHandoff(bb, db, {
           readDecision: args.readDecision,
           automation: args.automation,
+          trigger,
           now: args.now,
         })
       : { kind: "re-run" };
