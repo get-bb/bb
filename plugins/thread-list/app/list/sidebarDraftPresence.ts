@@ -1,4 +1,9 @@
-import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { useSidebarThreadDraftIds } from "@get-bb/plugin/ui";
 
 const NO_DRAFT_THREAD_IDS: ReadonlySet<string> = new Set();
@@ -44,16 +49,21 @@ export function SidebarDraftPresenceSync({
   return null;
 }
 
-export function useThreadsHaveDraft(
+export function useThreadIdsWithDraft(
   threads: readonly { id: string }[],
-): boolean {
+): ReadonlySet<string> {
   const getSnapshot = useCallback(
-    () => threads.some((thread) => publishedDraftThreadIds.has(thread.id)),
+    () =>
+      threads
+        .filter((thread) => publishedDraftThreadIds.has(thread.id))
+        .map((thread) => thread.id)
+        .join(" "),
     [threads],
   );
-  return useSyncExternalStore(
+  const draftThreadIds = useSyncExternalStore(
     subscribeDraftThreadIds,
     getSnapshot,
-    () => false,
+    () => "",
   );
+  return useMemo(() => new Set(draftThreadIds.split(" ")), [draftThreadIds]);
 }

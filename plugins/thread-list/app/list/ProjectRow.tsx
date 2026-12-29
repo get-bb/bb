@@ -805,9 +805,9 @@ function EnvironmentThreadGroupHeader({
   );
   const rollup = useHiddenThreadsStatus(
     isCollapsed ? hiddenThreads : NO_HIDDEN_THREADS,
-    null,
   );
-  const showRollupGlyph = isCollapsed && rollup.indicator !== "none";
+  const showRollupGlyph =
+    isCollapsed && (rollup.indicator !== "none" || rollup.rowStatus !== null);
   const className = cn(
     SIDEBAR_HOVER_ACTIONS_ROW_CLASS,
     stickyLevel === undefined && "relative",
@@ -908,7 +908,10 @@ function EnvironmentThreadGroupHeader({
               "pointer-events-none absolute right-0 flex items-center justify-center text-subtle-foreground [@media(hover:none)]:static [@media(hover:none)]:shrink-0",
             )}
           >
-            <ThreadStatusGlyph indicator={rollup.indicator} />
+            <ThreadStatusGlyph
+              indicator={rollup.indicator}
+              rowStatus={rollup.rowStatus}
+            />
           </span>
         ) : null}
         <div

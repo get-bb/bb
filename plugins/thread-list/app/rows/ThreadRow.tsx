@@ -50,8 +50,11 @@ import {
 import { Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import { useThreadsHaveDraft } from "../list/sidebarDraftPresence.js";
-import { NO_HIDDEN_THREADS } from "../list/groupRollups.js";
+import { combineThreadStatuses } from "@/components/ui/thread-status-group";
+import {
+  NO_HIDDEN_THREADS,
+  useHiddenThreadsStatus,
+} from "../list/groupRollups.js";
 import { useSidebarProjectName } from "../model/use-sidebar-data.js";
 import {
   sidebarShowProviderIconsAtom,
@@ -427,13 +430,16 @@ function ThreadRowComponent({
     hasHiddenChildren && parentOptions
       ? parentOptions.hiddenThreads
       : NO_HIDDEN_THREADS;
-  const hiddenChildrenHaveDraft = useThreadsHaveDraft(hiddenThreads);
-  const trailingStatus = resolveThreadStatus({
-    thread,
-    hiddenThreads,
-    hasUnsubmittedDraft: hasComposerDraft || hiddenChildrenHaveDraft,
-    rowStatus: pluginThreadRowStatus,
-  });
+  const hiddenThreadsStatus = useHiddenThreadsStatus(hiddenThreads);
+  const trailingStatus = combineThreadStatuses(
+    resolveThreadStatus({
+      thread,
+      hiddenThreads: NO_HIDDEN_THREADS,
+      hasUnsubmittedDraft: hasComposerDraft,
+      rowStatus: pluginThreadRowStatus,
+    }),
+    [hiddenThreadsStatus],
+  );
   const splitIndicatorLabel = trailingStatus.label
     ? `${labelTitle} — open in split; ${trailingStatus.label}`
     : `${labelTitle} — open in split`;

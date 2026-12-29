@@ -187,6 +187,7 @@ interface RenderThreadRowArgs extends Omit<HarnessProps, "thread"> {
   hiddenDraftThreadIds?: string[];
   shortcutKey?: string;
   pluginStatus?: SidebarThreadRowStatus;
+  hiddenPluginStatuses?: Record<string, SidebarThreadRowStatus>;
   splitLayout?: SidebarSplitLayout;
   projects?: SidebarProject[];
   providers?: ProvidersState["providers"];
@@ -201,6 +202,7 @@ function renderThreadRow({
   hiddenDraftThreadIds = [],
   shortcutKey,
   pluginStatus,
+  hiddenPluginStatuses = {},
   splitLayout,
   projects = [],
   providers = [],
@@ -225,7 +227,10 @@ function renderThreadRow({
         ...(hasComposerDraft ? [thread.id] : []),
         ...hiddenDraftThreadIds,
       ],
-      sidebarRowStatuses: pluginStatus ? { [thread.id]: pluginStatus } : {},
+      sidebarRowStatuses: {
+        ...hiddenPluginStatuses,
+        ...(pluginStatus ? { [thread.id]: pluginStatus } : {}),
+      },
       sidebarShortcuts: shortcutKey
         ? {
             [thread.id]: {
@@ -853,6 +858,62 @@ describe("ThreadRow", () => {
     });
 
     expect(renderedIndicators()).toEqual(["working-draft"]);
+  });
+
+  it.each([
+    { state: "collapsed", isCollapsed: true, shown: "Waiting on you" },
+    { state: "expanded", isCollapsed: false, shown: null },
+  ])(
+    "shows $shown on a $state unread parent whose child has a plugin question",
+    ({ isCollapsed, shown }) => {
+      renderThreadRow({
+        thread: createThread(),
+        hiddenPluginStatuses: {
+          thr_hidden_child: { icon: "CircleQuestion", label: "Waiting on you" },
+        },
+        options: {
+          kind: "parent",
+          depth: 1,
+          isCompact: false,
+          isCollapsed,
+          childCount: 1,
+          hiddenThreads: [
+            createThread({
+              id: "thr_hidden_child",
+              parentThreadId: "thr_test",
+            }),
+          ],
+          onToggleCollapsed: vi.fn(),
+        },
+      });
+
+      expect(
+        document
+          .querySelector("[data-thread-status-glyph]")
+          ?.getAttribute("data-row-status") ?? null,
+      ).toBe(shown);
+    },
+  );
+
+  it("does not show a running parent's question because a hidden child has a draft", () => {
+    renderThreadRow({
+      thread: createThread({ status: "active", runtimeStatus: "active" }),
+      pluginStatus: { icon: "CircleQuestion", label: "Waiting on you" },
+      hiddenDraftThreadIds: ["thr_hidden_child"],
+      options: {
+        kind: "parent",
+        depth: 1,
+        isCompact: false,
+        isCollapsed: true,
+        childCount: 1,
+        hiddenThreads: [
+          createThread({ id: "thr_hidden_child", parentThreadId: "thr_test" }),
+        ],
+        onToggleCollapsed: vi.fn(),
+      },
+    });
+
+    expect(renderedIndicators()).toEqual(["runtime"]);
   });
 
   it("ignores hidden child activity once the parent is expanded", () => {

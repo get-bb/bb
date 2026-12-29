@@ -335,6 +335,11 @@
       "types": "./src/lib/schedule-time.ts",
       "default": "./src/lib/schedule-time.ts"
     },
+    "./thread-status-group": {
+      "source": "./src/components/ui/thread-status-group.ts",
+      "types": "./src/components/ui/thread-status-group.ts",
+      "default": "./src/components/ui/thread-status-group.ts"
+    },
     "./lib/utils": {
       "source": "./src/lib/utils.ts",
       "types": "./src/lib/utils.ts",

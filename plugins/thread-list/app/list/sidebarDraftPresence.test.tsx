@@ -30,7 +30,7 @@ vi.mock("@get-bb/plugin/ui", async () => {
   };
 });
 
-const { SidebarDraftPresenceSync, useThreadsHaveDraft } =
+const { SidebarDraftPresenceSync, useThreadIdsWithDraft } =
   await import("./sidebarDraftPresence.js");
 
 const renderCounts = new Map<string, number>();
@@ -43,7 +43,8 @@ const CollapsedRowProbe = memo(function CollapsedRowProbe({
   threads: readonly { id: string }[];
 }) {
   renderCounts.set(id, (renderCounts.get(id) ?? 0) + 1);
-  const hasDraft = useThreadsHaveDraft(threads);
+  const draftThreadIds = useThreadIdsWithDraft(threads);
+  const hasDraft = threads.some((thread) => draftThreadIds.has(thread.id));
   return <span data-testid={id}>{hasDraft ? "draft" : "none"}</span>;
 });
 

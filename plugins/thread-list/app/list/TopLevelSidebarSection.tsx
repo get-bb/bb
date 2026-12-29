@@ -41,7 +41,6 @@ import type { SidebarThread } from "../model/sidebar-thread.js";
 import {
   NO_HIDDEN_THREADS,
   useHiddenThreadsStatus,
-  usePluginThreadRowStatusForThreads,
   useThreadGroupSplitIndicator,
 } from "./groupRollups.js";
 import { SplitPaneMiniMap } from "@/components/ui/split-pane-mini-map";
@@ -113,10 +112,8 @@ export function TopLevelSidebarSection({
     rollupThreads,
     isCollapsed,
   );
-  const pluginStatus = usePluginThreadRowStatusForThreads(rollupThreads);
   const rollup = useHiddenThreadsStatus(
     isCollapsed ? rollupThreads : NO_HIDDEN_THREADS,
-    pluginStatus,
   );
   const showCollapsedActivity =
     !status && isCollapsed && collapsedThreads !== undefined;

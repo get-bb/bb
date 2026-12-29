@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "thread-status-group",
+  "type": "registry:ui",
+  "title": "thread-status-group",
+  "description": "BB ui \"thread-status-group\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "files": [
+    {
+      "path": "registry/components/ui/thread-status-group.ts",
+      "content": "const GROUP_PRIORITY = [\n  \"unread-error\",\n  \"waiting-for-input\",\n  \"runtime\",\n  \"row-status\",\n  \"working-draft\",\n  \"plan-mode\",\n  \"workflow\",\n  \"queued-failed\",\n  \"unread-success\",\n  \"background-agent\",\n  \"background-command\",\n  \"queued-waiting\",\n  \"draft\",\n  \"none\",\n] as const;\n\ninterface ResolvedThreadStatus {\n  indicator: Exclude<(typeof GROUP_PRIORITY)[number], \"row-status\">;\n  rowStatus: object | null;\n  isWorking: boolean;\n}\n\nfunction groupPriority(status: ResolvedThreadStatus): number {\n  return GROUP_PRIORITY.indexOf(\n    status.rowStatus === null ? status.indicator : \"row-status\",\n  );\n}\n\nexport function combineThreadStatuses<Status extends ResolvedThreadStatus>(\n  first: Status,\n  rest: readonly Status[],\n): Status {\n  let shown = first;\n  let isWorking = first.isWorking;\n  for (const status of rest) {\n    if (groupPriority(status) < groupPriority(shown)) shown = status;\n    isWorking ||= status.isWorking;\n  }\n  return { ...shown, isWorking };\n}\n",
+      "type": "registry:ui",
+      "target": "components/ui/thread-status-group.ts"
+    }
+  ]
+}

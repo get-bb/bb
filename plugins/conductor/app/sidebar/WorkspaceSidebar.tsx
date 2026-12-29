@@ -16,6 +16,7 @@ import {
 } from "@get-bb/plugin/ui";
 import { Composer } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
+import { combineThreadStatuses } from "@/components/ui/thread-status-group";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -150,20 +151,21 @@ function WorkspaceGlyph({
   const draftIds = useSidebarThreadDraftIds();
   const rowStatuses = useSidebarThreadRowStatuses();
   const status = useMemo(() => {
-    const others = workspace.threads.filter(
-      (thread) => thread.id !== workspace.primary.id,
+    const statusOf = (thread: SidebarThread) => {
+      const isPrimary = thread.id === workspace.primary.id;
+      return resolveThreadStatus({
+        thread: isPrimary ? thread : null,
+        hiddenThreads: isPrimary ? [] : [thread],
+        hasUnsubmittedDraft: draftIds.has(thread.id),
+        rowStatus: rowStatuses.get(thread.id) ?? null,
+      });
+    };
+    return combineThreadStatuses(
+      statusOf(workspace.primary),
+      workspace.threads
+        .filter((thread) => thread.id !== workspace.primary.id)
+        .map(statusOf),
     );
-    return resolveThreadStatus({
-      thread: workspace.primary,
-      hiddenThreads: others,
-      hasUnsubmittedDraft: workspace.threads.some((thread) =>
-        draftIds.has(thread.id),
-      ),
-      rowStatus:
-        workspace.threads
-          .map((thread) => rowStatuses.get(thread.id))
-          .find((rowStatus) => rowStatus !== undefined) ?? null,
-    });
   }, [draftIds, rowStatuses, workspace]);
   if (status.isWorking || status.indicator === "waiting-for-input") {
     return (

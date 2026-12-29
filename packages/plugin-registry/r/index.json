@@ -442,6 +442,10 @@
       "type": "registry:ui"
     },
     {
+      "name": "thread-status-group",
+      "type": "registry:ui"
+    },
+    {
       "name": "thread-storage-tree",
       "type": "registry:ui"
     },

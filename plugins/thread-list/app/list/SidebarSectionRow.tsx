@@ -39,7 +39,6 @@ import type { ConsumeDragClickSuppression } from "@/components/ui/use-drag-click
 import {
   NO_HIDDEN_THREADS,
   useHiddenThreadsStatus,
-  usePluginThreadRowStatusForThreads,
   useThreadGroupSplitIndicator,
 } from "./groupRollups.js";
 import { SplitPaneMiniMap } from "@/components/ui/split-pane-mini-map";
@@ -92,18 +91,16 @@ function SidebarSectionRowComponent({
     collapsedThreads,
     isCollapsed,
   );
-  const pluginStatus = usePluginThreadRowStatusForThreads(collapsedThreads);
   const hasMenuActions = Boolean(onRename || onRemove);
   const hasActions = Boolean(onCreateThread || hasMenuActions);
   const rollup = useHiddenThreadsStatus(
     isCollapsed ? collapsedThreads : NO_HIDDEN_THREADS,
-    pluginStatus,
   );
   const showRollupIndicator =
     isCollapsed &&
     (collapsedSplitIndicator.miniMap !== null ||
       rollup.indicator !== "none" ||
-      pluginStatus !== null);
+      rollup.rowStatus !== null);
   const renderRollupIndicator = () =>
     collapsedSplitIndicator.miniMap ? (
       <SplitPaneMiniMap

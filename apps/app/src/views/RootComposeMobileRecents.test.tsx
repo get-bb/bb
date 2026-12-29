@@ -12,6 +12,10 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Provider, createStore } from "jotai";
+import {
+  clearPluginThreadRowStatuses,
+  setPluginThreadRowStatus,
+} from "@/lib/plugin-thread-row-status";
 import { mobileRecentsCollapsedThreadIdsAtom } from "./mobile-recents-collapse";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -385,6 +389,34 @@ describe("mobile recents hierarchy interaction", () => {
         name: "Open Mobile activity — Thread has unsubmitted draft",
       }),
     ).not.toBeNull();
+  });
+
+  it("shows a hidden child's plugin question on a collapsed parent", () => {
+    setPluginThreadRowStatus("thr_child", "questions", {
+      icon: "CircleQuestion",
+      label: "Waiting on you",
+    });
+    render(
+      <TestProviders store={storeWithCollapsedThreads(["thr_parent"])}>
+        <RootComposeMobileRecents
+          highlightedThreadId={null}
+          projectNamesById={new Map()}
+          providersById={new Map()}
+          showCreatingRow={false}
+          threads={[
+            makeIdleThread({
+              id: "thr_parent",
+              lastReadAt: 10,
+              latestAttentionAt: 5,
+            }),
+            makeIdleThread({ id: "thr_child", parentThreadId: "thr_parent" }),
+          ]}
+        />
+      </TestProviders>,
+    );
+
+    expect(screen.getByLabelText("Waiting on you")).not.toBeNull();
+    clearPluginThreadRowStatuses("questions");
   });
 
   it("reveals a highlighted thread whose parent is collapsed", () => {

@@ -20,10 +20,7 @@ import { SidebarOverflowScrollArea } from "../ui/sidebar.js";
 import { reorderStoredOrder } from "../model/stored-order.js";
 import { sidebarHiddenGroupsAtom } from "../preferences/atoms.js";
 import { ThreadStatusGlyph } from "@get-bb/plugin/ui";
-import {
-  useHiddenThreadsStatus,
-  usePluginThreadRowStatusForThreads,
-} from "./groupRollups.js";
+import { useHiddenThreadsStatus } from "./groupRollups.js";
 import {
   SidebarMore,
   SidebarOverflowItem,
@@ -273,11 +270,7 @@ export function ThreadListVisibilityMenuItems({
 }
 
 function GroupActivity({ threads }: { threads: readonly SidebarThread[] }) {
-  const pluginStatus = usePluginThreadRowStatusForThreads(threads);
-  const { indicator, rowStatus } = useHiddenThreadsStatus(
-    threads,
-    pluginStatus,
-  );
+  const { indicator, rowStatus } = useHiddenThreadsStatus(threads);
   return <ThreadStatusGlyph indicator={indicator} rowStatus={rowStatus} />;
 }
 

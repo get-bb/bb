@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
+import type { SidebarThreadRowStatus } from "@get-bb/plugin/ui";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -118,13 +119,20 @@ function Harness({ children, store }: HarnessProps) {
 interface RenderTreeOptions {
   threads?: readonly SidebarThread[];
   draftThreadIds?: readonly string[];
+  rowStatuses?: Record<string, SidebarThreadRowStatus>;
   sdk?: PluginSdkTestFakes;
   store?: ReturnType<typeof createStore>;
 }
 
 function renderTree(
   children: ReactNode,
-  { threads = [], draftThreadIds = [], sdk, store }: RenderTreeOptions = {},
+  {
+    threads = [],
+    draftThreadIds = [],
+    rowStatuses = {},
+    sdk,
+    store,
+  }: RenderTreeOptions = {},
 ): RenderedSlot {
   return renderSlot(
     { component: Harness },
@@ -135,6 +143,7 @@ function renderTree(
         projects: [makeSidebarProject()],
       },
       sidebarDraftThreadIds: draftThreadIds,
+      sidebarRowStatuses: rowStatuses,
       sdk,
       appContext: app,
     },
@@ -539,7 +548,42 @@ describe("ProjectRow interactions", () => {
     expect(renderedIndicators()).toEqual(["runtime"]);
   });
 
-  it("shows a working draft before named work for a collapsed environment", () => {
+  it("shows a hidden thread's plugin question on a collapsed environment", () => {
+    renderProjectRow(
+      vi.fn(),
+      {
+        status: "ready",
+        threads: ["thr_first", "thr_waiting"].map((id) =>
+          makeThread({
+            id,
+            isUnread: false,
+            environment: makeSidebarEnvironment({
+              id: "env_question",
+              name: "Question workspace",
+              providerId: "git-worktree",
+              isWorktree: true,
+            }),
+          }),
+        ),
+      },
+      false,
+      new Set(["env_question"]),
+      false,
+      {
+        rowStatuses: {
+          thr_waiting: { icon: "CircleQuestion", label: "Waiting on you" },
+        },
+      },
+    );
+
+    expect(
+      document
+        .querySelector("[data-thread-status-glyph]")
+        ?.getAttribute("data-row-status"),
+    ).toBe("Waiting on you");
+  });
+
+  it("does not combine one thread's plan with another thread's draft for a collapsed environment", () => {
     renderProjectRow(
       vi.fn(),
       {
@@ -579,7 +623,7 @@ describe("ProjectRow interactions", () => {
       { draftThreadIds: ["thr_worktree_draft"] },
     );
 
-    expect(renderedIndicators()).toEqual(["working-draft"]);
+    expect(renderedIndicators()).toEqual(["plan-mode"]);
   });
 
   it("uses shared runtime precedence when a top-level section is collapsed", () => {

@@ -13,19 +13,33 @@ import {
 } from "@get-bb/plugin/bb-only/testing/app";
 
 installTestPluginRuntime();
+const { SidebarDraftPresenceSync } = await import("./sidebarDraftPresence.js");
 const { SidebarSectionRow } = await import("./SidebarSectionRow.js");
+
+const WAITING_ON_YOU: SidebarThreadRowStatus = {
+  icon: "CircleQuestion",
+  label: "Waiting on you",
+};
 
 type SectionRowProps = Parameters<typeof SidebarSectionRow>[0];
 
 function renderSectionRow(
   props: Partial<SectionRowProps>,
   options: {
+    draftThreadIds?: readonly string[];
     splitLayout?: SidebarSplitLayout;
     rowStatuses?: Record<string, SidebarThreadRowStatus>;
   } = {},
 ) {
   return renderSlot(
-    { component: SidebarSectionRow },
+    {
+      component: (rowProps: SectionRowProps) => (
+        <>
+          <SidebarDraftPresenceSync />
+          <SidebarSectionRow {...rowProps} />
+        </>
+      ),
+    },
     {
       name: "Nested work",
       label: "Nested work",
@@ -36,6 +50,7 @@ function renderSectionRow(
       ...props,
     },
     {
+      sidebarDraftThreadIds: options.draftThreadIds ?? [],
       sidebarSplitLayout: options.splitLayout,
       sidebarRowStatuses: options.rowStatuses ?? {},
     },
@@ -126,6 +141,60 @@ describe("SidebarSectionRow", () => {
         .querySelector("[data-thread-status-glyph]")
         ?.getAttribute("data-row-status"),
     ).toBe("Plugin improving draft");
+  });
+
+  it.each([
+    { name: "the draft row last", reversed: false },
+    { name: "the draft row first", reversed: true },
+  ])(
+    "does not show a running row's question because another row has a draft, with $name",
+    ({ reversed }) => {
+      const threads = [
+        makeSidebarThread({
+          id: "running",
+          status: "active",
+          runtimeStatus: "active",
+          isUnread: false,
+        }),
+        makeSidebarThread({ id: "drafting", isUnread: false }),
+      ];
+      renderSectionRow(
+        {
+          collapsedThreads: reversed ? threads.reverse() : threads,
+          isCollapsed: true,
+        },
+        {
+          draftThreadIds: ["drafting"],
+          rowStatuses: { running: WAITING_ON_YOU },
+        },
+      );
+
+      const glyph = document.querySelector("[data-thread-status-glyph]");
+      expect(glyph?.getAttribute("data-thread-status-glyph")).toBe("runtime");
+      expect(glyph?.getAttribute("data-row-status")).toBeNull();
+    },
+  );
+
+  it("shows the question of a later row when an earlier row's plugin status is covered", () => {
+    renderSectionRow(
+      {
+        collapsedThreads: [
+          makeSidebarThread({ id: "drafting", isUnread: false }),
+          makeSidebarThread({ id: "waiting", isUnread: false }),
+        ],
+        isCollapsed: true,
+      },
+      {
+        draftThreadIds: ["drafting"],
+        rowStatuses: { waiting: WAITING_ON_YOU },
+      },
+    );
+
+    expect(
+      document
+        .querySelector("[data-thread-status-glyph]")
+        ?.getAttribute("data-row-status"),
+    ).toBe("Waiting on you");
   });
 
   it("does not roll a plugin status up while the section is expanded", () => {

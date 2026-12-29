@@ -4,11 +4,11 @@ import {
   useSidebarSplitLayout,
   useSidebarThreadRowStatuses,
   type SidebarSplitPane,
-  type SidebarThreadRowStatus,
   type ThreadStatus,
 } from "@get-bb/plugin/ui";
+import { combineThreadStatuses } from "@/components/ui/thread-status-group";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import { useThreadsHaveDraft } from "./sidebarDraftPresence.js";
+import { useThreadIdsWithDraft } from "./sidebarDraftPresence.js";
 
 export interface ThreadSplitIndicatorTarget {
   id: string;
@@ -46,34 +46,33 @@ export function useThreadGroupSplitIndicator(
   }, [enabled, layout, threads]);
 }
 
-export function usePluginThreadRowStatusForThreads(
-  threads: readonly { id: string }[],
-): SidebarThreadRowStatus | null {
-  const statuses = useSidebarThreadRowStatuses();
-  return useMemo(() => {
-    for (const thread of threads) {
-      const status = statuses.get(thread.id);
-      if (status) return status;
-    }
-    return null;
-  }, [statuses, threads]);
-}
-
 export const NO_HIDDEN_THREADS: readonly SidebarThread[] = [];
+
+const NO_STATUS: ThreadStatus = {
+  indicator: "none",
+  rowStatus: null,
+  label: null,
+  isWorking: false,
+};
 
 export function useHiddenThreadsStatus(
   threads: readonly SidebarThread[],
-  rowStatus: SidebarThreadRowStatus | null,
 ): ThreadStatus {
-  const hasUnsubmittedDraft = useThreadsHaveDraft(threads);
+  const draftThreadIds = useThreadIdsWithDraft(threads);
+  const rowStatuses = useSidebarThreadRowStatuses();
   return useMemo(
     () =>
-      resolveThreadStatus({
-        thread: null,
-        hiddenThreads: threads,
-        hasUnsubmittedDraft,
-        rowStatus,
-      }),
-    [hasUnsubmittedDraft, rowStatus, threads],
+      combineThreadStatuses(
+        NO_STATUS,
+        threads.map((thread) =>
+          resolveThreadStatus({
+            thread: null,
+            hiddenThreads: [thread],
+            hasUnsubmittedDraft: draftThreadIds.has(thread.id),
+            rowStatus: rowStatuses.get(thread.id) ?? null,
+          }),
+        ),
+      ),
+    [draftThreadIds, rowStatuses, threads],
   );
 }

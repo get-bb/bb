@@ -40,7 +40,11 @@ import { getProviderIconInfo } from "@/lib/provider-icon";
 import { ProviderIconMark } from "@/components/plugin/ProviderIconMark";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { usePromptDraftInputThreadIds } from "@/hooks/usePromptDraftStorage";
-import { useThreadListEntryStatus } from "@/hooks/useThreadListEntryStatus";
+import {
+  useHiddenThreadListEntryStatuses,
+  useThreadListEntryStatus,
+} from "@/hooks/useThreadListEntryStatus";
+import { combineThreadStatuses } from "@bb/shared-ui/thread-status-group";
 import { mobileRecentsCollapsedThreadIdsAtom } from "./mobile-recents-collapse";
 
 export const MOBILE_RECENT_ROW_HEIGHT_PX = 60;
@@ -151,12 +155,13 @@ export interface MobileRecentThreadRow {
   thread: ThreadListEntry;
   depth: number;
   hiddenThreads: readonly ThreadListEntry[];
-  hiddenThreadsHaveDraft: boolean;
+  hiddenDraftThreadIds: ReadonlySet<string>;
   hasChildren: boolean;
   isCollapsed: boolean;
 }
 
 const NO_HIDDEN_THREADS: readonly ThreadListEntry[] = [];
+const NO_DRAFT_THREAD_IDS: ReadonlySet<string> = new Set();
 
 function flattenMobileRecentNodes({
   collapsedThreadIds,
@@ -179,9 +184,7 @@ function flattenMobileRecentNodes({
       thread: node.thread,
       depth: node.depth,
       hiddenThreads,
-      hiddenThreadsHaveDraft: hiddenThreads.some((thread) =>
-        draftThreadIds.has(thread.id),
-      ),
+      hiddenDraftThreadIds: isCollapsed ? draftThreadIds : NO_DRAFT_THREAD_IDS,
       hasChildren,
       isCollapsed,
     });
@@ -262,7 +265,7 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
     thread,
     depth,
     hiddenThreads,
-    hiddenThreadsHaveDraft,
+    hiddenDraftThreadIds,
     hasChildren,
     isCollapsed,
   } = row;
@@ -272,10 +275,10 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
     indicator,
     rowStatus,
     label: indicatorLabel,
-  } = useThreadListEntryStatus(thread, {
-    threads: hiddenThreads,
-    haveDraft: hiddenThreadsHaveDraft,
-  });
+  } = combineThreadStatuses(
+    useThreadListEntryStatus(thread),
+    useHiddenThreadListEntryStatuses(hiddenThreads, hiddenDraftThreadIds),
+  );
   const metadataText = getMobileRecentThreadMetadata({
     environmentProviderLookup,
     projectName,
