@@ -167,6 +167,7 @@ interface AppendAndQueueSendThreadMessageArgs {
   initiator: ThreadTurnInitiator;
   input: PromptInput[];
   inputGroups?: PromptInput[][];
+  opening?: boolean;
   originPluginId: string | null;
   queueInTransaction: SendThreadMessageQueueRequest;
   requestId: ClientTurnRequestId;
@@ -429,6 +430,7 @@ export function appendAndQueueSendThreadMessageInTransaction({
   initiator,
   input,
   inputGroups,
+  opening = false,
   originPluginId,
   queueInTransaction,
   requestId,
@@ -464,8 +466,8 @@ export function appendAndQueueSendThreadMessageInTransaction({
                   systemMessageSubject: systemNotice.subject,
                 }
               : {}),
-            requestMethod: "turn/start",
-            source: "tell",
+            requestMethod: opening ? "thread/start" : "turn/start",
+            source: opening ? "spawn" : "tell",
             target,
             requestId,
           },

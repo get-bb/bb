@@ -6,6 +6,7 @@ import type {
   ConversationId,
   ConversationCreateOptions,
   ConversationView,
+  EntryId,
   Extension,
   Harness,
   HarnessInspection,
@@ -26,7 +27,7 @@ import {
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
-import type { MessageOf } from "./attachments.js";
+import { promptText, type MessageOf } from "./attachments.js";
 import {
   ConversationThreadDoc,
   PI_CONTEXT,
@@ -68,6 +69,7 @@ const WHOLE_WINDOW = 1_000_000_000;
 const STEER_ATTEMPTS = 3;
 const NOTICE_ATTEMPTS = 5;
 const NOTICE_RETRY_MS = 200;
+const CHECKPOINT_LOOKAHEAD = 8;
 
 function pauseFor(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -171,10 +173,6 @@ export function modelRefFor(model: string | null | undefined): ModelRef {
 
 function contextWindowFor(model: ModelRef): number | null {
   return model.provider === ECHO_PROVIDER ? ECHO_CONTEXT_WINDOW : null;
-}
-
-function promptText(input: TurnStartParams["input"]): string {
-  return input.map((item) => (item.type === "text" ? item.text : "")).join("");
 }
 
 function toRunView(view: ConversationView): RunView {
@@ -372,7 +370,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       compactionClosed("completed"),
       { kind: "context.compacted" },
       ...(await contextAfterCompaction(conversation, "open")),
-      { kind: "turn.boundary", status: "completed" },
+      {
+        kind: "turn.boundary",
+        status: "completed",
+        providerCheckpointId: String(placed.entry),
+      },
     ];
   }
 
@@ -668,6 +670,84 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     return messages.length === 0 ? undefined : endConversation(threadId);
   }
 
+  async function entryBefore(
+    source: Conversation,
+    entryId: EntryId,
+  ): Promise<EntryId | undefined> {
+    const {
+      items: [entry, previous],
+    } = await source.entries(
+      { maxEntryId: entryId, order: "descending" },
+      2,
+      undefined,
+      PI_CONTEXT,
+    );
+    if (entry?.id !== entryId) {
+      throw new Error("The message has no entry in the harness history");
+    }
+    return previous?.id;
+  }
+
+  async function newestEntry(
+    source: Conversation,
+  ): Promise<EntryId | undefined> {
+    const { items } = await source.entries(
+      { order: "descending" },
+      1,
+      undefined,
+      PI_CONTEXT,
+    );
+    return items[0]?.id;
+  }
+
+  async function forkEntry(
+    source: Conversation,
+    params: { sourceThreadId: string; providerCheckpointId?: string },
+  ): Promise<EntryId | undefined> {
+    if (params.providerCheckpointId === undefined) {
+      const run = runs.get(params.sourceThreadId);
+      return run !== undefined &&
+        run.conversationId === source.id &&
+        !run.translator.finished
+        ? entryBefore(source, run.startEntryId as EntryId)
+        : newestEntry(source);
+    }
+    const checkpoint = Number(params.providerCheckpointId) as EntryId;
+    const { items } = await source.entries(
+      { minEntryId: checkpoint, order: "ascending" },
+      CHECKPOINT_LOOKAHEAD,
+      undefined,
+      PI_CONTEXT,
+    );
+    if (items[0]?.id !== checkpoint) {
+      throw new Error("That point is not in the harness history");
+    }
+    const onlyCompacted =
+      items.length < CHECKPOINT_LOOKAHEAD &&
+      items.slice(1).every((entry) => entry.kind === COMPACTION_ENTRY_KIND);
+    return onlyCompacted ? items.at(-1)?.id : checkpoint;
+  }
+
+  async function prepareCopy(
+    harness: Harness,
+    source: Conversation,
+    through: EntryId | undefined,
+    threadId: string,
+  ): Promise<{ providerThreadId: string }> {
+    const options: ConversationCreateOptions = {
+      ownership: { kind: "ownerless" },
+      init: async (tx, conversationId) => {
+        (await tx.doc(ConversationThreadDoc, conversationId)).threadId =
+          threadId;
+      },
+    };
+    const prepared =
+      through === undefined
+        ? await harness.createConversation(options, PI_CONTEXT)
+        : await source.fork(through, options, PI_CONTEXT);
+    return { providerThreadId: providerThreadIdFor(prepared.id) };
+  }
+
   async function abortUnfollowedWork(harness: Harness): Promise<void> {
     const inspection = await harness.inspect(PI_CONTEXT);
     const tasks = foregroundTasks(inspection.tasks);
@@ -948,29 +1028,32 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       if (!source || record?.type !== "input" || record.entry === undefined) {
         throw new Error("The original message is not in the harness history");
       }
-      const {
-        items: [input, previous],
-      } = await source.entries(
-        { maxEntryId: record.entry, order: "descending" },
-        2,
-        undefined,
-        PI_CONTEXT,
+      return prepareCopy(
+        harness,
+        source,
+        await entryBefore(source, record.entry),
+        threadId,
       );
-      if (input?.id !== record.entry) {
-        throw new Error("The original message has no history entry");
+    },
+
+    async threadFork(params) {
+      const harness = await server.current();
+      const id = conversationIdOf(params.sourceProviderThreadId);
+      const source =
+        id === undefined
+          ? undefined
+          : await harness.conversation(id, PI_CONTEXT);
+      if (source === undefined) {
+        throw new Error(
+          `The conversation of thread ${params.sourceThreadId} is not in this server's storage`,
+        );
       }
-      const options: ConversationCreateOptions = {
-        ownership: { kind: "ownerless" },
-        init: async (tx, conversationId) => {
-          (await tx.doc(ConversationThreadDoc, conversationId)).threadId =
-            threadId;
-        },
-      };
-      const prepared =
-        previous === undefined
-          ? await harness.createConversation(options, PI_CONTEXT)
-          : await source.fork(previous.id, options, PI_CONTEXT);
-      return { providerThreadId: providerThreadIdFor(prepared.id) };
+      return prepareCopy(
+        harness,
+        source,
+        await forkEntry(source, params),
+        params.threadId,
+      );
     },
 
     async threadResume({ threadId, providerThreadId }) {

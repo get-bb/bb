@@ -230,11 +230,14 @@ approval — rows use BB's standard `Running tool …` / `Ran tool …` wording 
 the plugin's branding glyph.
 
 `experimental_alwaysListed: true` keeps a tool in the agent's tool list on
-agents that keep only part of a long list (Antigravity). There bb lists marked
-tools directly, while they fit a 16 KB budget, and serves every other tool
-through `bb_search_tools` and `bb_call_tool`, so unmarked tools still work but
-need a search first. Mark only tools the agent must reach without searching,
-such as a question tool. Other agents list every tool either way.
+agents that get only part of a long list. On Antigravity bb lists marked tools
+directly, while they fit a 16 KB budget, and serves every other tool through
+`bb_search_tools` and `bb_call_tool`. On Codex (0.167.0 or newer, with
+OpenAI's models) every unmarked tool goes into one group, `bb_plugins`: a new
+thread starts with the group's tool names, as many as fit, and Codex searches
+the group for the rest. Unmarked tools still work but need a search first. Mark
+only tools the agent must reach without searching, such as a question tool.
+Other agents are given every tool either way.
 
 `configure` and `contributeInstructions` are synchronous, may each be
 registered once per factory execution, and run whenever BB resolves a

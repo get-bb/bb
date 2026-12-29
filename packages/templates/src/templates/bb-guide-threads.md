@@ -193,6 +193,9 @@ Forking:
   idle fork. A visible idle fork without --title is named after its source with
   a numbered prefix: "foo" becomes "(1) foo" and "(1) foo" becomes "(2) foo".
   Forks created with a first prompt get a title from that prompt.
+  A bb harness thread runs in the bb server and has no environment, so its fork
+  has none either: an environment you name only tells the agent where to work.
+  Turns it ran before bb could fork it can be forked only at the latest one.
 
 Editing a sent message:
 

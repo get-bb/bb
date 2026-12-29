@@ -479,9 +479,13 @@ export class RunTranslator {
     if (outcome.status === "failed") {
       out.push({ kind: "provider.error", message: outcome.message });
     }
+    const lastEntry = view.entries.at(-1);
     out.push({
       kind: "turn.boundary",
       status: outcome.status,
+      ...(lastEntry === undefined
+        ? {}
+        : { providerCheckpointId: String(lastEntry.id) }),
       ...(outcome.status === "failed"
         ? { error: { message: outcome.message } }
         : {}),

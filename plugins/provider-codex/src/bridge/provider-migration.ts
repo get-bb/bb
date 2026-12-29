@@ -2,6 +2,11 @@ import { z } from "zod";
 import { CodexAppServerRpcError } from "./app-server-connection.js";
 
 const managedProvider = z.enum(["openai", "bb-account-pool"]);
+
+export function isManagedProvider(provider: string): boolean {
+  return managedProvider.safeParse(provider).success;
+}
+
 const mismatchSchema = z.object({
   type: z.literal("modelProviderMismatch"),
   modelProvider: managedProvider,

@@ -8,6 +8,7 @@ import {
   resolveExistingThreadPermissionMode,
   tryResolveExistingThreadExecutionPlan,
 } from "./thread-execution-plan.js";
+import { isServerPlacedProvider } from "./server-placed-thread.js";
 import { createThreadFromRequest } from "./thread-create.js";
 
 type ThreadForkDeps = LoggedPendingInteractionWorkSessionDeps;
@@ -68,7 +69,12 @@ export async function createThreadForkFromRequest(
 ) {
   const sourceThread = requireForkSourceThread(deps, request.sourceThreadId);
   requireForkCapableProvider(deps, sourceThread);
-  const sourceEnvironment = requireSourceEnvironment(deps, sourceThread);
+  const sourceEnvironment = isServerPlacedProvider(
+    deps,
+    sourceThread.providerId,
+  )
+    ? null
+    : requireSourceEnvironment(deps, sourceThread);
   const sourceExecution =
     (
       await tryResolveExistingThreadExecutionPlan(deps, {
@@ -87,10 +93,11 @@ export async function createThreadForkFromRequest(
     deps,
     {
       createdByUserId: attribution.createdByUserId,
-      environment: request.environment ?? {
-        type: "reuse",
-        environmentId: sourceEnvironment.id,
-      },
+      environment:
+        request.environment ??
+        (sourceEnvironment === null
+          ? { type: "project-default" }
+          : { type: "reuse", environmentId: sourceEnvironment.id }),
       input,
       origin: request.origin,
       ...(request.originPluginId === undefined
@@ -131,7 +138,9 @@ export async function createThreadForkFromRequest(
       visibility: request.visibility,
     },
     {
-      forkSourceEnvironmentId: sourceEnvironment.id,
+      ...(sourceEnvironment === null
+        ? {}
+        : { forkSourceEnvironmentId: sourceEnvironment.id }),
       ...(isSeedOnlyIdleFork ? { providerInput: [] } : {}),
     },
   );

@@ -249,13 +249,19 @@ async function smallerCopy(
   }
 }
 
+export function promptText(input: readonly InputItem[]): string {
+  return input
+    .flatMap((item) =>
+      item.type === "text" && item.text.length > 0 ? [item.text] : [],
+    )
+    .join("\n\n");
+}
+
 export async function messageOf(
   input: readonly InputItem[],
   args: MessageArgs,
 ): Promise<MessageOf> {
-  const text = input
-    .map((item) => (item.type === "text" ? item.text : ""))
-    .join("");
+  const text = promptText(input);
   if (input.every((item) => item.type === "text")) {
     return { content: text, warnings: [] };
   }

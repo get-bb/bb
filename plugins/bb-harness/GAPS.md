@@ -135,7 +135,6 @@ Agreed as later work, in rough order of value.
   item above); untried.
 - **Approvals.** Full access only. `bash`, `write` and `edit` are refused on a machine capped
   below full access; the plugin enforces that cap itself, where core should.
-- **Fork** of a thread.
 - **Pages drawn in the conversation.** bb's inline-vis plugin is expected to be enough; nobody
   has tried it with this agent.
 - **Search tools.** Only `bash` and `read`; no `find`, `grep`, `glob` or `ls` of their own.
