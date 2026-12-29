@@ -78,6 +78,9 @@ export default definePlugin({
   answer on yourself, do it with `actAs`, or it counts as the owner's.
 - A listener, a timer and `ctx.effect` are your plugin's own work.
 
+The UI of a plugin with a provider loads for everyone, because everyone uses its
+agents and answers their forms. Its methods still need `access`.
+
 The owner can close a plugin for everyone else, and can open one whose author said
 nothing. With one person on the bb, none of this makes a difference.
 

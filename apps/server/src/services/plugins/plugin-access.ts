@@ -48,13 +48,16 @@ function saysWho(handle: PluginApiHandle): boolean {
 
 /**
  * Whether others than the owner can use a plugin at all. It starts open when
- * its author said who may do what, or when its app has nothing to call.
+ * its author said who may do what, or when its app has nothing to call. A
+ * provider's plugin starts open too: everyone uses its agents, and has to see
+ * the forms they show. What it lets people call is still only for the owner.
  */
 export function isPluginOpen({ handle, chosen }: PluginOpenness): boolean {
   if (handle === undefined) return false;
   if (chosen !== undefined) return chosen === "everyone";
   return (
     saysWho(handle) ||
+    handle.listProviderDeclarations().length > 0 ||
     (handle.rpcHandlers.size === 0 &&
       ![...handle.httpRoutes, ...handle.websocketRoutes].some(
         ({ auth }) => auth === "local",

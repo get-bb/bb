@@ -139,6 +139,35 @@ const silent = `
     apply(ctx) { ctx.provide(Silent, { ask: () => "answer" }); },
   });
 `;
+const provider = `
+  export default function plugin(bb) {
+    bb.providers.register({
+      id: "robot",
+      displayName: "Robot",
+      capabilities: {
+        supportsServiceTier: false,
+        supportsNativeUserQuestion: false,
+        fork: "none",
+        supportsManualCompaction: false,
+        supportsThreadArchive: false,
+        supportsThreadRename: false,
+        permissionModes: ["full"],
+        reasoningLevels: ["none"],
+      },
+      composerActions: [],
+    });
+    const any = { "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) } };
+    bb.rpc.register({ signIn: { input: any, output: any } }, { signIn: () => "signed in" });
+  }
+`;
+const providerHost = `
+  const schema = { "~standard": { version: 1, vendor: "test", validate: (value) => ({ value }) } };
+  export default {
+    experimental_apiVersion: 1,
+    contract: { ping: { input: schema, output: schema } },
+    handlers: { ping: (input) => input },
+  };
+`;
 
 let server: RunningTestServer;
 let workDir: string;
@@ -149,7 +178,7 @@ let hidden: string;
 let project: string;
 let otherProject: string;
 
-async function install(id: string, source: string) {
+async function install(id: string, source: string, manifest: object = {}) {
   const dir = join(workDir, id);
   await mkdir(dir, { recursive: true });
   await writeFile(
@@ -163,11 +192,13 @@ async function install(id: string, source: string) {
         description: "Access fixture.",
         branding: { icon: "Zap" },
         server: "./server.ts",
+        ...manifest,
       },
     }),
   );
   await writeFile(join(dir, "contracts.ts"), contracts);
   await writeFile(join(dir, "server.ts"), source);
+  await writeFile(join(dir, "host.ts"), providerHost);
   const installed = await server.pluginService.installPath(dir);
   expect([installed.status, installed.statusDetail]).toEqual(["running", null]);
 }
@@ -206,6 +237,12 @@ beforeAll(async () => {
   await install("notes", notes);
   await install("relay", relay);
   await install("silent", silent);
+  await install("robot", provider, {
+    host: "./host.ts",
+    experimental_providers: [
+      { kind: "agent", id: "robot", displayName: "Robot" },
+    ],
+  });
   const fixture = seedThreadFixture(server);
   project = fixture.project.id;
   shared = fixture.thread.id;
@@ -426,6 +463,15 @@ describe("a plugin that several people use", () => {
       403,
       "forbidden",
     ]);
+  });
+
+  it("shows everyone the forms of a provider, and keeps its calls for the owner", async () => {
+    const { plugins } = (await sam.call("GET", "/plugins")).body;
+    expect(plugins.map(({ id }: { id: string }) => id)).toContain("robot");
+    const signIn = (caller: TestCaller) =>
+      caller.call("POST", "/plugins/robot/rpc/signIn", {});
+    expect((await signIn(sam)).status).toBe(403);
+    expect((await signIn(owner)).status).toBe(200);
   });
 
   it("lets the owner close a plugin, or open one whose author said nothing", async () => {
