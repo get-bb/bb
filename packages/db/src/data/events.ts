@@ -5640,55 +5640,39 @@ export function getLatestThreadStopAim(
   if (!stop) {
     return null;
   }
-  const lastCompletionBeforeStop = db
-    .select({ sequence: events.sequence, turnId: events.turnId })
-    .from(events)
-    .where(
-      and(
-        eq(events.threadId, args.threadId),
-        eq(events.type, "turn/completed"),
-        isNull(events.parentToolCallId),
-        lt(events.sequence, stop.sequence),
-      ),
-    )
-    .orderBy(desc(events.sequence))
-    .limit(1)
-    .get();
-  const lastCompletedTurnStartedAt =
-    lastCompletionBeforeStop?.turnId == null
-      ? 0
-      : (db
-          .select({ sequence: events.sequence })
-          .from(events)
-          .where(
-            and(
-              eq(events.threadId, args.threadId),
-              eq(events.turnId, lastCompletionBeforeStop.turnId),
-              eq(events.type, "turn/started"),
-            ),
-          )
-          .limit(1)
-          .get()?.sequence ?? 0);
-  const latestTurnStartBeforeStop = db
+  const [latestRoot, previousRoot] = db
     .select({ sequence: events.sequence, turnId: events.turnId })
     .from(events)
     .where(
       and(
         eq(events.threadId, args.threadId),
         eq(events.type, "turn/started"),
-        isNull(events.parentToolCallId),
+        isNotNull(events.turnId),
+        isRootTurnStartedEventData,
         lt(events.sequence, stop.sequence),
       ),
     )
     .orderBy(desc(events.sequence))
-    .limit(1)
-    .get();
-  const runningTurnId =
-    latestTurnStartBeforeStop !== undefined &&
-    latestTurnStartBeforeStop.sequence >
-      (lastCompletionBeforeStop?.sequence ?? 0)
-      ? latestTurnStartBeforeStop.turnId
-      : null;
+    .limit(2)
+    .all();
+  const latestRootEnded =
+    latestRoot?.turnId != null &&
+    db
+      .select({ sequence: events.sequence })
+      .from(events)
+      .where(
+        and(
+          eq(events.threadId, args.threadId),
+          eq(events.turnId, latestRoot.turnId),
+          eq(events.type, "turn/completed"),
+          lt(events.sequence, stop.sequence),
+        ),
+      )
+      .limit(1)
+      .get() !== undefined;
+  const runningTurnId = latestRootEnded ? null : (latestRoot?.turnId ?? null);
+  const lastEndedRootStartedAt =
+    (latestRootEnded ? latestRoot : previousRoot)?.sequence ?? 0;
   const requestIds = db
     .select({
       requestId: sql<
@@ -5700,7 +5684,7 @@ export function getLatestThreadStopAim(
       and(
         eq(events.threadId, args.threadId),
         eq(events.type, "client/turn/requested"),
-        gt(events.sequence, lastCompletedTurnStartedAt),
+        gt(events.sequence, lastEndedRootStartedAt),
         lt(events.sequence, stop.sequence),
       ),
     )

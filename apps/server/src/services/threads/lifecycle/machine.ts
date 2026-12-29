@@ -1087,6 +1087,9 @@ export function transitionThreadLifecycle(
       switch (input.answer.kind) {
         case "retained":
           draft.stop = null;
+          if (draft.move("stop.missed")) {
+            draft.effect({ kind: "drain-queue", wake: "turn-started" });
+          }
           if (draft.status === "idle" || draft.status === "error") {
             draft.move("run.started");
           }
