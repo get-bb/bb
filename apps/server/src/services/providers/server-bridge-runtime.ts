@@ -90,6 +90,7 @@ export interface ServerBridgeRuntime {
   readonly providerId: string;
   readonly steerable: boolean;
   readonly prepareMessageEdit: PluginServerBridge["prepareMessageEdit"];
+  readonly threadFork: PluginServerBridge["threadFork"];
   dispose(): Promise<void>;
   hasSession(threadId: string): boolean;
   listModels(): Promise<{
@@ -132,6 +133,7 @@ interface PendingInteractionWaiter {
 }
 
 const threadDeltasSchema = z.array(threadDeltaSchema);
+const threadIdentitySchema = z.object({ providerThreadId: z.string().min(1) });
 const sessionOptionsSchema = z.array(threadSessionOptionSchema).max(64);
 
 function toBridgeOptions(
@@ -520,6 +522,7 @@ export function createServerBridgeRuntime(
   });
 
   const prepareEdit = bridge.prepareMessageEdit?.bind(bridge);
+  const fork = bridge.threadFork?.bind(bridge);
 
   function resetAssembly(threadId: string): void {
     acceptEvents(
@@ -576,9 +579,11 @@ export function createServerBridgeRuntime(
       prepareEdit === undefined
         ? undefined
         : async (params) =>
-            z
-              .object({ providerThreadId: z.string().min(1) })
-              .parse(await prepareEdit(params)),
+            threadIdentitySchema.parse(await prepareEdit(params)),
+    threadFork:
+      fork === undefined
+        ? undefined
+        : async (params) => threadIdentitySchema.parse(await fork(params)),
 
     hasSession(threadId) {
       return (

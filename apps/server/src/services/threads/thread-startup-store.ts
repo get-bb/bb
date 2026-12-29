@@ -201,7 +201,9 @@ function parseThreadStartupContextOfKind<T>(
   if (stored === null) return null;
   const value: unknown = JSON.parse(stored);
   const header = z
-    .object({ kind: z.enum(["pending", "provisioning", "dispatched"]) })
+    .object({
+      kind: z.enum(["pending", "provisioning", "dispatched", "server-placed"]),
+    })
     .parse(value);
   if (header.kind !== kind) return null;
   return schema.parse(value);

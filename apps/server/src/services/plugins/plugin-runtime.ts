@@ -1963,6 +1963,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     if (registration.placement === "server") {
       registration.info.capabilities.supportsSessionRewind =
         serverBridge?.prepareMessageEdit !== undefined;
+      registration.info.capabilities.supportsFork =
+        serverBridge?.threadFork !== undefined;
     }
     const registry = deps.providerRegistry.register({
       ...registration,

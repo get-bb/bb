@@ -3,13 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import { createEchoModels } from "./echo-model.js";
 import {
   createServerHarness,
   PI_CONTEXT,
   STORAGE_FILE_NAME,
+  type EchoSeam,
   type ServerHarness,
 } from "./harness.js";
 import { createStopLedger, type StopLedger } from "./machine-tools.js";
@@ -18,6 +26,7 @@ import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
 
 interface Seam {
   crashOnClose?: boolean;
+  echo?: EchoSeam;
   opening?: () => void;
   opened?: (harness: { fail(error: unknown): void }) => void;
 }
@@ -49,6 +58,7 @@ function startServer(directory: string): Server {
   const harness = createServerHarness({
     directory,
     extensions: [{ name: "bb.tools", tools: [waitTool.tool] }],
+    compaction: { keepRecentTokens: 1 },
     resolveModels: () => echo.models,
     onReport: reportProblem(log),
     onReopenedLate: () => {
@@ -270,6 +280,101 @@ describe("one pi-durable harness for the whole server", () => {
     ).toEqual([]);
     expect(await second.harness.threadOf(original!.id)).toBeUndefined();
     expect(await second.harness.threadOf(fresh!.id)).toBe(threadId);
+  });
+
+  it("ends a fork at its checkpoint, or at the compaction when nothing else followed it", async () => {
+    seam().echo = {
+      answer: ({ messages }) =>
+        JSON.stringify(messages.at(-1)).includes("apple apple")
+          ? { text: "ok" }
+          : undefined,
+    };
+    onTestFinished(() => {
+      delete seam().echo;
+    });
+    const server = boot();
+    const threadId = "thr_source";
+    const sourceProviderThreadId = await startThread(server, threadId);
+    const answered = async (message: string, turns: number) => {
+      await say(server, threadId, message);
+      await until(
+        "the answer",
+        () => boundaries(server, threadId).length === turns,
+      );
+      const end = boundaries(server, threadId).at(-1);
+      return end?.kind === "turn.boundary" ? end.providerCheckpointId : null;
+    };
+    const fork = async (forkId: string, providerCheckpointId?: string) => {
+      const prepared = await server.bridge.threadFork!({
+        threadId: forkId,
+        sourceThreadId: threadId,
+        sourceProviderThreadId,
+        ...(providerCheckpointId === undefined ? {} : { providerCheckpointId }),
+      });
+      const harness = await server.harness.current();
+      const conversation = await harness.conversation(
+        Number(
+          prepared.providerThreadId.split(":")[1],
+        ) as unknown as ConversationId,
+        PI_CONTEXT,
+      );
+      return JSON.stringify(
+        (await conversation?.context(PI_CONTEXT))?.messages,
+      );
+    };
+    const long = "apple ".repeat(2_000);
+    const first = await answered(long, 1);
+    const second = await answered("pear", 2);
+    expect(first).toMatch(/^\d+$/u);
+    expect(Number(second)).toBeGreaterThan(Number(first));
+
+    const early = await fork("thr_early", first!);
+    expect(early).toContain("apple");
+    expect(early).not.toContain("pear");
+    expect(await fork("thr_late", second!)).toContain("apple apple");
+
+    await server.bridge.turnStart({
+      threadId,
+      providerThreadId: sourceProviderThreadId,
+      input: [
+        {
+          type: "text",
+          text: "/compact",
+          mentions: [
+            {
+              start: 0,
+              end: 8,
+              resource: {
+                kind: "command",
+                trigger: "/",
+                name: "compact",
+                source: "command",
+                origin: "builtin",
+                label: "compact",
+                argumentHint: null,
+              },
+            },
+          ],
+        },
+      ],
+      clientRequestId: "creq_compact",
+      options: OPTIONS,
+    } as never);
+    await until(
+      "the compaction",
+      () => boundaries(server, threadId).length === 3,
+    );
+    expect(kinds(server, threadId)).toContain("context.compacted");
+    const compacted = await fork("thr_compacted", second!);
+    expect(compacted).toContain("pear");
+    expect(compacted.length).toBeLessThan(long.length);
+    expect(await fork("thr_tip")).toBe(compacted);
+    expect(await fork("thr_before", first!)).toContain("apple apple");
+
+    await expect(fork("thr_nowhere", "999999")).rejects.toThrow(
+      /not in the harness history/u,
+    );
+    expect(await server.harness.conversationOf("thr_early")).toBeUndefined();
   });
 
   it("starts a thread over in a new conversation once its conversation has been spoken to, as after a cleared context", async () => {

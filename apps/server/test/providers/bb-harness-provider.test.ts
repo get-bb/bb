@@ -96,6 +96,20 @@ function conversationIds(harness: TestAppHarness, threadId: string): string[] {
     .map((row) => String(row.data.providerThreadId));
 }
 
+function forkThread(
+  harness: TestAppHarness,
+  sourceThreadId: string,
+  body: Record<string, unknown> = {},
+): Promise<{ id: string; status: string; title: string | null }> {
+  return api(harness, "POST", "/threads/fork", { sourceThreadId, ...body });
+}
+
+function turnEnds(harness: TestAppHarness, threadId: string): number[] {
+  return listStoredEventRows(harness.db, { threadId, afterSequence: 0 })
+    .filter((row) => row.type === "turn/completed")
+    .map((row) => row.sequence);
+}
+
 function streamedText(rows: StoredRow[], itemId: string): string {
   return rows
     .filter(
@@ -182,7 +196,7 @@ describe("bb harness: a pi-durable harness as a server-placed provider", () => {
     expect(await getThread(harness, id)).toMatchObject({
       canEditMessages: true,
     });
-    expect(harness.deps.providerRegistry.supportsFork(PROVIDER_ID)).toBe(false);
+    expect(harness.deps.providerRegistry.supportsFork(PROVIDER_ID)).toBe(true);
     await send(harness, id, "replace the pear");
     await waitForStatus(harness, id, "idle", SLOW);
     const requests = listStoredEventRows(harness.db, {
@@ -233,6 +247,125 @@ describe("bb harness: a pi-durable harness as a server-placed provider", () => {
     expect(fresh).toContain("start with a plum");
     expect(fresh).not.toMatch(/apple|orange|lemon/);
     expect(await bridgeProblems(harness)).toEqual([]);
+  }, 60_000);
+
+  it("forks at the end or after an earlier message, and each copy goes its own way", async () => {
+    const { id } = await createThread(harness, "keep the apple");
+    await waitForStatus(harness, id, "idle", SLOW);
+    await send(harness, id, "and the pear");
+    await waitForStatus(harness, id, "idle", SLOW);
+
+    const tip = await forkThread(harness, id);
+    const early = await forkThread(harness, id, {
+      sourceSeqEnd: turnEnds(harness, id)[0],
+    });
+    for (const fork of [tip, early]) {
+      expect(await getThread(harness, fork.id)).toMatchObject({
+        environmentId: null,
+        originKind: "fork",
+        sourceThreadId: id,
+        status: "idle",
+        title: "(1) keep the apple",
+      });
+    }
+    expect(await timelineText(harness, tip.id)).toMatch(/apple[^]*pear/);
+    expect(await timelineText(harness, early.id)).toContain("apple");
+    expect(await timelineText(harness, early.id)).not.toContain("pear");
+
+    await send(harness, early.id, "with a plum");
+    await waitForTimeline(harness, early.id, "echo: with a plum", SLOW);
+    await waitForStatus(harness, early.id, "idle", SLOW);
+    const earlyContext = await askForContent(harness, early.id);
+    expect(earlyContext).toMatch(/apple[^]*plum/);
+    expect(earlyContext).not.toContain("pear");
+    const tipContext = await askForContent(harness, tip.id);
+    expect(tipContext).toMatch(/apple[^]*pear/);
+    expect(tipContext).not.toContain("plum");
+    expect(await askForContent(harness, id)).not.toContain("plum");
+
+    const plum = listStoredEventRows(harness.db, {
+      threadId: early.id,
+      afterSequence: 0,
+    }).find(
+      (row) =>
+        row.type === "client/turn/requested" && row.data.includes("a plum"),
+    );
+    await api(harness, "POST", `/threads/${early.id}/edit-message`, {
+      operationId: "edit-in-fork",
+      expectedRequestSequence: plum!.sequence,
+      input: textInput("with a fig"),
+    });
+    await waitForTimeline(harness, early.id, "echo: with a fig", SLOW);
+    await waitForStatus(harness, early.id, "idle", SLOW);
+    const edited = await askForContent(harness, early.id);
+    expect(edited).toMatch(/apple[^]*fig/);
+    expect(edited).not.toContain("plum");
+
+    await api(harness, "DELETE", `/threads/${id}`, {
+      childThreadsConfirmed: true,
+    });
+    expect(await askForContent(harness, tip.id)).toContain("apple");
+    expect(await bridgeProblems(harness)).toEqual([]);
+  }, 60_000);
+
+  it("forks a working thread without its unfinished turn, and starts on the fork's own prompt", async () => {
+    const { id } = await createThread(harness, "keep the apple");
+    await waitForStatus(harness, id, "idle", SLOW);
+    await send(harness, id, "/long 400");
+    await waitForTimeline(harness, id, "word1 word2", SLOW);
+
+    const fork = await forkThread(harness, id, {
+      input: textInput("/content"),
+    });
+    await waitForStatus(harness, fork.id, "idle", SLOW);
+    const context = String(
+      completedItems(storedRows(harness, fork.id), "agentMessage").at(-1)?.text,
+    );
+    expect(context).toContain("keep the apple");
+    expect(context).not.toMatch(/long 400|word1/);
+    expect(await getThread(harness, id)).toMatchObject({ status: "active" });
+
+    const first = await createThread(harness, "/long 400");
+    await waitForTimeline(harness, first.id, "word1 word2", SLOW);
+    const empty = await forkThread(harness, first.id);
+    expect(await askForContent(harness, empty.id)).not.toMatch(
+      /long 400|word1/,
+    );
+    for (const threadId of [id, first.id]) {
+      await api(harness, "POST", `/threads/${threadId}/stop`);
+      await waitForStatus(harness, threadId, "idle", SLOW);
+    }
+    expect(await askForContent(harness, id)).toContain("long 400");
+    expect(await bridgeProblems(harness)).toEqual([]);
+  }, 60_000);
+
+  it("gives a side chat's quote to the model with its first message, and only once", async () => {
+    const { id } = await createThread(harness, "keep the apple");
+    await waitForStatus(harness, id, "idle", SLOW);
+    const seed = "Replying to this earlier message: the quince";
+    const chat = await forkThread(harness, id, {
+      agentContextSeed: [
+        { type: "text", text: seed, mentions: [], visibility: "agent-only" },
+      ],
+      lifecycleOwnerThreadId: id,
+      sourceSeqEnd: turnEnds(harness, id)[0],
+      visibility: "hidden",
+    });
+    expect(await getThread(harness, chat.id)).toMatchObject({
+      status: "idle",
+      visibility: "hidden",
+    });
+    expect(storedTypes(harness, chat.id)).not.toContain("turn/started");
+    expect(await timelineText(harness, chat.id)).not.toContain("quince");
+
+    await send(harness, chat.id, "tell me more");
+    await waitForStatus(harness, chat.id, "idle", SLOW);
+    await send(harness, chat.id, "and more");
+    await waitForStatus(harness, chat.id, "idle", SLOW);
+    const context = await askForContent(harness, chat.id);
+    expect(context).toMatch(/apple[^]*the quince(?:\\+n){2}tell me more/);
+    expect(context.split("the quince")).toHaveLength(2);
+    expect(await askForContent(harness, id)).not.toContain("quince");
   }, 60_000);
 
   it("stops a running harness turn before editing it", async () => {
@@ -551,6 +684,15 @@ describe("bb harness across a server restart", () => {
       }, 90_000);
     }
   }
+
+  it("starts a fork that nobody wrote to before the restart", async () => {
+    const { id } = await createThread(harness, "keep the apple");
+    await waitForStatus(harness, id, "idle", SLOW);
+    const fork = await forkThread(harness, id);
+    await restart("a crash");
+    expect(await askForContent(harness, fork.id)).toContain("keep the apple");
+    expect(await bridgeProblems(harness)).toEqual([]);
+  }, 60_000);
 
   it("B2: work the bridge no longer has ends as interrupted by the restart, with no word of a daemon", async () => {
     const thread = await createThread(harness, '/tool wait {"seconds":30}');

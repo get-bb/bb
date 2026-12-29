@@ -71,7 +71,11 @@ import {
   type ThreadCreateServiceRequest,
 } from "./thread-create-request.js";
 import { resolveDispatchAuthor } from "./dispatch-author.js";
-import { isServerPlacedProvider } from "./server-placed-thread.js";
+import {
+  forkServerPlacedSession,
+  isServerPlacedProvider,
+  recordIdleServerPlacedFork,
+} from "./server-placed-thread.js";
 import { buildWhereHintInput } from "./where-hint.js";
 import { startThreadTitleGeneration } from "./thread-metadata-inference.js";
 import { getActiveTurnId } from "./thread-events.js";
@@ -177,13 +181,14 @@ function resolveForkPoint(
   if (args.sourceThread.providerId !== args.providerId) {
     return null;
   }
-  const sourceEnvironmentId = args.sourceThread.environmentId;
-  if (sourceEnvironmentId === null) {
-    return null;
-  }
-  const sourceEnvironment = getEnvironment(deps.db, sourceEnvironmentId);
-  if (sourceEnvironment === null) {
-    return null;
+  if (!isServerPlacedProvider(deps, args.providerId)) {
+    const sourceEnvironmentId = args.sourceThread.environmentId;
+    if (
+      sourceEnvironmentId === null ||
+      getEnvironment(deps.db, sourceEnvironmentId) === null
+    ) {
+      return null;
+    }
   }
   return resolveThreadForkPoint(deps, {
     sourceSeqEnd: args.sourceSeqEnd,
@@ -384,6 +389,21 @@ export function discardInterruptedForkHistoryCopies(
   return discarded;
 }
 
+function nameIdleFork(
+  request: ThreadCreateServiceRequest,
+  sourceThread: Thread | null,
+): void {
+  if (
+    request.title === undefined &&
+    request.originKind === "fork" &&
+    request.visibility === "visible" &&
+    request.input.every((item) => item.visibility === "agent-only") &&
+    sourceThread !== null
+  ) {
+    request.title = deriveForkTitle(sourceThread) ?? undefined;
+  }
+}
+
 interface CreateServerPlacedThreadArgs {
   defaultModel: string | null;
   hierarchyParentThreadId: string | undefined;
@@ -396,21 +416,33 @@ interface CreateServerPlacedThreadArgs {
     ThreadCreateServiceRequestInput,
     "originKind" | "parentThreadId" | "pluginMetadata" | "sourceThreadId"
   >;
+  sourceThread: Thread | null;
+}
+
+function requireForkPoint(fork: ThreadForkPoint | null): ThreadForkPoint {
+  if (fork === null) {
+    throw new ApiError(
+      400,
+      "fork_source_session_unavailable",
+      "Cannot fork: source has no active session to clone",
+    );
+  }
+  return fork;
 }
 
 async function createServerPlacedThread(
   deps: ThreadCreateDeps,
   args: CreateServerPlacedThreadArgs,
 ) {
-  const { requestInput } = args;
+  const { requestInput, sourceThread } = args;
   if (
-    requestInput.originKind != null ||
-    requestInput.sourceThreadId !== undefined
+    sourceThread !== null &&
+    !deps.providerRegistry.supportsFork(args.providerId)
   ) {
     throw new ApiError(
       400,
       "invalid_request",
-      `Provider "${args.providerId}" runs in the bb server and cannot fork or hand off a thread`,
+      `Provider "${args.providerId}" does not support thread forks`,
     );
   }
   if (args.defaultModel === null) {
@@ -439,14 +471,18 @@ async function createServerPlacedThread(
   });
   const input =
     whereHintInput === null ? messageInput : [...messageInput, whereHintInput];
+  const isIdleFork =
+    sourceThread !== null &&
+    messageInput.every((item) => item.visibility === "agent-only");
   const request: ThreadCreateServiceRequest = {
     ...args.requestRest,
+    ...(sourceThread === null ? {} : { sourceThreadId: sourceThread.id }),
     ...(args.hierarchyParentThreadId
       ? { parentThreadId: args.hierarchyParentThreadId }
       : {}),
     environment: null,
     input,
-    originKind: null,
+    originKind: requestInput.originKind ?? null,
     parentNotifications: requestInput.parentNotifications ?? "auto",
     pluginMetadata: args.pluginMetadata,
     providerId: args.providerId,
@@ -461,7 +497,34 @@ async function createServerPlacedThread(
       requestedVisibility: requestInput.visibility,
     }),
   };
-  const thread = createThreadRecord(deps, { request, environmentId: null });
+  nameIdleFork(request, sourceThread);
+  const fork =
+    sourceThread === null
+      ? null
+      : requireForkPoint(
+          resolveForkPoint(deps, {
+            originKind: request.originKind ?? null,
+            providerId: args.providerId,
+            sourceSeqEnd: request.sourceSeqEnd,
+            sourceThread,
+          }),
+        );
+  const historyEndSequence =
+    request.visibility === "visible"
+      ? (fork?.historyEndSequence ?? null)
+      : null;
+  const thread = createThreadRecord(deps, {
+    request,
+    environmentId: null,
+    ...(historyEndSequence === null
+      ? {}
+      : {
+          startupContext: JSON.stringify({
+            kind: "server-placed",
+            historyCopy: FORK_HISTORY_COPY_MARK,
+          }),
+        }),
+  });
   let execution: Awaited<ReturnType<typeof buildExecutionOptions>>;
   try {
     seedThreadSessionOptionSelections(deps, {
@@ -472,38 +535,65 @@ async function createServerPlacedThread(
       defaultModel: args.defaultModel,
       threadId: thread.id,
     };
+    if (fork !== null) {
+      await forkServerPlacedSession(deps, {
+        descriptor: fork.descriptor,
+        copyHistory:
+          historyEndSequence === null
+            ? null
+            : () =>
+                copyForkSourceHistory(deps, {
+                  fork: thread,
+                  historyEndSequence,
+                  sourceThreadId: fork.sourceThreadId,
+                }),
+        sourceThreadId: fork.sourceThreadId,
+        thread,
+      });
+    }
     execution = await buildExecutionOptions(deps, request, executionDefaults);
-    await attemptDispatch(deps, {
-      thread,
-      payload: {
-        input: request.input,
-        mode: "start",
-        model: execution.model,
-        reasoningLevel: execution.reasoningLevel,
-        serviceTier: execution.serviceTier,
-        permissionMode: execution.permissionMode,
-        ...(request.executionInputSources !== undefined
-          ? { executionInputSources: request.executionInputSources }
-          : {}),
-        ...(request.sendAt !== undefined ? { sendAt: request.sendAt } : {}),
-      },
-      source: { kind: "inline" },
-      queuePayload: { kind: "inline" },
-      pluginSubmission: request.pluginSubmission ?? null,
-      systemNotice: null,
-      executionDefaults,
-      origin: request.origin,
-      originPluginId: request.originPluginId ?? null,
-      senderUserId: thread.createdByUserId,
-      startedOnBehalfOf: request.startedOnBehalfOf,
-      trigger: "user",
-    });
+    if (isIdleFork) {
+      recordIdleServerPlacedFork(deps, {
+        execution,
+        input,
+        originPluginId: request.originPluginId ?? null,
+        senderUserId: thread.createdByUserId,
+        sourceThreadId: sourceThread.id,
+        thread,
+      });
+    } else {
+      await attemptDispatch(deps, {
+        thread,
+        payload: {
+          input: request.input,
+          mode: "start",
+          model: execution.model,
+          reasoningLevel: execution.reasoningLevel,
+          serviceTier: execution.serviceTier,
+          permissionMode: execution.permissionMode,
+          ...(request.executionInputSources !== undefined
+            ? { executionInputSources: request.executionInputSources }
+            : {}),
+          ...(request.sendAt !== undefined ? { sendAt: request.sendAt } : {}),
+        },
+        source: { kind: "inline" },
+        queuePayload: { kind: "inline" },
+        pluginSubmission: request.pluginSubmission ?? null,
+        systemNotice: null,
+        executionDefaults,
+        origin: request.origin,
+        originPluginId: request.originPluginId ?? null,
+        senderUserId: thread.createdByUserId,
+        startedOnBehalfOf: request.startedOnBehalfOf,
+        trigger: "user",
+      });
+    }
   } catch (error) {
     discardUnstartedThread(deps, thread);
     throw error;
   }
   rememberProjectExecutionDefaultsForCreate(deps, { execution, request });
-  if (!request.title)
+  if (!request.title && !isIdleFork)
     startThreadTitleGeneration(deps, {
       input: messageInput,
       projectId: request.projectId,
@@ -819,6 +909,7 @@ export async function createThreadFromRequest(
       providerId,
       requestInput,
       requestRest,
+      sourceThread,
     });
   }
   const inspectGitCheckout = createGitCheckoutInspector(deps);
@@ -859,18 +950,7 @@ export async function createThreadFromRequest(
     providerId,
     titleFallback: null,
   };
-  if (
-    request.title === undefined &&
-    request.originKind === "fork" &&
-    request.visibility === "visible" &&
-    request.input.every((item) => item.visibility === "agent-only") &&
-    sourceThread !== null
-  ) {
-    const forkTitle = deriveForkTitle(sourceThread);
-    if (forkTitle !== null) {
-      request.title = forkTitle;
-    }
-  }
+  nameIdleFork(request, sourceThread);
   const resolvedEnvironment =
     requestedEnvironment.type === "provider"
       ? null
@@ -965,12 +1045,8 @@ export async function createThreadFromRequest(
     sourceThread,
   });
 
-  if (request.originKind !== null && fork === null) {
-    throw new ApiError(
-      400,
-      "fork_source_session_unavailable",
-      "Cannot fork: source has no active session to clone",
-    );
+  if (request.originKind !== null) {
+    requireForkPoint(fork);
   }
 
   const createArgs = {

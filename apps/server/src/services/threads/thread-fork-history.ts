@@ -160,13 +160,24 @@ function resolveAnchoredForkPoint(
     providerId: args.sourceThread.providerId,
     turnId: anchor.turnId,
   });
-  if (descriptor === null) {
+  const tipSession =
+    anchorIsTip &&
+    deps.providerRegistry.get(args.sourceThread.providerId)?.placement ===
+      "server"
+      ? getStoredProviderSession(deps.db, args.sourceThread.id)
+      : null;
+  const endsCurrentSession =
+    tipSession?.kind === "owned" &&
+    tipSession.providerThreadId === completion.event.providerThreadId;
+  if (descriptor === null && !endsCurrentSession) {
     forkPointUnavailable(
       `Cannot fork at sequence ${args.sourceSeqEnd}: the turn containing it recorded no provider checkpoint`,
     );
   }
   return {
-    descriptor,
+    descriptor: descriptor ?? {
+      sourceProviderThreadId: completion.event.providerThreadId,
+    },
     historyEndSequence: completion.sequence,
     sourceThreadId: args.sourceThread.id,
   };
