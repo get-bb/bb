@@ -139,32 +139,38 @@ describe("useMobileVisualViewportHeight", () => {
     const visualViewport = new FakeVisualViewport();
     visualViewport.offsetTop = 0;
     visualViewport.height = 874;
-    await withElementClientHeight(document.body, () => 874, async () => {
-      await withFakeVisualViewport(visualViewport, async () => {
-        const { rerender, unmount } = render(<VisualViewportShell />);
-        const previousShell = screen.getByTestId("shell");
-        rerender(<VisualViewportShell shellKey="thread" />);
-        const currentShell = screen.getByTestId("shell");
+    await withElementClientHeight(
+      document.body,
+      () => 874,
+      async () => {
+        await withFakeVisualViewport(visualViewport, async () => {
+          const { rerender, unmount } = render(<VisualViewportShell />);
+          const previousShell = screen.getByTestId("shell");
+          rerender(<VisualViewportShell shellKey="thread" />);
+          const currentShell = screen.getByTestId("shell");
 
-        act(() => {
-          screen.getByTestId("editor").focus();
-          visualViewport.height = 539;
-          visualViewport.dispatchEvent(new Event("resize"));
-        });
-        await waitFor(() => expect(currentShell.style.height).toBe("539px"));
-        expect(previousShell.isConnected).toBe(false);
-        expect(previousShell.style.height).toBe("");
+          act(() => {
+            screen.getByTestId("editor").focus();
+            visualViewport.height = 539;
+            visualViewport.dispatchEvent(new Event("resize"));
+          });
+          await waitFor(() => expect(currentShell.style.height).toBe("539px"));
+          expect(previousShell.isConnected).toBe(false);
+          expect(previousShell.style.height).toBe("");
 
-        act(() => {
-          screen.getByTestId("editor").blur();
-          visualViewport.height = 874;
-          visualViewport.dispatchEvent(new Event("resize"));
+          act(() => {
+            screen.getByTestId("editor").blur();
+            visualViewport.height = 874;
+            visualViewport.dispatchEvent(new Event("resize"));
+          });
+          await waitFor(() => expect(currentShell.style.height).toBe(""));
+          unmount();
+          expect(
+            document.body.style.getPropertyValue("--bb-shell-height"),
+          ).toBe("");
         });
-        await waitFor(() => expect(currentShell.style.height).toBe(""));
-        unmount();
-        expect(document.body.style.getPropertyValue("--bb-shell-height")).toBe("");
-      });
-    });
+      },
+    );
   });
 
   it("publishes the corrected height where a body-portaled panel can inherit it", async () => {
@@ -175,9 +181,7 @@ describe("useMobileVisualViewportHeight", () => {
       () => 560,
       async () => {
         await withFakeVisualViewport(visualViewport, async () => {
-          const { unmount } = render(
-            <VisualViewportShell portaledShelf />,
-          );
+          const { unmount } = render(<VisualViewportShell portaledShelf />);
           const shelf = await screen.findByTestId("secondary-panel-shelf");
 
           expect(shelf.parentElement).toBe(document.body);
@@ -343,6 +347,146 @@ describe("useMobileVisualViewportHeight", () => {
       });
       await waitFor(() => expect(shell.style.height).toBe("500px"));
       expect(shell.style.top).toBe("0px");
+    });
+  });
+
+  describe("when Safari reports the old height first and recovers without an event", () => {
+    const openKeyboard = async (
+      run: (viewport: {
+        editor: HTMLElement;
+        shell: HTMLElement;
+        resize: (height: number) => void;
+        recoverSilently: (height: number) => void;
+        unmount: () => void;
+      }) => Promise<void>,
+    ) => {
+      const visualViewport = new FakeVisualViewport();
+      visualViewport.height = 852;
+      visualViewport.offsetTop = 0;
+      const resize = (height: number) => {
+        visualViewport.height = height;
+        visualViewport.dispatchEvent(new Event("resize"));
+      };
+      await withElementClientHeight(
+        document.body,
+        () => 852,
+        () =>
+          withFakeVisualViewport(visualViewport, async () => {
+            const { unmount } = render(<VisualViewportShell />);
+            const editor = screen.getByTestId("editor");
+            act(() => {
+              editor.focus();
+              resize(552);
+            });
+            await flushScheduledViewportPass();
+            const shell = screen.getByTestId("shell");
+            expect(shell.style.height).toBe("552px");
+            await run({
+              editor,
+              shell,
+              resize,
+              recoverSilently: (height) => {
+                visualViewport.height = height;
+              },
+              unmount,
+            });
+          }),
+      );
+    };
+
+    it.each([
+      ["full height", 852, ""],
+      ["a shorter viewport", 830, "830px"],
+    ])(
+      "follows the viewport back to %s after the editor lost focus",
+      async (_name, height, expected) => {
+        await openKeyboard(
+          async ({ editor, shell, resize, recoverSilently }) => {
+            act(() => {
+              editor.blur();
+              resize(552);
+            });
+            await flushScheduledViewportPass();
+            expect(shell.style.height).toBe("552px");
+
+            recoverSilently(height);
+
+            await waitFor(() => expect(shell.style.height).toBe(expected));
+            expect(
+              document.body.style.getPropertyValue("--bb-shell-height"),
+            ).toBe(expected);
+          },
+        );
+      },
+    );
+
+    it("follows the viewport while the editor keeps focus", async () => {
+      await openKeyboard(async ({ shell, resize, recoverSilently }) => {
+        resize(552);
+        await flushScheduledViewportPass();
+
+        recoverSilently(852);
+
+        await waitFor(() => expect(shell.style.height).toBe(""));
+      });
+    });
+
+    it("keeps the keyboard height when an editor is focused again at once", async () => {
+      await openKeyboard(async ({ editor, shell }) => {
+        act(() => {
+          editor.blur();
+          screen.getByTestId("other-editor").focus();
+        });
+        await flushScheduledViewportPass();
+        await flushScheduledViewportPass();
+        expect(shell.style.height).toBe("552px");
+      });
+    });
+
+    it("leaves nothing behind when it unmounts while still watching", async () => {
+      await openKeyboard(async ({ recoverSilently, unmount }) => {
+        unmount();
+        recoverSilently(700);
+        await flushScheduledViewportPass();
+        await flushScheduledViewportPass();
+        expect(document.body.style.getPropertyValue("--bb-shell-height")).toBe(
+          "",
+        );
+      });
+    });
+
+    it("stops watching an open keyboard after a moment", async () => {
+      vi.useFakeTimers({
+        toFake: [
+          "performance",
+          "requestAnimationFrame",
+          "cancelAnimationFrame",
+        ],
+      });
+      try {
+        const visualViewport = new FakeVisualViewport();
+        visualViewport.offsetTop = 0;
+        await withElementClientHeight(
+          document.body,
+          () => 852,
+          () =>
+            withFakeVisualViewport(visualViewport, async () => {
+              render(<VisualViewportShell />);
+              act(() => {
+                screen.getByTestId("editor").focus();
+                visualViewport.height = 552;
+                visualViewport.dispatchEvent(new Event("resize"));
+                vi.advanceTimersByTime(1_000);
+              });
+              expect(vi.getTimerCount()).toBe(1);
+              act(() => vi.advanceTimersByTime(1_000));
+              expect(vi.getTimerCount()).toBe(0);
+              expect(screen.getByTestId("shell").style.height).toBe("552px");
+            }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

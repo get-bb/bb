@@ -6,6 +6,8 @@ export const SHELL_SAFE_AREA_BOTTOM_PROPERTY = "--bb-safe-area-bottom";
 
 export const KEYBOARD_OPEN_MIN_SHRINK_PX = 80;
 
+const SILENT_VIEWPORT_CHANGE_WATCH_MS = 1_500;
+
 function getVisualViewportPageTop(visualViewport: VisualViewport) {
   return Math.round(window.scrollY + visualViewport.offsetTop);
 }
@@ -29,6 +31,7 @@ function attachMobileVisualViewportHeight(
   const viewportStyleRoot = shell.ownerDocument.body;
 
   let animationFrame: number | null = null;
+  let watchFrame: number | null = null;
   let appliedOverride: { top: number; height: number } | null = null;
   let shellContainingBlockHeight = 0;
   let shellContainingBlockHeightStale = true;
@@ -66,7 +69,36 @@ function attachMobileVisualViewportHeight(
     shell.style.removeProperty("height");
     viewportStyleRoot.style.removeProperty("--bb-shell-height");
   };
+  const stopWatching = () => {
+    if (watchFrame !== null) window.cancelAnimationFrame(watchFrame);
+    watchFrame = null;
+  };
+  const watchForSilentChange = () => {
+    stopWatching();
+    const { height, offsetTop } = visualViewport;
+    const deadline = performance.now() + SILENT_VIEWPORT_CHANGE_WATCH_MS;
+    const check = () => {
+      watchFrame = null;
+      if (
+        visualViewport.height !== height ||
+        visualViewport.offsetTop !== offsetTop
+      ) {
+        updateHeight();
+      } else if (performance.now() < deadline) {
+        watchFrame = window.requestAnimationFrame(check);
+      }
+    };
+    watchFrame = window.requestAnimationFrame(check);
+  };
   const updateHeight = () => {
+    applyHeight();
+    if (restoreImmediatelyOnKeyboardDismissal && appliedOverride !== null) {
+      watchForSilentChange();
+    } else {
+      stopWatching();
+    }
+  };
+  const applyHeight = () => {
     animationFrame = null;
     updateKeyboardInset();
     if (visualViewport.scale !== 1) {
@@ -138,6 +170,7 @@ function attachMobileVisualViewportHeight(
       window.cancelAnimationFrame(animationFrame);
       animationFrame = null;
     }
+    stopWatching();
     clearViewportOverride();
   };
   const handleFocusIn = (event: FocusEvent) => {
@@ -167,6 +200,7 @@ function attachMobileVisualViewportHeight(
     if (animationFrame !== null) {
       window.cancelAnimationFrame(animationFrame);
     }
+    stopWatching();
     setKeyboardInset(false);
     clearViewportOverride();
   };
