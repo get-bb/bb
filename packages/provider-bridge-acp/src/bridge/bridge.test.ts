@@ -8861,11 +8861,13 @@ describe("acp bridge: stopping a thread while its session is being set up", () =
       "creq_bcdefghjkm",
       "creq_cdefghjkmn",
     ]);
-    expect(
-      loggedAcpRequests(requestLog).filter(
-        (request) => request.method === "session/prompt",
-      ),
-    ).toHaveLength(2);
+    const sent = loggedAcpRequests(requestLog).flatMap((request) =>
+      request.method === "session/prompt"
+        ? [JSON.stringify(request.params)]
+        : [],
+    );
+    expect(sent.join("").match(/"text":"late"/gu)).toHaveLength(1);
+    expect(sent.join("")).not.toContain("competing");
   });
 
   it("ends the turn as interrupted before it answers thread/stop when the agent fails the cancelled prompt", async () => {
