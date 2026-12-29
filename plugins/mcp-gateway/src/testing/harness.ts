@@ -1,5 +1,11 @@
 import { createMemoryLegacySessionStore } from "../engine/legacy-sessions.js";
 import {
+  THREAD_INSTRUCTIONS_MIGRATIONS,
+  createThreadInstructions,
+} from "../engine/instructions.js";
+import { TOKEN_MIGRATIONS } from "../tokens.js";
+import Database from "better-sqlite3";
+import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
@@ -125,6 +131,7 @@ export function createTestRig(input: {
       | "disabledTools"
       | "earlyHeadAfterMs"
       | "extensions"
+      | "handshakeWaitMs"
       | "now"
       | "onCatalogChanged"
       | "parkTtlMs"
@@ -231,9 +238,16 @@ export function createTestRig(input: {
   const events: TestRig["events"] = [];
   const box = createSecretBox(randomBytes(32));
   const legacySessions = createMemoryLegacySessionStore();
+  const db = new Database(":memory:");
+  for (const statement of [
+    ...TOKEN_MIGRATIONS,
+    ...THREAD_INSTRUCTIONS_MIGRATIONS,
+  ])
+    db.exec(statement);
   const start = (): Gateway =>
     createGateway({
       legacySessions,
+      threadInstructions: createThreadInstructions(db),
       connections: () => targets,
       box,
       version: "0.0.0-test",

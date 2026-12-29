@@ -42,8 +42,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function listenFakeServer(): Promise<string> {
-  const fake = createFakeServer({ mode: "modern" });
+async function listenFakeServer(
+  fake = createFakeServer({ mode: "modern" }),
+): Promise<string> {
   const server = serve({
     fetch: (request) => fake.fetch(request),
     port: 0,
@@ -422,6 +423,57 @@ describe("handing the gateway to agents", () => {
     } finally {
       time.mockRestore();
     }
+  });
+
+  it("tells a thread the same about its servers after a plugin reload, until the thread is deleted", async () => {
+    const fake = createFakeServer({ mode: "modern" });
+    const host = await loadPlugin();
+    await host.harness.behavior.runCli([
+      "add",
+      await listenFakeServer(fake),
+      "--slug",
+      "fake",
+    ]);
+    const told = async (current: Host, threadId: string): Promise<string> => {
+      const response = await current.harness.behavior.fetchHttp(
+        "POST",
+        "/mcp",
+        {
+          experimental_caller: machine,
+          headers: postHeaders(await nativeToken(current, threadId)),
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-11-25",
+              capabilities: {},
+              clientInfo: { name: "test", version: "1" },
+            },
+          }),
+        },
+      );
+      return /"instructions":"((?:[^"\\]|\\.)*)"/u.exec(
+        await response.text(),
+      )![1]!;
+    };
+    const first = await told(host, "a");
+    expect(first).toContain("> Instructions of fake.");
+    fake.introduces.instructions = "Second text.";
+    const reloaded = await host.harness.lifecycle.reload(async (bb) => {
+      await startPlugin(entry, { bb });
+    });
+    cleanups.push(() => reloaded.harness.lifecycle.dispose());
+    expect(await told(reloaded, "b")).toContain("> Second text.");
+    expect(await told(reloaded, "a")).toBe(first);
+    await reloaded.harness.behavior.emitThreadEvent("thread.archived", {
+      thread: makeThreadResponse({ id: "a" }),
+    });
+    expect(await told(reloaded, "a")).toBe(first);
+    await reloaded.harness.behavior.emitThreadEvent("thread.deleted", {
+      thread: makeThreadResponse({ id: "a" }),
+    });
+    expect(await told(reloaded, "a")).toContain("> Second text.");
   });
 
   it("hands a thread the same headers after a restart and never shows its token in logs, RPC answers, CLI output or storage", async () => {

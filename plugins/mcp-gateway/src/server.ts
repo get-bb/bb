@@ -53,6 +53,10 @@ import { createServerCards } from "./server-card.js";
 import { StdioHost } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
 import {
+  THREAD_INSTRUCTIONS_MIGRATIONS,
+  createThreadInstructions,
+} from "./engine/instructions.js";
+import {
   LEGACY_SESSION_MIGRATIONS,
   createLegacySessionStore,
 } from "./engine/legacy-sessions.js";
@@ -188,6 +192,7 @@ function setUpGateway(
     ...CHOICE_MIGRATIONS,
     ...IDP_MIGRATIONS,
     ...APP_MIGRATIONS,
+    ...THREAD_INSTRUCTIONS_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -320,8 +325,13 @@ function setUpGateway(
       (await gateway.listTools(scope, { startNothing: true })).tools,
     log,
   });
+  const threadInstructions = createThreadInstructions(db);
+  ctx.on("threads/deleted", ({ thread }) =>
+    threadInstructions.forgetThread(thread.id),
+  );
   const gateway = createGateway({
     legacySessions: createLegacySessionStore(db),
+    threadInstructions,
     connections: (scope) =>
       (scope === null
         ? store.list().flatMap((connection) => {
