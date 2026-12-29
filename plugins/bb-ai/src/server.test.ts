@@ -6,9 +6,9 @@ import {
 } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import {
   Account,
   type AccountFetchInput,

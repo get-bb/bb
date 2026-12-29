@@ -26,7 +26,7 @@ import {
 } from "@bb/host-daemon-contract";
 import { createBbSdk } from "@bb/sdk/core";
 import { createHttpTransport } from "@bb/sdk/node";
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { startHost } from "@get-bb/plugin/testing/host";
 import {
   rpcContract,

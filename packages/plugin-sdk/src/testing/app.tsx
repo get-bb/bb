@@ -2673,6 +2673,8 @@ export interface LoadPluginAppOptions {
   hasServers?: boolean;
   /** IDs of `optional` services that are not available. Omitted: all of them are. */
   without?: readonly string[];
+  /** Stand-ins for bb's own services, by ID, from `fakeInApp` of `@get-bb/plugin/testing/app`. */
+  coreFakes?: ReadonlyMap<string, object>;
 }
 
 function providedAs(definition: object): string | undefined {
@@ -2824,6 +2826,7 @@ export async function loadPluginApp(
   };
   loadingWithServers = options.hasServers ?? false;
   let appContext: object | undefined;
+  const coreEntries: { slot: string; entry: object }[] = [];
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     collected = collectPluginAppRegistrations(
@@ -2847,6 +2850,8 @@ export async function loadPluginApp(
             return () => listeners.delete(receive);
           }),
         available: ({ id }) => !options.without?.includes(id),
+        added: (slot, entry) => void coreEntries.push({ slot, entry }),
+        faked: (service) => options.coreFakes?.get(service),
       },
     );
     if (appContext) {
@@ -2855,7 +2860,14 @@ export async function loadPluginApp(
         ...(item.actions ?? []),
         ...(item.experimental_popups ?? []),
       ]);
-      for (const items of [...Object.values(collected), nested])
+      const written = coreEntries.flatMap(({ entry }) => [
+        entry,
+        ...["banners", "actions", "popups"].flatMap((name) => {
+          const parts: unknown = Reflect.get(entry, name);
+          return Array.isArray(parts) ? (parts as object[]) : [];
+        }),
+      ]);
+      for (const items of [...Object.values(collected), nested, written])
         for (const registration of items) {
           appContexts.set(registration, appContext);
           slotLinks.set(registration, link);
@@ -2871,6 +2883,7 @@ export async function loadPluginApp(
     ...collected,
     ...capturedCommands(collected.commandPaletteActions),
   };
+  Object.defineProperty(captured, "coreEntries", { value: coreEntries });
   if (appContext) {
     appContexts.set(captured, appContext);
     slotLinks.set(captured, link);
@@ -4314,7 +4327,12 @@ export function renderSlot<
     composerLog.inputLocked = false;
   };
   let pageTitle: ExperimentalPageTitle | null = null;
-  const usePageTitle = registration.experimental_usePageTitle;
+  const usePageTitle =
+    registration.experimental_usePageTitle ??
+    (Reflect.get(
+      registration,
+      "usePageTitle",
+    ) as typeof registration.experimental_usePageTitle);
   function SlotPageTitle({ children }: { children: ReactNode }) {
     const value = usePageTitle ? usePageTitle(props) : null;
     useLayoutEffect(() => {

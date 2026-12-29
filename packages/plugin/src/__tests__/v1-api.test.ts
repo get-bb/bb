@@ -21,6 +21,7 @@ import {
   v1HostExports,
   v1RootExports,
   v1ServerExports,
+  v1TestingExports,
   v1UiExports,
 } from "../internal/v1-api.js";
 import * as app from "../app.js";
@@ -261,6 +262,7 @@ describe("V1 coverage", () => {
       ...v1ServerExports,
       ...v1HostExports,
       ...v1RootExports,
+      ...v1TestingExports,
     };
     for (const name of Object.values(v1RootExports))
       expect(has.get("@get-bb/plugin")).toContain(name);

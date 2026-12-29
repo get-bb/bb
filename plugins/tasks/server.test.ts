@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { Tasks } from "./contract";
 import plugin, { TASKS_PLUGIN_VERSION } from "./server";
 import { TasksUi } from "./shared/contract";

@@ -1,4 +1,5 @@
-import { fakeService, type StartedPlugin } from "@get-bb/plugin/testing";
+import type { StartedPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import type { AccountFetchRequest } from "bb-plugin-bb-account/src/client.js";
 import {
   Account as AccountContract,

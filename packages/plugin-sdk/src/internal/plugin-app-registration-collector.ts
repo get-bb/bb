@@ -797,6 +797,8 @@ export function collectPluginAppRegistrations(
     available?(service: GraphService): boolean;
     serves?(service: GraphService): boolean;
     published?: boolean;
+    added?: (slot: string, entry: object) => void;
+    faked?: (service: string) => object | undefined;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -1990,6 +1992,8 @@ export function collectPluginAppRegistrations(
         realtime: (id) => scope.realtime!(id),
         available: (service) => scope.available?.(service) ?? true,
         published: scope.published ?? false,
+        ...(scope.added && { added: scope.added }),
+        ...(scope.faked && { faked: scope.faked }),
         serves: (service) => scope.serves?.(service) ?? true,
       }),
     );

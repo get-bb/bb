@@ -29,7 +29,7 @@ import {
   loadPluginApp,
   type PluginSdkTestFakes,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   collapsedSidebarSectionIdsAtom,
   sidebarCollapsedMachinesAtom,

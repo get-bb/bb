@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { experimental_createDescendantPipe } from "@get-bb/plugin/testing";
+import { createDescendantPipe } from "@get-bb/plugin/testing";
 import {
   afterEach,
   beforeEach,
@@ -71,7 +71,7 @@ describe.runIf(posix)("createCliRunner", () => {
   });
 
   it("kills a command that outlives its timeout, along with its children", async () => {
-    const child = await experimental_createDescendantPipe();
+    const child = await createDescendantPipe();
     onTestFinished(() => child.dispose());
     await script(`sleep 60 > "${child.path}" &\nwait`);
     const startedAt = Date.now();

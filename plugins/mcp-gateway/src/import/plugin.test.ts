@@ -1,5 +1,8 @@
 import { HttpError } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import entry, { EXPERIMENT_KEY } from "../server.js";

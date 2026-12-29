@@ -1326,8 +1326,9 @@ it("adds, completes and removes todos", async () => {
 
 function appTestSource(): string {
   return `// @vitest-environment jsdom
+import { Shell } from "@get-bb/plugin";
 import { startPlugin } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { fireEvent } from "@testing-library/react";
 import { expect, it } from "vitest";
 import app from "./app";
@@ -1337,7 +1338,7 @@ it("shows a todo once it is added", async () => {
   const bb = await startPlugin(server);
   const loaded = await loadPluginApp(app);
   const page = renderSlot(
-    loaded.navPanels[0]!,
+    addedTo(loaded, Shell, "navPanel")[0]!,
     { subPath: "" },
     { services: bb.services },
   );

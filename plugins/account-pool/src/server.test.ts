@@ -15,9 +15,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,

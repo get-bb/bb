@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PromptHistory } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import type { HistoryEntry } from "./history-prompt.js";
 import plugin from "./server.js";
 import { PromptLibrary } from "./contract.js";

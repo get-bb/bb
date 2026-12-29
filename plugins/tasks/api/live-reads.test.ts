@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { envelopeTags, refreshedTags } from "../test-services";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   type FakePluginHarness,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { rpc } from "../shared/contract";
 import plugin from "../server";
 import { createStore } from ".";

@@ -2,7 +2,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { describe, expect, it } from "vitest";
 import entry from "./server.js";
 import { defaultPreferences } from "./shared/preferences.js";

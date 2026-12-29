@@ -722,6 +722,41 @@ export const v1HostExports = {
   ExperimentalHostHarnessSignal: "emitted of startHost",
 } as const;
 
+/** Test helpers that have a new form. Plugins that ship with bb can use the old ones from `@get-bb/plugin/bb-only/testing`. */
+export const v1TestingExports = {
+  createFakePluginHost: "createFakeHost, or the host of startPlugin",
+  CreateFakePluginHostOptions: "FakeHostOptions",
+  FakePluginHost: "FakeHost",
+  FakePluginHarness: "FakeHost",
+  FakePluginBehaviorDrivers: "FakeHostBehavior",
+  FakePluginInspectionState: "FakeHostInspection",
+  FakePluginLifecycleControls: "install and dispose of FakeHost",
+  FakePluginRegistrations: "registrations of FakeHostInspection",
+  FakeMentionProviderRecord: "a fakeService for what the provider searches",
+  ExperimentalFakeHostRpcCall: "a fakeService for the machine service",
+  createFakeSdk: "fakeService and fakeInApp",
+  FakeSdkCall: "fakeService and fakeInApp",
+  FakeSdkHarness: "fakeService and fakeInApp",
+  FakeSdkOverrides: "fakeService and fakeInApp",
+  makeMessageDispatchHookContext: "makeDispatchContext",
+  makePluginAgentConfigurationContext: "makeAgentConfigurationContext",
+  ExperimentalActionContextCall: "ActionContext",
+  ExperimentalActionContextFixture: "ActionContext",
+  CapturedPluginApp: "LoadedApp, read with addedTo",
+  PluginAppSource: "the argument of loadPluginApp",
+  mountPluginContentScripts: "startEffects",
+  MountedPluginContentScripts: "StartedEffects",
+  ContentScriptTestMountOptions: "the options of startEffects",
+  ContentScriptThreadRowStatusCall: "the inspection of startEffects",
+  PluginSdkTestFakes: "fakeInApp",
+  SdkCall: "fakeInApp with your own function",
+  RpcCall: "fakeService with your own function",
+  PluginRpcTestHandlers: "fakeService",
+  RenderedSlotBehaviorDrivers: "RenderedBehavior",
+  RenderedSlotInspectionState: "RenderedInspection",
+  SidebarActionCall: "a call of the thread actions that you pass",
+} as const;
+
 /** Hook names that V1 used with `experimental_hooks.on`. */
 export const v1Hooks = {
   "message.dispatch": "threads/beforeDispatch",

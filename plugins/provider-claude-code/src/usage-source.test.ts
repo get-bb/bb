@@ -2,9 +2,9 @@ import { definePlugin, HttpError } from "@get-bb/plugin/server";
 import { Hosts, Providers } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { expect, it, vi } from "vitest";
 import { createUsageSource } from "./usage-source.js";
 import {

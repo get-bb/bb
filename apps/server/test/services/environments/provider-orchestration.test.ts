@@ -28,7 +28,7 @@ import {
   loadCheckoutPlugin,
   loadServerPlugin,
 } from "../../helpers/checkout-plugin.js";
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { handleUpdateEnvironmentDirectoryToolCall } from "../../../src/services/threads/thread-environment-directory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

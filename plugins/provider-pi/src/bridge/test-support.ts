@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import { z } from "zod";
 import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
-import { experimental_trackChildProcesses } from "@get-bb/plugin/testing";
+import { trackChildProcesses } from "@get-bb/plugin/testing";
 import type {
   BridgeJsonRpcId,
   BridgeJsonRpcObject,
@@ -99,7 +99,7 @@ export async function startFakePiBridge(
     vi.stubEnv("FAKE_PI_PROCESS_LOG", processLogPath);
   }
   const harness = createBridgeJsonRpcTestHarness(handleLine);
-  const children = experimental_trackChildProcesses();
+  const children = trackChildProcesses();
   let nextHarnessRequestId = FIRST_HARNESS_REQUEST_ID;
   const bridge: FakePiBridgeHarness = {
     workspaceDir,

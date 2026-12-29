@@ -190,8 +190,8 @@ it("uses the public declaration on both sides without publishing local methods",
 const STARTER_APP_TEST = `
 // @vitest-environment jsdom
 import { act, fireEvent } from "@testing-library/react";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { expect, it } from "vitest";
 import { Todos } from "./contract";
 import server from "./server";

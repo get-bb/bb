@@ -74,7 +74,7 @@ function Blockers({ id }: { id: string }) {
 | `@get-bb/plugin/server`  | the bb server | state, policy, tools, commands                         |
 | `@get-bb/plugin/app`     | the bb app    | React components, slots                                |
 | `@get-bb/plugin/host`    | each machine  | files and processes on that machine                    |
-| `@get-bb/plugin/testing` | your tests    | `startPlugin`, `fakeService`, a fake bb                |
+| `@get-bb/plugin/testing` | your tests    | `startPlugin`, `fakeService`, `createFakeHost`         |
 
 Tests run in Node, so the test helpers need these packages in your plugin:
 

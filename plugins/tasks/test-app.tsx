@@ -4,7 +4,7 @@ import {
   loadPluginApp,
   renderSlot,
   type RenderSlotOptions,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { TasksUi } from "./shared/contract.js";
 
 export const app = await loadPluginApp(() => import("./app.js"), {

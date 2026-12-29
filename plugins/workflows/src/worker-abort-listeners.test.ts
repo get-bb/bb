@@ -1,5 +1,5 @@
 import { getEventListeners } from "node:events";
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { expect, it } from "vitest";
 import { createWorkflowService } from "./service.js";
 import { testServices } from "./test-services.js";

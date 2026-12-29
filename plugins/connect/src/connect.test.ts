@@ -7,7 +7,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { decodeFrame, encodeFrame, type Frame } from "@bb/tunnel-contract";
 import { headersForLoopbackRequest, TunnelSession } from "@bb/tunnel-client";
 import {

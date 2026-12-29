@@ -1,6 +1,7 @@
 import { Hosts, Server, System, Threads } from "@get-bb/plugin";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
-import { startPlugin, type FakePluginHost } from "@get-bb/plugin/testing";
+import { type FakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 
 const CORE_SERVICES = [Hosts, Server, System, Threads] as const;
 

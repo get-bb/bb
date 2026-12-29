@@ -1,10 +1,9 @@
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-  makeHostResponse,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import plugin from "./server.js";
 import { sessionSchema, sessionsSchema } from "./contracts.js";

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server";
 
 const source = {

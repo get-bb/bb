@@ -2,9 +2,9 @@ import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { attachmentDownloadUrl } from "../shared/attachments";
 import { rpc } from "../shared/contract";

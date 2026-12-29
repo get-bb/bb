@@ -4,7 +4,7 @@ import {
   loadPluginApp,
   type RenderSlotOptions,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   act,
   waitFor,

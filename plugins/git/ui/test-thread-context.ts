@@ -9,7 +9,7 @@ import {
   loadPluginApp,
   type LoadedApp,
   type PluginRpcTestHandlers,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import { GitService, type gitRpcContract } from "../rpc-contract.js";
 

@@ -26,12 +26,8 @@ import {
 import { definePlugin as defineHost } from "../host.js";
 import { definePlugin } from "../server.js";
 import { startHost } from "../testing/host.js";
-import {
-  createFakePluginHost,
-  fakeService,
-  makeThreadResponse,
-  startPlugin,
-} from "../testing/index.js";
+import { createFakePluginHost, startPlugin } from "../bb-only/testing/index.js";
+import { fakeService, makeThreadResponse } from "../testing/index.js";
 
 const Tasks = defineService("tasks", {
   blockers: state({ id: z.string(), output: z.array(z.string()) }),

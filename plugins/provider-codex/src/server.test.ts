@@ -1,10 +1,9 @@
 import { AiServices } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeHostResponse } from "@get-bb/plugin/testing";
 import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { expect, it } from "vitest";
 import codexPlugin from "../server.js";

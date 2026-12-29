@@ -7,7 +7,7 @@ import {
   createFakePluginHost,
   makeHostResponse,
 } from "@get-bb/plugin-sdk/testing";
-import { startPlugin } from "@get-bb/plugin/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import entry, { createDocsPlugin } from "./server";
 
 type PluginApi = ReturnType<typeof createFakePluginHost>["bb"];

@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { fakeService } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { Git, type WorkspaceStatus } from "@get-bb/plugins/git";
 import {
   PullRequestStatus,

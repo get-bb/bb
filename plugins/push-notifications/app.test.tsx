@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { fakeService, makeActionContext } from "@get-bb/plugin/testing";
 import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Notifications, threadLevelTag } from "./contract.js";

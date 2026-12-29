@@ -1,9 +1,9 @@
 import { definePlugin } from "@get-bb/plugin/server";
 import {
-  fakeService,
   startPlugin,
   type createFakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import {
   PullRequestStatus,
   type EnvironmentPullRequest,

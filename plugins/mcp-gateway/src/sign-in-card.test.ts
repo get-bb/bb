@@ -2,7 +2,7 @@ import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import type { InteractionResult } from "@get-bb/plugin/server";
 import {
   Client,

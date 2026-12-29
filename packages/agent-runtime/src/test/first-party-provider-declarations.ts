@@ -5,7 +5,10 @@ import { pluginManifestIcons, pluginPackageJsonSchema } from "@bb/domain";
 import type { PluginSettingValue } from "@get-bb/plugin-sdk";
 import type { NormalizedPluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 
 export function firstPartyPluginRootDir(pluginId: string): string {
   return fileURLToPath(

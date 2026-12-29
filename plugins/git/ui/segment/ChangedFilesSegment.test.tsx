@@ -7,7 +7,7 @@ import type {
   ThreadContextSegmentProps,
   ThreadState,
 } from "@get-bb/plugin/ui";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import {
   makeEnvironment,
   makeThreadWithRuntime,
