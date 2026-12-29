@@ -5,6 +5,7 @@ import {
   createRequestTimeoutFetch,
   DEFAULT_BB_REQUEST_TIMEOUT_MS,
   type BbSdk,
+  type FetchImplementation,
 } from "@bb/sdk";
 import type { ExperimentalPluginRpcCaller } from "@get-bb/plugin-sdk";
 import { writeActingFor } from "../access/principal.js";
@@ -59,9 +60,11 @@ export function createPluginRpcCallerRegistry(): PluginRpcCallerRegistry {
 export function createPluginRpcCallerSdk(args: {
   baseUrl: string;
   token: string;
+  fetch?: FetchImplementation;
 }): BbSdk {
   const timeoutFetch = createRequestTimeoutFetch({
     timeoutMs: DEFAULT_BB_REQUEST_TIMEOUT_MS,
+    fetch: args.fetch,
   });
   return createNodeBbSdk({
     baseUrl: args.baseUrl,

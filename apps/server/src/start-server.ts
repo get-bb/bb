@@ -41,6 +41,7 @@ import { createThreadTokens } from "./services/threads/thread-tokens.js";
 import { resolveBuiltinSkillsRootPath } from "./services/skills/builtin-skills-copy.js";
 import { SkillTreeRegistry } from "./services/skills/injected-skills.js";
 import { PluginHostArtifactRegistry } from "./services/plugins/plugin-host-artifact-registry.js";
+import { createInProcessFetch } from "./services/plugins/plugin-in-process-fetch.js";
 import { createProjectSkillIndexCache } from "./services/skills/skill-listing.js";
 import { createProviderLiveCommandsCache } from "./services/providers/provider-live-commands.js";
 import { createAiServices } from "./services/ai/ai-services.js";
@@ -619,8 +620,14 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     },
     "Server listening",
   );
+  const loopbackBaseUrl = `http://127.0.0.1:${serverConfig.BB_SERVER_PORT}`;
   pluginService.bindSdk({
-    baseUrl: `http://127.0.0.1:${serverConfig.BB_SERVER_PORT}`,
+    baseUrl: loopbackBaseUrl,
+    fetch: createInProcessFetch({
+      baseUrl: loopbackBaseUrl,
+      handle: app.fetch,
+      isListening: () => server.listening,
+    }),
   });
   let sweepInterval: ReturnType<typeof setInterval> | null = null;
   if (pendingServerMove === null) {
