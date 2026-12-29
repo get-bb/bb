@@ -497,6 +497,7 @@ describe("server routes", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
           route: { providerId: "relay", kind: "relay" },
         }),
       });

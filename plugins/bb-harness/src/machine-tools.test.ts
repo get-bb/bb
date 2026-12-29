@@ -214,13 +214,12 @@ function shown(ran: Ran): string {
 }
 
 describe("what a script gets back from reading a text file", () => {
-  const part = (content: string, truncated: boolean, chars: number) => () => ({
+  const part = (content: string, truncated: boolean, bytes: number) => () => ({
     status: "read",
     path: "/notes.md",
     content,
     truncated,
-    chars,
-    bytes: chars,
+    bytes,
   });
 
   it("refuses a file too long for one read instead of giving its beginning as if it were the whole", async () => {

@@ -42,6 +42,7 @@ export interface QueuedMessageInlineEditor {
   content: ReactNode;
   queuedMessageId: string;
   queuedMessageIndex: number;
+  onCollapse: () => void;
   onDismiss: () => void;
 }
 

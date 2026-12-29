@@ -8,6 +8,7 @@ import { directive as directiveSyntax } from "micromark-extension-directive";
 import type { Extension } from "micromark-util-types";
 import type { Processor } from "unified";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount.js";
+import { VoiceFieldScope } from "@/lib/voice-field-scope";
 import { useNavigate } from "react-router-dom";
 import { useSetAtom } from "jotai";
 import {
@@ -528,12 +529,14 @@ const MountedMessageDirectiveView = memo(function MountedMessageDirectiveView({
       slotId={slot.id}
       crashFallback={source}
     >
-      <Component
-        attributes={attributes}
-        source={source}
-        message={message}
-        openWorkspaceFile={openWorkspaceFile}
-      />
+      <VoiceFieldScope id={message.id}>
+        <Component
+          attributes={attributes}
+          source={source}
+          message={message}
+          openWorkspaceFile={openWorkspaceFile}
+        />
+      </VoiceFieldScope>
     </PluginSlotMount>
   );
 });

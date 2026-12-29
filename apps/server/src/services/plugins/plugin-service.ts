@@ -66,6 +66,7 @@ import {
 import { buildPluginApp, createPluginDevLoop } from "@bb/plugin-build";
 import { getPluginBuildToolchain } from "./build-toolchain.js";
 import { buildMutablePluginHost } from "./mutable-plugin-artifacts.js";
+import { pluginHostRuntimeDirectory } from "./plugin-host-snapshot.js";
 import {
   marketplacePublisherLabel,
   pluginPublisherLabel,
@@ -613,6 +614,7 @@ interface PendingMentionSearch {
 }
 const DEFAULT_MENTION_RESOLVE_TIMEOUT_MS = 10_000;
 const DEFAULT_PROVIDER_ENV_RESOLVE_TIMEOUT_MS = 5_000;
+const DEFAULT_THREAD_PROVIDER_ENV_RESOLVE_TIMEOUT_MS = 20_000;
 const DEFAULT_STABILIZATION_WINDOW_MS = 30_000;
 const DEFAULT_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const SCHEDULE_SWEEP_BATCH_SIZE = 100;
@@ -808,6 +810,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     deps.mentionResolveTimeoutMs ?? DEFAULT_MENTION_RESOLVE_TIMEOUT_MS;
   const providerEnvResolveTimeoutMs =
     deps.providerEnvResolveTimeoutMs ?? DEFAULT_PROVIDER_ENV_RESOLVE_TIMEOUT_MS;
+  const threadProviderEnvResolveTimeoutMs =
+    deps.providerEnvResolveTimeoutMs ??
+    DEFAULT_THREAD_PROVIDER_ENV_RESOLVE_TIMEOUT_MS;
+  const providerEnvPluginIds = new Map<string, Set<string>>();
   const stabilizationWindowMs =
     deps.stabilizationWindowMs ?? DEFAULT_STABILIZATION_WINDOW_MS;
   const artifactRetentionMs =
@@ -1636,11 +1642,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     forgetMutableRoot(row.rootDir);
     deletePluginSchedules(deps.db, row.id);
     deleteAllPluginSettings(deps.db, row.id);
-    for (const part of ["secrets", "files"] as const) {
-      await rm(pluginDirectory(deps.dataDir, row.id, part), {
-        recursive: true,
-        force: true,
-      });
+    for (const directory of [
+      pluginDirectory(deps.dataDir, row.id, "secrets"),
+      pluginDirectory(deps.dataDir, row.id, "files"),
+      pluginHostRuntimeDirectory(deps.dataDir, row.id),
+    ]) {
+      await rm(directory, { recursive: true, force: true });
     }
   }
 
@@ -3086,9 +3093,29 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     async resolveProviderEnv({ providerId, context }) {
       const entries: PluginResolvedProviderEnv["entries"] = [];
       const ownerByName = new Map<string, string>();
+      const timeoutMs =
+        context.threadId === null
+          ? providerEnvResolveTimeoutMs
+          : threadProviderEnvResolveTimeoutMs;
+      const skipOrRefuse = (pluginId: string) => {
+        if (context.threadId === null) return;
+        throw new ApiError(
+          503,
+          "provider_environment_unavailable",
+          `Plugin "${pluginId}" did not supply the environment for ${providerId}, so bb did not start the turn. Try again. If it keeps failing, check or disable the plugin.`,
+          true,
+        );
+      };
+      const knownPluginIds =
+        providerEnvPluginIds.get(providerId) ?? new Set<string>();
+      providerEnvPluginIds.set(providerId, knownPluginIds);
       for (const [pluginId, plugin] of loaded) {
         const resolve = plugin.handle.providerEnvResolvers.get(providerId);
-        if (resolve === undefined) continue;
+        if (resolve === undefined) {
+          knownPluginIds.delete(pluginId);
+          continue;
+        }
+        knownPluginIds.add(pluginId);
         const outcome = await invokeWrapped(
           plugin,
           `provider environment for ${providerId}`,
@@ -3097,11 +3124,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
               Promise.resolve(resolve(context)).then((value) =>
                 validatePluginProviderEnvEntries(value),
               ),
-              providerEnvResolveTimeoutMs,
-              `timed out after ${providerEnvResolveTimeoutMs}ms`,
+              timeoutMs,
+              `timed out after ${timeoutMs}ms`,
             ),
         );
-        if (!outcome.ok) continue;
+        if (!outcome.ok) {
+          skipOrRefuse(pluginId);
+          continue;
+        }
         for (const entry of outcome.value) {
           const earlierPluginId = ownerByName.get(entry.name);
           if (earlierPluginId !== undefined) {
@@ -3124,6 +3154,19 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             reason: entry.reason,
             recordValue: entry.recordValue ?? false,
           });
+        }
+      }
+      for (const pluginId of knownPluginIds) {
+        if (loaded.has(pluginId)) continue;
+        const row = getInstalledPlugin(deps.db, pluginId);
+        if (
+          row?.enabled &&
+          (suspendedPluginIds.has(pluginId) ||
+            getStatus(row).status !== "disabled")
+        ) {
+          skipOrRefuse(pluginId);
+        } else {
+          knownPluginIds.delete(pluginId);
         }
       }
       return { entries };

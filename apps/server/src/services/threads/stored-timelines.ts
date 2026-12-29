@@ -55,6 +55,7 @@ export type StoredTimelineDeps = Pick<
 
 export interface StoredTimelines {
   cleanupSweep(now: number): ItemSweep;
+  catchUp(threadId: string): Promise<void> | null;
   answer<T>(
     thread: Thread,
     answerFrom: (source: TimelineRowSource) => T | null,
@@ -231,6 +232,61 @@ export function createStoredTimelines(
       if (now - usedAt >= RELEASE_UNUSED_AFTER_MS) {
         followedByThreadId.delete(threadId);
       }
+    }
+  }
+
+  async function fill(followed: FollowedThread): Promise<boolean> {
+    const { threadId } = followed;
+    while (followed.nextSequence < endSequenceOf(threadId)) {
+      if (!isCurrent(followed)) return false;
+      runEventLoopWorkSync(`timeline-fill ${threadId}`, () =>
+        readSlice(followed, endSequenceOf(threadId)),
+      );
+      await nextEventLoopTurn();
+      await waitForUnspentEventLoopTurn();
+      if (!db.$client.open) return false;
+    }
+    dropLeastRecentlyRead(followed);
+    return true;
+  }
+
+  function followedFarBehind(threadId: string): FollowedThread | null {
+    if (!db.$client.open) return null;
+    try {
+      if (!isEnabled() || rejectedThreadIds.has(threadId)) return null;
+      const thread = getThread(db, threadId);
+      if (thread === null || thread.deletedAt !== null) return null;
+      const kept = readKept(thread);
+      return "followed" in kept &&
+        kept.followed.usable &&
+        kept.endSequence - kept.followed.nextSequence > FILL_AT_ONCE_SEQUENCES
+        ? kept.followed
+        : null;
+    } catch (error) {
+      deps.logger.warn(
+        {
+          threadId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        "Could not catch up a kept thread timeline",
+      );
+      return null;
+    }
+  }
+
+  async function fillFarBehind(first: FollowedThread): Promise<void> {
+    let followed: FollowedThread | null = first;
+    for (
+      let attempt = 0;
+      followed !== null && attempt < MAX_FILL_ATTEMPTS;
+      attempt += 1
+    ) {
+      try {
+        await fill(followed);
+      } catch (error) {
+        giveUp(followed, error);
+      }
+      followed = followedFarBehind(first.threadId);
     }
   }
 
@@ -427,15 +483,7 @@ export function createStoredTimelines(
       describeStoredTimelineProjection(deps, thread),
     );
     try {
-      while (followed.nextSequence < endSequenceOf(threadId)) {
-        if (!isCurrent(followed)) return;
-        runEventLoopWorkSync(`timeline-fill ${threadId}`, () =>
-          readSlice(followed, endSequenceOf(threadId)),
-        );
-        await nextEventLoopTurn();
-        await waitForUnspentEventLoopTurn();
-      }
-      dropLeastRecentlyRead(followed);
+      if (!(await fill(followed))) return;
       const settled = readPreparableThread(threadId);
       if (
         settled === null ||
@@ -494,12 +542,11 @@ export function createStoredTimelines(
     if (message.changes.includes("status-changed")) prepareLater(message.id);
   });
 
-  function read(thread: Thread): TimelineRowSource | null {
-    if (!isEnabled()) {
-      followedByThreadId.clear();
-      return null;
-    }
-    if (rejectedThreadIds.has(thread.id)) return null;
+  function readKept(
+    thread: Thread,
+  ):
+    | { saved: TimelineRowSource }
+    | { endSequence: number; followed: FollowedThread } {
     forgetAfterOutsideWrite();
     const projection = describeStoredTimelineProjection(deps, thread);
     const endSequence = endSequenceOf(thread.id);
@@ -510,9 +557,21 @@ export function createStoredTimelines(
       followed.generation !== getThreadTimelineGeneration(thread.id)
     ) {
       const saved = readSaved(thread, projection, endSequence);
-      if (saved !== null) return saved;
+      if (saved !== null) return { saved };
     }
-    return readFollowed(follow(thread.id, projection), thread, endSequence);
+    return { endSequence, followed: follow(thread.id, projection) };
+  }
+
+  function read(thread: Thread): TimelineRowSource | null {
+    if (!isEnabled()) {
+      followedByThreadId.clear();
+      return null;
+    }
+    if (rejectedThreadIds.has(thread.id)) return null;
+    const kept = readKept(thread);
+    return "saved" in kept
+      ? kept.saved
+      : readFollowed(kept.followed, thread, kept.endSequence);
   }
 
   return {
@@ -528,6 +587,10 @@ export function createStoredTimelines(
         });
         return null;
       }
+    },
+    catchUp(threadId) {
+      const followed = followedFarBehind(threadId);
+      return followed === null ? null : fillFarBehind(followed);
     },
     cleanupSweep(now) {
       releaseUnused(now);

@@ -57,8 +57,8 @@ export type MachineHostClient = Client<typeof MachineHost>;
 
 const READ_CHARS = MAX_READ_CHARS.toLocaleString("en-US");
 
-export function tooLongToReadText(path: string, chars: number): string {
-  return `${path} has ${chars.toLocaleString("en-US")} characters, more than the ${READ_CHARS} one read returns, so nothing was read. Take what you need of it with bash (grep, sed -n), or read it in parts: offset 0 first, then the next_offset of each part until it is null. To change it, use edit, which works on the whole file.`;
+export function tooLongToReadText(path: string, bytes: number): string {
+  return `${path} (${bytes.toLocaleString("en-US")} bytes) has more than the ${READ_CHARS} characters one read returns, so nothing was read. Take what you need of it with bash (grep, sed -n), or read it in parts: offset 0 first, then the next_offset of each part until it is null. To change it, use edit, which works on the whole file.`;
 }
 
 export interface StopLedger {
@@ -973,7 +973,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       }
       if (result.truncated && offset === undefined) {
         return {
-          output: text(tooLongToReadText(result.path, result.chars)),
+          output: text(tooLongToReadText(result.path, result.bytes)),
           isError: true,
           details: { machine: memo.machineName, path: result.path },
         };
@@ -985,7 +985,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         output: text(
           nextOffset === null
             ? result.content
-            : `${result.content}\n[The file has ${result.chars} characters. Read on with offset ${nextOffset}.]`,
+            : `${result.content}\n[The file has ${result.bytes} bytes. Read on with offset ${nextOffset}.]`,
         ),
         structuredOutput: {
           path: result.path,

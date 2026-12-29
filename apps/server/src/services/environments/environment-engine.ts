@@ -1683,9 +1683,12 @@ export function providerLifecycleSweep(
     concurrency: Number.POSITIVE_INFINITY,
     list: () =>
       listEnvironmentProviders().flatMap((record) =>
-        listProviderLifecycleEnvironments(deps.db, record.provider.id, {
+        listProviderLifecycleEnvironments(deps.db, {
+          providerId: record.provider.id,
           pluginId: record.pluginId,
-          teardownMessage: PROVIDER_OWNER_MISMATCH_MESSAGE,
+          blockedTeardownMessage: PROVIDER_OWNER_MISMATCH_MESSAGE,
+          retireGraceMs: record.provider.policy.retireGraceMs,
+          now: Date.now(),
         }),
       ),
     key: (row) => row.id,

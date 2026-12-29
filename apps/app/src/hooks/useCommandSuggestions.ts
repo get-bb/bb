@@ -19,6 +19,7 @@ interface UseCommandSuggestionsArgs {
   builtinCommands?: readonly ProviderCommandSuggestion[];
   environmentId: string | null;
   hostId?: string | null;
+  threadId?: string | null;
   query: string | null;
 }
 
@@ -197,6 +198,7 @@ export function useCommandSuggestions(
       providerId: args.providerId,
       environmentId: args.environmentId,
       hostId: args.hostId ?? null,
+      threadId: args.threadId ?? null,
     },
     { enabled: isActive },
   );

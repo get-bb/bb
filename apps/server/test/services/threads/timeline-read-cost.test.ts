@@ -9,7 +9,6 @@ import {
   vi,
 } from "vitest";
 import { setExperiments } from "@bb/db";
-import { createMigratedConnection } from "@bb/db/testing";
 import { isThreadTimelineDelta } from "@bb/server-contract";
 import { readJson } from "../../helpers/json.js";
 import { createMockHubSocket } from "../../helpers/mock-hub-socket.js";
@@ -27,86 +26,7 @@ import {
   type Rng,
   type ThreadLog,
 } from "./timeline-guard-harness.js";
-
-interface CountedStatement {
-  all(...params: unknown[]): unknown[];
-  get(...params: unknown[]): unknown;
-  iterate(...params: unknown[]): IterableIterator<unknown>;
-}
-
-interface PreparingDatabase {
-  prepare(source: string): CountedStatement;
-}
-
-interface RowCounter {
-  measure(work: () => Promise<void>): Promise<number>;
-  restore(): void;
-}
-
-function installRowCounter(): RowCounter {
-  const probe = createMigratedConnection().$client;
-  const prototype: PreparingDatabase = Object.getPrototypeOf(probe);
-  probe.close();
-  const originalPrepare = prototype.prepare;
-  let counting = false;
-  let rows = 0;
-  const record = (count: number) => {
-    if (counting) rows += count;
-  };
-  prototype.prepare = function prepare(
-    this: PreparingDatabase,
-    source: string,
-  ) {
-    const statement = originalPrepare.call(this, source);
-    const all = statement.all.bind(statement);
-    const get = statement.get.bind(statement);
-    const iterate = statement.iterate.bind(statement);
-    Object.defineProperty(statement, "all", {
-      configurable: true,
-      writable: true,
-      value: (...params: unknown[]) => {
-        const result = all(...params);
-        record(result.length);
-        return result;
-      },
-    });
-    Object.defineProperty(statement, "get", {
-      configurable: true,
-      writable: true,
-      value: (...params: unknown[]) => {
-        const result = get(...params);
-        record(result === undefined ? 0 : 1);
-        return result;
-      },
-    });
-    Object.defineProperty(statement, "iterate", {
-      configurable: true,
-      writable: true,
-      value: function* (...params: unknown[]) {
-        for (const row of iterate(...params)) {
-          record(1);
-          yield row;
-        }
-      },
-    });
-    return statement;
-  };
-  return {
-    async measure(work) {
-      rows = 0;
-      counting = true;
-      try {
-        await work();
-        return rows;
-      } finally {
-        counting = false;
-      }
-    },
-    restore() {
-      prototype.prepare = originalPrepare;
-    },
-  };
-}
+import { installRowCounter, type RowCounter } from "./timeline-row-counter.js";
 
 const HISTORY_EVENTS = 6_000;
 const RECENT_STEPS = 600;

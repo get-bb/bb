@@ -34,7 +34,8 @@ const AUTOMATION_RUN_COLUMNS = `id, automation_id AS automationId, run_mode AS r
   thread_id AS threadId, status, trigger, skip_reason AS skipReason,
   error, output, exit_code AS exitCode,
   idempotency_key AS idempotencyKey, scheduled_for AS scheduledFor,
-  started_at AS startedAt, finished_at AS finishedAt`;
+  started_at AS startedAt, finished_at AS finishedAt,
+  failed_request_id AS failedRequestId`;
 
 export type Db = Database.Database;
 
@@ -96,6 +97,7 @@ export interface AutomationRunRow {
   scheduledFor: number;
   startedAt: number;
   finishedAt: number | null;
+  failedRequestId: string | null;
 }
 
 type DecodedAutomationRow =
@@ -237,6 +239,7 @@ export const migrations = [
      WHERE status = 'running';`,
   `DROP TABLE IF EXISTS automation_thread_marks;`,
   `ALTER TABLE automations ADD COLUMN user_id TEXT;`,
+  `ALTER TABLE automation_runs ADD COLUMN failed_request_id TEXT;`,
 ];
 
 function automationRetryDelayMs(consecutiveFailures: number): number {
@@ -966,6 +969,16 @@ export function setAutomationRunThread(
     args.runId,
   );
   return getAutomationRun(db, args.runId);
+}
+
+export function setAutomationRunFailedRequest(
+  db: Db,
+  args: { runId: string; requestId: string },
+): void {
+  statement(
+    db,
+    `UPDATE automation_runs SET failed_request_id = ? WHERE id = ?`,
+  ).run(args.requestId, args.runId);
 }
 
 export function listRunningAutomationRuns(db: Db): AutomationRunRow[] {

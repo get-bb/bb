@@ -12,6 +12,7 @@ export const sessionSchema = z
     state: z.enum(["ready", "stopped", "closed"]),
     createdAt: z.number().int(),
     expiresAt: z.number().int(),
+    tabId: idSchema.optional(),
   })
   .strict();
 export type Session = z.infer<typeof sessionSchema>;
