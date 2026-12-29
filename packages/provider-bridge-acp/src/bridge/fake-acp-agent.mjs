@@ -154,6 +154,8 @@
  * - "run-command:<ms>"           → run a command for <ms>, then finish it and
  *                                  the prompt; with "then-hang", hang after the
  *                                  command until cancelled
+ * - "silent-start:<text>"        → stay silent for 400 ms, and exit with code 70
+ *                                  if a cancel arrives in that time
  * - "stop-reason:<reason>"       → end the turn with that stop reason
  * - "advertise-commands"         → advertise two slash commands, twice
  * - "ask-grok-question"          → ask two questions with Grok Build's
@@ -315,6 +317,7 @@ const fakeModels = [
 ];
 
 let activePromptId = null;
+let initializingPromptId = null;
 let permissionRequestCount = 0;
 let stuckAfterCancel = false;
 let nextAgentRequestId = 1000;
@@ -1136,6 +1139,10 @@ async function handlePrompt(message) {
         status: "in_progress",
       });
     }, UNPROMPTED_DELAY_MS);
+  } else if (text.startsWith("silent-start:")) {
+    initializingPromptId = message.id;
+    await sleep(400);
+    initializingPromptId = null;
   } else if (text.includes("end-silently")) {
     notifyUpdate({ sessionUpdate: "usage_update", used: 100, size: 1000 });
   } else if (/run-command:(\d+)/.test(text)) {
@@ -1779,6 +1786,9 @@ async function handleMessage(message) {
       return;
     }
     case "session/cancel":
+      if (initializingPromptId !== null) {
+        process.exit(70);
+      }
       if (ignoreCancel) {
         // An agent that never settles a cancelled prompt.
         return;
