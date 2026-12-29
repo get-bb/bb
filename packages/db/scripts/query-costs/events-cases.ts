@@ -49,6 +49,7 @@ import {
   findStoredItemTurnIdInRange,
   getStoredItemTreeSequenceRange,
   getStoredProviderSession,
+  getStoredTurnRequestEventBefore,
   getStoredTurnRequestEventForTurn,
   hasTimelineGroupingContextChangesInRange,
   getTurnFinalAgentMessageEventRow,
@@ -630,6 +631,15 @@ const LIVE_TURN_COST_CASES: readonly QueryCostCase[] = [
     variant: LIVE_TURN,
     run: (db, fixture) =>
       getLastStoredTurnRequestEvent(db, fixture.liveTurn.threadId),
+  },
+  {
+    name: `${EVENTS}#getStoredTurnRequestEventBefore`,
+    variant: LIVE_TURN,
+    run: (db, fixture) =>
+      getStoredTurnRequestEventBefore(db, {
+        beforeSequence: Number.MAX_SAFE_INTEGER,
+        threadId: fixture.liveTurn.threadId,
+      }),
   },
   {
     name: `${EVENTS}#listCommandItemDataByItemIds`,

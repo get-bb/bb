@@ -152,6 +152,7 @@ import {
 import {
   hasThreadStartTurnRequest,
   listThreadIdsAwaitingTurnRequestAnswers,
+  listThreadIdsWithOverdueUnreadSteers,
   listThreadIdsWithOwedStopForHost,
   listThreadIdsWithTurnRequestsForHost,
   readThreadRunState,
@@ -655,6 +656,11 @@ const RUN_STATE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   {
     name: `${RUN_STATE}#listThreadIdsAwaitingTurnRequestAnswers`,
     run: (db) => listThreadIdsAwaitingTurnRequestAnswers(db),
+  },
+  {
+    name: `${RUN_STATE}#listThreadIdsWithOverdueUnreadSteers`,
+    run: (db) =>
+      listThreadIdsWithOverdueUnreadSteers(db, { before: Date.now() }),
   },
   {
     name: `${RUN_STATE}#listThreadIdsWithOwedStopForHost`,
