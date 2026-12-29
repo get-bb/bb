@@ -83,6 +83,13 @@
  *                              `_session/steering` with `promptRequired`
  * - FAKE_ACP_STEERING=refuse → advertise steering but fail every
  *                              `_session/steering` request
+ * - FAKE_ACP_STEERING=inject-after-prompt | refuse-after-prompt
+ *                            → answer `_session/steering` once the running
+ *                              prompt has ended
+ * - FAKE_ACP_STEERING=silent → never answer `_session/steering`
+ * - FAKE_ACP_STEERING=unreadable
+ *                            → answer with a result that has no outcome
+ * - FAKE_ACP_STEERING=exit   → exit with code 7 on `_session/steering`
  * - FAKE_ACP_STEERING=grok   → take Grok Build's `_x.ai/interject`
  * - FAKE_ACP_STEERING=fx     → take fx's `session/prompt` marked
  *                              `_meta.fx.steer`, answered when the running
@@ -250,6 +257,11 @@ const advertisesSessionSteering = [
   "inject",
   "prompt-required",
   "refuse",
+  "inject-after-prompt",
+  "refuse-after-prompt",
+  "silent",
+  "unreadable",
+  "exit",
 ].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -1752,7 +1764,29 @@ async function handleMessage(message) {
         firstSteerGate = undefined;
         while (!existsSync(gate)) await sleep(10);
       }
-      if (steering === "refuse") {
+      if (steering === "silent") {
+        return;
+      }
+      if (steering === "exit") {
+        process.exit(7);
+      }
+      if (steering === "unreadable") {
+        send({ jsonrpc: "2.0", id: message.id, result: { ok: true } });
+        return;
+      }
+      if (steering?.endsWith("-after-prompt")) {
+        while (activePromptId !== null) await sleep(20);
+        await sleep(100);
+      }
+      if (steering === "inject-after-prompt") {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
+        });
+        return;
+      }
+      if (steering === "refuse" || steering === "refuse-after-prompt") {
         send({
           jsonrpc: "2.0",
           id: message.id,
