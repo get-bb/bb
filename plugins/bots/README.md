@@ -6,7 +6,7 @@ A Bot is a normal bb thread backed by an isolated bb harness conversation. This 
 
 From this checkout run `pnpm install`, then `pnpm dev`. Open the app address printed by the dev runner. Use Settings → Experiments → **bb harness**, then sign in under Settings → Plugins → **bb harness**. Bots share its model catalog and sign-ins. For local UI testing without an account, start with `BB_HARNESS_ECHO=1 pnpm dev` and select Echo. Echo repeats messages instead of interpreting instructions.
 
-1. New thread → model picker → **Bot** (green sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed changes. Normal thread rename and pin work too.
+1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed changes. Normal thread rename and pin work too.
 2. Click the little character next to the title. Choose Plush, Pop or Pixel, customize the look and save it. Reopen the thread to see the saved character.
 3. Open the right panel → Info → **Bot** → **Edit bot**. Add instructions or memory, or enable one recurring prompt. To test quickly with Echo, use one minute and “Check on the garden.” Leave the server running. A check normally appears within 15 seconds of its due time. Pause or remove it when done.
 
