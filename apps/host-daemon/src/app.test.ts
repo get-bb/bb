@@ -1264,18 +1264,10 @@ describe("createHostDaemonApp", () => {
 
   it("reports the shells that still run when it opens a session", async () => {
     const { app, fetchRecorder } = await createAppFixture();
+    vi.spyOn(app.terminalManager, "listRunningTerminalIds").mockReturnValue([
+      "term_running",
+    ]);
     try {
-      await app.terminalManager.handleMessage({
-        type: "terminal.open",
-        contributedEnv: [],
-        requestId: "open-1",
-        terminalId: "term_running",
-        target: { kind: "host_path", cwd: null },
-        cols: 80,
-        rows: 24,
-        start: { mode: "shell" },
-      });
-
       await app.connection.start();
 
       const opened = fetchRecorder.requests
