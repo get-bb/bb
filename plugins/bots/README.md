@@ -19,3 +19,10 @@ Pause prevents new checks, not work already submitted. Use normal thread control
 The Bot has web search (when supported by your account) and a settings tool. In-chat changes to the thread title, a memory note, or the recurring check require an explicit answer. It doesn't inherit the normal harness's machine access, shell, bb SDK, or arbitrary plugin tools. Notes and instructions are sent to the model on future turns. Don't store secrets here. The interval is in minutes; this isn't a calendar scheduler.
 
 The server plugin consumes `HarnessAgents` from `@get-bb/plugins/bb-harness` with the 1.0 plugin API. The harness owns the model sessions and Pi storage, and Bots owns the profile service, scheduler and UI. The plugin's [skill](skills/bots/SKILL.md) covers the CLI and service methods.
+
+## Prompt caching
+
+The policy and tool declarations stay fixed. Title, persona, notes and recurring
+check are independently updated [harness prompt sections](../bb-harness/README.md#keep-the-prefix-stable).
+The UTC time travels with each new input, not in the system prefix. Old messages
+keep their original time. A change to a note does not erase it from prior turns.

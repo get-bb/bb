@@ -3,6 +3,8 @@ import {
   installAiServices,
   installBbHarnessPlugin,
   lastAnswer,
+  setSeam,
+  type EchoAsked,
   listen,
   toolLine,
 } from "../helpers/bb-harness.js";
@@ -23,6 +25,18 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
   });
   const stop = await listen(harness);
   try {
+    const requests: EchoAsked[] = [];
+    setSeam({
+      echo: {
+        answer(request) {
+          if (
+            JSON.stringify(request.messages).includes("You are a personal bot")
+          )
+            requests.push(request);
+          return undefined;
+        },
+      },
+    });
     await installAiServices(harness);
     await installBbHarnessPlugin(harness);
     const bots = await harness.pluginService.install("builtin:bots", {
@@ -46,6 +60,16 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     );
     await waitForTimeline(harness, thread.id, "echo: hello Moss", 10000);
     await waitForStatus(harness, thread.id, "idle");
+    const first = requests.at(-1)!;
+    const system = (request: EchoAsked) =>
+      request.messages.filter((m) => m.role === "system");
+    expect(system(first)).toHaveLength(1);
+    expect(JSON.stringify(system(first))).not.toContain("Current UTC time:");
+    expect(JSON.stringify(first.messages.at(-1))).toContain(
+      "Current UTC time:",
+    );
+    expect(first.options?.cacheRetention).toBe("long");
+    expect(first.options?.sessionId).toBeTruthy();
     const call = (member: string, input?: object) =>
       api<{ result: unknown }>(harness, "POST", "/plugins/services/call", {
         service: "bots",
@@ -63,7 +87,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       harness,
       thread.id,
       toolLine("configure_bot", {
-        text: JSON.stringify({ remember: "Earl Grey" }),
+        change: { remember: "Earl Grey" },
       }),
     );
     const pending = await waitFor("approval", async () => {
@@ -74,6 +98,16 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       );
       return list.find((question) => question.status === "pending");
     });
+    const second = requests.at(-1)!;
+    expect(second.options).toEqual(first.options);
+    expect(system(second)).toEqual(system(first));
+    expect(second.messages.slice(0, first.messages.length)).toEqual(
+      first.messages,
+    );
+    expect(JSON.stringify(second.messages.at(-1))).toContain("tea");
+    expect(JSON.stringify(second.messages.at(-1))).toContain(
+      "Current UTC time:",
+    );
     expect((await call("profile")).result).toMatchObject({ memory: "tea" });
     await api(
       harness,
@@ -121,6 +155,10 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await send(harness, thread.id, "/content");
     await waitForTimeline(harness, thread.id, "content: ", 20000);
     await waitForStatus(harness, thread.id, "idle", 20000);
+    const resumed = requests.at(-1)!;
+    expect(system(resumed)).toEqual(system(first));
+    expect(JSON.stringify(resumed.messages.at(-1))).toContain("(paused)");
+    expect(JSON.stringify(resumed.messages.at(-1))).not.toContain("Earl Grey");
     const history = lastAnswer(harness, thread.id);
     expect(history).toContain("hello Moss");
     expect(history).toContain("Scheduled check-in");
@@ -128,6 +166,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       history.indexOf("check the garden"),
     );
   } finally {
+    setSeam({});
     vi.restoreAllMocks();
     await stop();
     await harness.cleanup();

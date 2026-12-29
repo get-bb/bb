@@ -1,13 +1,18 @@
 import { join } from "node:path";
-import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
-import { obj, str } from "@earendil-works/pi-schema";
+import type {
+  ConversationId,
+  ToolRegistration,
+} from "@earendil-works/pi-durable";
+import { z } from "zod";
 import type {
   Client,
   People,
   ServerBridge,
   ServerBridgeHost,
 } from "@get-bb/plugin";
-import type { AgentProfile } from "../contract.js";
+import { settingsSchema, turnSchema, type AgentProfile } from "../contract.js";
+import { agentHooks } from "./agent-hooks.js";
+import { createPromptSections } from "./prompt-sections.js";
 import { createServerHarness, type ServerHarness } from "./harness.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import { createAttachments, type AttachmentsArgs } from "./attachments.js";
@@ -34,6 +39,27 @@ interface Runtime {
   active: Map<string, Promise<PiBridge | null>>;
 }
 
+const toolSchema = z.object({
+  name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  description: z.string().min(1),
+  replay: z.enum(["unsafe", "safe"]).default("unsafe"),
+  executionMode: z.enum(["parallel", "sequential"]).optional(),
+  outputLimits: z
+    .strictObject({
+      maxBytes: z.int().positive().optional(),
+      maxLines: z.int().positive().optional(),
+      retain: z.enum(["head", "tail"]).optional(),
+    })
+    .optional(),
+});
+const resultSchema = z.union([
+  z.string(),
+  z.strictObject({
+    text: z.string(),
+    isError: z.boolean().optional(),
+    terminate: z.boolean().optional(),
+  }),
+]);
 const closing = new Map<string, Promise<void>>();
 export function agentBridge(args: Runtime): ServerBridge {
   const { providerId, active, models, profile, host, log } = args;
@@ -57,46 +83,86 @@ export function agentBridge(args: Runtime): ServerBridge {
     shrink: args.shrink,
   });
   attachments.use(host);
-  const tools = [args.search];
-  const action = profile.action;
-  if (action) {
-    const parameters = obj({ text: str() });
-    const tool = defineTool<typeof parameters>({
-      name: action.name,
-      description: action.description,
-      parameters,
-      replay: "unsafe",
-      async execute({ text }, api) {
-        const id = await threadOf(api.conversationId);
-        if (!id) throw new Error("No thread for agent action");
-        return {
-          output: [{ type: "text", text: await action.execute(id, text) }],
-        };
+  const { stream, ...settings } = settingsSchema.parse(profile.settings ?? {});
+  const instructions = z.string().parse(profile.instructions);
+  async function scoped<T>(
+    id: ConversationId,
+    fn: (thread: string) => T | Promise<T>,
+  ): Promise<T> {
+    const thread = await threadOf(id);
+    if (!thread) throw new Error("Detached agent");
+    await allowed(thread);
+    const value = await args.actAs({ thread }, async () => fn(thread));
+    signal.throwIfAborted();
+    return value;
+  }
+  const tools: AgentTool[] = [];
+  if (profile.webSearch === true) {
+    const { tool, presenter } = args.search;
+    tools.push({
+      presenter,
+      tool: {
+        ...tool,
+        execute: (input, api, context) =>
+          scoped(api.conversationId, () => tool.execute(input, api, context)),
       },
-    }) as ToolRegistration;
+    });
+  }
+  for (const custom of profile.tools ?? []) {
+    const options = toolSchema.parse(custom);
+    if (tools.some((t) => t.tool.name === options.name))
+      throw new Error("Duplicate agent tool: " + options.name);
+    const tool: ToolRegistration = {
+      ...options,
+      parameters: structuredClone(custom.parameters),
+      execute: (input, api, context) =>
+        scoped(api.conversationId, async (threadId) => {
+          const callSignal = context.abortSignal
+            ? AbortSignal.any([signal, context.abortSignal])
+            : signal;
+          callSignal.throwIfAborted();
+          const result = resultSchema.parse(
+            await custom.execute(input, {
+              threadId,
+              callId: api.callId,
+              signal: callSignal,
+              output(text) {
+                callSignal.throwIfAborted();
+                api.output(text);
+              },
+            }),
+          );
+          callSignal.throwIfAborted();
+          const { text, isError, terminate } =
+            typeof result === "string" ? { text: result } : result;
+          return {
+            output: [{ type: "text", text }],
+            ...(isError ? { isError } : {}),
+            ...(terminate ? { control: { terminate } } : {}),
+          };
+        }),
+    };
     tools.push({ tool, presenter: DEFAULT_TOOL_PRESENTER });
   }
   const extension = {
     name: "bb.restricted-agent",
-    tools: tools.map(({ tool }): ToolRegistration => ({
-      ...tool,
-      execute: async (input, api, context) => {
-        const thread = await threadOf(api.conversationId);
-        if (!thread) throw new Error("Detached agent");
-        await allowed(thread);
-        return args.actAs({ thread }, () => tool.execute(input, api, context));
-      },
-    })),
-    hooks: [attachments.hook],
+    tools: tools.map(({ tool }) => tool),
+    hooks: [attachments.hook, ...agentHooks(profile.hooks ?? {}, scoped)],
   };
+  const prompts = createPromptSections({
+    harness: () => server.current(),
+    resolveModel: (ref) => models.models.getModel(ref.provider, ref.modelId),
+    install: (ext) => server.install(ext),
+  });
   let bridge: PiBridge;
   function mount() {
     server = createServerHarness({
       directory,
-      extensions: [extension],
+      extensions: [extension, prompts.coreExtension],
+      settings,
       resolveModels: () => models.models,
       compaction: { modelOverrides: largeWindowOverrides(() => models.models) },
-      stream: { cacheRetention: CACHE_RETENTION },
+      stream: { cacheRetention: CACHE_RETENTION, ...stream },
       onReport: reportProblem(log),
       onReopenedLate: () => {
         if (!signal.aborted)
@@ -124,15 +190,39 @@ export function agentBridge(args: Runtime): ServerBridge {
         sessionOptionsFor: (model) => models.accountOptionsFor(model),
       },
       messageFor: attachments.messageFor,
-      agentChange: async ({ conversation }) => {
-        const thread = await threadOf(conversation.id);
-        if (!thread) throw new Error("No thread for agent");
-        await allowed(thread);
-        const instructions = await args.actAs({ thread }, () =>
-          profile.instructions(thread),
+      restorePrompt: prompts.restore,
+      agentChange: async ({ conversation, model }) => {
+        const turn = turnSchema.parse(
+          (await scoped(conversation.id, (thread) =>
+            profile.prepareTurn?.(thread, { ...model }),
+          )) ?? {},
         );
+        const prompt = await prompts.prepareTurn({
+          conversation,
+          model,
+          mode: "direct",
+          core: instructions,
+          more: Object.entries(turn.sections ?? {}).map(([key, content]) => ({
+            key: "agent-" + key,
+            content,
+          })),
+          toolExtensions: [extension],
+        });
         signal.throwIfAborted();
-        return { instructions, extensions: [extension] };
+        const environmentUpdate = [
+          prompt.environmentUpdate,
+          turn.context &&
+            "<turn-context>\n" + turn.context + "\n</turn-context>",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+        return {
+          instructions: null,
+          extensions: [extension, ...prompt.extensions],
+          environmentUpdate: environmentUpdate || undefined,
+          maxTurns: turn.maxTurns ?? null,
+          compaction: turn.compaction ?? null,
+        };
       },
     });
 

@@ -426,3 +426,116 @@ either.
   the size it was made; the attached file itself is unchanged.
 
 What is not built yet is listed in [GAPS.md](./GAPS.md).
+
+## Using the runtime from another server provider
+
+Inject `HarnessAgents` from `@get-bb/plugins/bb-harness` in a server plugin
+gated by `bbHarness`. Register one server provider whose ID is the plugin ID.
+Use this factory in its provider registration:
+
+```ts
+import type { ServerBridgeHost } from "@get-bb/plugin";
+import { agentTool, HarnessAgents } from "@get-bb/plugins/bb-harness";
+import { z } from "zod";
+
+// Inside apply(ctx), with HarnessAgents and Threads injected:
+const serverBridge = (host: ServerBridgeHost) =>
+  ctx.bbHarnessAgents.createBridge(host, {
+    instructions: "Help the owner plan this project.",
+    webSearch: true,
+    async prepareTurn(threadId) {
+      const thread = await ctx.threads.get(threadId);
+      return {
+        sections: { title: "Title: " + thread.title },
+        context: "UTC: " + new Date().toISOString(),
+        maxTurns: 12,
+        compaction: { keepRecentTokens: 16000 },
+      };
+    },
+    tools: [
+      agentTool({
+        name: "estimate",
+        description: "Sum estimated task hours.",
+        input: z.strictObject({ hours: z.array(z.number().nonnegative()) }),
+        replay: "safe",
+        async execute({ hours }, { signal }) {
+          signal.throwIfAborted();
+          return String(hours.reduce((total, n) => total + n, 0));
+        },
+      }),
+    ],
+    settings: { toolExecution: "sequential", retry: { maxRetries: 2 } },
+  });
+```
+
+See
+[the Bots provider](../bots/server.ts) for a complete example. The caller
+owns its provider registration and UI; bb harness keeps its own model
+catalog, sign-ins, streaming, attachment handling and recovery. Each plugin
+gets a separate database under `agents/<plugin>/harness.sqlite`. No shell,
+machine, SDK, codemode or arbitrary plugin tools are inherited. Web search
+is opt-in. The thread must belong to the provider and act for the owner.
+
+### Keep the prefix stable
+
+- `instructions` is static. Keep tool names, order, descriptions and schemas
+  stable too. Providers may include all of these in their cache key.
+- `prepareTurn(threadId, model)` runs on a new submission, not on every
+  tool round or retry. Its `sections` field is a **complete** map
+  (lowercase keys starting with a letter, up to 64 letters, digits, hyphens
+  or underscores). Include the human-readable label in the content.
+  Omission removes a section. Pi sends changes in place where supported;
+  otherwise the harness freezes the leading prompt and places only the
+  changes with the next input. Compaction can establish a fresh baseline.
+- Put a clock and other per-turn information in `context`. It accompanies
+  just the new input, is persisted with it, and is not recomputed when old
+  messages are replayed. This is **not** a private channel. Never put secrets
+  in any prompt field. Edits or removals don't erase old conversation data.
+- The runtime requests long cache retention by default. Providers decide
+  cache eligibility, thresholds, lifetime and reuse. Model changes,
+  compaction and tool schema edits can require a new prefix.
+
+### Controls and callbacks
+
+- `settings` sets Pi runtime policy at mount: stream transport, timeouts,
+  cache retention, thinking budgets and provider retries; durable retry and
+  restart limits; progress persistence; context/document retention; tool
+  execution order, steering/follow-up queue modes and failed-run behavior.
+  The queue settings govern Pi, not bb's outer thread queue.
+  `prepareTurn` can set a tool-round ceiling (`maxTurns`) and compaction
+  settings, including exact `provider/modelId` overrides. Omit either to reset
+  to the runtime defaults. Use the bb picker for model and reasoning choices.
+- `agentTool` converts an object schema to JSON Schema and parses arguments
+  with Zod before execution. Tools get `threadId`, `callId`, an abort
+  `signal`, and `output(text)` for progress. Return text or
+  `{text, isError?, terminate?}`. A round terminates without another model
+  request only if every call asks to terminate. Set `outputLimits` and
+  `executionMode` per tool. Replay is unsafe by default: opt into `safe`
+  only for operations that may be repeated after a crash.
+- `hooks.beforeTool` returns `{block: reason}` to veto a tool, or undefined.
+  `afterTool` observes outcomes. `afterResponse` receives text, stop reason
+  and token counts (including `cacheRead` and `cacheWrite`) per provider
+  response, not just final answers. `onRunEnd` is best effort, not a durable
+  receipt. `beforeCompact` gets a text-only projection and can return
+  `{kind: "summary", summary}`, `{kind: "decline"}` or undefined to use
+  the built-in summarizer. Hooks run with thread authority, not raw access
+  to provider requests, Pi storage, or credentials.
+
+### What stays in bb harness
+
+The service is a projection of Pi Durable 1.12, not a second Pi session API.
+The plugin can set policy without owning the runtime or needing a Pi dependency.
+
+| Pi concept                              | Plugin boundary                                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Harness settings                        | `settings` plus per-turn compaction; the harness assembles extensions.                                         |
+| Agent model and thinking level          | The bb picker chooses them. `prepareTurn` sees the resolved provider and model ID.                             |
+| Tool registry and model-visible tools   | Fix the offered tools at mount. Gate calls in `beforeTool` rather than changing schemas each turn.             |
+| Request manipulation                    | Use sections and turn context, not provider payload rewrites, headers or credentials.                          |
+| Execution environment and durable tasks | No working directory, nested Pi task graph, raw document transactions or private provider handles are exposed. |
+
+Migrating from the branch's first implementation: replace the dynamic
+`instructions(threadId)` callback with a fixed string and `prepareTurn`,
+replace `action` with `tools: [agentTool(...)]`, and explicitly select
+`webSearch: true` if needed. The first turn after switching prompt formats
+can establish a new prefix. It doesn't start a new conversation.

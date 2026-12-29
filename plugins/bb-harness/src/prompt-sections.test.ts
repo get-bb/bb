@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -18,7 +21,10 @@ import {
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { agentTool, type AgentProfile } from "../contract.js";
+import { agentBridge } from "./agent-bridge.js";
 import { createBbTool } from "./bb-tool.js";
 import { CACHE_RETENTION } from "./cache-lifetimes.js";
 import {
@@ -1551,6 +1557,40 @@ describe("wire payloads on Tier 3 models (freeze-and-append + compaction)", () =
     }
   });
 
+  it("upgrades an existing raw Pi instructions section without replaying its old clock", async () => {
+    const rig = await createWireHarness({
+      provider: "google",
+      modelId: "gemini-4-carbon",
+    });
+    try {
+      await rig.conversation.configure(
+        { instructions: "legacy clock", extensions: [] },
+        CTX,
+      );
+      const first = await rig.conversation.submit(
+        { type: "input", content: "first" },
+        CTX,
+      );
+      expect((await first.wait(CTX)).status).toBe("done");
+      expect(systemTextOf(rig.resolved.api, rig.captured[0]!.body)).toContain(
+        "legacy clock",
+      );
+      const next = await rig.runTurn({
+        label: "upgraded",
+        user: "second",
+        offeredTools: [],
+        instructions: "stable memory",
+        mode: "direct",
+      });
+      expect(next.environmentUpdate).toBeUndefined();
+      const system = systemTextOf(rig.resolved.api, rig.captured[1]!.body);
+      expect(system).toContain("stable memory");
+      expect(system).not.toContain("legacy clock");
+    } finally {
+      await rig.close();
+    }
+  });
+
   it("re-snapshots a Tier 3 frozen prompt when toolMode switches between code-only and direct", async () => {
     const rig = await createWireHarness({
       provider: "openrouter",
@@ -1578,6 +1618,220 @@ describe("wire payloads on Tier 3 models (freeze-and-append + compaction)", () =
       const t2System = systemTextOf(api, rig.captured[1]!.body);
       expect(t2System).not.toContain("<codemode>");
       expect(t2System).not.toContain("\`codemode\`");
+    } finally {
+      await rig.close();
+    }
+  });
+});
+
+describe("plugin agent bridge on the wire", () => {
+  function fixture(ref: ModelRef, profile: AgentProfile) {
+    const directory = mkdtempSync(join(tmpdir(), "agent-bridge-"));
+    const captured: CapturedRequest[] = [];
+    const label = { label: "" };
+    const calls = new Map<string, MockToolCall>();
+    const { models, resolved } = buildMockModels(ref, captured, label, calls);
+    const boundaries: string[] = [];
+    const threadId = "thr_agent";
+    const options = {
+      permissionMode: "full",
+      permissionScope: "full",
+      approvalReviewer: null,
+      permissionEscalation: null,
+    } as const;
+    const bridge = agentBridge({
+      providerId: "example",
+      directory,
+      signal: new AbortController().signal,
+      profile,
+      check: async (id) => {
+        expect(id).toBe(threadId);
+      },
+      actAs: async (who, run) => {
+        expect(who).toEqual({ thread: threadId });
+        return run();
+      },
+      models: {
+        models,
+        list: () => [],
+        listCatalog: () => ({ models: [], selectedOnlyModels: [] }),
+        settingsFor: () => ({ model: ref }),
+        refFor: () => ref,
+        accountOptionsFor: () => [],
+        contextWindowOf: () => resolved.contextWindow,
+        credentialFor: async () => undefined,
+        credentialOfAccount: async () => undefined,
+      },
+      host: {
+        emit: (_, batch) => {
+          for (const d of batch)
+            if (d.kind === "turn.boundary") boundaries.push(d.status);
+        },
+        modelsChanged: () => {},
+        async requestInteraction() {
+          throw Error("Unexpected question");
+        },
+        async callTool() {
+          throw Error("Unexpected plugin tool");
+        },
+        async readAttachment() {
+          throw Error("Unexpected attachment");
+        },
+        async writeAttachment() {
+          throw Error("Unexpected attachment");
+        },
+      },
+      async shrink() {
+        throw Error("Unexpected attachment");
+      },
+      search: waitTool,
+      log: () => {},
+      active: new Map(),
+      pickers: new Set(),
+    });
+    return {
+      captured,
+      calls,
+      api: resolved.api,
+      async run(...inputs: string[]) {
+        const { providerThreadId } = await bridge.threadStart({
+          threadId,
+          options,
+          instructionMode: "append",
+          dynamicTools: [],
+        });
+        for (const [i, text] of inputs.entries()) {
+          label.label = text;
+          await bridge.turnStart({
+            threadId,
+            providerThreadId,
+            options,
+            dynamicTools: [],
+            clientRequestId: "creq_" + String(i + 2).repeat(10),
+            input: [{ type: "text", text, mentions: [] }],
+          });
+          await vi.waitFor(() => expect(boundaries[i]).toBe("completed"), {
+            interval: 5,
+          });
+        }
+      },
+      async close() {
+        await bridge.dispose?.();
+        rmSync(directory, { recursive: true, force: true });
+      },
+    };
+  }
+
+  for (const ref of [
+    { provider: "openai", modelId: "gpt-5.2" },
+    { provider: "google", modelId: "gemini-4-carbon" },
+    { provider: "anthropic", modelId: "claude-opus-5-5" },
+  ]) {
+    it(
+      ref.provider + ": stable prefix through clock ticks and memory edits",
+      async () => {
+        let n = 0;
+        const rig = fixture(ref, {
+          instructions: "stable agent policy",
+          tools: [
+            agentTool({
+              name: "read_note",
+              description: "Read a note",
+              input: z.strictObject({ title: z.string() }),
+              execute: async ({ title }) => title,
+            }),
+          ],
+          prepareTurn() {
+            n++;
+            return {
+              sections: {
+                memory: n < 3 ? "initial memory" : "updated memory",
+                persona: "stable persona",
+              },
+              context: "clock " + n,
+            };
+          },
+        });
+        try {
+          await rig.run("first", "second", "third");
+          expect(rig.captured).toHaveLength(3);
+          const first = rig.captured[0]!.body;
+          const prefix = systemTextOf(rig.api, first);
+          expect(prefix).toContain("initial memory");
+          expect(prefix).not.toContain("clock");
+          expect(JSON.stringify(first.tools)).toContain("read_note");
+          for (const [i, { body }] of rig.captured.entries()) {
+            const items = conversationItemsOf(rig.api, body);
+            expect(extractText(items)).toContain("clock " + (i + 1));
+            if (i === 0) continue;
+            if (ref.provider === "anthropic") {
+              expect(body.thread).toMatchObject({ type: "continue" });
+              expect(body.system).toBeUndefined();
+              expect(body.tools).toBeUndefined();
+            } else {
+              expect(systemTextOf(rig.api, body)).toEqual(prefix);
+              expect(body.tools).toEqual(first.tools);
+              const prev = conversationItemsOf(
+                rig.api,
+                rig.captured[i - 1]!.body,
+              );
+              expect(
+                normalizeCacheMarkers(items.slice(0, prev.length)),
+              ).toEqual(normalizeCacheMarkers(prev));
+            }
+            if (i === 2) expect(extractText(items)).toContain("updated memory");
+          }
+        } finally {
+          await rig.close();
+        }
+      },
+    );
+  }
+  it("gates typed tools, observes results and usage, and scopes callbacks to the thread", async () => {
+    const executed: string[] = [];
+    const outcomes: boolean[] = [];
+    const end = vi.fn();
+    const response = vi.fn();
+    const rig = fixture(
+      { provider: "anthropic", modelId: "claude-opus-5-5" },
+      {
+        instructions: "Use tools",
+        tools: ["allowed", "denied"].map((name) =>
+          agentTool({
+            name,
+            description: name,
+            input: z.strictObject({ value: z.int() }),
+            async execute({ value }, { threadId, output }) {
+              output("running");
+              executed.push(threadId + ":" + value);
+              return "done";
+            },
+          }),
+        ),
+        hooks: {
+          beforeTool: (_, call) =>
+            call.name === "denied" ? { block: "not permitted" } : undefined,
+          afterTool: (_, __, result) => {
+            outcomes.push(result.isError);
+          },
+          onRunEnd: end,
+          afterResponse: response,
+        },
+      },
+    );
+    try {
+      for (const name of ["allowed", "denied"])
+        rig.calls.set(name, { name, id: "call_" + name, input: { value: 4 } });
+      await rig.run("allowed", "denied");
+      expect(executed).toEqual(["thr_agent:4"]);
+      expect(outcomes).toEqual([false, true]);
+      expect(response).toHaveBeenCalledWith(
+        "thr_agent",
+        expect.objectContaining({
+          usage: expect.objectContaining({ cacheRead: expect.any(Number) }),
+        }),
+      );
+      expect(end).toHaveBeenCalledTimes(2);
     } finally {
       await rig.close();
     }

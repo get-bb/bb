@@ -13,6 +13,7 @@ import {
   type ConversationId,
   type ConversationStreamOptions,
   type Extension,
+  type HarnessSettings,
   type ModelRef,
   type Report,
 } from "@earendil-works/pi-durable";
@@ -86,6 +87,7 @@ export interface ServerHarnessArgs {
   directory: string;
   extensions: readonly Extension[];
   resolveModels: () => Models;
+  settings?: Omit<HarnessSettings, "extensions" | "compaction" | "stream">;
   compaction?: CompactionSettings;
   stream?: ConversationStreamOptions;
   onReport: (report: Report, threadId: string | undefined) => void;
@@ -147,6 +149,7 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
         registry,
         settings: {
           steeringMode: "all",
+          ...args.settings,
           ...(args.compaction === undefined
             ? {}
             : { compaction: args.compaction }),
