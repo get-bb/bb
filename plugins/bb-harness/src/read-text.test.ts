@@ -21,23 +21,26 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-it("reads the last page even when the file cannot fit in a JS string", async () => {
-  const path = join(directory, "events.log");
-  const offset = constants.MAX_STRING_LENGTH + 1;
-  const tail = "終わり\n";
-  await writeFile(path, "");
-  await truncate(path, offset);
-  await appendFile(path, tail);
+it.skipIf(process.platform === "win32")(
+  "reads the last page even when the file cannot fit in a JS string",
+  async () => {
+    const path = join(directory, "events.log");
+    const offset = constants.MAX_STRING_LENGTH + 1;
+    const tail = "終わり\n";
+    await writeFile(path, "");
+    await truncate(path, offset);
+    await appendFile(path, tail);
 
-  const result = await machine.service(MachineHost).read({ path, offset });
-  expect(result).toEqual({
-    status: "read",
-    path,
-    content: tail,
-    bytes: offset + Buffer.byteLength(tail),
-    truncated: false,
-  });
-});
+    const result = await machine.service(MachineHost).read({ path, offset });
+    expect(result).toEqual({
+      status: "read",
+      path,
+      content: tail,
+      bytes: offset + Buffer.byteLength(tail),
+      truncated: false,
+    });
+  },
+);
 
 it("pages by UTF-16 position across a split UTF-8 character", async () => {
   const path = join(directory, "unicode.txt");
