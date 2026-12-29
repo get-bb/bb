@@ -89,6 +89,15 @@ export interface ThreadTimelineWindows {
   ): ThreadTimelineReadResponse;
 }
 
+export function readsKeptRows(
+  request: Pick<
+    ThreadTimelineWindowRequest,
+    "deferContent" | "includeNestedRows"
+  >,
+): boolean {
+  return request.deferContent && !request.includeNestedRows;
+}
+
 export function resolveThreadProviderDisplayName(
   deps: Pick<AppDeps, "providerRegistry">,
   providerId: string,
@@ -200,7 +209,7 @@ export function createThreadTimelineWindows(
     request: ThreadTimelineWindowRequest,
     options: BuildThreadTimelineOptions,
   ): BuiltThreadTimelinePage | null {
-    return request.deferContent && !request.includeNestedRows
+    return readsKeptRows(request)
       ? deps.storedTimelines.answer(thread, (source) =>
           readKeptTimelinePage(deps.db, thread, options, source),
         )
@@ -325,7 +334,21 @@ export function createThreadTimelineWindows(
     }
   }
 
+  function catchUpBeforePush(threadId: string): Promise<void> | null {
+    return deps.hub
+      .listWatchedTargets("thread-timeline")
+      .some((target) => target.threadId === threadId && target.deferContent)
+      ? deps.storedTimelines.catchUp(threadId)
+      : null;
+  }
+
   function runScheduledPush(threadId: string): void {
+    const catchingUp = catchUpBeforePush(threadId);
+    if (catchingUp === null) pushNow(threadId);
+    else void catchingUp.then(() => pushNow(threadId));
+  }
+
+  function pushNow(threadId: string): void {
     const schedule = pushSchedulesByThreadId.get(threadId);
     if (schedule === undefined) {
       return;
