@@ -8,9 +8,12 @@ import type { Hono } from "hono";
 import { ApiError } from "../errors.js";
 import {
   accessCookieName,
+  getRequestAccess,
   isHttpsRequest,
   requestOrigin,
   requestUrlForDpop,
+  type BbAccount,
+  type RequestAccessReader,
 } from "../request-access.js";
 import { getTrustedRemoteAddress } from "../request-context.js";
 import {
@@ -26,6 +29,12 @@ import {
   credentialResponse,
   setAccessCookie,
 } from "./access.js";
+
+/** The bb account of someone who isn't anybody here yet. */
+function accountOf(context: RequestAccessReader): BbAccount | null {
+  const access = getRequestAccess(context);
+  return access.kind === "anonymous" ? (access.account ?? null) : null;
+}
 
 const done = { ok: true, progress: "complete" } as const;
 
@@ -77,12 +86,25 @@ export function registerPeopleRoutes(
 
   post(routes.previewInvite, (context, { token }) => {
     context.header("cache-control", "no-store");
-    return context.json(people.preview(token, getCallerIfAny(context)));
+    return context.json(
+      people.preview(token, getCallerIfAny(context), accountOf(context)),
+    );
   });
 
   post(routes.join, (context, payload) => {
     context.header("cache-control", "no-store");
     const caller = getCallerIfAny(context);
+    const account = accountOf(context);
+    if (account !== null) {
+      const joined = people.joinWithAccount(
+        payload.token,
+        payload.name,
+        account,
+      );
+      // bb connect lets the account in from now on.
+      context.header("x-bb-gate-joined", "1");
+      return context.json({ ...joined, signIn: null });
+    }
     if (caller !== null)
       return context.json({
         ...people.joinAs(payload.token, caller),

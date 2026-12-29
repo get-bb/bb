@@ -469,8 +469,9 @@ describe("revoking", () => {
 
 describe("header sanitising on a real listener", () => {
   it("removes gate headers without the marker and the marker itself before any handler", async () => {
+    const db = createTestDb();
     const access = createAccessService({
-      db: createTestDb(),
+      db,
       localToken: "bbl_test",
       signingKey: "test-signing-key",
     });
@@ -479,6 +480,7 @@ describe("header sanitising on a real listener", () => {
       await resolveRequestAccess(
         context,
         {
+          db,
           access,
           config: { serverPort: 1 },
           machineAuth: { verifyDaemonHostKey: async () => null },

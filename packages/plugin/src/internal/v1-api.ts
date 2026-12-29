@@ -657,6 +657,9 @@ export const v1Api = {
   "bb.server.experimental_tunnelMarker.value": {
     to: "server.tunnelMarker",
   },
+  "bb.server.experimental_tunnelAccounts": {
+    to: "hostConnections.tunnelAccounts",
+  },
   "bb.server.loopbackBaseUrl": { to: "server.loopbackBaseUrl" },
   "host.experimental_paths.dataDir": { to: "paths.dataDir" },
   "host.experimental_paths.tempDir": { to: "paths.tempDir" },

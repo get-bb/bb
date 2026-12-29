@@ -3,6 +3,7 @@ import {
   Background,
   Cli,
   Hosts,
+  People,
   Server,
   Storage,
   System,
@@ -19,6 +20,7 @@ import { Account, AccountSetup } from "bb-plugin-bb-account/src/contract.js";
 import { resolveDefaultConnectBaseUrl } from "@bb/connect-client";
 import { registerConnectCli } from "./cli.js";
 import { Connect } from "./contract.js";
+import { GateMembersSync } from "./gate-members.js";
 import { HostedConnectApi } from "./hosted.js";
 import { ShareHostResolver } from "./hosts.js";
 import {
@@ -47,6 +49,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
       Background,
       Cli,
       Hosts,
+      People,
       Server,
       ServerAccess,
       Storage,
@@ -105,6 +108,16 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
         },
       });
       const recheckServerAccess = createServerAccessRecheck(ctx.serverAccess);
+      const members = new GateMembersSync({
+        kv: ctx.storage.kv,
+        serverId: () => tunnel.getIdentity()?.serverId ?? null,
+        members: () => ctx.hostConnections.tunnelAccounts(),
+        send: (next) => hosted.setMembers(next),
+        log: ctx.log,
+      });
+      ctx.effect(() => () => members.stop());
+      ctx.on("people/changed", () => void members.sync());
+      let wasConnected = false;
       const tunnel = new ConnectTunnel({
         shares,
         readCredential: () => account.connectCredential(),
@@ -118,6 +131,9 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
         onStatusChange: (status) => {
           void connect.emit("changed", status);
           recheckServerAccess(status);
+          const isConnected = status.state === "connected";
+          if (isConnected && !wasConnected) void members.sync({ force: true });
+          wasConnected = isConnected;
         },
       });
       const remoteAccess: RemoteAccessSwitch = {

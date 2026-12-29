@@ -15,9 +15,11 @@ import {
   getThreadPlace,
   hasOtherPeople,
   isPersonalProject,
+  linkIdentity,
   listAccessLog,
   listGrants,
   listHosts,
+  listIdentities,
   listInvites,
   listPeople,
   listPublicHosts,
@@ -42,6 +44,7 @@ import { strongerRole, type PluginAudience } from "@bb/domain";
 import {
   INVITE_ALREADY_OWNER_ERROR_CODE,
   INVITE_INVALID_ERROR_CODE,
+  PERSON_NAME_MAX_LENGTH,
   type AccessLogResponse,
   type CreateInviteRequest,
   type CreateInviteResponse,
@@ -65,6 +68,7 @@ import {
   roleOn,
   type Caller,
 } from "./access-check.js";
+import type { BbAccount } from "../../request-access.js";
 import type { AccessService } from "./access-service.js";
 import { requireSharing, sharingState } from "./require-sign-in.js";
 
@@ -297,7 +301,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
   /** Uses the invite up, for a new person or for one who is here already. */
   function accept(
     token: string,
-    who: { name: string } | { personId: string },
+    who: { name: string; account?: BbAccount } | { personId: string },
   ): PersonRow {
     readInvite(token);
     const person = db.transaction((tx) => {
@@ -307,6 +311,13 @@ export function createPeopleService(deps: PeopleServiceDeps) {
         "name" in who
           ? createPerson(tx, { displayName: who.name })
           : getPerson(tx, who.personId)!;
+      if ("name" in who && who.account !== undefined)
+        linkIdentity(tx, {
+          provider: "bb",
+          subject: who.account.id,
+          userId: joining.id,
+          label: who.account.name ?? who.name,
+        });
       const target = { level: invite.level, id: invite.targetId };
       const before = listGrants(tx, { target, userId: joining.id })[0]?.role;
       const role = strongerRole(before ?? null, invite.role)!;
@@ -546,7 +557,11 @@ export function createPeopleService(deps: PeopleServiceDeps) {
       changed();
     },
 
-    preview(token: string, signedIn: Caller | null): InvitePreview {
+    preview(
+      token: string,
+      signedIn: Caller | null,
+      account: BbAccount | null,
+    ): InvitePreview {
       const { invite, place } = readInvite(token);
       const me =
         signedIn === null ? null : getPerson(db, signedIn.principal.userId);
@@ -556,6 +571,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
         invitedBy: getPerson(db, invite.createdByUserId)?.displayName ?? "",
         expiresAt: invite.expiresAt,
         signedInAs: me === null ? null : personOf(me),
+        accountName: account?.name ?? null,
       };
     },
 
@@ -589,6 +605,30 @@ export function createPeopleService(deps: PeopleServiceDeps) {
         return { userId: person.id };
       });
       return { person: personOf(person!), place, signIn: signedIn };
+    },
+
+    /** For someone new whom bb connect signed in. */
+    joinWithAccount(
+      token: string,
+      name: string | undefined,
+      account: BbAccount,
+    ) {
+      const { place } = readInvite(token);
+      const chosen = name ?? account.name?.slice(0, PERSON_NAME_MAX_LENGTH);
+      if (chosen === undefined)
+        throw new ApiError(400, "name_required", "Say your name to join");
+      const person = accept(token, { name: chosen, account });
+      return { person: personOf(person), place };
+    },
+
+    /** Whom bb connect may let in. */
+    tunnelAccounts(): { accountIds: string[]; acceptsJoins: boolean } {
+      return sharingState(db) === "on"
+        ? {
+            accountIds: listIdentities(db).map(({ subject }) => subject).sort(),
+            acceptsJoins: openInvites().length > 0,
+          }
+        : { accountIds: [], acceptsJoins: false };
     },
 
     log(
@@ -690,6 +730,7 @@ export function createPeopleService(deps: PeopleServiceDeps) {
 
     /** The experiment or the sign-in rule changed, so others may have to leave. */
     sharingChanged(): void {
+      if (hasOtherPeople(db)) changed();
       if (hasOtherPeople(db) && sharingState(db) !== "on")
         hub.closeWindows({ except: getOwnerUserId(db) });
     },

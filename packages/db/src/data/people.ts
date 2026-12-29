@@ -116,7 +116,6 @@ export function removePerson(
 export function restorePerson(db: DbQueryConnection, userId: string): void {
   db.update(users).set({ removedAt: null }).where(eq(users.id, userId)).run();
   forgetCachedAccess(db);
-  forgetCachedAccess(db);
 }
 
 export function getUserByIdentity(

@@ -11,9 +11,13 @@ const preview = {
   invitedBy: "Olivia",
   expiresAt: 2_000_000_000_000,
   signedInAs: null as object | null,
+  accountName: null as string | null,
 };
 
-function open(answers: Record<string, () => Response>) {
+function open(
+  answers: Record<string, () => Response>,
+  address = "/join#secret-token",
+) {
   const bodies: Record<string, unknown> = {};
   vi.stubGlobal(
     "fetch",
@@ -27,7 +31,7 @@ function open(answers: Record<string, () => Response>) {
       return answers[path]!();
     }),
   );
-  window.history.replaceState(null, "", "/join#secret-token");
+  window.history.replaceState(null, "", address);
   const { wrapper } = createQueryClientTestHarness();
   render(<AccessGate>app content</AccessGate>, { wrapper });
   return bodies;
@@ -62,6 +66,21 @@ it("asks someone new for a name, and takes the token out of the address", async 
     "already used",
   );
   expect(bodies["/join"]).toMatchObject({ token: "secret-token", name: "Sam" });
+});
+
+it("goes on after signing in to a bb account, with the name from there", async () => {
+  window.sessionStorage.setItem("bb.join-invite", "kept-token");
+  const bodies = open(
+    {
+      "/join/preview": () =>
+        Response.json({ ...preview, accountName: "Sam Lee" }),
+    },
+    "/join",
+  );
+  const name = await screen.findByLabelText(/Your name/u);
+  expect((name as HTMLInputElement).value).toBe("Sam Lee");
+  expect(bodies["/join/preview"]).toMatchObject({ token: "kept-token" });
+  expect(window.sessionStorage.getItem("bb.join-invite")).toBeNull();
 });
 
 it("asks no name of someone who is signed in, and says why a link fails", async () => {

@@ -2258,7 +2258,8 @@ Returns `{ header, value }`: the header name (`x-bb-tunnel-marker`) and a
 bb and tunnels what it admits to `loopbackBaseUrl` stamps it on every request
 it forwards. The server honours the `x-bb-gate-*` verdict only on requests
 carrying the current value: `x-bb-gate-auth: session` is the owner's browser,
-`machine` an enrolled machine (with `x-bb-gate-machine-id`), and `oauth` an
+`machine` an enrolled machine (with `x-bb-gate-machine-id`), `account` somebody else's
+bb account (with `x-bb-gate-account-id`), and `oauth` an
 OAuth client (with `x-bb-gate-oauth-scope`); a marked request without one of
 these is signed out. From every other request the server deletes the marker
 and every gate header before any handler or plugin sees them, so a gate
@@ -2271,9 +2272,23 @@ forwards (never on shared-port streams), while `@bb/tunnel-client` replaces any
 client-supplied copy.
 
 **Audit before stabilizing.** Whether the gate header vocabulary (`session`,
-`machine`, `oauth`, the machine id and scope headers) is the contract other
+`machine`, `account`, `oauth`, the machine id and scope headers) is the contract other
 tunnel plugins should target, whether two gates may run at once, and whether
 the value should rotate while the server runs.
+
+## `bb.server.experimental_tunnelAccounts`
+
+Returns `{ accountIds, acceptsJoins }`: the bb accounts of the people who use
+this bb besides its owner, and whether there is an open invite. A plugin that
+runs a gate in front of bb sends the whole list to it on connecting and on
+`people/changed`. The gate then lets these accounts through, and any account to
+the join page while an invite is open. bb checks every request itself, so a
+gate with an old list opens nothing. Core path: `PeopleService.tunnelAccounts`
+(`apps/server/src/services/access/people-service.ts`). Caller: bb connect
+(`plugins/connect/src/gate-members.ts`).
+
+**Audit before stabilizing.** Decide it together with the tunnel marker, and
+whether other identity providers than bb accounts belong in the list.
 
 ## `bb.http.route` option `experimental_oauthScope`
 

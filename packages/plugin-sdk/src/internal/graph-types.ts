@@ -178,18 +178,10 @@ export interface MoreOfHosts {
   ensureSharedPortTunnel: BbPluginApi["hosts"]["ensureSharedPortTunnel"];
   /** Say which ports of a machine this plugin shares. Replaces the last list. */
   declareSharedPorts: BbPluginApi["hosts"]["declareSharedPorts"];
-}
-export interface MoreOfServer {
-  /** The header that bb's own tunnel puts on a request. */
-  readonly tunnelMarker: BbPluginApi["server"]["experimental_tunnelMarker"];
-}
-export interface MoreOfProjects {
-  /** What the sidebar shows first: projects, sections and threads. */
-  sidebarBootstrap: PluginBbSdk["projects"]["sidebarBootstrap"];
-}
-export interface MoreOfThreads {
-  /** The next page of the threads in the sidebar. */
-  sidebarPage: PluginBbSdk["threads"]["sidebarPage"];
+  /** The header that marks requests arriving through bb's own tunnel. */
+  tunnelMarker(): BbPluginApi["server"]["experimental_tunnelMarker"];
+  /** Whom bb connect may let in besides the owner. */
+  tunnelAccounts: BbPluginApi["server"]["experimental_tunnelAccounts"];
 }
 
 export interface Lifecycle {

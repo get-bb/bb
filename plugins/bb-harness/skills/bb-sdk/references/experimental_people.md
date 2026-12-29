@@ -141,7 +141,7 @@ Returns: `{ people: { personId: string; threadIds: string[]; }[]; }`
 }
 ```
 
-Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; invitedBy: string; expiresAt: number; signedInAs: { id: string; name: string; isOwner: boolean; removedAt: number | null; } | null; }`
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; invitedBy: string; expiresAt: number; signedInAs: { id: string; name: string; isOwner: boolean; removedAt: number | null; } | null; accountName: string | null; }`
 
 ## experimental_people.remove
 

@@ -579,6 +579,7 @@ export function createPluginApi(options: {
   getMachineEnrollments: () => MachineEnrollments;
   getAppUrl: () => string | null;
   tunnelMarker: { header: string; value: string } | null;
+  tunnelAccounts: () => { accountIds: string[]; acceptsJoins: boolean };
   getLoopbackBaseUrl: () => string | undefined;
   /**
    * This load's rpc caller token, attached to the plugin's
@@ -660,6 +661,7 @@ export function createPluginApi(options: {
     getSdk,
     getAppUrl,
     tunnelMarker,
+    tunnelAccounts,
     getLoopbackBaseUrl,
     rpcCaller,
     publishSignal,
@@ -1185,6 +1187,10 @@ export function createPluginApi(options: {
         );
       }
       return tunnelMarker;
+    },
+    experimental_tunnelAccounts() {
+      assertLive();
+      return tunnelAccounts();
     },
     get experimental_dataDir(): string {
       assertLive();

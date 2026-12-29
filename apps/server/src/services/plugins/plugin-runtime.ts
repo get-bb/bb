@@ -2221,6 +2221,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       },
       getAppUrl: deps.getAppUrl ?? (() => null),
       tunnelMarker: deps.tunnelMarker ?? null,
+      tunnelAccounts:
+        deps.tunnelAccounts ?? (() => ({ accountIds: [], acceptsJoins: false })),
       getLoopbackBaseUrl: () => boundLoopbackBaseUrl,
       rpcCaller: rpcCallers.issue(row.id),
       invalidateRpc: (tags) => {

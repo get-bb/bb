@@ -79,7 +79,10 @@ export function resolvePrincipal(
     return {
       kind: "machine",
       hostId,
-      userId: host?.ownerUserId ?? getOwnerUserId(db),
+      userId:
+        (access.via === "connect" ? access.userId : undefined) ??
+        host?.ownerUserId ??
+        getOwnerUserId(db),
     };
   }
   return {
@@ -87,7 +90,9 @@ export function resolvePrincipal(
     userId:
       access.via === "credential"
         ? access.credential.userId
-        : getOwnerUserId(db),
+        : access.via === "account"
+          ? access.userId
+          : getOwnerUserId(db),
   };
 }
 

@@ -862,6 +862,7 @@ export function createApp(
       header: TUNNEL_MARKER_HEADER_NAME,
       value: deps.access.tunnelMarker,
     },
+    tunnelAccounts: () => people.tunnelAccounts(),
     sharedPorts: deps.sharedPorts,
     providerRegistry: deps.providerRegistry,
     serverBridges: {

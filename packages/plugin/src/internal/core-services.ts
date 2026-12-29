@@ -119,6 +119,19 @@ const services: CoreServices = {
   "machine-providers": ({ products }) => products["@bb/machineProviders"],
   "server-access": ({ api }) => api.experimental_serverAccess,
   "terminal-shells": ({ api }) => api.internal_DO_NOT_USE_terminalShells,
+  "host-connections": ({ api }) => ({
+    ensureSharedPortTunnel: (hostId) =>
+      api.hosts.ensureSharedPortTunnel(hostId),
+    declareSharedPorts: (hostId, ports) =>
+      api.hosts.declareSharedPorts(hostId, ports),
+    tunnelMarker: () => api.server.experimental_tunnelMarker,
+    tunnelAccounts: () => api.server.experimental_tunnelAccounts(),
+  }),
+  "machine-environment": ({ products }) => products["@bb/machineEnvironment"],
+  "system-settings": ({ products }) => products["@bb/systemSettings"],
+  platform: ({ products }) => products["@bb/platform"],
+  sidebar: ({ products }) => products["@bb/sidebar"],
+  dialogs: ({ products }) => products["@bb/dialogs"],
   lifecycle: ({ api }) => ({
     onInstall: (handler) => api.onInstall(handler),
     experiment: (key) => api.experimental_experiment(key),

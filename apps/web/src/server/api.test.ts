@@ -12,6 +12,7 @@ import {
   MAX_PER_ACCOUNT,
   type ConnectDb,
   server,
+  serverMember,
   sha256Hex,
   user,
   first,
@@ -462,6 +463,30 @@ describe("removeServer (delete a never-paired row)", () => {
 });
 
 describe("getAccountState (adaptive single / multi)", () => {
+  it("lists what other people share, also for someone without an address", async () => {
+    await seedUser("u1");
+    await seedUser("u2");
+    await claimHandle(deps, "u1", "sawyer");
+    const own = (await getAccountState(deps, "u1")).servers[0]!;
+    await db
+      .insert(serverMember)
+      .values({ serverId: own.id, userId: "u2", createdAt: new Date() });
+    expect((await getAccountState(deps, "u1")).shared).toEqual([]);
+    expect(await getAccountState(deps, "u2")).toMatchObject({
+      handle: null,
+      servers: [],
+      shared: [
+        {
+          id: own.id,
+          name: "default",
+          owner: "Test",
+          online: false,
+          serverUrl: "https://sawyer.getbb.app",
+        },
+      ],
+    });
+  });
+
   it("returns one server, flagged primary, after a claim", async () => {
     await seedUser("u1");
     await claimHandle(deps, "u1", "sawyer");

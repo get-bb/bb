@@ -35,7 +35,7 @@ export function PersonMark({
       aria-hidden
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-medium text-foreground",
-        small ? "size-4 text-[8px]" : "size-7 text-xs",
+        small ? "size-4 text-2xs" : "size-7 text-xs",
         COLORS[sum % COLORS.length],
       )}
     >

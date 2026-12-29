@@ -18,7 +18,6 @@ export const INVITE_MAX_USES = 50;
 export const ACCESS_CHANGED_CLOSE_CODE = 4403;
 export const SHARING_OFF_ERROR_CODE = "sharing_off";
 export const SHARING_NEEDS_SIGN_IN_ERROR_CODE = "sharing_needs_sign_in";
-export const PERSON_REMOVED_ERROR_CODE = "person_removed";
 export const INVITE_INVALID_ERROR_CODE = "invite_invalid";
 export const INVITE_ALREADY_OWNER_ERROR_CODE = "invite_already_owner";
 
@@ -193,6 +192,8 @@ export const invitePreviewSchema = z
     expiresAt: z.number().int(),
     /** Who this browser is signed in as already. */
     signedInAs: personSchema.nullable(),
+    /** The name on the bb account of someone new, through bb connect. */
+    accountName: z.string().nullable(),
   })
   .strict();
 export type InvitePreview = z.infer<typeof invitePreviewSchema>;

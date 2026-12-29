@@ -37,6 +37,14 @@ project. A thread outside projects belongs to whoever started it.
 A private thread or project is seen only by people who were given it, whoever
 started it, and Admins of the whole bb.
 
+## From anywhere, with bb connect
+
+When this bb is on bb connect, invite links start with its getbb.app address. Whoever
+opens one signs in to a bb account first, and then joins. The bb is then under Shared
+with you on their dashboard, and in the desktop and phone apps. Only accounts of people
+who are here get through, and removing someone closes it for them at once. Ports of a
+machine shared with `bb connect expose` stay the owner's alone.
+
 ## Commands
 
 A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neither.

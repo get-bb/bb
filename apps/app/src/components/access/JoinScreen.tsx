@@ -56,7 +56,7 @@ function JoinForm({
   preview: InvitePreview;
   token: string;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(preview.accountName ?? "");
   const { invitedBy, place, role, signedInAs } = preview;
   const isNew = signedInAs === null;
   const join = useMutation({
@@ -116,12 +116,28 @@ function JoinForm({
   );
 }
 
+/** The gate of bb connect keeps the token here while someone signs in. */
+const KEPT_INVITE_KEY = "bb.join-invite";
+
+function readInviteToken(): string {
+  const token = window.location.hash.replace(/^#/u, "");
+  if (token.length > 0) return token;
+  try {
+    return window.sessionStorage.getItem(KEPT_INVITE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** The page of an invite link: `/join#<token>`. */
 export function JoinScreen() {
-  const [token] = useState(() => window.location.hash.replace(/^#/u, ""));
+  const [token] = useState(readInviteToken);
   useEffect(() => {
     if (window.location.hash.length > 0)
       window.history.replaceState(null, "", window.location.pathname);
+    try {
+      window.sessionStorage.removeItem(KEPT_INVITE_KEY);
+    } catch {}
   }, []);
   const preview = useQuery({
     queryKey: ["join-invite", token],

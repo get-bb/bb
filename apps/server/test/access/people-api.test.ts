@@ -136,6 +136,70 @@ describe("inviting", () => {
     expect(invites).toEqual([]);
   });
 
+  it("lets someone in with their bb account through bb connect", async () => {
+    const marker = { "x-bb-tunnel-marker": server.deps.access.tunnelMarker };
+    const throughGate = (headers: Record<string, string>) =>
+      callerWith(server, { ...marker, ...headers });
+    const sam = throughGate({
+      "x-bb-gate-auth": "account",
+      "x-bb-gate-account-id": "acc_sam",
+      "x-bb-gate-account-name": "S%C3%A4m",
+    });
+    expect((await sam.call("GET", "/people/me")).status).toBe(401);
+    const { body } = await invite(owner, { projectId: project, role: "editor" });
+    expect(
+      (await sam.call("POST", "/people/join/preview", { token: body.token }))
+        .body,
+    ).toMatchObject({ signedInAs: null, accountName: "Säm" });
+
+    const joined = await fetch(`${server.baseUrl}/api/v1/people/join`, {
+      method: "POST",
+      headers: { ...sam.headers, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "browser", token: body.token }),
+    });
+    expect(joined.headers.get("x-bb-gate-joined")).toBe("1");
+    expect(joined.headers.get("set-cookie")).toBeNull();
+    const { person } = (await joined.json()) as { person: { id: string } };
+    expect((await sam.call("GET", "/people/me")).body).toMatchObject({
+      person: { id: person.id, name: "Säm", isOwner: false },
+    });
+    expect((await sam.call("GET", "/plugins")).status).not.toBe(401);
+    expect((await sam.call("GET", "/people/invites")).status).toBe(403);
+
+    // Only the tunnel can say whose account it is.
+    expect(
+      (
+        await callerWith(server, {
+          "x-bb-gate-auth": "account",
+          "x-bb-gate-account-id": "acc_sam",
+          origin: server.baseUrl,
+        }).call("GET", "/people/me")
+      ).status,
+    ).toBe(401);
+
+    const machine = throughGate({
+      "x-bb-gate-auth": "machine",
+      "x-bb-gate-machine-id": "mch_1",
+      "x-bb-gate-account-id": "acc_sam",
+    });
+    expect((await machine.call("GET", "/people/invites")).status).toBe(403);
+    expect((await machine.call("GET", `/projects/${project}`)).status).toBe(200);
+    expect(
+      (await machine.call("GET", `/projects/${otherProject}`)).status,
+    ).toBe(404);
+
+    await owner.call("DELETE", `/people/${person.id}`);
+    expect(await sam.call("GET", "/people/me")).toMatchObject({
+      status: 401,
+      body: { code: "person_removed" },
+    });
+    expect((await sam.call("GET", "/access/session")).body).toMatchObject({
+      authenticated: false,
+      problem: "person_removed",
+    });
+    expect((await machine.call("GET", "/projects")).status).toBe(401);
+  });
+
   it("refuses links that are revoked, wrong or for something gone", async () => {
     const { body } = await invite(owner, { projectId: project });
     await owner.call("DELETE", `/people/invites/${body.invite.id}`);

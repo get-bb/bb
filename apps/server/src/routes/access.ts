@@ -86,7 +86,12 @@ function sessionResponse(
     case "owner":
       return {
         authenticated: true,
-        via: access.via === "in-process" ? "local" : access.via,
+        via:
+          access.via === "in-process"
+            ? "local"
+            : access.via === "account"
+              ? "connect"
+              : access.via,
         credentialId: currentCredentialId(access),
         problem: null,
         requireSignIn,

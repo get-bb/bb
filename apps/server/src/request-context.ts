@@ -82,6 +82,7 @@ export function resolveRequestAccessRoute(
     case "owner":
       switch (access.via) {
         case "connect":
+        case "account":
           return "connect";
         case "credential":
           return "direct";

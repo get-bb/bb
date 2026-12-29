@@ -101,9 +101,8 @@ export function watchSessionOnSocketLoss(args: {
           setAccessState({
             signedIn: false,
             reason:
-              session.problem === ACCESS_CREDENTIAL_REQUIRES_HTTPS_ERROR_CODE
-                ? session.problem
-                : ACCESS_UNAUTHENTICATED_ERROR_CODE,
+              SIGN_OUT_REASONS.find((known) => known === session.problem) ??
+              ACCESS_UNAUTHENTICATED_ERROR_CODE,
           });
         },
         () => {},

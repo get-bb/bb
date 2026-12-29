@@ -40,6 +40,7 @@ function createConnectFakeHost(options?: {
   return createFakePluginHost({
     pluginId: "connect",
     sdk: {
+      subscribe: () => () => {},
       system: {
         config: async () =>
           ({
@@ -2185,6 +2186,10 @@ describe("connect plugin", () => {
           { handle: "sawyer", name: "default", live: true },
           { handle: "sawyer-desktop", name: "desktop", live: false },
         ],
+        shared: [
+          { handle: "ann", name: "default", live: true, owner: "Ann" },
+          { handle: "ann-box", name: "box", live: true, owner: "Ann" },
+        ],
       },
     }));
     await signIn(current, {
@@ -2206,6 +2211,18 @@ describe("connect plugin", () => {
           name: "desktop",
           live: false,
           url: "http://sawyer-desktop.localhost:59340",
+        },
+        {
+          handle: "ann",
+          name: "Ann's bb",
+          live: true,
+          url: "http://ann.localhost:59340",
+        },
+        {
+          handle: "ann-box",
+          name: "Ann: box",
+          live: true,
+          url: "http://ann-box.localhost:59340",
         },
       ],
       selfHandle: "sawyer",

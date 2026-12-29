@@ -1634,6 +1634,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         apiSymbols: [
           "PluginServerAccess",
           "PluginServerApi.experimental_tunnelMarker",
+          "PluginServerApi.experimental_tunnelAccounts",
           "ServerAccessProviderDeclaration",
           "ServerAccessRouteKind",
           "ServerAccessGrant",

@@ -2391,13 +2391,27 @@ export interface PluginServerApi {
    * gate's `x-bb-gate-*` verdict on it (`x-bb-gate-auth: session` for the
    * owner's browser, `machine` with `x-bb-gate-machine-id`, or `oauth` with
    * `x-bb-gate-oauth-scope`), and treats a forwarded request without a
-   * verdict as signed out. On any request without the current value, the
+   * verdict as signed out. `account` with `x-bb-gate-account-id` is somebody
+   * else, and `experimental_tunnelAccounts` says whom the gate may let in that
+   * way. On any request without the current value, the
    * server deletes every `x-bb-gate-*` header before routes or plugins see
    * it. Never send the value anywhere but `loopbackBaseUrl`.
    */
   readonly experimental_tunnelMarker: {
     readonly header: string;
     readonly value: string;
+  };
+
+  /**
+   * For the same plugins: the accounts of the people here other than the
+   * owner, and whether an account that nobody here has may come to the join
+   * page. Send the list to the gate at every connect and every
+   * `people/changed`. The server checks each request itself, so a gate that is
+   * late only lets someone knock.
+   */
+  experimental_tunnelAccounts(): {
+    readonly accountIds: readonly string[];
+    readonly acceptsJoins: boolean;
   };
 
   /**

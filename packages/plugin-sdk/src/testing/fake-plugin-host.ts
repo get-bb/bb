@@ -1225,6 +1225,10 @@ function createFakePluginHostInternal(
       assertLive();
       return { header: "x-bb-tunnel-marker", value: "fake-tunnel-marker" };
     },
+    experimental_tunnelAccounts() {
+      assertLive();
+      return fakePeople.harness.tunnelAccounts;
+    },
     get experimental_dataDir(): string {
       assertLive();
       return dataDir;

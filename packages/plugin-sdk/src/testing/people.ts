@@ -18,6 +18,8 @@ export interface FakePeople {
   add(name: string, roles?: Readonly<Record<string, PluginAccessRole>>): Person;
   /** Make the calls in `run` as this person. */
   as<T>(person: Person, run: () => Promise<T>): Promise<T>;
+  /** What `experimental_tunnelAccounts` answers. */
+  tunnelAccounts: { accountIds: string[]; acceptsJoins: boolean };
 }
 
 export function createFakePeople(): { harness: FakePeople; service: People } {
@@ -81,6 +83,7 @@ export function createFakePeople(): { harness: FakePeople; service: People } {
         return person;
       },
       as: (person, run) => asking.run(person, run),
+      tunnelAccounts: { accountIds: [], acceptsJoins: false },
     },
   };
 }
