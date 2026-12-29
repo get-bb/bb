@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getPluginCrashes } from "@/lib/plugin-crash-log";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -202,6 +203,10 @@ describe("experimental_lazy", () => {
     );
 
     await vi.waitFor(() => expect(onCrash).toHaveBeenCalledWith("split"));
+    expect(getPluginCrashes()[0]).toMatchObject({
+      pluginId: "split",
+      message: "Failed to fetch dynamically imported module",
+    });
     expect(screen.getByText("plugin split crashed")).toBeDefined();
     expect(screen.getByText("sibling")).toBeDefined();
   });
