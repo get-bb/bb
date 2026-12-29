@@ -7,7 +7,6 @@ import type {
 import { sdk } from "@/lib/sdk";
 import { useSystemRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import {
-  systemAiServicesQueryKey,
   systemCliCommandQueryKey,
   systemCliSkillsQueryKey,
   systemMobileAppReleasesQueryKey,
@@ -15,24 +14,6 @@ import {
 } from "./query-keys";
 import type { QueryOptions } from "./query-helpers";
 import { systemProviderCatalogQueryOptions } from "./system-queries";
-
-function systemAiServicesQueryOptions() {
-  return queryOptions({
-    queryKey: systemAiServicesQueryKey(),
-    queryFn: ({ signal }) => sdk.system.aiServices({ signal }),
-    staleTime: 10_000,
-  });
-}
-
-export function useSystemAiServices(options?: QueryOptions) {
-  const enabled = options?.enabled ?? true;
-  useSystemRealtimeSubscription({ enabled });
-
-  return useQuery({
-    ...systemAiServicesQueryOptions(),
-    enabled,
-  });
-}
 
 export function systemThemeQueryOptions(themeId: string) {
   return queryOptions({

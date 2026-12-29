@@ -103,6 +103,12 @@
       "getUsage": "method a200a8d73a5d"
     }
   },
+  "bb--settings": {
+    "version": "1.0",
+    "members": {
+      "changed": "event d06a9b090ecb"
+    }
+  },
   "bb--settings/view": {
     "version": "1.0",
     "members": {

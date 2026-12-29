@@ -62,7 +62,6 @@ const SYSTEM_PROVIDERS_QUERY_KEY = "systemProviders";
 const SYSTEM_MACHINE_PROVIDERS_QUERY_KEY = "systemMachineProviders";
 const MACHINE_ENVIRONMENT_QUERY_KEY = "machine-environment";
 const SYSTEM_CONFIG_QUERY_KEY = "systemConfig";
-const SYSTEM_AI_SERVICES_QUERY_KEY = "systemAiServices";
 const UI_PREFERENCES_QUERY_KEY = "uiPreferences";
 const PEOPLE_QUERY_KEY = "people";
 const SYSTEM_THEME_QUERY_KEY = "systemTheme";
@@ -433,7 +432,6 @@ type AllMachineEnvironmentQueryKeyPrefix = readonly [
   typeof MACHINE_ENVIRONMENT_QUERY_KEY,
 ];
 type SystemConfigQueryKey = readonly [typeof SYSTEM_CONFIG_QUERY_KEY];
-type SystemAiServicesQueryKey = readonly [typeof SYSTEM_AI_SERVICES_QUERY_KEY];
 type UiPreferencesQueryKey = readonly [typeof UI_PREFERENCES_QUERY_KEY];
 type SystemThemeQueryKey = readonly [typeof SYSTEM_THEME_QUERY_KEY, string];
 type AllSystemThemesQueryKeyPrefix = readonly [typeof SYSTEM_THEME_QUERY_KEY];
@@ -1066,10 +1064,6 @@ export function systemCliCommandQueryKey(): SystemCliCommandQueryKey {
 
 export function systemConfigQueryKey(): SystemConfigQueryKey {
   return [SYSTEM_CONFIG_QUERY_KEY];
-}
-
-export function systemAiServicesQueryKey(): SystemAiServicesQueryKey {
-  return [SYSTEM_AI_SERVICES_QUERY_KEY];
 }
 
 export function allPeopleQueryKeyPrefix(): readonly [typeof PEOPLE_QUERY_KEY] {

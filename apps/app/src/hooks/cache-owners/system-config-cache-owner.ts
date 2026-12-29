@@ -8,14 +8,8 @@ import {
   type ExperimentUpdates,
   type Experiments,
 } from "@bb/domain";
-import type {
-  SystemAiServicesResponse,
-  SystemConfigResponse,
-} from "@bb/server-contract";
-import {
-  systemAiServicesQueryKey,
-  systemConfigQueryKey,
-} from "../queries/query-keys";
+import type { SystemConfigResponse } from "@bb/server-contract";
+import { systemConfigQueryKey } from "../queries/query-keys";
 
 interface KeyboardSettingsCacheTransaction {
   previous: SystemConfigResponse | undefined;
@@ -172,17 +166,6 @@ export function rollbackExperimentsCacheTransaction({
     ...current,
     experiments: { ...current.experiments, ...reverted },
   });
-}
-
-export function writeCachedAiServices(
-  queryClient: QueryClient,
-  view: SystemAiServicesResponse,
-): void {
-  setQueryDataOverInFlightFetch<SystemAiServicesResponse>(
-    queryClient,
-    systemAiServicesQueryKey(),
-    view,
-  );
 }
 
 export function writeCachedRequireSignIn(

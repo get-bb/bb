@@ -50,7 +50,7 @@ function addBackupsSection() {
           kind: "contribution",
           target: SETTINGS_SLOTS.section,
           id: "backups",
-          order: 15,
+          order: 135,
           data: backups,
           component: () => <p>Two backups</p>,
         },
@@ -74,11 +74,11 @@ it("lists, finds and shows a section that a plugin adds, until the plugin stops"
   addBackupsSection();
 
   const sections = readSettingsSections(getPluginSlotSnapshot().appSlots);
-  expect(sections.slice(0, 4).map(({ label }) => label)).toEqual([
-    "General",
-    "Providers",
+  const labels = sections.map(({ label }) => label);
+  expect(labels.slice(labels.indexOf("Updates")).slice(0, 3)).toEqual([
+    "Updates",
     "Backups",
-    "AI services",
+    "Installed plugins",
   ]);
   const items = buildSettingsSearchItems({
     hiddenSettings: {},

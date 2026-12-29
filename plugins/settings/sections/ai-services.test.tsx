@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SystemAiServicesResponse } from "@bb/server-contract";
-import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import {
-  AiServicesSettingsSection,
-  automaticServiceFor,
-} from "./AiServicesSettingsSection";
+import { AiServices } from "@get-bb/plugin";
+import { fakeInApp } from "@get-bb/plugin/testing/app";
+import { renderSection } from "../testing/render-section";
+import { automaticServiceFor } from "./ai-services";
 
 const VIEW: SystemAiServicesResponse = {
   selections: {
@@ -47,71 +46,40 @@ const VIEW: SystemAiServicesResponse = {
   ],
 };
 
-interface RecordedRequest {
-  url: string;
-  method: string;
-  body: string;
+type Api = Parameters<typeof fakeInApp<typeof AiServices>>[1];
+
+async function renderAiServices(api: Api = {}) {
+  let view = VIEW;
+  const select: Api["select"] = async ({ task, selection }) => {
+    view = { ...view, selections: { ...view.selections, [task]: selection } };
+    return view;
+  };
+  const list = vi.fn(async () => view);
+  const slot = await renderSection("ai-services", [
+    fakeInApp(AiServices, { list, select, ...api }),
+  ]);
+  return { ...slot, list };
 }
 
-const TEST_SUCCESS = (): Response =>
-  Response.json({
-    ok: true,
-    pluginId: "bb-ai",
-    serviceId: "bb",
-    displayName: "bb cloud",
-    text: "Add a dark mode toggle",
-    durationMs: 412,
-  });
+afterEach(cleanup);
 
-function stubFetch(
-  testResponse: () => Response = TEST_SUCCESS,
-): RecordedRequest[] {
-  const requests: RecordedRequest[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request =
-        input instanceof Request
-          ? input
-          : new Request(new URL(String(input), "http://bb.test"), init);
-      const url = new URL(request.url).pathname;
-      const text = await request.text();
-      requests.push({ url, method: request.method, body: text });
-      if (url === "/api/v1/system/ai-services/selection") {
-        const body = JSON.parse(text);
-        return Response.json({
-          ...VIEW,
-          selections: { ...VIEW.selections, [body.task]: body.selection },
-        });
-      }
-      if (url === "/api/v1/system/ai-services/test") {
-        return testResponse();
-      }
-      return Response.json(VIEW);
-    }),
-  );
-  return requests;
-}
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-describe("AiServicesSettingsSection", () => {
+describe("AI services", () => {
   it("resolves Automatic to the first ready compatible service", () => {
     expect(automaticServiceFor(VIEW, "thread-title")?.id).toBe("bb");
     expect(automaticServiceFor(VIEW, "voice")).toBeNull();
   });
 
   it("offers only services that handle the task and saves the choice", async () => {
-    const requests = stubFetch();
-    const { wrapper } = createQueryClientTestHarness();
-    render(<AiServicesSettingsSection />, { wrapper });
+    const select = vi.fn<NonNullable<Api["select"]>>(
+      async ({ task, selection }) => ({
+        ...VIEW,
+        selections: { ...VIEW.selections, [task]: selection },
+      }),
+    );
+    await renderAiServices({ select });
 
     const trigger = await screen.findByRole("button", { name: "Voice input" });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(trigger.textContent).toContain("Unavailable plugin"),
     );
     fireEvent.pointerDown(trigger, { button: 0 });
@@ -122,29 +90,31 @@ describe("AiServicesSettingsSection", () => {
     expect(screen.queryByRole("menuitem", { name: /^OpenRouter/u })).toBeNull();
     fireEvent.click(screen.getByRole("menuitem", { name: /^Off/u }));
 
-    await vi.waitFor(() => {
-      const put = requests.find(
-        (request) => request.url === "/api/v1/system/ai-services/selection",
-      );
-      expect(JSON.parse(put?.body ?? "null")).toEqual({
+    await waitFor(() =>
+      expect(select).toHaveBeenCalledWith({
         task: "voice",
         selection: { mode: "off" },
-      });
-    });
-    await vi.waitFor(() => expect(trigger.textContent).toContain("Off"));
+      }),
+    );
+    await waitFor(() => expect(trigger.textContent).toContain("Off"));
+  });
+
+  it("reads again when a plugin or a setting changed", async () => {
+    const { list, tell } = await renderAiServices();
+    await screen.findByRole("button", { name: "Test commit messages" });
+    expect(list).toHaveBeenCalledTimes(1);
+    await tell("plugins-changed");
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
   it("shows why a test failed when the service could not answer", async () => {
-    stubFetch(() =>
-      Response.json({
+    await renderAiServices({
+      test: async () => ({
         ok: false,
         message: "Codex: Run `codex login` to sign in",
         durationMs: 3,
       }),
-    );
-    const { wrapper } = createQueryClientTestHarness();
-    render(<AiServicesSettingsSection />, { wrapper });
-
+    });
     fireEvent.click(
       await screen.findByRole("button", { name: "Test commit messages" }),
     );
@@ -156,15 +126,11 @@ describe("AiServicesSettingsSection", () => {
   });
 
   it("shows the error when the test request itself fails", async () => {
-    stubFetch(() =>
-      Response.json(
-        { code: "internal_error", message: "The sample prompt is empty" },
-        { status: 500 },
-      ),
-    );
-    const { wrapper } = createQueryClientTestHarness();
-    render(<AiServicesSettingsSection />, { wrapper });
-
+    await renderAiServices({
+      test: async () => {
+        throw new Error("HTTP 500: The sample prompt is empty");
+      },
+    });
     fireEvent.click(
       await screen.findByRole("button", { name: "Test thread titles" }),
     );

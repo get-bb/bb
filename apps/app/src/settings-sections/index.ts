@@ -4,7 +4,6 @@ import { CORE_PLUGIN_ID } from "@bb/domain";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
 import { generalSection } from "./general";
 import { providersSection } from "./providers";
-import { aiServicesSection } from "./ai-services";
 import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
 import { browserSection } from "./browser";
@@ -48,10 +47,6 @@ const sections = {
   providers: {
     data: providersSection,
     component: sectionView("ProvidersSettings"),
-  },
-  "ai-services": {
-    data: aiServicesSection,
-    component: sectionView("AiServicesSettingsSection"),
   },
   appearance: {
     data: appearanceSection,

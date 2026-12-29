@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   PluginInstallJob,
   PluginUpdateJob,
-  SystemAiServicesResponse,
   SystemAppUpdateStatus,
   SystemVersionResponse,
 } from "@bb/server-contract";
@@ -16,7 +15,6 @@ import {
   pluginInstallJobsQueryKey,
   pluginSettingsViewQueryKey,
   pluginUpdateJobsQueryKey,
-  systemAiServicesQueryKey,
   systemAppUpdateQueryKey,
   systemVersionQueryKey,
 } from "../queries/query-keys";
@@ -27,7 +25,6 @@ import {
   applyPluginSettingsView,
   applyPluginUpdateJob,
 } from "./plugin-cache-owner";
-import { writeCachedAiServices } from "./system-config-cache-owner";
 import { hydrateSystemVersionCache } from "./system-version-cache-owner";
 
 interface WriteCase {
@@ -115,19 +112,6 @@ function systemVersion(latestVersion: string): SystemVersionResponse {
   };
 }
 
-function aiServices(
-  selection: SystemAiServicesResponse["selections"]["thread-title"],
-): SystemAiServicesResponse {
-  return {
-    selections: {
-      "thread-title": selection,
-      "commit-message": { mode: "automatic" },
-      voice: { mode: "automatic" },
-    },
-    services: [],
-  };
-}
-
 const applyingUpdate = appUpdateStatus({
   output: [],
   phase: "preparing",
@@ -136,11 +120,6 @@ const applyingUpdate = appUpdateStatus({
   targetVersion: "1.1.0",
 });
 const forcedVersion = systemVersion("1.2.0");
-const selectedService = aiServices({
-  mode: "service",
-  pluginId: "bb-ai",
-  serviceId: "bb",
-});
 
 const cases: WriteCase[] = [
   writeCase({
@@ -194,13 +173,6 @@ const cases: WriteCase[] = [
     written: forcedVersion,
     write: (queryClient) =>
       hydrateSystemVersionCache({ queryClient, version: forcedVersion }),
-  }),
-  writeCase({
-    label: "AI service selection reply",
-    queryKey: systemAiServicesQueryKey(),
-    stale: aiServices({ mode: "automatic" }),
-    written: selectedService,
-    write: (queryClient) => writeCachedAiServices(queryClient, selectedService),
   }),
 ];
 

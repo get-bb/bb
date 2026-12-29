@@ -1,9 +1,14 @@
-import { Navigate, System } from "@get-bb/plugin";
+import { AiServices, Navigate, System } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { lazy } from "@get-bb/plugin/ui";
-import { SettingsView } from "./contract";
-import { communitySection, experimentsSection } from "./sections";
+import { Settings, SettingsView } from "./contract";
+import {
+  aiServicesSection,
+  communitySection,
+  experimentsSection,
+} from "./sections";
 
+const AiServicesSettings = lazy(() => import("./sections/ai-services"));
 const Community = lazy(() => import("./sections/community"));
 const Experiments = lazy(() => import("./sections/experiments"));
 const ExperimentsVisibility = lazy(() =>
@@ -13,10 +18,16 @@ const ExperimentsVisibility = lazy(() =>
 );
 
 export default definePlugin({
-  inject: [Navigate, System],
+  inject: [AiServices, Navigate, Settings, System],
   provides: [SettingsView],
   apply(ctx) {
     const { section, searchVisibility } = ctx.provide(SettingsView, {});
+    section.add({
+      id: "ai-services",
+      order: 20,
+      data: aiServicesSection,
+      component: AiServicesSettings,
+    });
     section.add({
       id: "experiments",
       order: 160,

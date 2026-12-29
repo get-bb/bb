@@ -623,6 +623,9 @@ importers:
       bb-plugin-bb--github-pr-status:
         specifier: workspace:*
         version: link:../../plugins/github-pr-status
+      bb-plugin-bb--settings:
+        specifier: workspace:*
+        version: link:../../plugins/settings
       bb-plugin-bb--terminals:
         specifier: workspace:*
         version: link:../../plugins/terminals
@@ -7176,9 +7179,15 @@ importers:
       '@bb/shared-ui':
         specifier: workspace:*
         version: link:../../packages/shared-ui
+      '@tanstack/react-query':
+        specifier: ^5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
       sonner:
         specifier: ^2.0.8
         version: 2.0.8(patch_hash=1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@bb/plugin-build':
         specifier: workspace:*

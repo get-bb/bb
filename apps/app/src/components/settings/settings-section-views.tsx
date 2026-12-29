@@ -3,7 +3,6 @@ import { PluginPageSettingsSections } from "@/components/plugin/PluginSettingsSe
 import { useIsMember } from "@/lib/membership";
 import { MachinesSettingsSection } from "./MachinesSettingsSection";
 
-export { AiServicesSettingsSection } from "./AiServicesSettingsSection";
 export { ArchivedThreadsSettingsSection } from "./ArchivedThreadsSettingsSection";
 export { BrowserSettingsSection } from "./BrowserSettingsSection";
 export { DevicesSettingsSection } from "./DevicesSettingsSection";

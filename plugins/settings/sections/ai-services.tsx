@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import type { AiServiceSelection, AiTask, AiTextTask } from "@bb/domain";
 import type {
   SetAiServiceSelectionRequest,
@@ -9,17 +10,17 @@ import type {
 } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
-import { appToast } from "@/components/ui/app-toast";
-import { useSystemAiServices } from "@/hooks/queries/system-settings-queries";
-import { writeCachedAiServices } from "@/hooks/cache-owners/system-config-cache-owner";
-import { sdk } from "@/lib/sdk";
 import {
   ChoiceDropdownSetting,
   type ChoiceDropdownOption,
 } from "@bb/shared-ui/settings-choice-dropdown";
+import { AiServices } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { readAgainOn, withQueries, writeOverFetch } from "../shared/queries";
 
 type AiTaskTestResult = TestAiServiceResponse | { ok: false; message: string };
 
+const QUERY_KEY = ["ai-services"];
 const AUTOMATIC_KEY = "automatic";
 const OFF_KEY = "off";
 
@@ -162,28 +163,34 @@ function rowDescription(
   return `${row.hint}${current}${test}`;
 }
 
-export function AiServicesSettingsSection() {
+function AiServicesSettings() {
+  const aiServices = useService(AiServices);
   const queryClient = useQueryClient();
-  const aiServicesQuery = useSystemAiServices();
+  const aiServicesQuery = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: ({ signal }) => aiServices.list({ signal }),
+    staleTime: 10_000,
+    meta: readAgainOn("config-changed", "plugins-changed"),
+  });
   const [testResults, setTestResults] = useState<
     Partial<Record<AiTextTask, AiTaskTestResult>>
   >({});
   const select = useMutation({
     meta: { showErrorToast: false },
     mutationFn: (request: SetAiServiceSelectionRequest) =>
-      sdk.system.setAiServiceSelection(request),
+      aiServices.select(request),
     onSuccess: (view) => {
-      writeCachedAiServices(queryClient, view);
+      writeOverFetch(queryClient, QUERY_KEY, view);
     },
     onError: (error) => {
-      appToast.error("Changing the AI service failed", {
+      toast.error("Changing the AI service failed", {
         description: error instanceof Error ? error.message : undefined,
       });
     },
   });
   const test = useMutation({
     meta: { showErrorToast: false },
-    mutationFn: (task: AiTextTask) => sdk.system.testAiService({ task }),
+    mutationFn: (task: AiTextTask) => aiServices.test({ task }),
     onSuccess: (result, task) => {
       setTestResults((current) => ({ ...current, [task]: result }));
     },
@@ -270,3 +277,5 @@ export function AiServicesSettingsSection() {
     </SettingsSection>
   );
 }
+
+export default withQueries(AiServicesSettings);

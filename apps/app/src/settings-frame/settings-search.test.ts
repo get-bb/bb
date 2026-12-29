@@ -6,7 +6,7 @@ import {
 } from "./settings-search";
 import { readSettingsSearchAnchor } from "@/lib/settings-sections";
 import { SETTINGS_SEARCH_ANCHOR_STATE_KEY } from "@/lib/settings-sections";
-import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
+import { ALL_SETTINGS_SECTIONS } from "@/test/fixtures/all-settings-sections";
 
 const linearPlugin = {
   icon: null,
@@ -29,7 +29,7 @@ const allItems = buildSettingsSearchItems({
   hiddenSettings: { general: ["Ask before quitting"] },
   pluginEntries: [linearPlugin],
   pluginSettings: linearSettings,
-  sections: CORE_SETTINGS_SECTIONS,
+  sections: ALL_SETTINGS_SECTIONS,
 });
 
 function searchTitles(query: string, items = allItems): string[] {
@@ -135,7 +135,7 @@ describe("searchSettings", () => {
       hiddenSettings: {},
       pluginEntries: [],
       pluginSettings: [],
-      sections: CORE_SETTINGS_SECTIONS.filter(
+      sections: ALL_SETTINGS_SECTIONS.filter(
         (section) => section.id !== "files",
       ),
     });
@@ -153,7 +153,7 @@ describe("buildSettingsSearchItems", () => {
           hiddenSettings,
           pluginEntries: [],
           pluginSettings: [],
-          sections: CORE_SETTINGS_SECTIONS,
+          sections: ALL_SETTINGS_SECTIONS,
         }),
       );
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterSettingsNavSections } from "./useSettingsNavSections";
-import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
+import { ALL_SETTINGS_SECTIONS } from "@/test/fixtures/all-settings-sections";
 
 describe("filterSettingsNavSections", () => {
   it.each([
@@ -28,7 +28,7 @@ describe("filterSettingsNavSections", () => {
       const ids = filterSettingsNavSections({
         ...input,
         experiments: { serverRoutes },
-        sections: CORE_SETTINGS_SECTIONS,
+        sections: ALL_SETTINGS_SECTIONS,
       }).map((section) => section.id);
       expect(ids.includes("files")).toBe(showsFiles);
       expect(ids.includes("devices")).toBe(showsDevices);
@@ -39,7 +39,7 @@ describe("filterSettingsNavSections", () => {
   it("leaves out what only the owner can set for someone else", () => {
     const listFor = (isMember: boolean) =>
       filterSettingsNavSections({
-        sections: CORE_SETTINGS_SECTIONS,
+        sections: ALL_SETTINGS_SECTIONS,
         hasDaemon: true,
         accessState: "unavailable",
         fileOpenerCount: 0,
@@ -58,6 +58,7 @@ describe("filterSettingsNavSections", () => {
       "mobile",
       "devices",
       "people",
+      "community",
       "archived",
     ]);
   });

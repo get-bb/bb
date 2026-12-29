@@ -20,7 +20,7 @@ import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { readSettingsSearchAnchor } from "@/lib/settings-sections";
-import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
+import { ALL_SETTINGS_SECTIONS } from "@/test/fixtures/all-settings-sections";
 import {
   SettingsSidebarContent,
   type SettingsSidebarPluginSettingSearch,
@@ -116,7 +116,7 @@ function sidebarTree({
                 activePluginId,
                 activeSection: activePluginId === null ? "general" : null,
                 pluginEntries: [configurablePlugin],
-                sections: CORE_SETTINGS_SECTIONS,
+                sections: ALL_SETTINGS_SECTIONS,
               }}
               onResizeMouseDown={() => {}}
               pluginSettingSearch={{
