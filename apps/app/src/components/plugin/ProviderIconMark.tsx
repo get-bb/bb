@@ -8,6 +8,7 @@ interface ProviderIconMarkProps {
   provider: Pick<ProviderInfo, "id" | "strings">;
   icon: ProviderIconComponent;
   model?: string | null;
+  threadId?: string;
   className?: string;
 }
 
@@ -15,11 +16,12 @@ export function ProviderIconMark({
   provider,
   icon: Mark,
   model,
+  threadId,
   className,
 }: ProviderIconMarkProps) {
   const tintStyle = getProviderIconTintStyle(provider);
   if (tintStyle === undefined) {
-    return <Mark className={className} model={model} />;
+    return <Mark threadId={threadId} className={className} model={model} />;
   }
   return (
     <span
@@ -27,7 +29,7 @@ export function ProviderIconMark({
       style={tintStyle}
       data-provider-icon-tint={provider.id}
     >
-      <Mark className={className} model={model} />
+      <Mark threadId={threadId} className={className} model={model} />
     </span>
   );
 }

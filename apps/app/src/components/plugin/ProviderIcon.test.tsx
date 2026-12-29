@@ -12,6 +12,7 @@ import {
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
+import { ProviderThreadHeader } from "./ProviderIcon";
 import { EnvironmentProviderIcon } from "./EnvironmentProviderIcon";
 
 const ProviderIcon = pluginSdkAppImplementation.experimental_ProviderIcon;
@@ -349,4 +350,32 @@ it("draws a provider's icon as the plugin that added it", () => {
     <ProviderIcon providerKind="agent" provider={{ id: "acme" }} />,
   );
   expect(view.container.querySelector('[data-owner="acme"]')).not.toBeNull();
+});
+
+it("scopes the header control and identity to an existing thread of the registered agent", () => {
+  register((app) =>
+    app.slots.experimental_providerIcon({
+      providerId: "acme",
+      providerKind: "agent",
+      icon: ({ threadId }) => <span>{threadId ?? "new"}</span>,
+      threadHeader: ({ threadId }) => <button>{threadId}</button>,
+    }),
+  );
+  const view = render(
+    <>
+      <ProviderIcon providerKind="agent" provider={{ id: "acme" }} />
+      <ProviderIcon
+        providerKind="agent"
+        provider={{ id: "acme" }}
+        threadId="existing"
+      />
+      <ProviderThreadHeader providerId="acme" threadId="existing" />
+      <ProviderThreadHeader providerId="other" threadId="other" />
+    </>,
+  );
+  expect(view.getByText("new")).toBeDefined();
+  expect(view.getAllByText("existing")).toHaveLength(2);
+  expect(view.getByRole("button").textContent).toBe("existing");
+  act(() => removePluginSlotRegistrations("acme"));
+  expect(view.queryByRole("button")).toBeNull();
 });

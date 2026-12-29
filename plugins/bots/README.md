@@ -1,0 +1,21 @@
+# Bots
+
+A Bot is a normal bb thread backed by an isolated bb harness conversation. This first version is for a single-owner bb, not a shared server.
+
+## Try it
+
+From this checkout run `pnpm install`, then `pnpm dev`. Open the app address printed by the dev runner. Use Settings → Experiments → **bb harness**, then sign in under Settings → Plugins → **bb harness**. Bots share its model catalog and sign-ins. For local UI testing without an account, start with `BB_HARNESS_ECHO=1 pnpm dev` and select Echo. Echo repeats messages instead of interpreting instructions.
+
+1. New thread → model picker → **Bot** (green sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed changes. Normal thread rename and pin work too.
+2. Click the little character next to the title. Choose Plush, Pop or Pixel, customize the look and save it. Reopen the thread to see the saved character.
+3. Open the right panel → Info → **Bot** → **Edit bot**. Add instructions or memory, or enable one recurring prompt. To test quickly with Echo, use one minute and “Check on the garden.” Leave the server running. A check normally appears within 15 seconds of its due time. Pause or remove it when done.
+
+A scheduled check is a visible message in the **same conversation** and consumes model usage. The scheduler defers busy bots, coalesces missed checks, and claims an occurrence in SQLite before submitting. A racing message queues instead of interrupting the bot. If submission throws, the schedule pauses rather than retrying that occurrence. A crash after a claim can skip a check. “Submitted” and “Queued” describe delivery to bb, not successful model completion.
+
+Pause prevents new checks, not work already submitted. Use normal thread controls to stop a turn or remove a queued message. Archiving pauses the schedule. Deleting a thread removes its Bot settings and unlinks the conversation; this isn't a guarantee of physical erasure of all model history.
+
+## Scope
+
+The Bot has web search (when supported by your account) and a settings tool. In-chat changes to the thread title, a memory note, or the recurring check require an explicit answer. It doesn't inherit the normal harness's machine access, shell, bb SDK, or arbitrary plugin tools. Notes and instructions are sent to the model on future turns. Don't store secrets here. The interval is in minutes; this isn't a calendar scheduler.
+
+The server plugin consumes `HarnessAgents` from `@get-bb/plugins/bb-harness` with the 1.0 plugin API. The harness owns the model sessions and Pi storage, and Bots owns the profile service, scheduler and UI. The plugin's [skill](skills/bots/SKILL.md) covers the CLI and service methods.

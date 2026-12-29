@@ -1,3 +1,5 @@
+import { HarnessAgents } from "./contract.js";
+import { agentBridge } from "./src/agent-bridge.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -93,7 +95,7 @@ const inject = [
   Threads,
 ] as const;
 const optional = [AgentSkills, AiServices, PoolRoute, UsageSources] as const;
-const provides = [SignInsService] as const;
+const provides = [SignInsService, HarnessAgents] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
 export default definePlugin({
@@ -375,6 +377,35 @@ function apply(
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
+  const agents = new Map<string, Promise<PiBridge | null>>();
+  ctx.provide(HarnessAgents, (caller) => ({
+    createBridge(host, profile) {
+      const providerId = caller.plugin;
+      const signal = AbortSignal.any([caller.signal, ctx.signal]);
+      return agentBridge({
+        providerId,
+        signal,
+        directory,
+        models: agentModels,
+        host,
+        profile,
+        actAs: ctx.people.actAs,
+        shrink: (bytes, limits) => pictureShrinker.shrink(bytes, limits),
+        search: webSearch,
+        log,
+        pickers,
+        active: agents,
+        async check(threadId) {
+          const thread = await ctx.threads.get(threadId);
+          if (thread.providerId !== providerId || thread.archivedAt !== null)
+            throw new Error("Not an active thread of this provider");
+          await ctx.people.actAs({ thread: threadId }, () =>
+            ctx.people.requireOwner(),
+          );
+        },
+      });
+    },
+  }));
   const refreshModels = () => {
     for (const refresh of pickers) {
       refresh();
@@ -396,6 +427,8 @@ function apply(
     });
   }
   ctx.on("threads/deleted", async ({ thread }) => {
+    const agent = agents.get(thread.providerId);
+    if (agent) await (await agent)?.threadDeleted(thread.id);
     if (thread.providerId !== providerDeclaration.id) {
       return;
     }

@@ -2519,7 +2519,10 @@ export function ThreadDetailPromptArea({
                 setFullHistoryThreadId(next ? null : thread.id),
             }
       }
-      execution={bottomExecutionConfig}
+      execution={{
+        ...bottomExecutionConfig,
+        threadId: isHandoffSelection ? undefined : thread.id,
+      }}
       permission={bottomPermissionConfig}
       permissionReadOnly={isPermissionSnapshot}
       sessionOptionsControl={sessionOptionsControl}

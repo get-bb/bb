@@ -304,11 +304,13 @@ function renderThreadActionsTrigger(props: ThreadActionsTriggerProps) {
 }
 
 function ThreadRowProviderIcon({
+  threadId,
   provider,
   model,
   onSelect,
 }: {
   provider: ProvidersState["providers"][number];
+  threadId: string;
   model: SidebarThread["model"];
   onSelect: () => void;
 }) {
@@ -332,6 +334,7 @@ function ThreadRowProviderIcon({
           }}
         >
           <Ui.ProviderIcon
+            threadId={threadId}
             providerKind="agent"
             provider={provider}
             model={model}
@@ -642,6 +645,7 @@ function ThreadRowComponent({
           >
             {provider ? (
               <ThreadRowProviderIcon
+                threadId={thread.id}
                 provider={provider}
                 model={thread.model}
                 onSelect={() => rowLinkRef.current?.click()}

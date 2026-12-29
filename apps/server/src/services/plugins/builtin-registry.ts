@@ -138,6 +138,12 @@ export const BUILTIN_PLUGINS = [
     buildsFromSource: true,
   },
   {
+    name: "bots",
+    pluginId: "bots",
+    defaultEnabled: true,
+    buildsFromSource: true,
+  },
+  {
     name: "provider-usage",
     pluginId: "bb--provider-usage",
     defaultEnabled: true,

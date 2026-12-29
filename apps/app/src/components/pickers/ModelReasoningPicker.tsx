@@ -186,6 +186,7 @@ export function buildModelNavRows({
 }
 
 interface ModelReasoningPickerProps {
+  threadId?: string;
   providerRouting?: ExecutionOptionsRouting;
   providerOptions: readonly ProviderPickerOption[];
   selectedProviderId: string;
@@ -222,6 +223,7 @@ interface ModelReasoningPickerProps {
 }
 
 export function ModelReasoningPicker({
+  threadId,
   providerOptions,
   providerRouting,
   selectedProviderId,
@@ -1047,7 +1049,10 @@ export function ModelReasoningPicker({
         {showLoadingTrigger ? (
           <>
             {TriggerIcon ? (
-              <TriggerIcon className="size-4 shrink-0" />
+              <TriggerIcon
+                {...(threadId ? { threadId } : {})}
+                className="size-4 shrink-0"
+              />
             ) : (
               <ActivityMotion
                 motion="spin"
@@ -1075,7 +1080,10 @@ export function ModelReasoningPicker({
             className="size-3.5 shrink-0 fill-current text-subtle-foreground"
           />
         ) : TriggerIcon ? (
-          <TriggerIcon className="size-4 shrink-0" />
+          <TriggerIcon
+            {...(threadId ? { threadId } : {})}
+            className="size-4 shrink-0"
+          />
         ) : null}
         {showLoadingTrigger ? null : (
           <>

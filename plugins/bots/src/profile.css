@@ -1,0 +1,71 @@
+.bots-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 7px;
+  margin: 0 -4px 0 -3px;
+  position: relative;
+  z-index: 2;
+  -webkit-app-region: no-drag;
+}
+.bots-avatar span {
+  width: 21px;
+}
+.bots-avatar:hover,
+.bots-profile button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.bots-profile {
+  font-size: 13px;
+  word-break: break-word;
+  min-width: 0;
+  line-height: 1.5;
+}
+.bots-profile p {
+  margin-bottom: 9px;
+  white-space: pre-wrap;
+}
+.bots-profile button,
+.bots-profile textarea,
+.bots-profile input[type="number"] {
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding: 5px 9px;
+}
+.bots-profile button {
+  cursor: pointer;
+}
+.bots-profile button[type="submit"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.bots-fields label {
+  display: block;
+  margin-bottom: 11px;
+  font-weight: 500;
+}
+.bots-fields textarea,
+.bots-fields input[type="number"] {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  font-weight: 400;
+}
+.bots-fields textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+@media (pointer: coarse) {
+  .bots-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .bots-fields textarea,
+  .bots-fields input[type="number"] {
+    font-size: 16px;
+  }
+}
