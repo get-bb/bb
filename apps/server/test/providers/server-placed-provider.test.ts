@@ -336,6 +336,51 @@ describe("a provider placed in the bb server", () => {
     ).toEqual(["thread-start", "new-turn"]);
   });
 
+  it("holds a new message until the retried stop of its thread is done", async () => {
+    const bridge = harness.deps.providerRegistry.get(PROVIDER_ID)?.serverBridge;
+    if (!bridge) throw new Error("Missing echo bridge");
+    const submit = bridge.submitTurn.bind(bridge);
+    const stop = bridge.stopThread.bind(bridge);
+    const start = createDeferredPromise<void>();
+    const stopping = createDeferredPromise<void>();
+    const order: string[] = [];
+    vi.spyOn(bridge, "submitTurn").mockImplementation(async (turn) => {
+      order.push("submit");
+      if (order.length === 1) await start.promise;
+      return submit(turn);
+    });
+
+    const target = await createThread(harness, "slow start");
+    await waitFor("submission", () => order.length === 1);
+    await api(harness, "POST", `/threads/${target.id}/stop`);
+    vi.spyOn(bridge, "stopThread").mockImplementation(async (args) => {
+      order.push("stop begins");
+      await stopping.promise;
+      const answer = await stop(args);
+      order.push("stop ends");
+      return answer;
+    });
+    start.resolve();
+    await waitFor("the retried stop", () => order.includes("stop begins"));
+
+    await api(harness, "POST", `/threads/${target.id}/send`, {
+      input: [{ type: "text", text: "instant reply", mentions: [] }],
+      mode: "auto",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(order).toEqual(["submit", "stop begins"]);
+
+    stopping.resolve();
+    await waitFor("the new turn to complete", () =>
+      completedTurns(harness, target.id).includes("completed"),
+    );
+    expect(order).toEqual(["submit", "stop begins", "stop ends", "submit"]);
+    await waitFor(
+      "the thread to be idle",
+      async () => (await getThread(harness, target.id)).status === "idle",
+    );
+  });
+
   it("keeps storing events for another thread when a stopped request starts late", async () => {
     const bridge = harness.deps.providerRegistry.get(PROVIDER_ID)?.serverBridge;
     if (!bridge) throw new Error("Missing echo bridge");

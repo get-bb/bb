@@ -52,6 +52,7 @@ export interface FinishThreadLifecycleOptions {
 
 const LIFECYCLE_EFFECT_WAITS: Record<ThreadLifecycleEffect["kind"], boolean> = {
   "abort-plugin-tool-calls": false,
+  "announce-queued": false,
   "append-interruption": false,
   "append-request-rejected": false,
   "append-system-error": false,
@@ -64,6 +65,7 @@ const LIFECYCLE_EFFECT_WAITS: Record<ThreadLifecycleEffect["kind"], boolean> = {
   "prune-idle": false,
   "record-empty-fork-session": false,
   "redeliver-steer": true,
+  "return-to-queue": false,
   "send-stop": true,
   "settle-background-tasks": false,
   "sync-title": true,
