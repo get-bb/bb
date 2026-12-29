@@ -97,7 +97,7 @@ describe("read on the machine", () => {
     const whole = "0123456789".repeat(MAX_READ_CHARS / 10) + "the end\n";
     await writeFile(path, whole);
     const first = await read({ path });
-    expect(first).toMatchObject({ truncated: true, chars: whole.length });
+    expect(first).toMatchObject({ truncated: true, bytes: whole.length });
     const second = await read({ path, offset: MAX_READ_CHARS });
     expect(second).toMatchObject({ content: "the end\n", truncated: false });
     expect(`${first.content}${second.content}`).toBe(whole);

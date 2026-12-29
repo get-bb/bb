@@ -50,9 +50,10 @@ async function readHead(
   }
 }
 
-async function readText(path: string, offset: number) {
+async function readText(path: string, offset: number, signal: AbortSignal) {
   const chunks: AsyncIterable<string> = createReadStream(path, {
     encoding: "utf8",
+    signal,
   });
   const end = offset + MAX_READ_CHARS;
   let chars = 0;
@@ -62,13 +63,13 @@ async function readText(path: string, offset: number) {
       content += chunk.slice(Math.max(0, offset - chars), end - chars);
     }
     chars += chunk.length;
+    if (chars > end) break;
   }
   return {
     status: "read" as const,
     path,
     content,
-    truncated: offset + content.length < chars,
-    chars,
+    truncated: chars > end,
     bytes: (await stat(path)).size,
   };
 }
@@ -172,14 +173,14 @@ export default definePlugin({
 
       commandKill: (input) => commandsIn(dataDir).kill(input),
 
-      read: async (input) => {
+      read: async (input, { signal }) => {
         const path = resolvePath(input.path);
         try {
           const head = await readHead(path);
           if (pictureType(head) !== null) {
             return await readPicture(path, input.picture ?? null);
           }
-          return await readText(path, input.offset ?? 0);
+          return await readText(path, input.offset ?? 0, signal);
         } catch (error) {
           return {
             status: "failed" as const,
