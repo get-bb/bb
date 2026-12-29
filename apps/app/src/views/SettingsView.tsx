@@ -39,14 +39,16 @@ function OwnerSetsNote({ section }: { section: SettingsNavSection }) {
 }
 
 function SettingsSectionContent({ section }: { section: SettingsNavSection }) {
+  const ownHeader = section.layout === "own-header";
   const content = (
     <SettingsSlotEntryMount
       entry={section}
       slot={SETTINGS_SLOTS.section}
       input={{ Actions: PageHeaderActions }}
+      className={ownHeader ? undefined : "space-y-8"}
     />
   );
-  if (section.layout === "own-header") return content;
+  if (ownHeader) return content;
   return (
     <SettingsPage description={section.description}>
       <OwnerSetsNote section={section} />

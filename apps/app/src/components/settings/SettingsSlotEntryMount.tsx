@@ -7,12 +7,14 @@ export function SettingsSlotEntryMount<Props extends object>({
   entry,
   slot,
   input,
+  className,
 }: {
   entry: Omit<SettingsSlotEntry<Props>, "component"> & {
     readonly component: SettingsSlotEntry<Props>["component"] | null;
   };
   slot: string;
   input: Props;
+  className?: string;
 }): ReactNode {
   const { component: Entry, generation, id, pluginId } = entry;
   if (Entry === null) return null;
@@ -25,7 +27,13 @@ export function SettingsSlotEntryMount<Props extends object>({
       slotId={id}
       crashResetKey={String(generation)}
     >
-      <Entry {...input} />
+      {className === undefined ? (
+        <Entry {...input} />
+      ) : (
+        <div className={className}>
+          <Entry {...input} />
+        </div>
+      )}
     </PluginSlotMount>
   );
 }

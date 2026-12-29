@@ -129,3 +129,12 @@ it("shows what the plugin of a route adds to Mobile, under Connect your phone", 
   expect(screen.queryByText("Invite someone")).toBeNull();
   expect(screen.queryByText("Manage connection")).toBeNull();
 });
+
+it("keeps a gap between the blocks of a page", async () => {
+  open("/settings/mobile");
+  const phone = await screen.findByRole("region", {
+    name: "Connect your phone",
+  });
+  expect(phone.parentElement?.className).toBe("space-y-8");
+  expect(phone.previousElementSibling).not.toBeNull();
+});
