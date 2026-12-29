@@ -19,6 +19,7 @@ import {
   defineService,
   event,
   Files,
+  hook,
   Hosts,
   method,
   Providers,
@@ -670,6 +671,32 @@ it("says which list a service is missing from", async () => {
   );
   await expect(load).rejects.toThrow(
     'Cannot provide "notes/view". Add it to this entry\'s provides.',
+  );
+});
+
+it("only listens to the events of plugins", async () => {
+  const Jobs = defineService("jobs", {
+    done: event(z.string()),
+    allow: hook({ input: z.string(), output: z.boolean() }),
+  });
+  const load = loadPluginApp(
+    definePlugin({
+      inject: [Jobs, Threads],
+      apply(ctx) {
+        ctx.on("jobs/done", (id) => {
+          expectTypeOf(id).toEqualTypeOf<string>();
+        });
+        expect(() => {
+          // @ts-expect-error: a hook is asked on the server.
+          ctx.on("jobs/allow", () => {});
+        }).toThrow("useObserve");
+        // @ts-expect-error: bb's own events go to server entries.
+        ctx.on("threads/idle", () => {});
+      },
+    }),
+  );
+  await expect(load).rejects.toThrow(
+    'Cannot listen to "threads/idle" in an app entry. It gets the events of plugins.',
   );
 });
 

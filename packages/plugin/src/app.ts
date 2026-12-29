@@ -20,7 +20,7 @@ import type {
   Injected,
   Live,
   Observable,
-  On,
+  OnInApp,
   Service,
   Slot,
 } from "./contract.js";
@@ -36,7 +36,8 @@ export type AppContext<
   /** Ends when this version of the app entry is replaced or removed. */
   readonly signal: AbortSignal;
   readonly log: Pick<Console, "debug" | "info" | "warn" | "error">;
-  readonly on: On<D>;
+  /** Listen to an event of a plugin. For a value of bb, use `useObserve`. */
+  readonly on: OnInApp<D>;
   /** Provide a service with `local` members. A service with only slots needs no call. */
   provide<T extends P[number]>(
     service: T,

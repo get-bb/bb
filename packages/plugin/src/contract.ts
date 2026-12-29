@@ -648,13 +648,25 @@ type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
       ? [options?: O & RequestOptions]
       : [options: O & RequestOptions]
   : [options?: RequestOptions];
-export type On<D extends readonly Service[]> = <
-  K extends keyof EventTable<D> & string,
->(
+type Listen<Table> = <K extends keyof Table & string>(
   name: K,
-  handler: HandlerFor<EventTable<D>[K]>,
-  ...options: ListenOptions<EventTable<D>[K]>
+  handler: HandlerFor<Table[K]>,
+  ...options: ListenOptions<Table[K]>
 ) => () => void;
+export type On<D extends readonly Service[]> = Listen<EventTable<D>>;
+type FromPlugins<Table> = {
+  [
+    K in keyof Table as Table[K] extends { member: { readonly native: true } }
+      ? never
+      : Table[K] extends { member: { readonly kind: "event" } }
+        ? K
+        : never
+  ]: Table[K];
+};
+/** The events of plugins. bb's own events, and every hook, are only for a server entry. */
+export type OnInApp<D extends readonly Service[]> = Listen<
+  FromPlugins<EventTable<D>>
+>;
 
 // ---- ctx --------------------------------------------------------------------
 
