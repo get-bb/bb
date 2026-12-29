@@ -166,17 +166,39 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
-  it("puts the Archived drawer below the scroll area, where bb still routes its links", async () => {
+  it("shows ten archived threads at first and reveals more in the same list", async () => {
     setPreferencesMirrorStorageForTest(null);
-    renderList({});
-    const drawer = await screen.findByTestId("sidebar-archived-drawer");
-    expect(scrollElement.nextElementSibling?.contains(drawer)).toBe(true);
-    expect(drawer.closest("[data-bb-portaled-overlay]")).not.toBeNull();
-    cleanup();
-    expect(scrollElement.nextElementSibling).toBeNull();
+    renderList(
+      {},
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [],
+          threads: Array.from({ length: 12 }, (_, index) =>
+            makeSidebarThread({
+              id: `thr_${index}`,
+              projectId: "proj_app",
+              title: `Archived ${index}`,
+              archivedAt: index + 1,
+            }),
+          ),
+        },
+      },
+    );
+    const section = await screen.findByTestId("sidebar-archived-section");
+    fireEvent.click(within(section).getByRole("button", { name: "Archived" }));
+    await within(section).findByText("Archived 11");
+    const rows = () => section.querySelectorAll("[data-sidebar-thread-id]");
+    expect(rows()).toHaveLength(10);
+    const showMore = within(section).getByRole("button", {
+      name: "Show more archived threads",
+    });
+    fireEvent.click(showMore);
+    expect(rows()).toHaveLength(12);
+    expect(showMore.isConnected).toBe(false);
   });
 
-  it("lists archived threads in a drawer that starts closed, latest first", async () => {
+  it("lists archived threads in a section that starts closed, latest first", async () => {
     setPreferencesMirrorStorageForTest(null);
     const fetchNextPage = vi.fn(async () => {});
     renderList(
@@ -211,27 +233,27 @@ describe("thread-list plugin", () => {
         },
       },
     );
-    const drawer = await screen.findByTestId("sidebar-archived-drawer");
-    const toggle = within(drawer).getByRole("button", { name: "Archived" });
+    const section = await screen.findByTestId("sidebar-archived-section");
+    const toggle = within(section).getByRole("button", { name: "Archived" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(within(drawer).queryByText("Archived last")).toBeNull();
+    expect(within(section).queryByText("Archived last")).toBeNull();
 
     fireEvent.click(toggle);
-    await within(drawer).findByText("Archived last");
+    await within(section).findByText("Archived last");
     expect(
-      Array.from(drawer.querySelectorAll("[data-sidebar-thread-id]"), (row) =>
+      Array.from(section.querySelectorAll("[data-sidebar-thread-id]"), (row) =>
         row.getAttribute("data-sidebar-thread-id"),
       ),
     ).toEqual(["thr_new", "thr_old"]);
     fireEvent.click(
-      within(drawer).getByRole("button", {
+      within(section).getByRole("button", {
         name: "Show more archived threads",
       }),
     );
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
 
     fireEvent.click(toggle);
-    expect(within(drawer).queryByText("Archived last")).toBeNull();
+    expect(within(section).queryByText("Archived last")).toBeNull();
   });
 
   it.each([false, true])(

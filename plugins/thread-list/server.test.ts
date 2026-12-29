@@ -376,7 +376,7 @@ describe("bb thread-list prefs", () => {
   });
 });
 
-it("ignores a lifecycle filter stored before the Archived drawer", async () => {
+it("ignores a lifecycle filter stored before the Archived section", async () => {
   const { bb, harness } = setup();
   await bb.storage.kv.set("preference:threadLifecycles", ["archived"]);
   await plugin(bb);

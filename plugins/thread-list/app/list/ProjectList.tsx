@@ -5,7 +5,7 @@ import {
   ThreadListVisibilityMenuItems,
   type ThreadListVisibilityGroup,
 } from "./ThreadListVisibility.js";
-import { ArchivedThreadsDrawer } from "./ArchivedThreadsDrawer.js";
+import { ArchivedThreadsSection } from "./ArchivedThreadsSection.js";
 import { SidebarDraftPresenceSync } from "./sidebarDraftPresence.js";
 import {
   memo,
@@ -138,6 +138,7 @@ export interface ProjectListProps {
 }
 
 interface ProjectListShellProps {
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -374,14 +375,15 @@ function ProjectListNavigationLoadingRow({
   );
 }
 
-export function ProjectListShell({ children }: ProjectListShellProps) {
+export function ProjectListShell({ children, footer }: ProjectListShellProps) {
   return (
     <ThreadRowNavigationProvider>
       <SidebarStickyStack
         data-sidebar-sticky-density="compact-actions"
-        className="pb-6"
+        className="grow"
       >
         <SidebarGroupContent>{children}</SidebarGroupContent>
+        {footer}
       </SidebarStickyStack>
     </ThreadRowNavigationProvider>
   );
@@ -1728,7 +1730,18 @@ function ProjectListComponent({
         isCreatingSection: isCreateThreadSectionPending,
       }}
     >
-      <ProjectListShell>
+      <ProjectListShell
+        footer={
+          <ArchivedThreadsSection
+            selectedThreadId={selectedThreadId}
+            collapsedThreadIds={collapsedThreadIds}
+            collapsedEnvironmentIds={collapsedEnvironmentIds}
+            onProjectSelect={onProjectSelect}
+            onToggleThreadCollapsed={toggleThreadCollapsed}
+            onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
+          />
+        }
+      >
         <SidebarDraftPresenceSync threads={threads} />
         <ActiveSidebarModeSections
           mode={organizationMode}
@@ -1837,14 +1850,6 @@ function ProjectListComponent({
           </Button>
         )}
       </ProjectListShell>
-      <ArchivedThreadsDrawer
-        selectedThreadId={selectedThreadId}
-        collapsedThreadIds={collapsedThreadIds}
-        collapsedEnvironmentIds={collapsedEnvironmentIds}
-        onProjectSelect={onProjectSelect}
-        onToggleThreadCollapsed={toggleThreadCollapsed}
-        onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
-      />
       {sectionCreateDialog}
       {sectionDeleteDialogContent}
     </SidebarHeaderActionsProvider>

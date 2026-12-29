@@ -113,7 +113,7 @@ export const preferenceDefinitions = {
   showArchived: definePreference(
     z.boolean(),
     false,
-    "Open the Archived drawer at the bottom of the list, most recently archived threads first.",
+    "Open the Archived section at the end of the list, most recently archived threads first.",
     null,
   ),
   organizationMode: definePreference(

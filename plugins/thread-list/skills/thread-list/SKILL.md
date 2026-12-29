@@ -37,7 +37,7 @@ bb thread-list prefs set rowActions '["bb--core/pin","bb--core/archive"]'
 | `organizationMode`                                                                                                                    | How threads are grouped: `project`, `machine`, or `chronological`                                                                                                               |
 | `chronologicalSort`, `sortDirection`                                                                                                  | The sort field (`updated`, `created`, `alpha`, or `none`), and `default` (newest first for dates, A–Z for titles), `ascending`, or `descending`                                 |
 | `sectionOrder`, `manualSectionOrder`, `machineSectionOrder`                                                                           | The order of groups                                                                                                                                                             |
-| `showArchived`                                                                                                                        | `false` by default. `true` opens the Archived drawer at the bottom of the list: most recently archived first, loaded in pages. `bb thread list --archived` lists them too       |
+| `showArchived`                                                                                                                        | `false` by default. `true` opens the Archived section at the end of the list: most recently archived first, loaded in pages. `bb thread list --archived` lists them too         |
 | `hiddenGroups`                                                                                                                        | Groups moved into More: `threads`, `project:<id>`, `section:<id>`, `machine:<hostId>`, or `machine:no-machine`. `threads` applies in every organization. Pinned can't be hidden |
 | `showEmptyProjects`                                                                                                                   | `true` by default. `false` leaves out projects with no visible thread; hidden threads and ones under Pinned don't count                                                         |
 | `groupByReadStatus`                                                                                                                   | `false` by default. `true` puts unread threads above the rest                                                                                                                   |
@@ -52,12 +52,12 @@ Row action keys are `bb--core/split`, `copyLink`, `read`, `pin`, `rename`,
 and another plugin's `<pluginId>/<actionId>`.
 
 In the app these are under Organize and Filter in the list's header, Customize
-actions in a row's menu, and the Archived drawer.
+actions in a row's menu, and the Archived section.
 
 ## Why the list looks the way it does
 
 - **A thread or project is missing**: check `hiddenGroups`, `showEmptyProjects`,
-  and the Archived drawer. Hiding a group keeps its threads, order, and collapse
+  and the Archived section. Hiding a group keeps its threads, order, and collapse
   state.
 - **Updated at order**: active threads come first, newest-created first.
   Inactive ones go by when they last needed attention. A child also moves up

@@ -470,7 +470,7 @@ action, edits the footer.
 
 The command palette's thread search has its own Active/Archived filter, which
 is browser-local: it is not a server setting or a CLI/SDK option. The sidebar
-lists archived threads in the Archived drawer at its bottom, which the Thread
+lists archived threads in the Archived section at its end, which the Thread
 list plugin's `showArchived` preference opens and closes.
 
 Sidebar width and open state are per window and stay local to the browser.
