@@ -44,6 +44,7 @@ import {
   verifyDesktopSessionCookie,
 } from "./desktop-session.js";
 import { serveWithCache } from "./cache.js";
+import { isFromForeignPage } from "./foreign-page.js";
 import {
   accountName,
   admitServerMember,
@@ -790,6 +791,16 @@ const gate = {
     }
     if (!sessionUserId && !desktopUserId) {
       return signInPage(label, appUrl, url.toString());
+    }
+    if (
+      await isFromForeignPage(request, {
+        ownOrigin: url.origin,
+        ownerUserId: resolved.userId,
+        baseDomain: env.BASE_DOMAIN,
+        db,
+      })
+    ) {
+      return text("bb connect: request from another server's page\n", 403);
     }
     let visitorUserId = resolved.userId;
     let visitorName: string | null = null;

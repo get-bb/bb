@@ -110,15 +110,15 @@ afterEach(async () => {
 /** Asks the gate, and tells what reached the server behind it. */
 async function ask(
   path: string,
-  init: RequestInit & { as?: string; answer?: Response } = {},
+  init: RequestInit & { as?: string; answer?: Response; at?: string } = {},
 ) {
-  const { as, answer = new Response("ok"), ...rest } = init;
+  const { as, answer = new Response("ok"), at = host, ...rest } = init;
   const reached: Request[] = [];
   const headers = new Headers(rest.headers);
-  headers.set("host", host);
+  headers.set("host", at);
   if (as !== undefined) headers.set("cookie", await cookieFor(id(as)));
   const response = await worker.fetch(
-    new Request(`https://${host}${path}`, { ...rest, headers }),
+    new Request(`https://${at}${path}`, { ...rest, headers }),
     {
       TUNNEL_DO: {
         idFromName: (name: string) => name,
@@ -184,6 +184,44 @@ describe("other people's accounts at the gate", () => {
     });
     expect(serveWithCache).toHaveBeenCalledTimes(1);
     expect((await ask("/api/v1/threads", { as: "eve" })).reached).toBe(false);
+  });
+
+  it("refuses what a page of somebody else's server sends with the visitor's cookie", async () => {
+    await db.insert(server).values({
+      id: id("eves"),
+      userId: id("eve"),
+      subdomain: id("eve"),
+      credentialHash: "x",
+      createdAt: now,
+    });
+    const label = host.split(".")[0];
+    const port = `${label}--3000.getbb.app`;
+    const from = async (at: string, headers: Record<string, string>) =>
+      (await ask("/run", { as: "owner", method: "POST", at, headers })).reached;
+    for (const at of [host, port]) {
+      for (const headers of [
+        { origin: `https://${id("eve")}.getbb.app` },
+        { origin: `https://${id("eve")}--3000.getbb.app` },
+        { origin: "https://nobody.getbb.app" },
+        { origin: "null", "sec-fetch-site": "same-site" },
+      ] as Record<string, string>[])
+        expect([at, headers, await from(at, headers)]).toEqual([
+          at,
+          headers,
+          false,
+        ]);
+      for (const headers of [
+        {},
+        { origin: `https://${at}` },
+        { origin: `https://${label}--4000.getbb.app` },
+        { origin: "https://getbb.app" },
+      ] as Record<string, string>[])
+        expect([at, headers, await from(at, headers)]).toEqual([
+          at,
+          headers,
+          true,
+        ]);
+    }
   });
 
   it("closes the gate again when the server leaves someone out", async () => {
