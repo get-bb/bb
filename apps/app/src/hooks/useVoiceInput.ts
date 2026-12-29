@@ -481,12 +481,36 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
     [options],
   );
 
+  const keepSendForAcceptedDraft = useCallback(
+    (
+      recording: VoiceRecording,
+      result: TranscriptionResult,
+      acceptedDraft: PromptDraftState | undefined,
+    ): VoiceRecording => {
+      const currentDraft = options.getDraft?.();
+      if (
+        result.kind !== "transcript" ||
+        recording.delivery !== "send" ||
+        acceptedDraft === undefined ||
+        currentDraft === undefined ||
+        arePromptDraftStatesEqual(acceptedDraft, currentDraft)
+      ) {
+        return recording;
+      }
+      appToast.error("Your dictated message wasn't sent", {
+        description:
+          "The draft changed while your voice was transcribed. The words were added to it.",
+      });
+      return { ...recording, delivery: "insert" };
+    },
+    [options],
+  );
+
   const settleTranscription = useCallback(
     async (
       recording: VoiceRecording,
       result: TranscriptionResult,
       onCancel: "discard" | "keep",
-      acceptedDraft: PromptDraftState | undefined,
     ) => {
       if (result.kind === "cancelled") {
         if (onCancel === "discard") {
@@ -512,21 +536,8 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         return;
       }
       void deleteVoiceRecording(recording.id);
-      const currentDraft = options.getDraft?.();
-      const draftChanged =
-        recording.delivery === "send" &&
-        acceptedDraft !== undefined &&
-        currentDraft !== undefined &&
-        !arePromptDraftStatesEqual(acceptedDraft, currentDraft);
-      if (draftChanged) {
-        appToast.error("Your dictated message wasn't sent", {
-          description:
-            "The draft changed while your voice was transcribed. The words were added to it.",
-        });
-      }
-      const delivery = draftChanged ? "insert" : recording.delivery;
       try {
-        await options.onTranscript(result.text, delivery);
+        await options.onTranscript(result.text, recording.delivery);
       } catch (error) {
         appToast.error("Voice input failed", {
           description: resolveRecordingErrorMessage(error),
@@ -553,10 +564,14 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       if (transcriptionAbortRef.current === abortController) {
         transcriptionAbortRef.current = null;
       }
-      await settleTranscription(recording, result, "discard", acceptedDraft);
+      await settleTranscription(
+        keepSendForAcceptedDraft(recording, result, acceptedDraft),
+        result,
+        "discard",
+      );
       setState("idle");
     },
-    [options, runTranscription, settleTranscription],
+    [keepSendForAcceptedDraft, options, runTranscription, settleTranscription],
   );
 
   const start = useCallback(async () => {
@@ -754,10 +769,14 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       const acceptedDraft = options.getDraft?.();
       void runTranscription(recording, signal, undefined).then((result) => {
         if (!finishVoiceRecordingRetry(recording.id, signal)) return;
-        return settleTranscription(recording, result, "keep", acceptedDraft);
+        return settleTranscription(
+          keepSendForAcceptedDraft(recording, result, acceptedDraft),
+          result,
+          "keep",
+        );
       });
     },
-    [options, runTranscription, settleTranscription],
+    [keepSendForAcceptedDraft, options, runTranscription, settleTranscription],
   );
 
   const discard = useCallback((recording: FailedVoiceRecording) => {
