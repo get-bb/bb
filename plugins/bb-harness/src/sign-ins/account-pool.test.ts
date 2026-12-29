@@ -13,7 +13,16 @@ import { liveCatalog } from "../remote-catalog.js";
 import { cacheLifetimeOf } from "../cache-lifetimes.js";
 import { createEchoModels } from "../echo-model.js";
 import { createAgentModels } from "../models.js";
+import { definePlugin } from "@get-bb/plugin/server";
 import {
+  createFakePluginHost,
+  fakeService,
+  startPlugin,
+} from "@get-bb/plugin/testing";
+import { PoolRoute } from "bb-plugin-account-pool/contract";
+import {
+  accountPoolFrom,
+  type AccountPool,
   ACCOUNT_POOL_PROVIDERS,
   ACCOUNT_POOL_ROUTE_TTL_MS,
   accountPoolProviders,
@@ -452,4 +461,34 @@ describe("Account Pooler rows in the sign-in list", () => {
     on = false;
     expect(await pooledRows()).toEqual([CLAUDE]);
   });
+});
+
+it("follows the Account Pooler as it is turned on and off", async () => {
+  let pool!: AccountPool;
+  const started = await startPlugin(
+    definePlugin({
+      optional: [PoolRoute],
+      apply(ctx) {
+        pool = accountPoolFrom(ctx);
+      },
+    }),
+    { bb: createFakePluginHost({ pluginId: "bb--harness" }).bb },
+  );
+  expect(await pool.present()).toBe(false);
+  expect(await pool.ask("anthropic-messages")).toEqual({ kind: "absent" });
+  const asked: string[] = [];
+  started.offer(
+    fakeService(PoolRoute, {
+      route({ api }) {
+        asked.push(api);
+        return { kind: "unavailable" };
+      },
+    }),
+  );
+  expect(await pool.present()).toBe(true);
+  expect(await pool.ask("anthropic-messages")).toEqual({ kind: "unavailable" });
+  expect(asked).toEqual(["anthropic-messages"]);
+  started.withdraw(PoolRoute);
+  expect(await pool.present()).toBe(false);
+  await started.stop();
 });

@@ -39,6 +39,7 @@
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
+    "@get-bb/plugins": "workspace:*",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
