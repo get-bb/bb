@@ -24,6 +24,7 @@ import { emitPluginMessageQueued } from "../plugins/plugin-thread-events.js";
 import { attemptDispatch } from "./dispatch-attempt.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import {
+  loadCutTurn,
   loadFailedTurn,
   retryChain,
   wasFailedTurnInputAccepted,
@@ -204,6 +205,26 @@ function retryInput(
   };
 }
 
+function withUnreadMessages(
+  retry: ReturnType<typeof retryInput>,
+  unreadMessages: readonly FailedTurnRecord[],
+): ReturnType<typeof retryInput> {
+  if (unreadMessages.length === 0) return retry;
+  const unread = unreadMessages.flatMap(({ request }): PromptInput[] => [
+    {
+      type: "text",
+      text: "\n\nThe restart also cut off this message, which you may not have read:\n\n",
+      mentions: [],
+      visibility: "agent-only",
+    },
+    ...request.input.map((block): PromptInput => ({
+      ...block,
+      visibility: "agent-only",
+    })),
+  ]);
+  return { input: [...retry.input, ...unread] };
+}
+
 /**
  * The failed attempt's own execution tuple, replayed explicitly.
  *
@@ -314,6 +335,7 @@ export async function retryFailedTurn(
     ...args,
     continuation: CONTINUE_ACCEPTED_TURN_TEXT,
     failed,
+    unreadMessages: [],
   });
 }
 
@@ -321,23 +343,24 @@ export async function retryTurnAfterRestart(
   deps: TurnRetryDeps,
   args: RetryFailedTurnArgs & { continuation: string },
 ): Promise<RetryTurnResponse> {
-  if (args.thread.status === "idle") {
-    const latest = loadFailedTurn(deps.db, args.thread.id);
-    if (latest === null) {
-      throw new ApiError(
-        409,
-        "no_failed_turn",
-        `Thread ${args.thread.id} has no turn to resume.`,
-      );
-    }
-    return dispatchRetry(deps, { ...args, failed: latest });
+  if (args.thread.status !== "idle") {
+    requireFailedTurn(deps, {
+      thread: args.thread,
+      turnRequestId: args.request.turnRequestId,
+    });
+  }
+  const cut = loadCutTurn(deps.db, args.thread.id);
+  if (cut === null) {
+    throw new ApiError(
+      409,
+      "no_failed_turn",
+      `Thread ${args.thread.id} has no turn to resume.`,
+    );
   }
   return dispatchRetry(deps, {
     ...args,
-    failed: requireFailedTurn(deps, {
-      thread: args.thread,
-      turnRequestId: args.request.turnRequestId,
-    }),
+    failed: cut.turn,
+    unreadMessages: cut.unreadMessages,
   });
 }
 
@@ -346,9 +369,10 @@ async function dispatchRetry(
   args: RetryFailedTurnArgs & {
     continuation: string;
     failed: FailedTurnRecord;
+    unreadMessages: FailedTurnRecord[];
   },
 ): Promise<RetryTurnResponse> {
-  const { continuation, failed, request, thread } = args;
+  const { continuation, failed, request, thread, unreadMessages } = args;
   const chain = retryChain(failed.request);
   const originalRequestId = chain.originalRequestId;
   const inFlightKey = `${thread.id}:${originalRequestId}`;
@@ -383,7 +407,10 @@ async function dispatchRetry(
         // A retry never steers: it re-runs a turn, so a thread that is busy
         // again is something to wait behind rather than to interrupt.
         mode: "queue-if-active",
-        ...retryInput(deps, { continuation, threadId: thread.id, failed }),
+        ...withUnreadMessages(
+          retryInput(deps, { continuation, threadId: thread.id, failed }),
+          unreadMessages,
+        ),
         ...retryExecution(failed),
         ...(request.sendAt === null ? {} : { sendAt: request.sendAt }),
       },

@@ -63,8 +63,15 @@ export interface FailedTurnRecord {
 export function loadFailedTurn(
   db: DbConnection,
   threadId: string,
+  args: { beforeSequence: number | null } = { beforeSequence: null },
 ): FailedTurnRecord | null {
-  let row = getLastStoredTurnRequestEvent(db, threadId);
+  let row =
+    args.beforeSequence === null
+      ? getLastStoredTurnRequestEvent(db, threadId)
+      : getStoredTurnRequestEventBefore(db, {
+          beforeSequence: args.beforeSequence,
+          threadId,
+        });
   while (row !== null) {
     let failed: FailedTurnRecord;
     try {
@@ -87,6 +94,31 @@ export function loadFailedTurn(
     });
   }
   return null;
+}
+
+export interface CutTurn {
+  turn: FailedTurnRecord;
+  unreadMessages: FailedTurnRecord[];
+}
+
+export function loadCutTurn(
+  db: DbConnection,
+  threadId: string,
+): CutTurn | null {
+  const unreadMessages: FailedTurnRecord[] = [];
+  let failed = loadFailedTurn(db, threadId);
+  while (
+    failed !== null &&
+    (failed.request.target.kind === "steer" ||
+      failed.request.target.kind === "auto") &&
+    !wasFailedTurnInputAccepted(db, { threadId, failed })
+  ) {
+    unreadMessages.unshift(failed);
+    failed = loadFailedTurn(db, threadId, {
+      beforeSequence: failed.requestSequence,
+    });
+  }
+  return failed === null ? null : { turn: failed, unreadMessages };
 }
 
 function requestRejectionReason(

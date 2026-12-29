@@ -19,7 +19,7 @@ import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { queueChildThreadTurnNotificationBestEffort } from "./child-thread-notifications.js";
 import { isParentNotifiableChildThread } from "./thread-parent.js";
 import {
-  loadFailedTurn,
+  loadCutTurn,
   retryChain,
   type FailedTurnRecord,
 } from "./turn-failed.js";
@@ -239,10 +239,11 @@ export function planRestartResumes(
       );
       continue;
     }
-    const turn = loadFailedTurn(deps.db, id);
-    if (turn === null) {
+    const cut = loadCutTurn(deps.db, id);
+    if (cut === null) {
       continue;
     }
+    const { turn } = cut;
     const jobs = nameStoppedBackgroundJobs(deps.db, {
       rows: [
         ...openRows,

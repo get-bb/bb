@@ -718,6 +718,44 @@ describe("resuming threads after a restart", () => {
     },
   );
 
+  it("resumes the task a restart cut, with a message still on its way to the agent", async () => {
+    await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, true);
+      const fixture = seedHostWithProject(harness);
+      const { requestId, thread } = seedRunningThread(harness, fixture);
+      registerTestHostRpcCapture(harness.deps, {
+        hostId: fixture.host.id,
+        sessionId: fixture.session.id,
+      });
+      await sendMessage(harness, {
+        mode: "auto",
+        text: "Your child thread finished",
+        threadId: thread.id,
+      });
+      expect(queue(harness, thread.id)).toEqual([]);
+
+      await restartDaemon(harness, fixture);
+      await sweepPastResume(harness);
+
+      const resumed = lastTurnRequest(harness, thread.id);
+      expect(resumed).toMatchObject({
+        retryOfRequestId: requestId,
+        retryAttempt: 2,
+      });
+      expect(resumed.input).toEqual([
+        expect.objectContaining({ text: RESUMED_WHILE_WORKING }),
+        expect.objectContaining({
+          text: expect.stringContaining("you may not have read"),
+          visibility: "agent-only",
+        }),
+        expect.objectContaining({
+          text: "Your child thread finished",
+          visibility: "agent-only",
+        }),
+      ]);
+    });
+  });
+
   it("drops a pending resume when the user sends a message first", async () => {
     await withTestHarness(async (harness) => {
       continueAfterRestarts(harness, true);
