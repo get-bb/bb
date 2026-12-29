@@ -5,6 +5,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { VoiceInputTextareaProps } from "@bb/shared-ui/voice-input-textarea";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { transcribeVoiceInput } from "@/lib/api";
 import { WaveformVisualizer } from "./WaveformVisualizer";
@@ -38,6 +39,7 @@ export function VoiceInputTextarea({
     };
   }, []);
 
+  const { data: config } = useSystemConfig();
   const voice = useVoiceInput({
     recordingKey: null,
     onTranscribe: async ({ file, signal }) => {
@@ -59,6 +61,10 @@ export function VoiceInputTextarea({
     latestRef.current.onVoiceInputActiveChange?.(voice.isListening);
   }, [voice.isListening]);
 
+  const showVoiceControls =
+    voice.isListening ||
+    (voice.isSupported && config?.voiceTranscriptionEnabled);
+
   return (
     <div className="relative">
       {voice.failedRecordings.length > 0 ? (
@@ -78,10 +84,10 @@ export function VoiceInputTextarea({
         onChange={(event) => onValueChange(event.target.value)}
         className={cn(
           className,
-          voice.isSupported && "pb-12 max-md:pointer-coarse:pb-14",
+          showVoiceControls && "pb-12 max-md:pointer-coarse:pb-14",
         )}
       />
-      {voice.isSupported ? (
+      {showVoiceControls ? (
         <div className="pointer-events-none absolute inset-x-1 bottom-1 flex items-center justify-end gap-2 *:pointer-events-auto">
           {voice.isListening ? (
             <>

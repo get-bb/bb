@@ -61,6 +61,7 @@ export function useSystemConfig() {
     data: {
       generalSettings: { ...defaultAppSettings },
       keybindings: questionKeybindings,
+      voiceTranscriptionEnabled: true,
     },
   };
 }
