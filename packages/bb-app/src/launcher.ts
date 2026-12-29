@@ -2225,6 +2225,11 @@ function requiredHostArtifactPaths(context: BbAppStartContext): ArtifactPath[] {
       label: "plugin host worker",
       path: join(context.daemonBundleDir, "bb-plugin-host-worker.mjs"),
     },
+    {
+      kind: "file",
+      label: "folder walk worker",
+      path: join(context.daemonBundleDir, "bb-folder-walk-worker.mjs"),
+    },
   ];
 }
 

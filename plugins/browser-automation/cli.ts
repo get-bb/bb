@@ -319,7 +319,7 @@ export function createBrowserAutomationCli(deps: {
       }),
       stop: cliCommand({
         summary:
-          "Cancel queued and running work and release control; open a new session to resume",
+          "Cancel queued and running work and leave desktop tabs to the user; open a new session to resume",
         positionals: [SESSION_POSITIONAL],
         options: { thread: THREAD_OPTION, json: JSON_OPTION },
         run: (input, ctx) =>

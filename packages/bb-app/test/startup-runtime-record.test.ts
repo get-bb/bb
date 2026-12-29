@@ -19,6 +19,7 @@ vi.mock("node:fs", async (importOriginal) => {
     "bb-provider-bridge-worker.mjs",
     "bb-parcel-watcher-child.mjs",
     "bb-plugin-host-worker.mjs",
+    "bb-folder-walk-worker.mjs",
     "index.js",
     "index.html",
   ]);

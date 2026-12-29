@@ -759,10 +759,10 @@ const FX_STEERING: AcpSessionSteering = {
         ? "promptRequired"
         : "injected";
     } catch (error) {
-      return error instanceof AcpAgentResponseError &&
-        error.code === FX_TURN_ENDED_CODE
-        ? "promptRequired"
-        : "refused";
+      if (!(error instanceof AcpAgentResponseError)) {
+        throw error;
+      }
+      return error.code === FX_TURN_ENDED_CODE ? "promptRequired" : "refused";
     }
   },
 };

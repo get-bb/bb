@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
+import { VoiceFieldRootScope } from "@/lib/voice-field-scope";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
 import { nanoid } from "nanoid";
 import type { Environment } from "@bb/domain";
@@ -642,110 +643,117 @@ export function ThreadScreen({
   const steerActiveThreadOnEnter = useSteerActiveThreadOnEnter();
   const isPanelPresentation = presentation.kind !== "page";
   const selectionAddToChat = composer ? handleAddToChat : undefined;
+  const voiceScope = `thread/${thread.id}`;
   const surface = (
-    <SelectionAddToChatContext.Provider value={selectionAddToChat}>
-      <MessageActionSurfaceProvider value={timelineHost.messageActionSurface}>
-        <ThreadTimelineSurface
-          activeThinking={timeline.activeThinking}
-          activeTurnDisplay={activeTurnDisplay}
-          contextBoundarySeq={timeline.contextBoundarySeq}
-          hasOlderTimelineRows={timeline.hasOlderTimelineRows}
-          hostConnectionNotice={buildHostConnectionNotice(
-            thread,
-            timelineHost.environmentHostName,
-          )}
-          isCatchingUpTimeline={timeline.isCatchingUpTimeline}
-          isLoadingOlderTimelineRows={timeline.isLoadingOlderTimelineRows}
-          isThreadTimelinePending={isThreadTimelinePending}
-          timelineError={Boolean(timeline.timelineError)}
-          loadingContent={
-            isPanelPresentation ? (
-              <ThreadTimelinePanelLoadingSkeleton />
-            ) : undefined
-          }
-          timelineErrorClassName={
-            isPanelPresentation ? "mx-2 mt-4 text-destructive" : undefined
-          }
-          leadingContent={timelineHost.leadingContent}
-          instanceMessageActions={timelineHost.instanceMessageActions}
-          onEditMessage={handleEditSentMessage}
-          inlineMessageEditor={inlineMessageEditor}
-          onLoadOlderRows={timeline.loadOlderTimelineRows}
-          onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}
-          onTitleAction={timelineHost.onTitleAction ?? undefined}
-          projectId={projectId}
-          resolveMentionLink={resolveMentionLink}
-          showOngoingIndicator={
-            thread.status !== "stopping" &&
-            !hasPendingInteraction &&
-            isRunningThreadRuntimeDisplayStatus(thread.runtime.displayStatus) &&
-            !isThreadTimelinePending
-          }
-          timelineRows={timelineRows}
-          isStopping={thread.status === "stopping"}
-          stoppingAnchorAt={thread.updatedAt}
-          threadId={thread.id}
-          threadRuntimeDisplayStatus={thread.runtime.displayStatus}
-          unreadDividerAutoScroll={timelineHost.unreadDividerAutoScroll}
-          unreadDividerPlacement={timelineHost.unreadDividerPlacement}
-        />
-      </MessageActionSurfaceProvider>
-    </SelectionAddToChatContext.Provider>
+    <VoiceFieldRootScope value={voiceScope}>
+      <SelectionAddToChatContext.Provider value={selectionAddToChat}>
+        <MessageActionSurfaceProvider value={timelineHost.messageActionSurface}>
+          <ThreadTimelineSurface
+            activeThinking={timeline.activeThinking}
+            activeTurnDisplay={activeTurnDisplay}
+            contextBoundarySeq={timeline.contextBoundarySeq}
+            hasOlderTimelineRows={timeline.hasOlderTimelineRows}
+            hostConnectionNotice={buildHostConnectionNotice(
+              thread,
+              timelineHost.environmentHostName,
+            )}
+            isCatchingUpTimeline={timeline.isCatchingUpTimeline}
+            isLoadingOlderTimelineRows={timeline.isLoadingOlderTimelineRows}
+            isThreadTimelinePending={isThreadTimelinePending}
+            timelineError={Boolean(timeline.timelineError)}
+            loadingContent={
+              isPanelPresentation ? (
+                <ThreadTimelinePanelLoadingSkeleton />
+              ) : undefined
+            }
+            timelineErrorClassName={
+              isPanelPresentation ? "mx-2 mt-4 text-destructive" : undefined
+            }
+            leadingContent={timelineHost.leadingContent}
+            instanceMessageActions={timelineHost.instanceMessageActions}
+            onEditMessage={handleEditSentMessage}
+            inlineMessageEditor={inlineMessageEditor}
+            onLoadOlderRows={timeline.loadOlderTimelineRows}
+            onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}
+            onTitleAction={timelineHost.onTitleAction ?? undefined}
+            projectId={projectId}
+            resolveMentionLink={resolveMentionLink}
+            showOngoingIndicator={
+              thread.status !== "stopping" &&
+              !hasPendingInteraction &&
+              isRunningThreadRuntimeDisplayStatus(
+                thread.runtime.displayStatus,
+              ) &&
+              !isThreadTimelinePending
+            }
+            timelineRows={timelineRows}
+            isStopping={thread.status === "stopping"}
+            stoppingAnchorAt={thread.updatedAt}
+            threadId={thread.id}
+            threadRuntimeDisplayStatus={thread.runtime.displayStatus}
+            unreadDividerAutoScroll={timelineHost.unreadDividerAutoScroll}
+            unreadDividerPlacement={timelineHost.unreadDividerPlacement}
+          />
+        </MessageActionSurfaceProvider>
+      </SelectionAddToChatContext.Provider>
+    </VoiceFieldRootScope>
   );
 
   const chrome = composer?.environmentChrome;
   const promptArea = composer ? (
-    <ThreadDetailPromptArea
-      composerId={
-        presentation.kind === "page"
-          ? THREAD_DETAIL_COMPOSER_ID
-          : `${THREAD_DETAIL_COMPOSER_ID}-${instanceId}`
-      }
-      isPrimaryComposer={presentation.kind === "page"}
-      permissionPolicy={composer.permissionPolicy}
-      contextWindowUsage={timeline.contextWindowUsage}
-      environmentCheckout={composer.environmentCheckout}
-      environmentCompactLabel={chrome?.environmentCompactLabel}
-      environmentHost={chrome?.environmentHost}
-      environmentIcon={chrome?.environmentIcon}
-      environmentLabel={chrome?.environmentLabel}
-      environmentMachineProvider={chrome?.environmentMachineProvider}
-      environmentProviderName={chrome?.environmentProviderName}
-      canRestoreEnvironment={thread.canRestoreEnvironment}
-      environmentGoneStatus={resolveEnvironmentGoneStatus(environment)}
-      environmentHostId={environment?.hostId}
-      onCreateNewThreadInEnvironment={
-        composer.onCreateNewThreadInEnvironment ?? undefined
-      }
-      onOpenThreadInfo={composer.onOpenThreadInfo ?? undefined}
-      projectId={projectId}
-      resolveMentionLink={resolveMentionLink}
-      composerFocusRequestKey={composerFocusRequestKey}
-      sendMessage={sendMessage}
-      sentMessageEdit={sentMessageEdit}
-      steerActiveThreadOnEnter={steerActiveThreadOnEnter}
-      pendingInteractions={pendingInteractions}
-      queuedMessageCount={thread.queuedMessageCount}
-      pendingTodos={timeline.pendingTodos}
-      activePromptMode={timeline.activePromptMode}
-      providerCommands={timeline.providerCommands}
-      sessionOptions={timeline.sessionOptions}
-      modelFallback={timeline.modelFallback}
-      failedTurnNotice={
-        failedTurn !== null ? (
-          <FailedTurnNotice
-            key={failedTurn.turnRequestId}
-            failedTurn={failedTurn}
-            threadId={thread.id}
-          />
-        ) : null
-      }
-      activeWorkflows={timeline.activeWorkflows}
-      activeBackgroundCommands={timeline.activeBackgroundCommands}
-      childThreadsSection={childThreadsSection}
-      contextEnvironmentId={composer.contextEnvironmentId}
-      thread={thread}
-    />
+    <VoiceFieldRootScope value={voiceScope}>
+      <ThreadDetailPromptArea
+        composerId={
+          presentation.kind === "page"
+            ? THREAD_DETAIL_COMPOSER_ID
+            : `${THREAD_DETAIL_COMPOSER_ID}-${instanceId}`
+        }
+        isPrimaryComposer={presentation.kind === "page"}
+        permissionPolicy={composer.permissionPolicy}
+        contextWindowUsage={timeline.contextWindowUsage}
+        environmentCheckout={composer.environmentCheckout}
+        environmentCompactLabel={chrome?.environmentCompactLabel}
+        environmentHost={chrome?.environmentHost}
+        environmentIcon={chrome?.environmentIcon}
+        environmentLabel={chrome?.environmentLabel}
+        environmentMachineProvider={chrome?.environmentMachineProvider}
+        environmentProviderName={chrome?.environmentProviderName}
+        canRestoreEnvironment={thread.canRestoreEnvironment}
+        environmentGoneStatus={resolveEnvironmentGoneStatus(environment)}
+        environmentHostId={environment?.hostId}
+        onCreateNewThreadInEnvironment={
+          composer.onCreateNewThreadInEnvironment ?? undefined
+        }
+        onOpenThreadInfo={composer.onOpenThreadInfo ?? undefined}
+        projectId={projectId}
+        resolveMentionLink={resolveMentionLink}
+        composerFocusRequestKey={composerFocusRequestKey}
+        sendMessage={sendMessage}
+        sentMessageEdit={sentMessageEdit}
+        steerActiveThreadOnEnter={steerActiveThreadOnEnter}
+        pendingInteractions={pendingInteractions}
+        queuedMessageCount={thread.queuedMessageCount}
+        pendingTodos={timeline.pendingTodos}
+        activePromptMode={timeline.activePromptMode}
+        providerCommands={timeline.providerCommands}
+        sessionOptions={timeline.sessionOptions}
+        modelFallback={timeline.modelFallback}
+        failedTurnNotice={
+          failedTurn !== null ? (
+            <FailedTurnNotice
+              key={failedTurn.turnRequestId}
+              failedTurn={failedTurn}
+              threadId={thread.id}
+            />
+          ) : null
+        }
+        activeWorkflows={timeline.activeWorkflows}
+        activeBackgroundCommands={timeline.activeBackgroundCommands}
+        childThreadsSection={childThreadsSection}
+        contextEnvironmentId={composer.contextEnvironmentId}
+        thread={thread}
+      />
+    </VoiceFieldRootScope>
   ) : null;
 
   switch (presentation.kind) {

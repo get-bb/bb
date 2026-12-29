@@ -128,6 +128,8 @@ export function FollowUpComposerBox({
     [providedHost],
   );
   const scopeKey = composerScopeIdentity(providedHost.scope);
+  const scopeThreadId =
+    providedHost.scope.kind === "thread" ? providedHost.scope.threadId : null;
   const [layout, setLayout] = useState<ComposerView["layout"]>("expanded");
   const view = usePluginComposerStaticViewModel({
     scope: host.scope,
@@ -170,10 +172,11 @@ export function FollowUpComposerBox({
           skillsTriggers: [],
           threadProviderCommands: null,
           environmentId,
+          threadId: scopeThreadId,
         },
       },
     }),
-    [environmentId, mentionTriggers, projectId, providerId],
+    [environmentId, mentionTriggers, projectId, providerId, scopeThreadId],
   );
   const uploads = useDraftAttachmentUploads({
     projectId: projectId ?? "",

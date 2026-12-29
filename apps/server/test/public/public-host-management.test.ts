@@ -360,6 +360,7 @@ describe("public host management", () => {
             hostName: "Build Machine",
             instanceId: "instance-cloud-2",
             loadedEnvironments: [],
+            runningTerminalIds: [],
             localApiPort: 38_888,
             platform: "linux",
             protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
   makeThreadResponse,
@@ -7,7 +7,7 @@ import {
 import { Refusal } from "@get-bb/plugin/server";
 import plugin from "./server.js";
 import { getAutomation, type Db } from "./data.js";
-import { executeAgentRun } from "./run.js";
+import { executeAgentRun, readTargetThread } from "./run.js";
 
 let dispose = async () => {};
 afterEach(() => dispose());
@@ -162,6 +162,7 @@ describe("automations of several people", () => {
       db,
       {
         threads: {} as never,
+        target: null,
         automation: getAutomation(db, anns.id)!,
         run: runs[0] as never,
         execution: JSON.parse(getAutomation(db, anns.id)!.execution),
@@ -173,5 +174,25 @@ describe("automations of several people", () => {
       nextRunAt: null,
       lastError: "Gone",
     });
+  });
+
+  it("reads the target thread with the rights of its maker", async () => {
+    const { fake, create, ann, db } = on;
+    const anns = await fake.as(ann, () => create());
+    const get = vi.fn();
+    const error = new Refusal({ code: "forbidden", message: "Gone" });
+    expect(
+      await readTargetThread(
+        { actAs: () => Promise.reject(error) },
+        {
+          threads: { get } as never,
+          automation: {
+            ...getAutomation(db, anns.id)!,
+            targetThreadId: "thr_private",
+          },
+        },
+      ),
+    ).toEqual({ kind: "failed", error });
+    expect(get).not.toHaveBeenCalled();
   });
 });
