@@ -148,6 +148,8 @@ export function createTestRig(input: {
 
   bridgeTools?: boolean;
 
+  typedColor?: boolean;
+
   relayTools?: boolean;
 
   headers?: Record<string, Record<string, string>>;
@@ -177,6 +179,7 @@ export function createTestRig(input: {
       toolsOnly: input.toolsOnly?.includes(slug) === true,
       tasks: input.tasks?.includes(slug) === true,
       bridgeTools: input.bridgeTools === true,
+      typedColor: input.typedColor === true,
       relayTools: input.relayTools === true,
       subscriptions: input.subscriptions?.includes(slug) === true,
       logging: input.logging?.includes(slug) === true,

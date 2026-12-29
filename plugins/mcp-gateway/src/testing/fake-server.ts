@@ -172,6 +172,8 @@ export function createFakeServer(input: {
 
   bridgeTools?: boolean;
 
+  typedColor?: boolean;
+
   relayTools?: boolean;
 
   skills?: boolean;
@@ -628,6 +630,7 @@ export function createFakeServer(input: {
       {
         description: "Asks for a favourite colour.",
         inputSchema: z.object({}),
+        ...(input.typedColor === true ? { outputSchema: colorSchema } : {}),
       },
       async (_args, context) => {
         if (era === "modern") {
@@ -654,11 +657,16 @@ export function createFakeServer(input: {
             "color",
             colorSchema,
           );
-          return text(
-            accepted === undefined
-              ? `no colour (${view.kind === "elicit" ? view.action : view.kind})`
-              : `colour(modern): ${accepted.color}`,
-          );
+          return {
+            ...text(
+              accepted === undefined
+                ? `no colour (${view.kind === "elicit" ? view.action : view.kind})`
+                : `colour(modern): ${accepted.color}`,
+            ),
+            ...(input.typedColor === true && accepted !== undefined
+              ? { structuredContent: accepted }
+              : {}),
+          };
         }
         const answer = await context.mcpReq.elicitInput({
           mode: "form",

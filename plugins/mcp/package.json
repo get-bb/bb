@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "quickjs-emscripten-core": "^0.32.0",
     "zod": "^4.6.7"
   },
@@ -40,7 +40,7 @@
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@get-bb/plugins": "workspace:*",
-    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
     "better-sqlite3": "13.0.3",
