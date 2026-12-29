@@ -1,6 +1,6 @@
 # bb SDK: experimental_people
 
-20 methods of `experimental_people`: experimental_people.
+21 methods of `experimental_people`: experimental_people.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -105,7 +105,7 @@ Returns: `{ invites: { id: string; place: { level: "server" | "project" | "threa
 }
 ```
 
-Returns: `{ entries: { id: number; at: number; action: "person-joined" | "person-removed" | "invite-created" | "invite-revoked" | "role-given" | "role-removed" | "made-private" | "made-shared" | "machine-shared" | "machine-unshared" | "plugin-audience"; actor: { id: string; name: string; isOwner: boolean; re…`
+Returns: `{ entries: { id: number; at: number; action: "person-joined" | "person-removed" | "invite-created" | "invite-revoked" | "role-given" | "role-removed" | "thread-machines" | "made-private" | "made-shared" | "machine-shared" | "machine-unshared" | "plugin-audience"; actor: { id: string; name: string; …`
 
 ## experimental_people.me
 
@@ -192,6 +192,21 @@ Returns: `{ id: string; name: string; isOwner: boolean; removedAt: number | null
 ```
 
 Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
+
+## experimental_people.setMachines
+
+Chooses the shared machines of a thread. Everyone who can write to it can run commands on them, through its agents. Empty takes them all away.
+
+`args`:
+
+```ts
+{
+  hostIds: string[];
+  threadId: string;
+}
+```
+
+Returns: `{ place: { level: "server" | "project" | "thread"; id: string; title: string; }; role: "viewer" | "editor" | "admin"; private: boolean; mayBePrivate: boolean; people: { personId: string; role: "viewer" | "editor" | "admin"; from: "project" | "here" | "owner" | "maker" | "parent" | "bb"; }[]; invite…`
 
 ## experimental_people.setPluginAudience
 

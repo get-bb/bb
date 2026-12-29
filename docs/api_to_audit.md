@@ -7290,7 +7290,9 @@ plugin API has it as the experimental service `Sharing`. Plugins that only want 
 know who the caller is use `People`, which is stable and small on purpose.
 
 `writeNote` writes to the people in a thread without starting its agent. `questions`
-lists what agents wait for, and whose message each question is about.
+lists what agents wait for, and whose message each question is about. `setMachines`
+chooses the machines that everyone who can write to a shared thread can use through its
+agents.
 
 A plugin's form also says who answered it: `experimental_personId` on the submitted
 result of `bb.ui.requestInput`, and `personId` on that of `ctx.interactions.request`.

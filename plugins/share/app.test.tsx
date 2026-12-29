@@ -49,7 +49,10 @@ const thread: Access = {
   invites: [],
   threadCount: 3,
   machines: [{ id: "host_1", name: "Mac mini" }],
+  threadMachines: { chosen: [], always: [], suggested: [], available: [] },
 };
+const bee = { id: "host_bee", name: "bee" };
+const omarchy = { id: "host_omarchy", name: "omarchy" };
 
 function sharing(over: Partial<Record<keyof SharingClient, unknown>> = {}) {
   return {
@@ -79,6 +82,7 @@ function sharing(over: Partial<Record<keyof SharingClient, unknown>> = {}) {
     log: vi.fn(async () => ({ entries: [], nextBefore: null })),
     setRole: vi.fn(async () => thread),
     setPrivate: vi.fn(async () => thread),
+    setMachines: vi.fn(async () => thread),
     shareMachine: vi.fn(async () => ({ ok: true, progress: "complete" })),
     setPluginAudience: vi.fn(async () => ({ ok: true, progress: "complete" })),
     writeNote: vi.fn(async () => ({ ok: true, progress: "complete" })),
@@ -154,13 +158,15 @@ it("shares a thread with someone who is here, and changes what they can do", asy
   const dialog = await screen.findByRole("dialog", {
     name: "Share Fix the login",
   });
-  const list = await within(dialog).findByRole("list");
-  expect(within(list).getByText("Owner of this bb")).toBeTruthy();
+  const list = await within(dialog).findByRole("list", {
+    name: "People with access to this thread",
+  });
+  expect(within(list).getByText("Owner")).toBeTruthy();
   expect(
     within(list).queryByRole("button", { name: "Role of Olivia Stone" }),
   ).toBeNull();
-  expect(dialog.textContent).toContain("The 2 threads under it come along.");
-  expect(dialog.textContent).toContain("run commands on Mac mini");
+  expect(dialog.textContent).toContain("counts for the 2 threads under it");
+  expect(dialog.textContent).toContain("Sam can run any command on Mac mini");
 
   await choose(
     within(list).getByRole("button", { name: "Role of Sam" }),
@@ -213,7 +219,7 @@ it("makes an invite link on an address that others can open", async () => {
   fireEvent.change(await screen.findByLabelText("Who the invite is for"), {
     target: { value: " Kim " },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Make invite link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create link" }));
   const link = await screen.findByLabelText("Invite link");
   await waitFor(() =>
     expect((link as HTMLInputElement).value).toBe(
@@ -225,6 +231,109 @@ it("makes an invite link on an address that others can open", async () => {
     role: "editor",
     note: "Kim",
   });
+});
+
+it("says who can run commands on which machines, and changes them for everyone", async () => {
+  const people = sharing({
+    access: vi.fn(async () => ({
+      ...thread,
+      machines: [],
+      people: [
+        ...thread.people,
+        { personId: priya.id, role: "viewer", from: "here" },
+      ],
+      threadMachines: {
+        chosen: [bee],
+        always: [],
+        suggested: [],
+        available: [bee, omarchy],
+      },
+    })),
+  });
+  show(overlay, people);
+  act(() => openShare({ threadId: "thr_1" }));
+  const machines = await screen.findByRole("region", {
+    name: "Machines everyone here can use",
+  });
+  expect(machines.textContent).toContain(
+    "Sam can run any command on bee, through the agents here. Viewers can't.",
+  );
+  fireEvent.change(screen.getByLabelText("Who the invite is for"), {
+    target: { value: "Kim" },
+  });
+  expect(machines.textContent).toContain("Sam and Kim can run any command");
+
+  await choose(
+    within(machines).getByRole("button", { name: "Add machine" }),
+    /omarchy/u,
+  );
+  await waitFor(() =>
+    expect(people.setMachines).toHaveBeenLastCalledWith({
+      threadId: "thr_1",
+      hostIds: [bee.id, omarchy.id],
+    }),
+  );
+  const remove = within(machines).getByRole("button", { name: "Remove bee" });
+  await waitFor(() =>
+    expect((remove as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(remove);
+  await waitFor(() =>
+    expect(people.setMachines).toHaveBeenLastCalledWith({
+      threadId: "thr_1",
+      hostIds: [],
+    }),
+  );
+});
+
+it("keeps the machines a thread has used when the first person is invited", async () => {
+  const calls: string[] = [];
+  const { createInvite } = sharing();
+  const people = sharing({
+    setMachines: vi.fn(async () => {
+      calls.push("setMachines");
+      return thread;
+    }),
+    createInvite: vi.fn(async () => {
+      calls.push("createInvite");
+      return (createInvite as () => Promise<unknown>)();
+    }),
+    access: vi.fn(async () => ({
+      ...thread,
+      machines: [],
+      people: [thread.people[0]],
+      threadMachines: {
+        chosen: [],
+        always: [],
+        suggested: [bee],
+        available: [bee, omarchy],
+      },
+    })),
+  });
+  show(overlay, people);
+  act(() => openShare({ threadId: "thr_1" }));
+  const button = await screen.findByRole("button", { name: "Create link" });
+  expect(people.setMachines).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await screen.findByLabelText("Invite link");
+  expect(people.setMachines).toHaveBeenCalledWith({
+    threadId: "thr_1",
+    hostIds: [bee.id],
+  });
+  expect(calls).toEqual(["setMachines", "createInvite"]);
+});
+
+it("says when a shared thread has no machines", async () => {
+  show(
+    overlay,
+    sharing({ access: vi.fn(async () => ({ ...thread, machines: [] })) }),
+  );
+  act(() => openShare({ threadId: "thr_1" }));
+  expect(
+    await screen.findByText(
+      "None, so the agents here can't run commands while Sam can write.",
+    ),
+  ).toBeTruthy();
 });
 
 it("shows no controls to someone who is not an Admin of the place", async () => {

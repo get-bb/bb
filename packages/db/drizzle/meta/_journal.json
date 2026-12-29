@@ -1310,6 +1310,13 @@
       "when": 1798571335223,
       "tag": "0186_mcp_connections_plugin_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1798583329171,
+      "tag": "0187_thread_machine_lists",
+      "breakpoints": true
     }
   ]
 }

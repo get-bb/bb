@@ -18,6 +18,7 @@ import {
   hosts,
   projectSources,
   threadEnvironmentLinks,
+  threadMachineLists,
   threads,
   users,
 } from "../schema.js";
@@ -82,6 +83,7 @@ interface GrantCache {
   byUser: Map<string, UserGrants>;
   present: Map<string, boolean>;
   others: boolean | undefined;
+  threadHosts: ReadonlyMap<string, readonly string[]> | undefined;
 }
 
 const caches = new WeakMap<object, GrantCache>();
@@ -95,13 +97,14 @@ function cacheOf(db: DbQueryConnection): GrantCache {
       byUser: new Map(),
       present: new Map(),
       others: undefined,
+      threadHosts: undefined,
     };
     caches.set(root, cache);
   }
   return cache;
 }
 
-/** Call after every change of a grant, a person or a private project. */
+/** Call after every change of a grant, a person, a private project or the machines of a thread. */
 export function forgetCachedAccess(db: DbQueryConnection): void {
   caches.delete(rootConnectionOf(db) ?? db);
 }
@@ -376,6 +379,36 @@ export function personReach(db: DbQueryConnection, userId: string): Reach {
   return reach;
 }
 
+/**
+ * The machines chosen for a thread, or for the nearest thread above it that has
+ * a choice. Null when nobody chose any. They are for the agents there: people
+ * can't use them anywhere else.
+ */
+export function listThreadHostIds(
+  db: DbQueryConnection,
+  start: ThreadPlace,
+): readonly string[] | null {
+  const cache = cacheOf(db);
+  const lists = (cache.threadHosts ??= new Map(
+    db
+      .select()
+      .from(threadMachineLists)
+      .all()
+      .map(({ hostIds, threadId }) => [threadId, hostIds]),
+  ));
+  if (lists.size === 0) return null;
+  let thread: ThreadPlace | null = start;
+  for (let depth = 0; thread !== null && depth < MAX_PARENTS; depth += 1) {
+    const hostIds = lists.get(thread.id);
+    if (hostIds !== undefined) return hostIds;
+    thread =
+      thread.parentThreadId === null
+        ? null
+        : getThreadPlace(db, thread.parentThreadId);
+  }
+  return null;
+}
+
 /** Everyone who can write to a thread, and so everyone its agent works for. */
 export function listThreadSenders(
   db: DbQueryConnection,
@@ -392,7 +425,8 @@ export function listThreadSenders(
 
 /**
  * What the agent of a thread can reach: only what everyone who can write to that
- * thread can reach. Otherwise anyone could ask it for what they can't see.
+ * thread can reach. Otherwise anyone could ask it for what they can't see. The
+ * machines chosen for the thread count as reached by all of them.
  */
 export function agentReach(db: DbQueryConnection, threadId: string): Reach {
   const self = getThreadPlace(db, threadId);
@@ -400,7 +434,10 @@ export function agentReach(db: DbQueryConnection, threadId: string): Reach {
   const people =
     self === null || !hasOtherPeople(db)
       ? [personReach(db, ownerId)]
-      : listThreadSenders(db, self).map((id) => personReach(db, id));
+      : withThreadHosts(
+          listThreadSenders(db, self).map((id) => personReach(db, id)),
+          listThreadHostIds(db, self) ?? [],
+        );
   const common = (ask: (reach: Reach) => AccessRole | null) =>
     people.reduce<AccessRole | null>(
       (role, reach) => (role === null ? null : weakerRole(role, ask(reach))),
@@ -421,6 +458,27 @@ export function agentReach(db: DbQueryConnection, threadId: string): Reach {
       people.every((reach) => reach.seesEnvironment(environment)),
     host: (host) => common((reach) => reach.host(host)),
   };
+}
+
+function withThreadHosts(
+  people: readonly Reach[],
+  hostIds: readonly string[],
+): readonly Reach[] {
+  if (hostIds.length === 0) return people;
+  return people.map((reach) =>
+    reach.everything
+      ? reach
+      : {
+          ...reach,
+          works: () => true,
+          host: (host) => {
+            const role = reach.host(host);
+            return host.isShared && hostIds.includes(host.id)
+              ? strongerRole(role, "editor")
+              : role;
+          },
+        },
+  );
 }
 
 export function roleOnThread(

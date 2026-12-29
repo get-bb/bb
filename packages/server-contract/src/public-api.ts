@@ -475,6 +475,7 @@ import {
   renamePersonRequestSchema,
   setPersonRoleRequestSchema,
   setPlacePrivateRequestSchema,
+  setThreadMachinesRequestSchema,
   setPluginAudienceRequestSchema,
   sharedPlaceSchema,
   shareMachineRequestSchema,
@@ -498,6 +499,7 @@ import {
   type RenamePersonRequest,
   type SetPersonRoleRequest,
   type SetPlacePrivateRequest,
+  type SetThreadMachinesRequest,
   type SetPluginAudienceRequest,
   type SharedPlace,
   type ShareMachineRequest,
@@ -649,6 +651,14 @@ export const publicApiRoutes = {
       method: "put",
       request: jsonRequest<EmptyInput, SetPlacePrivateRequest>(
         setPlacePrivateRequestSchema,
+      ),
+      response: jsonResponse<PlaceAccessResponse>(),
+    }),
+    setMachines: defineRoute({
+      path: "/people/machines",
+      method: "put",
+      request: jsonRequest<EmptyInput, SetThreadMachinesRequest>(
+        setThreadMachinesRequestSchema,
       ),
       response: jsonResponse<PlaceAccessResponse>(),
     }),

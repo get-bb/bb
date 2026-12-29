@@ -26,6 +26,7 @@ import {
   type OpenQuestionsResponse,
   type PresenceResponse,
   type SetPersonRoleRequest,
+  type SetThreadMachinesRequest,
   type SharedPlace,
   type ShareMachineRequest,
   type SharedThingsResponse,
@@ -52,6 +53,7 @@ export type {
   PlaceSummary,
   PresenceResponse,
   SetPersonRoleRequest,
+  SetThreadMachinesRequest,
   SharedPlace,
   ShareMachineRequest,
   SharedThingsResponse,
@@ -81,6 +83,11 @@ export interface ExperimentalPeopleArea {
   setPrivate(
     args: SharedPlace & { private: boolean },
   ): Promise<PlaceAccessResponse>;
+  /**
+   * Chooses the shared machines of a thread. Everyone who can write to it can
+   * run commands on them, through its agents. Empty takes them all away.
+   */
+  setMachines(args: SetThreadMachinesRequest): Promise<PlaceAccessResponse>;
   listInvites(args?: PeopleReadArgs): Promise<InviteListResponse>;
   createInvite(args: CreateInviteRequest): Promise<CreateInviteResponse>;
   revokeInvite(args: { inviteId: string }): Promise<OperationResponse>;
@@ -166,6 +173,11 @@ export function createPeopleArea(
     async setPrivate(input) {
       return placeAccessResponseSchema.parse(
         await transport.readJson(people().private.$put({ json: input })),
+      );
+    },
+    async setMachines(input) {
+      return placeAccessResponseSchema.parse(
+        await transport.readJson(people().machines.$put({ json: input })),
       );
     },
     async listInvites(input) {

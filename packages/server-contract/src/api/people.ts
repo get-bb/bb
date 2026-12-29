@@ -107,6 +107,10 @@ export const inviteSchema = z
   .strict();
 export type Invite = z.infer<typeof inviteSchema>;
 
+const placeMachineSchema = z
+  .object({ id: z.string(), name: z.string() })
+  .strict();
+
 export const placeAccessResponseSchema = z
   .object({
     place: placeSummarySchema,
@@ -129,7 +133,28 @@ export const placeAccessResponseSchema = z
     /** How many threads come with this place. */
     threadCount: z.number().int(),
     /** Where an Editor's agents run commands. */
-    machines: z.array(z.object({ id: z.string(), name: z.string() }).strict()),
+    machines: z.array(placeMachineSchema),
+    /**
+     * The machines of a shared thread: everyone who can write to it can run
+     * commands on them through its agents, and through those under it. Null for
+     * other places, and for someone who can only read.
+     */
+    threadMachines: z
+      .object({
+        /** Chosen for this thread, or for the one above it. */
+        chosen: z.array(placeMachineSchema),
+        /** Everyone who can write here can use these without a choice. */
+        always: z.array(placeMachineSchema),
+        /**
+         * Used by this thread, and still in its agents' reach. Choose them before
+         * someone joins, or the agents lose them. Empty once somebody chose.
+         */
+        suggested: z.array(placeMachineSchema),
+        /** What the caller can choose from. */
+        available: z.array(placeMachineSchema),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type PlaceAccessResponse = z.infer<typeof placeAccessResponseSchema>;
@@ -144,6 +169,17 @@ export const setPersonRoleRequestSchema = z
   .strict()
   .refine(onePlace, ONE_PLACE);
 export type SetPersonRoleRequest = z.infer<typeof setPersonRoleRequestSchema>;
+
+export const setThreadMachinesRequestSchema = z
+  .object({
+    threadId: z.string().min(1),
+    /** Shared machines. Empty takes them all away. */
+    hostIds: z.array(z.string().min(1)).max(100),
+  })
+  .strict();
+export type SetThreadMachinesRequest = z.infer<
+  typeof setThreadMachinesRequestSchema
+>;
 
 export const setPlacePrivateRequestSchema = z
   .object({ ...placeFields, private: z.boolean() })

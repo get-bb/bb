@@ -107,9 +107,7 @@ describe("bb harness's code mode", () => {
       status: "completed",
       parentToolCallId: script?.id,
     });
-    expect(String(list?.result)).toContain(
-      "No machine is connected to this bb server.",
-    );
+    expect(String(list?.result)).toContain("This agent can use no machine.");
     expect(completedTurns(harness, threadId)).toEqual(["completed"]);
   }, 60_000);
 

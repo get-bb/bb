@@ -18,11 +18,14 @@ import {
   linkIdentity,
   listAccessLog,
   listGrants,
+  listHostIdsUsedByThread,
   listHosts,
   listIdentities,
   listInvites,
   listPeople,
   listPublicHosts,
+  listThreadHostIds,
+  listThreadSenders,
   personReach,
   recordAccessChange,
   removePerson,
@@ -32,6 +35,7 @@ import {
   setGrant,
   setHostSharing,
   setPrivate,
+  setThreadHostIds,
   useInvite,
   type AccessGrantRow,
   type AccessInviteRow,
@@ -39,8 +43,14 @@ import {
   type DbConnection,
   type DbQueryConnection,
   type PersonRow,
+  type ThreadPlace,
 } from "@bb/db";
-import { strongerRole, type PluginAudience } from "@bb/domain";
+import {
+  roleAllows,
+  strongerRole,
+  type AccessRole,
+  type PluginAudience,
+} from "@bb/domain";
 import {
   INVITE_ALREADY_OWNER_ERROR_CODE,
   INVITE_INVALID_ERROR_CODE,
@@ -58,6 +68,7 @@ import {
   type ShareMachineRequest,
   type SharedThingsResponse,
   type SetPersonRoleRequest,
+  type SetThreadMachinesRequest,
   type SharedPlace,
 } from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
@@ -229,6 +240,54 @@ export function createPeopleService(deps: PeopleServiceDeps) {
     return has("project", projectId) === undefined ? "bb" : "project";
   }
 
+  /** The machines whose owner lets other people use them. */
+  const sharedMachines = () =>
+    listPublicHosts(db).filter(({ isShared }) => isShared);
+
+  const nameIt = ({ id, name }: { id: string; name: string }) => ({ id, name });
+
+  /** Nobody gives away a machine that they can't share themselves. */
+  const machinesToChoose = (caller: Caller) =>
+    sharedMachines().filter(
+      ({ id }) =>
+        !caller.limited || roleOn(db, caller.reach, "host", id) === "admin",
+    );
+
+  function threadMachinesOf(
+    caller: Caller,
+    thread: ThreadPlace,
+    role: AccessRole,
+  ): PlaceAccessResponse["threadMachines"] {
+    if (!roleAllows(role, "editor")) return null;
+    const shared = sharedMachines();
+    const chosen = listThreadHostIds(db, thread);
+    const others = listThreadSenders(db, thread)
+      .filter((id) => id !== getOwnerUserId(db))
+      .map((id) => personReach(db, id));
+    const reachedByAll = shared.filter((host) =>
+      others.every((reach) => roleAllows(reach.host(host), "editor")),
+    );
+    const available = role === "admin" ? machinesToChoose(caller) : [];
+    const untouched =
+      chosen === null &&
+      available.length > 0 &&
+      !openInvites({ level: "thread", id: thread.id }).some((invite) =>
+        roleAllows(invite.role, "editor"),
+      );
+    const used = untouched ? listHostIdsUsedByThread(db, thread.id) : [];
+    return {
+      chosen: shared.filter(({ id }) => chosen?.includes(id)).map(nameIt),
+      always: others.length === 0 ? [] : reachedByAll.map(nameIt),
+      suggested: available
+        .filter(
+          ({ id }) =>
+            used.includes(id) && reachedByAll.some((host) => host.id === id),
+        )
+        .map(nameIt),
+      available: available.map(nameIt),
+    };
+  }
+
   function accessOf(caller: Caller, target: AccessTarget): PlaceAccessResponse {
     const place = placeOf(target);
     const role = caller.limited
@@ -275,14 +334,9 @@ export function createPeopleService(deps: PeopleServiceDeps) {
           ? environment === null
             ? []
             : [environment]
-          : listHosts(db)
-              .filter(
-                (host) =>
-                  host.isShared &&
-                  host.destroyedAt === null &&
-                  host.phase !== "creating",
-              )
-              .map(({ id, name }) => ({ id, name })),
+          : sharedMachines().map(nameIt),
+      threadMachines:
+        thread === null ? null : threadMachinesOf(caller, thread, role),
     };
   }
 
@@ -470,6 +524,47 @@ export function createPeopleService(deps: PeopleServiceDeps) {
             role: roleOn(db, caller.reach, target.level, target.id) ?? "viewer",
           }
         : accessOf(caller, target);
+    },
+
+    setMachines(
+      caller: Caller,
+      { hostIds, threadId }: SetThreadMachinesRequest,
+    ): PlaceAccessResponse {
+      const target = targetOf({ threadId });
+      const place = placeOf(target);
+      requireAdmin(caller, target);
+      const before = listThreadHostIds(db, getThreadPlace(db, threadId)!);
+      const next = [...new Set(hostIds)];
+      const allowed = new Set([
+        ...(before ?? []),
+        ...machinesToChoose(caller).map(({ id }) => id),
+      ]);
+      if (!next.every((id) => allowed.has(id)))
+        throw new ApiError(
+          409,
+          "machine_not_shareable",
+          "You can only choose machines that are yours to share, and that are shared under Settings → People",
+        );
+      if (
+        before?.length === next.length &&
+        next.every((id) => before.includes(id))
+      )
+        return accessOf(caller, target);
+      const names =
+        listHosts(db)
+          .filter(({ id }) => next.includes(id))
+          .map(({ name }) => name)
+          .join(", ") || "none";
+      db.transaction((tx) => {
+        setThreadHostIds(tx, { threadId, hostIds: next });
+        recordAccessChange(tx, {
+          actorUserId: actorOf(caller),
+          action: "thread-machines",
+          detail: `${place.title}: ${names}`,
+        });
+      });
+      changed();
+      return accessOf(caller, target);
     },
 
     setPrivate(

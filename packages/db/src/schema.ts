@@ -197,6 +197,18 @@ export const accessGrants = sqliteTable(
   ],
 );
 
+/**
+ * The machines that the agents of a shared thread may use for everyone who can
+ * write to it. A thread without a row follows the thread above it.
+ */
+export const threadMachineLists = sqliteTable("thread_machine_lists", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => threads.id, { onDelete: "cascade" }),
+  hostIds: text("host_ids", { mode: "json" }).$type<string[]>().notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const accessLog = sqliteTable(
   "access_log",
   {

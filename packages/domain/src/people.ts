@@ -21,6 +21,7 @@ export const accessLogActionSchema = z.enum([
   "invite-revoked",
   "role-given",
   "role-removed",
+  "thread-machines",
   "made-private",
   "made-shared",
   "machine-shared",

@@ -20,11 +20,14 @@ import {
   noopNotifier,
   personReach,
   removePerson,
+  roleOnHost,
   roleOnTarget,
   roleOnThread,
   setGrant,
+  setHostSharing,
   setMemberThreadState,
   setPrivate,
+  setThreadHostIds,
   updateThread,
   upsertHost,
   type AccessTarget,
@@ -252,6 +255,52 @@ describe("an agent's reach", () => {
     expect(roleOnThread(db, reach, neighbour)).toBe("viewer");
     give(sam, on.server, "admin");
     expect(agentReach(db, shared).everything).toBe(true);
+  });
+});
+
+describe("the machines of a shared thread", () => {
+  const agentOn = (threadId: string, hostId: string) =>
+    roleOnHost(db, agentReach(db, threadId), hostId);
+  const choose = (threadId: string, hostIds: string[]) =>
+    setThreadHostIds(db, { threadId, hostIds });
+
+  it("are for the agents there and in the threads under it, not for the people", () => {
+    const bee = upsertHost(db, noopNotifier, { name: "bee" }).id;
+    const laptop = upsertHost(db, noopNotifier, { name: "laptop" }).id;
+    const shared = thread();
+    const child = thread({ parent: shared });
+    give(sam, on.thread(shared), "editor");
+    expect(agentOn(shared, bee)).toBeNull();
+    expect(agentReach(db, shared).works()).toBe(false);
+
+    choose(shared, [bee]);
+    expect([agentOn(shared, bee), agentOn(child, bee)]).toEqual([
+      "editor",
+      "editor",
+    ]);
+    expect(agentOn(shared, laptop)).toBeNull();
+    expect(agentReach(db, shared).works()).toBe(true);
+    expect(roleOnHost(db, personReach(db, sam), bee)).toBeNull();
+    expect(personReach(db, sam).works()).toBe(false);
+
+    // The nearest choice decides, also when it is none.
+    choose(child, []);
+    expect([agentOn(shared, bee), agentOn(child, bee)]).toEqual([
+      "editor",
+      null,
+    ]);
+  });
+
+  it("count for everyone who joins, while the machine is still shared", () => {
+    const bee = upsertHost(db, noopNotifier, { name: "bee" }).id;
+    const shared = thread();
+    choose(shared, [bee]);
+    give(sam, on.thread(shared), "editor");
+    const lee = createPerson(db, { displayName: "Lee" }).id;
+    give(lee, on.thread(shared), "admin");
+    expect(agentOn(shared, bee)).toBe("editor");
+    setHostSharing(db, { hostId: bee, isShared: false });
+    expect(agentOn(shared, bee)).toBeNull();
   });
 });
 
