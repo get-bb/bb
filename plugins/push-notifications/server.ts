@@ -16,7 +16,6 @@ import {
   type ServerContext,
   type SettingDescriptors,
 } from "@get-bb/plugin/server";
-import { ThreadWrites } from "@get-bb/plugin/tables";
 import { z } from "zod";
 import {
   addPushSubscriptionInputSchema,
@@ -144,7 +143,6 @@ export const inject = [
   Server,
   Storage,
   Threads,
-  ThreadWrites,
 ] as const;
 export const settings = {
   mobileEnabled: {
@@ -330,11 +328,8 @@ export function createPushNotificationsApply(
     const everyone = () => [ownerPushes, ...others.values()];
     const followers = createFollowers({
       kv: ctx.storage.kv,
-      relationships: ctx.threads.relationships,
+      threads: ctx.threads,
       owner: () => owner,
-      alone: () => others.size === 0,
-      onError: (error) =>
-        ctx.log.warn(`could not save who wrote in a thread: ${String(error)}`),
     });
 
     async function mine(): Promise<Pushes> {
@@ -733,7 +728,6 @@ export function createPushNotificationsApply(
       ownerPushes.sender.onThreadRead(payload);
     });
     ctx.on("threads/deleted", ({ thread }) => followers.forget(thread.id));
-    ctx.on("thread-writes/messageSent", followers.wrote);
     ctx.on("people/changed", () => {
       following = following.then(followPeople);
       return following;

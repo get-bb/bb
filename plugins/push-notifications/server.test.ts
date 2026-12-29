@@ -4,7 +4,6 @@ import type {
 } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
-  fakeService,
   makeThreadResponse,
   startPlugin,
 } from "@get-bb/plugin/bb-only/testing";
@@ -27,7 +26,6 @@ import {
   settings,
 } from "./server.js";
 import { definePlugin } from "@get-bb/plugin/server";
-import { ThreadWrites } from "@get-bb/plugin/tables";
 import type {
   ExpoAlertPushMessage,
   ExpoPushMessage,
@@ -40,7 +38,6 @@ type PendingInteraction =
 
 function createPushNotificationsPlugin(
   options: Parameters<typeof createPushNotificationsApply>[0],
-  writes = fakeService(ThreadWrites),
 ) {
   return async (bb: BbPluginApi) => {
     await startPlugin(
@@ -50,7 +47,7 @@ function createPushNotificationsPlugin(
         settings,
         apply: createPushNotificationsApply(options),
       }),
-      { bb, services: [writes] },
+      { bb },
     );
   };
 }
@@ -223,7 +220,12 @@ async function setup(options: SetupOptions = {}) {
   const metadata = new Map<string, Record<string, unknown>>();
   let nextId = 1;
   const peopleListeners = new Set<() => void>();
-  const writes = fakeService(ThreadWrites);
+  const written: {
+    threadId: string;
+    seq: number;
+    type: "client/turn/requested";
+    data: { initiator: "user"; senderUserId: string };
+  }[] = [];
   const listAncestors = vi.fn(
     async ({ threadIds }: { threadIds: readonly string[] }) => ({
       threads: [...new Set(threadIds)].flatMap((threadId) => {
@@ -297,23 +299,26 @@ async function setup(options: SetupOptions = {}) {
             return value === undefined ? [] : [{ threadId, metadata: value }];
           }),
         }),
+        events: {
+          list: async ({ threadId, afterSeq = 0 }) =>
+            written.filter(
+              (row) => row.threadId === threadId && row.seq > Number(afterSeq),
+            ) as never,
+        },
         interactions: {
           list: async ({ threadId }) => interactions.get(threadId) ?? [],
         },
       },
     },
   });
-  await createPushNotificationsPlugin(
-    {
-      coalesceMs: COALESCE_MS,
-      handoffMs: HANDOFF_MS,
-      receiptMs: RECEIPT_MS,
-      createId: () => `subscription-${nextId++}`,
-      fetch: options.fetch ?? expo.fetch,
-      ...(options.now === undefined ? {} : { now: options.now }),
-    },
-    writes,
-  )(fake.bb);
+  await createPushNotificationsPlugin({
+    coalesceMs: COALESCE_MS,
+    handoffMs: HANDOFF_MS,
+    receiptMs: RECEIPT_MS,
+    createId: () => `subscription-${nextId++}`,
+    fetch: options.fetch ?? expo.fetch,
+    ...(options.now === undefined ? {} : { now: options.now }),
+  })(fake.bb);
 
   async function addSubscription(
     expoPushToken = "ExponentPushToken[phone]",
@@ -400,7 +405,7 @@ async function setup(options: SetupOptions = {}) {
   return {
     ...fake,
     peopleChanged,
-    writes,
+    written,
     addSubscription,
     cleanup,
     clientSignals: () => signals(CLIENT_NOTIFICATION_CHANNEL),
@@ -431,19 +436,13 @@ describe("several people", () => {
   const wrote = (
     host: Awaited<ReturnType<typeof setup>>,
     threadId: string,
-    userId: string,
-    opening: boolean,
+    senderUserId: string,
   ) =>
-    host.writes.emit("messageSent", {
+    host.written.push({
       threadId,
-      projectId: "project-1",
-      parentThreadId: null,
-      sequence: 1,
-      opening,
-      initiator: "user",
-      userId,
-      input: [],
-      hostId: null,
+      seq: host.written.length + 1,
+      type: "client/turn/requested",
+      data: { initiator: "user", senderUserId },
     });
   const idle = (
     host: Awaited<ReturnType<typeof setup>>,
@@ -484,7 +483,7 @@ describe("several people", () => {
       expect(sent()).toEqual(["ExponentPushToken[owner]"]);
 
       const started = host.setThread();
-      await wrote(host, started.id, sam.id, true);
+      wrote(host, started.id, sam.id);
       await idle(host, started);
       await settle();
       expect(sent()).toEqual(["ExponentPushToken[sam]"]);
@@ -495,7 +494,7 @@ describe("several people", () => {
       await settle();
       expect(sent()).toEqual(["ExponentPushToken[sam]"]);
 
-      await wrote(host, started.id, people.owner.id, false);
+      wrote(host, started.id, people.owner.id);
       await idle(host, started);
       await settle();
       expect(sent().sort()).toEqual([
