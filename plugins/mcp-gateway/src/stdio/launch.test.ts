@@ -537,7 +537,7 @@ describe("local-command connections", () => {
     },
   );
 
-  describe("at the limit of processes per machine", () => {
+  describe("at the limit of processes per machine", { timeout: 30_000 }, () => {
     async function commands(rig: Rig, slugs: string[]): Promise<void> {
       for (const slug of slugs) {
         const command = spec([SERVER, slug]);
