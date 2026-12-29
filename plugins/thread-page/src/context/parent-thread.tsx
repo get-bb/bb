@@ -1,17 +1,15 @@
+import { Navigate, threadDisplayTitle } from "@get-bb/plugin";
+import type { Client, ThreadsView } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_THREAD_INFO_ROW_GROUPS,
-  experimental_threadDisplayTitle,
-  type ExperimentalThreadContextCardProps,
-  type ExperimentalThreadContextSegmentProps,
-} from "@get-bb/plugin-sdk";
-import {
-  definePluginApp,
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
-  experimental_ThreadTitleText as ThreadTitleText,
-  experimental_useThread as useThread,
-  experimental_useThreadTitleDisplayText as useThreadTitleDisplayText,
-  useBbNavigate,
-} from "@get-bb/plugin-sdk/app";
+  THREAD_INFO_ROW_GROUPS,
+  ThreadContextCardRow,
+  ThreadTitleText,
+  useThreadTitleDisplayText,
+  type ThreadContextCardProps,
+  type ThreadContextSegmentProps,
+} from "@get-bb/plugin/ui";
+import { useThread } from "../use-thread.js";
 import { CONTEXT_CARD_SEGMENT_CLASS } from "@bb/shared-ui/chrome-style-tokens";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -50,7 +48,7 @@ const BODY_ID = "thread-prompt-banner-parent-thread-body";
 const TITLE_CLASS = "text-foreground/90 underline underline-offset-2";
 
 function useParentThread(threadId: string): ParentThread | null {
-  const { thread } = useThread(threadId);
+  const thread = useThread(threadId);
   const relationship: Relationship =
     thread?.originKind === "fork" ? "fork" : "parent";
   const relatedThreadId =
@@ -59,7 +57,7 @@ function useParentThread(threadId: string): ParentThread | null {
       : relationship === "fork"
         ? (thread.sourceThreadId ?? thread.parentThreadId)
         : thread.parentThreadId;
-  const { thread: related } = useThread(relatedThreadId ?? "");
+  const related = useThread(relatedThreadId);
   if (
     thread === null ||
     relatedThreadId === null ||
@@ -71,7 +69,7 @@ function useParentThread(threadId: string): ParentThread | null {
   }
   return {
     threadId: relatedThreadId,
-    title: experimental_threadDisplayTitle(related),
+    title: threadDisplayTitle(related),
     relationship,
   };
 }
@@ -82,9 +80,9 @@ function useAriaLabel(parent: ParentThread): string {
 }
 
 function ParentThreadLink({ parent }: { parent: ParentThread }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   return (
-    <a href={navigate.experimental_threadHref(parent.threadId)}>
+    <a href={navigate.threadHref(parent.threadId)}>
       <ThreadTitleText title={parent.title} className={TITLE_CLASS} inline />
     </a>
   );
@@ -114,10 +112,9 @@ function SectionToggle({
   toggleRef,
   isExpanded,
   onToggle,
-}: Pick<
-  ExperimentalThreadContextSegmentProps,
-  "toggleRef" | "isExpanded" | "onToggle"
-> & { parent: ParentThread }) {
+}: Pick<ThreadContextSegmentProps, "toggleRef" | "isExpanded" | "onToggle"> & {
+  parent: ParentThread;
+}) {
   const ariaLabel = useAriaLabel(parent);
   return (
     <SectionToggleButton
@@ -146,7 +143,7 @@ function ParentThreadSummary({
   isExpanded,
   onToggle,
   toggleRef,
-}: ExperimentalThreadContextSegmentProps) {
+}: ThreadContextSegmentProps) {
   const parent = useParentThread(threadId);
   if (parent === null) return null;
   return segments.length === 1 ? (
@@ -167,7 +164,7 @@ function ParentThreadDetails({
   isExpanded,
   onToggle,
   collapseRef,
-}: ExperimentalThreadContextSegmentProps) {
+}: ThreadContextSegmentProps) {
   const parent = useParentThread(threadId);
   if (parent === null || segments.length === 1) return null;
   return (
@@ -188,8 +185,8 @@ function ParentThreadDetails({
   );
 }
 
-function ParentRow({ threadId }: ExperimentalThreadContextCardProps) {
-  const navigate = useBbNavigate();
+function ParentRow({ threadId }: ThreadContextCardProps) {
+  const navigate = useService(Navigate);
   const parent = useParentThread(threadId);
   if (parent === null) return null;
   return (
@@ -202,11 +199,13 @@ function ParentRow({ threadId }: ExperimentalThreadContextCardProps) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_threadContextItem({
+export function addParentThread(
+  threadsView: Client<typeof ThreadsView, "app">,
+): void {
+  threadsView.contextItem.add({
     id: "parent-thread",
     title: "Parent thread",
-    group: experimental_THREAD_INFO_ROW_GROUPS.thread,
+    group: THREAD_INFO_ROW_GROUPS.thread,
     order: 10,
     banner: {
       summary: ParentThreadSummary,
@@ -215,4 +214,4 @@ export default definePluginApp((app) => {
     },
     card: { row: ParentRow },
   });
-});
+}

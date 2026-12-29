@@ -1,9 +1,23 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { createStore, Provider as JotaiProvider } from "jotai";
+import { QueryClient } from "@tanstack/react-query";
+import type { UiPreferencesResponse } from "@bb/server-contract";
+import {
+  reconcileUiPreferences,
+  resetUiPreferencesSyncForTest,
+  startUiPreferencesSync,
+} from "@/lib/ui-preferences/ui-preferences-sync";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { defaultUiPreferences, THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { DetailRow } from "@/components/ui/detail-card";
 import {
@@ -70,33 +84,45 @@ function registerEarlierPlugin() {
   );
 }
 
-async function renderInfo() {
+async function renderInfo(store = createStore()) {
   const { wrapper: Wrapper } = createQueryClientTestHarness();
   const view = render(
     <Wrapper>
-      <MemoryRouter>
-        <dl>
-          <ThreadInfoRows
-            threadId="thr_1"
-            projectId="proj_1"
-            environment={null}
-          />
-          <ThreadInfoSections
-            threadId="thr_1"
-            projectId="proj_1"
-            environment={null}
-          />
-        </dl>
-      </MemoryRouter>
+      <JotaiProvider store={store}>
+        <MemoryRouter>
+          <dl>
+            <ThreadInfoRows
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={null}
+            />
+            <ThreadInfoSections
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={null}
+            />
+          </dl>
+        </MemoryRouter>
+      </JotaiProvider>
     </Wrapper>,
   );
   await settleLazyModules();
   return view;
 }
 
+function uiPreferencesAtDefaults() {
+  return Object.fromEntries(
+    Object.entries(defaultUiPreferences).map(([key, value]) => [
+      key,
+      { revision: 0, value },
+    ]),
+  ) as UiPreferencesResponse["preferences"];
+}
+
 afterEach(() => {
   cleanup();
-  removePluginSlotRegistrations(CORE_PLUGIN_ID);
+  resetUiPreferencesSyncForTest();
+  removePluginSlotRegistrations(THREAD_PAGE_PLUGIN_ID);
   removePluginSlotRegistrations("alpha");
   removePluginSlotRegistrations("demo");
   resetAllCrashedPluginSlotsForTest();
@@ -222,9 +248,40 @@ describe("thread Info slots", () => {
     ]);
   });
 
+  it("keeps the sections folded that were folded while they belonged to core", async () => {
+    const store = createStore();
+    startUiPreferencesSync({ queryClient: new QueryClient(), store });
+    act(() =>
+      reconcileUiPreferences({
+        preferences: {
+          ...uiPreferencesAtDefaults(),
+          "infoPanel.collapsedSections": {
+            revision: 1,
+            value: ["bb--core/forks"],
+          },
+        },
+      }),
+    );
+    setPluginSlotRegistrations(
+      THREAD_PAGE_PLUGIN_ID,
+      makePluginRegistrationSet({
+        threadInfoSections: [
+          { id: "forks", group: "1_related", component: section("Forks") },
+          { id: "other", group: "1_related", component: section("Other") },
+        ],
+      }),
+    );
+    await renderInfo(store);
+
+    const isOpen = (name: RegExp) =>
+      screen.getByRole("button", { name }).getAttribute("aria-expanded");
+    expect(isOpen(/Forks/u)).toBe("false");
+    expect(isOpen(/Other/u)).toBe("true");
+  });
+
   it("leaves out only the bb rows it is asked to", async () => {
     setPluginSlotRegistrations(
-      CORE_PLUGIN_ID,
+      THREAD_PAGE_PLUGIN_ID,
       makePluginRegistrationSet({
         threadInfoRows: [
           {

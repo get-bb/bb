@@ -34,11 +34,18 @@
       "sources": [
         {
           "path": "apps/app/src/components/thread/timeline/MessageMetadata.tsx",
-          "anchors": ["aria-label=\"Message metadata\"", "<PluginSlotMount", "<slot.component message={message} />"]
+          "anchors": [
+            "aria-label=\"Message metadata\"",
+            "<PluginSlotMount",
+            "<slot.component message={message} />"
+          ]
         },
         {
           "path": "apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx",
-          "anchors": ["<MessageMetadata placement=\"above\" {...metadata} />", "slots: messageMetadata"]
+          "anchors": [
+            "<MessageMetadata placement=\"above\" {...metadata} />",
+            "slots: messageMetadata"
+          ]
         }
       ]
     },
@@ -54,15 +61,12 @@
       "fixtureClassAnchors": ["overflow-hidden", "rounded-lg"],
       "sources": [
         {
-          "path": "apps/app/src/core-contributions/parent-thread.tsx",
+          "path": "plugins/thread-page/src/context/parent-thread.tsx",
           "anchors": ["function ParentThreadSummary"]
         },
         {
           "path": "apps/app/src/components/promptbox/banner/ThreadPromptContextBanner.tsx",
-          "anchors": [
-            "mount(slot, \"summary\")",
-            "mount(slot, \"details\")"
-          ]
+          "anchors": ["mount(slot, \"summary\")", "mount(slot, \"details\")"]
         },
         {
           "path": "plugins/git/ui/segment/ChangedFilesSegment.tsx",
@@ -70,7 +74,10 @@
         },
         {
           "path": "apps/app/src/components/plugin/PluginThreadContextSegments.tsx",
-          "anchors": ["const Content = slot.banner[part]", "onVisible(banner, threadId, visible)"]
+          "anchors": [
+            "const Content = slot.banner[part]",
+            "onVisible(banner, threadId, visible)"
+          ]
         }
       ]
     },
@@ -168,7 +175,10 @@
       "responsiveStrategy": "scale-together",
       "requiredStates": ["anchor"],
       "labels": { "anchor": [] },
-      "fixtureClassAnchors": ["h-[3px] shrink-0 rounded-full", "w-5 bg-foreground/30"],
+      "fixtureClassAnchors": [
+        "h-[3px] shrink-0 rounded-full",
+        "w-5 bg-foreground/30"
+      ],
       "sources": [
         {
           "path": "apps/app/src/components/plugin/PluginThreadRail.tsx",
@@ -231,7 +241,11 @@
         },
         {
           "path": "apps/app/src/views/thread-detail/ThreadDetailView.tsx",
-          "anchors": ["<ThreadContextCardProvider", "<ThreadContextCardHeaderButton />", "CORE_THREAD_CONTEXT_ITEMS"]
+          "anchors": [
+            "<ThreadContextCardProvider",
+            "<ThreadContextCardHeaderButton />",
+            "CORE_THREAD_CONTEXT_ITEMS"
+          ]
         },
         {
           "path": "apps/app/src/components/plugin/PluginThreadContextCard.test.tsx",
@@ -250,7 +264,9 @@
       "labels": {
         "anchor": ["checkout › flaky-tests"]
       },
-      "fixtureClassAnchors": ["flex h-6.5 min-w-0 items-center gap-1 px-1 text-foreground"],
+      "fixtureClassAnchors": [
+        "flex h-6.5 min-w-0 items-center gap-1 px-1 text-foreground"
+      ],
       "sources": [
         {
           "path": "apps/app/src/components/plugin/PluginThreadHeaderTitle.tsx",
@@ -261,7 +277,10 @@
         },
         {
           "path": "apps/app/src/views/thread-detail/ThreadDetailHeader.tsx",
-          "anchors": ["<PluginThreadHeaderTitle", "isInteractiveTitleTarget(event)"]
+          "anchors": [
+            "<PluginThreadHeaderTitle",
+            "isInteractiveTitleTarget(event)"
+          ]
         },
         {
           "path": "apps/app/src/views/thread-detail/ThreadDetailHeader.test.tsx",
@@ -456,7 +475,10 @@
         },
         {
           "path": "plugins/thread-list/app/rows/ThreadRow.tsx",
-          "anchors": ["<ThreadRowMetadata thread={thread} />", "showRowMetadata"]
+          "anchors": [
+            "<ThreadRowMetadata thread={thread} />",
+            "showRowMetadata"
+          ]
         },
         {
           "path": "plugins/github-pr-status/app.tsx",
@@ -464,7 +486,10 @@
         },
         {
           "path": "plugins/github-pr-status/ui/PullRequestRowMetadata.tsx",
-          "anchors": ["export function usePullRequestRows", "enabled: keys.length > 0"]
+          "anchors": [
+            "export function usePullRequestRows",
+            "enabled: keys.length > 0"
+          ]
         }
       ]
     },
@@ -492,11 +517,8 @@
           ]
         },
         {
-          "path": "apps/app/src/core-contributions/thread-info.tsx",
-          "anchors": [
-            "experimental_threadInfoRow",
-            "experimental_threadInfoSection"
-          ]
+          "path": "plugins/thread-page/src/info/register.tsx",
+          "anchors": ["threadsView.infoRow.add", "threadsView.infoSection.add"]
         },
         {
           "path": "apps/app/src/components/secondary-panel/info/ThreadInfoSlots.tsx",

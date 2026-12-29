@@ -8,6 +8,21 @@ import { z } from "zod";
  */
 export const GIT_PLUGIN_ID = "bb--git";
 export const CORE_PLUGIN_ID = "bb--core";
+export const THREAD_PAGE_PLUGIN_ID = "bb--thread-page";
+
+/**
+ * The id that saved data, and other plugins, use for a plugin. The Thread page
+ * plugin took over parts of the app that were known as "bb--core". They keep
+ * that name, so what people saved still works, also in an older bb.
+ */
+export function savedPluginId(pluginId: string): string {
+  return pluginId === THREAD_PAGE_PLUGIN_ID ? CORE_PLUGIN_ID : pluginId;
+}
+
+/** The plugin behind an id in saved data. The reverse of {@link savedPluginId}. */
+export function pluginIdFromSaved(savedId: string): string {
+  return savedId === CORE_PLUGIN_ID ? THREAD_PAGE_PLUGIN_ID : savedId;
+}
 
 export const pluginIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/u);
 

@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type RefCallback,
 } from "react";
+import { savedPluginId } from "@bb/domain";
 import { useOrderedReveal } from "@/lib/lazy-parts";
 import type {
   ExperimentalThreadContextSegmentInput,
@@ -30,7 +31,7 @@ export function threadContextSegmentKey(segment: {
   pluginId: string;
   id: string;
 }): string {
-  return `${segment.pluginId}/${segment.id}`;
+  return `${savedPluginId(segment.pluginId)}/${segment.id}`;
 }
 
 function hasBanner(
@@ -162,7 +163,6 @@ function VisibilityObserver({
 
 export function useThreadContextSegments(
   input: ExperimentalThreadContextSegmentInput,
-  core: readonly PluginThreadContextItemSlot[],
 ): {
   slots: readonly ThreadContextBannerSlot[];
   observers: ReactNode;
@@ -170,7 +170,7 @@ export function useThreadContextSegments(
   const pluginSlots = usePluginSlotKind("threadContextItems");
   return useVisibleThreadContextSegments(
     input,
-    sortThreadContextItems([...core, ...pluginSlots]),
+    sortThreadContextItems(pluginSlots),
   );
 }
 

@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { CORE_PLUGIN_DIRECTORIES, derivePluginId } from "../src/plugin-id.js";
+import {
+  CORE_PLUGIN_DIRECTORIES,
+  derivePluginId,
+  pluginIdFromSaved,
+  savedPluginId,
+  THREAD_PAGE_PLUGIN_ID,
+} from "../src/plugin-id.js";
+
+describe("savedPluginId", () => {
+  it("keeps the name that saved data has for the thread page", () => {
+    expect(savedPluginId(THREAD_PAGE_PLUGIN_ID)).toBe("bb--core");
+    expect(pluginIdFromSaved("bb--core")).toBe(THREAD_PAGE_PLUGIN_ID);
+  });
+
+  it("leaves other plugins alone", () => {
+    expect(savedPluginId("bb--git")).toBe("bb--git");
+    expect(pluginIdFromSaved("bb--git")).toBe("bb--git");
+  });
+});
 
 describe("derivePluginId", () => {
   it.each([

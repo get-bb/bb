@@ -96,7 +96,6 @@ import {
 } from "./plugin-runtime-groups";
 import { queueSplitPreload } from "./split-prefetch";
 import { loadLazyComponents, ORDERED_REVEAL_BOUND_MS } from "./lazy-parts";
-import { startRestoredCoreContributionParts } from "./core-contribution-parts";
 import {
   holdsPage,
   namesPlugin,
@@ -1606,7 +1605,6 @@ export function bootPluginFrontends(): Promise<void> {
     installPluginFrontendPageLifecycle();
     const restoredParts = browserReconcileDeps.restoredLazyParts();
     if (restoredParts.some(holdsPage)) preloadPluginSdkMembers();
-    startRestoredCoreContributionParts(restoredParts);
     await reconcilePluginFrontends(state, {
       ...browserReconcileDeps,
       fetchCandidates: () =>

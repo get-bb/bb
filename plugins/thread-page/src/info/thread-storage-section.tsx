@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
-import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
+import { Navigate } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_InfoList as InfoList,
-  experimental_InfoSection as InfoSection,
-  experimental_useEnvironment as useEnvironment,
-  experimental_useTabVisible as useTabVisible,
-  experimental_useThreadStorageFiles as useThreadStorageFiles,
-  useBbNavigate,
-} from "@get-bb/plugin-sdk/app";
+  InfoList,
+  InfoSection,
+  useEnvironment,
+  useTabVisible,
+  useThreadStorageFiles,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/ui";
 import { COARSE_POINTER_TEXT_SM_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { EmptyState } from "@bb/shared-ui/empty-state";
 import { Icon } from "@bb/shared-ui/icon";
@@ -241,17 +242,17 @@ const NO_STORAGE_FILES: readonly ThreadStorageFileEntry[] = [];
 export default function ThreadStorageSection({
   threadId,
   environment: threadEnvironment,
-}: ExperimentalThreadInfoProps) {
+}: ThreadInfoProps) {
   const isTabVisible = useTabVisible();
-  const { environment } = useEnvironment(threadEnvironment?.id ?? "");
+  const environment = useEnvironment(threadEnvironment?.id ?? "").data;
   const isHostConnected = environment?.host?.connected === true;
   const storage = useThreadStorageFiles(threadId, {
     enabled: isTabVisible && isHostConnected,
   });
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const selectPath = useCallback(
     (path: string) => {
-      navigate.experimental_openFilePreview({
+      navigate.openFilePreview({
         target: { kind: "thread-storage", threadId, path },
         location: null,
       });
@@ -259,7 +260,7 @@ export default function ThreadStorageSection({
     [navigate, threadId],
   );
   const controller = useThreadStorageBrowser({
-    files: storage.status === "ready" ? storage.files : NO_STORAGE_FILES,
+    files: storage.status === "ready" ? storage.data : NO_STORAGE_FILES,
     onSelectPath: selectPath,
     threadId,
   });
@@ -267,7 +268,7 @@ export default function ThreadStorageSection({
   return (
     <ThreadStorageList
       controller={controller}
-      errorMessage={storage.status === "error" ? storage.errorMessage : null}
+      errorMessage={storage.status === "error" ? storage.error.message : null}
     />
   );
 }

@@ -1,64 +1,65 @@
+import type { Client, Shell, ThreadsView } from "@get-bb/plugin";
 import {
-  experimental_THREAD_INFO_ROW_GROUPS as ROW_GROUPS,
-  experimental_THREAD_INFO_SECTION_GROUPS as SECTION_GROUPS,
-} from "@get-bb/plugin-sdk";
-import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk";
-import {
-  definePluginApp,
-  experimental_lazy,
-  experimental_ThreadInfo as ThreadInfo,
-} from "@get-bb/plugin-sdk/app";
+  THREAD_INFO_ROW_GROUPS as ROW_GROUPS,
+  THREAD_INFO_SECTION_GROUPS as SECTION_GROUPS,
+  lazy,
+  ThreadInfo,
+  type ThreadTabProps,
+} from "@get-bb/plugin/ui";
 
-const loadEntries = () => import("./components/ThreadInfoEntries");
+const loadEntries = () => import("./entries.js");
 
-const ParentRow = experimental_lazy(() =>
+const ParentRow = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.ParentRow })),
 );
-const ParentNotificationsRow = experimental_lazy(() =>
+const ParentNotificationsRow = lazy(() =>
   loadEntries().then((module) => ({
     default: module.default.ParentNotificationsRow,
   })),
 );
-const ProjectRow = experimental_lazy(() =>
+const ProjectRow = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.ProjectRow })),
 );
-const EnvironmentRow = experimental_lazy(() =>
+const EnvironmentRow = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.EnvironmentRow })),
 );
-const MachineRow = experimental_lazy(() =>
+const MachineRow = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.MachineRow })),
 );
-const EnvironmentProvisioningFailureRow = experimental_lazy(() =>
+const EnvironmentProvisioningFailureRow = lazy(() =>
   loadEntries().then((module) => ({
     default: module.default.EnvironmentProvisioningFailureRow,
   })),
 );
-const DirectoryRow = experimental_lazy(() =>
+const DirectoryRow = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.DirectoryRow })),
 );
-const ArchivedRow = experimental_lazy(() =>
+const ArchivedRow = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.ArchivedRow })),
 );
-const ChildThreadsSection = experimental_lazy(() =>
+const ChildThreadsSection = lazy(() =>
   loadEntries().then((module) => ({
     default: module.default.ChildThreadsSection,
   })),
 );
-const ForksSection = experimental_lazy(() =>
+const ForksSection = lazy(() =>
   loadEntries().then((module) => ({ default: module.default.ForksSection })),
 );
-const ThreadStorageSection = experimental_lazy(() =>
+const ThreadStorageSection = lazy(() =>
   loadEntries().then((module) => ({
     default: module.default.ThreadStorageSection,
   })),
 );
 
-function InfoTab(props: ExperimentalThreadTabProps) {
+function InfoTab(props: ThreadTabProps) {
   return <ThreadInfo {...props} />;
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_tab({
+export function addThreadInfo(
+  shell: Client<typeof Shell, "app">,
+  threadsView: Client<typeof ThreadsView, "app">,
+): void {
+  shell.tab.add({
     context: { kind: "thread" },
     availability: "fixed",
     id: "info",
@@ -68,70 +69,70 @@ export default definePluginApp((app) => {
     layout: "flush",
     component: InfoTab,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "parent",
     group: ROW_GROUPS.thread,
     order: 10,
     component: ParentRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "parentNotifications",
     group: ROW_GROUPS.thread,
     order: 20,
     component: ParentNotificationsRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "project",
     group: ROW_GROUPS.thread,
     order: 30,
     component: ProjectRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "environment",
     group: ROW_GROUPS.environment,
     order: 10,
     component: EnvironmentRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "machine",
     group: ROW_GROUPS.environment,
     order: 15,
     component: MachineRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "environmentProvisioningFailure",
     group: ROW_GROUPS.environment,
     order: 20,
     component: EnvironmentProvisioningFailureRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "directory",
     group: ROW_GROUPS.environment,
     order: 30,
     component: DirectoryRow,
   });
-  app.slots.experimental_threadInfoRow({
+  threadsView.infoRow.add({
     id: "archived",
     group: ROW_GROUPS.lifecycle,
     order: 10,
     component: ArchivedRow,
   });
-  app.slots.experimental_threadInfoSection({
+  threadsView.infoSection.add({
     id: "childThreads",
     group: SECTION_GROUPS.related,
     order: 10,
     component: ChildThreadsSection,
   });
-  app.slots.experimental_threadInfoSection({
+  threadsView.infoSection.add({
     id: "forks",
     group: SECTION_GROUPS.related,
     order: 20,
     component: ForksSection,
   });
-  app.slots.experimental_threadInfoSection({
+  threadsView.infoSection.add({
     id: "threadStorage",
     group: SECTION_GROUPS.storage,
     order: 10,
     component: ThreadStorageSection,
   });
-});
+}

@@ -34,6 +34,7 @@ import {
 } from "@/hooks/queries/query-keys";
 import { addSidebarThreads } from "@/test/fixtures/related-threads";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 
 export interface ThreadInfoFixture {
   projectId: string;
@@ -59,6 +60,7 @@ export function seedThreadInfo(
   queryClient: QueryClient,
   fixture: ThreadInfoFixture,
 ): void {
+  registerThreadPagePlugin(queryClient);
   addSidebarThreads(queryClient, fixture.projectId, fixture.sidebarThreads);
   queryClient.setQueryData(systemConfigQueryKey(), makeSystemConfig());
   const projectFilter = { projectId: fixture.projectId, archived: false };

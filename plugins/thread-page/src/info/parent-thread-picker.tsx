@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  experimental_searchPickerOptions as searchPickerOptions,
-  experimental_ThreadTitleText as ThreadTitle,
-} from "@get-bb/plugin-sdk/app";
+  searchPickerOptions,
+  ThreadTitleText as ThreadTitle,
+} from "@get-bb/plugin/ui";
 import {
   COARSE_POINTER_ICON_SIZE_CLASS,
   COARSE_POINTER_TEXT_SM_CLASS,

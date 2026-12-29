@@ -82,7 +82,7 @@ function renderPanel() {
 }
 
 describe("ThreadSecondaryPanel plugin frontend priority", () => {
-  it("loads the open tab's plugin first on the next boot, and stops once the tab is closed or core", () => {
+  it("loads the open tab's plugin first on the next boot, and stops once the tab is closed or another one is open", () => {
     const view = renderPanel();
     expect(frontendPriorityPluginIds(THREAD_PATH)).toContain("side-chat");
 
@@ -98,6 +98,7 @@ describe("ThreadSecondaryPanel plugin frontend priority", () => {
 
     view.show(infoFixedTab, true);
     expect(frontendPriorityPluginIds(THREAD_PATH)).toEqual([
+      "bb--thread-page",
       "bb--composer",
       "thread-list",
       "navigation",

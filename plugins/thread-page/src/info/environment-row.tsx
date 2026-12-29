@@ -1,13 +1,14 @@
-import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
+import { Composer } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_DetailRow as DetailRow,
-  experimental_machineIconName,
-  experimental_ProviderIcon as ProviderIcon,
-  experimental_useEnvironment as useEnvironment,
-  experimental_useSidebarThreadActions as useSidebarThreadActions,
-  experimental_useThread as useThread,
+  DetailRow,
+  machineIconName,
+  ProviderIcon,
+  useEnvironment,
   useEnvironmentProviders,
-} from "@get-bb/plugin-sdk/app";
+  type ThreadInfoProps,
+} from "@get-bb/plugin/ui";
+import { useThread } from "../use-thread.js";
 import { Icon } from "@bb/shared-ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 
@@ -17,12 +18,12 @@ const DETAIL_ROW_ICON_CLASS =
 export default function EnvironmentRow({
   threadId,
   environment: threadEnvironment,
-}: ExperimentalThreadInfoProps) {
-  const { environment } = useEnvironment(threadEnvironment?.id ?? "");
-  const { thread } = useThread(threadId);
+}: ThreadInfoProps) {
+  const environment = useEnvironment(threadEnvironment?.id ?? "").data;
+  const thread = useThread(threadId);
   const environmentProviders = useEnvironmentProviders();
-  const { openNewThread } = useSidebarThreadActions();
-  if (environment === null || thread === null) return null;
+  const composer = useService(Composer);
+  if (environment === undefined || thread === null) return null;
   const provider =
     environment.environmentProviderId === null
       ? null
@@ -54,7 +55,7 @@ export default function EnvironmentRow({
         provider !== null
           ? undefined
           : (environment.host?.icon ??
-            experimental_machineIconName({ kind: null, os: null }))
+            machineIconName({ kind: null, os: null }))
       }
     >
       <span className="flex min-w-0 items-center gap-1">
@@ -68,10 +69,10 @@ export default function EnvironmentRow({
                 type="button"
                 aria-label="New thread in environment"
                 onClick={() => {
-                  openNewThread({
+                  composer.open({
                     projectId: thread.projectId,
                     environmentId: environment.id,
-                    experimental_placement: {
+                    placement: {
                       sectionId: thread.sectionId,
                       pinned: thread.pinnedAt !== null,
                     },

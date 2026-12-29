@@ -39,9 +39,13 @@ const artifactMetaSchema = z.object({
   entryChunks: z.array(z.string()).default([]),
   chunkRuntimeSlots: z.array(z.string()).default([]),
 });
-for (const id of ["navigation", "thread-list"]) {
+for (const [directory, id] of [
+  ["navigation", "navigation"],
+  ["thread-list", "thread-list"],
+  ["thread-page", "bb--thread-page"],
+]) {
   const source = new URL(
-    `../../../plugins/${id}/.bundled-runtime/`,
+    `../../../plugins/${directory}/.bundled-runtime/`,
     import.meta.url,
   );
   const pkg = pluginPackageJsonSchema.parse(
@@ -66,7 +70,7 @@ for (const id of ["navigation", "thread-list"]) {
   await writeFile(new URL("app.css", assetDir), css);
   plugins.push({
     id,
-    source: `builtin:${id}`,
+    source: `builtin:${directory}`,
     rootDir: `/demo/plugins/${id}`,
     version: pkg.version,
     provenance: "builtin",

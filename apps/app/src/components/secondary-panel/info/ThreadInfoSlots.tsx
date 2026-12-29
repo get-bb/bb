@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { savedPluginId, THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import {
   experimental_THREAD_INFO_ROW_GROUPS as ROW_GROUPS,
   type ExperimentalThreadInfoEnvironmentRowId,
@@ -27,7 +27,8 @@ function isOmitted(
   omitRows: readonly ExperimentalThreadInfoEnvironmentRowId[],
 ): boolean {
   return (
-    entry.pluginId === CORE_PLUGIN_ID && omitRows.some((id) => id === entry.id)
+    entry.pluginId === THREAD_PAGE_PLUGIN_ID &&
+    omitRows.some((id) => id === entry.id)
   );
 }
 
@@ -117,7 +118,7 @@ export function ThreadInfoSections(props: ExperimentalThreadInfoProps) {
       {entries.map(({ pluginId, id, generation, component: Component }) => (
         <InfoSectionCollapseIdContext.Provider
           key={`${pluginId}/${id}/${generation}/${props.threadId}`}
-          value={`${pluginId}/${id}`}
+          value={`${savedPluginId(pluginId)}/${id}`}
         >
           <PluginSlotMount
             pluginId={pluginId}

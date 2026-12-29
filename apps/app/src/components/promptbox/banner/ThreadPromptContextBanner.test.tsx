@@ -2,7 +2,7 @@
 
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -18,6 +18,7 @@ import {
   addSidebarThreads,
   seedRelatedThread,
 } from "@/test/fixtures/related-threads";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import type { ThreadResponse } from "@bb/server-contract";
@@ -54,6 +55,7 @@ function Banner({
   expandedSection: string | null;
   onToggleSection: (key: string) => void;
 }) {
+  useState(() => registerThreadPagePlugin(queryClient));
   const isReadOnly =
     archivedSection !== null || environmentGoneSection !== null;
   if (parentThread) {

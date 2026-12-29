@@ -18,7 +18,7 @@ and which tests check the new behavior. An old example is not a reason to
 reverse a decision.
 
 The [proposed service graph](design.md) and the [roadmap](roadmap.md) came
-before decisions 7 to 24. The API differs from the proposal in two places, which
+before decisions 7 to 26. The API differs from the proposal in two places, which
 still need a decision:
 
 | Topic         | Proposal                                        | Implemented                                                                                   |
@@ -373,6 +373,28 @@ away what it knows. Roles are bb's own: a plugin can ask for one, and can't add 
 
 **Checks:** [plugin access tests][access], [bb's own plugins][bundled-access].
 
+## 26. The parts around a conversation are a plugin
+
+The Info tab, what a thread belongs to and the time of a message came from
+`core-contributions` in the app: code that already filled the same slots as a
+plugin, but could not be turned off or copied. They are now the bundled Thread page plugin. The rest of the thread
+page, the side panel and the composer will join it, so there is one plugin and not
+one for each part.
+
+- **Saved data keeps its names.** Folded sections and the Info tab were saved under
+  `bb--core`. `savedPluginId` gives that name to this plugin's parts, so nothing has
+  to be converted and an older bb still finds them. Other plugins see the same
+  names, for example in `segments[].key`.
+- **Its entries come first.** Entries with the same group and order kept the order
+  "bb, then plugins". `plugin-slots.ts` sorts this plugin before the others.
+- **It loads first on a thread.** Like the composer and the thread list, it is among
+  the plugins that bb loads before the rest.
+- With the plugin off, a thread opens without these parts.
+
+**Checks:** [Info tab tests][thread-info], [context banner tests][thread-context].
+
+[thread-info]: ../../apps/app/src/components/secondary-panel/info/ThreadInfo.test.tsx
+[thread-context]: ../../apps/app/src/components/promptbox/banner/ThreadPromptContextBanner.segments.test.tsx
 [access]: ../../apps/server/test/access/plugin-access.test.ts
 [bundled-access]: ../../apps/server/test/access/bundled-plugins.test.ts
 [app-services]: ../../packages/plugin/src/__tests__/app.test.tsx

@@ -158,6 +158,10 @@
     "category": "utilities",
     "screenshots": []
   },
+  "thread-page": {
+    "category": "thread-content",
+    "screenshots": []
+  },
   "concurrency-limit": {
     "category": "tasks-and-workflows",
     "screenshots": []

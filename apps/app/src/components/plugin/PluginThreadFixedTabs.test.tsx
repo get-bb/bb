@@ -23,7 +23,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   definePluginApp,
   collectPluginAppRegistrations,
@@ -33,6 +33,7 @@ import {
   removePluginSlotRegistrations,
   resetPluginSlotStoreForTest,
 } from "@/lib/plugin-slots";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { usePluginId } from "./plugin-context";
 import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
 import {
@@ -142,6 +143,8 @@ function mount(threadId: string | null, environmentId: string | null = null) {
       result.rerender(<Host threadId={threadId} environmentId={id} />),
   };
 }
+
+beforeEach(() => registerThreadPagePlugin());
 
 afterEach(() => {
   cleanup();

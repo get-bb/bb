@@ -258,5 +258,10 @@
     "id": "bb--terminals",
     "name": "Terminals",
     "icon": "Terminal"
+  },
+  {
+    "id": "bb--thread-page",
+    "name": "Thread page",
+    "icon": "PanelRight"
   }
 ]

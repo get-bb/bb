@@ -87,6 +87,7 @@
     "@bb/demo-server#build": {
       "dependsOn": [
         "@bb/app#build",
+        "bb-plugin-bb--thread-page#prepare:bundled",
         "bb-plugin-navigation#prepare:bundled",
         "bb-plugin-thread-list#prepare:bundled"
       ],
@@ -1386,6 +1387,24 @@
       ]
     },
     "bb-plugin-bb--terminals#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--thread-page#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--thread-page#test": {
       "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",

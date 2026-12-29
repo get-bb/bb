@@ -293,6 +293,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "thread-page",
+    pluginId: "bb--thread-page",
+    defaultEnabled: true,
+  },
+  {
     name: "github-star",
     pluginId: "bb--github-star",
     defaultEnabled: true,

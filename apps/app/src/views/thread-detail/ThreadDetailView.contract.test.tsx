@@ -13,6 +13,7 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalThreadHeaderRowProps } from "@get-bb/plugin-sdk";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { getProjectComposeRoutePath } from "@/lib/route-paths";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -267,6 +268,7 @@ async function mountThreadView(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  registerThreadPagePlugin(queryClient);
   holdSidebarThreads(queryClient, [
     makeThreadListEntry({
       ...THREAD,

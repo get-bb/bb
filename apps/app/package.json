@@ -124,6 +124,7 @@
     "bb-plugin-bb--github-pr-status": "workspace:*",
     "bb-plugin-bb--settings": "workspace:*",
     "bb-plugin-bb--terminals": "workspace:*",
+    "bb-plugin-bb--thread-page": "workspace:*",
     "bb-plugin-bb-guide": "workspace:*",
     "bb-plugin-environment-modal-sandbox": "workspace:*",
     "bb-plugin-navigation": "workspace:*",

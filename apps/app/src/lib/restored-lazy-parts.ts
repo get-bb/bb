@@ -1,5 +1,5 @@
 import { matchPath } from "react-router-dom";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { CORE_PLUGIN_ID, THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import {
   registrationComponents,
   type CollectedPluginAppRegistrations,
@@ -71,7 +71,9 @@ export function restoredLazyParts(
 }
 
 export function namesPlugin(part: RestoredLazyPart, pluginId: string): boolean {
-  return part.kind !== "info-tab" && part.pluginId === pluginId;
+  return part.kind === "info-tab"
+    ? pluginId === THREAD_PAGE_PLUGIN_ID
+    : part.pluginId === pluginId;
 }
 
 export function holdsPage(part: RestoredLazyPart): boolean {

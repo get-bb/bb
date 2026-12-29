@@ -2,11 +2,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { CORE_PLUGIN_ID } from "@bb/domain";
-import { PluginContext } from "@/components/plugin/plugin-context";
+import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
+import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
-import ThreadInfoEntries from "@/core-contributions/components/ThreadInfoEntries";
-import { CORE_THREAD_CONTEXT_ITEMS } from "@/lib/core-thread-context";
+import { getPluginSlotSnapshot } from "@/lib/plugin-slots";
 import { sdk } from "@/lib/sdk";
 import {
   createThreadInfoQueryClient,
@@ -22,14 +21,6 @@ afterEach(() => {
 it.each(["context card", "thread info"])(
   "lists children across projects in %s",
   async (surface) => {
-    const card = CORE_THREAD_CONTEXT_ITEMS.find(
-      (item) => item.id === "childThreads",
-    )?.card;
-    if (card?.kind !== "section") throw new Error("Missing child section");
-    const Section =
-      surface === "context card"
-        ? card.component
-        : ThreadInfoEntries.ChildThreadsSection;
     const projectId = "proj_one";
     const threadId = "thr_root";
     const children = [
@@ -55,16 +46,29 @@ it.each(["context card", "thread info"])(
           (!filter.projectId || child.projectId === filter.projectId),
       ),
     );
+    const { threadContextItems, threadInfoSections } = getPluginSlotSnapshot();
+    const card = threadContextItems.find(
+      ({ id }) => id === "childThreads",
+    )?.card;
+    const Section =
+      surface === "context card"
+        ? card?.component
+        : threadInfoSections.find(({ id }) => id === "childThreads")?.component;
+    if (Section === undefined) throw new Error("Missing child section");
     render(
       <MemoryRouter>
         <ThreadInfoFixtureProvider queryClient={client}>
-          <PluginContext.Provider value={CORE_PLUGIN_ID}>
+          <PluginSlotMount
+            pluginId={THREAD_PAGE_PLUGIN_ID}
+            slotKind="threadInfoSection"
+            slotId="childThreads"
+          >
             <Section
               projectId={projectId}
               threadId={threadId}
               environment={null}
             />
-          </PluginContext.Provider>
+          </PluginSlotMount>
         </ThreadInfoFixtureProvider>
       </MemoryRouter>,
     );

@@ -32,11 +32,11 @@ export function collectFixturePlugin(
     client: QueryClient,
     signal: AbortSignal,
   ) => object = providersOnly,
+  queryClient: QueryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  }),
 ) {
   const realtime = (id: string) => appRealtime(id, signal, () => () => {});
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  });
   const clients = createClientRegistry().stage(
     pluginId,
     signal,

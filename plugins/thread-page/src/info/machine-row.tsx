@@ -1,9 +1,9 @@
-import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
 import {
-  experimental_DetailRow as DetailRow,
-  experimental_ProviderIcon as ProviderIcon,
-  experimental_useEnvironment as useEnvironment,
-} from "@get-bb/plugin-sdk/app";
+  DetailRow,
+  ProviderIcon,
+  useEnvironment,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/ui";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 
@@ -12,9 +12,9 @@ const DETAIL_ROW_ICON_CLASS =
 
 export default function MachineRow({
   environment: threadEnvironment,
-}: ExperimentalThreadInfoProps) {
-  const { environment } = useEnvironment(threadEnvironment?.id ?? "");
-  if (environment === null) return null;
+}: ThreadInfoProps) {
+  const environment = useEnvironment(threadEnvironment?.id ?? "").data;
+  if (environment === undefined) return null;
   const machine = environment.host?.named === true ? environment.host : null;
   if (machine === null) return null;
   return (

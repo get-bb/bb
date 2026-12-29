@@ -21,9 +21,9 @@ import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlo
 import {
   removePluginSlotRegistrations,
   setPluginSlotRegistrations,
-  type PluginThreadContextItemSlot,
 } from "@/lib/plugin-slots";
-import { CORE_PLUGIN_ID, defaultUiPreferences } from "@bb/domain";
+import { defaultUiPreferences, THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
+import type { CollectedThreadContextItemRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { registerLazyPart } from "@/lib/lazy-parts";
 import {
@@ -99,11 +99,9 @@ function Crashes(): never {
 function coreItems(
   row: ComponentType<ExperimentalThreadContextCardProps>,
   childSection: ComponentType<ExperimentalThreadContextCardProps>,
-): PluginThreadContextItemSlot[] {
+): CollectedThreadContextItemRegistration[] {
   return [
     {
-      pluginId: CORE_PLUGIN_ID,
-      generation: 0,
       id: "environment",
       group: "2_environment",
       order: 10,
@@ -111,8 +109,6 @@ function coreItems(
       card: { kind: "row", component: row },
     },
     {
-      pluginId: CORE_PLUGIN_ID,
-      generation: 0,
       id: "childThreads",
       group: "1_related",
       order: 10,
@@ -127,6 +123,15 @@ const CORE = coreItems(
   titledSection("Child threads", "Core children"),
 );
 
+function registerCoreItems(
+  threadContextItems: readonly CollectedThreadContextItemRegistration[],
+) {
+  setPluginSlotRegistrations(
+    THREAD_PAGE_PLUGIN_ID,
+    makePluginRegistrationSet({ threadContextItems }),
+  );
+}
+
 function renderPane({
   store = createStore(),
   enabled = true,
@@ -138,11 +143,12 @@ function renderPane({
   enabled?: boolean;
   paneWidth?: number;
   threadIds?: readonly string[];
-  core?: readonly PluginThreadContextItemSlot[];
+  core?: readonly CollectedThreadContextItemRegistration[];
 } = {}) {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
     paneWidth,
   );
+  registerCoreItems(core);
   return render(
     <JotaiProvider store={store}>
       <TooltipProvider>
@@ -151,7 +157,6 @@ function renderPane({
             <ThreadContextCardProvider
               key={threadId}
               enabled={enabled}
-              coreItems={core}
               threadId={threadId}
               projectId="proj_1"
               environment={null}
@@ -623,10 +628,10 @@ describe("useThreadContextKind", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
       paneWidth,
     );
+    registerCoreItems(CORE);
     return (
       <ThreadContextCardProvider
         enabled={enabled}
-        coreItems={CORE}
         threadId="thr_1"
         projectId="proj_1"
         environment={null}

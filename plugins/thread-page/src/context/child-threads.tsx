@@ -1,29 +1,27 @@
+import { Navigate, threadDisplayTitle } from "@get-bb/plugin";
+import type { Client, ThreadsView } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_THREAD_INFO_SECTION_GROUPS,
-  experimental_threadDisplayTitle,
-  type ExperimentalThreadContextCardProps,
-  type PluginSidebarThread,
-} from "@get-bb/plugin-sdk";
-import {
-  definePluginApp,
-  experimental_InfoList as InfoList,
-  experimental_InfoSection as InfoSection,
-  experimental_resolveThreadStatus,
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
-  experimental_ThreadStatusGlyph as ThreadStatusGlyph,
-  experimental_ThreadTitleText as ThreadTitleText,
-  experimental_useSidebarThreads as useSidebarThreads,
-  useBbNavigate,
+  THREAD_INFO_SECTION_GROUPS,
+  InfoList,
+  InfoSection,
+  resolveThreadStatus,
+  ThreadContextCardRow,
+  ThreadStatusGlyph,
+  ThreadTitleText,
+  useSidebarThreads,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
-} from "@get-bb/plugin-sdk/app";
+  type ThreadContextCardProps,
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
 import { Icon } from "@bb/shared-ui/icon";
 import { InfoRowTime } from "@bb/shared-ui/info-list-row";
 
-function ChildThreadGlyph({ thread }: { thread: PluginSidebarThread }) {
+function ChildThreadGlyph({ thread }: { thread: SidebarThread }) {
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
   const rowStatus = useSidebarThreadRowStatus(thread.id);
-  const status = experimental_resolveThreadStatus({
+  const status = resolveThreadStatus({
     thread,
     hiddenThreads: [],
     hasUnsubmittedDraft,
@@ -41,9 +39,9 @@ function ChildThreadGlyph({ thread }: { thread: PluginSidebarThread }) {
   );
 }
 
-function ChildThreadRow({ thread }: { thread: PluginSidebarThread }) {
-  const navigate = useBbNavigate();
-  const title = experimental_threadDisplayTitle(thread);
+function ChildThreadRow({ thread }: { thread: SidebarThread }) {
+  const navigate = useService(Navigate);
+  const title = threadDisplayTitle(thread);
   return (
     <li className="list-none">
       <ThreadContextCardRow
@@ -57,9 +55,9 @@ function ChildThreadRow({ thread }: { thread: PluginSidebarThread }) {
   );
 }
 
-function ChildThreadsSection({ threadId }: ExperimentalThreadContextCardProps) {
+function ChildThreadsSection({ threadId }: ThreadContextCardProps) {
   const { threads } = useSidebarThreads({
-    experimental_projectFilter: {
+    projectFilter: {
       projectId: undefined,
       parentThreadId: threadId,
     },
@@ -83,12 +81,14 @@ function ChildThreadsSection({ threadId }: ExperimentalThreadContextCardProps) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_threadContextItem({
+export function addChildThreads(
+  threadsView: Client<typeof ThreadsView, "app">,
+): void {
+  threadsView.contextItem.add({
     id: "childThreads",
     title: "Child threads",
-    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    group: THREAD_INFO_SECTION_GROUPS.related,
     order: 10,
     card: { section: ChildThreadsSection },
   });
-});
+}

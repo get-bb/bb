@@ -98,7 +98,6 @@ import {
 import { THREAD_INFO_FIXED_TAB_REFERENCE } from "@/components/secondary-panel/thread-info-fixed-tab-navigation";
 import { ThreadDetailHeader } from "./ThreadDetailHeader";
 import { PluginThreadHeaderRows } from "@/components/plugin/PluginThreadHeaderRows";
-import { CORE_THREAD_CONTEXT_ITEMS } from "@/lib/core-thread-context";
 import {
   ThreadContextCardHeaderButton,
   ThreadContextCardProvider,
@@ -1810,7 +1809,6 @@ function ThreadDetailViewInternal(
             >
               <ThreadContextCardProvider
                 enabled={threadContextCardEnabled}
-                coreItems={CORE_THREAD_CONTEXT_ITEMS}
                 threadId={thread.id}
                 projectId={thread.projectId}
                 environment={

@@ -1,8 +1,12 @@
 import { useEffect } from "react";
 import { z } from "zod";
+import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import { createLastKnownCache } from "@/lib/last-known-cache";
 import { usePluginFrontendBootComplete } from "@/lib/plugin-frontend-boot-state";
-import { getRouteOwnerPluginId } from "@/lib/route-paths";
+import {
+  getRouteOwnerPluginId,
+  getThreadRouteThreadId,
+} from "@/lib/route-paths";
 
 const PLUGIN_SURFACES = [
   "composer",
@@ -45,6 +49,9 @@ export function frontendPriorityPluginIds(pathname: string): string[] {
   return [
     ...new Set([
       ...(routePluginId === null ? [] : [routePluginId]),
+      ...(getThreadRouteThreadId(pathname) === null
+        ? []
+        : [THREAD_PAGE_PLUGIN_ID]),
       ...expectedSurfaceProviderIds(),
     ]),
   ];

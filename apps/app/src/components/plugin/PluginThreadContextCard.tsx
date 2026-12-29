@@ -138,28 +138,25 @@ const ORDERED_CARD_ENTRIES = {
 
 export function ThreadContextCardProvider({
   enabled,
-  coreItems,
   threadId,
   projectId,
   environment,
   children,
 }: ExperimentalThreadContextCardProps & {
   enabled: boolean;
-  coreItems: readonly PluginThreadContextItemSlot[];
   children: ReactNode;
 }) {
-  const pluginItems = usePluginSlotKind("threadContextItems");
+  const items = usePluginSlotKind("threadContextItems");
   const [layout, setLayout] = useState<ThreadContextCardLayout>("banner");
   const [popoverOpen, setPopoverOpen] = useState(false);
   const environmentId = environment?.id ?? null;
   const sortedRows = useMemo(
-    () => (enabled ? cardEntries([...coreItems, ...pluginItems], "row") : []),
-    [coreItems, enabled, pluginItems],
+    () => (enabled ? cardEntries(items, "row") : []),
+    [enabled, items],
   );
   const sortedSections = useMemo(
-    () =>
-      enabled ? cardEntries([...coreItems, ...pluginItems], "section") : [],
-    [coreItems, enabled, pluginItems],
+    () => (enabled ? cardEntries(items, "section") : []),
+    [enabled, items],
   );
   const rows = useOrderedReveal(sortedRows, ORDERED_CARD_ENTRIES);
   const sections = useOrderedReveal(sortedSections, ORDERED_CARD_ENTRIES);

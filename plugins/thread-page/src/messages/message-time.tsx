@@ -1,13 +1,13 @@
 import { useState } from "react";
-import type { ExperimentalMessageMetadataProps } from "@get-bb/plugin-sdk";
-import { definePluginApp } from "@get-bb/plugin-sdk/app";
+import type { Client, ThreadsView } from "@get-bb/plugin";
+import type { MessageMetadataProps } from "@get-bb/plugin/ui";
 import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import {
   formatShortMessageTime,
   MessageTime,
 } from "@bb/shared-ui/message-time";
 
-function InlineMessageTime({ message }: ExperimentalMessageMetadataProps) {
+function InlineMessageTime({ message }: MessageMetadataProps) {
   const isPointerCoarse = usePointerCoarse();
   const [now] = useState(() => new Date());
   if (isPointerCoarse) return null;
@@ -19,10 +19,12 @@ function InlineMessageTime({ message }: ExperimentalMessageMetadataProps) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_messageMetadata({
+export function addMessageTime(
+  threadsView: Client<typeof ThreadsView, "app">,
+): void {
+  threadsView.messageMetadata.add({
     id: "time",
     placement: "actionRow",
     component: InlineMessageTime,
   });
-});
+}

@@ -14,9 +14,8 @@ import {
 import {
   removePluginSlotRegistrations,
   setPluginSlotRegistrations,
-  type PluginThreadContextItemSlot,
 } from "@/lib/plugin-slots";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   GIT_SEGMENT_FIXTURE_PLUGIN_ID,
@@ -25,6 +24,7 @@ import {
   type GitSegmentFixture,
 } from "@/test/fixtures/git-segment-plugin";
 import { seedRelatedThread } from "@/test/fixtures/related-threads";
+import { registerThreadPagePlugin } from "@/test/fixtures/thread-page-plugin";
 import { ThreadPromptContextBanner } from "./ThreadPromptContextBanner";
 
 const changedFile = {
@@ -55,6 +55,7 @@ function createQueryClient(parent: boolean): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
+  registerThreadPagePlugin(queryClient);
   if (parent) {
     seedRelatedThread(queryClient, {
       threadId: "thr_1",
@@ -114,18 +115,6 @@ function registerPluginSegment({
     }),
   );
 }
-
-const CARD_ITEMS: PluginThreadContextItemSlot[] = [
-  {
-    pluginId: CORE_PLUGIN_ID,
-    generation: 0,
-    id: "row",
-    group: "thread",
-    order: 10,
-    banner: null,
-    card: { kind: "row", component: () => null },
-  },
-];
 
 interface BannerOptions {
   parent?: boolean;
@@ -194,30 +183,31 @@ function BannerTree({
   return (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <GitSegmentFixtureProvider value={git}>
-          <ThreadContextCardProvider
-            enabled={threadContextKind === "card"}
-            coreItems={CARD_ITEMS}
-            threadId="thr_1"
-            projectId="proj_1"
-            environment={{ id: "env_1" }}
-          >
-            <div data-scroll-overlay="">
-              <ThreadContextCard />
-            </div>
-            <ThreadPromptContextBanner
-              input={{
-                threadId: "thr_1",
-                projectId: "proj_1",
-                environment: { id: "env_1" },
-              }}
-              archivedSection={archived ? { archivedAt: 1 } : null}
-              environmentGoneSection={null}
-              expandedSegment={expandedSegment}
-              onToggleSegment={onToggleSegment}
-            />
-          </ThreadContextCardProvider>
-        </GitSegmentFixtureProvider>
+        <PluginActionContextProvider>
+          <GitSegmentFixtureProvider value={git}>
+            <ThreadContextCardProvider
+              enabled={threadContextKind === "card"}
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={{ id: "env_1" }}
+            >
+              <div data-scroll-overlay="">
+                <ThreadContextCard />
+              </div>
+              <ThreadPromptContextBanner
+                input={{
+                  threadId: "thr_1",
+                  projectId: "proj_1",
+                  environment: { id: "env_1" },
+                }}
+                archivedSection={archived ? { archivedAt: 1 } : null}
+                environmentGoneSection={null}
+                expandedSegment={expandedSegment}
+                onToggleSegment={onToggleSegment}
+              />
+            </ThreadContextCardProvider>
+          </GitSegmentFixtureProvider>
+        </PluginActionContextProvider>
       </MemoryRouter>
     </QueryClientProvider>
   );

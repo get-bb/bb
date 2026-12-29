@@ -14,7 +14,7 @@ import type {
   ExperimentalPanelTabs,
   JsonValue,
 } from "@get-bb/plugin-sdk";
-import { jsonValueSchema } from "@bb/domain";
+import { jsonValueSchema, savedPluginId } from "@bb/domain";
 import type {
   AppTabOpenIntent,
   AppFixedTabReference,
@@ -102,7 +102,7 @@ export function getPluginFixedTabOwnerId(
 }
 
 export function getThreadFixedTabOwnerId(pluginId: string): string {
-  return `plugin-thread:${pluginId}`;
+  return `plugin-thread:${savedPluginId(pluginId)}`;
 }
 
 export function getAnyPanelTabOwnerId(pluginId: string): string {

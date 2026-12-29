@@ -1,11 +1,11 @@
 import { useCallback } from "react";
 import { toast } from "sonner";
-import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
 import {
-  experimental_copyToClipboard as copyToClipboard,
-  experimental_DetailRow as DetailRow,
-  experimental_useEnvironment as useEnvironment,
-} from "@get-bb/plugin-sdk/app";
+  copyToClipboard,
+  DetailRow,
+  useEnvironment,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/ui";
 import {
   CopyableInlineLabelView,
   useCopiedFeedback,
@@ -57,8 +57,8 @@ function DirectoryValue({ path }: { path: string }) {
 
 export default function DirectoryRow({
   environment: threadEnvironment,
-}: ExperimentalThreadInfoProps) {
-  const { environment } = useEnvironment(threadEnvironment?.id ?? "");
+}: ThreadInfoProps) {
+  const environment = useEnvironment(threadEnvironment?.id ?? "").data;
   if (environment?.path == null) return null;
   return <DirectoryValue path={environment.path} />;
 }

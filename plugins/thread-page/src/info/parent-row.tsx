@@ -1,18 +1,16 @@
 import { useMemo, useState } from "react";
-import type {
-  ExperimentalThreadInfoProps,
-  PluginSidebarThread,
-} from "@get-bb/plugin-sdk";
+import { Navigate, Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  experimental_DetailRow as DetailRow,
-  experimental_showErrorToast as showErrorToast,
-  experimental_ThreadTitleText as ThreadTitle,
-  experimental_useThread as useThread,
-  useBbNavigate,
-  experimental_useSidebarThreads as useSidebarThreads,
-  useSdk,
+  DetailRow,
+  showErrorToast,
+  ThreadTitleText as ThreadTitle,
+  useSidebarThreads,
   UrlLink,
-} from "@get-bb/plugin-sdk/app";
+  type ThreadInfoProps,
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
+import { useThread } from "../use-thread.js";
 import { Button } from "@bb/shared-ui/button";
 import { COARSE_POINTER_TEXT_SM_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { Icon } from "@bb/shared-ui/icon";
@@ -27,9 +25,9 @@ interface ParentOption {
 
 function collectDescendantIds(
   threadId: string,
-  threads: readonly PluginSidebarThread[],
+  threads: readonly SidebarThread[],
 ): ReadonlySet<string> {
-  const childrenByParentId = new Map<string, PluginSidebarThread[]>();
+  const childrenByParentId = new Map<string, SidebarThread[]>();
   for (const thread of threads) {
     if (thread.parentThreadId === null) continue;
     const children = childrenByParentId.get(thread.parentThreadId);
@@ -54,7 +52,7 @@ function buildParentOptions({
   parentLabel,
 }: {
   threadId: string;
-  projectThreads: readonly PluginSidebarThread[];
+  projectThreads: readonly SidebarThread[];
   parentThreadId: string | null;
   parentLabel: string;
 }): ParentOption[] {
@@ -100,19 +98,19 @@ function buildParentOptions({
   return options;
 }
 
-export default function ParentRow({ threadId }: ExperimentalThreadInfoProps) {
-  const { thread } = useThread(threadId);
+export default function ParentRow({ threadId }: ThreadInfoProps) {
+  const thread = useThread(threadId);
   const parentThreadId = thread?.parentThreadId ?? null;
-  const parent = useThread(parentThreadId ?? "");
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
+  const parent = useThread(parentThreadId);
+  const threads = useService(Threads);
+  const navigate = useService(Navigate);
   const [isPending, setIsPending] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const { threads: projectThreads, status } = useSidebarThreads({
-    experimental_projectFilter: { projectId: thread?.projectId },
-    experimental_enabled: isPickerOpen,
+    projectFilter: { projectId: thread?.projectId },
+    enabled: isPickerOpen,
   });
-  const parentTitle = parent.thread?.title;
+  const parentTitle = parent?.title;
   const parentLabel =
     parentTitle && parentTitle.trim().length > 0
       ? parentTitle
@@ -135,8 +133,8 @@ export default function ParentRow({ threadId }: ExperimentalThreadInfoProps) {
   const assignParent = (nextParentThreadId: string | null) => {
     if (isPending) return;
     setIsPending(true);
-    sdk.threads
-      .update({ threadId: thread.id, parentThreadId: nextParentThreadId })
+    threads
+      .update(thread.id, { parentThreadId: nextParentThreadId })
       .catch((error: unknown) => {
         showErrorToast({
           error,
@@ -156,7 +154,7 @@ export default function ParentRow({ threadId }: ExperimentalThreadInfoProps) {
           )}
         >
           <UrlLink
-            href={navigate.experimental_threadHref(parentThreadId)}
+            href={navigate.threadHref(parentThreadId)}
             className={cn(
               "block min-w-0 text-foreground no-underline transition-[text-decoration-color] duration-150 hover:underline hover:underline-offset-2",
               COARSE_POINTER_TEXT_SM_CLASS,

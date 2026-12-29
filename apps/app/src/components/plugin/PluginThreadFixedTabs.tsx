@@ -1,3 +1,8 @@
+import {
+  pluginIdFromSaved,
+  savedPluginId,
+  THREAD_PAGE_PLUGIN_ID,
+} from "@bb/domain";
 import { hasThreadId } from "@/lib/thread-id";
 import { useFixedPanelTabsStateSnapshot } from "@/lib/fixed-panel-tabs";
 import { useThreadTabs } from "@/hooks/queries/thread-tabs-query";
@@ -101,11 +106,14 @@ export function useThreadFixedTabs({
       serverTabsPending
         ? null
         : [
-            ...new Set(
-              [...localTabs, ...(serverTabs ?? [])].flatMap((tab) =>
-                tab.kind === "plugin-fixed" ? [tab.pluginId] : [],
+            ...new Set([
+              THREAD_PAGE_PLUGIN_ID,
+              ...[...localTabs, ...(serverTabs ?? [])].flatMap((tab) =>
+                tab.kind === "plugin-fixed"
+                  ? [pluginIdFromSaved(tab.pluginId)]
+                  : [],
               ),
-            ),
+            ]),
           ],
     [localTabs, serverTabs, serverTabsPending],
   );
@@ -124,7 +132,7 @@ export function useThreadFixedTabs({
         .map((slot) => ({
           slot,
           tab: createPluginFixedPanelTab({
-            pluginId: slot.pluginId,
+            pluginId: savedPluginId(slot.pluginId),
             tabId: slot.id,
           }),
           reference: {

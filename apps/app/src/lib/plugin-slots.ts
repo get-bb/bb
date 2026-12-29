@@ -1,6 +1,4 @@
-import coreThreadInfo from "@/core-contributions/thread-info";
-import coreMessageTime from "@/core-contributions/message-time";
-import { collectCoreContributionSlots } from "@/lib/core-contributions";
+import { THREAD_PAGE_PLUGIN_ID } from "@bb/domain";
 import { coreSettingsSlots } from "@/settings-sections";
 import { setAppIcons } from "@bb/shared-ui/icon-registry";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -56,25 +54,8 @@ import {
   type CollectedSidebarNavigationRegistration,
   type CollectedFileOpenerRegistration,
   type CollectedThreadContextCardSectionRegistration,
-  collectPluginAppRegistrations,
   type CollectedThreadContextItemRegistration,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
-
-const coreMessageMetadata = collectCoreContributionSlots(
-  coreMessageTime,
-  "messageMetadata",
-);
-export const coreThreadInfoRegistrations =
-  collectPluginAppRegistrations(coreThreadInfo);
-const coreTabs = collectCoreContributionSlots(coreThreadInfo, "tabs");
-const coreThreadInfoRows = collectCoreContributionSlots(
-  coreThreadInfo,
-  "threadInfoRows",
-);
-const coreThreadInfoSections = collectCoreContributionSlots(
-  coreThreadInfo,
-  "threadInfoSections",
-);
 
 export interface PluginRegistrationSet {
   appContext?: object;
@@ -285,7 +266,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   appOverlays: [],
   setupGuideSections: [],
   navPanels: [],
-  tabs: coreTabs,
+  tabs: [],
   threadPanelActions: [],
   newThreadPanelActions: [],
   composerCustomizations: [],
@@ -295,9 +276,9 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   experimentalSidebarNavigations: [],
   threadHeaderActions: [],
   threadContextItems: [],
-  threadInfoRows: coreThreadInfoRows,
+  threadInfoRows: [],
   threadRowMetadata: [],
-  threadInfoSections: coreThreadInfoSections,
+  threadInfoSections: [],
   threadHeaderRows: [],
   threadHeaderTitles: [],
   threadRails: [],
@@ -312,7 +293,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   messageDirectives: [],
   codeFenceRenderers: [],
   messageActions: [],
-  messageMetadata: coreMessageMetadata,
+  messageMetadata: [],
   commandPaletteActions: [],
   providerIcons: [],
   icons: [],
@@ -531,18 +512,6 @@ function collectKind<K extends SlotKind>(
   if (kind === "appSlots") {
     for (const slot of coreSettingsSlots) collected.push(slot);
   }
-  if (kind === "tabs") {
-    for (const slot of coreTabs) collected.push(slot);
-  }
-  if (kind === "messageMetadata") {
-    for (const slot of coreMessageMetadata) collected.push(slot);
-  }
-  if (kind === "threadInfoRows") {
-    for (const slot of coreThreadInfoRows) collected.push(slot);
-  }
-  if (kind === "threadInfoSections") {
-    for (const slot of coreThreadInfoSections) collected.push(slot);
-  }
   for (const pluginId of pluginIds) {
     const flattened = flattenedByPluginId.get(pluginId);
     if (flattened === undefined) continue;
@@ -596,8 +565,14 @@ function collectTimelineRenderers(
   return collected;
 }
 
+function comparePluginIds(left: string, right: string): number {
+  if (left === THREAD_PAGE_PLUGIN_ID) return right === left ? 0 : -1;
+  if (right === THREAD_PAGE_PLUGIN_ID) return 1;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function buildSnapshot(previous: PluginSlotSnapshot): PluginSlotSnapshot {
-  const pluginIds = [...registrationsByPluginId.keys()].sort();
+  const pluginIds = [...registrationsByPluginId.keys()].sort(comparePluginIds);
   const next: { -readonly [K in SlotKind]: PluginSlotSnapshot[K] } = {
     ...previous,
   };

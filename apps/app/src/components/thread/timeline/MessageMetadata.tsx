@@ -1,5 +1,4 @@
-import { memo, Suspense, useMemo } from "react";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { memo, useMemo } from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type {
   ExperimentalMessageMetadataContext,
@@ -71,26 +70,18 @@ export const MessageMetadata = memo(function MessageMetadata({
       aria-label="Message metadata"
       data-message-action-metadata={placement === "actionRow" ? "" : undefined}
     >
-      {contributions.map((slot) =>
-        slot.pluginId === CORE_PLUGIN_ID ? (
-          <div key={`core/${slot.id}`} className="contents">
-            <slot.component message={message} />
-          </div>
-        ) : (
-          <PluginSlotMount
-            key={`${slot.pluginId}/${slot.id}/${slot.generation}`}
-            pluginId={slot.pluginId}
-            slotKind="messageMetadata"
-            slotId={slot.id}
-            instanceId={id}
-            crashFallback={null}
-          >
-            <Suspense fallback={null}>
-              <slot.component message={message} />
-            </Suspense>
-          </PluginSlotMount>
-        ),
-      )}
+      {contributions.map((slot) => (
+        <PluginSlotMount
+          key={`${slot.pluginId}/${slot.id}/${slot.generation}`}
+          pluginId={slot.pluginId}
+          slotKind="messageMetadata"
+          slotId={slot.id}
+          instanceId={id}
+          crashFallback={null}
+        >
+          <slot.component message={message} />
+        </PluginSlotMount>
+      ))}
     </div>
   );
 });

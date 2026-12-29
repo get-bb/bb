@@ -1,32 +1,31 @@
 import { useCallback, useState } from "react";
+import { Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
-  type ExperimentalThreadInfoProps,
-  type PluginSidebarThread,
-} from "@get-bb/plugin-sdk";
-import {
-  experimental_DetailRow as DetailRow,
-  experimental_InfoList as InfoList,
-  experimental_InfoSection as InfoSection,
-  experimental_resolveThreadStatus as resolveThreadStatus,
-  experimental_showErrorToast as showErrorToast,
-  experimental_ThreadStatusGlyph as ThreadStatusGlyph,
-  experimental_ThreadTitleText as ThreadTitle,
-  experimental_useThread as useThread,
-  experimental_useSidebarThreads as useSidebarThreads,
-  useSdk,
+  DetailRow,
+  InfoList,
+  InfoSection,
+  resolveThreadStatus,
+  showErrorToast,
+  ThreadStatusGlyph,
+  ThreadTitleText as ThreadTitle,
+  useSidebarThreads,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   UrlLink,
-} from "@get-bb/plugin-sdk/app";
+  type ThreadInfoProps,
+  type SidebarThread,
+} from "@get-bb/plugin/ui";
+import { useThread } from "../use-thread.js";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { InfoListRow, InfoRowTime } from "@bb/shared-ui/info-list-row";
 import { OptionPicker } from "@bb/shared-ui/option-picker";
 import { ThreadUnarchiveButton } from "@bb/shared-ui/thread-unarchive-button";
-import DirectoryRow from "../thread-info/directory-row";
-import EnvironmentRow from "../thread-info/environment-row";
-import MachineRow from "../thread-info/machine-row";
-import ParentRow from "../thread-info/parent-row";
-import ThreadStorageSection from "../thread-info/thread-storage-section";
+import DirectoryRow from "./directory-row";
+import EnvironmentRow from "./environment-row";
+import MachineRow from "./machine-row";
+import ParentRow from "./parent-row";
+import ThreadStorageSection from "./thread-storage-section";
 
 const PARENT_NOTIFICATIONS_OPTIONS = [
   {
@@ -42,9 +41,9 @@ const PARENT_NOTIFICATIONS_OPTIONS = [
   { value: "off", label: "Off", description: "Never" },
 ] as const;
 
-function ParentNotificationsRow({ threadId }: ExperimentalThreadInfoProps) {
-  const { thread } = useThread(threadId);
-  const sdk = useSdk();
+function ParentNotificationsRow({ threadId }: ThreadInfoProps) {
+  const thread = useThread(threadId);
+  const threads = useService(Threads);
   const [isPending, setIsPending] = useState(false);
   if (thread === null || thread.parentThreadId === null) return null;
   return (
@@ -59,8 +58,8 @@ function ParentNotificationsRow({ threadId }: ExperimentalThreadInfoProps) {
         showChevronWhenDisabled
         onChange={(parentNotifications) => {
           setIsPending(true);
-          sdk.threads
-            .update({ threadId: thread.id, parentNotifications })
+          threads
+            .update(thread.id, { parentNotifications })
             .catch((error: unknown) => {
               showErrorToast({
                 error,
@@ -74,9 +73,9 @@ function ParentNotificationsRow({ threadId }: ExperimentalThreadInfoProps) {
   );
 }
 
-function ProjectRow({ projectId }: ExperimentalThreadInfoProps) {
+function ProjectRow({ projectId }: ThreadInfoProps) {
   const { projects } = useSidebarThreads({
-    experimental_paginateActive: true,
+    paginateActive: true,
   });
   const projectName = projects.find(
     (project) => project.id === projectId,
@@ -94,8 +93,8 @@ function ProjectRow({ projectId }: ExperimentalThreadInfoProps) {
 function EnvironmentProvisioningFailureRow({
   threadId,
   environment,
-}: ExperimentalThreadInfoProps) {
-  const { thread } = useThread(threadId);
+}: ThreadInfoProps) {
+  const thread = useThread(threadId);
   if (
     environment !== null ||
     thread === null ||
@@ -116,14 +115,14 @@ function EnvironmentProvisioningFailureRow({
   );
 }
 
-function ArchivedRow({ threadId }: ExperimentalThreadInfoProps) {
-  const { thread } = useThread(threadId);
-  const sdk = useSdk();
+function ArchivedRow({ threadId }: ThreadInfoProps) {
+  const thread = useThread(threadId);
+  const threads = useService(Threads);
   const [isPending, setIsPending] = useState(false);
   const onUnarchive = useCallback(() => {
     setIsPending(true);
-    sdk.threads
-      .unarchive({ threadId })
+    threads
+      .unarchive(threadId)
       .catch((error: unknown) => {
         showErrorToast({
           error,
@@ -131,7 +130,7 @@ function ArchivedRow({ threadId }: ExperimentalThreadInfoProps) {
         });
       })
       .finally(() => setIsPending(false));
-  }, [sdk, threadId]);
+  }, [threadId, threads]);
   if (thread === null || thread.archivedAt === null) return null;
   return (
     <DetailRow icon="Archive" label="Archived">
@@ -149,7 +148,7 @@ function RelatedThreadGlyph({
   thread,
   idleIcon,
 }: {
-  thread: PluginSidebarThread;
+  thread: SidebarThread;
   idleIcon: IconName | null;
 }) {
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
@@ -174,7 +173,7 @@ function RelatedThreadGlyph({
   );
 }
 
-function rawDisplayTitle(thread: PluginSidebarThread): string {
+function rawDisplayTitle(thread: SidebarThread): string {
   if (thread.title && thread.title.trim().length > 0) return thread.title;
   if (thread.titleFallback && thread.titleFallback.trim().length > 0) {
     return thread.titleFallback;
@@ -188,7 +187,7 @@ function RelatedThreadsSection({
   idleIcon,
 }: {
   label: string;
-  threads: readonly PluginSidebarThread[];
+  threads: readonly SidebarThread[];
   idleIcon: IconName | null;
 }) {
   if (threads.length === 0) return null;
@@ -232,9 +231,9 @@ function RelatedThreadsSection({
   );
 }
 
-function ChildThreadsSection({ threadId }: ExperimentalThreadInfoProps) {
+function ChildThreadsSection({ threadId }: ThreadInfoProps) {
   const { threads } = useSidebarThreads({
-    experimental_projectFilter: {
+    projectFilter: {
       projectId: undefined,
       parentThreadId: threadId,
     },
@@ -251,9 +250,9 @@ function ChildThreadsSection({ threadId }: ExperimentalThreadInfoProps) {
   );
 }
 
-function ForksSection({ projectId, threadId }: ExperimentalThreadInfoProps) {
+function ForksSection({ projectId, threadId }: ThreadInfoProps) {
   const { threads } = useSidebarThreads({
-    experimental_projectFilter: { projectId, sourceThreadId: threadId },
+    projectFilter: { projectId, sourceThreadId: threadId },
   });
   const forks = threads.filter(
     (thread) => thread.originKind === "fork" && !thread.isHidden,

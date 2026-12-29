@@ -9,7 +9,7 @@ import {
   type ThreadContextBannerSlot,
   type ThreadContextSegmentPart,
 } from "@/components/plugin/PluginThreadContextSegments";
-import { CORE_THREAD_CONTEXT_ITEMS } from "@/lib/core-thread-context";
+import { usePluginSlotKind } from "@/lib/plugin-slots";
 import {
   machineRemovalDescriptions,
   machineRemovalLabels,
@@ -28,6 +28,8 @@ import {
 import { NavLink } from "react-router-dom";
 import {
   CORE_PLUGIN_ID,
+  savedPluginId,
+  THREAD_PAGE_PLUGIN_ID,
   type EnvironmentStatus,
   type PendingInteraction,
   type ThreadRuntimeDisplayStatus,
@@ -725,14 +727,10 @@ export function ThreadChildThreadsBanner({
   );
 }
 
-const PARENT_THREAD_SLOT = CORE_THREAD_CONTEXT_ITEMS.find(
-  (slot) => slot.id === "parent-thread",
-);
-if (PARENT_THREAD_SLOT === undefined) {
-  throw new Error("Missing core segment parent-thread");
-}
-const READ_ONLY_CANDIDATES = [PARENT_THREAD_SLOT];
-const PARENT_THREAD_KEY = threadContextSegmentKey(PARENT_THREAD_SLOT);
+const PARENT_THREAD_KEY = threadContextSegmentKey({
+  pluginId: THREAD_PAGE_PLUGIN_ID,
+  id: "parent-thread",
+});
 const STATUS_KEY = `${CORE_PLUGIN_ID}/status`;
 const READ_ONLY_SEGMENTS = [
   { key: PARENT_THREAD_KEY, pluginId: CORE_PLUGIN_ID },
@@ -758,9 +756,10 @@ function ReadOnlyContextBanner({
   expandedSegment,
   onToggleSegment,
 }: ReadOnlyContextBannerProps) {
+  const items = usePluginSlotKind("threadContextItems");
   const { slots: visibleSlots, observers } = useVisibleThreadContextSegments(
     input,
-    READ_ONLY_CANDIDATES,
+    items.filter((item) => threadContextSegmentKey(item) === PARENT_THREAD_KEY),
   );
   const parentSlot = visibleSlots[0] ?? null;
   const disclosure = useThreadContextSegmentDisclosure(
@@ -862,17 +861,14 @@ function WritableContextBanner({
   expandedSegment: string | null;
   onToggleSegment: (key: string) => void;
 }) {
-  const { slots, observers } = useThreadContextSegments(
-    input,
-    CORE_THREAD_CONTEXT_ITEMS,
-  );
+  const { slots, observers } = useThreadContextSegments(input);
   const disclosure = useThreadContextSegmentDisclosure(
     expandedSegment,
     onToggleSegment,
   );
   const segments = slots.map((slot) => ({
     key: threadContextSegmentKey(slot),
-    pluginId: slot.pluginId,
+    pluginId: savedPluginId(slot.pluginId),
   }));
   const mount = (
     slot: ThreadContextBannerSlot,

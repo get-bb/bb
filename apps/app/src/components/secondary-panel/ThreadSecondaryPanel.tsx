@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import { useAtomValue } from "jotai";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { pluginIdFromSaved } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { TabVisibleContext } from "./tab-visibility";
@@ -96,6 +96,7 @@ import {
   type SidebarSplitTabDescriptor,
 } from "./SidebarSplitContainer";
 import { SIDEBAR_FIXED_INFO_TAB_ID } from "./sidebarSplitLayout";
+import { ThreadInfoSkeleton } from "./info/ThreadInfo";
 export type {
   SecondaryPanelPaneRenderContext,
   SecondaryPanelRenderableTab,
@@ -220,7 +221,7 @@ function panelTabPluginId(
     case "plugin-page-fixed":
       return tab.pluginId;
     case "plugin-fixed":
-      return tab.pluginId === CORE_PLUGIN_ID ? null : tab.pluginId;
+      return pluginIdFromSaved(tab.pluginId);
     default:
       return null;
   }
@@ -347,6 +348,8 @@ export function ThreadSecondaryPanel({
       : null,
   );
   const holdsPanelContent = isAwaitingActiveFixedTab;
+  const isAwaitingThreadInfo =
+    isAwaitingActiveFixedTab && activeTab.id === SIDEBAR_FIXED_INFO_TAB_ID;
   const isSecondaryPanelResizing = useAtomValue(
     threadSecondaryPanelResizingAtom,
   );
@@ -783,8 +786,11 @@ export function ThreadSecondaryPanel({
               <TitleBarScrollFade tone="sidebar" />
             ) : null}
             {browserSurface}
-            {isBrowserSurfaceActive ||
-            holdsPanelContent ? null : hasActiveSurfaceTab ? (
+            {isBrowserSurfaceActive ? null : holdsPanelContent ? (
+              isAwaitingThreadInfo ? (
+                <ThreadInfoSkeleton />
+              ) : null
+            ) : hasActiveSurfaceTab ? (
               <div
                 className={
                   isSurfaceTerminalActive || surfaceContentFillsRegion
