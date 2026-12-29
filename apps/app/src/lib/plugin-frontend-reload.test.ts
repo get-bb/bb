@@ -25,7 +25,7 @@ import {
   useService,
   useObserve,
 } from "@get-bb/plugin-sdk/next/react";
-import { usePluginId } from "@/components/plugin/plugin-context";
+import { PluginContext, usePluginId } from "@/components/plugin/plugin-context";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type {
   PluginComposerThreadRowStatus,
@@ -33,7 +33,7 @@ import type {
   PluginContentScriptRegistration,
 } from "@get-bb/plugin-sdk";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { createElement, type ReactElement } from "react";
+import { createElement, type ComponentType, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { act } from "@testing-library/react";
@@ -995,12 +995,20 @@ describe("an app entry that uses other plugins", () => {
       load: (
         ids: readonly string[],
         services?: Readonly<Record<string, string>>,
+        plugin = "board",
         hash = "1",
       ) => {
         deps.fetchCandidates.mockResolvedValue({
           candidates: ids.map((id) => candidate(id, hash)),
           startingPluginIds: [],
-          serverServices: services ? new Map(Object.entries(services)) : null,
+          serverServices: services
+            ? new Map(
+                Object.entries(services).map(([id, version]) => [
+                  id,
+                  { version, plugin },
+                ]),
+              )
+            : null,
         });
         return reconcilePluginFrontends(state, deps);
       },
@@ -1112,6 +1120,209 @@ describe("an app entry that uses other plugins", () => {
     expect(seen).toEqual([undefined, "board", undefined, undefined, "board"]);
     await load(["reader", "board"]);
     expect(seen).toHaveLength(5);
+  });
+
+  describe("with several providers", () => {
+    const provider = (name: string, provides = [View]) =>
+      graphApp.definePlugin({
+        inject: [graph.Shell],
+        provides,
+        apply(ctx) {
+          for (const service of provides)
+            ctx.provide(service, { name: () => name });
+          ctx.shell.homepageSection.add({
+            ...section(name),
+            component: () =>
+              graphApp.Outlet({
+                of: View,
+                slot: "note",
+                props: { id: name },
+              }),
+          });
+        },
+      });
+    const reader = (seen: string[]) =>
+      graphApp.definePlugin({
+        inject: [View, graph.Shell],
+        apply(ctx) {
+          ctx.effect(() => void seen.push(ctx.boardView.name()));
+          ctx.shell.homepageSection.add(section("reader"));
+          ctx.boardView.note.add({
+            id: "note",
+            component: ({ id }) => createElement("p", null, "note in " + id),
+          });
+        },
+      });
+    const outlets = () =>
+      getPluginSlotSnapshot().appSlots.flatMap((slot) =>
+        slot.kind === "outlet"
+          ? [`${slot.pluginId} draws ${slot.owner ?? slot.pluginId}:${slot.id}`]
+          : [],
+      );
+
+    it("uses the owner until the person picks another plugin", async () => {
+      const seen: string[] = [];
+      const { state, deps, load } = harness({
+        board: () => provider("board"),
+        team: () => provider("team"),
+        reader: () => reader(seen),
+      });
+      await load(["reader", "team", "board"]);
+      expect(titles().sort()).toEqual(["board", "reader"]);
+      expect(outlets()).toEqual(["board draws board:view_note"]);
+      expect(seen).toEqual(["board"]);
+      expect(state.diagnostics.get("team")).toMatchObject({
+        status: "waiting",
+        detail: "On standby: board provides board/view",
+      });
+
+      deps.uiServicePicks = () => new Map([["board/view", "team"]]);
+      await load(["reader", "team", "board"]);
+      expect(titles().sort()).toEqual(["reader", "team"]);
+      expect(outlets()).toEqual(["team draws board:view_note"]);
+      expect(seen).toEqual(["board", "team"]);
+      expect(state.diagnostics.get("board")).toMatchObject({
+        detail: "On standby: team provides board/view",
+      });
+
+      await load(["reader", "board"]);
+      expect(titles().sort()).toEqual(["board", "reader"]);
+      expect(seen).toEqual(["board", "team", "board"]);
+    });
+
+    it("follows the plugin that provides the owner's server service", async () => {
+      const { load } = harness({
+        board: () => provider("board"),
+        team: () => provider("team"),
+      });
+      await load(["team", "board"], { board: "1.0" });
+      expect(titles()).toEqual(["board"]);
+      await load(["team", "board"], { board: "1.0" }, "team");
+      expect(titles()).toEqual(["team"]);
+    });
+
+    it("takes the UI that uses a service off the screen before the service", async () => {
+      const order: string[] = [];
+      const ending = (name: string, plugin: () => object) => () => {
+        const entry = plugin() as { apply(ctx: object): void };
+        return {
+          ...entry,
+          apply(ctx: { signal: AbortSignal }) {
+            ctx.signal.addEventListener("abort", () =>
+              order.push(`${name} ends, on screen: ${titles().join()}`),
+            );
+            entry.apply(ctx);
+          },
+        };
+      };
+      const { deps, load } = harness({
+        board: ending("board", () => provider("board")),
+        team: () => provider("team"),
+        reader: ending("reader", () => reader([])),
+      });
+      await load(["board", "team", "reader"]);
+      deps.uiServicePicks = () => new Map([["board/view", "team"]]);
+      await load(["board", "team", "reader"]);
+      expect(order).toEqual([
+        "reader ends, on screen: board",
+        "board ends, on screen: ",
+      ]);
+      expect(titles().sort()).toEqual(["reader", "team"]);
+      await load(["board", "reader"]);
+      expect(order[2]).toBe("reader ends, on screen: team");
+      expect(titles().sort()).toEqual(["board", "reader"]);
+      await load(["board", "reader"], undefined, undefined, "2");
+      expect(order.slice(3)).toEqual([
+        "reader ends, on screen: board",
+        "board ends, on screen: board",
+      ]);
+      expect(titles().sort()).toEqual(["board", "reader"]);
+    });
+
+    it("draws what others add in the plugin that is in use", async () => {
+      const { deps, load } = harness({
+        board: () => provider("board"),
+        team: () => provider("team"),
+        reader: () => reader([]),
+      });
+      deps.uiServicePicks = () => new Map([["board/view", "team"]]);
+      installPluginRuntime();
+      await load(["reader", "team", "board"]);
+      const { component } = getPluginSlotSnapshot().homepageSections.find(
+        ({ title }) => title === "team",
+      )!;
+      const container = renderIntoBody(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(
+            PluginContext.Provider,
+            { value: "team" },
+            createElement(component as ComponentType),
+          ),
+        ),
+      );
+      expect(container.textContent).toBe("note in team");
+    });
+
+    it("applies the picked plugin once while bb starts, whatever loads first", async () => {
+      for (const order of [
+        ["board", "reader", "team"],
+        ["team", "reader", "board"],
+      ]) {
+        const seen: string[] = [];
+        const { state, deps, load } = harness({
+          board: () => provider("board"),
+          team: () => provider("team"),
+          reader: () => reader(seen),
+        });
+        deps.uiServicePicks = () => new Map([["board/view", "team"]]);
+        await load(order);
+        expect(seen).toEqual(["team"]);
+        expect(state.generationByPluginId.get("team")).toBe(1);
+        expect(state.generationByPluginId.has("board")).toBe(false);
+      }
+    });
+
+    it("asks when the owner is gone and several are left", async () => {
+      const seen: string[] = [];
+      const { state, load } = harness({
+        crew: () => provider("crew"),
+        team: () => provider("team"),
+        reader: () => reader(seen),
+      });
+      await load(["reader", "crew", "team"]);
+      expect(titles()).toEqual([]);
+      expect(state.diagnostics.get("reader")).toMatchObject({
+        detail: "Waiting for board/view (choose crew or team)",
+      });
+      expect(state.diagnostics.get("team")).toMatchObject({
+        detail:
+          "On standby: choose which plugin provides board/view in Settings",
+      });
+      await load(["reader", "team"]);
+      expect(seen).toEqual(["team"]);
+    });
+
+    it("keeps the rest of a plugin that another one replaces in part", async () => {
+      const Extra = graph.defineService(
+        "team/view",
+        { name: graph.local<() => string>() },
+        { on: "app" },
+      );
+      const { state, deps, load } = harness({
+        board: () => provider("board"),
+        team: () => provider("team", [View, Extra as never]),
+      });
+      await load(["team", "board"]);
+      expect(titles().sort()).toEqual(["board", "team"]);
+      expect(outlets()).toEqual(["board draws board:view_note"]);
+      deps.uiServicePicks = () => new Map([["board/view", "team"]]);
+      await load(["team", "board"]);
+      expect(titles()).toEqual(["team"]);
+      expect(outlets()).toEqual(["team draws board:view_note"]);
+      expect(state.generationByPluginId.get("team")).toBe(2);
+    });
   });
 
   it("starts one of two entries that each use the other when it is there", async () => {

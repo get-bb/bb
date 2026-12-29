@@ -250,8 +250,8 @@ or goes. In a component, `useOptionalService(Tasks)` is undefined without it.
 Several plugins can provide one service. The plugin the service is named after
 is active, and the others stand by. Without that plugin, bb keeps the provider
 that is in use. If none is and several plugins offer the service, bb waits
-until the user chooses. The user chooses with
-`bb plugin use <service> <plugin-id>`. `bb plugin services` lists them all, and
+until the user chooses: with `bb plugin use <service> <plugin-id>`, or for a UI
+service in Settings → Appearance. `bb plugin services` lists the server's, and
 `bb plugin call <service> <member>` calls one from a shell.
 
 ## App entry

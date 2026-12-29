@@ -90,6 +90,12 @@ export interface AppProducts {
   readonly [hosts]: AppHosts;
 }
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
+  /** Provide a service that is named after another plugin. */
+  provideFor(
+    owner: string,
+    service: ClientService<object>,
+    model: object,
+  ): void;
   bindPlugin?(
     services: import("./service.js").Namespaces,
     transport: import("./service.js").Transport | undefined,

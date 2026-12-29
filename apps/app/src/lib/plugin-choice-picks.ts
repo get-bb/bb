@@ -17,7 +17,8 @@ export const messageDirectivePicksAtom = createPickMapPreferenceAtom(
   "messageDirective.byName",
 );
 
-const pluginPartPicksAtom = createPickMapPreferenceAtom("pluginPart.byName");
+export const pluginPartPicksAtom =
+  createPickMapPreferenceAtom("pluginPart.byName");
 
 type PluginPartPickAtom = WritableAtom<string, [SetStateAction<string>], void>;
 

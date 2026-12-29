@@ -30,6 +30,8 @@ export interface AppSlotDeclaration {
   id: string;
   mode: "single" | "list";
   token: symbol;
+  /** The plugin that the slot is named after, when another plugin provides it. */
+  owner?: string;
   /** One plugin draws it, or its owner. The person picks which. */
   replaceable?: ReplaceablePart;
 }
@@ -46,7 +48,11 @@ export interface AppOutletEntries {
 export interface CollectingAppSlots extends AppSlots {
   declare<Props extends object>(
     name: string | targets.Slot<Props>,
-    options?: { mode: "single" | "list"; replaceable?: ReplaceablePart },
+    options?: {
+      mode: "single" | "list";
+      owner?: string;
+      replaceable?: ReplaceablePart;
+    },
   ): AppOutlet<Props> & AppOutletEntries;
 }
 
@@ -192,6 +198,8 @@ export function collectAppSlots(
         id,
         mode,
         token: Symbol(id),
+        ...(options?.owner !== undefined &&
+          options.owner !== pluginId && { owner: options.owner }),
         ...(options?.replaceable && { replaceable: options.replaceable }),
       };
       collected.push(declaration);
