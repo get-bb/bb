@@ -203,7 +203,7 @@ export function Overview() {
       </StoryRow>
       <StoryRow
         label="script with a long title (expanded)"
-        hint="the title and the call it waits for each truncate on one line, sharing a left edge with the header label"
+        hint="the title and the call it waits for each truncate on one line; select one to read all of it"
       >
         <ResponsiveStage>
           <ExpandableCard commands={longScript} startExpanded />
@@ -227,7 +227,7 @@ export function Overview() {
       </StoryRow>
       <StoryRow
         label="long command (expanded)"
-        hint="rows truncate the command on one line at every width"
+        hint="rows truncate the command on one line; select it to read all of it"
       >
         <ResponsiveStage>
           <ExpandableCard commands={longCommand} startExpanded />
