@@ -1,3 +1,4 @@
+import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { expect, it } from "vitest";
 import { listProviderLiveCommands } from "../../src/services/providers/provider-live-commands.js";
 import {
@@ -34,8 +35,12 @@ it("skips host discovery for a server provider with a host artifact", async () =
       provider: registration.info,
     });
     await listProviderLiveCommands(deps, {
-      hostId: host.id,
       providerId: registration.info.id,
+      scope: {
+        hostId: host.id,
+        projectId: PERSONAL_PROJECT_ID,
+        threadId: null,
+      },
       cwd: null,
     });
 
