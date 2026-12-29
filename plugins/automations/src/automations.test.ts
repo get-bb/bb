@@ -22,6 +22,7 @@ import {
   createDescendantPipe,
   createProcessLifeline,
   trackChildProcesses,
+  makeQueueEntry,
   makeThreadResponse,
 } from "@get-bb/plugin/testing";
 import { type PluginCliRegistration } from "@get-bb/plugin-sdk";
@@ -383,11 +384,12 @@ describe("data migrations", () => {
 describe("startup reconciliation", () => {
   function reconcileBb(threads: {
     get: (args: { threadId: string }) => Promise<unknown>;
-    queued?: (threadId: string) => unknown[];
+    queued?: (threadId: string) => ReturnType<typeof makeQueueEntry>[];
   }) {
     const published: unknown[] = [];
     return {
       bb: {
+        pluginId: "automations",
         threads: {
           get: (threadId: string) => threads.get({ threadId }),
           queue: {
@@ -459,6 +461,42 @@ describe("startup reconciliation", () => {
     expect(published.length).toBeGreaterThan(0);
   });
 
+  it.each(["error", "idle"] as const)(
+    "waits for a queued automation prompt on an %s thread",
+    async (status) => {
+      const db = createTestDb();
+      const automation = createScheduledAutomation(db, 0);
+      const run = createManualRun(db, {
+        automationId: automation.id,
+        runMode: "agent",
+        now: 1000,
+      }).run;
+      const threadId = "thr_target";
+      setAutomationRunThread(db, { runId: run.id, threadId });
+      const { bb, published } = reconcileBb({
+        get: async () => thread(threadId, status),
+        queued: (id) =>
+          id === threadId
+            ? [makeQueueEntry({ threadId, originPluginId: "automations" })]
+            : [],
+      });
+
+      const unchecked = await reconcileRunningAutomationRuns(
+        bb,
+        db,
+        new Set([run.id]),
+      );
+
+      expect(unchecked.size).toBe(0);
+      expect(getRunningAutomationRun(db, automation.id)?.id).toBe(run.id);
+      expect(getAutomation(db, automation.id)).toMatchObject({
+        lastError: null,
+        consecutiveFailures: 0,
+      });
+      expect(published).toHaveLength(0);
+    },
+  );
+
   it("settles agent runs by their thread's state and leaves live threads alone", async () => {
     const db = createTestDb();
     const cases = [
@@ -471,6 +509,16 @@ describe("startup reconciliation", () => {
         id: "auto_error",
         thread: thread("thr_error", "error"),
         status: "failed",
+      },
+      {
+        id: "auto_other_message",
+        thread: thread("thr_other_message", "idle"),
+        status: "succeeded",
+      },
+      {
+        id: "auto_queue_unavailable",
+        thread: thread("thr_queue_unavailable", "error"),
+        status: "running",
       },
       {
         id: "auto_active",
@@ -528,14 +576,27 @@ describe("startup reconciliation", () => {
         if (value === "boom") throw new Error("connection refused");
         return value;
       },
-      queued: (threadId) => (threadId === "thr_pending" ? [{}] : []),
+      queued: (threadId) => {
+        if (threadId === "thr_queue_unavailable") {
+          throw new Error("queue unavailable");
+        }
+        if (threadId === "thr_pending" || threadId === "thr_other_message") {
+          return [makeQueueEntry({ threadId })];
+        }
+        return [];
+      },
     });
     const unchecked = await reconcileRunningAutomationRuns(
       bb,
       db,
       new Set(runIds.values()),
     );
-    expect([...unchecked]).toEqual([runIds.get("auto_unreachable")]);
+    expect(unchecked).toEqual(
+      new Set([
+        runIds.get("auto_unreachable"),
+        runIds.get("auto_queue_unavailable"),
+      ]),
+    );
     for (const testCase of cases) {
       const run = listAutomationRuns(db, {
         automationId: testCase.id,
