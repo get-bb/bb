@@ -27,7 +27,7 @@ import { buildBrowserWebSocketUrl } from "./dev-websocket-url";
 import {
   isDocumentVisible,
   subscribeToDocumentVisibility,
-} from "./document-visibility";
+} from "@bb/shared-ui/lib/document-visibility";
 
 type ChangeCallback = (message: ChangedMessage) => void;
 type ThreadOpenCallback = (signal: ThreadOpenSignal) => void;

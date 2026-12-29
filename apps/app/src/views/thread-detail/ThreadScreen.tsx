@@ -28,7 +28,7 @@ import {
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
-import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
+import { PromptStackCard } from "@bb/shared-ui/prompt-stack-card";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {

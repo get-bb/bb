@@ -8,9 +8,9 @@ import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
   PROMPT_STACK_CARD_ROW_HEIGHT,
   PromptStackCard,
-} from "@/components/promptbox/banner/PromptStackCard";
-import { ExpandableLine } from "@/components/ui/expandable-line";
-import { LiveDurationText } from "@/components/thread/timeline/LiveDurationText";
+} from "@bb/shared-ui/prompt-stack-card";
+import { ExpandableLine } from "@bb/shared-ui/expandable-line";
+import { LiveDurationText } from "@bb/shared-ui/live-duration-text";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";

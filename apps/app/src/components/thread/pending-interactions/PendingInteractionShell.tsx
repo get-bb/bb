@@ -13,7 +13,7 @@ import {
 } from "react";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { ExpandableLine } from "@/components/ui/expandable-line.js";
+import { ExpandableLine } from "@bb/shared-ui/expandable-line";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 export const InlinePendingInteractionContext = createContext<{

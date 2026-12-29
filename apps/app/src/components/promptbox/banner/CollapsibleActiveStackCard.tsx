@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import {
   PROMPT_STACK_CARD_ROW_HEIGHT,
   PromptStackCard,
-} from "@/components/promptbox/banner/PromptStackCard";
+} from "@bb/shared-ui/prompt-stack-card";
 import { ActivityRowIcon, ActivityRowText } from "@bb/shared-ui/activity-row";
 import { activityRowClass } from "@bb/shared-ui/activity-row-styles";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";

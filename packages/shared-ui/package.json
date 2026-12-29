@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./expandable-line": {
+      "source": "./src/components/ui/expandable-line.tsx",
+      "types": "./src/components/ui/expandable-line.tsx",
+      "default": "./src/components/ui/expandable-line.tsx"
+    },
     "./expandable-text": {
       "source": "./src/components/ui/expandable-text.tsx",
       "types": "./src/components/ui/expandable-text.tsx",
@@ -115,6 +120,11 @@
       "types": "./src/components/ui/info-list-more-row.tsx",
       "default": "./src/components/ui/info-list-more-row.tsx"
     },
+    "./live-duration-text": {
+      "source": "./src/components/ui/live-duration-text.tsx",
+      "types": "./src/components/ui/live-duration-text.tsx",
+      "default": "./src/components/ui/live-duration-text.tsx"
+    },
     "./option-picker": {
       "source": "./src/components/ui/option-picker.tsx",
       "types": "./src/components/ui/option-picker.tsx",
@@ -209,6 +219,11 @@
       "source": "./src/components/ui/popover.tsx",
       "types": "./src/components/ui/popover.tsx",
       "default": "./src/components/ui/popover.tsx"
+    },
+    "./prompt-stack-card": {
+      "source": "./src/components/ui/prompt-stack-card.tsx",
+      "types": "./src/components/ui/prompt-stack-card.tsx",
+      "default": "./src/components/ui/prompt-stack-card.tsx"
     },
     "./resource-list": {
       "source": "./src/components/ui/resource-list.tsx",
@@ -344,6 +359,11 @@
       "source": "./src/lib/date-format.ts",
       "types": "./src/lib/date-format.ts",
       "default": "./src/lib/date-format.ts"
+    },
+    "./lib/document-visibility": {
+      "source": "./src/lib/document-visibility.ts",
+      "types": "./src/lib/document-visibility.ts",
+      "default": "./src/lib/document-visibility.ts"
     },
     "./lib/schedule-time": {
       "source": "./src/lib/schedule-time.ts",
@@ -704,6 +724,11 @@
       "source": "./src/components/ui/archive-icon.ts",
       "types": "./src/components/ui/archive-icon.ts",
       "default": "./src/components/ui/archive-icon.ts"
+    },
+    "./hooks/use-second-tick": {
+      "source": "./src/components/ui/hooks/use-second-tick.ts",
+      "types": "./src/components/ui/hooks/use-second-tick.ts",
+      "default": "./src/components/ui/hooks/use-second-tick.ts"
     }
   },
   "scripts": {

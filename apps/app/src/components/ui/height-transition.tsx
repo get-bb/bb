@@ -4,7 +4,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import {
   isDocumentVisible,
   subscribeToDocumentVisibility,
-} from "@/lib/document-visibility";
+} from "@bb/shared-ui/lib/document-visibility";
 import {
   observedBorderBoxBlockSize,
   observeSharedResize,

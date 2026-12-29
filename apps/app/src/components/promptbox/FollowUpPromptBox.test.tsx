@@ -19,7 +19,7 @@ import {
   FollowUpPromptBox,
   type FollowUpSubmitMode,
 } from "@/components/promptbox/FollowUpPromptBox";
-import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
+import { PromptStackCard } from "@bb/shared-ui/prompt-stack-card";
 import { QUEUED_MESSAGES_COLLAPSED_HEIGHT } from "@/components/promptbox/banner/queued-messages-layout";
 import { composerDraftStore } from "@/test/fixtures/composer-draft";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";

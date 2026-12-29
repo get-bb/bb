@@ -5,8 +5,8 @@ import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
   PROMPT_STACK_CARD_ROW_HEIGHT,
   PromptStackCard,
-} from "@/components/promptbox/banner/PromptStackCard";
-import { LiveDurationText } from "@/components/thread/timeline/LiveDurationText";
+} from "@bb/shared-ui/prompt-stack-card";
+import { LiveDurationText } from "@bb/shared-ui/live-duration-text";
 import { WorkflowWorkRowBody } from "@/components/thread/timeline/WorkflowWorkRowBody";
 import { ActivityRowIcon } from "@bb/shared-ui/activity-row";
 import { cn } from "@bb/shared-ui/lib/utils";

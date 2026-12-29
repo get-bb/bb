@@ -24,7 +24,7 @@ import {
   useComposerExtensionController,
 } from "@/components/plugin/ComposerExtensionHost";
 import { ComposerBannersSlot } from "@/components/plugin/PluginComposerBanners";
-import { PROMPT_STACK_TRACK_CLASS } from "@/components/promptbox/banner/PromptStackCard";
+import { PROMPT_STACK_TRACK_CLASS } from "@bb/shared-ui/prompt-stack-card";
 import {
   ComposerBox,
   type AttachmentsConfig,

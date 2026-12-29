@@ -23,7 +23,7 @@ import {
   PROMPT_STACK_CARD_ROW_HEIGHT,
   PROMPT_STACK_INLAY_INSET_CLASS,
   PROMPT_STACK_INLAY_SEGMENT_CLASS,
-} from "./PromptStackCard";
+} from "@bb/shared-ui/prompt-stack-card";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 
 const MACHINE_STATUS_TOGGLE_ID = "machine-status-toggle";

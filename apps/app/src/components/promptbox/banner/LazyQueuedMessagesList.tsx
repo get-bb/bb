@@ -3,11 +3,11 @@ import type { ThreadQueuedMessage, ThreadStatus } from "@bb/domain";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { formatQueuedMessagePreview } from "@bb/client-core";
 import { queuedMessageFallbackTitle } from "@/lib/queued-message-wait";
-import { useSecondTick } from "@/hooks/useSecondTick";
+import { useSecondTick } from "@bb/shared-ui/hooks/use-second-tick";
 import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
   PromptStackCard,
-} from "@/components/promptbox/banner/PromptStackCard";
+} from "@bb/shared-ui/prompt-stack-card";
 import { QueuedMessagesCountPill } from "@/components/promptbox/banner/QueuedMessagesCountPill";
 import {
   getQueuedMessagesDrawerHeight,

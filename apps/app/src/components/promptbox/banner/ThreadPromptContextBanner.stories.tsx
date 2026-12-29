@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { PROMPT_STACK_TRACK_CLASS } from "@/components/promptbox/banner/PromptStackCard";
+import { PROMPT_STACK_TRACK_CLASS } from "@bb/shared-ui/prompt-stack-card";
 import type { MergeBaseState } from "../../../../../../plugins/git/ui/merge-base";
 import {
   ThreadChildThreadsBanner,

@@ -23,7 +23,7 @@ import { createBufferedEnvironmentInvalidator } from "./buffered-environment-inv
 import {
   isDocumentVisible,
   subscribeToDocumentVisibility,
-} from "@/lib/document-visibility";
+} from "@bb/shared-ui/lib/document-visibility";
 import {
   applyRealtimeThreadPatches,
   createFlushOncePredicate,

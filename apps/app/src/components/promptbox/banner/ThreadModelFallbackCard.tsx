@@ -3,7 +3,7 @@ import type { ThreadTimelineModelFallback } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
+import { PromptStackCard } from "@bb/shared-ui/prompt-stack-card";
 import { rawStringLocalStorage } from "@/lib/browser-storage";
 
 interface ThreadModelFallbackCardProps {

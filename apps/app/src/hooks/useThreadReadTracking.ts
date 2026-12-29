@@ -4,7 +4,7 @@ import { isThreadRead, type ThreadReadState } from "@bb/client-core";
 import {
   useDocumentVisibilityRevision,
   useDocumentVisible,
-} from "@/lib/document-visibility";
+} from "@bb/shared-ui/lib/document-visibility";
 import { useUserActive } from "@/lib/user-activity";
 
 type ThreadReadTrackingState = ThreadReadState & Pick<Thread, "id">;

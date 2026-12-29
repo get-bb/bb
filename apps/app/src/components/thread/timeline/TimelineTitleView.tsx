@@ -22,7 +22,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { RouteAnchor } from "@/components/ui/app-route-anchor.js";
-import { LiveDurationText } from "./LiveDurationText.js";
+import { LiveDurationText } from "@bb/shared-ui/live-duration-text";
 import {
   ThreadTitleMentions,
   useResolveThreadTitle,

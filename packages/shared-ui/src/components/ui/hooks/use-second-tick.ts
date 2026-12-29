@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   isDocumentVisible,
   subscribeToDocumentVisibility,
-} from "@/lib/document-visibility";
+} from "../../../lib/document-visibility";
 
 const listeners = new Set<() => void>();
 let lastTickMs = 0;

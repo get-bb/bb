@@ -36,7 +36,7 @@ import {
 import {
   isDocumentVisible,
   subscribeToDocumentVisibility,
-} from "@/lib/document-visibility";
+} from "@bb/shared-ui/lib/document-visibility";
 import {
   readVoiceSupportEnvironment,
   resolveVoiceSupport,

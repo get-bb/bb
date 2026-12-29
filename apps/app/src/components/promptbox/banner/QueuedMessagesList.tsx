@@ -18,7 +18,7 @@ import {
   useSenderThreadMetadataById,
   type SenderThreadMetadata,
 } from "@/hooks/useSenderThreadMetadataById";
-import { useSecondTick } from "@/hooks/useSecondTick";
+import { useSecondTick } from "@bb/shared-ui/hooks/use-second-tick";
 import { usePluginDisplayName } from "@/lib/plugin-logos";
 import { PluginIcon } from "@/components/plugin/PluginIcon";
 import {
@@ -84,7 +84,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
   PromptStackCard,
-} from "@/components/promptbox/banner/PromptStackCard";
+} from "@bb/shared-ui/prompt-stack-card";
 import {
   PromptStackCollapseRow,
   useDisclosureFocusHandoff,
