@@ -57,7 +57,7 @@ import {
   ProjectSelector,
   type ProjectSelectorCreateProjectConfig,
   type ProjectSelectorOption,
-} from "@/components/pickers/ProjectSelector";
+} from "@bb/shared-ui/project-selector";
 import {
   ReuseEnvironmentPicker,
   type ReuseThreadOption,

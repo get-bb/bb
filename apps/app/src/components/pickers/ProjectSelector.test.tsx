@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProjectSelector } from "./ProjectSelector";
+import { ProjectSelector } from "@bb/shared-ui/project-selector";
 import { expectNonmodalPicker } from "@/test/nonmodal-picker";
 
 const PROJECTS = [

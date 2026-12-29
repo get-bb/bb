@@ -7,7 +7,7 @@ import {
   EnvironmentPickerUI,
   type EnvironmentPickerUIProps,
 } from "@/components/pickers/EnvironmentPicker";
-import { ProjectSelector } from "@/components/pickers/ProjectSelector";
+import { ProjectSelector } from "@bb/shared-ui/project-selector";
 import { ReuseEnvironmentPicker } from "@/components/pickers/ReuseEnvironmentPicker";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 import {

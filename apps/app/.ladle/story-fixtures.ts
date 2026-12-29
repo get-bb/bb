@@ -27,7 +27,7 @@ import { makeProjectResponse } from "../src/test/fixtures/projects";
 import { getProviderIconInfo } from "../src/lib/provider-icon";
 import type { PickerOption } from "@bb/shared-ui/option-picker";
 import type { ModelPickerOption } from "../src/components/pickers/model-picker-option";
-import type { ProjectSelectorOption } from "../src/components/pickers/ProjectSelector";
+import type { ProjectSelectorOption } from "@bb/shared-ui/project-selector";
 import type { ReuseThreadOption } from "../src/components/pickers/ReuseEnvironmentPicker";
 import type { ExecutionControlsProps } from "../src/components/promptbox/ExecutionControls";
 import type {

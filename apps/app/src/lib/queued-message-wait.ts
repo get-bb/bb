@@ -5,7 +5,7 @@ import {
   type ThreadStatus,
 } from "@bb/domain";
 import type { IconName } from "@bb/shared-ui/icon";
-import { formatScheduledTime } from "@/lib/relative-time";
+import { formatScheduledTime } from "@bb/shared-ui/lib/relative-time";
 
 const SUPERSEDED_WAIT_LINE = "Not sent · a newer message was sent after it";
 const MINUTE_MS = 60 * 1000;

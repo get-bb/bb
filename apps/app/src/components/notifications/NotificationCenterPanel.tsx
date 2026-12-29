@@ -11,7 +11,7 @@ import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@bb/shared-ui/hover-reveal"
 import { cn } from "@bb/shared-ui/lib/utils";
 import { appToast, iconForTone } from "@/components/ui/app-toast";
 import { copyToClipboard } from "@/lib/clipboard";
-import { formatRelativeTime } from "@/lib/relative-time";
+import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import {
   clearNotifications,
   closeNotificationCenter,

@@ -3524,6 +3524,9 @@ importers:
       '@pierre/diffs':
         specifier: ~1.7.2
         version: 1.7.2(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-compose-refs':
+        specifier: ^1.1.6
+        version: 1.1.6(@types/react@19.3.3)(react@19.3.1)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -7188,6 +7191,9 @@ importers:
       sonner:
         specifier: ^2.0.8
         version: 2.0.8(patch_hash=1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      usehooks-ts:
+        specifier: ^3.1.1
+        version: 3.1.1(react@19.3.1)
       zod:
         specifier: 4.6.7
         version: 4.6.7

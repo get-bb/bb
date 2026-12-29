@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { defaultAppSettings, defaultExperiments } from "@bb/domain";
-import { Navigate, System } from "@get-bb/plugin";
+import { Navigate, Projects, System, Threads } from "@get-bb/plugin";
 import {
   addedTo,
   fakeInApp,
@@ -12,6 +12,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { SettingsView } from "./contract";
 import type { SystemConfig } from "./shared/config-edits";
+import { always } from "./testing/render-section";
 
 const config = {
   status: "ready",
@@ -26,6 +27,8 @@ const openUrl = vi.fn(() => true);
 const app = await loadPluginApp(() => import("./app"), {
   core: [
     fakeInApp(Navigate, { openUrl }),
+    fakeInApp(Projects, { observe: () => always([] as never) }),
+    fakeInApp(Threads, { list: async () => [] }),
     fakeInApp(System, {
       observe: () => ({ subscribe: () => () => {}, getSnapshot: () => config }),
       settings: { updateExperiments } as never,

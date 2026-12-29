@@ -2,7 +2,7 @@ import type { ProjectSource } from "@bb/domain";
 import type { SystemEnvironmentProvider } from "@bb/server-contract";
 import modalLogoUrl from "../../../../../plugins/environment-modal-sandbox/modal-logo.svg?url";
 import { EnvironmentPickerUI } from "./EnvironmentPicker";
-import { ProjectSelector } from "./ProjectSelector";
+import { ProjectSelector } from "@bb/shared-ui/project-selector";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 import {
   HOST_IDS,

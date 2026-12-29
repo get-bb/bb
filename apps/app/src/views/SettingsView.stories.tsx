@@ -15,7 +15,6 @@ import type {
   WorkspaceOpenTargetId,
 } from "@bb/host-daemon-contract";
 import { VoiceInputSettingsSectionContent } from "@/components/settings/VoiceInputSettingsSection";
-import { ArchivedThreadsSettingsSection } from "@/components/settings/ArchivedThreadsSettingsSection";
 import { FileOpenerChoicesSection } from "@/components/settings/PluginChoiceSettings";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
@@ -367,8 +366,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return <DevicesSettingsSection />;
     case "marketplaces":
       return <MarketplacesSettingsSection />;
-    case "archived":
-      return <ArchivedThreadsSettingsSection />;
     case "general":
       return (
         <>

@@ -11,7 +11,6 @@ const THREAD_SEARCH_MIN_NON_WHITESPACE_CHARS = 2;
 
 interface UseThreadSearchArgs {
   active: boolean;
-  limitPerGroup?: number;
   query: string;
 }
 
@@ -37,7 +36,6 @@ export function hasThreadSearchableQuery(value: string): boolean {
 
 export function useThreadSearch({
   active,
-  limitPerGroup = THREAD_SEARCH_LIMIT_PER_GROUP,
   query,
 }: UseThreadSearchArgs): UseThreadSearchResult {
   const debouncedRawQuery = useDebouncedValue(query, THREAD_SEARCH_DEBOUNCE_MS);
@@ -50,12 +48,12 @@ export function useThreadSearch({
   const enabled = active && liveQueryIsSearchable && hasSearchableQuery;
   const threadSearchQuery = useQuery<ThreadSearchResponse>({
     queryKey: threadSearchQueryKey({
-      limitPerGroup,
+      limitPerGroup: THREAD_SEARCH_LIMIT_PER_GROUP,
       query: debouncedQuery,
     }),
     queryFn: ({ signal }) =>
       sdk.threads.search({
-        limitPerGroup: String(limitPerGroup),
+        limitPerGroup: String(THREAD_SEARCH_LIMIT_PER_GROUP),
         query: debouncedQuery,
         signal,
       }),

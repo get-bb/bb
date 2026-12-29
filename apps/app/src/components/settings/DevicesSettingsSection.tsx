@@ -21,7 +21,7 @@ import {
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
 import { getHttpErrorMessage, asHttpError } from "@/lib/http-error";
-import { formatRelativeTime } from "@/lib/relative-time";
+import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import {
   accessCredentialsQueryKey,
   invalidateAccessCredentials,

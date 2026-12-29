@@ -16,7 +16,6 @@ import { environmentVariablesSection } from "./environment-variables";
 import { updatesSection } from "./updates";
 import { pluginsSection } from "./plugins";
 import { marketplacesSection } from "./marketplaces";
-import { archivedSection } from "./archived";
 import { sectionView, sectionVisibility } from "./parts";
 
 const sectionOrder: readonly ExperimentalSettingsSection[] = [
@@ -85,10 +84,6 @@ const sections = {
   marketplaces: {
     data: marketplacesSection,
     component: sectionView("MarketplacesSettingsSection"),
-  },
-  archived: {
-    data: archivedSection,
-    component: sectionView("ArchivedThreadsSettingsSection"),
   },
 } satisfies Partial<
   Record<

@@ -11,6 +11,9 @@ const settingsChanges = [
   "host-connected",
   "host-disconnected",
   "provider-cli-status-changed",
+  "thread-deleted",
+  "archived-changed",
+  "parent-changed",
 ] as const;
 export type SettingsChange = (typeof settingsChanges)[number];
 export const isSettingsChange = (change: string): change is SettingsChange =>

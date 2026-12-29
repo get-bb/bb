@@ -1,4 +1,4 @@
-import { formatClockTime, formatMonthDay } from "@bb/shared-ui/lib/date-format";
+import { formatClockTime, formatMonthDay } from "./date-format";
 
 interface FormatRelativeTimeArgs {
   timestamp: number;

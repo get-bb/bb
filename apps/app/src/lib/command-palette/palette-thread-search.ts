@@ -4,7 +4,7 @@ import type {
   ThreadSearchMatch,
   ThreadSearchResponse,
 } from "@bb/server-contract";
-import { formatRelativeTime } from "@/lib/relative-time";
+import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import { getThreadDisplayTitle } from "@/lib/thread-title";
 import {
   normalizeThreadLifecycleFilter,

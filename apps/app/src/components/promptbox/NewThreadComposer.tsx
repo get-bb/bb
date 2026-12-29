@@ -51,7 +51,7 @@ import type {
   SystemExecutionOptionsModelLoadError,
   RecordTelemetryEventRequest,
 } from "@bb/server-contract";
-import type { ProjectSelectorCreateProjectConfig } from "@/components/pickers/ProjectSelector";
+import type { ProjectSelectorCreateProjectConfig } from "@bb/shared-ui/project-selector";
 import {
   encodeReuseValue,
   encodeProviderValue,

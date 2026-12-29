@@ -605,6 +605,16 @@
       "types": "./src/components/pickers/BranchPicker.tsx",
       "default": "./src/components/pickers/BranchPicker.tsx"
     },
+    "./project-selector": {
+      "source": "./src/components/pickers/ProjectSelector.tsx",
+      "types": "./src/components/pickers/ProjectSelector.tsx",
+      "default": "./src/components/pickers/ProjectSelector.tsx"
+    },
+    "./lib/relative-time": {
+      "source": "./src/lib/relative-time.ts",
+      "types": "./src/lib/relative-time.ts",
+      "default": "./src/lib/relative-time.ts"
+    },
     "./picker-layout": {
       "source": "./src/components/ui/picker-layout.ts",
       "types": "./src/components/ui/picker-layout.ts",
@@ -681,6 +691,7 @@
     "@hugeicons/core-free-icons": "~4.4.0",
     "@hugeicons/react": "^1.1.10",
     "@pierre/diffs": "~1.7.2",
+    "@radix-ui/react-compose-refs": "^1.1.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.7.3",

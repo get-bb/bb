@@ -57,6 +57,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@tanstack/react-query": "^5.108.4",
     "sonner": "^2.0.8",
+    "usehooks-ts": "^3.1.1",
     "zod": "^4.6.7"
   }
 }

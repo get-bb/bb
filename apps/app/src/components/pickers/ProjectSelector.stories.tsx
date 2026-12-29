@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { ProjectSelector, type ProjectSelectorOption } from "./ProjectSelector";
+import {
+  ProjectSelector,
+  type ProjectSelectorOption,
+} from "@bb/shared-ui/project-selector";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 
 export default {

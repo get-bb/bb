@@ -42,7 +42,7 @@ import {
 import { cn } from "@bb/shared-ui/lib/utils";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
-import { formatRelativeTime } from "@/lib/relative-time";
+import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
 import type { ThreadWorktree } from "@/lib/thread-worktrees";
 import { useHosts } from "@/hooks/queries/host-queries";
 import { useHostDirectory } from "@/hooks/queries/host-browse-queries";

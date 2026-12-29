@@ -91,3 +91,12 @@ export const communitySection: SettingsSectionData = {
     ],
   },
 };
+
+export const archivedSection: SettingsSectionData = {
+  label: "Archived threads",
+  icon: "Archive",
+  search: {
+    keywords: ["archive", "restore", "unarchive"],
+    settings: [],
+  },
+};

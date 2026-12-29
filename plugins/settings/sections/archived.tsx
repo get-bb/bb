@@ -1,8 +1,14 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
+import { useDebounceValue } from "usehooks-ts";
 import type { ThreadListEntry } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
-import { ProjectSelector } from "@/components/pickers/ProjectSelector";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,32 +20,42 @@ import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { Pill } from "@bb/shared-ui/pill";
 import { ThreadUnarchiveButton } from "@bb/shared-ui/thread-unarchive-button";
-import { useUnarchiveThread } from "@/hooks/mutations/thread-state-mutations";
+import { ProjectSelector } from "@bb/shared-ui/project-selector";
+import { formatRelativeTime } from "@bb/shared-ui/lib/relative-time";
+import type { ThreadSearchResponse } from "@bb/server-contract";
 import {
-  useArchivedThreads,
-  type UseArchivedThreadsFilters,
-} from "@/hooks/queries/thread-queries";
+  Navigate,
+  Projects,
+  threadDisplayTitle,
+  Threads,
+} from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import {
-  hasThreadSearchableQuery,
-  useThreadSearch,
-} from "@/hooks/queries/thread-search-queries";
-import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
-import type { ArchivedThreadsKindFilter } from "@/hooks/queries/query-keys";
-import { getThreadLocationPath } from "@/lib/route-paths";
-import { formatRelativeTime } from "@/lib/relative-time";
-import { getThreadDisplayTitle } from "@/lib/thread-title";
-import {
-  ThreadTitle,
-  useResolveThreadTitle,
-} from "@/components/thread/ThreadTitleMentions";
-import { CHILD_THREAD_NOUN } from "@/lib/child-thread-copy";
+  ThreadTitleText,
+  UrlLink,
+  useThreadTitleDisplayText,
+} from "@get-bb/plugin/ui";
+import { readAgainOn, withQueries } from "../shared/queries";
+
+type KindFilter = "all" | "root" | "child";
+type ArchivedPages = InfiniteData<ThreadListEntry[], number>;
 
 const ALL_PROJECTS = "all";
-const ARCHIVED_THREAD_SEARCH_LIMIT = 50;
+const PAGE_SIZE = 50;
+const SEARCH_LIMIT = 50;
+const SEARCH_DELAY_MS = 150;
+const SEARCH_MIN_CHARACTERS = 2;
+const LIST_KEY = ["archived", "list"];
+const SEARCH_KEY = ["archived", "search"];
+const THREAD_CHANGES = [
+  "thread-deleted",
+  "archived-changed",
+  "parent-changed",
+] as const;
 
 const KIND_OPTIONS: ReadonlyArray<{
   label: string;
-  value: ArchivedThreadsKindFilter;
+  value: KindFilter;
 }> = [
   { label: "All threads", value: "all" },
   { label: "Threads", value: "root" },
@@ -93,78 +109,181 @@ function ArchiveFilterMenu<T extends string>({
   );
 }
 
-function filterArchivedThreadsBySearch(
-  threads: ThreadListEntry[],
-  search: string,
-  resolveTitle: (title: string) => string,
-): ThreadListEntry[] {
-  const normalizedSearch = search.trim().toLocaleLowerCase();
-  if (normalizedSearch.length === 0) return threads;
-  return threads.filter((thread) => {
-    const title = getThreadDisplayTitle(thread);
-    return [title, resolveTitle(title)].some((text) =>
-      text.toLocaleLowerCase().includes(normalizedSearch),
-    );
+const isSearchable = (query: string) =>
+  query.replace(/\s/gu, "").length >= SEARCH_MIN_CHARACTERS;
+
+function useArchivedThreads({
+  enabled,
+  kind,
+  projectId,
+}: {
+  enabled: boolean;
+  kind: KindFilter;
+  projectId: string;
+}) {
+  const threads = useService(Threads);
+  return useInfiniteQuery({
+    queryKey: [...LIST_KEY, projectId, kind],
+    queryFn: ({ pageParam, signal }) =>
+      threads.list({
+        ...(projectId === ALL_PROJECTS ? {} : { projectId }),
+        ...(kind === "all" ? {} : { hasParent: kind === "child" }),
+        archived: true,
+        limit: PAGE_SIZE,
+        offset: pageParam,
+        signal,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) =>
+      last.length < PAGE_SIZE
+        ? undefined
+        : all.reduce((sum, page) => sum + page.length, 0),
+    enabled,
+    staleTime: 10_000,
+    meta: readAgainOn(...THREAD_CHANGES),
   });
 }
 
-export function ArchivedThreadsSettingsSection() {
-  const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<ArchivedThreadsKindFilter>("all");
-  const [projectId, setProjectId] = useState(ALL_PROJECTS);
-  const sidebarNavigation = useSidebarNavigation();
-  const searchIsActive = hasThreadSearchableQuery(search);
-  const archivedThreadsQuery = useArchivedThreads(
-    {
-      ...(projectId === ALL_PROJECTS ? {} : { projectId }),
-      kind,
-    } satisfies UseArchivedThreadsFilters,
-    { enabled: !searchIsActive },
-  );
-  const threadSearch = useThreadSearch({
-    active: searchIsActive,
-    limitPerGroup: ARCHIVED_THREAD_SEARCH_LIMIT,
-    query: search,
+function useThreadSearch(search: string) {
+  const threads = useService(Threads);
+  const query = search.trim();
+  const [delayed] = useDebounceValue(search, SEARCH_DELAY_MS);
+  const settled = delayed.trim();
+  const active = isSearchable(query);
+  const { data, isLoading } = useQuery({
+    queryKey: [...SEARCH_KEY, settled],
+    queryFn: ({ signal }) =>
+      threads.search(settled, { limitPerGroup: String(SEARCH_LIMIT), signal }),
+    enabled: active && isSearchable(settled),
+    staleTime: 10_000,
+    meta: readAgainOn(...THREAD_CHANGES),
   });
-  const unarchiveThread = useUnarchiveThread();
-  const resolveTitle = useResolveThreadTitle();
+  return {
+    results: data?.archived.results,
+    isWaiting:
+      (active && query !== settled) || (isLoading && data === undefined),
+  };
+}
 
-  const projects = useMemo(() => {
-    if (!sidebarNavigation.data) return [];
-    return [
-      sidebarNavigation.data.personalProject,
-      ...sidebarNavigation.data.projects,
-    ];
-  }, [sidebarNavigation.data]);
+function useUnarchive() {
+  const threads = useService(Threads);
+  const queryClient = useQueryClient();
+  const mark = (id: string, archivedAt: number | null) => {
+    const marked = (thread: ThreadListEntry) =>
+      thread.id === id ? { ...thread, archivedAt } : thread;
+    queryClient.setQueriesData<ArchivedPages>({ queryKey: LIST_KEY }, (data) =>
+      data === undefined
+        ? undefined
+        : { ...data, pages: data.pages.map((page) => page.map(marked)) },
+    );
+    queryClient.setQueriesData<ThreadSearchResponse>(
+      { queryKey: SEARCH_KEY },
+      (data) =>
+        data === undefined
+          ? undefined
+          : {
+              ...data,
+              archived: {
+                ...data.archived,
+                results: data.archived.results.map((result) => ({
+                  ...result,
+                  thread: marked(result.thread),
+                })),
+              },
+            },
+    );
+  };
+  return useMutation({
+    meta: { errorMessage: "Failed to unarchive thread." },
+    mutationFn: ({ id }: ThreadListEntry) => threads.unarchive(id),
+    onMutate: async ({ id }) => {
+      await queryClient.cancelQueries({ queryKey: ["archived"] });
+      mark(id, null);
+    },
+    onError: (_error, { id, archivedAt }) => mark(id, archivedAt),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["archived"] });
+    },
+  });
+}
+
+function TitleText({
+  onText,
+  title,
+}: {
+  onText: (title: string, text: string) => void;
+  title: string;
+}) {
+  const text = useThreadTitleDisplayText(title);
+  useEffect(() => onText(title, text), [onText, text, title]);
+  return null;
+}
+
+function ArchivedThreads() {
+  const navigate = useService(Navigate);
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState<KindFilter>("all");
+  const [projectId, setProjectId] = useState(ALL_PROJECTS);
+  const [titleTexts, setTitleTexts] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
+  const rememberTitleText = useCallback(
+    (title: string, text: string) =>
+      setTitleTexts((texts) =>
+        texts.get(title) === text ? texts : new Map(texts).set(title, text),
+      ),
+    [],
+  );
+  const observedProjects = useObserve(useService(Projects).observe());
+  const searchIsActive = isSearchable(search);
+  const archivedThreadsQuery = useArchivedThreads({
+    enabled: !searchIsActive,
+    kind,
+    projectId,
+  });
+  const threadSearch = useThreadSearch(search);
+  const unarchiveThread = useUnarchive();
+
+  const projects = useMemo(
+    () => observedProjects.data ?? [],
+    [observedProjects.data],
+  );
   const projectNames = useMemo(
     () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
   );
 
-  const archivedThreads = useMemo(() => {
+  const shownThreads = useMemo(() => {
     const threads = searchIsActive
-      ? (threadSearch.data?.archived.results.map((result) => result.thread) ??
-        [])
+      ? (threadSearch.results?.map((result) => result.thread) ?? [])
       : (archivedThreadsQuery.data?.pages ?? []).flat();
-    const filteredThreads = threads.filter(
+    return threads.filter(
       (thread) =>
         thread.archivedAt !== null &&
         (projectId === ALL_PROJECTS || thread.projectId === projectId) &&
         (kind === "all" ||
           (thread.parentThreadId !== null) === (kind === "child")),
     );
-    return searchIsActive
-      ? filteredThreads
-      : filterArchivedThreadsBySearch(filteredThreads, search, resolveTitle);
   }, [
     archivedThreadsQuery.data,
     kind,
     projectId,
-    search,
     searchIsActive,
-    threadSearch.data,
-    resolveTitle,
+    threadSearch.results,
   ]);
+  const titleSearch = searchIsActive ? "" : search.trim().toLocaleLowerCase();
+  const archivedThreads = useMemo(
+    () =>
+      titleSearch === ""
+        ? shownThreads
+        : shownThreads.filter((thread) => {
+            const title = threadDisplayTitle(thread);
+            return [title, titleTexts.get(title) ?? ""].some((text) =>
+              text.toLocaleLowerCase().includes(titleSearch),
+            );
+          }),
+    [shownThreads, titleSearch, titleTexts],
+  );
 
   const groupedThreads = useMemo(() => {
     const groups = new Map<string, ThreadListEntry[]>();
@@ -180,12 +299,20 @@ export function ArchivedThreadsSettingsSection() {
     KIND_OPTIONS.find((option) => option.value === kind)?.label ??
     "All threads";
   const isInitialLoading = searchIsActive
-    ? threadSearch.isDebouncing ||
-      (threadSearch.isLoading && threadSearch.data === undefined)
+    ? threadSearch.isWaiting
     : archivedThreadsQuery.isPending;
 
   return (
     <section className="space-y-5">
+      {titleSearch === ""
+        ? null
+        : shownThreads.map((thread) => (
+            <TitleText
+              key={thread.id}
+              title={threadDisplayTitle(thread)}
+              onText={rememberTitleText}
+            />
+          ))}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
           <Icon
@@ -247,15 +374,12 @@ export function ArchivedThreadsSettingsSection() {
                     key={thread.id}
                     className="flex min-h-14 items-center gap-3 px-4 py-2.5"
                   >
-                    <Link
+                    <UrlLink
                       className="min-w-0 flex-1"
-                      to={getThreadLocationPath({
-                        projectId: thread.projectId,
-                        threadId: thread.id,
-                      })}
+                      href={navigate.threadHref(thread.id)}
                     >
                       <span className="flex min-w-0 items-center gap-2 text-sm">
-                        <ThreadTitle title={getThreadDisplayTitle(thread)} />
+                        <ThreadTitleText title={threadDisplayTitle(thread)} />
                         {thread.parentThreadId !== null ? (
                           <Pill variant="outline" className="shrink-0">
                             <span className="inline-flex items-center gap-1 align-middle">
@@ -264,7 +388,7 @@ export function ArchivedThreadsSettingsSection() {
                                 className="size-3"
                                 aria-hidden
                               />
-                              {CHILD_THREAD_NOUN}
+                              child thread
                             </span>
                           </Pill>
                         ) : null}
@@ -278,16 +402,14 @@ export function ArchivedThreadsSettingsSection() {
                           })}
                         </span>
                       ) : null}
-                    </Link>
+                    </UrlLink>
                     <ThreadUnarchiveButton
                       variant="secondary"
                       isPending={
                         unarchiveThread.isPending &&
                         unarchiveThread.variables?.id === thread.id
                       }
-                      onUnarchive={() =>
-                        unarchiveThread.mutate({ id: thread.id })
-                      }
+                      onUnarchive={() => unarchiveThread.mutate(thread)}
                     />
                   </div>
                 ))}
@@ -311,3 +433,5 @@ export function ArchivedThreadsSettingsSection() {
     </section>
   );
 }
+
+export default withQueries(ArchivedThreads);
