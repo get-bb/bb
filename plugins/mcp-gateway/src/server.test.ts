@@ -503,6 +503,18 @@ describe("the gateway plugin", () => {
       );
     expect(found.tools[0]?.name).toBe("fake__echo");
     expect(found.matched).toBeLessThan(5);
+    const instructed = async (input: Record<string, unknown>) =>
+      z
+        .object({ serverInstructions: z.unknown() })
+        .parse(JSON.parse(String(await call("bb_mcp_search_tools", input))))
+        .serverInstructions;
+    expect(await instructed({ query: "echo text" })).toMatch(
+      /search with connection set to read it: fake$/u,
+    );
+    expect(await instructed({ query: "echo", connection: "fake" })).toEqual({
+      from: "Written by the MCP server of Fake, not by bb or the person.",
+      text: "Instructions of fake.",
+    });
 
     expect(
       await call("bb_mcp_call_tool", {

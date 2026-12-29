@@ -53,6 +53,8 @@ import {
   jsonObjectSchema,
 } from "./extensions.js";
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
+import { cleanInstructions, mergeInstructions } from "./instructions.js";
+import type { ServerInstructions, ThreadInstructions } from "./instructions.js";
 import { initializeClient } from "./legacy-sessions.js";
 import type { LegacySessionStore } from "./legacy-sessions.js";
 import type { Skill, SkillFile } from "@modelcontextprotocol/client/ext/skills";
@@ -167,6 +169,10 @@ export interface GatewayOptions {
 
   legacySessions?: LegacySessionStore;
 
+  threadInstructions?: ThreadInstructions;
+
+  handshakeWaitMs?: number;
+
   earlyHeadAfterMs?: number;
 
   taskHoldMs?: number;
@@ -247,6 +253,11 @@ export interface Gateway {
     prompts: CatalogEntry<Prompt>[];
     failed: CatalogFailure[];
   }>;
+
+  serverInstructions(
+    scope: Scope | null,
+    slugs: ReadonlySet<string>,
+  ): Promise<ServerInstructions[]>;
 
   catalogChanged(): void;
 
@@ -733,6 +744,11 @@ type Resolved =
   | { kind: "aggregate" }
   | { kind: "connection"; upstream: Upstream; info: UpstreamInfo };
 
+interface Introduction {
+  capabilities: ServerCapabilities;
+  instructions: string | undefined;
+}
+
 const CATALOG_KINDS: readonly CatalogKind[] = ["tools", "resources", "prompts"];
 
 function connectionOf(target: UpstreamTarget): CatalogConnection {
@@ -806,6 +822,18 @@ function directFailure(message: string): never {
 }
 
 const EXTENSION_LIST_MAX_PAGES = 100;
+const HANDSHAKE_WAIT_MS = 3_000;
+
+async function settledWithin(work: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    work.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
 
 const pageSchema = z.looseObject({
   nextCursor: z.string().optional().catch(undefined),
@@ -844,6 +872,7 @@ export function createGateway(options: GatewayOptions): Gateway {
   const parkTtlMs = options.parkTtlMs ?? 10 * 60_000;
   const callTimeoutMs = options.callTimeoutMs ?? 15 * 60_000;
   const connectTimeoutMs = options.connectTimeoutMs ?? 30_000;
+  const handshakeWaitMs = options.handshakeWaitMs ?? HANDSHAKE_WAIT_MS;
   const sessionIdleMs = options.sessionIdleMs ?? 30 * 60_000;
   const earlyHeadAfterMs = options.earlyHeadAfterMs ?? 1_000;
   const taskHoldMs = options.taskHoldMs ?? 6 * 60 * 60_000;
@@ -985,6 +1014,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         resourceSubscriptions.forget(target.id);
       },
       log,
+      now,
       ...transportOptions,
     });
     upstreams.set(target.id, { fingerprint: print, upstream });
@@ -2156,30 +2186,87 @@ export function createGateway(options: GatewayOptions): Gateway {
       logging: {},
     };
     if (!exact) return always;
-    const settled = await Promise.allSettled(
+    const reached = await Promise.all(
       options.connections(scopeOf(principal)).map(async (target) => {
         const upstream = upstreamFor(target);
-        await upstream.client();
+        await settledWithin(upstream.client(), handshakeWaitMs);
         return upstream.info;
       }),
     );
-    const infos = settled.flatMap((result) =>
-      result.status === "fulfilled" && result.value !== null
-        ? [result.value]
-        : [],
-    );
     const extensions = advertisedExtensions(
       handlers,
-      infos.map((info) => info.capabilities.extensions),
+      reached.flatMap((info) =>
+        info === null ? [] : [info.capabilities.extensions],
+      ),
     );
     return hasKeys(extensions) ? { ...always, extensions } : always;
+  }
+
+  async function currentInstructions(
+    upstream: Upstream,
+  ): Promise<string | null> {
+    await settledWithin(upstream.refreshInstructions(), handshakeWaitMs);
+    return cleanInstructions(upstream.info?.instructions);
+  }
+
+  async function serverInstructions(
+    scope: Scope | null,
+    slugs?: ReadonlySet<string>,
+  ): Promise<ServerInstructions[]> {
+    const found = await Promise.all(
+      options
+        .connections(scope)
+        .filter((target) => slugs === undefined || slugs.has(target.slug))
+        .map(async (target) => ({
+          connection: connectionOf(target),
+          text: await currentInstructions(upstreamFor(target)),
+        })),
+    );
+    return found.flatMap(({ connection, text }) =>
+      text === null ? [] : [{ connection, text }],
+    );
+  }
+
+  async function instructionsFor(
+    resolved: Resolved,
+    view: View,
+    principal: Principal,
+  ): Promise<string | undefined> {
+    const { threadId } = principal;
+    const viewKey = JSON.stringify(view);
+    const given =
+      threadId === null
+        ? null
+        : (options.threadInstructions?.find(threadId, viewKey) ?? null);
+    if (given !== null) return given.text ?? undefined;
+    const text =
+      resolved.kind === "aggregate"
+        ? mergeInstructions(await serverInstructions(scopeOf(principal)))
+        : await currentInstructions(resolved.upstream);
+    const kept =
+      threadId === null || options.threadInstructions === undefined
+        ? text
+        : options.threadInstructions.keep(threadId, viewKey, text);
+    return kept ?? undefined;
+  }
+
+  async function introduce(
+    resolved: Resolved,
+    view: View,
+    principal: Principal,
+  ): Promise<Introduction> {
+    const [capabilities, instructions] = await Promise.all([
+      capabilitiesFor(resolved, principal, true),
+      instructionsFor(resolved, view, principal),
+    ]);
+    return { capabilities, instructions };
   }
 
   function buildServer(
     resolved: Resolved,
     era: ProtocolEra,
     principal: Principal,
-    capabilities: ServerCapabilities,
+    { capabilities, instructions }: Introduction,
   ): Server {
     const scope = scopeOf(principal);
     const server = new Server(
@@ -2192,10 +2279,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           },
       {
         capabilities,
-        instructions:
-          resolved.kind === "aggregate"
-            ? "Tools, resources and prompts from the MCP servers connected to bb. Each tool and prompt name starts with its connection's short name, and each resource address names its connection."
-            : resolved.info.instructions,
+        instructions,
       },
     );
 
@@ -2836,7 +2920,12 @@ export function createGateway(options: GatewayOptions): Gateway {
         resolved,
         "modern",
         principal,
-        await capabilitiesFor(resolved, principal, exact),
+        exact
+          ? await introduce(resolved, view, principal)
+          : {
+              capabilities: await capabilitiesFor(resolved, principal, false),
+              instructions: undefined,
+            },
       );
     },
     {
@@ -2980,7 +3069,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       resolved,
       "legacy",
       principal,
-      await capabilitiesFor(resolved, principal, true),
+      await introduce(resolved, view, principal),
     );
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => fixedId ?? randomUUID(),
@@ -3242,6 +3331,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     listTools,
     listResources,
     listPrompts,
+    serverInstructions,
     catalogChanged: () => {
       for (const kind of CATALOG_KINDS) announce(kind);
     },

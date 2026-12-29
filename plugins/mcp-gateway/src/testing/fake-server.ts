@@ -73,6 +73,8 @@ export interface FakeServer {
   appToolCalls: string[];
 
   appReports: Record<string, string>[];
+
+  introduces: { instructions: string; ttlMs: number };
   close(): Promise<void>;
 }
 
@@ -197,6 +199,7 @@ export function createFakeServer(input: {
   const received: ReceivedRequest[] = [];
   const cancelled: string[] = [];
   const started: string[] = [];
+  const introduces = { instructions: `Instructions of ${name}.`, ttlMs: 0 };
   let extraTool = false;
   const extraToolOf = new Map<McpServer, { remove(): void }>();
   let extraPrompt = false;
@@ -540,7 +543,8 @@ export function createFakeServer(input: {
           tools: { listChanged: true },
           ...(input.logging === true ? { logging: {} } : {}),
         },
-        instructions: `Instructions of ${name}.`,
+        instructions: introduces.instructions,
+        cacheHints: { "server/discover": { ttlMs: introduces.ttlMs } },
       },
     );
     if (input.logging === true) {
@@ -1183,6 +1187,7 @@ export function createFakeServer(input: {
     received,
     cancelled,
     started,
+    introduces,
     tasks: taskStore,
     subscriptions: subscriptionLog,
     heldSubscriptions() {
