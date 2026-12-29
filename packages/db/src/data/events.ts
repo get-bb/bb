@@ -5647,7 +5647,6 @@ export function getLatestThreadStopAim(
       and(
         eq(events.threadId, args.threadId),
         eq(events.type, "turn/started"),
-        isNotNull(events.turnId),
         isRootTurnStartedEventData,
         lt(events.sequence, stop.sequence),
       ),
@@ -5655,21 +5654,20 @@ export function getLatestThreadStopAim(
     .orderBy(desc(events.sequence))
     .limit(2)
     .all();
+  const latestRootCompletion =
+    latestRoot?.turnId == null
+      ? undefined
+      : db.get<{ sequence: number | null }>(sql`
+          SELECT MIN(completed.sequence) AS sequence
+          FROM ${events} AS completed
+            INDEXED BY events_thread_turn_type_item_sequence_idx
+          WHERE completed.thread_id = ${args.threadId}
+            AND completed.turn_id = ${latestRoot.turnId}
+            AND completed.type = 'turn/completed'
+        `);
   const latestRootEnded =
-    latestRoot?.turnId != null &&
-    db
-      .select({ sequence: events.sequence })
-      .from(events)
-      .where(
-        and(
-          eq(events.threadId, args.threadId),
-          eq(events.turnId, latestRoot.turnId),
-          eq(events.type, "turn/completed"),
-          lt(events.sequence, stop.sequence),
-        ),
-      )
-      .limit(1)
-      .get() !== undefined;
+    latestRootCompletion?.sequence != null &&
+    latestRootCompletion.sequence < stop.sequence;
   const runningTurnId = latestRootEnded ? null : (latestRoot?.turnId ?? null);
   const lastEndedRootStartedAt =
     (latestRootEnded ? latestRoot : previousRoot)?.sequence ?? 0;
