@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   claimAutomationScheduledRun,
   closeAutomationRun,
+  getAutomation,
   listAutomationRuns,
   listDueAutomations,
   parseAutomationExecution,
@@ -236,8 +237,13 @@ export async function sweepDueAutomations(
     pluginDataDir: args.pluginDataDir,
     serverHostId: args.serverHostId,
   });
-  for (const automation of due) {
+  for (const candidate of due) {
     try {
+      const automation =
+        candidate.runMode === "script"
+          ? getAutomation(db, candidate.id)
+          : candidate;
+      if (!automation || automation.nextRunAt !== candidate.nextRunAt) continue;
       await processDueAutomation(bb, db, {
         threads: args.threads,
         readDecision: args.readDecision,
@@ -250,7 +256,7 @@ export async function sweepDueAutomations(
       });
     } catch (error) {
       bb.logger.error(
-        `Failed to process due automation ${automation.id}: ${errorMessage(error)}`,
+        `Failed to process due automation ${candidate.id}: ${errorMessage(error)}`,
       );
     }
   }

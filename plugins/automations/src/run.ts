@@ -287,7 +287,11 @@ export function executeScriptRun(
   db: Db,
   args: ScriptRunArgs,
 ): Promise<void> {
-  return args.scriptRuns.track(runScript(bb, db, args));
+  return args.scriptRuns.track(
+    args.automation.id,
+    args.execution.scriptFile,
+    runScript(bb, db, args),
+  );
 }
 
 async function runScript(
