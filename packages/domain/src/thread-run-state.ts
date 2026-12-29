@@ -9,6 +9,7 @@ export type ThreadTurnRequestKind =
 export const threadTurnRequestPhaseValues = [
   "sent",
   "accepted",
+  "unread",
   "unconfirmed",
 ] as const;
 export type ThreadTurnRequestPhase =
@@ -21,3 +22,5 @@ export const heldTurnCompletionStatusValues = [
 ] as const;
 export type HeldTurnCompletionStatus =
   (typeof heldTurnCompletionStatusValues)[number];
+
+export const TURN_REQUEST_RETURNED_TO_QUEUE_REASON = "returned_to_queue";

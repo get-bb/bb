@@ -1,5 +1,6 @@
 import type { ThreadEvent } from "@bb/domain";
 import {
+  TURN_REQUEST_RETURNED_TO_QUEUE_REASON,
   isBackgroundAgentTaskType,
   isBackgroundCommandTaskType,
   LOCAL_WORKFLOW_TASK_TYPE,
@@ -653,6 +654,7 @@ export function foldProjectionEvent(
   }
 
   if (decoded.type === "client/turn/rejected") {
+    if (decoded.reason === TURN_REQUEST_RETURNED_TO_QUEUE_REASON) return;
     const clientRequest = clientRequestById.get(decoded.requestId);
     if (clientRequest && rejectedClientRequestIds.has(decoded.requestId)) {
       for (const rejectedMessage of parseRejectedUsersFromClientRequest({

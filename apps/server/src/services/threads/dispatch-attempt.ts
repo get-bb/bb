@@ -906,6 +906,22 @@ async function runDispatchAttempt(
       trigger: args.trigger,
       ...(systemNotice !== null ? { systemNotice } : {}),
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
+      requeueAs: (payload.inputGroups ?? [payload.input]).map((content) => ({
+        content,
+        senderThreadId: queuedMessage.senderThreadId,
+        senderUserId: queuedMessage.senderUserId,
+        origin: queuedMessage.origin,
+        originPluginId: queuedMessage.originPluginId,
+        requestedBy: queuedMessage.requestedBy,
+        model: execution.model,
+        reasoningLevel: execution.reasoningLevel,
+        permissionMode: execution.permissionMode,
+        serviceTier: execution.serviceTier,
+        payload: queuedMessage.payload,
+        systemNotice,
+        deliveryMode: queuedMessage.deliveryMode,
+        executionInputSources,
+      })),
       beforeAppendInTransaction,
     });
   } catch (error) {
