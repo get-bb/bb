@@ -12,6 +12,14 @@ export function describeHere(people: readonly Person[]): string {
   return `${first.name} and ${people.length - 1} others are here`;
 }
 
+export function nameHere(people: readonly Person[]): string {
+  const names = people
+    .slice(0, 2)
+    .map(({ name }) => name.trim().split(/\s+/u)[0])
+    .join(", ");
+  return people.length > 2 ? `${names} +${people.length - 2}` : names;
+}
+
 export function WhoIsHere({
   thread,
   data,

@@ -1,4 +1,4 @@
-import { useNameOfOther } from "@/hooks/queries/people-queries";
+import { useOtherPerson } from "@/hooks/queries/people-queries";
 import type {
   PendingInteractionUserAnswer,
   PendingInteractionUserQuestionQuestion,
@@ -16,7 +16,7 @@ interface AnsweredQuestionRowProps {
 }
 
 export function QuestionWorkRowBody({ row }: QuestionWorkRowBodyProps) {
-  const answeredBy = useNameOfOther(row.answeredByUserId);
+  const answeredBy = useOtherPerson(row.answeredByUserId);
   if (row.lifecycle !== "answered" && row.lifecycle !== "resolving") {
     return null;
   }
@@ -30,7 +30,9 @@ export function QuestionWorkRowBody({ row }: QuestionWorkRowBodyProps) {
         />
       ))}
       {answeredBy === null ? null : (
-        <div className="text-subtle-foreground">Answered by {answeredBy}</div>
+        <div className="text-subtle-foreground">
+          Answered by {answeredBy.name}
+        </div>
       )}
     </div>
   );

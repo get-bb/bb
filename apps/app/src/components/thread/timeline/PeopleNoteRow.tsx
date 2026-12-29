@@ -1,4 +1,5 @@
-import { useNameOfOther } from "@/hooks/queries/people-queries";
+import { useOtherPerson } from "@/hooks/queries/people-queries";
+import { cn } from "@bb/shared-ui/lib/utils";
 import { copyToClipboard, copyToClipboardWithToast } from "@/lib/clipboard";
 import type { PromptTextMention } from "@bb/domain";
 import { useMemo } from "react";
@@ -10,15 +11,18 @@ const NO_MENTIONS: readonly PromptTextMention[] = [];
 const CORE = "bb";
 
 export function PeopleNoteRow({
+  continuesRun,
   senderUserId,
   text,
   timestamp,
 }: {
+  continuesRun: boolean;
   senderUserId: string;
   text: string;
   timestamp: number;
 }) {
-  const sender = useNameOfOther(senderUserId) ?? "You";
+  const sender = useOtherPerson(senderUserId);
+  const side = sender === null ? "end" : "start";
   const actions = useMemo<readonly ThreadTimelineMessageAction[]>(
     () => [
       {
@@ -38,16 +42,33 @@ export function PeopleNoteRow({
   );
   return (
     <div className="w-full" data-message-column="">
-      <div className="group/message ml-auto flex w-fit max-w-[70%] flex-col items-end">
-        <div className="mb-1 text-xs text-muted-foreground">
-          {sender} to people here
-        </div>
+      <div
+        className={cn(
+          "group/message flex w-fit max-w-[70%] flex-col",
+          side === "end" ? "ml-auto items-end" : "items-start",
+        )}
+      >
         <div className="max-w-full rounded-xl border border-dashed border-border px-4 py-2.5 text-sm leading-relaxed text-foreground">
+          {continuesRun ? null : (
+            <div className="text-xs text-muted-foreground">
+              {sender === null ? (
+                "To people here"
+              ) : (
+                <>
+                  <span className={cn("font-medium", sender.textColor)}>
+                    {sender.name}
+                  </span>{" "}
+                  to people here
+                </>
+              )}
+            </div>
+          )}
           <CollapsibleMessageText mentions={NO_MENTIONS} text={text} />
         </div>
         <MessageActionBar
           timestamp={timestamp}
-          alignment="end"
+          alignment={side}
+          underBubble
           mobileActionDisplay="overflow"
           actions={actions}
         />

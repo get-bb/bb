@@ -41,10 +41,10 @@ export function useWhoIsHere(): ReadonlyMap<string, readonly Person[]> {
   );
   return useMemo(() => {
     const here = new Map<string, Person[]>();
-    for (const { personId, threadIds } of value?.people ?? []) {
-      const person = people.find(({ id }) => id === personId);
-      if (person === undefined || personId === me?.person?.id) continue;
-      for (const threadId of threadIds)
+    for (const person of people) {
+      if (person.id === me?.person?.id) continue;
+      const seen = value?.people.find(({ personId }) => personId === person.id);
+      for (const threadId of seen?.threadIds ?? [])
         here.set(threadId, [...(here.get(threadId) ?? []), person]);
     }
     return here;

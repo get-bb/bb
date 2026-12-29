@@ -18,7 +18,12 @@ import {
   type ReactNode,
 } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { threadsQueryKey } from "@/hooks/queries/query-keys";
+import {
+  currentPersonQueryKey,
+  peopleQueryKey,
+  systemConfigQueryKey,
+  threadsQueryKey,
+} from "@/hooks/queries/query-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadQueuedMessage } from "@bb/domain";
 import {
@@ -234,6 +239,50 @@ describe("QueuedMessagesList", () => {
     expect(button.hasAttribute("disabled")).toBe(false);
     fireEvent.click(button);
     expect(onSend).toHaveBeenCalledWith("failed-row");
+  });
+
+  it("names another person before their message, on the first line", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    const me = { id: "usr_me", name: "Sawyer", isOwner: true, removedAt: null };
+    const tom = { id: "usr_tom", name: "Tom", isOwner: false, removedAt: null };
+    queryClient.setQueryData(systemConfigQueryKey(), {
+      experiments: { sharing: true },
+    });
+    queryClient.setQueryData(currentPersonQueryKey(), {
+      person: me,
+      several: true,
+    });
+    queryClient.setQueryData(peopleQueryKey(), { people: [me, tom] });
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <QueuedMessagesList
+          queuedMessages={[
+            {
+              ...makeQueuedMessage("q_tom", "Then commit it"),
+              senderUserId: tom.id,
+            },
+            { ...makeQueuedMessage("q_me", "And push"), senderUserId: me.id },
+          ]}
+          sendDisabled={false}
+          actionDisabled={false}
+          processingMessageId={null}
+          processingAction={null}
+          onSend={noop}
+          onReorder={noop}
+          onSetGroupBoundary={noop}
+          onEdit={noop}
+          onChangeSendTime={noopAsync}
+          onDelete={noop}
+        />
+      </QueryClientProvider>,
+    );
+    const names = [
+      ...container.querySelectorAll("[data-queued-message-person]"),
+    ];
+    expect(names.map((name) => name.textContent)).toEqual(["Tom"]);
+    expect(names[0]?.parentElement?.textContent).toContain("Then commit it");
   });
 
   it("labels non-user senders and refreshes their names from the thread cache", async () => {

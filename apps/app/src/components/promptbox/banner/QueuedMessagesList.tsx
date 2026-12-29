@@ -13,7 +13,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useNameOfOther } from "@/hooks/queries/people-queries";
+import { useOtherPerson } from "@/hooks/queries/people-queries";
 import {
   useSenderThreadMetadataById,
   type SenderThreadMetadata,
@@ -818,7 +818,7 @@ function QueuedMessageProcessingLine({ label }: { label: string }) {
 }
 
 const QueuedMessageRow = memo(function QueuedMessageRow({
-  senderLabel: agentOrSystem,
+  senderLabel,
   queuedMessage,
   resolveMentionLink,
   index,
@@ -838,8 +838,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
   isGroupBoundary,
   threadStatus,
 }: QueuedMessageRowProps) {
-  const otherPerson = useNameOfOther(queuedMessage.senderUserId);
-  const senderLabel = agentOrSystem ?? otherPerson;
+  const otherPerson = useOtherPerson(queuedMessage.senderUserId);
   const actionsRef = useRef<HTMLDivElement>(null);
   const focusActionsOnExpandRef = useRef(false);
   useLayoutEffect(() => {
@@ -931,6 +930,18 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
           )}
         >
           <div className="flex min-w-0 items-center gap-1">
+            {otherPerson === null || senderLabel !== null ? null : (
+              <span
+                data-queued-message-person=""
+                className={cn(
+                  "mr-1 max-w-[40%] shrink-0 truncate font-medium",
+                  compact ? "text-xs leading-4" : "text-sm leading-5",
+                  otherPerson.textColor,
+                )}
+              >
+                {otherPerson.name}
+              </span>
+            )}
             <QueuedMessagePreview
               compact={compact}
               queuedMessage={queuedMessage}

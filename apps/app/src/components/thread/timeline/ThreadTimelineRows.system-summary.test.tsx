@@ -54,7 +54,7 @@ it("shows what people write to each other as a message", () => {
     senderUserId: "usr_me",
   } as TimelineRow);
   expect(screen.getByText("Is the plan ok?")).toBeTruthy();
-  expect(screen.getByText("You to people here")).toBeTruthy();
+  expect(screen.getByText("To people here")).toBeTruthy();
   expect(screen.queryByText("Message to people here")).toBeNull();
 });
 

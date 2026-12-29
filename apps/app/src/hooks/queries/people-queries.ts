@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { setMembership, useIsMember } from "@/lib/membership";
+import { personTextColor } from "@/lib/person-color";
 import { sdk } from "@/lib/sdk";
 import {
   currentPersonQueryKey,
@@ -42,13 +43,25 @@ export function useMembershipSync(): void {
   useEffect(() => setMembership(isMember), [isMember]);
 }
 
-export function useNameOfOther(userId: string | undefined): string | null {
-  const { data: me } = useCurrentPerson();
+export interface OtherPerson {
+  name: string;
+  textColor: string;
+}
+
+const NAME_IS_LOADING = "\u00a0";
+
+export function useOtherPerson(userId: string | undefined): OtherPerson | null {
+  const myId = useCurrentPerson().data?.person?.id;
+  const isOther = userId !== undefined && myId !== undefined && userId !== myId;
   const { data } = useQuery({
     queryKey: peopleQueryKey(),
     queryFn: ({ signal }) => sdk.experimental_people.list({ signal }),
-    enabled: userId !== undefined && me?.several === true,
+    enabled: isOther,
   });
-  if (userId === undefined || userId === me?.person?.id) return null;
-  return data?.people.find(({ id }) => id === userId)?.name ?? null;
+  if (!isOther) return null;
+  if (data === undefined) return { name: NAME_IS_LOADING, textColor: "" };
+  return {
+    name: data.people.find(({ id }) => id === userId)?.name ?? "Someone",
+    textColor: personTextColor(data.people, userId),
+  };
 }

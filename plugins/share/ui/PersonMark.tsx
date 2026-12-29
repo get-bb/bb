@@ -1,10 +1,11 @@
 import { cn } from "@/lib/utils";
+import { usePeople } from "../people";
 
 const COLORS = [
   "bg-blue-500/20",
   "bg-green-500/20",
-  "bg-amber-500/20",
   "bg-pink-500/20",
+  "bg-amber-500/20",
   "bg-violet-500/20",
   "bg-cyan-500/20",
 ];
@@ -25,17 +26,14 @@ export function PersonMark({
   person: { id: string; name: string };
   small?: boolean;
 }) {
-  const sum = [...id].reduce(
-    (total, letter) => (total * 31 + letter.charCodeAt(0)) % 9973,
-    7,
-  );
+  const place = usePeople().findIndex((other) => other.id === id);
   return (
     <span
       aria-hidden
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-medium text-foreground",
         small ? "size-4 text-2xs" : "size-7 text-xs",
-        COLORS[sum % COLORS.length],
+        COLORS[Math.max(0, place) % COLORS.length],
       )}
     >
       {initialsOf(name)}

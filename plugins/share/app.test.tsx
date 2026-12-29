@@ -13,7 +13,7 @@ import { closeShare, openQuestions, openShare } from "./dialog";
 import { closeNote, toggleNote } from "./notes";
 import type { Access, Me, Person, SharingClient } from "./people";
 import { describeChange } from "./ui/AccessLog";
-import { describeHere } from "./ui/WhoIsHere";
+import { describeHere, nameHere } from "./ui/WhoIsHere";
 
 const app = await loadPluginApp(() => import("./app"));
 const overlay = app.appOverlays[0]!;
@@ -378,6 +378,9 @@ it("says who is here and what changed in plain words", () => {
   expect(describeHere([sam])).toBe("Sam is here");
   expect(describeHere([sam, priya])).toBe("Sam and Priya are here");
   expect(describeHere([sam, priya, olivia])).toBe("Sam and 2 others are here");
+  expect(nameHere([olivia])).toBe("Olivia");
+  expect(nameHere([sam, priya])).toBe("Sam, Priya");
+  expect(nameHere([sam, priya, olivia])).toBe("Sam, Priya +1");
   expect(
     describeChange({
       id: 1,

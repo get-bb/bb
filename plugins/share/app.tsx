@@ -22,7 +22,7 @@ import { PeopleNoteBox } from "./ui/PeopleNoteBox";
 import { PeoplePage } from "./ui/PeoplePage";
 import { Asks } from "./ui/Questions";
 import { ShareDialog } from "./ui/ShareDialog";
-import { describeHere, WhoIsHere } from "./ui/WhoIsHere";
+import { describeHere, nameHere, WhoIsHere } from "./ui/WhoIsHere";
 
 const PERSONAL_PROJECT = "proj_personal";
 
@@ -126,12 +126,8 @@ export default definePlugin({
       item({ data: here, thread }) {
         const people = here.get(thread.id);
         if (people === undefined) return null;
-        const [first] = people;
         return {
-          label:
-            people.length === 1 && first !== undefined
-              ? first.name
-              : `${people.length} here`,
+          label: nameHere(people),
           detail: describeHere(people),
           icon: "UserRound",
           run: () => openShare({ threadId: thread.id }),

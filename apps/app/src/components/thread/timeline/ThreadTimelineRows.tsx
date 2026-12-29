@@ -98,6 +98,7 @@ import {
 } from "./TimelineTitleView.js";
 import { WorkRowBody } from "./TimelineRowDetails.js";
 import { PeopleNoteRow } from "./PeopleNoteRow.js";
+import { useOtherPerson } from "@/hooks/queries/people-queries";
 import { ToolCallDetailBlock } from "./ToolCallDetailBlock.js";
 import { TimelineDetailScroll } from "./TimelineDetailScroll.js";
 import { Button } from "@bb/shared-ui/button";
@@ -241,6 +242,7 @@ interface TimelineRowsListProps {
 interface TimelineRowViewProps {
   activeLatestBundleId: string | null;
   compactActivityIntents: boolean;
+  continuesRun: boolean;
   isLatestActionableMessage: boolean;
   isStreamingMessage: boolean;
   row: ThreadTimelineViewRow;
@@ -349,6 +351,7 @@ type TimelineRowsListItem =
     };
 
 interface ConversationRowProps {
+  continuesRun: boolean;
   row: TimelineConversationViewRow;
   showAssistantMessageActions: boolean;
 }
@@ -431,6 +434,7 @@ function areTimelineRowViewPropsEqual(
 ): boolean {
   return (
     previous.compactActivityIntents === next.compactActivityIntents &&
+    previous.continuesRun === next.continuesRun &&
     previous.isLatestActionableMessage === next.isLatestActionableMessage &&
     previous.isStreamingMessage === next.isStreamingMessage &&
     previous.scopeActive === next.scopeActive &&
@@ -735,6 +739,7 @@ function findLastActionableUserMessageId(
 }
 
 function ConversationRow({
+  continuesRun,
   isLatestActionableMessage,
   isStreamingMessage,
   row,
@@ -742,6 +747,7 @@ function ConversationRow({
 }: ConversationRowStateProps) {
   return (
     <ConversationRowContent
+      continuesRun={continuesRun}
       row={row}
       showAssistantMessageActions={showAssistantMessageActions}
       mobileActionDisplay={isLatestActionableMessage ? "inline" : "overflow"}
@@ -844,6 +850,7 @@ function isEditableUserMessage(row: TimelineUserConversationRow): boolean {
 }
 
 const ConversationRowContent = memo(function ConversationRowContent({
+  continuesRun,
   row,
   showAssistantMessageActions,
   mobileActionDisplay,
@@ -865,6 +872,8 @@ const ConversationRowContent = memo(function ConversationRowContent({
   const senderThreadMetadata = useSenderThreadMetadata(
     row.role === "user" ? row.senderThreadId : null,
   );
+  const isFromOther =
+    useOtherPerson(row.role === "user" ? row.senderUserId : undefined) !== null;
   const attachments = row.attachments;
   const messageImageUrls = useMemo(
     () =>
@@ -934,7 +943,11 @@ const ConversationRowContent = memo(function ConversationRowContent({
   if (row.role === "user") {
     return (
       <>
-        <MessageMetadata placement="above" {...metadata} />
+        <MessageMetadata
+          placement="above"
+          isFromOther={isFromOther}
+          {...metadata}
+        />
         <ConversationMessageContent
           attachments={row.attachments}
           initiator={row.initiator}
@@ -947,6 +960,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
           onTitleAction={onTitleAction}
           senderThreadId={row.senderThreadId}
           senderUserId={row.senderUserId}
+          continuesRun={continuesRun}
           senderThreadProjectId={senderThreadMetadata?.projectId}
           senderThreadTitle={senderThreadMetadata?.title ?? null}
           senderIsPluginSideChat={isPluginSideChatSenderThread(
@@ -1654,6 +1668,7 @@ function SentThreadMessageRow({
 function TimelineRowView({
   activeLatestBundleId,
   compactActivityIntents,
+  continuesRun,
   isLatestActionableMessage,
   isStreamingMessage,
   row,
@@ -1679,6 +1694,7 @@ function TimelineRowView({
   if (row.kind === "conversation") {
     return (
       <ConversationRow
+        continuesRun={continuesRun}
         isLatestActionableMessage={isLatestActionableMessage}
         isStreamingMessage={isStreamingMessage}
         row={row}
@@ -1695,6 +1711,7 @@ function TimelineRowView({
   ) {
     return (
       <PeopleNoteRow
+        continuesRun={continuesRun}
         senderUserId={row.senderUserId}
         text={row.detail ?? ""}
         timestamp={row.startedAt}
@@ -2118,6 +2135,30 @@ export function buildTimelineRowsListItems({
   return items;
 }
 
+function writerOf(item: TimelineRowsListItem | undefined): string | undefined {
+  if (item?.kind !== "row") return undefined;
+  const { row } = item;
+  if (row.kind === "conversation") {
+    return row.role === "user" && row.initiator === "user"
+      ? row.senderUserId
+      : undefined;
+  }
+  return row.kind === "system" &&
+    row.systemKind === "operation" &&
+    row.operationKind === "generic" &&
+    row.senderUserId !== undefined
+    ? `note:${row.senderUserId}`
+    : undefined;
+}
+
+function continuesRunOfWriter(
+  items: readonly TimelineRowsListItem[],
+  index: number,
+): boolean {
+  const writer = writerOf(items[index]);
+  return writer !== undefined && writer === writerOf(items[index - 1]);
+}
+
 interface TimelineRowItemProps extends TimelineRowViewProps {
   itemRef: TimelineWindowedItemRenderState["itemRef"];
   live: boolean;
@@ -2358,6 +2399,7 @@ function TimelineRowsList({
                 live={index === items.length - 1}
                 windowingEnabled={windowedState.windowingEnabled}
                 activeLatestBundleId={activeLatestBundleId}
+                continuesRun={continuesRunOfWriter(items, index)}
                 row={item.row}
                 scopeActive={scopeActive}
                 showAssistantMessageActions={showAssistantMessageActions}
