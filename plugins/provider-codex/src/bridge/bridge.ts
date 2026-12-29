@@ -1176,6 +1176,7 @@ function isAtLeast(version: string | null, minimum: string): boolean {
 
 async function readCurrentProvider(
   connection: CodexAppServerConnection,
+  timeoutMs: number = CHILD_REQUEST_TIMEOUT_MS,
 ): Promise<string> {
   const result = await connection.request({
     method: "config/read",
@@ -1183,10 +1184,12 @@ async function readCurrentProvider(
     resultSchema: z.object({
       config: z.object({ model_provider: z.string().nullish() }),
     }),
-    timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
+    timeoutMs,
   });
   return result.config.model_provider ?? "openai";
 }
+
+const DEFER_TOOLS_CHECK_TIMEOUT_MS = 2_000;
 
 async function canDeferTools(
   connection: CodexAppServerConnection,
@@ -1200,11 +1203,22 @@ async function canDeferTools(
   ) {
     return false;
   }
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, DEFER_TOOLS_CHECK_TIMEOUT_MS, null);
+  });
   try {
-    const [provider, catalog] = await Promise.all([
-      readCurrentProvider(connection),
-      loadModelCatalog(connection, SESSION_MODEL_CATALOG_TIMEOUT_MS),
+    const answers = await Promise.race([
+      Promise.all([
+        readCurrentProvider(connection, DEFER_TOOLS_CHECK_TIMEOUT_MS),
+        loadModelCatalog(connection, DEFER_TOOLS_CHECK_TIMEOUT_MS),
+      ]),
+      timeout,
     ]);
+    if (answers === null) {
+      return false;
+    }
+    const [provider, catalog] = answers;
     return (
       isManagedProvider(provider) &&
       [...catalog.models, ...catalog.selectedOnlyModels].some(
@@ -1213,6 +1227,8 @@ async function canDeferTools(
     );
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

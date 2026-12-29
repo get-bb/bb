@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import type { JsonValue } from "@get-bb/plugin/provider-bridge";
@@ -115,12 +116,18 @@ async function construct(
   return (response.result as { providerThreadId: string }).providerThreadId;
 }
 
-function sentTools(method: string): unknown {
+function sent(
+  method: string,
+): { method: string; params: { dynamicTools?: unknown } }[] {
   return readFileSync(requestLogPath, "utf8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line))
-    .find((request) => request.method === method)?.params.dynamicTools;
+    .filter((request) => request.method === method);
+}
+
+function sentTools(method: string): unknown {
+  return sent(method)[0]?.params.dynamicTools;
 }
 
 it.each(["openai", "bb-account-pool", null])(
@@ -158,6 +165,54 @@ it.each([
   await construct("thread/start");
   expect(sentTools("thread/start")).toEqual([ASK, RUN]);
 });
+
+const NEVER_MS = 600_000;
+
+it.each([
+  ["config/read never answers", { configReadDelayMs: NEVER_MS }],
+  ["model/list never answers", { modelListDelayMs: NEVER_MS }],
+  [
+    "the answers together take longer than the limit",
+    { configReadDelayMs: 1_200, modelListDelayMs: 1_200 },
+  ],
+  [
+    "both answers come after the limit",
+    { configReadDelayMs: 2_300, modelListDelayMs: 2_300 },
+  ],
+])(
+  "starts with every tool in full, and then works, when %s",
+  async (_why, script) => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      codexIs({ version: "0.180.0", ...script });
+      const startedAt = performance.now();
+      const providerThreadId = await construct("thread/start");
+      expect(performance.now() - startedAt).toBeLessThan(4_000);
+      expect(sentTools("thread/start")).toEqual([ASK, RUN]);
+
+      await delay(700);
+      harness.sendRequest(2, "turn/start", {
+        threadId: THREAD_ID,
+        providerThreadId,
+        clientRequestId: "creq_a2b3c4d5e6",
+        input: [{ type: "text", text: "Hello", mentions: [] }],
+        options: OPTIONS,
+      });
+      expect((await harness.waitForResponse(2)).error).toBeUndefined();
+      await vi.waitFor(() =>
+        expect(JSON.stringify(harness.messages)).toContain(
+          "hello from codex turn",
+        ),
+      );
+      expect(sent("thread/start")).toHaveLength(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  },
+  15_000,
+);
 
 it.each(["thread/resume", "thread/fork"] as const)(
   "leaves the tools as they were on %s",
