@@ -9,7 +9,7 @@ import {
   isNull,
   placeholder,
 } from "drizzle-orm";
-import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { PERSONAL_PROJECT_ID, createOrderKeyAfter, createOrderKeyBetween } from "@bb/domain";
 import type {
   DbConnection,
   DbQueryConnection,
@@ -19,7 +19,6 @@ import type { DbNotifier } from "../notifier.js";
 import { projects, projectSources } from "../schema.js";
 import { createProjectId, createProjectSourceId } from "../ids.js";
 import { toProjectSource } from "./project-sources.js";
-import { createOrderKeyAfter, createOrderKeyBetween } from "./order-keys.js";
 
 export interface CreateProjectLocalPathSourceInput {
   type: "local_path";

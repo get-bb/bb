@@ -1,5 +1,3 @@
-import { nextPersistedRetryAt, persistedRetryExhausted } from "@bb/db";
-
 const MINUTE_MS = 60_000;
 
 export const TEARDOWN_RETRY_DELAYS_MS: readonly number[] = [
@@ -59,3 +57,4 @@ export function teardownNeedsRecovery(teardown: {
     persistedRetryExhausted(TEARDOWN_RETRY_DELAYS_MS, teardown.teardownAttempt)
   );
 }
+import { nextPersistedRetryAt, persistedRetryExhausted } from "@bb/domain";

@@ -7,7 +7,6 @@ import {
   getLatestHostAttemptForLaunchKey,
   insertHost,
   listActiveSessionIdsForHost,
-  persistedRetryExhausted,
   retryFailedEnvironmentTeardownsOnHost,
 } from "@bb/db";
 import { handleHostRemoved } from "../../internal/session-owner-side-effects.js";
@@ -33,7 +32,12 @@ import {
   machineHasPendingThreads,
   updateHost,
 } from "@bb/db";
-import { jsonValueSchema, type Host, type JsonValue } from "@bb/domain";
+import {
+  jsonValueSchema,
+  type Host,
+  type JsonValue,
+  persistedRetryExhausted,
+} from "@bb/domain";
 import type { HostRemovalResponse } from "@bb/server-contract";
 import type {
   PluginMachineProviderCreateResult,

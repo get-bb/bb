@@ -1,10 +1,10 @@
+import { createOrderKeyAfter } from "@bb/domain";
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { ProjectSourceFolder } from "@bb/domain";
 import type { DbConnection, DbQueryConnection } from "../connection.js";
 import type { DbNotifier } from "../notifier.js";
 import { projectSourceFolders, projectSources } from "../schema.js";
 import { createProjectSourceFolderId } from "../ids.js";
-import { createOrderKeyAfter } from "./order-keys.js";
 
 const FIRST_FOLDER_SORT_KEY = "V";
 

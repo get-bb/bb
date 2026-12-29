@@ -7,12 +7,7 @@ import { emitPluginEnvironmentRemoved } from "../plugins/plugin-thread-events.js
 import { withHostCleanup } from "../hosts/cleanup-context.js";
 import { preservePathPluginsInside } from "../plugins/path-plugin-preservation.js";
 import { findHostDataDir } from "../lib/entity-lookup.js";
-import {
-  getLatestThreadSequence,
-  nextPersistedRetryAt,
-  persistedRetryExhausted,
-  updateThread,
-} from "@bb/db";
+import { getLatestThreadSequence, updateThread } from "@bb/db";
 import {
   TEARDOWN_RETRY_DELAYS_MS,
   needsRecoveryMessage,
@@ -92,6 +87,8 @@ import {
   type SystemThreadProvisioningStatus,
   type ThreadStatus,
   threadScope,
+  nextPersistedRetryAt,
+  persistedRetryExhausted,
 } from "@bb/domain";
 import {
   type OperationResponse,

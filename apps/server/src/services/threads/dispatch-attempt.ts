@@ -35,6 +35,8 @@ import {
   type Thread,
   type ThreadCreateOrigin,
   type ThreadQueuedMessage,
+  resolveDispatchAuthor,
+  type DispatchAuthor,
 } from "@bb/domain";
 import type { SendMessageRequest } from "@bb/server-contract";
 import type {
@@ -109,10 +111,6 @@ import {
   sendThreadMessage,
   type SendThreadMessageTransactionPreflight,
 } from "./thread-send.js";
-import {
-  resolveDispatchAuthor,
-  type DispatchAuthor,
-} from "./dispatch-author.js";
 import type { TurnRequestRetryMarker } from "./thread-events.js";
 import { restoreInterruptedThreadStartupRequest } from "./thread-provisioning.js";
 import { markTurnTraceSpan } from "../system/turn-trace.js";

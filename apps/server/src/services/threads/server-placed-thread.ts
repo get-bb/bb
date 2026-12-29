@@ -1,3 +1,4 @@
+import { type DispatchAuthor } from "@bb/domain";
 import {
   getThread,
   hasStoredProviderTurnCompletedSince,
@@ -22,7 +23,6 @@ import {
   SERVER_PLACEMENT_HOST_ID,
   type ServerBridgeRuntime,
 } from "../providers/server-bridge-runtime.js";
-import type { DispatchAuthor } from "./dispatch-author.js";
 import {
   finishThreadLifecycleInBackground,
   runThreadLifecycle,

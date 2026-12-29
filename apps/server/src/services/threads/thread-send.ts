@@ -14,6 +14,7 @@ import type {
 import {
   flattenPromptInputGroups,
   isStandaloneBuiltinClearCommand,
+  resolveDispatchAuthor,
 } from "@bb/domain";
 import type { SendMessageRequest } from "@bb/server-contract";
 import { renderTemplate } from "@bb/templates";
@@ -45,7 +46,6 @@ import {
   dispatchTurnDuringReprovision,
   requireReadyThreadEnvironment,
 } from "./thread-turn-dispatch.js";
-import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { resolvePermissionEscalation } from "./thread-runtime-config.js";
 import { resolveThreadRuntimeState } from "./thread-runtime-display.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";

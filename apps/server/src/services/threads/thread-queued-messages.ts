@@ -3,6 +3,7 @@ import {
   queuedMessageSystemNoticeSchema,
   queuedMessageWaitingOnSchema,
   threadQueuedMessageSchema,
+  resolveDispatchAuthor,
 } from "@bb/domain";
 import type {
   PermissionMode,
@@ -19,7 +20,6 @@ import type {
 } from "@bb/domain";
 import { z } from "zod";
 import { ApiError } from "../../errors.js";
-import { resolveDispatchAuthor } from "./dispatch-author.js";
 
 interface StoredQueuedThreadMessageRow {
   origin: ThreadCreateOrigin | null;

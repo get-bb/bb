@@ -1,7 +1,7 @@
+import { persistedRetryExhausted } from "@bb/domain";
 import {
   deleteSweepItemFailuresAfterAttempts,
   listAllSweepItemFailures,
-  persistedRetryExhausted,
 } from "@bb/db";
 import {
   publicApiRoutes,

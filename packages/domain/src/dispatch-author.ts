@@ -1,4 +1,5 @@
-import type { StartedOnBehalfOf, ThreadTurnInitiator } from "@bb/domain";
+import type { StartedOnBehalfOf } from "./started-on-behalf-of.js";
+import type { ThreadTurnInitiator } from "./thread-events.js";
 
 interface ResolveDispatchAuthorArgs {
   retrying: boolean;

@@ -27,6 +27,7 @@ import {
   type PromptInput,
   type Thread,
   type ThreadEvent,
+  resolveDispatchAuthor,
 } from "@bb/domain";
 import type {
   EditMessageRequest,
@@ -49,7 +50,6 @@ import {
   buildExecutionOptions,
   buildThreadStartCommand,
 } from "./thread-commands.js";
-import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { resolvePermissionEscalation } from "./thread-runtime-config.js";
 import { requireReadyThreadEnvironment } from "./thread-turn-dispatch.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";

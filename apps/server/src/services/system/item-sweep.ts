@@ -1,8 +1,8 @@
+import { persistedRetryExhausted } from "@bb/domain";
 import {
   deleteSweepItemFailures,
   getSweepItemFailure,
   listSweepItemFailures,
-  persistedRetryExhausted,
   upsertSweepItemFailure,
 } from "@bb/db";
 import type { AppDeps } from "../../types.js";

@@ -35,10 +35,7 @@ import type {
   ThreadStatus,
   ThreadVisibility,
 } from "@bb/domain";
-import {
-  resolveEnvironmentHostLifecycle,
-  threadSearchSourceKindSchema,
-} from "@bb/domain";
+import { resolveEnvironmentHostLifecycle, threadSearchSourceKindSchema, createOrderKeyBetween } from "@bb/domain";
 import type { DbConnection, DbTransaction } from "../connection.js";
 import type { DbQueryConnection } from "../connection.js";
 import type { DbNotifier } from "../notifier.js";
@@ -53,7 +50,6 @@ import {
   threads,
 } from "../schema.js";
 import { createThreadId } from "../ids.js";
-import { createOrderKeyBetween } from "./order-keys.js";
 import { insertThreadPluginMetadata } from "./thread-plugin-metadata.js";
 
 type ThreadWriteConnection = DbConnection | DbTransaction;

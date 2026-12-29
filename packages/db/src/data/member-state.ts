@@ -1,3 +1,4 @@
+import { createOrderKeyBetween } from "@bb/domain";
 import { and, eq, sql } from "drizzle-orm";
 import type { DbConnection, DbQueryConnection } from "../connection.js";
 import { createMemberThreadSectionId } from "../ids.js";
@@ -12,7 +13,6 @@ import type {
   RenameThreadSectionResult,
   ThreadSectionMutationResult,
 } from "./thread-sections.js";
-import { createOrderKeyBetween } from "./order-keys.js";
 import type { ReplaceThreadTabsResult } from "./thread-tabs.js";
 import {
   listActiveVisiblePinnedThreadRoots,

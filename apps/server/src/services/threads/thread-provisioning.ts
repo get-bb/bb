@@ -27,6 +27,7 @@ import {
   type Thread,
   type ThreadTurnInitiator,
   type TurnRequestTarget,
+  type DispatchAuthor,
 } from "@bb/domain";
 import type { StartedOnBehalfOf } from "@bb/domain";
 import type { AppDeps } from "../../types.js";
@@ -40,7 +41,6 @@ import {
   type TurnRequestRetryMarker,
 } from "./thread-events.js";
 import { requestThreadStart } from "./thread-lifecycle.js";
-import type { DispatchAuthor } from "./dispatch-author.js";
 import { resolvePermissionEscalation } from "./thread-runtime-config.js";
 import {
   createThreadStartup,

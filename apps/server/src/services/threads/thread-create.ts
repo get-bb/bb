@@ -19,6 +19,7 @@ import {
   type Thread,
   type ThreadOriginKind,
   type ThreadVisibility,
+  resolveDispatchAuthor,
 } from "@bb/domain";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { assertProviderAcceptsPromptActions } from "../providers/provider-plan-command.js";
@@ -70,7 +71,6 @@ import {
   type ThreadCreateServiceRequestInput,
   type ThreadCreateServiceRequest,
 } from "./thread-create-request.js";
-import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { isServerPlacedProvider } from "./server-placed-thread.js";
 import { buildWhereHintInput } from "./where-hint.js";
 import { startThreadTitleGeneration } from "./thread-metadata-inference.js";

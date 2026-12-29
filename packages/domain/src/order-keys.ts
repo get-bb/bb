@@ -29,7 +29,11 @@ function requireOrderKeyDigit(index: number): string {
   return digit;
 }
 
-function getOrderKeyDigit(key: string, index: number, fallback: number): number {
+function getOrderKeyDigit(
+  key: string,
+  index: number,
+  fallback: number,
+): number {
   if (index >= key.length) {
     return fallback;
   }
