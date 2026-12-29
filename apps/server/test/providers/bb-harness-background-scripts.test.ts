@@ -270,6 +270,52 @@ describe.skipIf(process.platform === "win32")(
       expect((await readFile(log, "utf8")).trim()).toBe("begun");
     }, 180_000);
 
+    it("opens no turn while its thread is archived, and tells the thread once after it is back", async () => {
+      const thread = await createServerPlacedThread(
+        harness,
+        BB_HARNESS_PROVIDER_ID,
+        scriptLine(
+          `${AT_ONCE}\nawait tools.wait({ seconds: 3 });\nreturn "kept for later";`,
+        ),
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      await waitFor(
+        "the script to be a background task",
+        async () => (await tasksOf(thread.id)).length === 1,
+        SLOW,
+      );
+      await api<unknown>(
+        harness,
+        "POST",
+        `/threads/${thread.id}/archive-all`,
+        {},
+      );
+      await waitFor(
+        "the script to end",
+        () => taskRows(thread.id, "item/backgroundTask/completed").length === 1,
+        SLOW,
+      );
+      await new Promise((done) => setTimeout(done, 4_000));
+      expect(taskRows(thread.id, "turn/started")).toHaveLength(1);
+      expect(providerInputs(thread.id)).toEqual([]);
+
+      await api<unknown>(
+        harness,
+        "POST",
+        `/threads/${thread.id}/unarchive`,
+        {},
+      );
+      await waitFor(
+        "the turn the notice opened to end",
+        () => completedTurns(harness, thread.id).length === 2,
+        SLOW,
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      expect(providerInputs(thread.id)).toEqual([
+        expect.stringContaining("kept for later"),
+      ]);
+    }, 120_000);
+
     it("goes on when the person stops the thread's turn, which is not the script's", async () => {
       const code = [
         AT_ONCE,
