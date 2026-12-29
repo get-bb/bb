@@ -88,7 +88,7 @@ export function createConfigEdits({
       const waiting = edits.filter((edit) => isWaiting(edit, saved));
       if (waiting.length < edits.length) change(waiting);
     },
-    updateGeneral(patch: Partial<AppSettings>): void {
+    updateGeneral(patch: Partial<AppSettings>): Promise<unknown> {
       const edit = add("generalSettings", patch);
       general = general.then(() =>
         save(
@@ -101,6 +101,7 @@ export function createConfigEdits({
           "Failed to update general settings.",
         ),
       );
+      return general;
     },
     updateExperiments(updates: ExperimentUpdates): void {
       const edit = add("experiments", updates);

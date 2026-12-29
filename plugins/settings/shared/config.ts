@@ -45,7 +45,7 @@ export function useSystemConfig(): SystemConfig | null {
 
 export function useUpdateGeneralSettings(): (
   patch: Partial<AppSettings>,
-) => void {
+) => Promise<unknown> {
   const edits = editsFor(useService(System));
   return edits.updateGeneral;
 }

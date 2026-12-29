@@ -16,7 +16,6 @@ export { AppearanceSettings } from "./sections/appearance";
 export { FilesSettings, KeepLocalOpenTargetsLoaded } from "./sections/files";
 export { GeneralSettings } from "./sections/general";
 export { InstalledPluginsSettings } from "./sections/installed-plugins";
-export { ProvidersSettings } from "./sections/providers";
 
 export function PeopleSettings() {
   return <PluginPageSettingsSections page="people" />;

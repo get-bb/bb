@@ -119,9 +119,9 @@ export default function CommunitySettings() {
   return (
     <CommunitySettingsSection
       setupGuideDisabled={disabled}
-      onReplaySetupGuide={() =>
-        updateGeneralSettings({ onboardingCompletedAt: null })
-      }
+      onReplaySetupGuide={() => {
+        void updateGeneralSettings({ onboardingCompletedAt: null });
+      }}
     />
   );
 }

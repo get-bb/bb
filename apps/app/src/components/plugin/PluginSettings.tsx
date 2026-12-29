@@ -46,7 +46,7 @@ import { invalidateMachineProviders } from "@/hooks/cache-owners/system-cache-ef
 import {
   SETTINGS_DROPDOWN_CONTENT_CLASS,
   SETTINGS_DROPDOWN_TRIGGER_CLASS,
-} from "@/components/settings/settings-dropdown";
+} from "@bb/shared-ui/settings-dropdown";
 
 const MULTILINE_MIN_ROWS = 6;
 const MULTILINE_MAX_ROWS = 24;

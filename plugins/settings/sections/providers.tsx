@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   defaultAppSettings,
   IDLE_PROVIDER_SESSION_TIMEOUT_MINUTES,
+  providerInfoSchema,
   type AppSettings,
   type CompletedTurnDisplay,
   type ProviderInfo,
@@ -26,30 +28,83 @@ import {
   SettingsSection,
   SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
-import { ProviderIcon } from "@/components/plugin/ProviderIcon";
-import { useSetProviderEnabled } from "@/hooks/mutations/provider-mutations";
-import { useSystemProviders } from "@/hooks/queries/system-queries";
-import { useSystemProviderCatalog } from "@/hooks/queries/system-settings-queries";
 import {
   SETTINGS_DROPDOWN_CONTENT_CLASS,
   SETTINGS_DROPDOWN_TRIGGER_CLASS,
-} from "./settings-dropdown";
+} from "@bb/shared-ui/settings-dropdown";
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "@/components/ui/sortable-settings-rows";
+} from "@bb/shared-ui/sortable-settings-rows";
+import { Providers } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
+import { ProviderIcon } from "@get-bb/plugin/ui";
+import { useSystemConfig, useUpdateGeneralSettings } from "../shared/config";
+import { readAgainOn, withQueries } from "../shared/queries";
+import { remembered } from "../shared/remembered";
+
+const LIST_KEY = ["providers", "list"];
+const CATALOG_KEY = ["providers", "catalog"];
+const lastProviders = remembered("providers", providerInfoSchema.array());
+const providerChanges = readAgainOn(
+  "config-changed",
+  "provider-registrations-changed",
+  "host-connected",
+  "host-disconnected",
+  "provider-cli-status-changed",
+);
+
+function useProviders() {
+  const providers = useService(Providers);
+  return useQuery({
+    queryKey: LIST_KEY,
+    queryFn: async ({ signal }) => {
+      const list = await providers.list({ signal });
+      lastProviders.write(list);
+      return list;
+    },
+    staleTime: 60_000,
+    placeholderData: () => {
+      const last = lastProviders.read();
+      return last?.length ? last : undefined;
+    },
+    meta: providerChanges,
+  });
+}
+
+function useProviderCatalog() {
+  const providers = useService(Providers);
+  return useQuery({
+    queryKey: CATALOG_KEY,
+    queryFn: () => providers.catalog(),
+    meta: providerChanges,
+  });
+}
+
+function useSetProviderEnabled() {
+  const providers = useService(Providers);
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorMessage: "Could not change provider availability." },
+    mutationFn: ({
+      providerId,
+      enabled,
+    }: {
+      providerId: string;
+      enabled: boolean;
+    }) => providers.setEnabled(providerId, enabled),
+    onSuccess: async (catalog) => {
+      queryClient.setQueryData(CATALOG_KEY, catalog);
+      await queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    },
+  });
+}
 
 function idleTimeoutLabel(minutes: number): string {
   return minutes === 0 ? "ASAP" : `${minutes} minutes`;
 }
 
-interface ProvidersSettingsSectionProps {
-  disabled: boolean;
-  generalSettings: AppSettings;
-  onGeneralSettingsChange: (
-    patch: Partial<AppSettings>,
-  ) => Promise<unknown> | void;
-}
+type OnGeneralSettingsChange = ReturnType<typeof useUpdateGeneralSettings>;
 
 function applyProviderOrder(
   providers: readonly ProviderInfo[],
@@ -174,7 +229,7 @@ interface SortableProviderRowProps {
   disabled: boolean;
   generalSettings: AppSettings;
   index: number;
-  onGeneralSettingsChange: ProvidersSettingsSectionProps["onGeneralSettingsChange"];
+  onGeneralSettingsChange: OnGeneralSettingsChange;
   provider: ProviderInfo;
   onDisable: () => void;
 }
@@ -238,7 +293,7 @@ function SortableProviderRow({
 interface CompletedTurnDisplayRowProps {
   disabled: boolean;
   generalSettings: AppSettings;
-  onGeneralSettingsChange: ProvidersSettingsSectionProps["onGeneralSettingsChange"];
+  onGeneralSettingsChange: OnGeneralSettingsChange;
   provider: ProviderInfo;
 }
 
@@ -275,13 +330,13 @@ function CompletedTurnDisplayRow({
   );
 }
 
-export function ProvidersSettingsSection({
-  disabled,
-  generalSettings,
-  onGeneralSettingsChange,
-}: ProvidersSettingsSectionProps) {
-  const providersQuery = useSystemProviders();
-  const catalogQuery = useSystemProviderCatalog();
+function ProvidersSettings() {
+  const config = useSystemConfig();
+  const disabled = config === null;
+  const generalSettings = config?.generalSettings ?? defaultAppSettings;
+  const onGeneralSettingsChange = useUpdateGeneralSettings();
+  const providersQuery = useProviders();
+  const catalogQuery = useProviderCatalog();
   const setEnabled = useSetProviderEnabled();
   const catalog = catalogQuery.data ?? [];
   const disabledProviders = catalog.filter(
@@ -297,17 +352,8 @@ export function ProvidersSettingsSection({
     const next = reorderProviderIds(ids, activeId, overId);
     if (next === null) return;
     setOptimisticOrder(next);
-    let write: Promise<unknown> | void;
-    try {
-      write = onGeneralSettingsChange({
-        providerOrder: next,
-      });
-    } catch {
-      setOptimisticOrder(null);
-      return;
-    }
-    void Promise.resolve(write)
-      .catch(() => undefined)
+    void onGeneralSettingsChange({ providerOrder: next })
+      .then(() => providersQuery.refetch())
       .finally(() => setOptimisticOrder(null));
   };
 
@@ -470,3 +516,5 @@ export function ProvidersSettingsSection({
     </>
   );
 }
+
+export default withQueries(ProvidersSettings);

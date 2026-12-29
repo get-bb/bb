@@ -43,7 +43,7 @@ it("shows a change at once and keeps it until bb has read it back", async () => 
 it("does not bring back a value that changed elsewhere later", async () => {
   const { edits, read } = setup();
   read(config);
-  edits.updateGeneral({ earlyAdopter: true });
+  void edits.updateGeneral({ earlyAdopter: true });
   await flush();
   const elsewhere = {
     ...config,
@@ -68,8 +68,8 @@ it("goes back and says so when saving fails", async () => {
 it("sends every waiting general change together, in order", async () => {
   const { edits, read, saveGeneral } = setup();
   read(config);
-  edits.updateGeneral({ earlyAdopter: true });
-  edits.updateGeneral({ onboardingCompletedAt: null });
+  void edits.updateGeneral({ earlyAdopter: true });
+  void edits.updateGeneral({ onboardingCompletedAt: null });
   await flush();
   expect(saveGeneral).toHaveBeenCalledTimes(2);
   expect(saveGeneral).toHaveBeenLastCalledWith({

@@ -4,7 +4,14 @@ import type { IconName } from "@bb/shared-ui/icon";
 import { defineService, event, slot as plainSlot } from "@get-bb/plugin";
 import { slot } from "@get-bb/plugin/bb-only";
 
-const settingsChanges = ["config-changed", "plugins-changed"] as const;
+const settingsChanges = [
+  "config-changed",
+  "plugins-changed",
+  "provider-registrations-changed",
+  "host-connected",
+  "host-disconnected",
+  "provider-cli-status-changed",
+] as const;
 export type SettingsChange = (typeof settingsChanges)[number];
 export const isSettingsChange = (change: string): change is SettingsChange =>
   settingsChanges.some((known) => known === change);

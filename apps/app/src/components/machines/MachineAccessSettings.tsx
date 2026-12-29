@@ -31,7 +31,7 @@ import { reorderStoredOrder } from "@/lib/stored-order";
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "@/components/ui/sortable-settings-rows";
+} from "@bb/shared-ui/sortable-settings-rows";
 
 function parseUrl(value: string): URL | null {
   try {

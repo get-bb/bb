@@ -16,10 +16,10 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button } from "@bb/shared-ui/button";
-import { Icon } from "@bb/shared-ui/icon";
-import { cn } from "@bb/shared-ui/lib/utils";
-import { SettingsRowList } from "@bb/shared-ui/settings-section";
+import { Button } from "./button";
+import { Icon } from "./icon";
+import { cn } from "../../lib/utils";
+import { SettingsRowList } from "./settings-section";
 
 const restrictDragToVerticalAxis: Modifier = ({ transform }) => ({
   ...transform,

@@ -3,7 +3,6 @@ import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { SETTINGS_SLOTS, type SettingsSectionData } from "@/lib/settings-slots";
 import { generalSection } from "./general";
-import { providersSection } from "./providers";
 import { appearanceSection } from "./appearance";
 import { keyboardSection } from "./keyboard";
 import { browserSection } from "./browser";
@@ -44,10 +43,6 @@ const sectionOrder: readonly ExperimentalSettingsSection[] = [
 
 const sections = {
   general: { data: generalSection, component: sectionView("GeneralSettings") },
-  providers: {
-    data: providersSection,
-    component: sectionView("ProvidersSettings"),
-  },
   appearance: {
     data: appearanceSection,
     component: sectionView("AppearanceSettings"),

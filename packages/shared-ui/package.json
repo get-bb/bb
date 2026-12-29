@@ -630,6 +630,16 @@
       "types": "./src/components/ui/settings-choice-dropdown.tsx",
       "default": "./src/components/ui/settings-choice-dropdown.tsx"
     },
+    "./settings-dropdown": {
+      "source": "./src/components/ui/settings-dropdown.ts",
+      "types": "./src/components/ui/settings-dropdown.ts",
+      "default": "./src/components/ui/settings-dropdown.ts"
+    },
+    "./sortable-settings-rows": {
+      "source": "./src/components/ui/sortable-settings-rows.tsx",
+      "types": "./src/components/ui/sortable-settings-rows.tsx",
+      "default": "./src/components/ui/sortable-settings-rows.tsx"
+    },
     "./plugin-browse-controls": {
       "source": "./src/components/ui/plugin-browse-controls.tsx",
       "types": "./src/components/ui/plugin-browse-controls.tsx",

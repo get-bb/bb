@@ -3,7 +3,6 @@ import type { Environment, Host } from "@bb/domain";
 import type {
   SystemConfigResponse,
   SystemExecutionOptionsResponse,
-  SystemProviderCatalogEntry,
 } from "@bb/server-contract";
 import {
   allEnvironmentFilePreviewQueryKeyPrefix,
@@ -36,7 +35,6 @@ import {
   uiPreferencesQueryKey,
   sidebarNavigationQueryKey,
   systemConfigQueryKey,
-  systemProviderCatalogQueryKey,
   systemProviderStatesQueryKey,
   threadPromptHistoryQueryKeyPrefix,
   threadSearchQueryKeyPrefix,
@@ -46,7 +44,6 @@ import { allThreadDefaultExecutionOptionsQueryKeyPrefix } from "../queries/threa
 import type { QueryClientArg } from "../cache-effect-types";
 import { clearCachedModelCatalogs } from "@/lib/model-catalog-cache";
 import { invalidateAppUpdateStatus } from "./app-update-cache-owner";
-import { invalidatePluginList } from "./plugin-cache-owner";
 import { invalidateSystemVersion } from "./system-version-cache-owner";
 import {
   invalidateQueryKeys,
@@ -160,21 +157,6 @@ export function invalidateMachineEnvironment({
     queryClient,
     queryKeys: [allMachineEnvironmentQueryKeyPrefix()],
   });
-}
-
-export async function applyProviderAvailabilityChange({
-  queryClient,
-  catalog,
-}: QueryClientArg & { catalog: SystemProviderCatalogEntry[] }): Promise<void> {
-  queryClient.setQueryData(systemProviderCatalogQueryKey(), catalog);
-  await Promise.all([
-    invalidateSystemProviders({ queryClient }),
-    queryClient.invalidateQueries({
-      queryKey: allSystemExecutionOptionsQueryKeyPrefix(),
-    }),
-    queryClient.invalidateQueries({ queryKey: systemConfigQueryKey() }),
-    invalidatePluginList({ queryClient }),
-  ]);
 }
 
 export function invalidateSystemProviders({

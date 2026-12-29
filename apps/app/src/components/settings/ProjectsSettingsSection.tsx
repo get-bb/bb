@@ -38,7 +38,7 @@ import { useQuickCreateProject } from "@/hooks/useQuickCreateProject";
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "@/components/ui/sortable-settings-rows";
+} from "@bb/shared-ui/sortable-settings-rows";
 import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 export function formatGitRemote(url: string): string {

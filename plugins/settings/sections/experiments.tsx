@@ -206,9 +206,9 @@ export default function ExperimentsSettings() {
       earlyAdopter={
         (config?.generalSettings ?? defaultAppSettings).earlyAdopter
       }
-      onEarlyAdopterChange={(earlyAdopter) =>
-        updateGeneralSettings({ earlyAdopter })
-      }
+      onEarlyAdopterChange={(earlyAdopter) => {
+        void updateGeneralSettings({ earlyAdopter });
+      }}
       experiments={config?.experiments ?? defaultExperiments}
       performanceDiagnosticsAvailable={
         config?.performanceDiagnosticsAvailable ?? false

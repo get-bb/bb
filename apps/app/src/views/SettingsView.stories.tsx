@@ -8,7 +8,6 @@ import {
   defaultAppTheme,
   type AppTheme,
   defaultAppSettings,
-  type AppSettings,
   type PluginThemeMeta,
 } from "@bb/domain";
 import type {
@@ -50,7 +49,6 @@ import {
 } from "@/components/settings/sections/general";
 import { MachineSettingsView } from "./MachineSettingsView";
 import { ProjectDetailSettingsView } from "./ProjectDetailSettingsView";
-import { ProvidersSettingsSection } from "@/components/settings/ProvidersSettingsSection";
 
 export default {
   title: "settings/Settings",
@@ -326,20 +324,6 @@ function FilePreferencesStory() {
   );
 }
 
-function ProvidersSettingsStory() {
-  const [generalSettings, setGeneralSettings] =
-    useState<AppSettings>(defaultAppSettings);
-  return (
-    <ProvidersSettingsSection
-      disabled={false}
-      generalSettings={generalSettings}
-      onGeneralSettingsChange={(patch) =>
-        setGeneralSettings((current) => ({ ...current, ...patch }))
-      }
-    />
-  );
-}
-
 function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
   if (route.kind === "machine") {
     return (
@@ -363,8 +347,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
   }
 
   switch (route.id) {
-    case "providers":
-      return <ProvidersSettingsStory />;
     case "appearance":
       return <AppearanceSettingsStory />;
     case "keyboard":
