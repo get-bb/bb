@@ -24,7 +24,6 @@ import {
   completedTurns,
   createServerPlacedThread,
   getThread,
-  send,
   storedRows,
   waitFor,
   waitForStatus,
