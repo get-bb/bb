@@ -30,6 +30,8 @@ export interface ViewerConnections {
 interface Viewer {
   db: DbConnection;
   reach: Reach;
+  /** One list asks about the same folder and machine for every thread. */
+  seen: Map<string, boolean>;
 }
 
 function columnsOf(sqlite: Database.Database, table: string): string[] {
@@ -107,7 +109,12 @@ function openViewer(main: DbConnection, reach: Reach): Viewer {
   sqlite.pragma("busy_timeout = 5000");
   registerHostPathSqlFunctions(sqlite);
   const db = adoptConnection(drizzle({ client: sqlite, schema }));
-  const viewer: Viewer = { db, reach };
+  const viewer: Viewer = { db, reach, seen: new Map() };
+  const once = (id: string, check: () => boolean): boolean => {
+    let answer = viewer.seen.get(id);
+    if (answer === undefined) viewer.seen.set(id, (answer = check()));
+    return answer;
+  };
   const sees = (name: string, check: (...values: never[]) => boolean) =>
     sqlite.function(name, { varargs: true }, (...values: unknown[]) =>
       check(...(values as never[])) ? 1 : 0,
@@ -153,13 +160,18 @@ function openViewer(main: DbConnection, reach: Reach): Viewer {
     "bb_sees_environment",
     (id: string, projectId: string) =>
       viewer.reach.everything ||
-      viewer.reach.environment({ id, projectId }) !== null,
+      once(id, () => viewer.reach.seesEnvironment({ id, projectId })),
   );
   sees(
     "bb_sees_host",
     (id: string, ownerUserId: string | null, isShared: number) =>
       viewer.reach.everything ||
-      viewer.reach.host({ id, ownerUserId, isShared: isShared !== 0 }) !== null,
+      once(
+        id,
+        () =>
+          viewer.reach.host({ id, ownerUserId, isShared: isShared !== 0 }) !==
+          null,
+      ),
   );
   sees("bb_owns_host", (id: string) => {
     if (viewer.reach.everything) return true;
@@ -184,7 +196,10 @@ export function createViewerConnections(main: DbConnection): ViewerConnections {
       if (main.$client.memory) drop(key);
       let viewer = viewers.get(key);
       if (viewer === undefined) viewer = openViewer(main, reach);
-      else viewer.reach = reach;
+      else {
+        viewer.reach = reach;
+        viewer.seen.clear();
+      }
       // Kept in the order of use, so the one that waited longest goes first.
       viewers.delete(key);
       viewers.set(key, viewer);

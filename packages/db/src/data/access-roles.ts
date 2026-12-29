@@ -54,6 +54,8 @@ export interface Reach {
     id: string;
     projectId: string;
   }): AccessRole | null;
+  /** The same as having a role on it, without looking at every thread there. */
+  seesEnvironment(environment: { id: string; projectId: string }): boolean;
   /** Editor means: may start work on it. */
   host(host: HostPlace): AccessRole | null;
 }
@@ -70,7 +72,13 @@ interface UserGrants {
   threads: ReadonlyMap<string, AccessRole>;
 }
 
+interface ProjectPlace {
+  isPrivate: boolean;
+  personal: boolean;
+}
+
 interface GrantCache {
+  projects: Map<string, ProjectPlace>;
   byUser: Map<string, UserGrants>;
   present: Map<string, boolean>;
   others: boolean | undefined;
@@ -82,13 +90,18 @@ function cacheOf(db: DbQueryConnection): GrantCache {
   const root = rootConnectionOf(db) ?? db;
   let cache = caches.get(root);
   if (cache === undefined) {
-    cache = { byUser: new Map(), present: new Map(), others: undefined };
+    cache = {
+      projects: new Map(),
+      byUser: new Map(),
+      present: new Map(),
+      others: undefined,
+    };
     caches.set(root, cache);
   }
   return cache;
 }
 
-/** Call after every change of a grant or a person. */
+/** Call after every change of a grant, a person or a private project. */
 export function forgetCachedAccess(db: DbQueryConnection): void {
   caches.delete(rootConnectionOf(db) ?? db);
 }
@@ -159,11 +172,16 @@ const prepareProjectPlace = (db: DbQueryConnection) =>
 function getProjectPlace(
   db: DbQueryConnection,
   projectId: string,
-): { isPrivate: boolean; personal: boolean } | null {
+): ProjectPlace | null {
+  const { projects: known } = cacheOf(db);
+  const place = known.get(projectId);
+  if (place !== undefined) return place;
   const row = prepareCachedQuery(rootOf(db), prepareProjectPlace).get(projectId);
   if (row === undefined) return null;
   const { isPrivate, kind } = row as { isPrivate: number; kind: string };
-  return { isPrivate: isPrivate !== 0, personal: kind === "personal" };
+  const found = { isPrivate: isPrivate !== 0, personal: kind === "personal" };
+  known.set(projectId, found);
+  return found;
 }
 
 const MAX_PARENTS = 64;
@@ -223,12 +241,22 @@ function environmentRole(
   reach: Pick<Reach, "project" | "thread">,
   environment: { id: string; projectId: string },
 ): AccessRole | null {
+  const users = threadsIn(db, environment.id);
+  if (users.length === 0) return reach.project(environment.projectId);
+  return users.reduce<AccessRole | null>(
+    (role, thread) =>
+      role === "admin" ? role : strongerRole(role, reach.thread(thread)),
+    null,
+  );
+}
+
+function threadsIn(db: DbQueryConnection, environmentId: string) {
   const root = rootOf(db);
   const linked = root
     .select({ id: threadEnvironmentLinks.threadId })
     .from(threadEnvironmentLinks)
-    .where(eq(threadEnvironmentLinks.environmentId, environment.id));
-  const users = root
+    .where(eq(threadEnvironmentLinks.environmentId, environmentId));
+  return root
     .select({
       id: threads.id,
       projectId: threads.projectId,
@@ -241,23 +269,47 @@ function environmentRole(
       and(
         isNull(threads.deletedAt),
         or(
-          eq(threads.environmentId, environment.id),
+          eq(threads.environmentId, environmentId),
           inArray(threads.id, linked),
         ),
       ),
     )
     .all();
-  if (users.length === 0) return reach.project(environment.projectId);
-  return users.reduce<AccessRole | null>(
-    (role, thread) =>
-      role === "admin" ? role : strongerRole(role, reach.thread(thread)),
-    null,
+}
+
+const prepareOpenThread = (db: DbQueryConnection) =>
+  (db as DbConnection).$client.prepare<[string, string]>(
+    `SELECT 1 FROM main.threads WHERE environment_id = ? AND project_id = ?
+      AND is_private = 0 AND parent_thread_id IS NULL AND deleted_at IS NULL
+    LIMIT 1`,
   );
+
+/** Lists ask this for many rows, and one folder can have thousands of threads. */
+function seesEnvironment(
+  db: DbQueryConnection,
+  reach: Pick<Reach, "project" | "thread">,
+  environment: { id: string; projectId: string },
+): boolean {
+  const role = reach.project(environment.projectId);
+  if (role === "admin") return true;
+  // An ordinary thread there is visible to everyone in its project.
+  if (
+    role !== null &&
+    prepareCachedQuery(rootOf(db), prepareOpenThread).get(
+      environment.id,
+      environment.projectId,
+    ) !== undefined
+  )
+    return true;
+  const users = threadsIn(db, environment.id);
+  return users.length === 0
+    ? role !== null
+    : users.some((thread) => reach.thread(thread) !== null);
 }
 
 function hostRole(
   db: DbQueryConnection,
-  reach: Pick<Reach, "environment" | "server" | "works">,
+  reach: Pick<Reach, "seesEnvironment" | "server" | "works">,
   userId: string,
   host: HostPlace,
 ): AccessRole | null {
@@ -269,7 +321,7 @@ function hostRole(
     .from(environments)
     .where(eq(environments.hostId, host.id))
     .all()
-    .some((environment) => reach.environment(environment) !== null);
+    .some((environment) => reach.seesEnvironment(environment));
   return visible ? "viewer" : null;
 }
 
@@ -318,6 +370,7 @@ export function personReach(db: DbQueryConnection, userId: string): Reach {
     project: (projectId) => projectRole(db, grants(), projectId),
     thread: (thread) => threadRole(db, userId, grants(), thread),
     environment: (environment) => environmentRole(db, reach, environment),
+    seesEnvironment: (environment) => seesEnvironment(db, reach, environment),
     host: (host) => hostRole(db, reach, userId, host),
   };
   return reach;
@@ -364,6 +417,8 @@ export function agentReach(db: DbQueryConnection, threadId: string): Reach {
     thread: (thread) => common((reach) => reach.thread(thread)),
     environment: (environment) =>
       common((reach) => reach.environment(environment)),
+    seesEnvironment: (environment) =>
+      people.every((reach) => reach.seesEnvironment(environment)),
     host: (host) => common((reach) => reach.host(host)),
   };
 }
