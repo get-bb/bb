@@ -20,7 +20,12 @@ export function returnMessagesToQueueInTransaction(
           ...message,
           sendAt: null,
           threadId: args.threadId,
-          waitingOn: { kind: "thread-busy" },
+          waitingOn: {
+            kind:
+              message.deliveryMode === "queue"
+                ? "thread-busy"
+                : "turn-starting",
+          },
         }),
       ),
     ),
