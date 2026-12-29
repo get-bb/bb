@@ -11,6 +11,7 @@ import {
 } from "@bb/domain";
 import { createTabScopedStorage } from "@/lib/browser-storage";
 import { getProjectScopedStorageKey } from "@/lib/project-scoped-storage";
+import type { ThreadPromptField } from "./selection-state";
 
 const MODEL_STORAGE_KEY = "bb.promptbox.model";
 const SERVICE_TIER_STORAGE_KEY = "bb.promptbox.service-tier";
@@ -20,6 +21,7 @@ const ENVIRONMENT_STORAGE_KEY = "bb.promptbox.environment";
 const MACHINE_STORAGE_KEY = "bb.promptbox.machine";
 const PROVIDER_STORAGE_KEY = "bb.promptbox.provider";
 const SESSION_OPTIONS_STORAGE_KEY = "bb.promptbox.session-options";
+const UNSENT_PICKS_STORAGE_KEY = "bb.promptbox.unsent-picks";
 const PROVIDER_SELECTION_STORAGE_VERSION = "1";
 
 export type StoredServiceTier = "" | ServiceTier;
@@ -85,6 +87,33 @@ const providerIdAtom = atomWithStorage<string>(
   PROVIDER_STORAGE_KEY,
   "",
   stringSelectionStorage,
+  { getOnInit: true },
+);
+const UNSENT_PICK_FIELDS = [
+  "selectedProviderId",
+  "selectedModel",
+  "serviceTier",
+  "reasoningLevel",
+  "permissionMode",
+] as const satisfies readonly ThreadPromptField[];
+const NO_UNSENT_PICKS: ReadonlySet<ThreadPromptField> = new Set();
+
+const unsentPicksAtom = atomWithStorage<ReadonlySet<ThreadPromptField>>(
+  UNSENT_PICKS_STORAGE_KEY,
+  NO_UNSENT_PICKS,
+  createTabScopedStorage<ReadonlySet<ThreadPromptField>>(
+    {
+      parse: (value, initialValue) => {
+        const stored = value?.split(",") ?? [];
+        const fields = UNSENT_PICK_FIELDS.filter((field) =>
+          stored.includes(field),
+        );
+        return fields.length === 0 ? initialValue : new Set(fields);
+      },
+      serialize: (value) => [...value].join(","),
+    },
+    { seedNewTabs: false },
+  ),
   { getOnInit: true },
 );
 const emptyModelAtom = atom("");
@@ -241,6 +270,24 @@ export function usePromptBoxMachinePreference(
     [setAtomValue],
   );
   return { value, setValue };
+}
+
+export function usePromptBoxUnsentPicks(): {
+  unsentPicks: ReadonlySet<ThreadPromptField>;
+  addUnsentPicks: (fields: readonly ThreadPromptField[]) => void;
+  clearUnsentPicks: () => void;
+} {
+  const [unsentPicks, setUnsentPicks] = useAtom(unsentPicksAtom);
+  const addUnsentPicks = useCallback(
+    (fields: readonly ThreadPromptField[]) =>
+      setUnsentPicks((current) => new Set([...current, ...fields])),
+    [setUnsentPicks],
+  );
+  const clearUnsentPicks = useCallback(
+    () => setUnsentPicks(NO_UNSENT_PICKS),
+    [setUnsentPicks],
+  );
+  return { unsentPicks, addUnsentPicks, clearUnsentPicks };
 }
 
 export function usePromptBoxProviderPreference(): PersistedStringSelectionField {

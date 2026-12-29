@@ -681,7 +681,7 @@ async function submitNewThreadRequest({
   submittedDraft,
   promptDraft,
   onSubmit,
-  clearReuseEnvironment,
+  onSubmitted,
   isSubmittingRef,
   setIsSubmitting,
   setAttachmentError,
@@ -690,7 +690,7 @@ async function submitNewThreadRequest({
   submittedDraft: PromptDraftState;
   promptDraft: PromptDraftController;
   onSubmit: (request: NewThreadRequest) => void | Promise<void>;
-  clearReuseEnvironment: () => void;
+  onSubmitted: () => void;
   isSubmittingRef: RefObject<boolean>;
   setIsSubmitting: (isSubmitting: boolean) => void;
   setAttachmentError: (error: string | null) => void;
@@ -702,7 +702,7 @@ async function submitNewThreadRequest({
     await sendPromptDraft(promptDraft, submittedDraft, async () => {
       await onSubmit(request);
     });
-    clearReuseEnvironment();
+    onSubmitted();
   } catch (submitError) {
     recordTelemetryEvent({
       name: "new_thread_submit",
@@ -1189,6 +1189,7 @@ export function NewThreadComposer({
     supportsPermissionModeSelection,
     supportsServiceTier,
     clearReuseEnvironment,
+    clearUnsentPicks,
     declaredSessionOptions,
     sessionOptionSelections,
     setSessionOption,
@@ -1974,13 +1975,17 @@ export function NewThreadComposer({
         submittedDraft,
         promptDraft,
         onSubmit,
-        clearReuseEnvironment,
+        onSubmitted: () => {
+          clearReuseEnvironment();
+          clearUnsentPicks();
+        },
         isSubmittingRef,
         setIsSubmitting,
         setAttachmentError,
       });
     },
     [
+      clearUnsentPicks,
       clearReuseEnvironment,
       executionInputSources,
       getPendingCount,

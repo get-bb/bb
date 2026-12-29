@@ -4355,6 +4355,19 @@ describe("NewThreadComposer where hint", () => {
     });
   });
 
+  it("starts the next thread from the project's defaults once a pick is sent", async () => {
+    const { submitted } = renderNewThread("proj_1");
+    await selectProvider("bb-harness");
+    await typeAndSubmit("one thread on another agent");
+
+    expect(submitted[0]?.providerId).toBe("bb-harness");
+    await waitFor(() => {
+      expect(latestPromptBoxProps().execution.provider.selectedId).toBe(
+        "codex",
+      );
+    });
+  });
+
   it("still holds a thread back for a provider that works in the environment", async () => {
     const { submitted } = renderNewThread("proj_1");
     await waitFor(() => {
