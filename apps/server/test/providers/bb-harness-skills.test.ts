@@ -300,7 +300,7 @@ describe("skills for bb harness", () => {
     expect(
       await failure(`{ machine: "nowhere", directory: "/tmp" }`),
     ).toContain(
-      'There is no machine "nowhere". No machine is connected to this bb server.',
+      'There is no machine "nowhere". This agent can use no machine.',
     );
     expect(
       await failure(`{ name: "release-notes", file: "../../secret" }`),

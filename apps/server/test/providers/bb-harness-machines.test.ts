@@ -233,9 +233,7 @@ describe("bb harness's tools on machines", () => {
       expect.objectContaining({
         tool: "machines",
         status: "completed",
-        result: expect.stringContaining(
-          "No machine is connected to this bb server.",
-        ),
+        result: expect.stringContaining("This agent can use no machine."),
       }),
     ]);
     const [command] = completed(rows, "commandExecution");
@@ -243,12 +241,12 @@ describe("bb harness's tools on machines", () => {
       command: "echo hi",
       status: "failed",
     });
-    expect(command?.aggregatedOutput).toBe(
-      'There is no machine "bee". No machine is connected to this bb server. A machine has to be enrolled before commands can run or files can be read.',
+    expect(command?.aggregatedOutput).toContain(
+      'There is no machine "bee". This agent can use no machine. Either none is connected to this bb server,',
     );
     expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
     expect(String(completed(rows, "agentMessage").at(-1)?.text)).toContain(
-      'The tool returned:\n\n<harness>\n[error] There is no machine "bee". No machine is connected to this bb server.',
+      'The tool returned:\n\n<harness>\n[error] There is no machine "bee". This agent can use no machine.',
     );
   }, 60_000);
 
