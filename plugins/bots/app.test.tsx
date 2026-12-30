@@ -54,6 +54,8 @@ it("keeps actions beside each reply and adds space only at the end of a run", ()
     role: "assistant" | "user" = "assistant",
   ) => (
     <ChatMessage
+      messageSeq={1}
+      Original={() => null}
       message={{ id: "first", createdAt, role: "assistant" }}
       threadId="demo"
       previousMessage={null}

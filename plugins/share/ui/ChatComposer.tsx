@@ -156,7 +156,7 @@ export function ChatComposer({
             {error}
           </p>
         )}
-        <div className="rounded-2xl border border-border bg-background p-1.5 shadow-sm focus-within:border-ring">
+        <div className="rounded-2xl border border-border bg-background p-1.5">
           {files.length > 0 && (
             <div className="flex flex-wrap gap-2 p-1.5 pb-2">
               {files.map((file, index) => (

@@ -19,7 +19,7 @@ import { createCalls } from "./src/calls";
 import { createLive } from "./src/live";
 import { createAuth, type Session } from "./src/auth";
 import { createBridge, defaultModel } from "./src/bridge";
-import { migrations, store } from "./src/store";
+import { store } from "./src/store";
 
 export default definePlugin({
   experiment: "dots",
@@ -75,9 +75,7 @@ export default definePlugin({
         { auth: "local" },
       );
     }
-    const db = ctx.storage.sqlite();
-    ctx.storage.migrate(db, migrations);
-    const rooms = store(db);
+    const rooms = store(ctx.storage.sqlite());
     let runner: ReturnType<typeof createBridge> | undefined;
     const issues = new Map<string, string>();
     const pending = new Map<

@@ -150,17 +150,13 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
       if (messages.some((m) => m.call?.pending))
         fastUntil.set(thread, Date.now() + 90000);
       if (saved.syncing || cursor === null) {
-        rooms.loaded(thread);
         review.set(thread, Date.now() + 60000);
       } else if ((review.get(thread) ?? 0) <= Date.now() || messages.length) {
-        const latest = await (
-          saved.loaded ? remote.history(b) : remote.archive(b)
-        ).catch(() => null);
+        const latest = await remote.history(b).catch(() => null);
         remote.active.throwIfAborted();
         if (latest) {
           changed = rooms.updateMetadata(thread, latest.items) || changed;
           summarizing = latest.items.some((m) => m.call?.pending);
-          if (!saved.loaded) rooms.loaded(thread);
           review.set(thread, Date.now() + 60000);
         }
       }

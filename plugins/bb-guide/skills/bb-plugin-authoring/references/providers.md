@@ -14,8 +14,8 @@ binding at thread start: discovery is not access control.
 
 To sync an existing session without sending a prompt, check
 `ctx.providers.supportsExternalSessions` on the server with `@get-bb/plugin`
-1.0.0-rc.16 or later. The V1 flag is
-`bb.providers.experimental_supportsExternalSessions` in SDK 0.6.360.
+1.0.0-rc.17 or later. The V1 flag is
+`bb.providers.experimental_supportsExternalSessions` in SDK 0.6.361.
 If the flag is absent, skip sync. Otherwise, use a server bridge with
 `externalSessions` and follow “Sessions started outside bb” in
 `docs/provider-plugin-api.md` for binding, replay and archive.
@@ -109,16 +109,17 @@ folds reasoning and tools, leaving messages alone. For an icon alone, use
 `ctx.shell.providerIcon.add({ providerKind, providerId, icon })`. Register only
 one of the two for the same agent.
 
-With `@get-bb/plugin` 1.0.0-rc.14 and bb SDK 0.6.357, the agent provider
-can also pass `message: ChatMessage` to `agentPresentation.add`. This is
-independent of `activity` and frames assistant replies only. With `@get-bb/plugin`
-1.0.0-rc.15 and SDK 0.6.359, `timelineFooter` can render a component receiving `{ threadId }` after the
-messages, for transient content like typing indicators. User messages
-keep bb’s standard layout. `importedContent` receives `ImportedMessageProps`
-(`threadId`, `messageSeq`, `children`) inside the bubble only for provider
-inputs presented as user messages. Return `children` for the native text.
-Locally authored messages are never passed to this component. In a component typed with `AgentMessageProps`
-from `@get-bb/plugin/ui`, render `content` (native Markdown and attachments)
+With `@get-bb/plugin` 1.0.0-rc.16 and SDK 0.6.360, pass
+`message: ChatMessage` to `agentPresentation.add` to render assistant replies
+and provider inputs presented as user messages. bb never passes locally
+authored prompts to the renderer. For transient content like a typing
+indicator, `timelineFooter` receives `{ threadId }` after the messages.
+
+In a component typed with `AgentMessageProps` from `@get-bb/plugin/ui`,
+use `threadId` and `messageSeq` to look up provider data. Return
+`<Original />` for bb’s normal message or `<Original>{body}</Original>`
+to replace the body while keeping the native layout and actions. For
+a custom layout, render `content` (native Markdown and attachments)
 and `actions` (native controls and metadata, with time in the menu).
 Use `message`, `previousMessage` and `nextMessage` for layout. Each has an
 `id`, `role` and millisecond `createdAt`; a missing neighbor is null. Neighbors
