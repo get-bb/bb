@@ -36,6 +36,45 @@ export interface PluginBuildToolchain {
   tailwindCssDir: string;
 }
 
+type Esbuild = typeof import("esbuild");
+
+export interface PluginCompiler {
+  esbuild: Esbuild;
+  release(): void;
+}
+
+const compilerUsage = new WeakMap<
+  Esbuild,
+  {
+    active: number;
+    timer: NodeJS.Timeout | undefined;
+  }
+>();
+
+export async function acquirePluginCompiler(
+  toolchain: PluginBuildToolchain,
+): Promise<PluginCompiler> {
+  const esbuild = (await import(toolchain.esbuild)) as Esbuild;
+  let usage = compilerUsage.get(esbuild);
+  if (!usage) {
+    usage = { active: 0, timer: undefined };
+    compilerUsage.set(esbuild, usage);
+  }
+  clearTimeout(usage.timer);
+  usage.active++;
+  return {
+    esbuild,
+    release() {
+      if (--usage.active !== 0) return;
+      usage.timer = setTimeout(() => {
+        compilerUsage.delete(esbuild);
+        void esbuild.stop();
+      }, 60_000);
+      usage.timer.unref();
+    },
+  };
+}
+
 interface NpmCli {
   node: string;
   cli: string;
