@@ -1,4 +1,7 @@
 import {
+  DAEMON_EVENT_SOCKET_CONCURRENCY,
+  DAEMON_EVENT_SOCKET_LIMIT,
+  DAEMON_EVENT_SOCKET_HEADER,
   HOST_DAEMON_PROTOCOL_VERSION,
   HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM,
   HOST_DAEMON_WS_RESUME_REJECTED_CLOSE_CODE,
@@ -246,6 +249,51 @@ export class ServerConnection {
       websocket.onclose = null;
       websocket.close(1000, HOST_DAEMON_WS_SHUTDOWN_CLOSE_REASON);
     }
+  }
+
+  private eventSocketEnabled = false;
+  private eventSocketRetryAt = 0;
+  canSendEventBatch(): boolean {
+    return (
+      this.eventSocketEnabled &&
+      performance.now() >= this.eventSocketRetryAt &&
+      this.options.routes.activeUsesConnect()
+    );
+  }
+
+  private readonly eventReplies = new Map<
+    string,
+    (response: Response | undefined) => void
+  >();
+
+  postEventBatch(
+    sessionId: string,
+    requestId: string,
+    groups: string,
+  ): Promise<Response | undefined> | undefined {
+    const socket = this.connectedWebSocket();
+    if (
+      !socket ||
+      this.sessionId !== sessionId ||
+      !this.canSendEventBatch() ||
+      this.sendQueue.hasControl ||
+      !this.streamWriteAllowed(socket) ||
+      this.eventReplies.size >= DAEMON_EVENT_SOCKET_CONCURRENCY ||
+      this.eventReplies.has(requestId) ||
+      Buffer.byteLength(groups) > DAEMON_EVENT_SOCKET_LIMIT
+    )
+      return;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(undefined), 15_000);
+      const finish = (response: Response | undefined) => {
+        clearTimeout(timer);
+        this.eventReplies.delete(requestId);
+        resolve(response);
+      };
+      this.eventReplies.set(requestId, finish);
+      if (!this.sendMessage({ type: "events.submit", requestId, groups }))
+        finish(undefined);
+    });
   }
 
   sendMessage(message: HostDaemonDaemonWsMessage): boolean {
@@ -637,6 +685,9 @@ export class ServerConnection {
             this.options.hostKey,
           ),
           ...this.options.routes.active().headers,
+          ...(this.options.routes.activeUsesConnect()
+            ? { [DAEMON_EVENT_SOCKET_HEADER]: "v1" }
+            : {}),
         }),
         maxRetries: Number.POSITIVE_INFINITY,
         onFrameWritten: () => this.scheduleSocketDrain(),
@@ -726,6 +777,7 @@ export class ServerConnection {
       };
 
       websocket.onclose = (event) => {
+        this.eventSocketEnabled = false;
         this.clearHeartbeat();
         this.socketReady = false;
         if (!hasOpened) {
@@ -863,6 +915,8 @@ export class ServerConnection {
   }
 
   private abandonSession(): void {
+    this.eventSocketEnabled = false;
+    for (const finish of this.eventReplies.values()) finish(undefined);
     this.clearResumeDeadline();
     this.sendQueue.clear();
     this.streamWindow.reset();
@@ -959,6 +1013,24 @@ export class ServerConnection {
         return;
       }
       this.handleInvalidServerMessage({ data, error: message.error });
+      return;
+    }
+
+    if (message.data.type === "events.policy") {
+      this.eventSocketEnabled = message.data.enabled;
+      this.eventSocketRetryAt = 0;
+      return;
+    }
+    if (message.data.type === "events.result") {
+      const { requestId, status, body } = message.data;
+      if (status === 503 && this.eventReplies.has(requestId))
+        this.eventSocketRetryAt = performance.now() + 60000;
+      this.eventReplies.get(requestId)?.(
+        new Response(body, {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+      );
       return;
     }
 

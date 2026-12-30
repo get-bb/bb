@@ -323,6 +323,50 @@ function sessionFailure(status: number) {
 }
 
 describe("ServerConnection", () => {
+  it("correlates event receipts and releases pending requests on shutdown", async () => {
+    const { connection, webSocket } = createConnectionFixture({
+      serverHeaders: { "x-bb-connect-machine": "test" },
+    });
+    await connection.start();
+    const socket = webSocket.sockets[0]!;
+    const requestId = "00000000-0000-4000-8000-000000000001";
+    expect(connection.postEventBatch("wrong", requestId, "[]")).toBeUndefined();
+    expect(
+      connection.postEventBatch("session-1", requestId, "x".repeat(32769)),
+    ).toBeUndefined();
+    expect(
+      connection.postEventBatch("session-1", requestId, "[]"),
+    ).toBeUndefined();
+    webSocket.deliver(socket, { type: "events.policy", enabled: true });
+    const pending = connection.postEventBatch("session-1", requestId, "[]");
+    expect(webSocket.sentMessages(socket)).toContainEqual({
+      type: "events.submit",
+      requestId,
+      groups: "[]",
+    });
+    webSocket.deliver(socket, {
+      type: "events.result",
+      requestId,
+      status: 200,
+      body: "{}",
+    });
+    expect((await pending)?.status).toBe(200);
+    const throttled = connection.postEventBatch("session-1", requestId, "[]");
+    webSocket.deliver(socket, {
+      type: "events.result",
+      requestId,
+      status: 503,
+      body: "{}",
+    });
+    expect((await throttled)?.status).toBe(503);
+    expect(connection.canSendEventBatch()).toBe(false);
+    webSocket.deliver(socket, { type: "events.policy", enabled: true });
+    const abandoned = connection.postEventBatch("session-1", requestId, "[]");
+    webSocket.deliver(socket, { type: "events.policy", enabled: false });
+    expect(connection.canSendEventBatch()).toBe(false);
+    await connection.shutdown();
+    expect(await abandoned).toBeUndefined();
+  });
   it.each([-9, 9])(
     "keeps fast retries across a %ih wall clock step",
     async (hours) => {
@@ -626,6 +670,7 @@ describe("ServerConnection", () => {
       expect(new URL(webSocket.urls.at(-1) ?? "").host).toBe("owner.getbb.app");
       expect(webSocket.headers.at(-1)).toEqual({
         authorization: "Bearer host-key-server-connection-test",
+        "x-bb-event-socket": "v1",
         "x-bb-connect-machine": "bbcm_machine",
       });
       expect(routeReports(socket).at(-1)).toEqual({
@@ -1044,6 +1089,7 @@ describe("ServerConnection", () => {
       await plain.connection.start();
       expect(configured.webSocket.headers[0]).toEqual({
         authorization: "Bearer host-key-server-connection-test",
+        "x-bb-event-socket": "v1",
         "x-bb-connect-machine": "bbcm_machine",
         "x-test-access": "opaque",
       });

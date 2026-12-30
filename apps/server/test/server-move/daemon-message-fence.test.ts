@@ -13,6 +13,7 @@ const SNAPSHOT_FENCE_CLASSIFICATION: Record<
 > = {
   "connect-tunnel.identity": "unfenced",
   "desktop-browser.changed": "fenced",
+  "events.submit": "fenced",
   "environment-change": "unfenced",
   "environment-metadata-change": "fenced",
   "environment.hook.progress": "unfenced",

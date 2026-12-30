@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import pRetry, { AbortError } from "p-retry";
 import { z } from "zod";
 import {
+  DAEMON_EVENT_BATCH_ID_HEADER,
+  DAEMON_EVENT_SOCKET_LIMIT,
   HOST_DAEMON_PROTOCOL_VERSION,
   SERVER_MOVED_ERROR_CODE,
   serverMovedErrorDetailsSchema,
@@ -194,6 +197,12 @@ interface CreateServerClientOptions {
   hostKey: string;
   logger: HostDaemonLogger;
   getSessionId: () => string;
+  canSendEventBatch?: () => boolean;
+  sendEventBatch?: (
+    sessionId: string,
+    requestId: string,
+    groups: string,
+  ) => Promise<Response | undefined> | undefined;
   beforeInteractiveRequestRegistrationAttempt?: () => Promise<void>;
   fetchFn?: FetchFn;
 }
@@ -231,6 +240,7 @@ export interface ServerClient {
     digest: string;
     expectedByteLength: number;
   }): Promise<AsyncIterable<Uint8Array>>;
+  pendingEventBatchId?(event: HostDaemonEventEnvelope): string | undefined;
   postEvents(events: HostDaemonEventEnvelope[]): Promise<EventPostResult>;
   callTool(
     request: ToolCallRequest,
@@ -333,6 +343,10 @@ export function createServerClient(
 ): ServerClient {
   const fetchFn = options.fetchFn ?? fetch;
 
+  const pendingBatches = new WeakMap<
+    HostDaemonEventEnvelope,
+    { id: string; groups: string }
+  >();
   function requireSessionId(): string {
     const sessionId = options.getSessionId();
     if (!sessionId) {
@@ -365,11 +379,17 @@ export function createServerClient(
     return url.toString();
   }
 
-  function fetchActive(pathname: string, init: RequestInit): Promise<Response> {
+  function fetchActive(
+    pathname: string,
+    init: RequestInit,
+    batchId?: string,
+  ): Promise<Response> {
     const target = options.target();
     return fetchFn(buildInternalUrl(target, pathname), {
       ...init,
-      headers: headers(target),
+      headers: batchId
+        ? { ...headers(target), [DAEMON_EVENT_BATCH_ID_HEADER]: batchId }
+        : headers(target),
     });
   }
 
@@ -529,6 +549,7 @@ export function createServerClient(
       return responseContent(response);
     },
 
+    pendingEventBatchId: (event) => pendingBatches.get(event)?.id,
     async postEvents(
       events: HostDaemonEventEnvelope[],
     ): Promise<EventPostResult> {
@@ -536,10 +557,39 @@ export function createServerClient(
         sessionId: requireSessionId(),
         eventGroups: groupHostDaemonEvents(events),
       };
-      const response = await fetchActive("/session/events", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const first = events[0];
+      let pending = first && pendingBatches.get(first);
+      let reply: Response | undefined;
+      const eligible = options.canSendEventBatch?.();
+      if (first && (pending || eligible)) {
+        const groups = JSON.stringify(payload.eventGroups);
+        if (pending && pending.groups !== groups) pending = undefined;
+        if (
+          !pending &&
+          eligible &&
+          Buffer.byteLength(groups) <= DAEMON_EVENT_SOCKET_LIMIT
+        ) {
+          const id = randomUUID();
+          const sent = options.sendEventBatch?.(payload.sessionId, id, groups);
+          if (sent) {
+            pending = { id, groups };
+            for (const event of events) pendingBatches.set(event, pending);
+            reply = await sent;
+          }
+        }
+      }
+      if (!reply && pending && requireSessionId() !== payload.sessionId)
+        throw new Error("Event session replaced");
+      const response =
+        reply ??
+        (await fetchActive(
+          "/session/events",
+          {
+            method: "POST",
+            body: JSON.stringify(payload),
+          },
+          pending?.id,
+        ));
 
       if (!response.ok) {
         throw await createResponseError("post events", response);
@@ -547,6 +597,7 @@ export function createServerClient(
 
       const json = await response.json();
       const parsed = hostDaemonEventBatchResponseSchema.parse(json);
+      if (pending) for (const event of events) pendingBatches.delete(event);
       return {
         acceptedEvents: parsed.acceptedEvents,
         rejectedEvents: parsed.rejectedEvents,

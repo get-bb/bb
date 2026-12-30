@@ -1,3 +1,4 @@
+import { EventReceipts } from "./event-receipts.js";
 import { performance } from "node:perf_hooks";
 import { Buffer } from "node:buffer";
 import {
@@ -21,6 +22,7 @@ import type {
   AppendDaemonEventsResult,
 } from "@bb/db";
 import {
+  DAEMON_EVENT_BATCH_ID_HEADER,
   hostDaemonEventBatchRequestSchema,
   ungroupHostDaemonEvents,
   typedRoutes,
@@ -925,6 +927,7 @@ export async function ingestThreadEvents(
 }
 
 export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
+  const receipts = new EventReceipts();
   const { post } = typedRoutes<HostDaemonInternalSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
   });
@@ -957,65 +960,82 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
         }
         throw error;
       }
-      const events = ungroupHostDaemonEvents(payload.eventGroups);
-      const { entries: ownedEntries, rejectedEvents } =
-        resolvePostableEventBatchEntries(deps, {
-          hostId: session.hostId,
-          events,
+      const store = async () => {
+        const events = ungroupHostDaemonEvents(payload.eventGroups);
+        const { entries: ownedEntries, rejectedEvents } =
+          resolvePostableEventBatchEntries(deps, {
+            hostId: session.hostId,
+            events,
+          });
+        const { entries, droppedLifecycleEvents } =
+          dropInteractionLifecycleEvents(
+            withoutMutedMcpSignIns(deps, ownedEntries),
+          );
+        if (droppedLifecycleEvents.length > 0) {
+          deps.logger.warn(
+            {
+              hostId: session.hostId,
+              sessionId: session.id,
+              droppedEvents: droppedLifecycleEvents,
+            },
+            "Dropped daemon-posted interaction lifecycle events; the server is their only author",
+          );
+        }
+        if (rejectedEvents.length > 0) {
+          deps.logger.warn(
+            {
+              hostId: session.hostId,
+              rejectedEvents: summarizeRejectedDaemonEvents(rejectedEvents),
+              sessionId: session.id,
+            },
+            "Rejected daemon events for threads outside the session host",
+          );
+        }
+        const appendResult = await ingestThreadEvents(deps, {
+          entries,
+          logFields: { sessionId: session.id },
+          receivedAt,
+          sourceHostId: session.hostId,
         });
-      const { entries, droppedLifecycleEvents } =
-        dropInteractionLifecycleEvents(
-          withoutMutedMcpSignIns(deps, ownedEntries),
-        );
-      if (droppedLifecycleEvents.length > 0) {
-        deps.logger.warn(
-          {
-            hostId: session.hostId,
-            sessionId: session.id,
-            droppedEvents: droppedLifecycleEvents,
-          },
-          "Dropped daemon-posted interaction lifecycle events; the server is their only author",
-        );
-      }
-      if (rejectedEvents.length > 0) {
-        deps.logger.warn(
-          {
-            hostId: session.hostId,
-            rejectedEvents: summarizeRejectedDaemonEvents(rejectedEvents),
-            sessionId: session.id,
-          },
-          "Rejected daemon events for threads outside the session host",
-        );
-      }
-      const appendResult = await ingestThreadEvents(deps, {
-        entries,
-        logFields: { sessionId: session.id },
-        receivedAt,
-        sourceHostId: session.hostId,
-      });
-      const response: HostDaemonEventBatchResponse = {
-        acceptedEvents: appendResult.acceptedEvents.map(
-          (acceptedEvent, acceptedIndex) => {
-            const inputIndex = appendResult.insertedInputIndexes[acceptedIndex];
-            if (inputIndex === undefined) {
-              throw new Error(
-                "Missing inserted event index for accepted daemon event",
-              );
-            }
-            const entry = entries[inputIndex];
-            if (entry === undefined) {
-              throw new Error("Missing daemon event entry for accepted event");
-            }
-            return {
-              eventIndex: entry.eventIndex,
-              sequence: acceptedEvent.sequence,
-              threadId: acceptedEvent.threadId,
-            };
-          },
-        ),
-        rejectedEvents,
+        const response: HostDaemonEventBatchResponse = {
+          acceptedEvents: appendResult.acceptedEvents.map(
+            (acceptedEvent, acceptedIndex) => {
+              const inputIndex =
+                appendResult.insertedInputIndexes[acceptedIndex];
+              if (inputIndex === undefined) {
+                throw new Error(
+                  "Missing inserted event index for accepted daemon event",
+                );
+              }
+              const entry = entries[inputIndex];
+              if (entry === undefined) {
+                throw new Error(
+                  "Missing daemon event entry for accepted event",
+                );
+              }
+              return {
+                eventIndex: entry.eventIndex,
+                sequence: acceptedEvent.sequence,
+                threadId: acceptedEvent.threadId,
+              };
+            },
+          ),
+          rejectedEvents,
+        };
+
+        return JSON.stringify(response);
       };
-      const body = JSON.stringify(response);
+      const batchId = context.req.header(DAEMON_EVENT_BATCH_ID_HEADER);
+      const body =
+        batchId === undefined
+          ? await store()
+          : await receipts.run(
+              session.hostId,
+              batchId,
+              payload.eventGroups,
+              store,
+            );
+
       return context.body(body, 200, {
         "content-length": String(Buffer.byteLength(body)),
         "content-type": "application/json",

@@ -156,6 +156,8 @@ import {
   type BbAppArtifactService,
 } from "./services/install/bb-app-artifact.js";
 import {
+  DAEMON_EVENT_BATCH_ID_HEADER,
+  DAEMON_EVENT_SOCKET_HEADER,
   HOST_DAEMON_PROTOCOL_VERSION,
   HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM,
 } from "@bb/host-daemon-contract";
@@ -1257,11 +1259,27 @@ export function createApp(
           context.req.query(HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM) ?? null,
         sessionId: context.req.query("sessionId") ?? null,
       });
+      const auth = context.req.header("authorization");
       const events = createDaemonSocketEvents(
         deps,
         target,
         pluginService,
         serverMove,
+        context.req.header(DAEMON_EVENT_SOCKET_HEADER) === "v1" && auth
+          ? async (id, groups) =>
+              app.request("/internal/session/events", {
+                method: "POST",
+                headers: {
+                  authorization: auth,
+                  "content-type": "application/json",
+                  [DAEMON_EVENT_BATCH_ID_HEADER]: id,
+                },
+                body: JSON.stringify({
+                  sessionId: target.sessionId,
+                  eventGroups: JSON.parse(groups),
+                }),
+              })
+          : undefined,
       );
       return {
         onOpen: (_event, socket) => events.onOpen(socket),
