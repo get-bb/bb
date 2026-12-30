@@ -22,7 +22,7 @@ function catalog(...urls) {
   return Response.json({ plugins: urls.map((url) => ({ icon: { url } })) });
 }
 
-test("snapshots each hashed icon once at its existing v1 path", async (t) => {
+await test("snapshots each hashed icon once at its existing v1 path", async (t) => {
   const directory = await fixture(t);
   const requested = [];
   const result = await stageMarketplaceIcons(directory, async (url, init) => {
@@ -56,7 +56,7 @@ test("snapshots each hashed icon once at its existing v1 path", async (t) => {
   }
 });
 
-test("leaves unavailable and hash-mismatched paths to the R2 handler", async (t) => {
+await test("leaves unavailable and hash-mismatched paths to the R2 handler", async (t) => {
   const directory = await fixture(t);
   const result = await stageMarketplaceIcons(directory, async (url) => {
     if (url === root + "v1/marketplace.json") throw new Error("offline");
