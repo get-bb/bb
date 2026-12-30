@@ -14,7 +14,6 @@ type AgentPresentation = Omit<ProviderIcon, "providerKind"> & {
    * completed turn display to keep notices between runs visible. */
   activity?: "compact";
   message?: import("react").ComponentType<Core.AgentMessageProps>;
-  importedContent?: import("react").ComponentType<Core.ImportedMessageProps>;
   timelineFooter?: import("react").ComponentType<{ threadId: string }>;
 };
 

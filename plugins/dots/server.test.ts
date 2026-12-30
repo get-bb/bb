@@ -15,7 +15,7 @@ import { client } from "./src/api";
 import type { Session } from "./src/auth";
 import { createAuth } from "./src/auth";
 import { createBridge, defaultModel } from "./src/bridge";
-import { store, migrations } from "./src/store";
+import { store } from "./src/store";
 import plugin from "./server";
 import { Dots } from "./contract";
 
@@ -189,7 +189,6 @@ it.each([room, room.replaceAll("-", "")])(
   async (room) => {
     vi.useFakeTimers();
     const db = new Database(":memory:");
-    db.exec(migrations.join("\n"));
     const rooms = store(db);
     const emit = vi.fn();
     let reactions: Record<string, string> = {};
@@ -558,18 +557,12 @@ it("formats call outcomes without exposing raw metadata or consuming other attac
   expect(items[2].call).toBeNull();
   expect(JSON.stringify(items)).not.toContain("rtc_example");
 });
-it("backfills a previous call and updates two pending summaries without reimporting or simulating a reply", async () => {
+it("updates pending summaries without rescanning history, reimporting or simulating a reply", async () => {
   vi.useFakeTimers();
   const db = new Database(":memory:");
-  db.exec(migrations.slice(0, 2).join("\n"));
-  const prior = store(db);
-  prior.add("t", "o", binding, "old");
-  prior.advance("t", "old");
-  prior.record("t", ["old"]);
-  prior.index("t", ["old"], [4]);
-  prior.loaded("t");
-  db.exec(migrations[2]);
   const rooms = store(db);
+  rooms.add("t", "o", binding, "old");
+  rooms.advance("t", "old");
   const emit = vi.fn(),
     delivered = vi.fn(),
     feedback = vi.fn();
@@ -578,8 +571,6 @@ it("backfills a previous call and updates two pending summaries without reimport
   const { api, send } = fixture((path) => {
     if (path === "wham/accounts/check") return { accounts: [personal] };
     if (path === "messaging/rooms/" + room) return membership;
-    if (path.endsWith("before=earlier"))
-      return { items: [summaryMessage("old", 22000, "Earlier recap")] };
     const items = arrived
       ? ["second", "third"].map((id) =>
           summaryMessage(
@@ -612,9 +603,7 @@ it("backfills a previous call and updates two pending summaries without reimport
   try {
     wake("t", true);
     await poll("t");
-    expect(rooms.callHistory("t")).toMatchObject({
-      4: { summary: "Earlier recap", calls: [{ duration: "0:22" }] },
-    });
+    expect(rooms.callHistory("t")).toEqual({});
     expect(emit).not.toHaveBeenCalled();
     arrived = true;
     vi.advanceTimersByTime(3100);
@@ -639,7 +628,10 @@ it("backfills a previous call and updates two pending summaries without reimport
     wake("t");
     await poll("t");
     expect(emit).toHaveBeenCalledOnce();
-    expect(feedback).toHaveBeenCalledTimes(3);
+    expect(feedback).toHaveBeenCalledTimes(2);
+    expect(
+      send.mock.calls.some(([url]) => String(url).includes("before=")),
+    ).toBe(false);
     expect(delivered).not.toHaveBeenCalled();
     expect(send.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
       true,

@@ -16,11 +16,11 @@ import { completeFrame } from "./src/thumbnails";
 import { portraitSize } from "./src/orbit";
 import * as renderer from "./src/renderer";
 import { Avatar, Character } from "./src/character";
-import { Reactions, TypingBubble, CallBubble } from "./app";
+import { Reactions, TypingBubble } from "./app";
 import { createPhone, Phone } from "./src/phone";
 import type { VoiceRequest } from "./contract";
 import type { SignalCall } from "./src/voice";
-import { ChatMessage } from "./src/chat";
+import { ChatMessage, CallBubble } from "./src/chat";
 
 afterEach(() => {
   cleanup();
@@ -39,7 +39,6 @@ it("registers the Dots presentation, settings and both activity surfaces", async
     { id: "call", placement: "header", icon: "DotsPhone" },
   ]);
   expect(slot.message).toBe(ChatMessage);
-  expect(slot.importedContent).toEqual(expect.any(Function));
   expect(slot.timelineFooter).toEqual(expect.any(Function));
   expect(addedTo(app, Shell, "settingsSection")).toMatchObject([
     { id: "account" },
@@ -55,6 +54,8 @@ it("groups neighboring replies without dropping the native actions", () => {
   const time = new Date(2026, 4, 1, 9).getTime();
   const bubble = (next: number) => (
     <ChatMessage
+      messageSeq={1}
+      Original={() => null}
       threadId="test"
       previousMessage={null}
       message={{ id: "m", role: "assistant", createdAt: time }}
@@ -484,4 +485,53 @@ it("replaces the pending call status in the same bubble and omits missing durati
     />,
   );
   expect(view.container.textContent).toBe("Call failed");
+});
+
+it("delegates user messages to bb and changes only the body of the matching call", async () => {
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const [slot] = addedTo(app, Shell, "agentPresentation");
+  const Message = slot.message!;
+  const services = [
+    fakeService(Dots, {
+      callHistory: () => ({
+        "12": {
+          calls: [{ label: "Call ended" as const, duration: "0:11" }],
+          pending: false,
+          summary: "Recap",
+        },
+      }),
+    }),
+  ];
+  function Messages() {
+    return (
+      <>
+        {[11, 12].map((seq) => (
+          <Message
+            key={seq}
+            messageSeq={seq}
+            threadId="demo"
+            message={{ role: "user", id: String(seq), createdAt: 0 }}
+            previousMessage={null}
+            nextMessage={null}
+            content="Native text"
+            actions={null}
+            Original={({ children }) => (
+              <div>
+                {children ?? "Body " + seq}
+                <button>Menu</button>
+              </div>
+            )}
+          />
+        ))}
+      </>
+    );
+  }
+  const options = { appContext: app, services, experiments: ["dots"] };
+  renderSlot({ component: Messages }, {}, options);
+  expect(await screen.findByText("Recap")).toBeTruthy();
+  expect(screen.getByText("Body 11")).toBeTruthy();
+  expect(screen.queryByText("Body 12")).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Menu" })).toHaveLength(2);
 });
