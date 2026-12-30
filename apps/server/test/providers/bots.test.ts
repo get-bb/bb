@@ -977,3 +977,92 @@ it("confirms an ongoing task in chat and runs a real tool without a model reques
     await harness.cleanup();
   }
 }, 45000);
+
+it("runs a scheduled program after restart without a new conversation turn and honors live opt-outs", async () => {
+  let harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+  let stop = await listen(harness);
+  const dir = await mkdtemp(join(tmpdir(), "bot-program-"));
+  try {
+    const requests: EchoAsked[] = [];
+    setSeam({
+      echo: {
+        answer(request) {
+          requests.push(request);
+          return { text: "Ready" };
+        },
+      },
+    });
+    const log = join(dir, "fixture.log");
+    await writeFile(log, "");
+    await harness.pluginService.installPath(
+      await writeToolFixture(dir, { log }),
+    );
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const call = async <T>(member: string, input?: object) =>
+      (
+        await api<{ result: T }>(harness, "POST", "/plugins/services/call", {
+          service: "bb--bots",
+          member,
+          id,
+          input,
+        })
+      ).result;
+    const schedule = (title: string, code: string) =>
+      call("task", { action: "create", title, description: title, code });
+    const result = (title: string) =>
+      waitFor(
+        title,
+        async () =>
+          (
+            await call<
+              {
+                title: string;
+                status: string;
+                history: { result?: boolean }[];
+              }[]
+            >("activity")
+          ).find((t) => t.title === title && t.history[0].result),
+        23000,
+      );
+    const body = callCode(FIXTURE_TOOLS.note, { text: "orchard" });
+    await schedule("Once", body);
+    await stop();
+    await harness.shutdown();
+    requests.length = 0;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: harness.config.dataDir, db: harness.db },
+    });
+    stop = await listen(harness);
+    await harness.pluginService.reload();
+    await waitFor(
+      "Bots restart",
+      () =>
+        harness.pluginService
+          .list()
+          .some((p) => p.id === "bb--bots" && p.status === "running"),
+      15000,
+    );
+    const once = await result("Once");
+    expect(once, JSON.stringify(once)).toMatchObject({ status: "completed" });
+    expect(await readFile(log, "utf8")).toContain("note " + id + " orchard");
+    await call("update", { capabilities: { pluginTools: false } });
+    await schedule("Revoked", body);
+    expect(await result("Revoked")).toMatchObject({ status: "blocked" });
+    expect((await readFile(log, "utf8")).split(" orchard")).toHaveLength(2);
+    await setToolMode(harness, "direct");
+    await schedule("Direct", 'return wake("not sent");');
+    expect(await result("Direct")).toMatchObject({ status: "blocked" });
+    expect(requests).toHaveLength(0);
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 85000);

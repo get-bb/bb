@@ -270,6 +270,7 @@ export default definePlugin({
         return ctx.bbHarnessAgents.createBridge(host, {
           runtime: "bb-harness",
           programTools,
+          programPluginTools: true,
           delivery: { mode: "final", progress: true, quietResponse },
           instructions: [
             "You are a personal bot in a persistent bb thread. Respond with the result or decision the owner needs, not a log of your work. On longer work, use send_update for a concrete finding that matters before you finish. Keep working afterward. Don't narrate steps, repeat the update, or send progress during scheduled work. Give the final answer normally. Tools and activity can be inspected. Never include secrets.",

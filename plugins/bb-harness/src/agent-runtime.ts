@@ -55,6 +55,7 @@ interface AgentRuntimeArgs {
 export function createAgentRuntime(args: AgentRuntimeArgs): {
   server: ServerHarness;
   bridge: PiBridge;
+  pluginTools: PiBridgeArgs["pluginTools"];
 } {
   const { models, host, attachments, log, signal, scripts } = args;
   signal.throwIfAborted();
@@ -90,6 +91,15 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
     log,
   });
   attachments.use(host);
+  const pluginTools = args.pluginCall
+    ? createPluginTools({
+        callTool: args.pluginCall,
+        threadOf: (id) => server.threadOf(id),
+        install: (ext) => server.install(ext),
+        ownToolNames: new Set(args.bridge.presenters.keys()),
+        log,
+      })
+    : undefined;
   const bridge = createPiBridge({
     ...args.bridge,
     ...scripts?.bridge(server),
@@ -102,15 +112,7 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
       sessionOptionsFor: (model) => models.accountOptionsFor(model),
     },
     messageFor: attachments.messageFor,
-    pluginTools: args.pluginCall
-      ? createPluginTools({
-          callTool: args.pluginCall,
-          threadOf: (id) => server.threadOf(id),
-          install: (ext) => server.install(ext),
-          ownToolNames: new Set(args.bridge.presenters.keys()),
-          log,
-        })
-      : undefined,
+    pluginTools,
     restorePrompt: prompts.restore,
     async agentChange(turn) {
       const { change, context, ...plan } = await args.prepare(turn);
@@ -146,6 +148,7 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
   const unmount = scripts?.mount({ server, bridge });
   return {
     server,
+    pluginTools,
     bridge: {
       ...bridge,
       async dispose() {
