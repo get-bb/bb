@@ -112,6 +112,7 @@ const coreSlots: Readonly<Record<string, string>> = {
   "shell.sidebarFooter": targets.sidebarFooter,
   "shell.icon": targets.icon,
   "shell.providerIcon": targets.providerIcon,
+  "shell.agentPresentation": targets.providerIcon,
   "shell.environmentProviderInputs": targets.environmentProviderInputs,
   "shell.machineProviderInputs": targets.machineProviderInputs,
   "threads/view.action": targets.threadAction,
@@ -216,7 +217,12 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
                 name,
                 Object.freeze({
                   add(item: object) {
-                    const added = register(target, item);
+                    const added = register(
+                      target,
+                      slot === "shell.agentPresentation"
+                        ? { ...item, providerKind: "agent" }
+                        : item,
+                    );
                     env.added?.(slot, item);
                     return added;
                   },

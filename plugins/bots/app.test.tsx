@@ -28,7 +28,8 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   const app = await loadPluginApp(() => import("./app.js"), {
     pluginId: "bb--bots",
   });
-  const [slot] = addedTo(app, Shell, "providerIcon");
+  const [slot] = addedTo(app, Shell, "agentPresentation");
+  expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
   renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });
   expect(
     screen.queryByRole("button", { name: "Edit bot appearance" }),

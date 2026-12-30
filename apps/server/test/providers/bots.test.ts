@@ -10,6 +10,7 @@ import {
 } from "../helpers/plugin-tool-fixture.js";
 import { it, expect, vi } from "vitest";
 import {
+  completedItems,
   installAiServices,
   installBbHarness,
   connectMachine,
@@ -372,6 +373,75 @@ it("inherits harness permissions and live tool mode, respects opt-outs and host 
   }
 }, 90000);
 
+it("posts progress before a script returns, once per update, and keeps the final reply", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const first = "The seedlings have sprouted.";
+    const update =
+      "await tools.send_update({text:" + JSON.stringify(first) + "});";
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bb--bots",
+      scriptLine(
+        update +
+          update +
+          'await tools.wait({seconds:2});return "Six are ready.";',
+      ),
+    );
+    const replies = () =>
+      completedItems(harness, id)
+        .filter((item) => item.type === "agentMessage")
+        .map((item) => item.text);
+    await waitFor("an early finding", () => replies().length > 0, 12000);
+    expect(replies()).toEqual([first]);
+    expect(completedTurns(harness, id)).toHaveLength(0);
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(replies()).toEqual([
+      first,
+      expect.stringContaining("Six are ready."),
+    ]);
+    expect(latestIdleReply(harness.db, id).lastAssistantText).toContain(
+      "Six are ready.",
+    );
+    await setToolMode(harness, "direct");
+    await send(harness, id, toolLine("send_update", { text: first }));
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(replies().slice(2)).toEqual([
+      first,
+      expect.stringContaining("Update delivered"),
+    ]);
+    await setToolMode(harness, "code-only");
+    await send(
+      harness,
+      id,
+      scriptLine(
+        'for(const text of ["First","Second","Third","Fourth","First","Fifth"])await tools.send_update({text});return "Done";',
+      ),
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(replies().slice(4)).toEqual([
+      "First",
+      "Second",
+      "Third",
+      "Fourth",
+      "Fifth",
+      expect.stringContaining("Done"),
+    ]);
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);
+
 it("keeps a script in the background while the Bot answers the owner and reports back once", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
@@ -390,7 +460,7 @@ it("keeps a script in the background while the Bot answers the owner and reports
       harness,
       "bb--bots",
       scriptLine(
-        '// @options: {"yield_after_ms":0}\n// Count the seedlings\nawait tools.wait({seconds:4});return "six seedlings";',
+        '// @options: {"yield_after_ms":0}\n// Count the seedlings\nawait tools.wait({seconds:4});await tools.send_update({text:"Detached progress"});return "six seedlings";',
       ),
     );
     await waitForStatus(harness, id, "idle", 15000);
@@ -415,6 +485,11 @@ it("keeps a script in the background while the Bot answers the owner and reports
     await waitForStatus(harness, id, "idle", 8000);
     expect(await tasks()).toHaveLength(0);
     expect(lastAnswer(harness, id)).toContain("six seedlings");
+    expect(
+      completedItems(harness, id)
+        .filter((item) => item.type === "agentMessage")
+        .map((item) => item.text),
+    ).not.toContain("Detached progress");
     const rows = storedRows(harness, id);
     expect(
       rows.filter((row) => row.type === "item/backgroundTask/completed"),
@@ -451,6 +526,8 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
           if (messages.length < 2) return;
           if (last?.role === "toolResult") {
             const body = JSON.stringify(last.content);
+            if (body.includes("No progress updates for quiet work"))
+              return { text: "NO_UPDATE" };
             const previous = messages.filter((m) => m.role === "user").at(-1);
             if (
               JSON.stringify(previous?.content)?.includes(external) &&
@@ -467,7 +544,14 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
           )
             return learn(external);
           if (input.includes("Quiet scheduled work."))
-            return { text: "NO_UPDATE" };
+            return {
+              toolCall: {
+                name: "codemode",
+                arguments: {
+                  code: callCode("send_update", { text: "Quiet progress" }),
+                },
+              },
+            };
           if (input.includes("Learn a made-up fact"))
             return learn("I prefer midnight updates.");
           if (input.includes("garden plan please")) return learn(note);
@@ -545,6 +629,7 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     });
     const history = await timelineText(harness, id);
     expect(history).not.toContain("NO_UPDATE");
+    expect(lastAnswer(harness, id)).not.toBe("Quiet progress");
     expect(history).not.toContain("Quiet scheduled work.");
     await profile({ schedule: { minutes: 1, prompt: external } });
     vi.spyOn(Date, "now").mockImplementation(() => now() + 362000);

@@ -20,6 +20,7 @@ import {
   type ToolExecutionApi,
   type ToolExecutionResult,
   type ToolRegistration,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { equal, obj, opt, str } from "@earendil-works/pi-schema";
 import { PI_CONTEXT } from "./harness.js";
@@ -256,6 +257,24 @@ function missingSeed(
     description: null,
     startedAt: api.now(),
   };
+}
+
+export async function foregroundScriptTask(tx: Tx, api: ToolExecutionApi) {
+  const scriptId = (await tx.task(api.taskId))?.owner;
+  if (scriptId === undefined) return undefined;
+  const jobId = (await tx.task(scriptId))?.owner;
+  if (
+    jobId === undefined ||
+    (await tx.task(jobId))?.kind !== SCRIPT_JOB_TASK_NAME
+  )
+    return scriptId;
+  const key = scriptJobIdOf(jobId);
+  const job = await tx.doc(ScriptJobDoc, key, lostSeed(key));
+  return job.attachment === "attached" &&
+    !job.stopRequested &&
+    job.conversationId === api.conversationId
+    ? job.callerTaskId
+    : undefined;
 }
 
 function lostSeed(jobId: string): ScriptJobSeed {

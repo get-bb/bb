@@ -207,7 +207,7 @@ export const runtimeSchema = z.union([
 ]);
 
 export interface AgentProfile {
-  delivery?: { mode: "final"; quietResponse?: string };
+  delivery?: { mode: "final"; progress?: boolean; quietResponse?: string };
   runtime?: z.input<typeof runtimeSchema>;
   instructions: string;
   prepareTurn?(

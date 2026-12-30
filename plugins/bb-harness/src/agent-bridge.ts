@@ -20,6 +20,7 @@ import {
   type AgentTool as ProfileTool,
   type AgentDocuments,
 } from "../contract.js";
+import { progressTool } from "./agent-progress.js";
 import { agentHooks } from "./agent-hooks.js";
 import { createAgentRuntime } from "./agent-runtime.js";
 import { agentFlow } from "./agent-flow.js";
@@ -148,6 +149,7 @@ export function agentBridge(args: Runtime): ServerBridge {
   const delivery = z
     .strictObject({
       mode: z.literal("final"),
+      progress: z.boolean().optional(),
       quietResponse: z.string().trim().min(1).max(128).optional(),
     })
     .optional()
@@ -310,6 +312,7 @@ export function agentBridge(args: Runtime): ServerBridge {
     typedTool(resources.browser, "browser");
     for (const tool of resources.subagents) typedTool(tool, "subagents");
   }
+  if (delivery?.progress) add(progressTool(delivery.quietResponse));
   for (const custom of profile.tools ?? []) typedTool(custom);
 
   const shown = createShownPictures({

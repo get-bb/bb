@@ -343,9 +343,8 @@ describe("@get-bb/plugin app entries", () => {
         inject: [graph.Shell],
         apply({ shell }) {
           const icon = () => null;
-          shell.providerIcon.add({
+          shell.agentPresentation.add({
             providerId: "demo",
-            providerKind: "agent",
             icon,
             ...(url.endsWith("?h=first") && { activity: "compact" as const }),
           });

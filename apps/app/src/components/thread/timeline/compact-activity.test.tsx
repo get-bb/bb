@@ -250,6 +250,24 @@ it("shows the harness script description instead of the nested command and step 
     screen.getByRole("button", { name: /^Checking disk usage on bee/ }),
   ).toBe(disclosure);
   expect(container.textContent).not.toMatch(/Running a command|steps|du -sh/);
+  const finding = conversationRow({
+    text: "Logs are taking most of the space.",
+    seq: 9,
+  });
+  rerender(view([thought, nested, finding], true));
+  expect(
+    screen.getByRole("button", { name: /^Checking disk usage on bee/ }),
+  ).toBe(disclosure);
+  expect(container.textContent).toContain("Logs are taking most of the space.");
+  expect(container.textContent).not.toMatch(/Worked|Working/);
+  expect(
+    compactTimeline({
+      rows: [thought, nested, finding],
+      threadId: tool.threadId,
+      working: true,
+      activeThinking: null,
+    }).showsWorking,
+  ).toBe(true);
   rerender(
     view([
       thought,

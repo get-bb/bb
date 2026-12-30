@@ -301,6 +301,7 @@ export type CollectedPluginProviderIconRegistration = Omit<
   "providerKind"
 > & {
   providerKind: PluginProviderIconRegistration["providerKind"] | "all";
+  activity?: "compact";
 };
 
 const BARE_KEY_SHORTCUT_MESSAGE =
@@ -1831,7 +1832,17 @@ export function collectPluginAppRegistrations(
           "modelLabel",
           registration.modelLabel,
         );
+        const activity =
+          "apiVersion" in definition && "activity" in registration
+            ? registration.activity
+            : undefined;
+        if (
+          activity !== undefined &&
+          (providerKind !== "agent" || activity !== "compact")
+        )
+          throw new Error('Only agent providers support activity: "compact"');
         collected.providerIcons.push({
+          ...(activity === "compact" && { activity }),
           providerKind,
           providerId,
           icon: requireComponent(kind, registration.icon),

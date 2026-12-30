@@ -87,7 +87,16 @@ served to clients as a `logoUrl` and drawn as a `currentColor` mask, so a
 monochrome mark follows the bb theme (and the declared `strings.iconTint`)
 with no frontend bundle; a full-colour logo renders as a silhouette. A glyph
 name carries no bytes, so there is no `logoUrl` and clients draw the glyph
-from the shared icon set. For custom inline React, register
+from the shared icon set.
+
+With `@get-bb/plugin` and bb SDK 0.6.356 or later, inject `Shell` in the app
+and use `ctx.shell.agentPresentation.add({ providerId, icon, threadHeader, activity: "compact" })`
+for an agent. Both `threadHeader` and `activity` are optional. Compact activity
+folds reasoning and tools, leaving messages alone. For an icon alone, use
+`ctx.shell.providerIcon.add({ providerKind, providerId, icon })`. Register only
+one of the two for the same agent.
+
+For custom inline React on V1, register
 `app.slots.experimental_providerIcon({ providerKind, providerId, icon })`
 from an `app.tsx`:
 
