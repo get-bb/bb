@@ -27,6 +27,7 @@ import {
   findLastCompletedRootStoredTurn,
   findLastRootStoredTurnStarted,
   findLatestUnresolvedClientTurnRequestIdAfterSequence,
+  findServerProviderThread,
   findStoredEventRow,
   findStoredTimelineWindowByteBudgetFloor,
   findTimelineWindowBudgetFloorSequence,
@@ -54,6 +55,7 @@ import {
   hasTimelineGroupingContextChangesInRange,
   getTurnFinalAgentMessageEventRow,
   getUnfinishedCommandItemData,
+  hasExternalSession,
   hasRootStoredTurnStarted,
   hasStoredSpawnAgentToolCall,
   hasStoredTurnCompleted,
@@ -114,6 +116,7 @@ import {
   pruneContextWindowUsageEventsInTransaction,
   pruneTokenUsageEventsInTransaction,
   resolveStoredProviderSessions,
+  storedProviderItemIds,
   wouldRemoveSharedProviderSessionClaim,
   type AppendDaemonEventInput,
   type PruneTokenUsageEventsArgs,
@@ -1700,6 +1703,30 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
   {
     name: `${EVENTS}#getLastStoredProviderThreadId`,
     run: (db, fixture) => getLastStoredProviderThreadId(db, fixture.threadId),
+  },
+  {
+    name: `${EVENTS}#hasExternalSession`,
+    run: (db, fixture) => hasExternalSession(db, fixture.threadId),
+  },
+  {
+    name: `${EVENTS}#findServerProviderThread`,
+    run: (db, fixture) =>
+      findServerProviderThread(db, "query-costs", fixture.providerThreadId),
+  },
+  {
+    name: `${EVENTS}#findServerProviderThread`,
+    variant: MISSING_KEY,
+    run: (db) => findServerProviderThread(db, "query-costs", MISSING_KEY),
+  },
+  {
+    name: `${EVENTS}#storedProviderItemIds`,
+    variant: "full replay batch",
+    run: (db, fixture) =>
+      storedProviderItemIds(
+        db,
+        fixture.threadId,
+        fixture.turns.slice(-500).map((turn) => turn.agentMessageItemId),
+      ),
   },
   {
     name: `${EVENTS}#classifyStoredProviderThreadClaim`,
