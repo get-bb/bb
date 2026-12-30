@@ -19,15 +19,13 @@ import {
   ProviderModelPicker,
   THREAD_ACTION_GROUPS as GROUPS,
   ThreadStatusGlyph,
-  useExperiment,
-  useSidebarThreads,
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
   type FollowUpRequest,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
-import { definePlugin, useService } from "@get-bb/plugin/app";
-import { Shell, Threads, ThreadsView } from "@get-bb/plugin";
+import { useObserve, definePlugin, useService } from "@get-bb/plugin/app";
+import { System, Shell, Threads, ThreadsView } from "@get-bb/plugin";
 
 export const REPLY_EXPERIMENT = "replyToThreads";
 const DRAFT_KEY = "reply";
@@ -161,7 +159,7 @@ function ReplyOverlay() {
 
 function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
   const service = useService(Threads);
-  const sidebar = useSidebarThreads();
+  const sidebar = ThreadsView.useSidebar();
   const byId = new Map(sidebar.threads.map((thread) => [thread.id, thread]));
   const threads = threadIds.flatMap((id) => {
     const thread = byId.get(id);
@@ -392,7 +390,7 @@ function Recipients({
 }
 
 export default definePlugin({
-  inject: [Shell, Threads, ThreadsView],
+  inject: [Shell, Threads, ThreadsView, System],
   apply(ctx) {
     ctx.shell.appOverlay.add({ id: "reply", component: ReplyOverlay });
     ctx.threadsView.action.add({
@@ -401,7 +399,10 @@ export default definePlugin({
       order: 5,
       title: "Reply to threads",
       icon: "ArrowTurnBackward",
-      useData: () => useExperiment(REPLY_EXPERIMENT),
+      useData: () =>
+        useObserve(useService(System).observe()).data?.experiments[
+          REPLY_EXPERIMENT
+        ] === true,
       item: () => null,
       bulkItem: ({ threads, data: enabled }) => {
         const active = threads.filter((thread) => thread.archivedAt === null);

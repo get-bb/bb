@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
+import { Shell } from "@get-bb/plugin";
 import {
   SidebarNavigationIcon,
-  useSidebarNavigation,
   type SidebarNavigationItem,
 } from "@get-bb/plugin/ui";
 import {
@@ -26,7 +26,7 @@ export type SidebarNavigationSurface = "rail" | "sidebar";
 type MenuSurface = "context" | "dropdown";
 
 function useDisablePlugin(itemId: string) {
-  const { actions } = useSidebarNavigation();
+  const { actions } = Shell.useNavigation();
   const [disablePending, setDisablePending] = useState(false);
   return {
     disablePending,
@@ -51,7 +51,7 @@ function SidebarNavigationItemMenuItems({
   menu: MenuSurface;
   canOpenInSplit: boolean;
 }) {
-  const { actions } = useSidebarNavigation();
+  const { actions } = Shell.useNavigation();
   const { disablePending, disable } = useDisablePlugin(item.id);
   const Item = menu === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -181,7 +181,7 @@ export function SidebarNavigationMoreMenu({
   sideOffset: number;
   testId: string;
 }) {
-  const { actions } = useSidebarNavigation();
+  const { actions } = Shell.useNavigation();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>

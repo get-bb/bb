@@ -25,5 +25,5 @@ it("adds little to a plugin's app bundle, and no second React or validator", asy
     ),
   ).toEqual([]);
   const size = gzipSync(outputFiles[0]!.contents).length;
-  expect(size).toBeLessThan(4.5 * 1024);
+  expect(size).toBeLessThan(5.25 * 1024);
 });

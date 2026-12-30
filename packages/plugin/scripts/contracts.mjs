@@ -294,6 +294,7 @@ type Contracts = ${services(side)
 type Named = { [K in keyof Contracts as Contracts[K] extends Service ? K : never]: Contracts[K] };
 export type Server = { [K in keyof Named]: Named[K] extends Service<string, infer _M, "server"> ? Client<Named[K]> : {} };
 export type App = { [K in keyof Named]: Client<Named[K], "app"> };
+export type Parts = { [K in keyof Named]: { [P in keyof Named[K] as Named[K][P] extends (...args: never[]) => unknown ? P : never]: Named[K][P] } };
 type In<S> = S extends { readonly "~standard": { readonly types?: infer T } } ? NonNullable<T> extends { readonly input: infer I } ? I : never : never;
 type Out<S> = S extends { readonly "~standard": { readonly types?: infer T } } ? NonNullable<T> extends { readonly output: infer O } ? O : never : never;
 type Handler<E> = E extends { member: infer M } ? M extends NativeEvent<infer F> | NativeHook<infer F> ? F : M extends Event<infer P> ? (payload: Out<P>) => void : M extends Hook<infer I, infer O> ? (input: Out<I>) => In<O> : never : never;
@@ -481,8 +482,9 @@ class Comparison {
   }
 
   run() {
-    for (const view of ["Server", "App"])
-      this.members(view.toLowerCase(), ...this.views(view));
+    this.members("server", ...this.views("Server"));
+    this.members("app", ...this.views("App"));
+    this.members("app", ...this.views("Parts"));
     this.events(...this.views("Events"));
     return this.problems;
   }
@@ -558,6 +560,8 @@ class Comparison {
       return;
     }
     if (this.isGeneric(before)) {
+      const [, part] = where.split(/^app\./u);
+      if (part && this.used.includes(`Bb.${part}`)) return;
       this.data(where, after, before);
       return;
     }

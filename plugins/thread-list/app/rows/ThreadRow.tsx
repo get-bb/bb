@@ -34,21 +34,15 @@ import {
   ThreadStatusGlyph,
   ThreadRowMetadata,
   THREAD_ACTION_GROUPS,
-  useThreadActions,
-  useSidebarThreadSplit,
   ProviderIcon,
-  useProviderIconLabel,
   ThreadTitle,
-  useSidebarThreadDraft,
-  useSidebarThreadRowStatus,
-  useSidebarThreadShortcut,
   type ThreadActionsContextMenuProps,
   type ThreadActionsInlineItem,
   type ThreadActionsTriggerProps,
   type ProvidersState,
   type ThreadStatus,
 } from "@get-bb/plugin/ui";
-import { Threads } from "@get-bb/plugin";
+import { Ui, ThreadsView, Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { useThreadsHaveDraft } from "../list/sidebarDraftPresence.js";
@@ -324,7 +318,7 @@ function ThreadRowProviderIcon({
   model: SidebarThread["model"];
   onSelect: () => void;
 }) {
-  const label = useProviderIconLabel({
+  const label = Ui.useProviderLabel({
     providerKind: "agent",
     provider,
     model,
@@ -378,9 +372,9 @@ function ThreadRowComponent({
   const provider = showProviderIcons
     ? providers.find((candidate) => candidate.id === thread.providerId)
     : undefined;
-  const shortcut = useSidebarThreadShortcut(thread.id);
-  const pluginThreadRowStatus = useSidebarThreadRowStatus(thread.id);
-  const { hasUnsubmittedDraft: hasComposerDraft } = useSidebarThreadDraft(
+  const shortcut = ThreadsView.useShortcut(thread.id);
+  const pluginThreadRowStatus = ThreadsView.useRowStatus(thread.id);
+  const { hasUnsubmittedDraft: hasComposerDraft } = ThreadsView.useDraft(
     thread.id,
   );
   const showActive = isSelected || (isActive && !selectionHidesActive);
@@ -417,7 +411,7 @@ function ThreadRowComponent({
     },
     [startEditingFromDoubleClick],
   );
-  const split = useSidebarThreadSplit(
+  const split = ThreadsView.useSplitDrag(
     thread.id,
     multiSelection === null ? undefined : { dragThreadIds: multiSelection },
   );
@@ -429,7 +423,7 @@ function ThreadRowComponent({
     openThreadInSplit(thread.id);
   }, [openThreadInSplit, thread.id]);
   const rowActionKeys = useAtomValue(threadRowActionsAtom);
-  const quickActions = useThreadActions(thread, {
+  const quickActions = ThreadsView.useActions(thread, {
     keys: thread.archivedAt !== null ? ARCHIVED_ROW_ACTION_KEYS : rowActionKeys,
     requestRename: () => {
       startEditing();

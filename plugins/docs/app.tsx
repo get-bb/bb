@@ -1,4 +1,11 @@
-import { Navigate, Shell, ThreadsView, type Live } from "@get-bb/plugin";
+import {
+  Composer,
+  Workspace,
+  Navigate,
+  Shell,
+  ThreadsView,
+  type Live,
+} from "@get-bb/plugin";
 import {
   definePlugin,
   useObserve,
@@ -8,10 +15,8 @@ import {
 import {
   FileLink,
   copyToClipboard,
-  useAppPanel,
   type FileLinkProps,
   type ThreadActionTabProps,
-  useComposer,
   type FileOpenerProps,
   type MessageDirectiveProps,
   type NavPanelProps,
@@ -1059,7 +1064,7 @@ function InlineDocument({
   const title =
     (state.loaded ? documentHeading(state.draft) : null) ?? document.title;
   const docs = useService(Docs);
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const navigate = useService(Navigate);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
@@ -1316,7 +1321,7 @@ function InlineDocument({
 
 function DocsDirectiveCard({ attributes }: MessageDirectiveProps) {
   const navigate = useService(Navigate);
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   const document = parseDocumentRef(attributes);
   if (!document) {
     return (
@@ -1405,7 +1410,7 @@ function HtmlPreview({
 function DocumentPicker() {
   const [subPath, setSubPath] = useState("");
   const navigate = useService(Navigate);
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
       <p className="text-sm text-muted-foreground">
@@ -2664,7 +2669,7 @@ function NotesNavigationPanel(props: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [Docs, Navigate, Shell, ThreadsView],
+  inject: [Composer, Workspace, Docs, Navigate, Shell, ThreadsView],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "docs",

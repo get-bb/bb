@@ -7,17 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Navigate } from "@get-bb/plugin";
+import { Shell, Navigate } from "@get-bb/plugin";
 import type {
   SetupFailureDetail,
   SetupGuideSectionProps,
 } from "@get-bb/plugin/bb-only";
 import { CallError, useEvent, useService } from "@get-bb/plugin/app";
-import {
-  UrlLink,
-  useRealtimeConnectionState,
-  copyToClipboard,
-} from "@get-bb/plugin/ui";
+import { UrlLink, copyToClipboard } from "@get-bb/plugin/ui";
 import { mobileAppDownloads } from "@bb/domain";
 import {
   encodeMobilePairingPayload,
@@ -1544,7 +1540,7 @@ function OffContent({
 
 function useConnectStatus() {
   const connect = useService(Connect);
-  const connectionState = useRealtimeConnectionState();
+  const connectionState = Shell.useConnection();
   const previousConnectionState = useRef(connectionState);
   const [status, setStatus] = useState<ConnectStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

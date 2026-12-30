@@ -11,11 +11,7 @@ import {
 import { ScheduleTimeFields } from "@/components/ui/schedule-time-fields";
 import { Composer } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import {
-  useComposer,
-  type ComposerMenuItem,
-  type ComposerApi,
-} from "@get-bb/plugin/ui";
+import { type ComposerMenuItem, type ComposerApi } from "@get-bb/plugin/ui";
 import {
   DEFAULT_SCHEDULE_PRESET_ID,
   defaultCustomSchedule,
@@ -114,7 +110,7 @@ function rememberScheduleSelection(
 }
 
 function SendLaterPicker() {
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const isEmpty = composer.isEmpty;
   const isOpen = useSendLaterOpen(composer.key);
   const [selectedOption, setSelectedOption] = useState<ScheduleOptionId>(

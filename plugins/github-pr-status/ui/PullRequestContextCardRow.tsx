@@ -1,8 +1,8 @@
+import { Shell } from "@get-bb/plugin";
 import {
   copyToClipboard,
   ThreadContextCardRow,
   type ThreadContextCardProps,
-  useSettings,
 } from "@get-bb/plugin/ui";
 import { useRef, useState } from "react";
 import {
@@ -211,7 +211,8 @@ export function PullRequestContextCardRow({
   threadId,
   environment,
 }: ThreadContextCardProps) {
-  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const enabled =
+    Shell.useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const entries = useThreadPullRequests({ threadId, environment }, { enabled });
   if (entries.length > 1) return null;
   return entries.map(({ environmentId, pullRequest }) => (

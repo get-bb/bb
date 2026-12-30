@@ -58,19 +58,34 @@ vi.mock("@get-bb/plugin/app", async (original) => ({
   useRefresh: () => ({ refresh: () => {}, refreshing: false }),
   useMutation: () => ({ run: sdk.mutate, pending: sdk.isPending ? [[]] : [] }),
 }));
-vi.mock("@get-bb/plugin-sdk/app", () => ({ experimental_Icon: () => null }));
+vi.mock("@get-bb/plugin-sdk/app", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin-sdk/app")>()),
+  experimental_Icon: () => null,
+}));
+vi.mock("@get-bb/plugin", async (original) => {
+  const actual = await original<typeof import("@get-bb/plugin")>();
+  return {
+    ...actual,
+    Shell: {
+      ...actual.Shell,
+      useSettings: () => ({ values: sdk.settings, isLoading: false }),
+    },
+    Workspace: {
+      ...actual.Workspace,
+      useEnvironment: (environmentId: string) => {
+        sdk.environmentReads.push(environmentId);
+        const workspaceTag = sdk.tags[environmentId];
+        return workspaceTag === undefined
+          ? { status: "loading" }
+          : { status: "ready", data: { workspaceTag } };
+      },
+    },
+  };
+});
 vi.mock("@get-bb/plugin/ui", async (original) => {
   return {
     ...(await original<typeof import("@get-bb/plugin/ui")>()),
-    useSettings: () => ({ values: sdk.settings, isLoading: false }),
     copyToClipboard: async () => true,
-    useEnvironment: (environmentId: string) => {
-      sdk.environmentReads.push(environmentId);
-      const workspaceTag = sdk.tags[environmentId];
-      return workspaceTag === undefined
-        ? { status: "loading" }
-        : { status: "ready", data: { workspaceTag } };
-    },
     ThreadContextCardRow: ({
       label,
       title,

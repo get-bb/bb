@@ -8,8 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ComposerView } from "@get-bb/plugin";
 import {
-  useComposerContributions,
   type ComposerContributions,
   type ComposerMenuSelection,
   type ComposerPromptAction as PromptBoxAction,
@@ -30,7 +30,7 @@ interface PromptBoxActionsMenuProps {
 export function ComposerPlusMenuSlot(
   props: Omit<PromptBoxActionsMenuProps, "plugins">,
 ) {
-  const plugins = useComposerContributions();
+  const plugins = ComposerView.useContributions();
   return <PromptBoxActionsMenu {...props} plugins={plugins} />;
 }
 

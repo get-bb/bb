@@ -1,6 +1,6 @@
 import { Sharing } from "@get-bb/plugin/bb-only";
 import { useService } from "@get-bb/plugin/app";
-import { useComposer } from "@get-bb/plugin/ui";
+import { Composer } from "@get-bb/plugin";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -25,7 +25,7 @@ function useReadOnly(threadId: string | null): boolean {
 }
 
 export function PeopleNoteBox() {
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const { scope } = composer;
   const threadId = scope.kind === "thread" ? scope.threadId : null;
   const text = useDraft(threadId);

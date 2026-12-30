@@ -234,6 +234,7 @@ import {
   type CollectedPluginProviderIconRegistration,
   type CollectedExperimentalSidebarFooterItem,
 } from "../internal/plugin-app-collector.js";
+import { corePart, runPart } from "../internal/graph-app.js";
 
 /**
  * `@get-bb/plugin-sdk/testing/app` — the frontend plugin test harness. Tests a
@@ -407,7 +408,11 @@ interface TestComposerStore {
 
 const appContexts = new WeakMap<object, object>();
 /** The slot that answers a loaded app's remote calls: the last one rendered. */
+type SystemSnapshot = ReturnType<
+  ReturnType<import("../system.js").AppSystem["observe"]>["getSnapshot"]
+>;
 interface AppSlotLink {
+  system?: SystemSnapshot;
   /** The test answers calls to plugins itself, so a rendered slot only lends its SDK. */
   remote?: boolean;
   current?: RpcQueryHost;
@@ -2554,6 +2559,19 @@ interface PluginRuntimeHost {
   };
 }
 
+/** For a component that a test renders without the app entry it belongs to. */
+const withoutEntry = {
+  service({ id }: GraphService) {
+    throw new Error(
+      `"${id}" is not available here. Render an entry of a loaded app with renderSlot(...), or pass a stand-in in its services.`,
+    );
+  },
+  usePart(service: GraphService, name: string, args: readonly unknown[]) {
+    if (!service.core) return withoutEntry.service(service);
+    return runPart(service, name, corePart(service, name), args);
+  },
+};
+
 /**
  * Install the test runtime at `globalThis.__bbPluginRuntime.pluginSdkApp`,
  * plus the React the `@get-bb/plugin-sdk/app` components render through.
@@ -2567,7 +2585,7 @@ export function installTestPluginRuntime(): void {
     ...host.__bbPluginRuntime,
     react: host.__bbPluginRuntime?.react ?? React,
     useAppContext() {
-      return useSlotEnv("usePluginContext").appContext;
+      return useContext(SlotEnvContext)?.appContext ?? withoutEntry;
     },
     pluginSdkApp: testPluginSdkApp,
   };
@@ -2808,7 +2826,12 @@ export async function loadPluginApp(
       ...(options.preferences
         ? { "@bb/preferences": options.preferences }
         : {}),
-      ...(options.system ? { "@bb/system": options.system } : {}),
+      "@bb/system": options.system ?? {
+        observe: () => ({
+          getSnapshot: () => link.system ?? LOADING,
+          subscribe: () => () => {},
+        }),
+      },
       ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
     },
   );
@@ -4230,7 +4253,17 @@ export function renderSlot<
       ? options.appContext
       : registration;
   const link = slotLinks.get(app);
-  if (link) link.sdk = sdk;
+  if (link) {
+    link.sdk = sdk;
+    link.system = {
+      status: "ready",
+      data: {
+        experiments: Object.fromEntries(
+          (options.experiments ?? []).map((key) => [key, true]),
+        ),
+      },
+    } as unknown as SystemSnapshot;
+  }
   if (link && !link.remote) {
     link.forget();
     link.current = rpcQueryHost;

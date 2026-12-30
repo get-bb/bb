@@ -2,7 +2,13 @@
 import { cleanup, screen } from "@testing-library/react";
 import { createClientRegistry } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { definePlugin, Outlet, useService, type AppContext } from "../app.js";
+import {
+  definePlugin,
+  Outlet,
+  useService,
+  type AppContext,
+  type AppPlugin,
+} from "../app.js";
 import {
   Composer,
   defineService,
@@ -10,12 +16,15 @@ import {
   Shell,
   slot,
   Threads,
+  Workspace,
 } from "../index.js";
 import {
   addedTo,
+  fakeInApp,
   loadPluginApp,
   renderSlot,
   startEffects,
+  type CoreFake,
 } from "../testing/app.js";
 import { fakeService } from "../testing/index.js";
 import { lazy } from "../ui.js";
@@ -125,6 +134,47 @@ describe("an app entry", () => {
     } finally {
       error.mockRestore();
     }
+  });
+
+  it("uses bb's own hooks from the services that it lists", async () => {
+    const page = (inject: readonly [typeof Shell, ...(typeof Workspace)[]]) =>
+      definePlugin({
+        inject,
+        apply: ({ shell }) =>
+          shell.homepageSection.add({
+            id: "place",
+            title: "Place",
+            component: function Place() {
+              const { projectId } = Workspace.usePlace();
+              return <p>{[projectId, Shell.usePluginId()].join(" ")}</p>;
+            },
+          }),
+      });
+    const drawn = async (...[entry, core]: Parameters<typeof load>) => {
+      const [section] = addedTo(
+        await load(entry, core),
+        Shell,
+        "homepageSection",
+      );
+      return renderSlot(
+        section!,
+        { projectId: null },
+        { pluginId: "notes", context: { projectId: "proj_1" } },
+      ).container.textContent;
+    };
+    const load = (entry: AppPlugin, core: CoreFake[] = []) =>
+      loadPluginApp(entry, { core });
+    expect(await drawn(page([Shell, Workspace]))).toBe("proj_1 notes");
+    expect(
+      await drawn(page([Shell, Workspace]), [
+        fakeInApp(Shell, { usePluginId: () => "stand-in" }),
+      ]),
+    ).toBe("proj_1 stand-in");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(drawn(page([Shell]))).rejects.toThrow(
+      '"workspace" is not available here. Add it to this app entry\'s inject.',
+    );
+    error.mockRestore();
   });
 
   it("explains what is wrong with an entry", async () => {

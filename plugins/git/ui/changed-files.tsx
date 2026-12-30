@@ -1,5 +1,6 @@
 import { useGitNavigation } from "./navigation.js";
-import { InfoList, useAppPanel } from "@get-bb/plugin/ui";
+import { Workspace } from "@get-bb/plugin";
+import { InfoList } from "@get-bb/plugin/ui";
 import { DiffSizeBar, DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { InfoListRow } from "@bb/shared-ui/info-list-row";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
@@ -107,7 +108,7 @@ export interface ChangedFileActions {
 export function useChangedFileActions(
   environmentId: string,
 ): ChangedFileActions {
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   const navigate = useGitNavigation();
   const environment = useEnvironmentDetails(environmentId);
   const gitRepos = useGitRepos(environmentId);

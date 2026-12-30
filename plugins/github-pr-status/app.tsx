@@ -1,4 +1,11 @@
-import { Navigate, Threads, ThreadsView, type Client } from "@get-bb/plugin";
+import {
+  Shell,
+  Workspace,
+  Navigate,
+  Threads,
+  ThreadsView,
+  type Client,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { GitDiff } from "bb-plugin-bb--git/contract";
 import { PullRequestStatus } from "./contract";
@@ -24,7 +31,7 @@ import {
 } from "./ui/PullRequestRowMetadata";
 
 export default definePlugin({
-  inject: [Navigate, PullRequestStatus, Threads, ThreadsView],
+  inject: [Shell, Workspace, Navigate, PullRequestStatus, Threads, ThreadsView],
   optional: [GitDiff],
   apply(ctx) {
     registerPullRequests(ctx.threadsView);

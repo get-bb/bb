@@ -69,6 +69,11 @@ export interface LoadedApp {
 }
 type AppModule = { default: AppPlugin };
 type AppSource = AppPlugin | AppModule | (() => Promise<AppPlugin | AppModule>);
+type PartsIn<S> = {
+  [
+    K in keyof S as S[K] extends (...args: never[]) => unknown ? K : never
+  ]: S[K];
+};
 /** A stand-in for one of bb's own services in an app entry. */
 export interface CoreFake {
   readonly id: string;
@@ -76,11 +81,12 @@ export interface CoreFake {
 }
 /**
  * Stand in for one of bb's own services, such as `Projects` or `Navigate`, as an
- * app entry sees it. A test only has to fill in what the entry uses.
+ * app entry sees it. A test only has to fill in what the entry uses. A hook or a
+ * component that you leave out works as it does without the stand-in.
  */
 export function fakeInApp<S extends Service>(
   { id }: S,
-  model: Partial<Client<S, "app">>,
+  model: Partial<Client<S, "app"> & PartsIn<S>>,
 ): CoreFake {
   return {
     id,

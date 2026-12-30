@@ -1,5 +1,6 @@
+import { System } from "@get-bb/plugin";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UrlLink, useExperiment } from "@get-bb/plugin/ui";
+import { UrlLink } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useObserve, useRefresh, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
@@ -971,7 +972,8 @@ function ProviderRows({
 }
 
 export function ModelSignIns() {
-  if (!useExperiment(EXPERIMENT_KEY)) {
+  const system = useObserve(useService(System).observe());
+  if (system.data?.experiments[EXPERIMENT_KEY] !== true) {
     return (
       <SettingsListMessage>
         bb harness is an early adopter feature and is turned off. Turn on bb

@@ -7,16 +7,13 @@ import {
   type ReactNode,
 } from "react";
 import type { z } from "zod";
-import { Composer } from "@get-bb/plugin";
+import { Shell, Workspace, Composer } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import {
   Icon,
   matchesShortcutKey,
-  usePluginId,
   Markdown,
-  useBbContext,
-  useComposer,
   type ComposerDraft,
   type ComposerDraftReplacement,
   type ComposerInsertPart,
@@ -259,10 +256,10 @@ function PromptTitleEditor({
 }
 
 function PromptLibraryPopup() {
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const library = useService(PromptLibrary);
-  const pluginId = usePluginId();
-  const context = useBbContext();
+  const pluginId = Shell.usePluginId();
+  const context = Workspace.usePlace();
   const kind = composerKind(composer.scope);
   const targets = scopeTargets(composer.scope, context.projectId);
   const availableScopes = scopesFor(kind).filter(
@@ -818,7 +815,7 @@ function PromptLibraryPopup() {
 }
 
 export default definePlugin({
-  inject: [Composer, PromptLibrary],
+  inject: [Shell, Workspace, Composer, PromptLibrary],
   apply(ctx) {
     ctx.composer.customization.add({
       id: POPUP_ID,

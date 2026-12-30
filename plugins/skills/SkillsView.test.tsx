@@ -50,6 +50,7 @@ function queryWrapper() {
 function stubServices(services: Readonly<Record<string, object>>) {
   const scope = {
     service: ({ id }: { id: string }) => services[id],
+    usePart: () => false,
   };
   vi.stubGlobal("__bbPluginRuntime", { useAppContext: () => scope });
 }

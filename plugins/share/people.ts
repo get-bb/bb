@@ -1,6 +1,6 @@
-import { useExperiment } from "@get-bb/plugin/ui";
+import { System } from "@get-bb/plugin";
 import { Sharing } from "@get-bb/plugin/bb-only";
-import { useService, type AppContext } from "@get-bb/plugin/app";
+import { useObserve, useService, type AppContext } from "@get-bb/plugin/app";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { messageOf, refreshLive, useLive } from "./live";
@@ -23,7 +23,8 @@ export type Place = { threadId?: string; projectId?: string };
 
 export function useMe(): Me | undefined {
   const sharing = useService(Sharing);
-  const on = useExperiment("sharing");
+  const on =
+    useObserve(useService(System).observe()).data?.experiments.sharing === true;
   return useLive(on ? "me" : null, () => sharing.me()).value;
 }
 

@@ -1,12 +1,9 @@
-import { Shell, type Client } from "@get-bb/plugin";
+import { Workspace, ThreadsView, Shell, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import {
   type SidebarFooterDisclosureProps,
   lazy,
   ProviderIcon,
-  useSidebarThreads,
-  usePluginId,
-  useBbContext,
 } from "@get-bb/plugin/ui";
 import {
   useCallback,
@@ -923,15 +920,15 @@ export function ProviderUsageStatusContent({
 }
 
 function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
-  const pluginId = usePluginId();
+  const pluginId = Shell.usePluginId();
   const { getUsage } = useService(UsageReports);
   const snapshot = useSyncExternalStore(
     subscribeStore,
     getStoreSnapshot,
     getStoreSnapshot,
   );
-  const { threadId } = useBbContext();
-  const sidebarThreads = useSidebarThreads();
+  const { threadId } = Workspace.usePlace();
+  const sidebarThreads = ThreadsView.useSidebar();
   const threadMachineId = useMemo(
     () =>
       sidebarThreads.threads.find((thread) => thread.id === threadId)?.host
@@ -950,7 +947,7 @@ function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
 }
 
 export default definePlugin({
-  inject: [Shell, UsageReports],
+  inject: [Workspace, ThreadsView, Shell, UsageReports],
   apply(ctx) {
     const { signal } = ctx;
     ctx.shell.settingsSection.add({

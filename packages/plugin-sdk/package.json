@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin-sdk",
-  "version": "0.6.351",
+  "version": "0.6.352",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "bugs": {
@@ -115,6 +115,12 @@
       "types": "./bundled-types/bb-plugin-sdk-internal-text.d.ts",
       "import": "./dist/internal/text.js",
       "default": "./dist/internal/text.js"
+    },
+    "./internal/core-parts": {
+      "source": "./src/internal/core-parts.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-core-parts.d.ts",
+      "import": "./dist/internal/core-parts.js",
+      "default": "./dist/internal/core-parts.js"
     },
     "./internal/composer-view": {
       "source": "./src/internal/composer-view.ts",

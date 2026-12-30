@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRefresh } from "@get-bb/plugin/app";
-import { useRealtimeConnectionState } from "@get-bb/plugin/ui";
+import { Shell } from "@get-bb/plugin";
 import type { Project, Task } from "../shared/contract.js";
 import { groupTasksByStatus } from "../views/list/lib.js";
 import { selectTasks, useTasksQuery } from "./data.js";
@@ -127,7 +127,7 @@ function ViewToggle({
 
 function useTasksRefresh() {
   const { refresh, refreshing: isFetching } = useRefresh();
-  const connectionState = useRealtimeConnectionState();
+  const connectionState = Shell.useConnection();
   const [requested, setRequested] = useState(false);
   const wasFetching = useRef(isFetching);
   const previousConnection = useRef(connectionState);
