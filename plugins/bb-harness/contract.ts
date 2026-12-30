@@ -238,11 +238,15 @@ export interface AgentProfile {
   hooks?: AgentHooks;
 }
 
-export const HarnessAgents = defineService("bb--harness/agents", {
-  runProgram:
-    local<
-      (threadId: string, program: AgentProgram) => Promise<AgentProgramResult>
-    >(),
-  createBridge:
-    local<(host: ServerBridgeHost, profile: AgentProfile) => ServerBridge>(),
-});
+export const HarnessAgents = defineService(
+  "bb--harness/agents",
+  {
+    runProgram:
+      local<
+        (threadId: string, program: AgentProgram) => Promise<AgentProgramResult>
+      >(),
+    createBridge:
+      local<(host: ServerBridgeHost, profile: AgentProfile) => ServerBridge>(),
+  },
+  { version: "1.1" },
+);

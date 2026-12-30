@@ -28,9 +28,10 @@
     }
   },
   "bb--harness/agents": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
-      "createBridge": "local 38576924f34f"
+      "createBridge": "local 38576924f34f",
+      "runProgram": "local 38576924f34f"
     }
   },
   "browser-automation": {
