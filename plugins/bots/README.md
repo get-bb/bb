@@ -9,12 +9,12 @@ From this checkout run `pnpm install`, then `pnpm dev`. Open the app address pri
 Bots is off by default, including for early adopters. From the CLI, run `bb settings experiment bbHarness true` and `bb settings experiment bots true`. Turning off Bots removes the provider and stops new programs without disabling bb harness. Existing threads and profiles are kept. When both experiments are back on, overdue programs can run again.
 
 1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” The Bot applies those changes directly. Normal thread rename and pin work too.
-2. Click the little character next to the title. Choose a Plush character, color, expression and motion, then save. Reopen the thread to see the saved character.
+2. Click the character next to the title to edit its appearance. It looks toward the pointer unless you select Still or prefer reduced motion. Choose a Plush character, color, expression and motion, then save. Reopen the thread to see the saved character.
 3. Open the right panel → Info → **Bot** → **Edit bot**. Add instructions or memory.
 
 ## Activity
 
-Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” To change one, say “Pause the proof checks but keep the daily brief.” A repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **View details** opens Info. Activity is read-only. Each row shows a task and its next check or status. Expand it for the schedule, description, last result and history. Activity does not receive program source, saved state or raw errors. Finished tasks stay in Info.
+Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” To change one, say “Pause the proof checks but keep the daily brief.” A repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **View details** opens Info. Activity is read-only. Each row shows a task and its next check or status. A green dot means active, a gray dot means paused or finished, and a red dot means the task needs you. Expand it for the schedule, description, last result and history. Activity does not receive program source, saved state or raw errors. Finished tasks stay in Info.
 
 Each task can run once or on a fixed interval (5 minutes to 365 days). Specify a start time or let the Bot start when idle. Daily means 24 hours, not a timezone-aware calendar. Asking the Bot to run a task now resets the interval. Overdue checks coalesce. The server must be running. Neither Tasks nor Automations is required.
 

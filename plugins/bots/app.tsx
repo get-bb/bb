@@ -24,6 +24,10 @@ import { Activity } from "./src/activity.js";
 import { ChatMessage } from "./src/chat.js";
 import "./src/profile.css";
 
+function Shimmer() {
+  return <span className="bots-shimmer" aria-hidden="true" />;
+}
+
 function Glyph() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
@@ -334,13 +338,16 @@ export default definePlugin({
       return data?.some((provider) => provider.id === "bb--bots") === true;
     }
     function useLook(threadId: string) {
-      const { data } = useObserve(ctx.bbBots.appearances());
+      const { data, status } = useObserve(ctx.bbBots.appearances());
+      if (!data && status !== "error") return null;
       return data?.[threadId] ?? generatedLook(threadId);
     }
     function Portrait({ threadId }: { threadId: string }) {
+      const look = useLook(threadId);
+      if (!look) return <Shimmer />;
       return (
         <Sprite
-          look={useLook(threadId)}
+          look={look}
           small
           phase={(threadId.charCodeAt(threadId.length - 1) % 35) / 10}
         />
@@ -350,6 +357,12 @@ export default definePlugin({
       const [open, setOpen] = useState(false);
       const look = useLook(threadId);
       const { data } = useObserve(ctx.threads.observe(threadId));
+      if (!look)
+        return (
+          <span className="bots-avatar">
+            <Shimmer />
+          </span>
+        );
       return (
         <>
           <button
@@ -358,10 +371,21 @@ export default definePlugin({
             aria-label="Edit bot appearance"
             title="Edit bot appearance"
             onClick={() => setOpen(true)}
+            onPointerMove={(event) => {
+              if (!look[3] || event.pointerType === "touch") return;
+              const face = event.currentTarget;
+              const { left, top, width, height } = face.getBoundingClientRect();
+              face.style.setProperty(
+                "--bots-x",
+                ((event.clientX - left) / width - 0.5) * 12 + "px",
+              );
+              face.style.setProperty(
+                "--bots-y",
+                ((event.clientY - top) / height - 0.5) * 10 + "px",
+              );
+            }}
           >
-            <span>
-              <Sprite look={look} small />
-            </span>
+            <Sprite look={look} small />
           </button>
           {open && (
             <AppearanceEditor

@@ -14,11 +14,13 @@ function together(
 }
 
 export function ChatMessage({
+  Original,
   message,
   nextMessage,
   content,
   actions,
 }: AgentMessageProps) {
+  if (message.role === "user") return <Original />;
   return (
     <div
       className="bots-chat"

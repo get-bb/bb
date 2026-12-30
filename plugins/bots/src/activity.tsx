@@ -23,32 +23,12 @@ function status(t: Task, now: number) {
   if (t.run) return "Checking";
   return t.nextAt <= now ? "Due" : time(t.nextAt);
 }
-function Glyph({ task: t }: { task: Task }) {
-  if (t.status === "paused")
-    return (
-      <svg
-        width="12"
-        height="12"
-        viewBox="0 0 12 12"
-        fill="currentColor"
-        aria-hidden
-      >
-        <rect x="2.5" y="1.5" width="2.5" height="9" rx="1" />
-        <rect x="7" y="1.5" width="2.5" height="9" rx="1" />
-      </svg>
-    );
+function Indicator({ task }: { task: Task }) {
   return (
-    <Ui.Icon
-      aria-hidden
-      name={
-        t.status === "blocked"
-          ? "AlertCircle"
-          : t.status === "completed"
-            ? "CircleCheck"
-            : t.status === "cancelled"
-              ? "CircleX"
-              : "Clock"
-      }
+    <span
+      className="bots-indicator"
+      data-status={task.status}
+      aria-hidden="true"
     />
   );
 }
@@ -90,6 +70,11 @@ export function TaskLine({ now, item: t }: { now: number; item: Task }) {
     <li>
       <details className="bots-task">
         <summary>
+          <Indicator task={t} />
+          <span className="bots-task-title" title={t.title}>
+            {t.title}
+          </span>
+          <span className="bots-task-status">{status(t, now)}</span>
           <svg
             aria-hidden
             width="12"
@@ -100,10 +85,6 @@ export function TaskLine({ now, item: t }: { now: number; item: Task }) {
           >
             <path d="m4 2.5 3.5 3.5L4 9.5" />
           </svg>
-          <span className="bots-task-title" title={t.title}>
-            {t.title}
-          </span>
-          <span className="bots-task-status">{status(t, now)}</span>
         </summary>
         <TaskDetails item={t} />
       </details>
@@ -150,7 +131,7 @@ export function Activity({
   return (
     <Ui.InfoSection
       label="Activity"
-      count={card ? ongoing.length : undefined}
+      count={ongoing.length || undefined}
       trailing={button}
     >
       {card ? (
@@ -160,7 +141,7 @@ export function Activity({
           limit={4}
           renderItem={(t) => (
             <ThreadsView.ThreadContextCardRow
-              leading={<Glyph task={t} />}
+              leading={<Indicator task={t} />}
               label={t.title}
               title={t.title + " · " + cadence(t.everyMinutes)}
               trailing={status(t, now)}

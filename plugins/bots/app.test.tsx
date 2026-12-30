@@ -46,6 +46,23 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   ).toBeNull();
 });
 
+it("uses the native layout and actions for imported user messages", () => {
+  render(
+    <ChatMessage
+      messageSeq={2}
+      Original={() => <button>Native user message</button>}
+      message={{ id: "mine", createdAt: 1, role: "user" }}
+      threadId="demo"
+      previousMessage={null}
+      nextMessage={null}
+      content="Reply bubble"
+      actions={<button>Reply menu</button>}
+    />,
+  );
+  expect(screen.getByRole("button").textContent).toBe("Native user message");
+  expect(screen.queryByText("Reply bubble")).toBeNull();
+});
+
 it("keeps actions beside each reply and adds space only at the end of a run", () => {
   const start = new Date(2026, 6, 1, 18, 0).getTime();
   const message = (
@@ -238,7 +255,13 @@ it("shows just the task name and next time or status until expanded", () => {
       }),
   );
   expect(summary.closest("details")?.open).toBe(false);
+  const indicator = summary.querySelector("[data-status]")!;
+  expect(indicator.getAttribute("data-status")).toBe("active");
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "blocked" }} />);
+  expect(indicator.getAttribute("data-status")).toBe("blocked");
+  expect(summary.textContent).toBe("BriefNeeds you");
   view.rerender(<TaskLine now={1000} item={{ ...item, status: "paused" }} />);
+  expect(indicator.getAttribute("data-status")).toBe("paused");
   expect(summary.textContent).toBe("BriefPaused");
   fireEvent.click(summary);
   expect(summary.closest("details")?.open).toBe(true);
