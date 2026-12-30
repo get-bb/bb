@@ -1,4 +1,4 @@
-import { Shell, System } from "@get-bb/plugin";
+import { Ui, Shell, System } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { lazy } from "@get-bb/plugin/ui";
 import { PROVIDER_ID } from "./src/declaration.js";
@@ -12,7 +12,7 @@ const ModelSignIns = lazy(() =>
 );
 
 export default definePlugin({
-  inject: [Shell, SignInsService, System],
+  inject: [Ui, Shell, SignInsService, System],
   apply(ctx) {
     ctx.shell.providerIcon.add({
       providerKind: "agent",

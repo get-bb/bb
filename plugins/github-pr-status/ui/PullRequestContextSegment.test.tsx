@@ -66,6 +66,64 @@ vi.mock("@get-bb/plugin", async (original) => {
   const actual = await original<typeof import("@get-bb/plugin")>();
   return {
     ...actual,
+    ThreadsView: {
+      ...actual.ThreadsView,
+      ThreadContextCardRow: ({
+        label,
+        title,
+        trailing,
+        action,
+        onClick,
+      }: {
+        label: ReactNode;
+        title?: string;
+        trailing?: ReactNode;
+        action?: ReactNode;
+        onClick?: () => void;
+      }) => (
+        <div data-card-row="" title={title}>
+          <button type="button" onClick={onClick}>
+            {label}
+          </button>
+          {trailing}
+          {action}
+        </div>
+      ),
+    },
+    Ui: {
+      ...actual.Ui,
+      DetailRow: ({ children }: { children: ReactNode }) => (
+        <div data-detail-row="">{children}</div>
+      ),
+      InfoSection: ({
+        label,
+        count,
+        children,
+      }: {
+        label: string;
+        count?: number;
+        children: ReactNode;
+      }) => (
+        <section aria-label={label} data-count={count}>
+          {children}
+        </section>
+      ),
+      InfoList: <Item,>({
+        items,
+        getKey,
+        renderItem,
+      }: {
+        items: readonly Item[];
+        getKey: (item: Item) => string;
+        renderItem: (item: Item) => ReactNode;
+      }) => (
+        <ul>
+          {items.map((item) => (
+            <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
+          ))}
+        </ul>
+      ),
+    },
     Shell: {
       ...actual.Shell,
       useSettings: () => ({ values: sdk.settings, isLoading: false }),
@@ -82,64 +140,10 @@ vi.mock("@get-bb/plugin", async (original) => {
     },
   };
 });
-vi.mock("@get-bb/plugin/ui", async (original) => {
-  return {
-    ...(await original<typeof import("@get-bb/plugin/ui")>()),
-    copyToClipboard: async () => true,
-    ThreadContextCardRow: ({
-      label,
-      title,
-      trailing,
-      action,
-      onClick,
-    }: {
-      label: ReactNode;
-      title?: string;
-      trailing?: ReactNode;
-      action?: ReactNode;
-      onClick?: () => void;
-    }) => (
-      <div data-card-row="" title={title}>
-        <button type="button" onClick={onClick}>
-          {label}
-        </button>
-        {trailing}
-        {action}
-      </div>
-    ),
-    DetailRow: ({ children }: { children: ReactNode }) => (
-      <div data-detail-row="">{children}</div>
-    ),
-    InfoSection: ({
-      label,
-      count,
-      children,
-    }: {
-      label: string;
-      count?: number;
-      children: ReactNode;
-    }) => (
-      <section aria-label={label} data-count={count}>
-        {children}
-      </section>
-    ),
-    InfoList: <Item,>({
-      items,
-      getKey,
-      renderItem,
-    }: {
-      items: readonly Item[];
-      getKey: (item: Item) => string;
-      renderItem: (item: Item) => ReactNode;
-    }) => (
-      <ul>
-        {items.map((item) => (
-          <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
-        ))}
-      </ul>
-    ),
-  };
-});
+vi.mock("@get-bb/plugin/ui", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/ui")>()),
+  copyToClipboard: async () => true,
+}));
 
 vi.mock("sonner", () => ({
   toast: { loading: vi.fn(), success: vi.fn(), error: vi.fn() },

@@ -3,7 +3,13 @@ import coreMessageTime from "@/core-contributions/message-time";
 import { collectCoreContributionSlots } from "@/lib/core-contributions";
 import { coreSettingsSlots } from "@/settings-sections";
 import { setAppIcons } from "@bb/shared-ui/icon-registry";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { PluginContext } from "@/components/plugin/plugin-context";
+import {
+  createElement,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 import type {
   ExperimentalTabRegistration,
@@ -633,6 +639,21 @@ function rebuildIfStale(): void {
   if (snapshot !== previous) notifyPending = true;
 }
 
+const drawnIcons = new WeakMap<PluginIconSlot, PluginIconSlot["component"]>();
+function iconDrawnAsPlugin(icon: PluginIconSlot): PluginIconSlot["component"] {
+  let drawn = drawnIcons.get(icon);
+  if (drawn === undefined) {
+    drawn = (props) =>
+      createElement(
+        PluginContext.Provider,
+        { value: icon.pluginId },
+        createElement(icon.component, props),
+      );
+    drawnIcons.set(icon, drawn);
+  }
+  return drawn;
+}
+
 function flushChange(): void {
   if (batchFlushTimer !== null) {
     clearTimeout(batchFlushTimer);
@@ -661,7 +682,7 @@ function flushChange(): void {
         [...icons].map(([name, icon]) => [
           name,
           {
-            component: icon.component,
+            component: iconDrawnAsPlugin(icon),
             key: `${icon.pluginId}:${icon.generation}:${name}`,
           },
         ]),

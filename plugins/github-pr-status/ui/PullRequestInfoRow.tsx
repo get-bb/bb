@@ -1,4 +1,5 @@
-import { DetailRow, type ThreadInfoProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type ThreadInfoProps } from "@get-bb/plugin/ui";
 import {
   describePullRequestStatus,
   getPullRequestNextStep,
@@ -55,9 +56,9 @@ export function PullRequestSummary({
 
 export function PullRequestRow({ pullRequest }: { pullRequest: PullRequest }) {
   return (
-    <DetailRow icon="GitPullRequestArrow" label="Pull request">
+    <Ui.DetailRow icon="GitPullRequestArrow" label="Pull request">
       <PullRequestSummary pullRequest={pullRequest} />
-    </DetailRow>
+    </Ui.DetailRow>
   );
 }
 

@@ -1,7 +1,6 @@
-import { Shell } from "@get-bb/plugin";
+import { ThreadsView, Shell } from "@get-bb/plugin";
 import {
   copyToClipboard,
-  ThreadContextCardRow,
   type ThreadContextCardProps,
 } from "@get-bb/plugin/ui";
 import { useRef, useState } from "react";
@@ -151,7 +150,7 @@ export function PullRequestContextCardRowView({
   handlers: PullRequestRowHandlers;
 }) {
   return (
-    <ThreadContextCardRow
+    <ThreadsView.ThreadContextCardRow
       leading={
         <GithubFaviconIcon
           status={getPullRequestGithubCheckStatus(pullRequest)}

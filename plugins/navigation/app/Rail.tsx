@@ -1,9 +1,6 @@
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
 import { Shell } from "@get-bb/plugin";
-import {
-  SidebarNavigationIcon,
-  type SidebarNavigationItem,
-} from "@get-bb/plugin/ui";
+import { type SidebarNavigationItem } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ShortcutPill } from "@/components/ui/shortcut-pill";
@@ -93,7 +90,10 @@ function RailItem({ item }: { item: SidebarNavigationItem }) {
             })
           }
         >
-          <SidebarNavigationIcon icon={item.icon} className={RAIL_ICON_CLASS} />
+          <Shell.SidebarNavigationIcon
+            icon={item.icon}
+            className={RAIL_ICON_CLASS}
+          />
           {item.badge ? (
             <NavigationBadgeMark
               badge={item.badge}
@@ -200,7 +200,7 @@ export function RailNewThreadButton() {
         })
       }
     >
-      <SidebarNavigationIcon icon={item.icon} />
+      <Shell.SidebarNavigationIcon icon={item.icon} />
       <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
       {shortcut ? <ShortcutPill shortcut={shortcut} /> : null}
     </Button>

@@ -1,6 +1,5 @@
 import { useGitNavigation } from "./navigation.js";
-import { Workspace } from "@get-bb/plugin";
-import { InfoList } from "@get-bb/plugin/ui";
+import { Ui, Workspace } from "@get-bb/plugin";
 import { DiffSizeBar, DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { InfoListRow } from "@bb/shared-ui/info-list-row";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
@@ -265,7 +264,7 @@ export function ChangedFilesList({
   const omittedFilesLabel = formatOmittedChangedFilesLabel(section.stats);
   return (
     <>
-      <InfoList
+      <Ui.InfoList
         items={section.files}
         getKey={(file) => `${file.status}:${file.path}`}
         renderItem={(file) => (

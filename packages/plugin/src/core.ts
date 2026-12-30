@@ -223,6 +223,7 @@ export const Workspace: CoreService<
   "workspace",
   {},
   {
+    PanelTabIcon: "component",
     usePanel: "reactHook",
     usePanelTabs: "reactHook",
     useTabTarget: "reactHook",

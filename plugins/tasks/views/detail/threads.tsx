@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Navigate } from "@get-bb/plugin";
+import { Ui, Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { UrlLink } from "@get-bb/plugin/ui";
 import type {
   Preset,
   TaskPullRequest,
@@ -42,7 +41,7 @@ function ThreadPullRequestPill({
   if (pullRequest) {
     const meta = PR_STATE_META[pullRequest.state];
     return (
-      <UrlLink
+      <Ui.UrlLink
         href={pullRequest.url}
         target="_blank"
         rel="noopener noreferrer"
@@ -52,7 +51,7 @@ function ThreadPullRequestPill({
       >
         <Icon name={meta.icon} className={cn("size-3", meta.textClassName)} />#
         {pullRequest.number}
-      </UrlLink>
+      </Ui.UrlLink>
     );
   }
   if (unavailable) {

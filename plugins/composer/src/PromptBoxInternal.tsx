@@ -1,13 +1,7 @@
-import { ComposerView, Composer } from "@get-bb/plugin";
+import { Ui, Shell, ComposerView, Composer } from "@get-bb/plugin";
 import {
-  ComposerRoot,
-  FailedVoiceRecordings,
-  Icon as SdkIcon,
   matchesShortcutKey,
-  ShortcutHint as AppCommandShortcutHint,
   readPromptMentionClipboard,
-  VoiceInputButton,
-  VoiceRecordingBar,
   type ComposerCommandSuggestion,
   type ComposerEditor,
   type ComposerEditorState,
@@ -367,7 +361,7 @@ function PromptSubmitButton({
         <ActivityMotion motion="spin" icon="Loading" iconClassName="size-4" />
       ) : (
         <>
-          <SdkIcon name={icon ?? "CornerDownLeft"} className="size-4" />
+          <Ui.Icon name={icon ?? "CornerDownLeft"} className="size-4" />
           {label !== undefined && !isCompact ? (
             <span data-promptbox-submit-label="">{label}</span>
           ) : null}
@@ -3339,7 +3333,7 @@ export function PromptBoxInternal({
         </div>
       ) : null}
       {voice && voice.failedRecordings.length > 0 ? (
-        <FailedVoiceRecordings
+        <ComposerView.FailedVoiceRecordings
           recordings={voice.failedRecordings}
           className="px-1.5 pt-1.5"
           retryDisabled={false}
@@ -3388,7 +3382,7 @@ export function PromptBoxInternal({
             {!showCompactLayout ? (
               <>
                 <div data-promptbox-expanded-only="">
-                  <AppCommandShortcutHint
+                  <Shell.ShortcutHint
                     shortcut={focusComposerShortcut}
                     className={cn(
                       "absolute top-2 z-20 group-focus-within/promptbox:hidden",
@@ -3436,7 +3430,7 @@ export function PromptBoxInternal({
           </div>
 
           <>
-            <ComposerRoot
+            <ComposerView.ComposerRoot
               rootRef={formRef}
               editor={composerEditor}
               menuRef={typeaheadMenuRef}
@@ -3517,7 +3511,7 @@ export function PromptBoxInternal({
                       : "pointer-events-none translate-y-1 scale-[0.985] opacity-0",
                   )}
                 >
-                  <VoiceRecordingBar
+                  <ComposerView.VoiceRecordingBar
                     isCompact={showCompactLayout}
                     state={renderedVoiceActionState}
                     delivery={voice.delivery}
@@ -3573,7 +3567,7 @@ export function PromptBoxInternal({
                       {voice &&
                       !showVoiceActionGroup &&
                       (!showVoiceAsPrimaryAction || showStop) ? (
-                        <VoiceInputButton
+                        <ComposerView.VoiceInputButton
                           warning={voice?.microphoneWarning ?? null}
                           data-promptbox-expanded-only={
                             showCompactLayout ? undefined : ""
@@ -3596,7 +3590,7 @@ export function PromptBoxInternal({
                           }
                         >
                           <Icon name="Mic" className="size-4" />
-                        </VoiceInputButton>
+                        </ComposerView.VoiceInputButton>
                       ) : null}
                     </>
                   ) : null}
@@ -3624,7 +3618,7 @@ export function PromptBoxInternal({
                         />
                       </Button>
                     ) : showVoiceAsPrimaryAction ? (
-                      <VoiceInputButton
+                      <ComposerView.VoiceInputButton
                         warning={voice?.microphoneWarning ?? null}
                         data-promptbox-submit-action=""
                         type="button"
@@ -3644,7 +3638,7 @@ export function PromptBoxInternal({
                         )}
                       >
                         <Icon name="Mic" className="size-4" />
-                      </VoiceInputButton>
+                      </ComposerView.VoiceInputButton>
                     ) : (
                       <ComposerSendMenu
                         isPointerCoarse={isPointerCoarse}

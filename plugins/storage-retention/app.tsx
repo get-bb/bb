@@ -1,4 +1,11 @@
-import { Hosts, Navigate, Shell, System, type Client } from "@get-bb/plugin";
+import {
+  Ui,
+  Hosts,
+  Navigate,
+  Shell,
+  System,
+  type Client,
+} from "@get-bb/plugin";
 import {
   definePlugin,
   useEvent,
@@ -16,11 +23,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  Icon as PluginIcon,
-  copyToClipboard,
-  type NavPanelProps,
-} from "@get-bb/plugin/ui";
+import { copyToClipboard, type NavPanelProps } from "@get-bb/plugin/ui";
 import { DatabaseRestoreIcon } from "./icons/database-restore.js";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -999,7 +1002,7 @@ function StoragePage({
             )}
             {!report ? (
               <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-12 text-center">
-                <PluginIcon
+                <Ui.Icon
                   name="DatabaseRestore"
                   className="size-8 text-muted-foreground"
                 />
@@ -3477,7 +3480,7 @@ function StorageBreakdown({
 }
 
 export default definePlugin({
-  inject: [Hosts, Navigate, Retention, Shell, System],
+  inject: [Ui, Hosts, Navigate, Retention, Shell, System],
   apply(ctx) {
     ctx.shell.icon.add({
       name: "DatabaseRestore",

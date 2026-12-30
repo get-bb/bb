@@ -1,4 +1,5 @@
 import {
+  Ui,
   Workspace,
   Environments,
   Hosts,
@@ -59,6 +60,7 @@ const DiffTab = lazy(() =>
 
 export default definePlugin({
   inject: [
+    Ui,
     Workspace,
     Environments,
     GitService,

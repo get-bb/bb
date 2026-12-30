@@ -1,8 +1,7 @@
 import { VideoThumbnail } from "@/components/ui/video-thumbnail";
 import { useEffect, useState, type ReactElement } from "react";
-import { ComposerView } from "@get-bb/plugin";
+import { Ui, ComposerView } from "@get-bb/plugin";
 import {
-  ImageLightbox,
   type ComposerPendingUpload as PendingAttachmentUpload,
   type ComposerRendererApi,
   type ComposerAttachment,
@@ -309,7 +308,7 @@ export function AttachmentPreview({
         </div>
       )}
 
-      <ImageLightbox
+      <Ui.ImageLightbox
         imageSrc={currentAttachmentImage?.src ?? null}
         imageAlt={currentAttachmentImage?.alt ?? "Attached image"}
         title="Attached media preview"

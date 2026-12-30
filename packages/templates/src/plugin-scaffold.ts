@@ -1130,7 +1130,7 @@ function appEntrySource(packageName: string): string {
 // from the BB registry with \`npx shadcn add @bb/<name>\` (see components.json).
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Shell } from "@get-bb/plugin";
+import { Shell, Ui } from "@get-bb/plugin";
 import {
   definePlugin,
   useMutation,
@@ -1285,7 +1285,7 @@ function TodosPage() {
 }
 
 export default definePlugin({
-  inject: [Shell, Todos],
+  inject: [Shell, Todos, Ui],
   apply({ shell }) {
     // A page with an entry in the left sidebar, at /plugins/${id}/example-todos.
     // Shell has the other places: tabs, commands, settings and more.

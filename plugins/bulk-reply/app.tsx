@@ -15,17 +15,14 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
-  FollowUpComposer,
-  ProviderModelPicker,
   THREAD_ACTION_GROUPS as GROUPS,
-  ThreadStatusGlyph,
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
   type FollowUpRequest,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
 import { useObserve, definePlugin, useService } from "@get-bb/plugin/app";
-import { System, Shell, Threads, ThreadsView } from "@get-bb/plugin";
+import { Composer, System, Shell, Threads, ThreadsView } from "@get-bb/plugin";
 
 export const REPLY_EXPERIMENT = "replyToThreads";
 const DRAFT_KEY = "reply";
@@ -247,7 +244,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
       <DialogDescription className="sr-only">
         One message, sent to each thread as a follow-up.
       </DialogDescription>
-      <FollowUpComposer
+      <Composer.FollowUpComposer
         threadIds={threadIds}
         projectId={projectId}
         environmentId={environmentId}
@@ -278,7 +275,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
         }
         executionControls={
           providerId === null || first === undefined ? null : (
-            <ProviderModelPicker
+            <Composer.ProviderModelPicker
               value={picked ?? first}
               onChange={setPicked}
               allowProviderChange={false}
@@ -361,7 +358,7 @@ function Recipients({
                 key={thread.id}
                 className="flex h-6 max-w-56 min-w-0 items-center gap-1 rounded-full border border-[var(--pill-surface-border)] pr-0.5 pl-1.5 [background:var(--pill-surface)] shadow-[var(--pill-shadow)]"
               >
-                <ThreadStatusGlyph
+                <ThreadsView.ThreadStatusGlyph
                   indicator={thread.indicator}
                   size="compact"
                 />
@@ -390,7 +387,7 @@ function Recipients({
 }
 
 export default definePlugin({
-  inject: [Shell, Threads, ThreadsView, System],
+  inject: [Composer, Shell, Threads, ThreadsView, System],
   apply(ctx) {
     ctx.shell.appOverlay.add({ id: "reply", component: ReplyOverlay });
     ctx.threadsView.action.add({

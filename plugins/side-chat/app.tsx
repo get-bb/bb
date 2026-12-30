@@ -1,11 +1,9 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
-import { Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
+import { Ui, Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import {
-  Markdown,
-  ThreadChat,
   type MessageAction,
   type MessageActionItemInput,
   type ThreadTabActionContext,
@@ -189,7 +187,7 @@ function ReplyingTo({ anchorText }: { anchorText: string }) {
               : "break-words"
           }
         >
-          <Markdown
+          <Ui.Markdown
             content={trimmed}
             className="text-xs leading-5 [&_blockquote]:my-1 [&_h1]:mb-1 [&_h1]:mt-0 [&_h1]:text-sm [&_h2]:mb-1 [&_h2]:mt-0 [&_h2]:text-sm [&_h3]:mb-1 [&_h3]:mt-0 [&_h3]:text-xs [&_li]:mb-0 [&_ol]:mb-1 [&_p]:mb-1 [&_ul]:mb-1"
           />
@@ -249,7 +247,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ThreadChat
+      <ThreadsView.ThreadChat
         threadId={parsed.threadId}
         variant="compact"
         layout="contained"
@@ -263,7 +261,7 @@ function SideChatPanel({ params }: ThreadActionTabProps) {
 }
 
 export default definePlugin({
-  inject: [Shell, SideChat, Threads, ThreadsView],
+  inject: [Ui, Shell, SideChat, Threads, ThreadsView],
   apply(ctx) {
     ctx.threadsView.messageAction.add({
       id: "reply-in-side-chat",

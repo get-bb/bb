@@ -16,6 +16,7 @@ import {
   getPluginSlotSnapshot,
   subscribePluginSlots,
 } from "@/lib/plugin-slots";
+import { PluginContext } from "./plugin-context";
 
 const ProviderIconAncestors = createContext<readonly string[]>([]);
 
@@ -154,7 +155,9 @@ export function ProviderIcon({
             key={`${slot.pluginId}:${slot.generation}:${providerKey}`}
             fallback={declared}
           >
-            <CustomIcon className="size-full" model={model ?? undefined} />
+            <PluginContext.Provider value={slot.pluginId}>
+              <CustomIcon className="size-full" model={model ?? undefined} />
+            </PluginContext.Provider>
           </ProviderIconErrorBoundary>
         </ProviderIconAncestors.Provider>
       ) : (

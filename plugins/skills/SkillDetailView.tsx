@@ -18,12 +18,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import {
-  Markdown,
-  type MarkdownProps,
-  SourceCode,
-  copyToClipboard,
-} from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type MarkdownProps, copyToClipboard } from "@get-bb/plugin/ui";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { toast } from "sonner";
 import type { SkillDetailViewProps } from "./contract";
@@ -168,14 +164,14 @@ function ScrollingSkillContent({
       >
         {shownChunks.map((chunk, index) =>
           markdown ? (
-            <Markdown
+            <Ui.Markdown
               key={index}
               content={chunk}
               document={markdownDocument}
               className="bg-background px-4 py-4"
             />
           ) : (
-            <SourceCode key={index} path={path} content={chunk} />
+            <Ui.SourceCode key={index} path={path} content={chunk} />
           ),
         )}
         <ResourceInfiniteScrollSentinel

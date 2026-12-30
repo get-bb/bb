@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { DetailRow, type ThreadInfoProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type ThreadInfoProps } from "@get-bb/plugin/ui";
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { CopyableInlineLabelView } from "@bb/shared-ui/copy-button";
 import { useSdkClipboardCopy } from "@bb/shared-ui/sdk-clipboard-copy";
@@ -59,7 +60,7 @@ export function BranchRowView({ workspace }: { workspace: WorkspaceStatus }) {
     checkout: workspace.checkout,
   });
   return (
-    <DetailRow icon="GitBranch" label={display.rowLabel}>
+    <Ui.DetailRow icon="GitBranch" label={display.rowLabel}>
       {display.copyValue !== null ? (
         <span className="block truncate">
           <CopyableValue
@@ -77,7 +78,7 @@ export function BranchRowView({ workspace }: { workspace: WorkspaceStatus }) {
           {display.label}
         </span>
       )}
-    </DetailRow>
+    </Ui.DetailRow>
   );
 }
 
@@ -125,7 +126,7 @@ export function MergeBaseRowView({
     candidates.options.length > 0 ||
     candidates.remoteOptions.length > 0;
   return (
-    <DetailRow icon="GitMerge" label="Merge base">
+    <Ui.DetailRow icon="GitMerge" label="Merge base">
       {canSelect ? (
         <BranchPicker
           value={displayedBranch}
@@ -143,7 +144,7 @@ export function MergeBaseRowView({
       ) : (
         <span className="min-w-0 truncate">{displayedBranch}</span>
       )}
-    </DetailRow>
+    </Ui.DetailRow>
   );
 }
 
@@ -207,7 +208,7 @@ export function GitStatusRowView({
         }).summary.replace(/\.$/, "")}. Showing the last known status.`
       : null;
     return (
-      <DetailRow icon="FileDiff" label="Git status">
+      <Ui.DetailRow icon="FileDiff" label="Git status">
         <span className="flex w-full min-w-0 items-center gap-1.5">
           <span className="block min-w-0 truncate text-foreground">
             {formatBranchComparison({
@@ -245,7 +246,7 @@ export function GitStatusRowView({
             </button>
           )}
         </span>
-      </DetailRow>
+      </Ui.DetailRow>
     );
   }
   const display = getGitStatusDisplay(undefined, {
@@ -253,7 +254,7 @@ export function GitStatusRowView({
     ...(failure === undefined ? {} : { workspaceUnavailable: failure }),
   });
   return (
-    <DetailRow icon="FileDiff" label="Git status" align="start">
+    <Ui.DetailRow icon="FileDiff" label="Git status" align="start">
       <span className="flex min-w-0 items-center gap-1.5">
         <Icon
           name="AlertTriangle"
@@ -267,6 +268,6 @@ export function GitStatusRowView({
           {display.summary.replace(/\.$/, "")}
         </span>
       </span>
-    </DetailRow>
+    </Ui.DetailRow>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  Ui,
   Composer,
   Workspace,
   Navigate,
@@ -13,7 +14,6 @@ import {
   useService,
 } from "@get-bb/plugin/app";
 import {
-  FileLink,
   copyToClipboard,
   type FileLinkProps,
   type ThreadActionTabProps,
@@ -1726,9 +1726,12 @@ function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {liveFileTarget === null ? null : (
         <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
-          <FileLink className="min-w-0 flex-1 truncate" target={liveFileTarget}>
+          <Ui.FileLink
+            className="min-w-0 flex-1 truncate"
+            target={liveFileTarget}
+          >
             {filePath}
-          </FileLink>
+          </Ui.FileLink>
           <Button
             type="button"
             size="icon"
@@ -2669,7 +2672,7 @@ function NotesNavigationPanel(props: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [Composer, Workspace, Docs, Navigate, Shell, ThreadsView],
+  inject: [Ui, Composer, Workspace, Docs, Navigate, Shell, ThreadsView],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "docs",

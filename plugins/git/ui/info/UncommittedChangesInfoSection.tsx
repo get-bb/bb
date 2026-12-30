@@ -1,4 +1,5 @@
-import { InfoSection, type ThreadInfoProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type ThreadInfoProps } from "@get-bb/plugin/ui";
 import {
   ChangedFilesList,
   ChangedFilesTally,
@@ -19,13 +20,13 @@ export function UncommittedChangesSectionView({
   const section = selectChangedFilesSection(workspace, "uncommitted");
   if (section === undefined) return null;
   return (
-    <InfoSection
+    <Ui.InfoSection
       label="Uncommitted files"
       count={section.stats.fileCount}
       trailing={<ChangedFilesTally section={section} />}
     >
       <ChangedFilesList section={section} actions={actions} />
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 

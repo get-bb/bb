@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, type TimelineRendererProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type TimelineRendererProps } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -272,7 +273,7 @@ function AppPanel({ app }: { app: AppView }) {
   return (
     <div className="mb-3" data-mcp-app-row="">
       <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Icon name="Plug02" className="size-3.5" aria-hidden />
+        <Ui.Icon name="Plug02" className="size-3.5" aria-hidden />
         <span>
           App from {app.connection.name} · {app.tool.title ?? app.tool.name}
         </span>

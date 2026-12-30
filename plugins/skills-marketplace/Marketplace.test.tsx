@@ -32,10 +32,16 @@ const skillsView = {
   DetailView: SkillDetailView,
   useSkillFile: () => ({ hostId: null, canOpen: false, open: vi.fn() }),
 };
-vi.mock("@get-bb/plugin/ui", () => ({
-  Markdown: ({ content }: { content: string }) => <div>{content}</div>,
-  useCanOpenFileExternally: () => false,
-}));
+vi.mock("@get-bb/plugin", async (original) => {
+  const actual = await original<typeof import("@get-bb/plugin")>();
+  return {
+    ...actual,
+    Ui: {
+      ...actual.Ui,
+      Markdown: ({ content }: { content: string }) => <div>{content}</div>,
+    },
+  };
+});
 
 function renderMarketplace(registrySkillId: string | null = null) {
   const empty = { status: "ready", data: [] };

@@ -91,10 +91,11 @@ starterFiles.sort((a, b) => {
 });
 function usePluginPackage(target, content) {
   const next = content
-    .replaceAll("@get-bb/plugin-sdk/app", "@get-bb/plugin/ui")
-    .replaceAll(/\bexperimental_Icon,/g, "Icon as BbIcon,")
-    .replaceAll(/\bexperimental_Icon\b/g, "BbIcon")
-    .replaceAll("type ExperimentalIconProps,", "type IconProps as BbIconProps,")
+    .replace(
+      /import \{\s*experimental_Icon,\s*type ExperimentalIconProps,?\s*\} from "@get-bb\/plugin-sdk\/app";/,
+      'import { Ui } from "@get-bb/plugin";\nimport type { IconProps as BbIconProps } from "@get-bb/plugin/ui";',
+    )
+    .replaceAll(/\bexperimental_Icon\b/g, "Ui.Icon")
     .replaceAll("ExperimentalIconProps", "BbIconProps");
   if (/plugin-sdk|experimental_/.test(next))
     throw new Error(`${target} still uses the V1 plugin SDK`);

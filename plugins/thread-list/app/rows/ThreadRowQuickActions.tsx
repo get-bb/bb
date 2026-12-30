@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ThreadsView } from "@get-bb/plugin";
-import { Icon as RegisteredIcon } from "@get-bb/plugin/ui";
+import { Ui, ThreadsView } from "@get-bb/plugin";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,7 +49,7 @@ function ThreadQuickActionButton({
             void action.run().finally(() => setIsRunning(false));
           }}
         >
-          <RegisteredIcon
+          <Ui.Icon
             name={action.icon}
             className={COARSE_POINTER_ICON_SIZE_CLASS}
           />
@@ -98,7 +97,7 @@ function ThreadQuickActionChoices({
                 event.stopPropagation();
               }}
             >
-              <RegisteredIcon
+              <Ui.Icon
                 name={action.icon}
                 className={COARSE_POINTER_ICON_SIZE_CLASS}
               />
@@ -129,7 +128,7 @@ function ThreadQuickActionChoices({
             }}
           >
             {choice.icon !== undefined ? (
-              <RegisteredIcon name={choice.icon} aria-hidden="true" />
+              <Ui.Icon name={choice.icon} aria-hidden="true" />
             ) : null}
             <span className="min-w-0 flex-1 truncate">{choice.label}</span>
             {choice.selected ? (

@@ -137,7 +137,13 @@ export const Borrowed = () => {
   const line: number | undefined =
     Bb.Workspace.useTabTarget(NotesTab)?.target.line;
   const text: string | null = NotesParts.useNote("n1");
-  return <NotesParts.Chip noteId={text ?? "n" + line} />;
+  return (
+    <Bb.Ui.InfoList
+      items={[text ?? "n" + line]}
+      getKey={(id) => id}
+      renderItem={(id) => <NotesParts.Chip noteId={id} />}
+    />
+  );
 };
 export const parts = App.definePlugin({
   provides: [NotesParts],

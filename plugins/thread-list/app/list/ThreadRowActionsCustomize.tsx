@@ -21,8 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { ThreadsView } from "@get-bb/plugin";
-import { Icon as RegisteredIcon } from "@get-bb/plugin/ui";
+import { Ui, ThreadsView } from "@get-bb/plugin";
 import { THREAD_ROW_ACTION_LIMIT } from "../../shared/preferences.js";
 import { arrayMove } from "../model/array-move.js";
 import { threadRowActionsAtom } from "../preferences/atoms.js";
@@ -276,7 +275,7 @@ function RowActionSlotPicker({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => setOpen(true)}
           >
-            <RegisteredIcon
+            <Ui.Icon
               name={value === null ? "Plus" : (registration?.icon ?? "Puzzle")}
               className={cn(
                 "size-3.5 max-md:pointer-coarse:size-4",
@@ -344,7 +343,7 @@ function RowActionOption({
       aria-checked={selected}
       onSelect={onSelect}
     >
-      <RegisteredIcon name={icon} aria-hidden="true" />
+      <Ui.Icon name={icon} aria-hidden="true" />
       {label}
       <span className="ml-auto inline-flex size-4 shrink-0 items-center justify-center">
         {selected && <Icon name="Check" className="size-4" />}
