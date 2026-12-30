@@ -109,7 +109,7 @@ function Page() {
   const notes = App.useService(Notes);
   const list = App.useObserve(notes.list());
   const tags = App.useOptionalService(Tags);
-  const target = Ui.useFixedTabTarget(NotesTab);
+  const target = Bb.Workspace.useTabTarget(NotesTab);
   const names: readonly string[] = list.data ?? [];
   return (
     <button

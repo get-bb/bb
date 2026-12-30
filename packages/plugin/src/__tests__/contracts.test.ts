@@ -134,9 +134,6 @@ describe(
           "Diff(props: { id: string })",
         ),
       ).toEqual([
-        expect.stringMatching(
-          /^@get-bb\/plugin\/ui: Diff no longer accepts argument 1/,
-        ),
         expect.stringMatching(/^app\.Ui\.Diff no longer accepts argument 1/),
       ]);
       expect(
@@ -145,10 +142,7 @@ describe(
           "useCanOpenFileExternally(target: LiveFileTarget): boolean",
           "useCanOpenFileExternally(target: LiveFileTarget): string",
         ),
-      ).toEqual([
-        "@get-bb/plugin/ui: useCanOpenFileExternally no longer returns boolean",
-        "app.Navigate.useCanOpenFile no longer returns boolean",
-      ]);
+      ).toEqual(["app.Navigate.useCanOpenFile no longer returns boolean"]);
       expect(await change(parts, "useTabVisible: ", "useTabShown: ")).toEqual([
         "app.Workspace.useTabVisible was removed",
       ]);

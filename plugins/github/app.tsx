@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type NavPanelProps,
-  copyToClipboard,
   type ThreadActionTabProps,
 } from "@get-bb/plugin/ui";
-import { Ui, Navigate, Shell, Workspace, type Client } from "@get-bb/plugin";
+import {
+  Device,
+  Ui,
+  Navigate,
+  Shell,
+  Workspace,
+  type Client,
+} from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
   buildSuggestions,
@@ -532,6 +538,7 @@ function StatusCell({ item }: { item: Item }) {
 }
 
 function RowMenu({ item }: { item: Item }) {
+  const device = useService(Device);
   const navigate = useService(Navigate);
   const viewer = useViewer();
   const { setIssueState, setAssignees } = useIssueMutations();
@@ -594,7 +601,7 @@ function RowMenu({ item }: { item: Item }) {
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
-            void copyToClipboard({ text: item.url }).then((copied) => {
+            void device.copyToClipboard({ text: item.url }).then((copied) => {
               if (copied) toast.success("Link copied");
               else toast.error("Could not copy the link");
             });
@@ -2305,7 +2312,7 @@ function GithubPanelBody({
 }
 
 export default definePlugin({
-  inject: [Ui, GitHub, Navigate, Shell, Workspace],
+  inject: [Device, Ui, GitHub, Navigate, Shell, Workspace],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "github",

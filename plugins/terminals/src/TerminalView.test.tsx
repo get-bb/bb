@@ -14,10 +14,10 @@ import type {
 } from "@get-bb/plugin/ui";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { copyText } from "./copy-text";
 import { TerminalView } from "./TerminalView";
 
-vi.mock("./copy-text", () => ({ copyText: vi.fn(async () => {}) }));
+const copyText = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("./copy-text", () => ({ useCopyText: () => copyText }));
 vi.mock("@xterm/addon-webgl", () => {
   throw new Error("WebGL unavailable");
 });

@@ -1,4 +1,5 @@
 import {
+  Device,
   Ui,
   Workspace,
   Environments,
@@ -60,6 +61,7 @@ const DiffTab = lazy(() =>
 
 export default definePlugin({
   inject: [
+    Device,
     Ui,
     Workspace,
     Environments,

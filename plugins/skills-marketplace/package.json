@@ -6,7 +6,7 @@
   "description": "Find agent skills on skills.sh, on the Skills page and with bb skill search.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.335"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Skills marketplace",

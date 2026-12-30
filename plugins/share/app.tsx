@@ -1,4 +1,5 @@
 import {
+  Device,
   Composer,
   Navigate,
   Projects,
@@ -44,6 +45,7 @@ function useMayShare(): boolean {
 
 export default definePlugin({
   inject: [
+    Device,
     Composer,
     Navigate,
     Projects,

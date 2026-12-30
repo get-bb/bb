@@ -1,3 +1,5 @@
+import { useService } from "@get-bb/plugin/app";
+import { Device } from "@get-bb/plugin";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import {
@@ -87,6 +89,7 @@ export function FileTreePanel({
     return observeSharedResize(parent, { read: readFit, write: applyFit });
   }, []);
 
+  const device = useService(Device);
   const openMenu = (event: React.MouseEvent, node: TreeNode) => {
     event.preventDefault();
     setMenu({
@@ -97,17 +100,18 @@ export function FileTreePanel({
           label: "Copy absolute path",
           onSelect: () =>
             void copy(
+              device,
               absoluteTreePath(root, node.path),
               "Absolute path copied",
             ),
         },
         {
           label: "Copy relative path",
-          onSelect: () => void copy(node.path, "Relative path copied"),
+          onSelect: () => void copy(device, node.path, "Relative path copied"),
         },
         {
           label: "Copy filename",
-          onSelect: () => void copy(node.name, "Filename copied"),
+          onSelect: () => void copy(device, node.name, "Filename copied"),
         },
       ],
     });

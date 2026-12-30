@@ -22,22 +22,16 @@ bb keeps the draft, sends it and shows errors. Your component draws the box and
 tells bb how to reach its editor. This one is a plain text box:
 
 ```tsx
-import { Composer } from "@get-bb/plugin";
+import { Composer, ComposerView } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import {
-  ComposerRoot,
-  useComposer,
-  useComposerContributions,
-  useComposerRenderer,
-  type ComposerEditor,
-} from "@get-bb/plugin/ui";
+import type { ComposerEditor } from "@get-bb/plugin/ui";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useRef, useState } from "react";
 
 function PlainComposer() {
-  const composer = useComposer();
-  const { input, inputLocked, dispatchAppCommandKey } = useComposerRenderer();
-  const others = useComposerContributions();
+  const composer = Composer.useCurrent();
+  const { input, inputLocked, dispatchAppCommandKey } = ComposerView.useBox();
+  const others = ComposerView.useContributions();
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const [popup, setPopup] = useState<string | null>(null);
@@ -86,7 +80,7 @@ function PlainComposer() {
 
   return (
     <div ref={root}>
-      <ComposerRoot rootRef={root} editor={editor} />
+      <ComposerView.ComposerRoot rootRef={root} editor={editor} />
       {input.destination}
       {shown ? (
         <others.Popup contribution={shown} onClose={() => setPopup(null)} />
@@ -138,7 +132,7 @@ function PlainComposer() {
 }
 
 export default definePlugin({
-  inject: [Composer],
+  inject: [Composer, ComposerView],
   apply({ composer }) {
     composer.renderer.add({
       id: "plain",
@@ -158,7 +152,7 @@ What to keep in mind:
 - **Closing a popup with Escape is up to you.** The popup itself calls `onClose`.
 - **A mention is text with a place.** This text box drops mentions when the person
   types. To keep them, move `from` and `to` of each one that comes after the
-  change, and pass them to `replace`. `useComposerMentionSearch()` finds what to
+  change, and pass them to `replace`. `ComposerView.useMentionSearch()` finds what to
   offer after `@`.
 - **Files:** `input.attachments` has the files, those that are still uploading,
   and `onAttachFiles(files)`.
@@ -174,17 +168,10 @@ The fields have the same names here.
 ```tsx
 import { Navigate, Shell, ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import {
-  SidebarNavigationIcon,
-  ThreadStatusGlyph,
-  ThreadTitle,
-  useSidebarNavigation,
-  useSidebarThreads,
-  type ThreadListProps,
-} from "@get-bb/plugin/ui";
+import type { ThreadListProps } from "@get-bb/plugin/ui";
 
 function PlainList({ activeThreadId, onNavigate }: ThreadListProps) {
-  const { threads } = useSidebarThreads();
+  const { threads } = ThreadsView.useSidebar();
   const navigate = useService(Navigate);
   return (
     <ul>
@@ -192,7 +179,7 @@ function PlainList({ activeThreadId, onNavigate }: ThreadListProps) {
         .filter((thread) => !thread.isHidden)
         .map((thread) => (
           <li key={thread.id}>
-            <ThreadStatusGlyph indicator={thread.indicator} />
+            <ThreadsView.ThreadStatusGlyph indicator={thread.indicator} />
             <a
               href={thread.href}
               aria-current={thread.id === activeThreadId ? "page" : undefined}
@@ -203,7 +190,7 @@ function PlainList({ activeThreadId, onNavigate }: ThreadListProps) {
                 onNavigate();
               }}
             >
-              <ThreadTitle threadId={thread.id} />
+              <ThreadsView.ThreadTitle threadId={thread.id} />
             </a>
           </li>
         ))}
@@ -212,7 +199,7 @@ function PlainList({ activeThreadId, onNavigate }: ThreadListProps) {
 }
 
 function PlainNavigation() {
-  const { items, activeItemId, actions } = useSidebarNavigation();
+  const { items, activeItemId, actions } = Shell.useNavigation();
   return (
     <nav>
       {items.map((item) => (
@@ -227,7 +214,7 @@ function PlainNavigation() {
             })
           }
         >
-          <SidebarNavigationIcon icon={item.icon} /> {item.label}
+          <Shell.SidebarNavigationIcon icon={item.icon} /> {item.label}
         </button>
       ))}
     </nav>

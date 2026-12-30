@@ -6,7 +6,8 @@ import type { Composer, Navigation, ThreadRequests } from "../surface.js";
 export type Surface = {
   navigate: BbNavigate;
   composer?: import("@get-bb/plugin-sdk").PluginComposerApi | null;
-  threadRequests?: ThreadRequests;
+  threadRequests?: Pick<ThreadRequests, "requestArchive" | "requestDelete"> &
+    Partial<ThreadRequests>;
 };
 function nativeFile<T extends import("../surface.js").FilePreviewOptions>(
   options: T,
@@ -108,6 +109,11 @@ export function appActions(
       return {
         requestArchive: async (ids) => requests().requestArchive(ids),
         requestDelete: async (ids) => requests().requestDelete(ids),
+        async requestArchiveEnvironment(id) {
+          const archive = requests().requestArchiveEnvironment;
+          if (!archive) throw new Error("Not available here");
+          await archive(id);
+        },
       };
     }),
     "@bb/navigate": command(read, (current): Navigation => {

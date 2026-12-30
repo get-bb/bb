@@ -16,6 +16,11 @@ export interface ThreadRequests {
   requestArchive(threadIds: readonly string[]): Promise<void>;
   /** Delete threads the way bb's menus do. It always asks first. */
   requestDelete(threadIds: readonly string[]): Promise<void>;
+  /**
+   * Archive every active thread of an environment, with one Undo for all of them.
+   * Rejects after bb has shown an error.
+   */
+  requestArchiveEnvironment(environmentId: string): Promise<void>;
 }
 
 export interface Navigation {

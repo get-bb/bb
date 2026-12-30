@@ -1,4 +1,5 @@
 import {
+  Device,
   Ui,
   Composer,
   Hosts,
@@ -78,6 +79,7 @@ function SkillsSidebar({ subPath }: NavPanelProps) {
 
 export default definePlugin({
   inject: [
+    Device,
     Ui,
     System,
     Hosts,

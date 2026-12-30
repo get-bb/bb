@@ -8,11 +8,11 @@ import {
   Shell,
   System,
   Threads,
+  ThreadsView,
   Workspace,
   type Client,
   type Snapshot,
 } from "../index.js";
-import { useEnvironment, useThreadStorageFiles } from "../ui.js";
 import {
   loadPluginApp as loadBbOnly,
   type LoadPluginAppOptions,
@@ -163,17 +163,17 @@ describe("one snapshot shape", () => {
     let seen: unknown[] = [];
     const Home = () => {
       seen = [
-        useEnvironment("env_1"),
-        useEnvironment("env_2"),
-        useThreadStorageFiles("thr_1"),
-        useThreadStorageFiles("thr_2"),
+        Workspace.useEnvironment("env_1"),
+        Workspace.useEnvironment("env_2"),
+        ThreadsView.useStorageFiles("thr_1"),
+        ThreadsView.useStorageFiles("thr_2"),
         useObserve(useService(Threads).observe("thr_1")),
       ];
       return <p>home</p>;
     };
     const plugin = await loadPluginApp(
       definePlugin({
-        inject: [Shell, Threads],
+        inject: [Shell, Threads, ThreadsView, Workspace],
         apply({ shell }) {
           shell.homepageSection.add({
             id: "home",

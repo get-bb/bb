@@ -42,7 +42,6 @@ import {
 import { createPortal } from "react-dom";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { toast } from "sonner";
-import { useArchiveEnvironmentThreads } from "@get-bb/plugin/ui";
 import {
   ThreadsView,
   Workspace,
@@ -653,14 +652,15 @@ const DroppableSectionItemRow = memo(function DroppableSectionItemRow({
 function useArchiveEnvironmentThreadGroupAction({
   environmentId,
 }: UseArchiveEnvironmentThreadGroupActionArgs): UseArchiveEnvironmentThreadGroupActionResult {
-  const archiveEnvironmentThreads = useArchiveEnvironmentThreads();
+  const threadsView = useService(ThreadsView);
   const [archiveThreadsPending, setArchiveThreadsPending] = useState(false);
   const onArchiveThreads = useCallback(() => {
     setArchiveThreadsPending(true);
-    void archiveEnvironmentThreads(environmentId)
+    void threadsView
+      .requestArchiveEnvironment(environmentId)
       .catch(() => {})
       .finally(() => setArchiveThreadsPending(false));
-  }, [archiveEnvironmentThreads, environmentId]);
+  }, [threadsView, environmentId]);
 
   return { archiveThreadsPending, onArchiveThreads };
 }

@@ -6,7 +6,7 @@
   "description": "Remembers what you sent, so the up arrow in the composer brings it back.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.340"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Prompt history",

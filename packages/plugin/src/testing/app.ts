@@ -229,22 +229,22 @@ export interface RenderSlotOptions extends Omit<
   | "threadStorageFiles"
   | "threads"
 > {
-  /** What `useBbContext` returns. A field you leave out is null. */
+  /** What `Workspace.usePlace` returns. A field you leave out is null. */
   context?: Partial<BbContext>;
-  /** What `useSidebarThreads` returns. Without it: ready, and empty. */
+  /** What `ThreadsView.useSidebar` returns. Without it: ready, and empty. */
   sidebarThreads?: Partial<SidebarThreadsState>;
   /** Stand-ins for the services that the view uses. */
   services?: readonly AnyFake[];
-  /** What `useEnvironment` returns, by ID. An ID you leave out is not found. */
+  /** What `Workspace.useEnvironment` returns, by ID. An ID you leave out is not found. */
   environments?: Readonly<Record<string, Snapshot<ExperimentalEnvironment>>>;
-  /** What `useThreadStorageFiles` returns, by thread ID. */
+  /** What `ThreadsView.useStorageFiles` returns, by thread ID. */
   threadStorageFiles?: Readonly<
     Record<string, Snapshot<readonly ExperimentalThreadStorageFile[]>>
   >;
   /** Whether bb opens the file, as its navigation answers. */
   openFilePreview?: (options: FilePreviewOptions) => boolean;
   openFileExternally?: (options: FileOpenOptions) => boolean;
-  /** What `useCanOpenFileExternally` returns. */
+  /** What `Navigate.useCanOpenFile` returns. */
   canOpenFileExternally?: (target: LiveFileTarget) => boolean;
   /** What `FilePreview` shows for a file. */
   filePreview?: (

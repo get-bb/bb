@@ -492,12 +492,14 @@ with a code and a message. A service with { on: "host" } runs on each
 connected machine and takes the machine ID first.
 
 App entries use definePlugin from @get-bb/plugin/app, with useService,
-useObserve, useMutation, useRefresh and Outlet. bb's components are in
-@get-bb/plugin/ui. bb refuses @get-bb/plugin/bb-only in an installed plugin.
+useObserve, useMutation, useRefresh and Outlet. bb's components and hooks are in
+its services: inject Ui and draw <Ui.Markdown content={text} />. Your own service
+can have them too, with component and reactHook. bb refuses
+@get-bb/plugin/bb-only in an installed plugin.
 Test with startPlugin and fakeService from @get-bb/plugin/testing.
 
 Declare @get-bb/plugin in dependencies, because Git installs leave out
-devDependencies, and set engines.bbPluginSdk to >=0.6.330. Doctor, build and
+devDependencies, and set engines.bbPluginSdk to >=0.6.354. Doctor, build and
 publish --check test both.
 
 Plugins on the bb.* API keep working without a rebuild. `bb plugin graph` shows

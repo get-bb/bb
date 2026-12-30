@@ -1,3 +1,4 @@
+import { useService } from "@get-bb/plugin/app";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
@@ -18,17 +19,18 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import { Ui } from "@get-bb/plugin";
-import { type MarkdownProps, copyToClipboard } from "@get-bb/plugin/ui";
+import { Device, Ui } from "@get-bb/plugin";
+import { type MarkdownProps } from "@get-bb/plugin/ui";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { toast } from "sonner";
 import type { SkillDetailViewProps } from "./contract";
 import { ProvenancePill } from "./ProvenancePill";
 
 function SkillPath({ path, href }: { path: string; href?: string }) {
+  const device = useService(Device);
   const { copied, markCopied } = useCopiedFeedback();
   const copy = async () => {
-    if (await copyToClipboard({ text: path })) markCopied();
+    if (await device.copyToClipboard({ text: path })) markCopied();
     else toast.error("Failed to copy path.");
   };
   const displayPath = formatHomePathForDisplay(path);

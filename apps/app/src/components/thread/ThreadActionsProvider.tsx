@@ -12,7 +12,6 @@ import {
 import { useLocation } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom, useStore } from "jotai";
-import type { ExperimentalThreadRequests } from "@get-bb/plugin-sdk";
 import { appToast } from "@/components/ui/app-toast";
 import {
   closePanesForThreadsAtom,
@@ -61,7 +60,10 @@ import { CORE_THREAD_ACTIONS } from "@/lib/thread-actions/core-thread-actions";
 import { ThreadActionCollectors } from "@/lib/thread-actions/thread-action-registry";
 import { planThreadSelection } from "@/lib/thread-selection-plan";
 import type { ThreadCascadeAction } from "@bb/server-contract";
-import { threadRequestsAtom } from "@/lib/thread-requests";
+import {
+  threadRequestsAtom,
+  type AppThreadRequests,
+} from "@/lib/thread-requests";
 import { openThread } from "@/lib/split-layout/openThread";
 
 export interface ThreadActionsContextValue {
@@ -655,18 +657,22 @@ export function ThreadActionsProvider({
   );
 
   const latestRequestFlows = useRef({
+    archiveEnvironmentThreads,
     planAndArchiveThreads,
     planAndRequestDeleteThreads,
     resolveRequestedThreads,
   });
   useLayoutEffect(() => {
     latestRequestFlows.current = {
+      archiveEnvironmentThreads,
       planAndArchiveThreads,
       planAndRequestDeleteThreads,
       resolveRequestedThreads,
     };
   });
-  const [threadRequests] = useState<ExperimentalThreadRequests>(() => ({
+  const [threadRequests] = useState<AppThreadRequests>(() => ({
+    requestArchiveEnvironment: (environmentId) =>
+      latestRequestFlows.current.archiveEnvironmentThreads(environmentId),
     requestArchive: async (threadIds) => {
       const flows = latestRequestFlows.current;
       const threads = await flows.resolveRequestedThreads(

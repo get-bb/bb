@@ -26,6 +26,7 @@ import { holdSidebarThreads } from "@/test/fixtures/related-threads";
 const threadRequests = vi.hoisted(() => ({
   requestArchive: vi.fn(async (_threadIds: readonly string[]) => {}),
   requestDelete: vi.fn(async (_threadIds: readonly string[]) => {}),
+  requestArchiveEnvironment: vi.fn(async (_environmentId: string) => {}),
 }));
 const sdkThreads = vi.hoisted(() => ({
   pin: vi.fn(),

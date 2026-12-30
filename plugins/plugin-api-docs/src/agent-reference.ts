@@ -1,4 +1,3 @@
-import { copyToClipboard } from "@get-bb/plugin/ui";
 import { escapeHtmlText } from "./html-escape";
 import { SURFACES_BY_ID, type PluginSurface } from "./surfaces";
 
@@ -72,12 +71,6 @@ export function pluginSurfaceAgentClipboardContent(
   surface: PluginSurface,
 ): PluginSurfaceAgentClipboardContent {
   return createPluginSurfaceAgentReference(surface).clipboard;
-}
-
-export function copyPluginSurfaceAgentReference(
-  surface: PluginSurface,
-): Promise<boolean> {
-  return copyToClipboard(pluginSurfaceAgentClipboardContent(surface));
 }
 
 export function pluginSurfaceAgentContext(surfaceId: string): string | null {

@@ -66,6 +66,7 @@ export * from "./services.js";
 export {
   Composer,
   ComposerView,
+  Device,
   Navigate,
   Shell,
   ThreadsView,
