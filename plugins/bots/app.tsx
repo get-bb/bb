@@ -102,7 +102,6 @@ export function Preferences({
 }) {
   const id = useId();
   const [access, setAccess] = useState(value.capabilities);
-  const [enabled, setEnabled] = useState(!!value.schedule);
   const [learned, setLearned] = useState(value.learned);
   const [goal, setGoal] = useState(value.goal);
   const [plan, setPlan] = useState<boolean>();
@@ -145,12 +144,6 @@ export function Preferences({
             changes.capabilities ??= {};
             changes.capabilities[key] = checked;
           }
-        }
-        const schedule = enabled
-          ? { minutes: Number(text("minutes")), prompt: text("prompt") }
-          : null;
-        if (JSON.stringify(schedule) !== JSON.stringify(value.schedule)) {
-          changes.schedule = schedule;
         }
         void onSave(changes);
       }}
@@ -201,9 +194,9 @@ export function Preferences({
         </button>
       )}
       <fieldset className="bots-timing">
-        <legend>Scheduled work</legend>
+        <legend>Goal and follow-ups</legend>
         <p>
-          Each check uses your model account.{" "}
+          Each follow-up uses your model account.{" "}
           {value.paused && "Paused until you resume."}
         </p>
         <label>
@@ -256,44 +249,10 @@ export function Preferences({
           </>
         )}
         <label>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />{" "}
-          Recurring check-in
-        </label>
-        {enabled && (
-          <>
-            <label>
-              Every (minutes)
-              <input
-                name="minutes"
-                type="number"
-                required
-                min={1}
-                max={525600}
-                defaultValue={value.schedule?.minutes ?? 60}
-              />
-            </label>
-            <label>
-              What to check
-              <textarea
-                name="prompt"
-                required
-                maxLength={2000}
-                defaultValue={value.schedule?.prompt}
-                placeholder="Check for new releases…"
-              />
-            </label>
-            <p>Changing the check starts a new interval.</p>
-          </>
-        )}
-        <label>
           <input name="quiet" type="checkbox" defaultChecked={value.quiet} />{" "}
-          Quiet check-ins
+          Quiet follow-ups
         </label>
-        <p>Turn off to see every scheduled check-in and follow-up.</p>
+        <p>Turn off to see every follow-up prompt and reply.</p>
       </fieldset>
       <fieldset className="bots-tools">
         <legend>Tool access</legend>
@@ -308,9 +267,9 @@ export function Preferences({
         )}
         <p>
           Like bb harness, enabled tools can run without asking, including on
-          scheduled checks. Machine limits still apply. These switches select
-          tools, not a sandbox. For example, Shell can still read files when
-          Files is off.
+          follow-ups. Machine limits still apply. These switches select tools,
+          not a sandbox. For example, Shell can still read files when Files is
+          off.
         </p>
         {tools.map(({ key, name, detail }) => (
           <label key={key}>
@@ -341,7 +300,7 @@ export function Preferences({
   );
 }
 
-export function ScheduledWork({
+export function FollowUps({
   value,
   onSave,
 }: {
@@ -374,25 +333,12 @@ export function ScheduledWork({
           </button>
         </>
       )}
-      {value.schedule && (
-        <p>
-          <strong>Every {value.schedule.minutes} min</strong>
-          <br />
-          {value.schedule.prompt}
-          {value.nextAt !== null && (
-            <>
-              <br />
-              Next · {new Date(value.nextAt).toLocaleString()}
-            </>
-          )}
-        </p>
-      )}
       {value.lastAt !== null && (
         <p>
           {value.lastResult} · {new Date(value.lastAt).toLocaleString()}
         </p>
       )}
-      {value.goal || value.schedule || value.paused ? (
+      {(value.goal || value.paused) && (
         <>
           <p>
             {value.paused
@@ -400,15 +346,13 @@ export function ScheduledWork({
                 ? "Paused · overdue follow-ups run on resume"
                 : "Paused"
               : value.quiet
-                ? "Quiet check-ins"
-                : "All check-ins visible"}
+                ? "Quiet follow-ups"
+                : "All follow-ups visible"}
           </p>
           <button onClick={() => void onSave({ paused: !value.paused })}>
-            {value.paused ? "Resume" : "Pause"} scheduled work
+            {value.paused ? "Resume" : "Pause"} follow-ups
           </button>{" "}
         </>
-      ) : (
-        <p>No scheduled check-ins</p>
       )}
     </>
   );
@@ -489,7 +433,7 @@ function ProfileSection({
                       .map(({ name }) => name)
                       .join(", ") || "None"}
               </p>
-              <ScheduledWork value={value} onSave={save} />
+              <FollowUps value={value} onSave={save} />
               <button onClick={() => setEditing(value)}>Edit bot</button>
             </>
           )

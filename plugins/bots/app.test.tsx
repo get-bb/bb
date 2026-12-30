@@ -12,7 +12,7 @@ import { Shell } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
-import { Preferences, ScheduledWork } from "./app.js";
+import { Preferences, FollowUps } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
 
 afterEach(cleanup);
@@ -193,19 +193,17 @@ it("lets the owner edit, disable and clear automatic notes independently of memo
   expect(screen.getByLabelText("Memory")).toHaveProperty("value", "tea");
 });
 
-it("creates a follow-up in local time and opts out of quiet delivery without touching the recurring check", () => {
+it("offers one-time follow-ups in local time without any recurring controls", () => {
   const save = vi.fn();
-  const value = {
-    ...initial("bot"),
-    schedule: { minutes: 10, prompt: "News" },
-  };
+  const value = initial("bot");
   render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+  expect(screen.queryByLabelText("Recurring check-in")).toBeNull();
   expect(screen.queryByLabelText("One-time follow-up")).toBeNull();
-  expect(screen.getByLabelText("Quiet check-ins")).toHaveProperty(
+  expect(screen.getByLabelText("Quiet follow-ups")).toHaveProperty(
     "checked",
     true,
   );
-  fireEvent.click(screen.getByLabelText("Quiet check-ins"));
+  fireEvent.click(screen.getByLabelText("Quiet follow-ups"));
   fireEvent.change(screen.getByLabelText("Ongoing goal"), {
     target: { value: " Watch for frost " },
   });
@@ -254,7 +252,7 @@ it("preserves precise times and pause state, edits the prompt and cancels a pend
   expect(save).toHaveBeenLastCalledWith({ goal: "", followUp: null });
 });
 
-it("shows pending work and can cancel only the follow-up or resume both timers", () => {
+it("shows the pending follow-up and lets the owner cancel or resume it", () => {
   const save = vi.fn();
   const value = {
     ...initial("bot"),
@@ -262,15 +260,13 @@ it("shows pending work and can cancel only the follow-up or resume both timers",
     paused: true,
     followUpBudget: 2,
     followUp: { at: 300000, prompt: "Check frost" },
-    schedule: { minutes: 30, prompt: "Review news" },
   };
-  render(<ScheduledWork value={value} onSave={save} />);
+  render(<FollowUps value={value} onSave={save} />);
   expect(screen.getByText(/Check frost/)).toBeTruthy();
-  expect(screen.getByText(/Review news/)).toBeTruthy();
   expect(screen.getByText(/Automatic follow-ups left: 2/)).toBeTruthy();
   expect(screen.getByText(/overdue follow-ups/)).toBeTruthy();
   click("Cancel follow-up");
   expect(save).toHaveBeenLastCalledWith({ followUp: null });
-  click("Resume scheduled work");
+  click("Resume follow-ups");
   expect(save).toHaveBeenLastCalledWith({ paused: false });
 });

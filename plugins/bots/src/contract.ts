@@ -20,15 +20,9 @@ export function generatedLook(thread: string): Look {
     1 + (((h >>> 16) & 255) % 3),
   ];
 }
-export const schedule = z
-  .object({
-    minutes: z.number().int().min(1).max(525600),
-    prompt: z.string().trim().min(1).max(2000),
-  })
-  .strict();
 export const followUp = z.strictObject({
   at: z.number().int().positive().max(8640000000000000),
-  prompt: schedule.shape.prompt,
+  prompt: z.string().trim().min(1).max(2000),
 });
 export type FollowUp = z.infer<typeof followUp>;
 export const goal = z.string().trim().max(2000);
@@ -71,7 +65,6 @@ const configuration = z
     look: appearance,
     persona: z.string().max(2000),
     memory: z.string().max(8000),
-    schedule: schedule.nullable(),
     paused: z.boolean(),
   })
   .strict();
@@ -89,7 +82,6 @@ export const profile = configuration.extend({
   followUp: additions.followUp.default(null),
   quiet: additions.quiet.default(true),
   followUpBudget: z.number().int().min(0).max(followUpLimit).default(0),
-  nextAt: z.number().nullable(),
   lastAt: z.number().nullable(),
   lastResult: z.string(),
 });
@@ -99,9 +91,7 @@ export function initial(key: string): Profile {
     look: generatedLook(key),
     persona: "",
     memory: "",
-    schedule: null,
     paused: false,
-    nextAt: null,
     lastAt: null,
     lastResult: "",
   });
@@ -116,15 +106,15 @@ export const Bots = defineService(
     profile: state({
       id,
       output: profile,
-      description: "Settings and last scheduled check for a bot.",
+      description: "Settings and last dispatch for a bot.",
     }),
     update: method({
       id,
       input: patch,
       output: profile,
       description:
-        "Edit this bot’s look, instructions, memory, tools, goal or scheduling.",
+        "Edit this bot’s look, instructions, memory, tools, goal or follow-up.",
     }),
   },
-  { version: "1.2" },
+  { version: "2.0" },
 );
