@@ -147,6 +147,7 @@ function transcript() {
     working = false,
     activeThinking: ActiveThinking | null = null,
     pluginId = "owner",
+    unreadDividerPlacement: { cutoffAt: number } | null = null,
   ) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -163,6 +164,7 @@ function transcript() {
             threadRuntimeDisplayStatus={working ? "active" : "idle"}
             timelineError={false}
             timelineRows={rows}
+            unreadDividerPlacement={unreadDividerPlacement}
           />
         </ThreadProviderContext.Provider>
       </MemoryRouter>
@@ -204,6 +206,45 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
   expect(disclosure.textContent).not.toContain("steps");
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("keeps a single inline time at the end of consecutive assistant messages, with each time still in its own menu", () => {
+  const view = transcript();
+  const messages = ["First", "Second", "Third", "Fourth"].map((text, i) =>
+    conversationRow({ id: text, text, seq: i + 1, startedAt: 1000 * (i + 1) }),
+  );
+  const { container, rerender } = render(view(messages.slice(0, 1)));
+  const times = () =>
+    [...container.querySelectorAll("time")].map((t) => t.dateTime);
+  expect(times()).toEqual([new Date(1000).toISOString()]);
+  rerender(view(messages));
+  expect(times()).toEqual([new Date(4000).toISOString()]);
+  rerender(view(messages, false, null, "owner", { cutoffAt: 3500 }));
+  expect(screen.getByRole("separator", { name: "New messages" })).toBeTruthy();
+  expect(times()).toEqual([new Date(4000).toISOString()]);
+  const menus = screen.getAllByRole("button", { name: "Message actions" });
+  expect(menus).toHaveLength(4);
+  fireEvent.pointerDown(menus[0]!);
+  expect(screen.getByRole("menu").querySelector("time")?.dateTime).toBe(
+    new Date(1000).toISOString(),
+  );
+});
+
+it("does not group times across other messages, turns or ordinary providers", () => {
+  const view = transcript();
+  const first = conversationRow({ id: "finding", text: "Finding", seq: 1 });
+  const other = conversationRow({
+    id: "other",
+    text: "Other",
+    seq: 2,
+    role: "user",
+  });
+  const { container, rerender } = render(view([first, other, reply]));
+  expect(container.querySelectorAll("time")).toHaveLength(3);
+  rerender(view([first, { ...reply, turnId: "new-turn" }]));
+  expect(container.querySelectorAll("time")).toHaveLength(2);
+  rerender(view([first, reply], false, null, "another-owner"));
+  expect(container.querySelectorAll("time")).toHaveLength(2);
 });
 
 it("does not let an unrelated icon override change the thread's display", () => {

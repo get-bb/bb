@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { ComponentProps, CSSProperties } from "react";
+import { HasFollowingAssistantMessageContext } from "./assistant-message-run.js";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import {
   compactActivityBody,
@@ -2200,7 +2201,27 @@ function continuesRunOfWriter(
   return writer !== undefined && writer === writerOf(items[index - 1]);
 }
 
+function hasFollowingAssistantMessage(
+  row: ThreadTimelineViewRow,
+  items: readonly TimelineRowsListItem[],
+  index: number,
+): boolean {
+  const following = items[index + 1];
+  const next =
+    following?.kind === "unread-divider" ? items[index + 2] : following;
+  return (
+    row.kind === "conversation" &&
+    row.role === "assistant" &&
+    row.turnId !== null &&
+    next?.kind === "row" &&
+    next.row.kind === "conversation" &&
+    next.row.role === "assistant" &&
+    next.row.turnId === row.turnId
+  );
+}
+
 interface TimelineRowItemProps extends TimelineRowViewProps {
+  hasFollowingAssistantMessage: boolean;
   itemRef: TimelineWindowedItemRenderState["itemRef"];
   live: boolean;
   windowKey: string;
@@ -2208,6 +2229,7 @@ interface TimelineRowItemProps extends TimelineRowViewProps {
 }
 
 function TimelineRowItem({
+  hasFollowingAssistantMessage,
   itemRef,
   live,
   windowKey,
@@ -2238,7 +2260,11 @@ function TimelineRowItem({
           : undefined
       }
     >
-      <MemoizedTimelineRowView {...rowViewProps} />
+      <HasFollowingAssistantMessageContext.Provider
+        value={hasFollowingAssistantMessage}
+      >
+        <MemoizedTimelineRowView {...rowViewProps} />
+      </HasFollowingAssistantMessageContext.Provider>
     </div>
   );
 }
@@ -2246,6 +2272,8 @@ function TimelineRowItem({
 const MemoizedTimelineRowItem = memo(
   TimelineRowItem,
   (previous, next) =>
+    previous.hasFollowingAssistantMessage ===
+      next.hasFollowingAssistantMessage &&
     previous.itemRef === next.itemRef &&
     previous.live === next.live &&
     previous.windowKey === next.windowKey &&
@@ -2285,7 +2313,7 @@ function TimelineRowsList({
   unreadDividerAutoScroll,
   unreadDividerPlacement,
 }: TimelineRowsListProps) {
-  const { threadId } = useTimelineRendererStaticContext();
+  const { threadId, compactActivity } = useTimelineRendererStaticContext();
   const conversationMessageIds = useConversationMessageIds();
   const bottomAnchor = useBottomAnchoredScroll();
   const scrollRestore = useContext(TimelineScrollRestoreContext);
@@ -2441,6 +2469,11 @@ function TimelineRowsList({
                 windowingEnabled={windowedState.windowingEnabled}
                 activeLatestBundleId={activeLatestBundleId}
                 continuesRun={continuesRunOfWriter(items, index)}
+                hasFollowingAssistantMessage={
+                  compactActivity &&
+                  isTopLevelList &&
+                  hasFollowingAssistantMessage(item.row, items, index)
+                }
                 row={item.row}
                 scopeActive={scopeActive}
                 showAssistantMessageActions={showAssistantMessageActions}

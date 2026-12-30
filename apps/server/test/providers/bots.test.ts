@@ -423,7 +423,7 @@ it("posts progress before a script returns, once per update, and keeps the final
       harness,
       id,
       scriptLine(
-        'for(const text of ["First","Second","Third","Fourth"])await tools.send_update({text});return "Done";',
+        'for(const text of ["First","Second","Third","Fourth","First","Fifth"])await tools.send_update({text});return "Done";',
       ),
     );
     await waitForStatus(harness, id, "idle", 12000);
@@ -431,6 +431,8 @@ it("posts progress before a script returns, once per update, and keeps the final
       "First",
       "Second",
       "Third",
+      "Fourth",
+      "Fifth",
       expect.stringContaining("Done"),
     ]);
   } finally {

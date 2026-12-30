@@ -30,7 +30,7 @@ A nonempty `goal` authorizes up to three automatic follow-ups, one pending at a 
 
 ## Progress in chat
 
-For a long interactive task, use `send_update({ text })` (in a script, `await tools.send_update({ text })`) when you have a concrete finding that is useful before you finish. Continue working and give the result normally. Don't narrate steps or repeat the update. Up to three distinct updates of 1–1000 characters per input. Don't use it for quiet checks or in a detached script; return the result for the main conversation instead.
+For a long interactive task, use `send_update({ text })` (in a script, `await tools.send_update({ text })`) when you have a concrete finding that is useful before you finish. Continue working and give the result normally. Don't narrate steps or repeat the update. Keep each update to 1–1000 characters. Don't use it for quiet checks or in a detached script; return the result for the main conversation instead.
 
 ## Tool access
 

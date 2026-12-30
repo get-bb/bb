@@ -79,8 +79,6 @@ export function progressTool(quietResponse?: string): AgentTool {
           }
           if (state.sent.some((u) => u.task === api.taskId || u.text === text))
             return;
-          if (state.sent.length >= 3)
-            return "Not posted. Finish the work before sending another update.";
           state.sent.push({ task: api.taskId, text });
           await tx.appendEntry(id, {
             kind: AGENT_PROGRESS_ENTRY_KIND,
