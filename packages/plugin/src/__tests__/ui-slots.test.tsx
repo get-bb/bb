@@ -50,6 +50,7 @@ it("puts each entry where bb looks for it", async () => {
     shell.agentPresentation.add({
       providerId: "demo",
       threadHeader: component,
+      message: component,
       activity: "compact",
       icon: component,
     });
@@ -89,6 +90,7 @@ it("puts each entry where bb looks for it", async () => {
       providerKind: "agent",
       icon: component,
       threadHeader: component,
+      message: component,
       activity: "compact",
     },
   ]);

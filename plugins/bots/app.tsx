@@ -20,6 +20,7 @@ import {
   type Profile,
 } from "./src/contract.js";
 import { AppearanceEditor, Sprite } from "./src/appearance.js";
+import { ChatMessage } from "./src/chat.js";
 import "./src/profile.css";
 
 function Glyph() {
@@ -557,6 +558,7 @@ export default definePlugin({
     ctx.shell.agentPresentation.add({
       providerId: "bb--bots",
       activity: "compact",
+      message: ChatMessage,
       icon: function BotIcon({ threadId, className }) {
         const enabled = useBotProvider();
         return (

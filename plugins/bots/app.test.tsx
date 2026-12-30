@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { Shell } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
 import { Preferences, ScheduledWork } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
@@ -30,10 +31,45 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   });
   const [slot] = addedTo(app, Shell, "agentPresentation");
   expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
+  expect(slot.message).toBe(ChatMessage);
   renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });
   expect(
     screen.queryByRole("button", { name: "Edit bot appearance" }),
   ).toBeNull();
+});
+
+it("keeps actions beside each reply and adds space only at the end of a run", () => {
+  const start = new Date(2026, 6, 1, 18, 0).getTime();
+  const message = (
+    createdAt: number,
+    next: number,
+    role: "assistant" | "user" = "assistant",
+  ) => (
+    <ChatMessage
+      message={{ id: "first", createdAt, role: "assistant" }}
+      threadId="demo"
+      previousMessage={null}
+      nextMessage={{ id: "next", createdAt: next, role }}
+      content="Body"
+      actions={<button>Menu</button>}
+    />
+  );
+  const { rerender } = render(message(start, start + 1000));
+  const bubble = screen.getByText("Body");
+  const continues = () => bubble.parentElement?.hasAttribute("data-continues");
+  expect(continues()).toBe(true);
+  expect(
+    bubble.nextElementSibling?.contains(
+      screen.getByRole("button", { name: "Menu" }),
+    ),
+  ).toBe(true);
+  rerender(message(start, start + 1000, "user"));
+  expect(continues()).toBe(false);
+  rerender(message(start, start + 1800000));
+  expect(continues()).toBe(false);
+  const midnight = new Date(2026, 6, 2, 0, 0).getTime();
+  rerender(message(midnight - 500, midnight));
+  expect(continues()).toBe(false);
 });
 
 it("previews a new character without mutating the saved look on cancel", () => {

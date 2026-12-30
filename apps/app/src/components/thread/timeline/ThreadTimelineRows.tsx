@@ -10,6 +10,12 @@ import {
   useState,
 } from "react";
 import type { ComponentProps, CSSProperties } from "react";
+import {
+  AgentMessageContext,
+  nearbyMessage,
+  summary,
+} from "./AgentMessageFrame.js";
+import type { PluginProviderIconSlot } from "@/lib/plugin-slots";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import {
   compactActivityBody,
@@ -179,6 +185,7 @@ import {
 export interface ThreadTimelineRowsProps {
   activeTurnDisplay?: ActiveTurnDisplay;
   compactActivity?: boolean;
+  messagePresentation?: PluginProviderIconSlot;
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
@@ -231,6 +238,7 @@ interface TimelineTurnStateContextValue {
 }
 
 interface TimelineRowsListProps {
+  messagePresentation?: PluginProviderIconSlot;
   compactActivityIntents: boolean;
   hasOlderTimelineRows?: boolean;
   isCatchingUpTimeline?: boolean;
@@ -2201,6 +2209,9 @@ function continuesRunOfWriter(
 }
 
 interface TimelineRowItemProps extends TimelineRowViewProps {
+  messagePresentation?: PluginProviderIconSlot;
+  previousMessage?: TimelineConversationViewRow;
+  nextMessage?: TimelineConversationViewRow;
   itemRef: TimelineWindowedItemRenderState["itemRef"];
   live: boolean;
   windowKey: string;
@@ -2208,6 +2219,9 @@ interface TimelineRowItemProps extends TimelineRowViewProps {
 }
 
 function TimelineRowItem({
+  messagePresentation,
+  previousMessage,
+  nextMessage,
   itemRef,
   live,
   windowKey,
@@ -2218,6 +2232,7 @@ function TimelineRowItem({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const composedRef = useComposedRefs(wrapperRef, itemRef);
   const isTopLevel = spacing === "top-level";
+  const view = <MemoizedTimelineRowView {...rowViewProps} />;
   useArmTopLevelTimelineRowContainment(
     wrapperRef,
     isTopLevel && !windowingEnabled && !live,
@@ -2238,7 +2253,21 @@ function TimelineRowItem({
           : undefined
       }
     >
-      <MemoizedTimelineRowView {...rowViewProps} />
+      {messagePresentation && row.kind === "conversation" ? (
+        <AgentMessageContext.Provider
+          value={{
+            slot: messagePresentation,
+            threadId: row.threadId,
+            message: summary(row),
+            previousMessage: previousMessage ? summary(previousMessage) : null,
+            nextMessage: nextMessage ? summary(nextMessage) : null,
+          }}
+        >
+          {view}
+        </AgentMessageContext.Provider>
+      ) : (
+        view
+      )}
     </div>
   );
 }
@@ -2246,6 +2275,9 @@ function TimelineRowItem({
 const MemoizedTimelineRowItem = memo(
   TimelineRowItem,
   (previous, next) =>
+    previous.messagePresentation === next.messagePresentation &&
+    previous.previousMessage === next.previousMessage &&
+    previous.nextMessage === next.nextMessage &&
     previous.itemRef === next.itemRef &&
     previous.live === next.live &&
     previous.windowKey === next.windowKey &&
@@ -2271,6 +2303,7 @@ function estimateTimelineWindowedRowHeight(
 }
 
 function TimelineRowsList({
+  messagePresentation,
   compactActivityIntents,
   hasOlderTimelineRows,
   isCatchingUpTimeline,
@@ -2432,6 +2465,10 @@ function TimelineRowsList({
                 </div>
               );
             }
+            const frame =
+              item.row.kind === "conversation" && item.row.role === "assistant"
+                ? messagePresentation
+                : undefined;
             return (
               <MemoizedTimelineRowItem
                 key={itemKeys[index]}
@@ -2441,6 +2478,9 @@ function TimelineRowsList({
                 windowingEnabled={windowedState.windowingEnabled}
                 activeLatestBundleId={activeLatestBundleId}
                 continuesRun={continuesRunOfWriter(items, index)}
+                messagePresentation={frame}
+                previousMessage={frame && nearbyMessage(items, index, -1)}
+                nextMessage={frame && nearbyMessage(items, index, 1)}
                 row={item.row}
                 scopeActive={scopeActive}
                 showAssistantMessageActions={showAssistantMessageActions}
@@ -2721,6 +2761,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                       >
                         <div className="relative">
                           <TimelineRowsList
+                            messagePresentation={props.messagePresentation}
                             hasOlderTimelineRows={props.hasOlderTimelineRows}
                             isCatchingUpTimeline={props.isCatchingUpTimeline}
                             isLoadingOlderTimelineRows={

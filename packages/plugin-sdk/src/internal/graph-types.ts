@@ -1,5 +1,5 @@
 // Types that the core contracts in @get-bb/plugin share with bb's own code.
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type {
   BbPluginApi,
   PluginBbSdk,
@@ -17,6 +17,19 @@ export type {
   InternalDoNotUseSetupFailureStage as SetupFailureStage,
   InternalDoNotUseSetupGuideSectionProps as SetupGuideSectionProps,
 } from "../app-contract.js";
+export interface AgentMessageSummary {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly createdAt: number;
+}
+export interface AgentMessageProps {
+  readonly threadId: string;
+  readonly message: AgentMessageSummary;
+  readonly previousMessage: AgentMessageSummary | null;
+  readonly nextMessage: AgentMessageSummary | null;
+  readonly content: ReactNode;
+  readonly actions: ReactNode;
+}
 export type { DecisionEvents } from "../decision-events.js";
 export type {
   EnvironmentsInApp,

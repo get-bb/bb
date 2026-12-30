@@ -96,6 +96,18 @@ folds reasoning and tools, leaving messages alone. For an icon alone, use
 `ctx.shell.providerIcon.add({ providerKind, providerId, icon })`. Register only
 one of the two for the same agent.
 
+With `@get-bb/plugin` 1.0.0-rc.14 and bb SDK 0.6.357, the agent provider
+can also pass `message: ChatMessage` to `agentPresentation.add`. This is
+independent of `activity` and frames assistant replies only. User messages
+keep bb’s standard layout. In a component typed with `AgentMessageProps`
+from `@get-bb/plugin/ui`, render `content` (native Markdown and attachments)
+and `actions` (native controls and metadata, with time in the menu).
+Use `message`, `previousMessage` and `nextMessage` for layout. Each has an
+`id`, `role` and millisecond `createdAt`; a missing neighbor is null. Neighbors
+follow the loaded conversation across work rows and turn boundaries. Don't
+render the message body from scratch. The host keeps the native layout on a
+render error and for generated messages and controls.
+
 For custom inline React on V1, register
 `app.slots.experimental_providerIcon({ providerKind, providerId, icon })`
 from an `app.tsx`:
