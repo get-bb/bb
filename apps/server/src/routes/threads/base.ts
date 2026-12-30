@@ -435,17 +435,24 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
     if (payload.sectionId) {
       requireThreadSection(view, payload.sectionId);
     }
-    const thread = await createThreadFromRequest(deps, {
-      ...payload,
-      // The columns on the thread are the owner's own pins and sections.
-      ...(userId === null ? {} : { sectionId: undefined, pinned: undefined }),
-      ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
-        senderThreadId: payload.senderThreadId,
-        originPluginId: payload.originPluginId,
-      }),
-      createdByUserId: getRequestUser(context),
-      origin: payload.origin,
-    });
+    const source = getRequestSource(context);
+    const thread = await createThreadFromRequest(
+      deps,
+      {
+        ...payload,
+        // The columns on the thread are the owner's own pins and sections.
+        ...(userId === null ? {} : { sectionId: undefined, pinned: undefined }),
+        ...attributeToVerifiedCaller(deps.logger, source, {
+          senderThreadId: payload.senderThreadId,
+          originPluginId: payload.originPluginId,
+        }),
+        createdByUserId: getRequestUser(context),
+        origin: payload.origin,
+      },
+      {
+        verifiedAgentThreadId: source.kind === "agent" ? source.threadId : null,
+      },
+    );
     if (userId !== null) {
       setMemberThreadState(deps.db, {
         userId,

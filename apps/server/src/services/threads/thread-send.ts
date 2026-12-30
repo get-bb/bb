@@ -316,7 +316,7 @@ export function resolveMessageSenderThreadId(
   return senderThread.id;
 }
 
-function buildAgentThreadMessageText(
+export function buildAgentThreadMessageText(
   args: BuildAgentThreadMessageTextArgs,
 ): string {
   return renderTemplate("agentThreadMessage", {

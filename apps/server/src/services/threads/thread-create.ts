@@ -42,6 +42,7 @@ import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
 import {
   appendPluginMentionContext,
+  buildAgentThreadMessageText,
   messageSender,
   countMessageSent,
 } from "./thread-send.js";
@@ -772,6 +773,7 @@ export async function createThreadFromRequest(
   options: {
     providerInput?: ThreadCreateServiceRequestInput["input"];
     forkSourceEnvironmentId?: string;
+    verifiedAgentThreadId?: string | null;
   } = {},
 ) {
   const project = requirePublicProjectForThreadCreate(
@@ -808,6 +810,25 @@ export async function createThreadFromRequest(
     (originKind !== null ? requestInput.parentThreadId : undefined);
   const hierarchyParentThreadId =
     originKind === null ? requestInput.parentThreadId : undefined;
+  if (
+    requestInput.origin === "cli" &&
+    hierarchyParentThreadId !== undefined &&
+    hierarchyParentThreadId === options.verifiedAgentThreadId &&
+    requestInput.input.length > 0
+  ) {
+    requestInput.input = [
+      {
+        type: "text",
+        text: buildAgentThreadMessageText({
+          senderThreadId: hierarchyParentThreadId,
+          messageText: "",
+        }),
+        mentions: [],
+        visibility: "agent-only",
+      },
+      ...requestInput.input,
+    ];
+  }
   const parentThread = hierarchyParentThreadId
     ? assertValidParentThread(deps, {
         parentThreadId: hierarchyParentThreadId,
