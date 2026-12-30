@@ -12,6 +12,14 @@ Bots is off by default, including for early adopters. From the CLI, run `bb sett
 2. Click the little character next to the title. Choose a Plush character, color, expression and motion, then save. Reopen the thread to see the saved character.
 3. Open the right panel → Info → **Bot** → **Edit bot**. Add instructions or memory. To try a follow-up, set an **Ongoing goal**, select **One-time follow-up**, enter the local time and a prompt, then save. Leave the server running. You can cancel the follow-up in the same panel.
 
+## Activity
+
+Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” Confirm each proposed task. Or use **Info → Activity → Add task**. Checks use your model account and enabled tools; a repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **Manage** opens Info. Expand a task for its instructions, last check, recent history and controls. Finished tasks stay in Info.
+
+Each task can run once or on a fixed interval (5 minutes to 365 days). The start is a local date and time; blank means as soon as idle. Daily means 24 hours, not a timezone-aware calendar. **Run now** resets the interval. Overdue checks coalesce. The server must be running. Checks share the Bot's conversation, not its goal follow-up allowance or pause switch. They use quiet delivery regardless of the goal preference. Neither Tasks nor Automations is required.
+
+Pause and cancel prevent future dispatches, not a check already submitted. Use normal thread controls to stop it. Archiving pauses tasks; deleting removes them. Re-enable or resume carefully: overdue work can run immediately. A finished turn needs a matching task report. A blocker, failure or missing report suspends the task as **Needs you** instead of silently retrying. Review the thread before resuming. These are model reports, not independent verification of external actions. Echo does not normally generate reports.
+
 ## Chat and background work
 
 Your messages keep bb’s standard layout. Bot replies appear in tinted bubbles on the left. Hover or focus a reply to see its actions on the right. On touchscreens, tap the three dots beside a reply. Its menu includes the timestamp. Tool activity, decisions and errors keep their native controls.

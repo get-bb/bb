@@ -1,0 +1,122 @@
+.bots-activity-link,
+.bots-task-controls button,
+.bots-task-past > summary {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.bots-activity-link:hover,
+.bots-task-controls button:hover,
+.bots-task-past > summary:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.bots-activity {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.bots-activity > p,
+.bots-task-editor p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.bots-task > summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: 6px;
+  cursor: pointer;
+  padding: 6px 4px;
+  border-radius: 6px;
+}
+.bots-task > summary:hover {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.bots-task > summary::-webkit-details-marker {
+  display: none;
+}
+.bots-task-glyph,
+.bots-task-glyph svg {
+  width: 12px;
+  height: 12px;
+  color: var(--muted-foreground);
+}
+.bots-task-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.bots-task-sub,
+.bots-task-status,
+.bots-task-content time {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.bots-task-sub {
+  grid-column: 2/-1;
+}
+.bots-task-content {
+  padding: 0 4px 8px 24px;
+  overflow-wrap: anywhere;
+}
+.bots-task-content p,
+.bots-task-content li {
+  white-space: pre-wrap;
+}
+.bots-task-controls {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 6px -4px;
+  gap: 3px;
+}
+.bots-task-controls button:first-child {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.bots-task-content ol {
+  list-style: none;
+  max-height: 150px;
+  overflow: auto;
+  padding: 0;
+  margin: 8px 0;
+}
+.bots-task-content li {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.bots-task-content time {
+  display: block;
+}
+.bots-task-title svg {
+  display: inline;
+  vertical-align: middle;
+  margin-left: 5px;
+  color: var(--muted-foreground);
+}
+.bots-task[open] .bots-task-title svg {
+  transform: rotate(90deg);
+}
+.bots-task-history summary {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  margin: 6px 0;
+}
+.bots-last-check {
+  font-size: 12px;
+  margin-top: 8px;
+  padding-left: 9px;
+  border-left: 2px solid var(--border);
+}
+.bots-task-editor select,
+.bots-task-editor input[type="text"] {
+  display: block;
+  width: 100%;
+  padding: 5px 9px;
+  margin-top: 5px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  font-weight: 400;
+}

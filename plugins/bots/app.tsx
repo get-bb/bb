@@ -5,6 +5,7 @@ import {
   Threads,
   ThreadsView,
   Ui,
+  Workspace,
   type Client,
 } from "@get-bb/plugin";
 import { definePlugin, useObserve } from "@get-bb/plugin/app";
@@ -20,6 +21,7 @@ import {
   type Profile,
 } from "./src/contract.js";
 import { AppearanceEditor, Sprite } from "./src/appearance.js";
+import { Activity } from "./src/activity.js";
 import { ChatMessage } from "./src/chat.js";
 import "./src/profile.css";
 
@@ -449,7 +451,7 @@ function ProfileSection({
 }
 
 export default definePlugin({
-  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui],
+  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui, Workspace],
   apply(ctx) {
     function useBotProvider() {
       const { data } = useObserve(ctx.providers.observe());
@@ -514,6 +516,39 @@ export default definePlugin({
       threadHeader: function BotHeader({ threadId }) {
         return useBotProvider() ? <Header threadId={threadId} /> : null;
       },
+    });
+    function BotActivity({
+      threadId,
+      card = false,
+    }: {
+      threadId: string;
+      card?: boolean;
+    }) {
+      const { data } = useObserve(ctx.threads.observe(threadId));
+      return useBotProvider() && data?.providerId === "bb--bots" ? (
+        <Activity
+          key={threadId}
+          threadId={threadId}
+          bots={ctx.bbBots}
+          card={card}
+          archived={data.archivedAt !== null}
+        />
+      ) : null;
+    }
+    ctx.threadsView.contextItem.add({
+      id: "activity",
+      title: "Activity",
+      group: THREAD_INFO_SECTION_GROUPS.related,
+      order: -10,
+      card: {
+        section: ({ threadId }) => <BotActivity threadId={threadId} card />,
+      },
+    });
+    ctx.threadsView.infoSection.add({
+      id: "activity",
+      group: THREAD_INFO_SECTION_GROUPS.related,
+      order: -10,
+      component: BotActivity,
     });
     ctx.threadsView.infoSection.add({
       id: "settings",

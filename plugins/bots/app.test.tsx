@@ -8,7 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Shell } from "@get-bb/plugin";
+import { TaskEditor, TaskDetails } from "./src/activity.js";
+import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
@@ -29,6 +30,13 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   const app = await loadPluginApp(() => import("./app.js"), {
     pluginId: "bb--bots",
   });
+  expect(addedTo(app, ThreadsView, "contextItem")).toMatchObject([
+    { id: "activity" },
+  ]);
+  expect(addedTo(app, ThreadsView, "infoSection").map((x) => x.id)).toEqual([
+    "activity",
+    "settings",
+  ]);
   const [slot] = addedTo(app, Shell, "agentPresentation");
   expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
   expect(slot.message).toBe(ChatMessage);
@@ -269,4 +277,65 @@ it("shows the pending follow-up and lets the owner cancel or resume it", () => {
   expect(save).toHaveBeenLastCalledWith({ followUp: null });
   click("Resume follow-ups");
   expect(save).toHaveBeenLastCalledWith({ paused: false });
+});
+
+it("creates a daily task and targets individual controls at the displayed revision", () => {
+  const change = vi.fn();
+  const spec = {
+    title: "Brief",
+    instructions: "Send a launch brief",
+    everyMinutes: 1440,
+  };
+  const view = render(
+    <TaskEditor item={null} change={change} cancel={vi.fn()} />,
+  );
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: spec.title },
+  });
+  fireEvent.change(screen.getByLabelText("What should I do?"), {
+    target: { value: spec.instructions },
+  });
+  fireEvent.change(screen.getByLabelText("Repeat"), {
+    target: { value: "1440" },
+  });
+  click("Add task");
+  expect(change).toHaveBeenCalledWith({ action: "create", ...spec });
+  const key = { id: "one", revision: 4 };
+  const item = {
+    ...spec,
+    ...key,
+    run: null,
+    nextAt: 10000,
+    history: [{ at: 200, text: "No blockers", result: true as const }],
+  };
+  view.rerender(
+    <TaskDetails
+      item={{ ...item, status: "active" }}
+      change={change}
+      edit={vi.fn()}
+    />,
+  );
+  click("Pause");
+  expect(change).toHaveBeenLastCalledWith({ action: "pause", ...key });
+  view.rerender(
+    <TaskDetails
+      item={{ ...item, status: "paused", revision: 5 }}
+      change={change}
+      edit={vi.fn()}
+    />,
+  );
+  click("Resume");
+  expect(change).toHaveBeenLastCalledWith({
+    action: "resume",
+    id: "one",
+    revision: 5,
+  });
+  click("Cancel task");
+  expect(change).toHaveBeenCalledTimes(3);
+  click("Confirm cancellation");
+  expect(change).toHaveBeenLastCalledWith({
+    action: "cancel",
+    id: "one",
+    revision: 5,
+  });
 });
