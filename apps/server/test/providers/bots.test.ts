@@ -95,7 +95,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await enable({ bots: true });
     expect(plugin()).toMatchObject({
       providerIds: ["bb--bots"],
-      services: [{ name: "check-ins" }],
+      services: [{ name: "follow-ups" }],
       cliCommand: { name: "bots" },
     });
     const thread = await createServerPlacedThread(
@@ -165,14 +165,19 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       memory: "tea\nEarl Grey",
     });
     const now = Date.now;
+    await expect(
+      call("update", { schedule: { minutes: 1, prompt: "repeat" } }),
+    ).rejects.toThrow();
+    expect((await call("profile")).result).not.toHaveProperty("schedule");
     await call("update", {
       quiet: false,
-      schedule: {
-        minutes: 1,
+      goal: "Care for the garden",
+      followUp: {
+        at: now() + 360000,
         prompt: "check the garden " + "water ".repeat(120),
       },
     });
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 61000);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 361000);
     await waitForStatus(harness, thread.id, "active", 22000);
     expect((await send(harness, thread.id, "another turn")).delivery).toBe(
       "queued",
@@ -221,7 +226,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     expect(JSON.stringify(resumed.messages.at(-1))).not.toContain("Earl Grey");
     const history = lastAnswer(harness, thread.id);
     expect(history).toContain("hello Moss");
-    expect(history).toContain("Scheduled check-in");
+    expect(history).toContain("Scheduled follow-up");
     expect(history.indexOf("another turn")).toBeGreaterThan(
       history.indexOf("check the garden"),
     );
@@ -631,15 +636,15 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     expect(history).not.toContain("NO_UPDATE");
     expect(lastAnswer(harness, id)).not.toBe("Quiet progress");
     expect(history).not.toContain("Quiet scheduled work.");
-    await profile({ schedule: { minutes: 1, prompt: external } });
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 362000);
+    await profile({ followUp: { at: Date.now() + 360000, prompt: external } });
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 662000);
     await waitFor(
       "actionable check",
       () => completedTurns(harness, id).length === 5,
       22000,
     );
     await waitForStatus(harness, id, "idle", 5000);
-    expect(await profile({ schedule: null })).toMatchObject({ learned: note });
+    expect(await profile()).toMatchObject({ learned: note, followUp: null });
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: alert,
     });
@@ -657,3 +662,118 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     await harness.cleanup();
   }
 }, 72000);
+
+it("confirms an ongoing task in chat and records its own quiet result without waking a paused sibling", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    setSeam({
+      echo: {
+        tokensPerSecond: 5000,
+        answer({ messages }) {
+          const last = messages.at(-1);
+          if (!JSON.stringify(messages).includes("You are a personal bot"))
+            return;
+          if (last?.role === "toolResult") return { text: "NO_UPDATE" };
+          if (last?.role !== "user") return;
+          const runId = JSON.stringify(last.content).match(
+            /Bot task run: ([a-f0-9-]+)/u,
+          )?.[1];
+          if (runId)
+            return {
+              toolCall: {
+                name: "codemode",
+                arguments: {
+                  code: callCode("report_task", {
+                    runId,
+                    outcome: "checked",
+                    summary: "No frost expected",
+                  }),
+                },
+              },
+            };
+        },
+      },
+    });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const call = async <T>(member: string, input?: object) =>
+      (
+        await api<{ result: T }>(harness, "POST", "/plugins/services/call", {
+          service: "bb--bots",
+          member,
+          id,
+          input,
+        })
+      ).result;
+    const later = await call<{ id: string; revision: number }>("task", {
+      action: "create",
+      title: "Basil",
+      instructions: "Check soil",
+      at: Date.now() + 600000,
+    });
+    await call("task", {
+      action: "pause",
+      id: later.id,
+      revision: later.revision,
+    });
+    await send(
+      harness,
+      id,
+      invoke("manage_task", {
+        change: {
+          action: "create",
+          title: "Weather",
+          instructions: "Check for frost",
+          everyMinutes: 60,
+        },
+      }),
+    );
+    const pending = await waitFor(
+      "task confirmation",
+      async () =>
+        (
+          await api<{ id: string; status: string }[]>(
+            harness,
+            "GET",
+            "/threads/" + id + "/interactions",
+          )
+        ).find((q) => q.status === "pending"),
+      10000,
+    );
+    expect(await call("activity")).toHaveLength(1);
+    await api(
+      harness,
+      "POST",
+      "/threads/" + id + "/interactions/" + pending.id + "/resolve",
+      { kind: "user_answer", answers: { save: { selected: ["yes"] } } },
+    );
+    const tasks = await waitFor(
+      "task report",
+      async () => {
+        const rows =
+          await call<
+            { status: string; history: { text: string; result?: boolean }[] }[]
+          >("activity");
+        return rows.length === 2 && rows[0].history[0].result && rows;
+      },
+      26000,
+    );
+    expect(tasks).toMatchObject([
+      { title: "Weather", status: "active", run: null },
+      { title: "Basil", status: "paused" },
+    ]);
+    expect(tasks[0].history[0].text).toBe("No frost expected");
+    expect(latestIdleReply(harness.db, id)).toMatchObject({ quiet: true });
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);

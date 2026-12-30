@@ -142,7 +142,6 @@ export const routeNeeds: RouteNeeds<typeof publicApiRoutes> = {
     questions: "view",
     shared: "handler",
     shareMachine: host("admin"),
-    writeNote: [inBody("thread", "editor", "threadId")],
     setPluginAudience: "owner",
   },
   promptHistory: { list: "own" },

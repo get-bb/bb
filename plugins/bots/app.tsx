@@ -5,6 +5,7 @@ import {
   Threads,
   ThreadsView,
   Ui,
+  Workspace,
   type Client,
 } from "@get-bb/plugin";
 import { definePlugin, useObserve } from "@get-bb/plugin/app";
@@ -20,6 +21,7 @@ import {
   type Profile,
 } from "./src/contract.js";
 import { AppearanceEditor, Sprite } from "./src/appearance.js";
+import { Activity } from "./src/activity.js";
 import { ChatMessage } from "./src/chat.js";
 import "./src/profile.css";
 
@@ -102,7 +104,6 @@ export function Preferences({
 }) {
   const id = useId();
   const [access, setAccess] = useState(value.capabilities);
-  const [enabled, setEnabled] = useState(!!value.schedule);
   const [learned, setLearned] = useState(value.learned);
   const [goal, setGoal] = useState(value.goal);
   const [plan, setPlan] = useState<boolean>();
@@ -145,12 +146,6 @@ export function Preferences({
             changes.capabilities ??= {};
             changes.capabilities[key] = checked;
           }
-        }
-        const schedule = enabled
-          ? { minutes: Number(text("minutes")), prompt: text("prompt") }
-          : null;
-        if (JSON.stringify(schedule) !== JSON.stringify(value.schedule)) {
-          changes.schedule = schedule;
         }
         void onSave(changes);
       }}
@@ -201,9 +196,9 @@ export function Preferences({
         </button>
       )}
       <fieldset className="bots-timing">
-        <legend>Scheduled work</legend>
+        <legend>Goal and follow-ups</legend>
         <p>
-          Each check uses your model account.{" "}
+          Each follow-up uses your model account.{" "}
           {value.paused && "Paused until you resume."}
         </p>
         <label>
@@ -256,44 +251,10 @@ export function Preferences({
           </>
         )}
         <label>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />{" "}
-          Recurring check-in
-        </label>
-        {enabled && (
-          <>
-            <label>
-              Every (minutes)
-              <input
-                name="minutes"
-                type="number"
-                required
-                min={1}
-                max={525600}
-                defaultValue={value.schedule?.minutes ?? 60}
-              />
-            </label>
-            <label>
-              What to check
-              <textarea
-                name="prompt"
-                required
-                maxLength={2000}
-                defaultValue={value.schedule?.prompt}
-                placeholder="Check for new releases…"
-              />
-            </label>
-            <p>Changing the check starts a new interval.</p>
-          </>
-        )}
-        <label>
           <input name="quiet" type="checkbox" defaultChecked={value.quiet} />{" "}
-          Quiet check-ins
+          Quiet follow-ups
         </label>
-        <p>Turn off to see every scheduled check-in and follow-up.</p>
+        <p>Turn off to see every follow-up prompt and reply.</p>
       </fieldset>
       <fieldset className="bots-tools">
         <legend>Tool access</legend>
@@ -308,9 +269,9 @@ export function Preferences({
         )}
         <p>
           Like bb harness, enabled tools can run without asking, including on
-          scheduled checks. Machine limits still apply. These switches select
-          tools, not a sandbox. For example, Shell can still read files when
-          Files is off.
+          follow-ups. Machine limits still apply. These switches select tools,
+          not a sandbox. For example, Shell can still read files when Files is
+          off.
         </p>
         {tools.map(({ key, name, detail }) => (
           <label key={key}>
@@ -341,7 +302,7 @@ export function Preferences({
   );
 }
 
-export function ScheduledWork({
+export function FollowUps({
   value,
   onSave,
 }: {
@@ -374,25 +335,12 @@ export function ScheduledWork({
           </button>
         </>
       )}
-      {value.schedule && (
-        <p>
-          <strong>Every {value.schedule.minutes} min</strong>
-          <br />
-          {value.schedule.prompt}
-          {value.nextAt !== null && (
-            <>
-              <br />
-              Next · {new Date(value.nextAt).toLocaleString()}
-            </>
-          )}
-        </p>
-      )}
       {value.lastAt !== null && (
         <p>
           {value.lastResult} · {new Date(value.lastAt).toLocaleString()}
         </p>
       )}
-      {value.goal || value.schedule || value.paused ? (
+      {(value.goal || value.paused) && (
         <>
           <p>
             {value.paused
@@ -400,15 +348,13 @@ export function ScheduledWork({
                 ? "Paused · overdue follow-ups run on resume"
                 : "Paused"
               : value.quiet
-                ? "Quiet check-ins"
-                : "All check-ins visible"}
+                ? "Quiet follow-ups"
+                : "All follow-ups visible"}
           </p>
           <button onClick={() => void onSave({ paused: !value.paused })}>
-            {value.paused ? "Resume" : "Pause"} scheduled work
+            {value.paused ? "Resume" : "Pause"} follow-ups
           </button>{" "}
         </>
-      ) : (
-        <p>No scheduled check-ins</p>
       )}
     </>
   );
@@ -440,8 +386,31 @@ function ProfileSection({
     }
   }
   const value = snapshot.data;
+  const enabled = value
+    ? tools.filter(({ key }) => value.capabilities[key])
+    : [];
+  const allEnabled = enabled.length === tools.length;
   return (
-    <Ui.InfoSection label="Bot">
+    <Ui.InfoSection
+      label="Bot"
+      accessory={
+        value && !editing && allEnabled ? (
+          <span className="bots-access">· All tools enabled</span>
+        ) : null
+      }
+      trailing={
+        value && !editing && !archived ? (
+          <button
+            type="button"
+            className="bots-info-link"
+            disabled={saving}
+            onClick={() => setEditing(value)}
+          >
+            Edit bot
+          </button>
+        ) : null
+      }
+    >
       <fieldset className="bots-profile" disabled={saving || archived}>
         {value ? (
           editing ? (
@@ -456,18 +425,16 @@ function ProfileSection({
           ) : (
             <>
               {value.persona && (
-                <p>
-                  <strong>Instructions</strong>
-                  <br />
-                  {value.persona}
-                </p>
+                <details className="bots-learned">
+                  <summary>Instructions</summary>
+                  <p>{value.persona}</p>
+                </details>
               )}
               {value.memory && (
-                <p>
-                  <strong>Memory</strong>
-                  <br />
-                  {value.memory}
-                </p>
+                <details className="bots-learned">
+                  <summary>Memory</summary>
+                  <p>{value.memory}</p>
+                </details>
               )}
               {value.learned ? (
                 <details className="bots-learned">
@@ -479,18 +446,15 @@ function ProfileSection({
               ) : (
                 !value.autoMemory && <p>Automatic learning off</p>
               )}
-              <p>
-                <strong>Tool access</strong>
-                <br />
-                {tools.every(({ key }) => value.capabilities[key])
-                  ? "All tools enabled"
-                  : tools
-                      .filter(({ key }) => value.capabilities[key])
-                      .map(({ name }) => name)
-                      .join(", ") || "None"}
-              </p>
-              <ScheduledWork value={value} onSave={save} />
-              <button onClick={() => setEditing(value)}>Edit bot</button>
+              {!allEnabled && (
+                <details className="bots-learned">
+                  <summary>
+                    Tool access · {enabled.length} of {tools.length} enabled
+                  </summary>
+                  <p>{enabled.map(({ name }) => name).join(", ") || "None"}</p>
+                </details>
+              )}
+              <FollowUps value={value} onSave={save} />
             </>
           )
         ) : snapshot.status === "error" ? (
@@ -505,7 +469,7 @@ function ProfileSection({
 }
 
 export default definePlugin({
-  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui],
+  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui, Workspace],
   apply(ctx) {
     function useBotProvider() {
       const { data } = useObserve(ctx.providers.observe());
@@ -570,6 +534,38 @@ export default definePlugin({
       threadHeader: function BotHeader({ threadId }) {
         return useBotProvider() ? <Header threadId={threadId} /> : null;
       },
+    });
+    function BotActivity({
+      threadId,
+      card = false,
+    }: {
+      threadId: string;
+      card?: boolean;
+    }) {
+      const { data } = useObserve(ctx.threads.observe(threadId));
+      return useBotProvider() && data?.providerId === "bb--bots" ? (
+        <Activity
+          key={threadId}
+          threadId={threadId}
+          bots={ctx.bbBots}
+          card={card}
+        />
+      ) : null;
+    }
+    ctx.threadsView.contextItem.add({
+      id: "activity",
+      title: "Activity",
+      group: THREAD_INFO_SECTION_GROUPS.related,
+      order: -10,
+      card: {
+        section: ({ threadId }) => <BotActivity threadId={threadId} card />,
+      },
+    });
+    ctx.threadsView.infoSection.add({
+      id: "activity",
+      group: THREAD_INFO_SECTION_GROUPS.related,
+      order: -10,
+      component: BotActivity,
     });
     ctx.threadsView.infoSection.add({
       id: "settings",

@@ -17,10 +17,8 @@ import type {
   TimelineWorkflowWorkRow,
 } from "@bb/server-contract";
 import {
-  PEOPLE_NOTE_OPERATION,
   isBackgroundAgentTaskType,
   isBackgroundScriptTaskType,
-  peopleNoteMetadataSchema,
   type ActiveThinking,
   type CompletedTurnDisplay,
   type JsonValue,
@@ -287,19 +285,6 @@ function parentChangeForMessage(
   }
 }
 
-function peopleNoteSender(message: TimelineOperationMessage): {
-  senderUserId?: string;
-} {
-  const operation = message.threadOperation;
-  if (
-    operation?.operation !== "other" ||
-    operation.rawOperation !== PEOPLE_NOTE_OPERATION
-  )
-    return {};
-  const sender = peopleNoteMetadataSchema.safeParse(operation.metadata);
-  return sender.success ? { senderUserId: sender.data.senderUserId } : {};
-}
-
 function buildGenericOperationSystemRow({
   base,
   message,
@@ -311,7 +296,6 @@ function buildGenericOperationSystemRow({
     systemKind: "operation",
     operationKind,
     ...(operationKind === "reasoning" ? { reasoningId: message.id } : {}),
-    ...peopleNoteSender(message),
     ...(message.mcpSignIn === undefined
       ? {}
       : { mcpSignIn: message.mcpSignIn }),

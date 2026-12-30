@@ -10,10 +10,7 @@ import {
   peopleQueryKey,
   systemConfigQueryKey,
 } from "@/hooks/queries/query-keys";
-import {
-  conversationRow,
-  systemRow,
-} from "@/test/fixtures/thread-timeline-rows";
+import { conversationRow } from "@/test/fixtures/thread-timeline-rows";
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
 
 const people = [
@@ -25,18 +22,6 @@ const people = [
 function message(id: string, senderUserId: string, text: string): TimelineRow {
   return {
     ...conversationRow({ id, role: "user", text }),
-    senderUserId,
-  } as TimelineRow;
-}
-
-function note(id: string, senderUserId: string, detail: string): TimelineRow {
-  return {
-    ...systemRow({
-      id,
-      title: "Message to people here",
-      detail,
-      operationKind: "generic",
-    }),
     senderUserId,
   } as TimelineRow;
 }
@@ -103,16 +88,4 @@ it("names a person once for messages in a row", () => {
   expect(screen.getByText("Tom").className).not.toBe(
     screen.getAllByText("Maya")[0]?.className,
   );
-});
-
-it("says that a note is for people, also right after a message to the agent", () => {
-  show([
-    message("1", "usr_maya", "For the agent"),
-    note("2", "usr_maya", "For you all"),
-    note("3", "usr_me", "Thanks"),
-  ]);
-  expect(screen.getAllByText("Maya")).toHaveLength(2);
-  expect(screen.getByText("To people here")).toBeTruthy();
-  expect(isOnTheRight("For you all")).toBe(false);
-  expect(isOnTheRight("Thanks")).toBe(true);
 });
