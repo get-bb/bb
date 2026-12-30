@@ -1,5 +1,6 @@
 import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
+import { command, task } from "./tasks.js";
 
 export const id = z.string().min(1).max(200);
 const choice = (n: number) => z.number().int().nonnegative().lt(n);
@@ -103,6 +104,17 @@ export const Bots = defineService(
       output: z.record(z.string(), appearance),
       description: "Saved bot appearances by thread.",
     }),
+    activity: state({
+      id,
+      output: z.array(task),
+      description: "Responsibilities and recent results for this Bot.",
+    }),
+    task: method({
+      id,
+      input: command,
+      output: task,
+      description: "Create or manage one responsibility in this Bot thread.",
+    }),
     profile: state({
       id,
       output: profile,
@@ -116,5 +128,5 @@ export const Bots = defineService(
         "Edit this bot’s look, instructions, memory, tools, goal or follow-up.",
     }),
   },
-  { version: "2.0" },
+  { version: "2.1" },
 );

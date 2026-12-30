@@ -26,6 +26,11 @@ CREATE INDEX bots_due ON bots(due) WHERE due IS NOT NULL;
    due=CASE WHEN json_extract(settings,'$.paused')=0 AND json_extract(settings,'$.goal')<>''
      THEN json_extract(settings,'$.followUp.at') END
    WHERE json_valid(settings);`,
+  `CREATE TABLE bot_tasks(id TEXT PRIMARY KEY, thread TEXT NOT NULL, owner TEXT NOT NULL,
+    data TEXT NOT NULL, due INTEGER, running INTEGER NOT NULL);
+   CREATE INDEX bot_tasks_thread ON bot_tasks(thread,owner);
+   CREATE INDEX bot_tasks_due ON bot_tasks(due) WHERE due IS NOT NULL;
+   CREATE UNIQUE INDEX bot_tasks_running ON bot_tasks(thread) WHERE running=1;`,
 ];
 const row = z.object({ owner: z.string(), settings: z.string() });
 const occurrence = z.object({

@@ -5,6 +5,7 @@ import {
   Threads,
   ThreadsView,
   Ui,
+  Workspace,
   type Client,
 } from "@get-bb/plugin";
 import { definePlugin, useObserve } from "@get-bb/plugin/app";
@@ -20,6 +21,7 @@ import {
   type Profile,
 } from "./src/contract.js";
 import { AppearanceEditor, Sprite } from "./src/appearance.js";
+import { Activity } from "./src/activity.js";
 import { ChatMessage } from "./src/chat.js";
 import "./src/profile.css";
 
@@ -384,8 +386,31 @@ function ProfileSection({
     }
   }
   const value = snapshot.data;
+  const enabled = value
+    ? tools.filter(({ key }) => value.capabilities[key])
+    : [];
+  const allEnabled = enabled.length === tools.length;
   return (
-    <Ui.InfoSection label="Bot">
+    <Ui.InfoSection
+      label="Bot"
+      accessory={
+        value && !editing && allEnabled ? (
+          <span className="bots-access">· All tools enabled</span>
+        ) : null
+      }
+      trailing={
+        value && !editing && !archived ? (
+          <button
+            type="button"
+            className="bots-info-link"
+            disabled={saving}
+            onClick={() => setEditing(value)}
+          >
+            Edit bot
+          </button>
+        ) : null
+      }
+    >
       <fieldset className="bots-profile" disabled={saving || archived}>
         {value ? (
           editing ? (
@@ -400,18 +425,16 @@ function ProfileSection({
           ) : (
             <>
               {value.persona && (
-                <p>
-                  <strong>Instructions</strong>
-                  <br />
-                  {value.persona}
-                </p>
+                <details className="bots-learned">
+                  <summary>Instructions</summary>
+                  <p>{value.persona}</p>
+                </details>
               )}
               {value.memory && (
-                <p>
-                  <strong>Memory</strong>
-                  <br />
-                  {value.memory}
-                </p>
+                <details className="bots-learned">
+                  <summary>Memory</summary>
+                  <p>{value.memory}</p>
+                </details>
               )}
               {value.learned ? (
                 <details className="bots-learned">
@@ -423,18 +446,15 @@ function ProfileSection({
               ) : (
                 !value.autoMemory && <p>Automatic learning off</p>
               )}
-              <p>
-                <strong>Tool access</strong>
-                <br />
-                {tools.every(({ key }) => value.capabilities[key])
-                  ? "All tools enabled"
-                  : tools
-                      .filter(({ key }) => value.capabilities[key])
-                      .map(({ name }) => name)
-                      .join(", ") || "None"}
-              </p>
+              {!allEnabled && (
+                <details className="bots-learned">
+                  <summary>
+                    Tool access · {enabled.length} of {tools.length} enabled
+                  </summary>
+                  <p>{enabled.map(({ name }) => name).join(", ") || "None"}</p>
+                </details>
+              )}
               <FollowUps value={value} onSave={save} />
-              <button onClick={() => setEditing(value)}>Edit bot</button>
             </>
           )
         ) : snapshot.status === "error" ? (
@@ -449,7 +469,7 @@ function ProfileSection({
 }
 
 export default definePlugin({
-  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui],
+  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui, Workspace],
   apply(ctx) {
     function useBotProvider() {
       const { data } = useObserve(ctx.providers.observe());
@@ -514,6 +534,38 @@ export default definePlugin({
       threadHeader: function BotHeader({ threadId }) {
         return useBotProvider() ? <Header threadId={threadId} /> : null;
       },
+    });
+    function BotActivity({
+      threadId,
+      card = false,
+    }: {
+      threadId: string;
+      card?: boolean;
+    }) {
+      const { data } = useObserve(ctx.threads.observe(threadId));
+      return useBotProvider() && data?.providerId === "bb--bots" ? (
+        <Activity
+          key={threadId}
+          threadId={threadId}
+          bots={ctx.bbBots}
+          card={card}
+        />
+      ) : null;
+    }
+    ctx.threadsView.contextItem.add({
+      id: "activity",
+      title: "Activity",
+      group: THREAD_INFO_SECTION_GROUPS.related,
+      order: -10,
+      card: {
+        section: ({ threadId }) => <BotActivity threadId={threadId} card />,
+      },
+    });
+    ctx.threadsView.infoSection.add({
+      id: "activity",
+      group: THREAD_INFO_SECTION_GROUPS.related,
+      order: -10,
+      component: BotActivity,
     });
     ctx.threadsView.infoSection.add({
       id: "settings",

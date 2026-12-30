@@ -8,7 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Shell } from "@get-bb/plugin";
+import { TaskLine } from "./src/activity.js";
+import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
@@ -29,6 +30,13 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   const app = await loadPluginApp(() => import("./app.js"), {
     pluginId: "bb--bots",
   });
+  expect(addedTo(app, ThreadsView, "contextItem")).toMatchObject([
+    { id: "activity" },
+  ]);
+  expect(addedTo(app, ThreadsView, "infoSection").map((x) => x.id)).toEqual([
+    "activity",
+    "settings",
+  ]);
   const [slot] = addedTo(app, Shell, "agentPresentation");
   expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
   expect(slot.message).toBe(ChatMessage);
@@ -269,4 +277,53 @@ it("shows the pending follow-up and lets the owner cancel or resume it", () => {
   expect(save).toHaveBeenLastCalledWith({ followUp: null });
   click("Resume follow-ups");
   expect(save).toHaveBeenLastCalledWith({ paused: false });
+});
+
+it("shows just the task name and next time or status until expanded", () => {
+  const item = {
+    id: "one",
+    revision: 4,
+    title: "Brief",
+    instructions: "Send a launch brief",
+    everyMinutes: 1440,
+    run: null,
+    nextAt: 10000,
+    history: [
+      { at: 300, text: "Paused" },
+      { at: 200, text: "No blockers", result: true as const },
+    ],
+  };
+  const view = render(
+    <TaskLine now={1000} item={{ ...item, status: "active" }} />,
+  );
+  const summary = screen.getByText("Brief").closest("summary")!;
+  expect(summary.textContent).toBe(
+    "Brief" +
+      new Date(item.nextAt).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+  );
+  expect(summary.closest("details")?.open).toBe(false);
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "paused" }} />);
+  expect(summary.textContent).toBe("BriefPaused");
+  fireEvent.click(summary);
+  expect(summary.closest("details")?.open).toBe(true);
+  expect(screen.getByText("Daily")).toBeTruthy();
+  expect(screen.getByText(item.instructions)).toBeTruthy();
+  expect(screen.getByText(/Last check/).parentElement?.textContent).toContain(
+    "No blockers",
+  );
+  fireEvent.click(screen.getByText("History"));
+  expect(screen.getByText("History").closest("details")?.open).toBe(true);
+  expect(
+    view.container.querySelector("button,input,select,textarea,form"),
+  ).toBeNull();
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "active" }} />);
+  expect(screen.getByRole("list").children).toHaveLength(2);
+  expect(
+    view.container.querySelector("button,input,select,textarea,form"),
+  ).toBeNull();
 });
