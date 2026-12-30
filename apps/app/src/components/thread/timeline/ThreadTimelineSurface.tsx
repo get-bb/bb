@@ -26,6 +26,7 @@ import {
   useSustainedFlag,
 } from "@/hooks/useSustainedFlag";
 import { ThreadTimelineLoadingSkeleton } from "./ThreadTimelineLoadingSkeleton.js";
+import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { useAgentPresentation } from "@/components/plugin/ProviderIcon";
 import { useThreadProvider } from "../thread-provider-context.js";
 import { compactTimeline } from "./compact-activity.js";
@@ -295,7 +296,9 @@ export function ThreadTimelineSurface({
             activeTurnDisplay={compact ? "rows" : activeTurnDisplay}
             compactActivity={compact}
             messagePresentation={
-              presentation?.message ? presentation : undefined
+              presentation?.message || presentation?.importedContent
+                ? presentation
+                : undefined
             }
             initialExpanded={activity?.reveal}
             onEditMessage={onEditMessage}
@@ -319,6 +322,20 @@ export function ThreadTimelineSurface({
             unreadDividerAutoScroll={unreadDividerAutoScroll}
             unreadDividerPlacement={unreadDividerPlacement}
           />
+        ) : null}
+        {!isThreadTimelinePending &&
+        !timelineError &&
+        presentation?.timelineFooter ? (
+          <PluginSlotMount
+            pluginId={presentation.pluginId}
+            slotKind="agentPresentation"
+            slotId={presentation.providerId}
+            instanceId={threadId + ":footer"}
+            crashResetKey={String(presentation.generation)}
+            crashFallback={null}
+          >
+            <presentation.timelineFooter threadId={threadId} />
+          </PluginSlotMount>
         ) : null}
         {hostConnectionNotice ? (
           <TimelineStatusIndicator

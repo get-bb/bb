@@ -1350,6 +1350,8 @@ experiment you set yourself keeps your value either way.
   change takes effect at once, with no restart: bb reloads the plugin, which
   stops a bb harness turn that is running. With it off, an existing bb harness
   thread can be read but not continued until it is turned on again.
+- `dots` lets the owner link ChatGPT Dots in Settings → Plugins → Dots.
+  Off by default. Turning it off stops synchronization and keeps stored threads.
 - `bots` adds Bot to the model picker on a personal, single-user bb. It
   requires `bbHarness` and is off by default even for early adopters. Turning
   either experiment off stops new check-ins and leaves existing Bot threads

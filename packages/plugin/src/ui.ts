@@ -283,6 +283,7 @@ export type {
 export type {
   AgentMessageProps,
   AgentMessageSummary,
+  ImportedMessageProps,
   BbContext,
   ComposerSubmitOptions,
   DiffProps,

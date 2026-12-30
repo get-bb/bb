@@ -93,7 +93,7 @@ export const PLUGIN_APP_COMPONENT_FIELDS: {
   messageActions: [],
   messageMetadata: ["component"],
   commandPaletteActions: [],
-  providerIcons: ["icon", "message"],
+  providerIcons: ["icon", "message", "timelineFooter", "importedContent"],
   icons: ["component"],
   timelineRenderers: ["component"],
   environmentProviderInputs: ["component"],

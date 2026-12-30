@@ -1874,10 +1874,11 @@ export interface PluginProviderDeclaration {
    */
   experimental_bridgeOptions?: Readonly<Record<string, JsonValue>>;
   /**
-   * Whether the provider is always listed or only listed on hosts where its
-   * bridge reports it installed. Defaults to `"always"`.
+   * `"always"` (default) lists this provider everywhere. `"installed"` lists it
+   * on hosts where its bridge reports it installed. `"linked"` resolves by
+   * explicit ID for existing and plugin-created threads, outside discovery.
    */
-  experimental_visibility?: "always" | "installed";
+  experimental_visibility?: "always" | "installed" | "linked";
   /**
    * Where the provider's agent runs. `"host"` (the default) is the plugin's
    * `bb.host` provider bridge on the machine of the thread's environment.

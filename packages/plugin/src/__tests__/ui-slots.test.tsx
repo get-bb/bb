@@ -51,6 +51,8 @@ it("puts each entry where bb looks for it", async () => {
       providerId: "demo",
       threadHeader: component,
       message: component,
+      timelineFooter: component,
+      importedContent: component,
       activity: "compact",
       icon: component,
     });
@@ -91,6 +93,8 @@ it("puts each entry where bb looks for it", async () => {
       icon: component,
       threadHeader: component,
       message: component,
+      timelineFooter: component,
+      importedContent: component,
       activity: "compact",
     },
   ]);

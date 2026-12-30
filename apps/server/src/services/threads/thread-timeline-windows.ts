@@ -1,3 +1,4 @@
+import { isProviderInputRow } from "@bb/thread-view";
 import { performance } from "node:perf_hooks";
 import {
   MAX_INLINE_OUTPUT_CHARS,
@@ -158,6 +159,8 @@ export function createThreadTimelineWindows(
       settings,
       thread.providerId,
     );
+    const linked =
+      deps.providerRegistry.get(thread.providerId)?.visibility === "linked";
     const maxSeq = getLatestThreadSequence(deps.db, { threadId: thread.id });
     const surfaceOptions = {
       ...resolveThreadHeadStateOptions(deps, thread.providerId),
@@ -183,8 +186,10 @@ export function createThreadTimelineWindows(
         page: request.page,
         rewriteGeneration: getThreadEventRewriteGeneration(thread.id),
         status: thread.status,
-        surface: resolveThreadTimelineSurface(deps.db, thread, surfaceOptions)
-          .cacheKey,
+        surface:
+          (linked ? "linked:" : "") +
+          resolveThreadTimelineSurface(deps.db, thread, surfaceOptions)
+            .cacheKey,
       }),
       build: (previous) => {
         const options = {
@@ -195,7 +200,27 @@ export function createThreadTimelineWindows(
         };
         const { expiresAt, response } =
           readKeptPage(thread, request, options) ?? buildPage(thread, options);
-        const window = reuseUnchangedTimelineWindowParts(response, previous);
+        const author = linked
+          ? getThread(deps.db, thread.id)?.createdByUserId
+          : undefined;
+        const authored: ThreadTimelineWindow = linked
+          ? {
+              ...response,
+              rows: response.rows.map((row) =>
+                row.kind === "conversation" &&
+                row.role === "user" &&
+                isProviderInputRow(row)
+                  ? {
+                      ...row,
+                      initiator: "user",
+                      ...(author ? { senderUserId: author } : {}),
+                      turnRequest: { ...row.turnRequest, kind: "message" },
+                    }
+                  : row,
+              ),
+            }
+          : response;
+        const window = reuseUnchangedTimelineWindowParts(authored, previous);
         return {
           expiresAt,
           value: { ...window, tag: timelineWindowTag(window) },

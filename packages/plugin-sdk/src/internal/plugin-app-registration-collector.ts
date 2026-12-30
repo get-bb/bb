@@ -5,7 +5,7 @@ import {
 } from "./app-slots.js";
 import type { ClientBinding } from "../client.js";
 import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
-import type { AgentMessageProps } from "./graph-types.js";
+import type { AgentMessageProps, ImportedMessageProps } from "./graph-types.js";
 import type { GraphService } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
@@ -304,6 +304,8 @@ export type CollectedPluginProviderIconRegistration = Omit<
   providerKind: PluginProviderIconRegistration["providerKind"] | "all";
   activity?: "compact";
   message?: ComponentType<AgentMessageProps>;
+  importedContent?: ComponentType<ImportedMessageProps>;
+  timelineFooter?: ComponentType<{ threadId: string }>;
 };
 
 const BARE_KEY_SHORTCUT_MESSAGE =
@@ -1849,7 +1851,31 @@ export function collectPluginAppRegistrations(
             : undefined;
         if (message !== undefined && providerKind !== "agent")
           throw new Error("Only agent providers support a message renderer");
+        const footer =
+          "apiVersion" in definition && "timelineFooter" in registration
+            ? registration.timelineFooter
+            : undefined;
+        if (footer !== undefined && providerKind !== "agent")
+          throw new Error("Only agent providers support a timeline footer");
+        const imported =
+          "apiVersion" in definition && "importedContent" in registration
+            ? registration.importedContent
+            : undefined;
+        if (imported !== undefined && providerKind !== "agent")
+          throw new Error(
+            "Only agent providers support imported message content",
+          );
         collected.providerIcons.push({
+          ...(imported !== undefined && {
+            importedContent: requireComponent<
+              ComponentType<ImportedMessageProps>
+            >(kind, imported),
+          }),
+          ...(footer !== undefined && {
+            timelineFooter: requireComponent<
+              ComponentType<{ threadId: string }>
+            >(kind, footer),
+          }),
           ...(message !== undefined && {
             message: requireComponent<ComponentType<AgentMessageProps>>(
               kind,
