@@ -192,12 +192,19 @@ it("lets the owner edit, disable and clear automatic notes independently of memo
     target: { value: "lemon" },
   });
   click("Save");
-  expect(save).toHaveBeenLastCalledWith({ learned: "lemon" });
+  expect(save).toHaveBeenLastCalledWith({
+    learned: "lemon",
+    expectedLearned: "milk",
+  });
   fireEvent.click(screen.getByLabelText("Learn from conversations"));
   click("Clear learned notes");
   expect(save).toHaveBeenCalledTimes(1);
   click("Save");
-  expect(save).toHaveBeenLastCalledWith({ autoMemory: false, learned: "" });
+  expect(save).toHaveBeenLastCalledWith({
+    autoMemory: false,
+    learned: "",
+    expectedLearned: "milk",
+  });
   expect(screen.getByLabelText("Memory")).toHaveProperty("value", "tea");
 });
 

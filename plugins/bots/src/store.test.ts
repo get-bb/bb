@@ -203,7 +203,7 @@ test("legacy switches upgrade without reenabling disabled tools or injecting pat
   });
 });
 
-test("automatic learning is owner-scoped, append-only, bounded and separate from explicit memory", () => {
+test("automatic learning is owner-scoped, bounded and separate from explicit memory", () => {
   const { store, db } = setup();
   store.update("bot", "alice", { memory: "tea", goal, followUp }, 0);
   expect(() => store.learn("bot", "bob", "coffee")).toThrow("Not your bot");

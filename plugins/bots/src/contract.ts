@@ -70,10 +70,14 @@ const configuration = z
   })
   .strict();
 export const patch = configuration
-  .extend({ capabilities: capabilities.partial() })
+  .extend({
+    capabilities: capabilities.partial(),
+    expectedLearned: additions.learned,
+  })
   .partial();
 export type Changes = z.infer<typeof patch>;
 export const profile = configuration.extend({
+  legacyLearned: z.boolean().default(false),
   capabilities: capabilities
     .extend({ bbSdk: z.boolean().default(true) })
     .default(defaultCapabilities),
@@ -144,5 +148,5 @@ export const Bots = defineService(
         "Edit this bot’s look, instructions, memory, tools, goal or follow-up.",
     }),
   },
-  { version: "2.2" },
+  { version: "2.3" },
 );

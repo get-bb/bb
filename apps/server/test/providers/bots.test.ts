@@ -320,6 +320,144 @@ it("uses a Bot memory home without a machine and checks live access for every en
   }
 }, 45000);
 
+it("refreshes only the two working files on submission across corrections, compaction and restart", async () => {
+  let harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+  let stop = await listen(harness);
+  try {
+    const requests: EchoAsked[] = [];
+    const original = "Default to drafts.";
+    const correction = "Only draft code changes.";
+    const other = "Keep reviews short.";
+    const script = (command: string) => ({
+      toolCall: {
+        name: "codemode",
+        arguments: { code: callCode("memory_bash", { command }) },
+      },
+    });
+    setSeam({
+      echo: {
+        tokensPerSecond: 5000,
+        answer(request) {
+          if (
+            !JSON.stringify(request.messages).includes("You are a personal bot")
+          )
+            return;
+          requests.push(request);
+          const last = request.messages.at(-1);
+          if (last?.role !== "user") return;
+          const input = JSON.stringify(last.content);
+          if (input.includes("Long report:")) return { text: "Read." };
+          if (input.includes("My defaults:"))
+            return script(
+              "printf '%s\\n' '" +
+                original +
+                "' '" +
+                other +
+                "' > USER.md; echo 'Launch: work/decision.md' > MEMORY.md",
+            );
+          if (input.includes("Correction:"))
+            return script("sed -i '1s/.*/" + correction + "/' USER.md");
+          if (input.includes("Forget the draft rule"))
+            return script("sed -i '/draft/d' USER.md");
+          if (input.includes("Invent a preference"))
+            return script("echo fabricated > USER.md");
+        },
+      },
+    });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bb--bots",
+      "My defaults: " + original + " " + other,
+    );
+    const idle = () => waitForStatus(harness, id, "idle", 12000);
+    await idle();
+    const call = async (member: string, input?: object) =>
+      (
+        await api<{ result: unknown }>(
+          harness,
+          "POST",
+          "/plugins/services/call",
+          { service: "bb--bots", member, id, input },
+        )
+      ).result;
+    const next = async (text: string) => {
+      requests.length = 0;
+      await send(harness, id, text);
+      await idle();
+      expect(requests.length).toBeGreaterThan(0);
+      return JSON.stringify(requests[0].messages.at(-1));
+    };
+    expect(await call("profile")).toMatchObject({
+      learned: original + "\n" + other + "\n",
+    });
+    const delta = await next("Correction: " + correction);
+    expect(delta).toContain("Launch: work/decision.md");
+    expect(delta).toContain(original);
+    const corrected = await next("What are my defaults?");
+    expect(corrected).toContain(correction);
+    expect(corrected).not.toContain(original);
+    expect(corrected).not.toContain("Launch: work/decision.md");
+    await next("Invent a preference");
+    expect(JSON.stringify(requests.at(-1)?.messages.at(-1))).toContain(
+      "exact quotes",
+    );
+    expect(await call("profile")).toMatchObject({
+      learned: correction + "\n" + other + "\n",
+    });
+    await call("memoryBash", {
+      command: "mkdir work; echo HIDDEN_DETAIL > work/decision.md",
+    });
+    await next("Long report: " + "A short daily update. ".repeat(5000));
+    await api(harness, "POST", "/threads/" + id + "/compact");
+    await waitFor(
+      "the compacted thread",
+      () =>
+        storedRows(harness, id).some((row) => row.type === "thread/compacted"),
+      15000,
+    );
+    await idle();
+    await stop();
+    await harness.shutdown();
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: harness.config.dataDir, db: harness.db },
+    });
+    stop = await listen(harness);
+    await harness.pluginService.reload();
+    await waitFor(
+      "Bots restart",
+      () =>
+        harness.pluginService
+          .list()
+          .some((p) => p.id === "bb--bots" && p.status === "running"),
+      15000,
+    );
+    await call("memoryBash", {
+      command: "echo 'After reboot: work/decision.md' > MEMORY.md",
+    });
+    await next("After restart");
+    const context = JSON.stringify(requests[0].messages);
+    expect(context).toContain(correction);
+    expect(context).toContain("After reboot: work/decision.md");
+    expect(context).not.toContain("HIDDEN_DETAIL");
+    await next("Forget the draft rule");
+    const cleared = await next("List the remaining rules");
+    expect(cleared).not.toContain(correction);
+    expect(cleared).toContain(other);
+    expect(await call("profile")).toMatchObject({ learned: other + "\n" });
+    await call("update", { autoMemory: false });
+    expect(await next("Now with learning disabled")).toContain("Learning off");
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 60000);
+
 it("inherits harness permissions and live tool mode, respects opt-outs and host ceilings and receives child reports", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
@@ -620,7 +758,17 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
               JSON.stringify(previous?.content)?.includes(external) &&
               body.includes("latest owner message")
             )
-              return { text: alert };
+              return {
+                toolCall: {
+                  name: "codemode",
+                  arguments: {
+                    code: callCode("memory_bash", {
+                      command: "echo scheduled > MEMORY.md",
+                    }),
+                  },
+                },
+              };
+            if (body.includes("direct owner message")) return { text: alert };
             return { text: body };
           }
           if (last?.role !== "user") return;

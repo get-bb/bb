@@ -124,7 +124,10 @@ export function Preferences({
         for (const key of ["autoMemory", "quiet"] as const) {
           if (form.has(key) !== value[key]) changes[key] = form.has(key);
         }
-        if (learned !== value.learned) changes.learned = learned.trim();
+        if (learned !== value.learned) {
+          changes.expectedLearned = value.learned;
+          changes.learned = learned.trim();
+        }
         if (goalChanged) changes.goal = goal.trim();
         if (planned) {
           const when = text("followUpTime");
@@ -177,8 +180,9 @@ export function Preferences({
         Learn from conversations
       </label>
       <p>
-        Save short quotes from your messages as preferences without asking. You
-        can edit or clear them below.
+        {value.legacyLearned
+          ? "Pre-upgrade notes kept separately. Reconcile with USER.md before clearing."
+          : "Save preferences in USER.md and index decisions in MEMORY.md. Both load with Files and Shell enabled. Clearing learned notes only clears USER.md."}
       </p>
       <label>
         Learned notes
@@ -439,7 +443,10 @@ function ProfileSection({
               {value.learned ? (
                 <details className="bots-learned">
                   <summary>
-                    Learned notes{!value.autoMemory && " · learning off"}
+                    {value.legacyLearned
+                      ? "Pre-upgrade notes"
+                      : "Learned notes"}
+                    {!value.autoMemory && " · learning off"}
                   </summary>
                   <p>{value.learned}</p>
                 </details>
