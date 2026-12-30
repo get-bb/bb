@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
-import { useGitRepos } from "./queries.js";
 import { ChangedFilesList, useChangedFileActions } from "./changed-files.js";
 import type { WorkspaceChangedFilesSection } from "./workspace-change-summary.js";
 import type { WorkspaceFileStatus } from "../contract.js";
@@ -18,8 +17,6 @@ afterEach(cleanup);
 
 function Harness({ environmentId }: { environmentId: string }) {
   const actions = useChangedFileActions(environmentId);
-  const repos = useGitRepos(environmentId);
-  if (!repos) return null;
   const files: WorkspaceFileStatus[] = [
     {
       path: "frontend/src/Old.vue",
@@ -68,11 +65,10 @@ function Harness({ environmentId }: { environmentId: string }) {
 
 describe("useChangedFileActions in a git subdirectory", () => {
   it("opens files using workspace-relative, host, or diff targets", async () => {
-    const rpc: GitHandlers = {
-      repos: () => ({
-        repos: [{ label: "", rootPath: "/code/app", source: "main" }],
-      }),
-    };
+    const repos = vi.fn<NonNullable<GitHandlers["repos"]>>(() => ({
+      repos: [{ label: "", rootPath: "/code/app", source: "main" }],
+    }));
+    const rpc = { repos };
     const rendered = renderSlot(
       { component: () => <Harness environmentId="env-changed-sub" /> },
       {},
@@ -86,11 +82,20 @@ describe("useChangedFileActions in a git subdirectory", () => {
       },
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: /New\.vue/ }));
+    const added = await screen.findByRole("button", { name: /New\.vue/ });
+    expect(repos).not.toHaveBeenCalled();
+    fireEvent.click(added);
+    await waitFor(() => expect(rendered.navigateCalls).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: /api\.py/ }));
+    await waitFor(() => expect(rendered.navigateCalls).toHaveLength(2));
     fireEvent.click(screen.getByRole("button", { name: /Old\.vue/ }));
+    await waitFor(() => expect(rendered.navigateCalls).toHaveLength(3));
     fireEvent.click(screen.getByRole("button", { name: /old\.py/ }));
 
+    await waitFor(() =>
+      expect(rendered.experimental_panelCalls).toHaveLength(1),
+    );
+    expect(repos).toHaveBeenCalledTimes(4);
     expect(rendered.navigateCalls).toEqual([
       {
         method: "experimental_openFilePreview",
@@ -135,5 +140,49 @@ describe("useChangedFileActions in a git subdirectory", () => {
         }),
       },
     ]);
+  });
+  it("ignores a late target after the environment view unmounts", async () => {
+    let finish!: () => void;
+    const pending = new Promise<{ repos: [] }>((resolve) => {
+      finish = () => resolve({ repos: [] });
+    });
+    const repos = vi.fn(() => pending);
+    const rendered = renderSlot(
+      { component: () => <Harness environmentId="env-delayed" /> },
+      {},
+      {
+        services: [gitService({ repos })],
+        pluginId: "bb--git",
+        appContext: threadContext(),
+      },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /New\.vue/ }));
+    await waitFor(() => expect(repos).toHaveBeenCalledTimes(1));
+    cleanup();
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(rendered.navigateCalls).toEqual([]);
+  });
+  it("falls back to the diff rather than guessing the workspace path when discovery fails", async () => {
+    const rendered = renderSlot(
+      { component: () => <Harness environmentId="env-failed" /> },
+      {},
+      {
+        services: [
+          gitService({
+            repos: async () => {
+              throw new Error("offline");
+            },
+          }),
+        ],
+        pluginId: "bb--git",
+        appContext: threadContext(),
+      },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Old\.vue/ }));
+    await waitFor(() =>
+      expect(rendered.experimental_panelCalls).toHaveLength(1),
+    );
+    expect(rendered.navigateCalls).toEqual([]);
   });
 });

@@ -11,12 +11,14 @@ import {
   type WorkspaceChangedFileSelection,
   type WorkspaceChangedFilesSection,
 } from "./workspace-change-summary.js";
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   resolveGitFileTarget,
   resolveGitFileTargetAtRef,
 } from "./file-target.js";
-import { useEnvironmentDetails, useGitRepos } from "./queries.js";
+import { useService } from "@get-bb/plugin/app";
+import { GitService } from "../rpc-contract.js";
+import { useEnvironmentDetails } from "./queries.js";
 import {
   GIT_DIFF_TAB_ID,
   type WorkspaceFileStatus,
@@ -110,12 +112,19 @@ export function useChangedFileActions(
   const panel = Workspace.usePanel();
   const navigate = useGitNavigation();
   const environment = useEnvironmentDetails(environmentId);
-  const gitRepos = useGitRepos(environmentId);
-  const repos = useMemo(() => gitRepos ?? [], [gitRepos]);
+  const git = useService(GitService);
+  const navigation = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      navigation.current++;
+    },
+    [environmentId],
+  );
   const openDiff = useCallback(
     (
       target: { kind: "file"; path: string } | { kind: "commit"; sha: string },
-    ) =>
+    ) => {
+      navigation.current++;
       panel.openTab({
         tab: {
           id: GIT_DIFF_TAB_ID,
@@ -123,46 +132,48 @@ export function useChangedFileActions(
           availability: "fixed",
         },
         target,
-      }),
-    [panel],
-  );
-  const onOpenChangedFile = useCallback(
-    (path: string) => {
-      navigate.openFilePreview({
-        target: resolveGitFileTarget({
-          environmentId,
-          path,
-          repos,
-          environment,
-        }),
-        location: null,
       });
     },
-    [environment, environmentId, navigate, repos],
+    [panel],
   );
-  const onChangedFileClick = useCallback(
-    (selection: WorkspaceChangedFileSelection<WorkspaceFileStatus>) => {
-      const open = resolveChangedFileOpen(selection);
-      const path = selection.file.path;
+  const openPreview = useCallback(
+    async (path: string, ref?: string) => {
+      const request = ++navigation.current;
+      let result;
+      try {
+        result = await git.repos(environmentId);
+      } catch {
+        if (request === navigation.current) openDiff({ kind: "file", path });
+        return;
+      }
+      if (request !== navigation.current) return;
+      const args = { environmentId, path, repos: result.repos, environment };
       const target =
-        open.kind === "diff"
-          ? null
-          : open.ref === undefined
-            ? resolveGitFileTarget({ environmentId, path, repos, environment })
-            : resolveGitFileTargetAtRef({
-                environmentId,
-                path,
-                repos,
-                environment,
-                ref: open.ref,
-              });
+        ref === undefined
+          ? resolveGitFileTarget(args)
+          : resolveGitFileTargetAtRef({ ...args, ref });
       if (target === null) {
         openDiff({ kind: "file", path });
         return;
       }
       navigate.openFilePreview({ target, location: null });
     },
-    [environment, environmentId, navigate, openDiff, repos],
+    [environment, environmentId, git, navigate, openDiff],
+  );
+  const onOpenChangedFile = useCallback(
+    (path: string) => {
+      void openPreview(path);
+    },
+    [openPreview],
+  );
+  const onChangedFileClick = useCallback(
+    (selection: WorkspaceChangedFileSelection<WorkspaceFileStatus>) => {
+      const open = resolveChangedFileOpen(selection);
+      const path = selection.file.path;
+      if (open.kind === "diff") openDiff({ kind: "file", path });
+      else void openPreview(path, open.ref);
+    },
+    [openDiff, openPreview],
   );
   const onCommitClick = useCallback(
     (sha: string) => {

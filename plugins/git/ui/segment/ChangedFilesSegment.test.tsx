@@ -321,10 +321,7 @@ describe("the changed-files line of a thread that runs in an environment", () =>
       rendered.rpcCalls
         .map((call) => [call.method, JSON.stringify(call.input)].join(" "))
         .sort(),
-    ).toEqual([
-      `${wire("repos")} "env-b"`,
-      `${wire("status")} {"keys":["env-b"]}`,
-    ]);
+    ).toEqual([`${wire("status")} {"keys":["env-b"]}`]);
   });
 });
 
