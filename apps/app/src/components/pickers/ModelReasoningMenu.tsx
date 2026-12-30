@@ -586,7 +586,7 @@ function MoreModelsToggleRow({
         MENU_ITEM_LAST_HOVERED_CLASS,
         MENU_ROW_FOCUS_VISIBLE_CLASS,
         isActive && "bg-state-active",
-        "py-[0.3125rem] max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] max-md:min-h-11 pointer-coarse:min-h-11 max-md:pointer-coarse:py-2",
       )}
       {...hoverProps}
     >
@@ -810,7 +810,7 @@ function MenuRowButton({
         MENU_ROW_FOCUS_VISIBLE_CLASS,
         isActive && "bg-state-active",
         disabled && "cursor-not-allowed opacity-60",
-        "py-[0.3125rem] max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] max-md:min-h-11 pointer-coarse:min-h-11 max-md:pointer-coarse:py-2",
       )}
       {...hoverProps}
     >
@@ -856,7 +856,7 @@ function MenuActionButton({
         LIST_HOVER_TRANSITION,
         MENU_ITEM_LAST_HOVERED_CLASS,
         MENU_ROW_FOCUS_VISIBLE_CLASS,
-        "py-[0.3125rem] max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] max-md:min-h-11 pointer-coarse:min-h-11 max-md:pointer-coarse:py-2",
       )}
       {...hoverProps}
     >

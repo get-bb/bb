@@ -412,7 +412,10 @@ function ApprovalDecisionButton({
       variant={approvalDecisionButtonVariant(decision)}
       disabled={disabled}
       onClick={onClick}
-      className={className}
+      className={cn(
+        "max-md:min-h-11 max-md:min-w-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        className,
+      )}
     >
       {spinner}
       {label}
@@ -538,7 +541,7 @@ function CommandPreview({
         <button
           type="button"
           onClick={() => setShowsAllLines((value) => !value)}
-          className="block w-full border-t border-border px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-state-hover hover:text-foreground"
+          className="block w-full border-t border-border px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-state-hover hover:text-foreground max-md:min-h-11 pointer-coarse:min-h-11"
         >
           {showsAllLines
             ? "Show less"

@@ -2300,7 +2300,7 @@ export function NewThreadComposer({
                     <Button
                       type="button"
                       size="sm"
-                      className="h-8 shrink-0 px-3"
+                      className="h-8 shrink-0 px-3 max-md:min-h-11 pointer-coarse:min-h-11"
                       onClick={() =>
                         void navigate(
                           getSettingsTargetPath({

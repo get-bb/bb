@@ -76,7 +76,7 @@ export function PendingInteractionShell({
       aria-expanded={isExpanded}
       aria-label={isExpanded ? "Hide details" : "Show details"}
       onClick={handleToggle}
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground max-md:size-11 pointer-coarse:size-11 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <Icon
         name="ChevronDown"
@@ -166,7 +166,7 @@ export function PendingInteractionShell({
           aria-label={label}
           aria-describedby={errorMessage ? errorId : undefined}
           onClick={handleToggle}
-          className="flex min-h-7 min-w-0 flex-1 items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex min-h-7 min-w-0 flex-1 items-center rounded-md text-left max-md:min-h-11 pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <span className="flex min-w-0 flex-1 items-start gap-2">
             <span className="flex h-[1lh] shrink-0 items-center text-xs">
@@ -193,7 +193,7 @@ export function PendingInteractionShell({
             className="min-h-0 max-h-[min(32rem,50dvh)] touch-pan-y overflow-y-auto overscroll-contain px-3 pb-3 pt-2.5"
           >
             {title ? (
-              <h3 className="min-w-0 text-xs font-medium text-foreground">
+              <h3 className="min-w-0 text-xs font-medium text-foreground max-md:[&>button]:min-h-11 pointer-coarse:[&>button]:min-h-11">
                 <ExpandableLine
                   fullText={title}
                   collapsedClassName="line-clamp-2"

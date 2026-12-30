@@ -416,7 +416,11 @@ function PendingBannerActionButton({
   onClick: () => void;
 }) {
   return (
-    <PromptBannerActionButton onClick={onClick} disabled={pending}>
+    <PromptBannerActionButton
+      onClick={onClick}
+      disabled={pending}
+      className="max-md:min-h-11 max-md:px-3 pointer-coarse:min-h-11 pointer-coarse:px-3"
+    >
       {pending ? pendingLabel : label}
     </PromptBannerActionButton>
   );
