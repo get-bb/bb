@@ -5,6 +5,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import type { Observable } from "@get-bb/plugin-sdk/internal/graph-types";
 import type { Snapshot } from "@get-bb/plugin-sdk/internal/plain-names";
+import { createPart } from "./runtime.js";
 
 export type { Observable, Snapshot };
 export type Schema<I = unknown, O = I> = StandardSchemaV1<I, O>;
@@ -117,6 +118,26 @@ export interface Local<T = unknown> {
   readonly kind: "local";
   readonly type?: T;
 }
+export interface SharedComponent<Props extends object = object> {
+  readonly kind: "component";
+  readonly props?: (props: Props) => void;
+}
+export interface ReactHook<Fn = unknown> {
+  readonly kind: "reactHook";
+  readonly fn?: Fn;
+}
+/** The components and hooks of a service, which a plugin uses straight from the contract. */
+export type Parts<M> = {
+  readonly [
+    K in keyof M as M[K] extends SharedComponent<infer _P> | ReactHook<infer _F>
+      ? K
+      : never
+  ]: M[K] extends SharedComponent<infer P>
+    ? import("react").FunctionComponent<P>
+    : M[K] extends ReactHook<infer F>
+      ? F
+      : never;
+};
 /** Core members. bb's own boundary validates them, so the contract carries types only. */
 export interface NativeEvent<Fn extends Handler = Handler, Options = unknown> {
   readonly kind: "event";
@@ -138,7 +159,9 @@ export type Member =
   | { readonly kind: "event" }
   | { readonly kind: "hook" }
   | { readonly kind: "slot" }
-  | { readonly kind: "local" };
+  | { readonly kind: "local" }
+  | { readonly kind: "component" }
+  | { readonly kind: "reactHook" };
 export type Members = Readonly<Record<string, Member>>;
 
 export interface Service<
@@ -277,6 +300,27 @@ export function local<T>(): Local<T> {
   return Object.freeze({ kind: "local" });
 }
 
+/**
+ * A component that other plugins can draw: `<TasksView.TaskChip taskId={id} />`.
+ * It runs as your plugin, with your services and styles, and when it crashes the
+ * rest of their screen stays. What they pass in it, such as `children`, still runs
+ * as theirs. Pass elements, or a component to draw, but not a function that returns
+ * elements. The name starts with a capital letter.
+ */
+export function component<Props extends object = {}>(): SharedComponent<Props> {
+  return Object.freeze({ kind: "component" });
+}
+/**
+ * A React hook that other plugins can call: `TasksView.useTask(id)`. It runs as
+ * your plugin, so it can use your services. The name starts with `use`.
+ */
+export function reactHook<
+  Fn extends (...args: never[]) => unknown,
+>(): ReactHook<Fn> {
+  return Object.freeze({ kind: "reactHook" });
+}
+const partNames = { component: /^[A-Z]/, reactHook: /^use[A-Z]/ };
+
 const accessRoles: readonly unknown[] = ["viewer", "editor", "admin"];
 const accessPlaces = ["thread", "project", "environment", "machine"];
 function isAccess(value: unknown): value is AccessRule {
@@ -315,7 +359,7 @@ export function defineService<const Id extends string, const M extends Members>(
   id: Id,
   members: M,
   options?: Described,
-): Service<Id, M, "server">;
+): Service<Id, M, "server"> & Parts<M>;
 export function defineService<
   const Id extends string,
   const M extends Members,
@@ -324,7 +368,7 @@ export function defineService<
   id: Id,
   members: M,
   options: Described & { readonly on: On },
-): Service<Id, M, On>;
+): Service<Id, M, On> & Parts<M>;
 export function defineService(
   id: string,
   members: Members,
@@ -349,9 +393,25 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" is a slot, so the service needs { on: "app" }`,
       );
-    if (on === "app" && member.kind !== "slot" && member.kind !== "local")
+    const isPart = member.kind === "component" || member.kind === "reactHook";
+    if (isPart && on !== "app")
       throw new TypeError(
-        `"${id}.${name}" cannot run in the app. An app service has slots and local members.`,
+        `"${id}.${name}" is part of the UI, so the service needs { on: "app" }`,
+      );
+    if (isPart && !partNames[member.kind].test(name))
+      throw new TypeError(
+        member.kind === "component"
+          ? `The component "${id}.${name}" needs a name that starts with a capital letter`
+          : `The hook "${id}.${name}" needs a name that starts with "use", such as "useTask"`,
+      );
+    if (
+      on === "app" &&
+      !isPart &&
+      member.kind !== "slot" &&
+      member.kind !== "local"
+    )
+      throw new TypeError(
+        `"${id}.${name}" cannot run in the app. An app service has slots, components, hooks and local members.`,
       );
     const { retryable, keyTags } = member as {
       readonly retryable?: boolean;
@@ -401,13 +461,18 @@ export function defineService(
     );
   if (description !== undefined && !description.trim())
     throw new TypeError(`Service "${id}" has an empty description`);
-  return Object.freeze({
+  const parts = names.filter((name) => members[name]!.kind in partNames);
+  const service: Service = Object.freeze({
+    ...Object.fromEntries(
+      parts.map((name) => [name, createPart(() => service, name)]),
+    ),
     id,
     on,
     version,
     members: Object.freeze({ ...members }),
     ...(description === undefined ? {} : { description }),
   });
+  return service;
 }
 
 // ---- What callers see -------------------------------------------------------
@@ -573,7 +638,11 @@ type ImplementationMember<M, On> = M extends { readonly kind: "method" }
     ? Answers<M, On> | WatchedState<M>
     : M extends Local<infer T>
       ? T
-      : never;
+      : M extends SharedComponent<infer P>
+        ? import("react").ComponentType<P>
+        : M extends ReactHook<infer F>
+          ? F
+          : never;
 export type Implementation<S> =
   S extends Service<string, infer M, infer On>
     ? {

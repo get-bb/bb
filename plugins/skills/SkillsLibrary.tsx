@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { MY_SKILLS, PANEL_PATH } from "./routes";
-import { SkillFile } from "./skill-file";
+import { useSkillFile } from "./skill-file";
 import { useQueryClient } from "@tanstack/react-query";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import type { SkillSummary } from "@bb/server-contract";
@@ -66,54 +66,51 @@ function SkillDetailPage({
   const canEdit = isSkillEditable(skill);
   const canDelete = canEdit && skill.manageable;
   const rootPath = getAbsoluteDirname({ path: skill.filePath });
+  const { hostId, canOpen, open } = useSkillFile(skill.filePath);
   return (
-    <SkillFile path={skill.filePath}>
-      {({ hostId, canOpen, open }) => (
-        <SkillDetailDialogView
-          skill={skill}
-          providerRoster={providerRoster}
-          files={filesQuery.data?.files ?? ["SKILL.md"]}
-          selectedPath={selectedPath}
-          onSelectPath={setSelectedPath}
-          content={contentQuery.data?.content ?? ""}
-          isLoadingContent={contentQuery.isLoading}
-          isContentError={contentQuery.isError}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          canOpenInEditor={canEdit && canOpen}
-          isDeleting={deleteSkill.isPending}
-          markdownDocument={
-            hostId
-              ? {
-                  threadId: null,
+    <SkillDetailDialogView
+      skill={skill}
+      providerRoster={providerRoster}
+      files={filesQuery.data?.files ?? ["SKILL.md"]}
+      selectedPath={selectedPath}
+      onSelectPath={setSelectedPath}
+      content={contentQuery.data?.content ?? ""}
+      isLoadingContent={contentQuery.isLoading}
+      isContentError={contentQuery.isError}
+      canEdit={canEdit}
+      canDelete={canDelete}
+      canOpenInEditor={canEdit && canOpen}
+      isDeleting={deleteSkill.isPending}
+      markdownDocument={
+        hostId
+          ? {
+              threadId: null,
+              rootPath,
+              target: {
+                kind: "host",
+                hostId,
+                path: buildAbsoluteFilePath({
                   rootPath,
-                  target: {
-                    kind: "host",
-                    hostId,
-                    path: buildAbsoluteFilePath({
-                      rootPath,
-                      path: selectedPath,
-                    }),
-                  },
-                }
-              : undefined
-          }
-          onEdit={() => onEdit(skill)}
-          onRetry={() => {
-            void filesQuery.refetch();
-            void contentQuery.refetch();
-          }}
-          onDelete={() => {
-            if (!canDelete) return;
-            deleteSkill.mutate(
-              { skillId: skill.id, environmentId: null },
-              { onSuccess: onClose },
-            );
-          }}
-          onOpenInEditor={open}
-        />
-      )}
-    </SkillFile>
+                  path: selectedPath,
+                }),
+              },
+            }
+          : undefined
+      }
+      onEdit={() => onEdit(skill)}
+      onRetry={() => {
+        void filesQuery.refetch();
+        void contentQuery.refetch();
+      }}
+      onDelete={() => {
+        if (!canDelete) return;
+        deleteSkill.mutate(
+          { skillId: skill.id, environmentId: null },
+          { onSuccess: onClose },
+        );
+      }}
+      onOpenInEditor={open}
+    />
   );
 }
 

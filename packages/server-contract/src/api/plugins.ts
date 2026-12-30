@@ -901,7 +901,16 @@ export const pluginServiceInfoSchema = z.object({
   members: z.array(
     z.object({
       name: z.string(),
-      kind: z.enum(["method", "state", "event", "hook", "slot", "local"]),
+      kind: z.enum([
+        "method",
+        "state",
+        "event",
+        "hook",
+        "slot",
+        "local",
+        "component",
+        "reactHook",
+      ]),
       description: z.string().nullable(),
       id: z.boolean(),
       inputSchema: z.record(z.string(), jsonValueSchema).nullable(),

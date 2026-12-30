@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import { createBrowserBbSdk } from "@bb/sdk/browser";
 import { SkillsOverview } from "./SkillsCollection";
-import { SkillFile } from "./skill-file";
+import { useSkillFile } from "./skill-file";
 import { SkillsLibrary } from "./SkillsLibrary";
 const sdk = createBrowserBbSdk({
   baseUrl: "http://localhost",
@@ -103,12 +103,11 @@ it("reacts to primary host changes without opening a different host when the pri
       }),
     },
   };
-  stubServices(ctx);
-  const view = renderDom(
-    <SkillFile path="/SKILL.md">
-      {(file) => <span>{file.hostId ?? "unavailable"}</span>}
-    </SkillFile>,
-  );
+  stubServices({ ...ctx, navigate });
+  function Shown() {
+    return <span>{useSkillFile("/SKILL.md").hostId ?? "unavailable"}</span>;
+  }
+  const view = renderDom(<Shown />);
   expect(view.container.textContent).toBe("one");
   act(() => {
     config = { status: "ready", data: { primaryHostId: "two" } };

@@ -348,7 +348,8 @@ export default definePlugin({
 });
 ```
 
-Call `ctx.provide(NotesView, …)` only when the service has `local` members.
+Call `ctx.provide(NotesView, …)` only when the service has `local` members or
+[components and hooks](ui-parts.md).
 
 If the page had this slot before, `slot({ alias: "toolbar" })` also accepts what
 older plugins add under that name.

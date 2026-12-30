@@ -3,10 +3,12 @@
 // can't be compared without a call. A line that compiled for a release has to
 // compile for the next one, so add lines here, and don't change or remove any.
 import {
+  component,
   defineService,
   event,
   hook,
   method,
+  reactHook,
   Shell,
   slot,
   state,
@@ -122,6 +124,27 @@ function Page() {
     </button>
   );
 }
+const NotesParts = defineService(
+  "notes/parts",
+  {
+    Chip: component<{ noteId: string }>(),
+    useNote: reactHook<(id: string) => string | null>(),
+  },
+  { on: "app" },
+);
+export const Borrowed = () => {
+  const text: string | null = NotesParts.useNote("n1");
+  return <NotesParts.Chip noteId={text ?? "n2"} />;
+};
+export const parts = App.definePlugin({
+  provides: [NotesParts],
+  apply(ctx) {
+    ctx.provide(NotesParts, {
+      Chip: ({ noteId }) => <b>{noteId}</b>,
+      useNote: (id) => id,
+    });
+  },
+});
 export const app = App.definePlugin({
   inject: [Shell, Notes],
   optional: [Tags],

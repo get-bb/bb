@@ -39,7 +39,9 @@ guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
    the composer, thread list or navigation yourself, read
    [references/replace-parts.md](references/replace-parts.md).
    To ask other plugins with a hook, read
-   [references/ask-plugins.md](references/ask-plugins.md).
+   [references/ask-plugins.md](references/ask-plugins.md). To share components
+   and React hooks with other plugins, read
+   [references/ui-parts.md](references/ui-parts.md).
    Who else than the owner may use it:
    [references/several-people.md](references/several-people.md).
 2. Find where the app can be extended in the Plugin Guide, in bb or at

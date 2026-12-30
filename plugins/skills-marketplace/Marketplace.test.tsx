@@ -21,11 +21,16 @@ import {
   type RegistrySkill,
 } from "./skills-registry";
 import { skillsService } from "./test-skills";
+import { CreateSkillButton } from "../skills/create-skill";
+import { SkillDetailView } from "../skills/SkillDetailView";
 
 const composer = { open: vi.fn() };
 const skillsView = {
   openRegistrySkill: vi.fn(),
   openSkill: vi.fn(),
+  CreateButton: CreateSkillButton,
+  DetailView: SkillDetailView,
+  useSkillFile: () => ({ hostId: null, canOpen: false, open: vi.fn() }),
 };
 vi.mock("@get-bb/plugin/ui", () => ({
   Markdown: ({ content }: { content: string }) => <div>{content}</div>,
@@ -43,7 +48,11 @@ function renderMarketplace(registrySkillId: string | null = null) {
     system: { observe: () => store },
     hosts: { observe: () => store },
   };
-  const scope = { service: ({ id }: { id: string }) => services[id] };
+  const scope = {
+    service: ({ id }: { id: string }) => services[id],
+    usePart: (_: object, name: keyof typeof skillsView, args: never[]) =>
+      (skillsView[name] as (...args: never[]) => unknown)(...args),
+  };
   vi.stubGlobal("__bbPluginRuntime", { useAppContext: () => scope });
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },

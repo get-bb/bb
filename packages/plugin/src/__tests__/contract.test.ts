@@ -10,6 +10,8 @@ import {
   slot,
   state,
   Threads,
+  component,
+  reactHook,
 } from "../index.js";
 import { definePlugin as app } from "../app.js";
 import { definePlugin as host } from "../host.js";
@@ -52,6 +54,10 @@ describe("defineService", () => {
   it.each([
     ["a slot on the server", { a: slot() }, "server", /on: "app"/],
     ["a method in the app", { a: method() }, "app", /cannot run in the app/],
+    ["a component on the server", { A: component() }, "server", /on: "app"/],
+    ["a hook on a machine", { useA: reactHook() }, "host", /on: "app"/],
+    ["a component without a capital", { a: component() }, "app", /capital/],
+    ["a hook without use", { task: reactHook() }, "app", /starts with "use"/],
     [
       "a state on a machine",
       { a: state({ output: z.string() }) },

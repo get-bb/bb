@@ -26,34 +26,8 @@ import {
 } from "@get-bb/plugin/ui";
 import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { toast } from "sonner";
+import type { SkillDetailViewProps } from "./contract";
 import { ProvenancePill } from "./ProvenancePill";
-
-type SkillDetailTitleBadge = {
-  label: string;
-  tooltip: ReactNode;
-  accessibleLabel?: string;
-};
-
-type SkillDetailContentState =
-  | { kind: "loading" }
-  | { kind: "error"; message: string; onRetry: () => void }
-  | { kind: "ready"; content: string };
-
-interface SkillDetailViewProps {
-  leading?: ReactNode;
-  title: string;
-  path: string;
-  pathHref?: string;
-  titleBadge?: SkillDetailTitleBadge;
-  headerActions?: ReactNode;
-  overflowMenu?: ReactNode;
-  files: readonly string[];
-  selectedPath: string;
-  onSelectFile: (path: string) => void;
-  contentState: SkillDetailContentState;
-  footer?: ReactNode;
-  markdownDocument?: MarkdownProps["document"];
-}
 
 function SkillPath({ path, href }: { path: string; href?: string }) {
   const { copied, markCopied } = useCopiedFeedback();
