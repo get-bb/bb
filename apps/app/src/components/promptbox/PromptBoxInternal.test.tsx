@@ -4925,6 +4925,186 @@ describe("ComposerBox prompt actions", () => {
     expect(latestValue(changes)).toBe("See @Image 1 ");
   });
 
+  it("tells apart images pasted under the same name while both upload", async () => {
+    const uploads: { finish: () => void }[] = [];
+    const { changes, promptBoxRef } = renderPromptBox("", {
+      upload: (files) => {
+        const pending = createDeferredPromise<PromptDraftAttachment[]>();
+        uploads.push({ finish: () => pending.resolve(uploadedAs(files)) });
+        return pending.promise;
+      },
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("image.png")] });
+    pasteClipboard({ files: [pngFile("image.png")] });
+    await act(async () => uploads[0]!.finish());
+    await act(async () => uploads[1]!.finish());
+
+    await waitFor(() =>
+      expect(pillPaths(changes)).toEqual([
+        "uploads/image.png",
+        "uploads/image 2.png",
+      ]),
+    );
+    expect(latestValue(changes)).toBe("@Image 1 @Image 2 ");
+  });
+
+  it("does not bring back the pill of a failed upload on redo", async () => {
+    const pending = createDeferredPromise<PromptDraftAttachment[]>();
+    const { changes, promptBoxRef } = renderPromptBox("Fix ", {
+      upload: () => pending.promise,
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("a.png")] });
+    pressUndo();
+    await act(async () => pending.resolve([]));
+    pressUndo({ redo: true });
+
+    expect(latestValue(changes)?.trim()).toBe("Fix");
+    expect(pillPaths(changes)).toEqual([]);
+    typeAtCursor("it");
+    expect(latestValue(changes)).not.toContain("Image");
+  });
+
+  it("removes the pill of an image removed while its batch still uploads", async () => {
+    const pending = createDeferredPromise<PromptDraftAttachment[]>();
+    const files = [pngFile("a.png"), pngFile("b.png")];
+    const [first, second] = uploadedAs(files);
+    const changes: PromptChange[] = [];
+
+    function Harness() {
+      const [value, setValue] = useState("");
+      const [mentions, setMentions] = useState<PromptTextMention[]>([]);
+      const [attached, setAttached] = useState<PromptDraftAttachment[]>([]);
+      return (
+        <ControlledComposerBox
+          {...createPromptBoxProps({ value })}
+          mentionRanges={mentions}
+          onChange={(nextValue, nextMentions) => {
+            changes.push({ value: nextValue, mentions: nextMentions });
+            setValue(nextValue);
+            setMentions(nextMentions);
+          }}
+          attachments={{
+            items: attached,
+            onAttachFiles: async () => {
+              setAttached([first!]);
+              const added = await pending.promise;
+              setAttached((current) => [...current, second!]);
+              return added;
+            },
+            onUpdate: (update) => setAttached(update),
+          }}
+        />
+      );
+    }
+    render(<Harness />);
+
+    await waitFor(() => expect(getPromptEditorElement()).toBeTruthy());
+    pasteClipboard({ files });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove a.png" }),
+    );
+    await act(async () => pending.resolve([first!, second!]));
+
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/b.png"]));
+    expect(latestValue(changes)?.trim()).toBe("@Image 1");
+    expect(screen.queryByRole("button", { name: "Remove a.png" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove b.png" })).toBeTruthy();
+  });
+
+  it("keeps the uploads of one draft out of the pills of another", async () => {
+    const uploads = new Map<string, () => void>();
+    const latest = new Map<string, PromptChange>();
+
+    function Harness({ draftKey }: { draftKey: string }) {
+      const [drafts, setDrafts] = useState<
+        Record<string, PromptChange & { items: PromptDraftAttachment[] }>
+      >({
+        one: { value: "", mentions: [], items: [] },
+        two: { value: "", mentions: [], items: [] },
+      });
+      const draft = drafts[draftKey]!;
+      const update = (
+        change: (current: typeof draft) => Partial<typeof draft>,
+      ) =>
+        setDrafts((current) => ({
+          ...current,
+          [draftKey]: { ...current[draftKey]!, ...change(current[draftKey]!) },
+        }));
+      return (
+        <PluginComposerHostProvider
+          value={{
+            scope: { kind: "new-thread", projectId: null },
+            textEffectKey: `draft-switch:${draftKey}`,
+            getCurrent: () => ({
+              text: draft.value,
+              mentions: draft.mentions,
+              attachments: [],
+            }),
+            subscribeDraft: () => () => {},
+            setDraft: vi.fn(),
+            focus: vi.fn(),
+          }}
+        >
+          <ControlledComposerBox
+            {...createPromptBoxProps({ value: draft.value })}
+            mentionRanges={draft.mentions}
+            onChange={(value, mentions) => {
+              latest.set(draftKey, { value, mentions });
+              update(() => ({ value, mentions }));
+            }}
+            attachments={{
+              items: draft.items,
+              onAttachFiles: async (files) => {
+                const pending = createDeferredPromise<void>();
+                uploads.set(draftKey, () => pending.resolve());
+                await pending.promise;
+                const added = uploadedAs(files);
+                update(({ items }) => ({ items: [...items, ...added] }));
+                return added;
+              },
+              onUpdate: (change) =>
+                update(({ items }) => ({ items: change(items) })),
+            }}
+          />
+        </PluginComposerHostProvider>
+      );
+    }
+    const { rerender } = render(<Harness draftKey="one" />);
+    const uploadedPill = {
+      value: "@Image 1 ",
+      mentions: [
+        {
+          start: 0,
+          end: 8,
+          resource: {
+            kind: "attachment",
+            path: "uploads/image.png",
+            label: "Image 1",
+          },
+        },
+      ],
+    };
+
+    await waitFor(() => expect(getPromptEditorElement()).toBeTruthy());
+    pasteClipboard({ files: [pngFile("image.png")] });
+    rerender(<Harness draftKey="two" />);
+    pasteClipboard({ files: [pngFile("image.png")] });
+    expect(latest.get("two")?.value).toBe("@Image 1 ");
+    await act(async () => uploads.get("one")!());
+    expect(latest.get("two")?.mentions[0]?.resource).toMatchObject({
+      path: "uploading:image.png",
+    });
+    await act(async () => uploads.get("two")!());
+    await waitFor(() => expect(latest.get("two")).toEqual(uploadedPill));
+
+    rerender(<Harness draftKey="one" />);
+    await waitFor(() => expect(latest.get("one")).toEqual(uploadedPill));
+  });
+
   it("settles the pills of a draft left during an upload", async () => {
     const uploadingPill = (start: number, name: string, label: string) => ({
       start,

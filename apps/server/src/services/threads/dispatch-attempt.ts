@@ -712,16 +712,17 @@ async function runDispatchAttempt(
         author,
         claimed,
         originPluginId: args.originPluginId,
-        payload:
-          senderThreadId === null
-            ? resolvedPayload
-            : {
-                ...resolvedPayload,
-                input: formatAgentThreadInput({
+        payload: {
+          ...resolvedPayload,
+          input: labelReferencedImages(
+            senderThreadId === null
+              ? resolvedPayload.input
+              : formatAgentThreadInput({
                   input: resolvedPayload.input,
                   senderThreadId,
                 }),
-              },
+          ),
+        },
         respectManualStopPause,
         retryOf: args.retryOf,
         senderUserId: args.senderUserId,

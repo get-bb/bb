@@ -413,6 +413,7 @@ function PromptSubmitButton({
 interface AttachmentHistoryEntry {
   attachments: readonly ComposerAttachment[] | null;
   draftKey: string | null;
+  files: readonly File[];
   positions: number[];
   present: boolean;
 }
@@ -1158,7 +1159,6 @@ export function PromptBoxInternal({
   const attachmentNamesRef = useRef<ReadonlySet<string>>(new Set());
   const attachmentItemsRef = useRef<readonly ComposerAttachment[]>([]);
   const pendingUploadsRef = useRef(pendingUploads);
-  const uploadingImageNamesRef = useRef(new Set<string>());
   const onUpdateAttachmentsRef = useRef(onUpdateAttachments);
   const attachmentDraftKeyRef = useRef<string | null>(null);
   const attachmentHistoryRef = useRef(
@@ -1461,58 +1461,81 @@ export function PromptBoxInternal({
     [removeHistoryAttachments, restoreHistoryAttachments],
   );
 
-  const uploadingImageNames = useCallback(
+  const draftHistoryEntries = useCallback(
     () =>
-      new Set([
-        ...uploadingImageNamesRef.current,
-        ...(pendingUploadsRef.current ?? []).flatMap(({ file }) =>
-          isImageFile(file) ? [file.name] : [],
-        ),
-      ]),
+      [...attachmentHistoryRef.current.values()].filter(
+        (entry) => entry.draftKey === attachmentDraftKeyRef.current,
+      ),
     [],
   );
 
-  const syncPills = useCallback(
-    (added: readonly ComposerAttachment[] = []) => {
-      const currentEditor = editorRef.current;
-      if (!currentEditor || currentEditor.isDestroyed) return;
-      const items = attachmentItemsRef.current;
-      const paths = new Set(items.map((item) => item.path));
-      dispatchPromptEditorTransaction(
-        currentEditor,
-        syncAttachmentPills(
-          currentEditor.state,
-          [...items, ...added.filter((item) => !paths.has(item.path))],
-          uploadingImageNames(),
-        ),
-      );
-    },
-    [uploadingImageNames],
+  const uploadingFiles = useCallback(
+    () => [
+      ...(pendingUploadsRef.current ?? []).map((upload) => upload.file),
+      ...draftHistoryEntries().flatMap((entry) =>
+        entry.attachments === null ? entry.files : [],
+      ),
+    ],
+    [draftHistoryEntries],
   );
+
+  const syncPills = useCallback((): boolean => {
+    const currentEditor = editorRef.current;
+    if (!currentEditor || currentEditor.isDestroyed) return false;
+    const attachments = attachmentItemsRef.current;
+    return dispatchPromptEditorTransaction(
+      currentEditor,
+      syncAttachmentPills(currentEditor.state, {
+        attachments,
+        uploadingImageNames: new Set(
+          uploadingFiles()
+            .filter(isImageFile)
+            .map((file) => file.name),
+        ),
+        findUploaded: (name) => {
+          const hasName = (item: { name: string }) => item.name === name;
+          const latestUpload = draftHistoryEntries()
+            .reverse()
+            .find((entry) => entry.files.some(hasName));
+          return (
+            latestUpload?.attachments?.find(hasName) ??
+            attachments.find(hasName)
+          );
+        },
+      }),
+    );
+  }, [draftHistoryEntries, uploadingFiles]);
 
   const attachFilesWithHistory = useCallback(
     (files: File[], recordHistory?: (id: string, editor: Editor) => void) => {
       const attach = onAttachFilesRef.current;
       if (!attach || files.length === 0) return;
       const id = nanoid();
-      const entry: AttachmentHistoryEntry = {
-        attachments: null,
-        draftKey: attachmentDraftKeyRef.current,
-        positions: [],
-        present: true,
-      };
-      attachmentHistoryRef.current.set(id, entry);
+      const earlierUploads = uploadingFiles();
       const namedFiles = withUniqueAttachmentNames(
         files,
-        attachmentNamesRef.current,
+        new Set([
+          ...attachmentNamesRef.current,
+          ...earlierUploads.map((file) => file.name),
+        ]),
       );
       const imageNames = namedFiles
         .filter(isImageFile)
         .map((file) => file.name);
-      const earlierImageCount =
-        attachmentItemsRef.current.filter(isImageAttachment).length +
-        uploadingImageNames().size;
-      for (const name of imageNames) uploadingImageNamesRef.current.add(name);
+      const earlierImageCount = new Set(
+        [
+          ...attachmentItemsRef.current.filter(isImageAttachment),
+          ...earlierUploads.filter(isImageFile),
+        ].map((image) => image.name),
+      ).size;
+      const entry: AttachmentHistoryEntry = {
+        attachments: null,
+        draftKey: attachmentDraftKeyRef.current,
+        files: namedFiles,
+        positions: [],
+        present: true,
+      };
+      attachmentHistoryRef.current.set(id, entry);
       const currentEditor = editorRef.current;
       if (currentEditor && !currentEditor.isDestroyed) {
         if (recordHistory) recordHistory(id, currentEditor);
@@ -1532,16 +1555,12 @@ export function PromptBoxInternal({
       }
       void attach(namedFiles).then((added) => {
         entry.attachments = added;
-        for (const name of imageNames)
-          uploadingImageNamesRef.current.delete(name);
-        if (entry.present) syncPills(added);
-        else {
-          removeHistoryAttachments(entry, added);
-          syncPills();
-        }
+        if (entry.draftKey !== attachmentDraftKeyRef.current) return;
+        if (!entry.present) removeHistoryAttachments(entry, added);
+        syncPills();
       });
     },
-    [removeHistoryAttachments, syncPills, uploadingImageNames],
+    [removeHistoryAttachments, syncPills, uploadingFiles],
   );
 
   const removeAttachment = useCallback(
@@ -1554,6 +1573,7 @@ export function PromptBoxInternal({
       const entry: AttachmentHistoryEntry = {
         attachments: [attachment],
         draftKey: attachmentDraftKeyRef.current,
+        files: [],
         positions: [],
         present: false,
       };
@@ -1566,7 +1586,7 @@ export function PromptBoxInternal({
           view,
           deleteAttachmentPills(
             attachmentHistoryTransaction(view.state.tr, id, false),
-            path,
+            attachment,
           ),
         );
       }
@@ -2116,6 +2136,7 @@ export function PromptBoxInternal({
                 end: transaction.mapping.map(dismissedTrigger.end, -1),
               };
         }
+        if (syncPills()) return;
         const nextValue = promptEditorValueFromDoc(updatedEditor.state.doc);
         lastSyncedEditorValueRef.current = nextValue;
         onChangeRef.current(nextValue.text, nextValue.mentions);

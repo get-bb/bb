@@ -39,7 +39,6 @@ import {
   serverPlacedModelRequiredError,
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
-import { labelReferencedImages } from "./image-reference-labels.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
 import {
   appendPluginMentionContext,
@@ -798,7 +797,7 @@ export async function createThreadFromRequest(
   const requestInput = { ...rawRequestInput };
   requestInput.input = (
     await appendPluginMentionContext(
-      { input: labelReferencedImages(requestInput.input) },
+      { input: requestInput.input },
       messageSender(requestInput.senderThreadId, requestInput.createdByUserId),
     )
   ).input;

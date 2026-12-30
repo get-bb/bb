@@ -165,6 +165,59 @@ it("preserves text chunks, local files, and local images", () => {
   }
 });
 
+it("says which attached image each label names, since images travel apart from the text", () => {
+  const workspaceDir = mkdtempSync(join(tmpdir(), "bb-pi-image-labels-"));
+  try {
+    const image = (name: string) => {
+      const path = join(workspaceDir, name);
+      writeFileSync(path, name);
+      return { type: "localImage" as const, path };
+    };
+    const error = image("error.png");
+    const extracted = extractPiPromptInput([
+      { type: "text", text: "Some context", mentions: [] },
+      image("context.png"),
+      {
+        type: "text",
+        text: "Fix @Image 1",
+        mentions: [
+          {
+            start: 4,
+            end: 12,
+            resource: {
+              kind: "attachment",
+              path: error.path,
+              label: "Image 1",
+            },
+          },
+        ],
+      },
+      {
+        type: "text",
+        text: "[Image 1: error.png]",
+        mentions: [],
+        visibility: "agent-only",
+      },
+      error,
+    ]);
+
+    expect(extracted?.text.split("\n")).toEqual([
+      "Some context",
+      "[Attached image 1: context.png]",
+      "Fix @Image 1",
+      "[Image 1: error.png]",
+      "[Attached image 2: error.png]",
+    ]);
+    expect(
+      extracted?.images.map(({ data }) =>
+        Buffer.from(data, "base64").toString(),
+      ),
+    ).toEqual(["context.png", "error.png"]);
+  } finally {
+    rmSync(workspaceDir, { recursive: true, force: true });
+  }
+});
+
 it("distinguishes an image-only prompt from empty input", () => {
   const workspaceDir = mkdtempSync(join(tmpdir(), "bb-pi-image-input-"));
   try {

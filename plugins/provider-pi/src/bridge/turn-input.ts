@@ -1,5 +1,6 @@
 import { selectedSkillMentions } from "@get-bb/plugin/provider-bridge";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import {
   mimeTypeFromExtension,
   type PromptInput,
@@ -24,6 +25,11 @@ export function extractPiPromptInput(
   const chunks: string[] = [];
   const images: ImageContent[] = [];
   const skills: SelectedPiSkill[] = [];
+  const refersToAttachments = input.some(
+    (item) =>
+      item.type === "text" &&
+      item.mentions.some(({ resource }) => resource.kind === "attachment"),
+  );
   for (const item of input) {
     if (item.type === "text") {
       const chunkIndex = chunks.push(item.text) - 1;
@@ -43,6 +49,10 @@ export function extractPiPromptInput(
           data,
           mimeType: mimeTypeFromExtension(item.path),
         });
+        if (refersToAttachments)
+          chunks.push(
+            `[Attached image ${images.length}: ${basename(item.path)}]`,
+          );
       } catch {
         chunks.push(`[Attached image: ${item.path}]`);
       }

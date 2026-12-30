@@ -2,15 +2,13 @@ import type { PromptInput } from "@bb/domain";
 
 export function labelReferencedImages(input: PromptInput[]): PromptInput[] {
   const labels = new Map<string, string>();
-  for (const item of input) {
-    if (item.type !== "text") continue;
-    for (const { resource } of item.mentions) {
-      if (resource.kind === "attachment")
-        labels.set(resource.path, resource.label);
-    }
-  }
-  if (labels.size === 0) return input;
   return input.flatMap((item, index) => {
+    if (item.type === "text") {
+      for (const { resource } of item.mentions) {
+        if (resource.kind === "attachment")
+          labels.set(resource.path, resource.label);
+      }
+    }
     const label =
       item.type === "localImage" ? labels.get(item.path) : undefined;
     if (item.type !== "localImage" || label === undefined) return [item];

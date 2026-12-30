@@ -37,6 +37,7 @@ import { createThreadFromRequest } from "../../src/services/threads/thread-creat
 import { moveThreadStatus } from "../helpers/thread-status.js";
 import { createClientTurnRequestId } from "../../src/services/threads/thread-events.js";
 import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
+import { storeAttachment } from "../../src/services/projects/attachments.js";
 import { textInput } from "../helpers/prompt-input.js";
 import {
   listQueuedThreadCommands,
@@ -300,6 +301,69 @@ describe("message.dispatch hook context", () => {
       expect(seen).toEqual([{ environment: null, hostId: host.id }]);
       expect(queuedRows(harness, thread.id)).toHaveLength(1);
     });
+  });
+});
+
+it("labels a waiting first message's images when it is sent, not in the queue", async () => {
+  await withTestHarness(async (harness) => {
+    const registry = emptyRegistry();
+    registry["message.dispatch"].push({
+      pluginId: "limiter",
+      handler: () => ({ action: "wait", reason: "at capacity" }) as const,
+    });
+    installHooks(registry);
+    const { host, project } = seedDispatchFixture(harness, "host-image-label");
+    const { path } = await storeAttachment(
+      harness.db,
+      harness.deps.config.dataDir,
+      project.id,
+      new File(["png"], "shot.png", { type: "image/png" }),
+    );
+    const thread = await createThreadFromRequest(harness.deps, {
+      createdByUserId: getOwnerUserId(harness.db),
+      environment: {
+        type: "host",
+        hostId: host.id,
+        workspace: { type: "unmanaged", path: WORKSPACE_PATH },
+      },
+      input: [
+        {
+          type: "text",
+          text: "Fix @Image 1",
+          mentions: [
+            {
+              start: 4,
+              end: 12,
+              resource: { kind: "attachment", path, label: "Image 1" },
+            },
+          ],
+        },
+        { type: "localImage", path },
+      ],
+      origin: "app",
+      projectId: project.id,
+      providerId: "codex",
+      startedOnBehalfOf: null,
+    });
+    expect(
+      onlyQueuedRow(harness, thread.id).content.map((item) => item.type),
+    ).toEqual(["text", "localImage"]);
+
+    setPluginHookProvider(undefined);
+    await runQueuedMessageDispatch(harness.deps, { kind: "plugin-recheck" });
+
+    const [request] = turnRequests(harness, thread.id);
+    expect(
+      turnRequestEventDataSchema.parse(JSON.parse(request!.data)).input,
+    ).toMatchObject([
+      { type: "text", text: "Fix @Image 1" },
+      {
+        type: "text",
+        text: `[Image 1: ${path}]`,
+        visibility: "agent-only",
+      },
+      { type: "localImage", path },
+    ]);
   });
 });
 

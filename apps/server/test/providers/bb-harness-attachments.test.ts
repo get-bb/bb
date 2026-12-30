@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { environments } from "@bb/db";
+import { environments, listStoredEventRows } from "@bb/db";
 import { PERSONAL_PROJECT_ID, type PromptInput } from "@bb/domain";
 import {
   BB_HARNESS_PLUGIN_ID,
@@ -223,6 +223,53 @@ describe("pictures and files sent to bb harness", () => {
       .filter((row) => row.type === "provider/warning")
       .map((row) => row.data);
   }
+
+  it("names a picture the message refers to, also when an edit adds it", async () => {
+    const picture = await upload("shot.png", png(2_000), "image/png");
+    const label = `[Image 1: ${picture.path}]`;
+    const referring: PromptInput[] = [
+      {
+        type: "text",
+        text: "/content @Image 1",
+        mentions: [
+          {
+            start: 9,
+            end: 17,
+            resource: {
+              kind: "attachment",
+              path: picture.path,
+              label: "Image 1",
+            },
+          },
+        ],
+      },
+      attached(picture),
+    ];
+    const threadId = await start(referring);
+    await turns(threadId, 1);
+    expect(texts(sent(threadId)[0] ?? [])).toContain(label);
+
+    await sendInput(threadId, [text("no picture yet")]);
+    await turns(threadId, 2);
+    const request = listStoredEventRows(harness.db, {
+      threadId,
+      afterSequence: 0,
+    })
+      .filter((row) => row.type === "client/turn/requested")
+      .at(-1);
+    await api(harness, "POST", `/threads/${threadId}/edit-message`, {
+      operationId: "add-picture",
+      expectedRequestSequence: request!.sequence,
+      input: referring,
+    });
+    await waitFor(
+      "the edited message's answer",
+      () => lastAnswer(harness, threadId).startsWith("content: "),
+      SLOW,
+    );
+    await waitForStatus(harness, threadId, "idle", SLOW);
+    expect(texts(sent(threadId).at(-1) ?? [])).toContain(label);
+  }, 60_000);
 
   it("I1: an attached picture reaches a model that sees pictures byte for byte, a later message's too, and pi's file keeps only a reference to each", async () => {
     const first = png(300_000);

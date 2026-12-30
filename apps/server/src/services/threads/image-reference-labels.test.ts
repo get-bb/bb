@@ -62,6 +62,24 @@ describe("labelReferencedImages", () => {
     );
   });
 
+  it("names an image by the number of the message it was sent with", () => {
+    const image: PromptInput = { type: "localImage", path: "a.png" };
+    const labelled = labelReferencedImages([
+      textWithImages("Fix @Image 1", [{ label: "Image 1", path: "a.png" }]),
+      image,
+      textWithImages("and @Image 2", [{ label: "Image 2", path: "a.png" }]),
+      image,
+    ]);
+
+    expect(
+      labelled.flatMap((item) =>
+        item.type === "text" && item.visibility === "agent-only"
+          ? [item.text]
+          : [],
+      ),
+    ).toEqual(["[Image 1: a.png]", "[Image 2: a.png]"]);
+  });
+
   it("does not label a retried message twice", () => {
     const labelled = labelReferencedImages([
       textWithImages("Fix @Image 1", [{ label: "Image 1", path: "a.png" }]),

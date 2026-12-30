@@ -71,6 +71,7 @@ import {
 } from "./thread-send.js";
 import { listOpenThreadBackgroundTasks } from "./background-task-reconciliation.js";
 import { attemptDispatch } from "./dispatch-attempt.js";
+import { labelReferencedImages } from "./image-reference-labels.js";
 import { emitPluginMessageCancelled } from "../plugins/plugin-thread-events.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import {
@@ -720,10 +721,11 @@ export async function editThreadMessage(
         author,
         beforeAppendInTransaction,
         execution,
-        input:
+        input: labelReferencedImages(
           senderThreadId === null
             ? input
             : formatAgentThreadInput({ input, senderThreadId }),
+        ),
         originPluginId: null,
         replacementProviderThreadId: stagedProviderThreadId,
         senderUserId: args.senderUserId,

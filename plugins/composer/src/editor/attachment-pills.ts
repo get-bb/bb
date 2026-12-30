@@ -80,18 +80,27 @@ export function insertUploadingImagePills(
 
 export function deleteAttachmentPills(
   tr: Transaction,
-  path: string,
+  { name, path }: ComposerAttachment,
 ): Transaction {
-  for (const pill of attachmentPills(tr.doc).reverse()) {
-    if (pill.mention.path === path) deletePill(tr, pill.position);
+  const uploadingPath = `${UPLOADING_PATH_PREFIX}${name}`;
+  for (const { position, mention } of attachmentPills(tr.doc).reverse()) {
+    if (mention.path === path || mention.path === uploadingPath)
+      deletePill(tr, position);
   }
   return tr;
 }
 
 export function syncAttachmentPills(
   state: EditorState,
-  attachments: readonly ComposerAttachment[],
-  uploadingImageNames: ReadonlySet<string>,
+  {
+    attachments,
+    uploadingImageNames,
+    findUploaded,
+  }: {
+    attachments: readonly ComposerAttachment[];
+    uploadingImageNames: ReadonlySet<string>;
+    findUploaded: (name: string) => ComposerAttachment | undefined;
+  },
 ): Transaction | null {
   const labels = imageLabelsByPath(attachments);
   const tr = state.tr;
@@ -99,13 +108,13 @@ export function syncAttachmentPills(
     let path = mention.path;
     if (path.startsWith(UPLOADING_PATH_PREFIX)) {
       const name = path.slice(UPLOADING_PATH_PREFIX.length);
-      const uploaded = attachments.find((item) => item.name === name);
-      if (uploaded) {
-        path = uploaded.path;
-      } else {
-        if (!uploadingImageNames.has(name)) deletePill(tr, position);
+      if (uploadingImageNames.has(name)) continue;
+      const uploaded = findUploaded(name);
+      if (!uploaded) {
+        deletePill(tr, position);
         continue;
       }
+      path = uploaded.path;
     }
     const label =
       uploadingImageNames.size === 0 && IMAGE_LABEL.test(mention.label)
