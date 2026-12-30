@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { z } from "zod";
+import { memoryEnabled, workingMemory } from "./working-memory.js";
 import {
   profile,
   initial,
@@ -42,6 +43,17 @@ CREATE INDEX bots_due ON bots(due) WHERE due IS NOT NULL;
     SELECT thread,owner,value->>'path',value->>'modified',value->>'data'
     FROM bot_memory_home,json_each(image);
   DROP TABLE bot_memory_home;`,
+  `CREATE TEMP TABLE migrate_notes AS
+    SELECT thread,owner,CAST(settings->>'learned' AS BLOB) AS notes FROM bots b
+    WHERE length(settings->>'learned')>0
+      AND NOT EXISTS (SELECT 1 FROM bot_memory_files WHERE thread=b.thread AND path='/home/bot/USER.md')
+      AND (SELECT count(*)<16384 AND coalesce(sum(length(CAST(path AS BLOB))+coalesce(length(data),0)),0)
+        +length(CAST(b.settings->>'learned' AS BLOB))+length('/home/bot/USER.md')<=67108864
+        FROM bot_memory_files WHERE thread=b.thread);
+    INSERT INTO bot_memory_files(thread,owner,path,modified,data)
+      SELECT thread,owner,'/home/bot/USER.md',0,notes FROM migrate_notes;
+    UPDATE bots SET settings=json_remove(settings,'$.learned') WHERE thread IN (SELECT thread FROM migrate_notes);
+    DROP TABLE migrate_notes;`,
 ];
 const row = z.object({ owner: z.string(), settings: z.string() });
 const occurrence = z.object({
@@ -51,6 +63,10 @@ const occurrence = z.object({
 });
 export type Occurrence = z.infer<typeof occurrence>;
 const lookRow = z.object({ thread: z.string(), look: z.string() });
+
+function settingsFor({ learned, legacyLearned, ...rest }: Profile) {
+  return JSON.stringify(legacyLearned ? { ...rest, learned } : rest);
+}
 
 function nextDue(p: Profile) {
   return !p.paused && p.goal && p.followUp ? p.followUp.at : null;
@@ -67,13 +83,16 @@ function checkPlan(goal: string, at: number, now: number) {
 }
 
 export function createStore(db: Database.Database) {
+  const notes = workingMemory(db);
   const byId = db.prepare("SELECT owner,settings FROM bots WHERE thread=?");
   function read(key: string, owner: string) {
     const found = byId.get(key);
-    if (!found) return initial(key);
-    const data = row.parse(found);
-    if (data.owner !== owner) throw new Error("Not your bot");
-    return profile.parse(JSON.parse(data.settings));
+    const data = found ? row.parse(found) : null;
+    if (data && data.owner !== owner) throw new Error("Not your bot");
+    const p = data ? profile.parse(JSON.parse(data.settings)) : initial(key);
+    p.legacyLearned = !!p.learned;
+    if (!p.legacyLearned) p.learned = notes.readUser(key, owner) ?? "";
+    return p;
   }
 
   const save =
@@ -87,22 +106,32 @@ export function createStore(db: Database.Database) {
     resetPending: boolean,
   ) {
     if (
-      save.run(key, owner, JSON.stringify(p), nextDue(p), Number(resetPending))
+      save.run(key, owner, settingsFor(p), nextDue(p), Number(resetPending))
         .changes !== 1
     )
       throw new Error("Not your bot");
-    return p;
+    return p.legacyLearned && !p.learned ? read(key, owner) : p;
   }
 
   const update = db.transaction(
     (key: string, owner: string, change: Changes, now = Date.now()) => {
       const old = read(key, owner);
+      const { expectedLearned, ...changes } = change;
+      if (
+        expectedLearned !== undefined &&
+        (changes.learned === undefined || expectedLearned !== old.learned)
+      )
+        throw new Error(
+          "Learned notes changed. Reopen the editor before saving.",
+        );
       const p = profile.parse({
         ...old,
-        ...change,
+        ...changes,
         followUpBudget: old.followUpBudget,
         capabilities: { ...old.capabilities, ...change.capabilities },
       });
+      if (changes.learned !== undefined && !old.legacyLearned)
+        notes.writeUser(key, owner, p.learned);
       const newGoal = p.goal !== old.goal;
       if (newGoal) {
         p.followUpBudget = p.goal ? followUpLimit : 0;
@@ -140,14 +169,16 @@ export function createStore(db: Database.Database) {
 
   const learn = db.transaction((key: string, owner: string, note: string) => {
     const p = read(key, owner);
-    if (!p.autoMemory) throw new Error("Automatic memory is off.");
+    if (!memoryEnabled(p)) throw new Error("Automatic memory is off.");
+    if (p.legacyLearned)
+      throw new Error("Reconcile pre-upgrade notes in Bot settings first.");
     const entry = learning.parse(note);
-    if (p.learned.split("\n").includes(entry)) return p;
-    const learned = [p.learned, entry].filter(Boolean).join("\n");
+    if (p.learned.split(/\r?\n/u).includes(entry)) return p;
+    const learned =
+      p.learned + (p.learned && !p.learned.endsWith("\n") ? "\n" : "") + entry;
     if (learned.length > learnedLimit)
       throw new Error("Learned notes are full.");
-    p.learned = learned;
-    return persist(key, owner, p, false);
+    return update(key, owner, { learned });
   }).immediate;
 
   const pauseSql = `UPDATE bots SET due=NULL,pending=NULL,
@@ -173,7 +204,7 @@ export function createStore(db: Database.Database) {
       p.followUp = null;
       p.lastAt = now;
       p.lastResult = "Dispatch started · outcome unknown";
-      const claimed = consume.run(JSON.stringify(p), now, key, owner, due);
+      const claimed = consume.run(settingsFor(p), now, key, owner, due);
       return claimed.changes === 1 ? task : null;
     },
   ).immediate;
@@ -190,6 +221,7 @@ export function createStore(db: Database.Database) {
   );
   return {
     read,
+    sections: notes.sections,
     update,
     learn,
     planFollowUp,

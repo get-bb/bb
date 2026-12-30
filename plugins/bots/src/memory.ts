@@ -3,6 +3,7 @@ import { Worker } from "node:worker_threads";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import { memoryResult } from "./contract.js";
+import { indexFile, noteText, userFile } from "./working-memory.js";
 
 const entry = z.strictObject({
   path: z.string().startsWith("/home/bot/").max(1024),
@@ -108,6 +109,11 @@ export function createMemoryComputer(db: Database.Database) {
       command: string,
       parent: AbortSignal,
       authorize: () => Promise<string>,
+      onEdit?: (
+        path: string,
+        data: Uint8Array | null | undefined,
+        previous: string | null,
+      ) => void,
     ) {
       if (pending.size >= 8)
         throw new Error("Memory computer is busy. Try again later.");
@@ -118,10 +124,19 @@ export function createMemoryComputer(db: Database.Database) {
         signal.throwIfAborted();
         const owner = await authorize();
         const files = z.array(stored).parse(load.all(thread, owner));
+        const roots = [userFile, indexFile].map((path) => {
+          const old = files.find((file) => file.path === path);
+          return { path, previous: old ? noteText(path, old.data) : "" };
+        });
         const result = await execute(command, files, signal);
         if ((await authorize()) !== owner)
           throw new Error("Bot owner changed.");
         signal.throwIfAborted();
+        for (const { path, previous } of roots) {
+          const file = result.changes.find((f) => f.path === path);
+          if (file || result.removed.includes(path))
+            onEdit?.(path, file?.data, previous);
+        }
         if (result.changes.length || result.removed.length)
           save.immediate(thread, owner, result);
         const { stdout, stderr, exitCode } = result;
