@@ -53,6 +53,7 @@
     "@types/react-dom": "^19.3.0",
     "bb-plugin-account-pool": "workspace:*",
     "bb-plugin-bb--provider-usage": "workspace:*",
+    "bb-plugin-browser-automation": "workspace:*",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",
@@ -61,5 +62,8 @@
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2"
+  },
+  "exports": {
+    "./contract": "./contract.ts"
   }
 }

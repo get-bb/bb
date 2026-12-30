@@ -11,6 +11,7 @@ import type {
 } from "@get-bb/plugin-sdk/app";
 import { isPresentationTintColor } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
+import { usePluginCss } from "@/lib/plugin-css";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   getPluginSlotSnapshot,
@@ -84,11 +85,45 @@ export function useProviderIconLabel({
   return label ? `${provider.displayName}, ${label}` : provider.displayName;
 }
 
+export function useProviderCompactActivity(
+  providerId: string | null,
+  pluginId: string | null,
+) {
+  const slot = useProviderIconSlot("agent", providerId ?? "");
+  return (
+    slot?.activity === "compact" && slot.pluginId === (pluginId ?? providerId)
+  );
+}
+
+export function ProviderThreadHeader({
+  providerId,
+  threadId,
+}: {
+  providerId: string;
+  threadId: string;
+}) {
+  const slot = useProviderIconSlot("agent", providerId);
+  const Control = slot?.threadHeader;
+  usePluginCss(Control && slot ? slot.pluginId : null);
+  if (!Control || !slot) return null;
+  return (
+    <ProviderIconErrorBoundary
+      key={slot.pluginId + ":" + slot.generation + ":" + threadId}
+      fallback={null}
+    >
+      <PluginContext.Provider value={slot.pluginId}>
+        <Control threadId={threadId} />
+      </PluginContext.Provider>
+    </ProviderIconErrorBoundary>
+  );
+}
+
 export function ProviderIcon({
   providerKind,
   provider,
   fallback = "Code",
   model,
+  threadId,
   className,
   "aria-hidden": ariaHidden,
   "aria-label": ariaLabel,
@@ -99,6 +134,7 @@ export function ProviderIcon({
   const providerKey = `${providerKind}:${providerId}`;
   const ancestors = useContext(ProviderIconAncestors);
   const slot = useProviderIconSlot(providerKind, providerId);
+  usePluginCss(slot?.pluginId ?? null);
   const image =
     logoUrl == null
       ? undefined
@@ -156,7 +192,11 @@ export function ProviderIcon({
             fallback={declared}
           >
             <PluginContext.Provider value={slot.pluginId}>
-              <CustomIcon className="size-full" model={model ?? undefined} />
+              <CustomIcon
+                threadId={threadId}
+                className="size-full"
+                model={model ?? undefined}
+              />
             </PluginContext.Provider>
           </ProviderIconErrorBoundary>
         </ProviderIconAncestors.Provider>

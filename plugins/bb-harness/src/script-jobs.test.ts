@@ -599,10 +599,26 @@ describe("a script that is a job of its thread from its first instruction", () =
         (await server.jobs.read(harness, stopped?.id ?? ""))?.status ===
         "stopped",
     );
+    const here = await server.harness.conversationOf(THREAD);
+    const other = await server.harness.ensureConversation("thr_other", {
+      provider: "echo",
+      modelId: "echo-1",
+    });
+    if (!here || !stopped) throw Error("Missing script");
     expect(
-      server.jobs.stopRequested(stopped?.callId ?? ""),
+      server.jobs.stopRequested(here.id, stopped.callId),
       "its commands are told to stop",
     ).toBe(true);
+    expect(server.jobs.stopRequested(other.id, stopped.callId)).toBeUndefined();
+    expect(await server.jobs.list(other.id)).toEqual([]);
+    expect(await server.jobs.stop(other.id, kept.id)).toBeUndefined();
+    expect(
+      await server.jobs.output(other.id, kept.id, {
+        offset: 0,
+        maxBytes: 100,
+        waitMs: 0,
+      }),
+    ).toBeUndefined();
     await until(
       "the kept job to end",
       async () =>
@@ -1542,14 +1558,23 @@ describe(
       const server = boot({ deliver: "record" });
       const jobId = await background(
         server,
-        `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+        `text("temporary"); await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+      );
+      await until(
+        "the script to print",
+        async () => (await server.spool.read(jobId, 0, 100)).size > 0,
       );
       const harness = await server.harness.current();
+      const conversation = await server.harness.conversationOf(THREAD);
+      if (!conversation) throw new Error("Missing conversation");
       await server.bridge.threadDeleted(THREAD);
       await until("the job to stop", async () => {
         const job = await server.jobs.read(harness, jobId);
         return job?.status === "stopped";
       });
+      await server.jobs.removeConversation(harness, conversation.id);
+      expect(await server.jobs.read(harness, jobId)).toBeUndefined();
+      expect((await server.spool.read(jobId, 0, 100)).size).toBe(0);
       expect(server.delivered).toEqual([]);
     });
   },

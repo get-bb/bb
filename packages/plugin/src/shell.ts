@@ -8,6 +8,17 @@ type Entry<K extends keyof Core.SlotRegistrations> = NativeSlot<
 >;
 
 type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
+type ProviderIcon = Core.SlotRegistrations["@bb/providerIcon"] &
+  (
+    | { activity?: never }
+    | {
+        providerKind: "agent";
+        /** Fold runs of reasoning and tools into one disclosure. Use a flat
+         * completed turn display to keep notices between runs visible. */
+        activity?: "compact";
+      }
+  );
+
 type ShellMembers = Calls<CoreCalls["shell"]> & {
   /** A page with an entry in the navigation. */
   readonly navPanel: Entry<"@bb/navigation">;
@@ -31,7 +42,7 @@ type ShellMembers = Calls<CoreCalls["shell"]> & {
     (entry: Core.SidebarFooterAction): void;
   }>;
   readonly icon: Entry<"@bb/icon">;
-  readonly providerIcon: Entry<"@bb/providerIcon">;
+  readonly providerIcon: NativeSlot<(entry: ProviderIcon) => void>;
   readonly environmentProviderInputs: Entry<"@bb/environmentProviderInputs">;
   readonly machineProviderInputs: Entry<"@bb/machineProviderInputs">;
 };

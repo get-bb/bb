@@ -46,7 +46,7 @@ interface Server {
   stops: StopLedger;
 }
 
-function startServer(directory: string): Server {
+function startServer(directory: string, quietResponse?: string): Server {
   const deltas = new Map<string, ThreadDelta[]>();
   const logs: string[] = [];
   const leftovers: (Readonly<Record<string, unknown>> | undefined)[] = [];
@@ -68,6 +68,7 @@ function startServer(directory: string): Server {
   });
   const bridge = createPiBridge({
     harness,
+    delivery: quietResponse ? { mode: "final", quietResponse } : undefined,
     host: {
       emit: (threadId, batch) => {
         deltas.set(threadId, [...(deltas.get(threadId) ?? []), ...batch]);
@@ -105,13 +106,21 @@ async function say(
   server: Server,
   threadId: string,
   text: string,
+  hidden = false,
 ): Promise<string> {
   nextRequest += 1;
   const clientRequestId = `creq_${nextRequest}`;
   await server.bridge.turnStart({
     threadId,
     providerThreadId: "",
-    input: [{ type: "text", text, mentions: [] }],
+    input: [
+      {
+        type: "text",
+        text,
+        mentions: [],
+        ...(hidden ? { visibility: "agent-only" } : {}),
+      },
+    ],
     clientRequestId,
     options: OPTIONS,
   } as never);
@@ -167,8 +176,8 @@ describe("one pi-durable harness for the whole server", () => {
   let directory: string;
   let servers: Server[];
 
-  function boot(): Server {
-    const server = startServer(directory);
+  function boot(quietResponse?: string): Server {
+    const server = startServer(directory, quietResponse);
     servers.push(server);
     return server;
   }
@@ -185,6 +194,31 @@ describe("one pi-durable harness for the whole server", () => {
       await server.bridge.dispose?.();
     }
     rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("remembers agent-only delivery on replay and never swallows a human answer", async () => {
+    const thread = "thr_hidden";
+    const first = boot("echo: clear");
+    const providerThreadId = await startThread(first, thread);
+    const clientRequestId = await say(first, thread, "clear", true);
+    await until("quiet check", () => boundaries(first, thread).length === 1);
+    expect(boundaries(first, thread)).toMatchObject([{ status: "completed" }]);
+    expect(text(first, thread)).toBe("");
+    expect(kinds(first, thread)).toContain("usage");
+    await first.bridge.dispose?.();
+    const second = boot("echo: clear");
+    expect(
+      await second.bridge.recoverThreads?.({
+        threads: [{ threadId: thread, providerThreadId, clientRequestId }],
+      } as never),
+    ).toEqual({ inFlight: [thread] });
+    await until("quiet replay", () => boundaries(second, thread).length === 1);
+    expect(text(second, thread)).toBe("");
+    await say(second, thread, "alert", true);
+    await until("alert", () => boundaries(second, thread).length === 2);
+    await say(second, thread, "clear");
+    await until("human", () => boundaries(second, thread).length === 3);
+    expect(text(second, thread)).toBe("echo: alertecho: clear");
   });
 
   it("keeps every thread as a conversation in one file, and finds it again after a restart", async () => {

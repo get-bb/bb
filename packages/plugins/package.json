@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugins",
-  "version": "1.0.0-rc.5",
+  "version": "1.0.0-rc.6",
   "description": "The services of bb's own plugins, for plugins that use or extend them",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
@@ -58,6 +58,11 @@
       "source": "./src/provider-usage.ts",
       "types": "./dist/provider-usage.d.ts",
       "default": "./dist/provider-usage.js"
+    },
+    "./bb-harness": {
+      "source": "./src/bb-harness.ts",
+      "types": "./dist/bb-harness.d.ts",
+      "default": "./dist/bb-harness.js"
     }
   },
   "scripts": {
@@ -87,7 +92,8 @@
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "bb-plugin-bb--harness": "workspace:*"
   },
   "peerDependencies": {
     "@get-bb/plugin": "^1.0.0-rc.8",

@@ -4910,7 +4910,13 @@ export interface PluginProviderIconRegistration {
    * thread's next turn uses, as the provider names it. Draw the provider's
    * own mark when `model` is missing or not one you know.
    */
-  icon: ComponentType<{ className?: string; model?: string }>;
+  icon: ComponentType<{
+    className?: string;
+    model?: string;
+    threadId?: string;
+  }>;
+  /** Optional control beside the title of a thread owned by this agent provider. */
+  threadHeader?: ComponentType<{ threadId: string }>;
   /**
    * What the mark for `model` adds to the provider's name, such as
    * `"Claude"`, for its accessible name and tooltip. Null adds nothing.
@@ -5427,6 +5433,8 @@ export interface ExperimentalProviderIconProps {
    * itself differently for it; declared artwork ignores it.
    */
   model?: string | null;
+  /** Present for an existing thread; absent in the new-thread picker. */
+  threadId?: string;
   className?: string;
   "aria-hidden"?: boolean | "true" | "false";
   "aria-label"?: string;

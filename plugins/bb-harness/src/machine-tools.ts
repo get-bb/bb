@@ -87,9 +87,15 @@ export interface MachineToolsArgs {
   stops: StopLedger;
   log(message: string, detail?: unknown): void;
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
-  callerEnded?(callId: string): boolean;
-  scriptStopped?(callId: string): boolean | undefined;
-  scriptDeadline?(callId: string): number | undefined;
+  callerEnded?(conversationId: ConversationId, callId: string): boolean;
+  scriptStopped?(
+    conversationId: ConversationId,
+    callId: string,
+  ): boolean | undefined;
+  scriptDeadline?(
+    conversationId: ConversationId,
+    callId: string,
+  ): number | undefined;
   attachments?: ConversationAttachments;
   threadOf?(conversationId: ConversationId): Promise<string | undefined>;
   projectOf?(threadId: string): Promise<string | undefined>;
@@ -723,7 +729,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       const askedMs =
         (input.timeout_seconds ?? DEFAULT_EXEC_TIMEOUT_MS / 1000) * 1000;
       if (askedMs > MAX_EXEC_TIMEOUT_MS) {
-        const deadline = args.scriptDeadline?.(api.callId);
+        const deadline = args.scriptDeadline?.(api.conversationId, api.callId);
         const mostMs = await api.memo(
           TIMEOUT_MEMO,
           deadline === undefined
@@ -867,9 +873,9 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       } catch (error) {
         if (signal?.aborted === true) {
           if (
-            (args.scriptStopped?.(api.callId) ??
+            (args.scriptStopped?.(api.conversationId, api.callId) ??
               stops.requested(api.conversationId)) ||
-            args.callerEnded?.(api.callId) === true
+            args.callerEnded?.(api.conversationId, api.callId) === true
           ) {
             await killCommand(memo);
           }

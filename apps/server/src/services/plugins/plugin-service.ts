@@ -149,6 +149,7 @@ import { storedMarketplaceScreenshots } from "../plugin-catalog/marketplace-scre
 import {
   getLastThreadErrorMessage,
   getLatestTurnFinalOutput,
+  latestIdleReply,
 } from "../threads/thread-data.js";
 import { buildTurnFailedEvent } from "../threads/turn-failed.js";
 import {
@@ -1781,7 +1782,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       emitThreadIdle(thread) {
         emitThreadEvent("thread.idle", () => ({
           thread: buildThreadDto(thread),
-          lastAssistantText: getLatestTurnFinalOutput(deps.db, thread.id),
+          ...latestIdleReply(deps.db, thread.id),
         }));
         emitThreadEvent("experimental_thread.settled", () => ({
           outcome: "completed",

@@ -1,0 +1,130 @@
+.bots-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 7px;
+  margin: 0 -4px 0 -3px;
+  position: relative;
+  z-index: 2;
+  -webkit-app-region: no-drag;
+}
+.bots-avatar span {
+  width: 21px;
+}
+.bots-avatar:hover,
+.bots-profile button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.bots-profile {
+  font-size: 13px;
+  word-break: break-word;
+  min-width: 0;
+  line-height: 1.5;
+}
+.bots-profile p {
+  margin-bottom: 9px;
+  white-space: pre-wrap;
+}
+.bots-profile button,
+.bots-profile textarea,
+.bots-profile :is(input[type="number"], input[type="datetime-local"]) {
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding: 5px 9px;
+}
+.bots-profile button {
+  cursor: pointer;
+}
+.bots-profile button[type="submit"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.bots-fields label {
+  display: block;
+  margin-bottom: 11px;
+  font-weight: 500;
+}
+.bots-fields textarea,
+.bots-fields :is(input[type="number"], input[type="datetime-local"]) {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  font-weight: 400;
+}
+.bots-fields textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+.bots-learned {
+  margin-bottom: 9px;
+}
+.bots-learned summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.bots-learned p {
+  max-height: 12em;
+  overflow: auto;
+}
+.bots-timing {
+  margin-top: 14px;
+}
+.bots-timing p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.bots-fields input[type="checkbox"] {
+  accent-color: var(--foreground);
+}
+.bots-timing,
+.bots-tools {
+  min-width: 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  padding-bottom: 6px;
+}
+.bots-timing legend,
+.bots-tools legend {
+  font-weight: 600;
+}
+.bots-tools p {
+  margin: 3px 0 5px;
+}
+.bots-tools label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 -6px;
+  padding: 6px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.bots-tools label:hover {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.bots-tools input {
+  margin-top: 3px;
+  flex: none;
+  cursor: inherit;
+}
+.bots-tools small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+@media (pointer: coarse) {
+  .bots-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .bots-fields textarea,
+  .bots-fields :is(input[type="number"], input[type="datetime-local"]) {
+    font-size: 16px;
+  }
+}

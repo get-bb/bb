@@ -1,0 +1,408 @@
+.bots-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex: none;
+  overflow: visible;
+}
+.bots-eyes-shut {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bots-eyes-open {
+    animation: bots-blink 4.6s steps(1) var(--bots-offset) infinite;
+  }
+  .bots-eyes-shut {
+    animation: bots-close 4.6s steps(1) var(--bots-offset) infinite;
+  }
+  .bots-gaze {
+    animation: bots-look 5.4s ease var(--bots-offset) infinite;
+  }
+  .bots-sprite[data-motion="Float"] {
+    animation: bots-drift 3.2s ease-in-out var(--bots-offset) infinite;
+  }
+  .bots-preview .bots-sprite[data-motion="Float"] {
+    animation-name: bots-lilt;
+    animation-duration: 4.8s;
+  }
+  .bots-sprite[data-motion="Hop"] {
+    animation: bots-hop 3.6s ease-out var(--bots-offset) infinite;
+    transform-origin: 50% 100%;
+  }
+  [data-sidebar-thread-provider]:not(:hover) .bots-sprite[data-motion] {
+    animation: none;
+  }
+}
+@keyframes bots-close {
+  0%,
+  52%,
+  100% {
+    opacity: 0;
+  }
+  49% {
+    opacity: 1;
+  }
+}
+@keyframes bots-blink {
+  0%,
+  52%,
+  100% {
+    opacity: 1;
+  }
+  49% {
+    opacity: 0;
+  }
+}
+@keyframes bots-drift {
+  0%,
+  100% {
+    transform: translateY(2%);
+  }
+  50% {
+    transform: translateY(-6.25%);
+  }
+}
+@keyframes bots-hop {
+  0%,
+  27%,
+  100% {
+    transform: none;
+  }
+  4% {
+    transform: scale(1.05, 0.91);
+  }
+  10% {
+    transform: translateY(-16%) scale(0.96, 1.04);
+    animation-timing-function: ease-in;
+  }
+  18% {
+    transform: scale(1.07, 0.9);
+  }
+  23% {
+    transform: translateY(-4%);
+  }
+}
+@keyframes bots-look {
+  0%,
+  15%,
+  80%,
+  100% {
+    transform: none;
+  }
+  20%,
+  39% {
+    transform: translate(4px, -2px);
+  }
+  47%,
+  75% {
+    transform: translate(-4px, 1px);
+  }
+}
+@keyframes bots-lilt {
+  0%,
+  100% {
+    transform: rotate(-3deg) translateY(2%);
+  }
+  50% {
+    transform: rotate(4deg) translateY(-6%);
+  }
+}
+
+.bots-editor {
+  --bots-paper: var(--background, #fff);
+  --bots-ink: var(--foreground, #222);
+  --bots-line: color-mix(in srgb, var(--bots-ink) 11%, transparent);
+  --bots-wash: color-mix(in srgb, var(--bots-ink) 5%, transparent);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  width: min(412px, calc(100vw - 20px));
+  max-width: 100%;
+  max-height: calc(100dvh - 28px);
+  border: 1px solid var(--bots-line);
+  border-radius: 17px;
+  outline: none;
+  background: var(--bots-paper);
+  color: var(--bots-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow:
+    0 15px 62px #14142425,
+    0 2px 7px #0001;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow: auto;
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+}
+.bots-editor::backdrop {
+  background: rgba(27, 29, 34, 0.19);
+}
+.bots-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0 20px;
+  border: none;
+}
+.bots-editor button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: inherit;
+  padding: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  user-select: none;
+  touch-action: manipulation;
+}
+.bots-editor button:hover {
+  background: var(--bots-wash);
+}
+.bots-editor button:disabled {
+  cursor: wait;
+}
+.bots-editor button:focus-visible {
+  outline: 2px solid #169bf6;
+  outline-offset: 2px;
+}
+.bots-editor header,
+.bots-editor footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bots-editor header {
+  height: 47px;
+  justify-content: space-between;
+}
+.bots-editor h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.25px;
+  font-weight: 580;
+}
+.bots-editor header button {
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  color: color-mix(in srgb, var(--bots-ink) 60%, transparent);
+}
+.bots-stage {
+  --bots-size: 108px;
+  border-radius: 11px;
+  background:
+    radial-gradient(ellipse at 50% 75%, var(--bots-paper), transparent 72%),
+    color-mix(in srgb, var(--bots-accent) 14%, var(--bots-paper));
+  height: 165px;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+.bots-stage::before {
+  content: "";
+  width: 72px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bots-accent) 30%, var(--bots-ink));
+  opacity: 0.14;
+  position: absolute;
+  bottom: 48px;
+  filter: blur(3px);
+  z-index: -1;
+}
+.bots-preview {
+  width: var(--bots-size);
+  aspect-ratio: 1;
+}
+.bots-editor .bots-stage button {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--bots-line);
+  background: var(--bots-paper);
+  box-shadow: 0 1px 2px #0001;
+}
+.bots-stage button:hover {
+  transform: rotate(10deg);
+}
+.bots-stage button:active {
+  transform: rotate(-10deg);
+}
+.bots-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 7px;
+  background: var(--bots-paper);
+  padding: 4px 10px;
+  box-shadow: 0 1px 4px #0001;
+  max-width: 76%;
+}
+.bots-chip .bots-sprite {
+  width: 16px;
+  height: 16px;
+}
+.bots-chip strong {
+  font-weight: 500;
+  line-height: 19px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bots-editor section {
+  margin-top: 12px;
+}
+.bots-editor h3 {
+  font-weight: 540;
+  margin: 0 0 5px;
+  font-size: 13px;
+}
+.bots-editor [role="group"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.bots-characters {
+  gap: 7px;
+}
+.bots-characters button {
+  height: 44px;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--bots-line);
+  background: var(--bots-wash);
+}
+.bots-characters button:hover {
+  border-color: currentColor;
+}
+.bots-characters button[aria-pressed="true"] {
+  background: var(--bots-paper);
+  border-color: currentColor;
+  box-shadow: 0 0 0 0.5px currentColor;
+}
+.bots-characters svg {
+  width: 32px;
+  height: 32px;
+  max-width: 100%;
+}
+.bots-colors button {
+  width: 9%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 3px;
+}
+.bots-colors span {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0001;
+  color: #16242d;
+  display: grid;
+  place-items: center;
+}
+.bots-colors svg {
+  stroke-width: 2.5;
+}
+.bots-colors [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.bots-segments {
+  background: var(--bots-wash);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+.bots-segments button {
+  flex: 1;
+  height: 28px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.bots-segments button[aria-pressed="true"] {
+  background: var(--bots-paper);
+  box-shadow:
+    0 1px 4px #0002,
+    0 0 0 1px var(--bots-line);
+  font-weight: 530;
+}
+.bots-editor [role="alert"] {
+  margin-top: 10px;
+  color: var(--destructive, #ce3838);
+  overflow-wrap: anywhere;
+}
+.bots-editor footer {
+  padding: 11px 16px;
+  margin: 14px -20px 0;
+  border-top: 1px solid var(--bots-line);
+}
+.bots-editor footer button {
+  height: 32px;
+  padding: 0 13px;
+  font-weight: 510;
+}
+.bots-editor footer button:first-child {
+  margin-left: -8px;
+  margin-right: auto;
+  opacity: 0.7;
+}
+.bots-editor footer button:last-child {
+  color: var(--bots-paper);
+  background: var(--bots-ink);
+  padding: 0 18px;
+}
+.bots-editor footer button:last-child:hover {
+  opacity: 0.84;
+}
+
+@media (max-width: 460px) {
+  .bots-editor {
+    width: 100%;
+    max-height: calc(100dvh - 14px);
+    border-radius: 18px 18px 0 0;
+    margin: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bots-segments button,
+  .bots-editor footer button {
+    height: 36px;
+  }
+  .bots-characters {
+    gap: 4px;
+  }
+}
+@media (max-height: 780px) {
+  .bots-stage {
+    height: 132px;
+    --bots-size: 88px;
+  }
+  .bots-stage::before {
+    bottom: 39px;
+  }
+  .bots-editor section {
+    margin-top: 9px;
+  }
+}
+@media (max-height: 680px) {
+  .bots-editor section {
+    margin-top: 7px;
+  }
+  .bots-editor h3 {
+    margin-bottom: 3px;
+  }
+  .bots-stage {
+    height: 110px;
+    --bots-size: 70px;
+  }
+  .bots-stage::before {
+    bottom: 36px;
+  }
+}

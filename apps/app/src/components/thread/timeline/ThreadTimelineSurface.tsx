@@ -26,6 +26,9 @@ import {
   useSustainedFlag,
 } from "@/hooks/useSustainedFlag";
 import { ThreadTimelineLoadingSkeleton } from "./ThreadTimelineLoadingSkeleton.js";
+import { useProviderCompactActivity } from "@/components/plugin/ProviderIcon";
+import { useThreadProvider } from "../thread-provider-context.js";
+import { compactTimeline } from "./compact-activity.js";
 import { ThreadTimelineRows } from "./ThreadTimelineRows.js";
 import { useAutoLoadOlderRows } from "./useAutoLoadOlderRows.js";
 import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
@@ -175,8 +178,13 @@ export function ThreadTimelineSurface({
     !isThreadTimelinePending &&
     !timelineError &&
     !showOngoingIndicator;
+  const provider = useThreadProvider();
+  const compact = useProviderCompactActivity(
+    provider.providerId,
+    provider.pluginId,
+  );
   const showActiveThinking =
-    activeThinking !== null && ongoingIndicatorLabel === undefined;
+    !compact && activeThinking !== null && ongoingIndicatorLabel === undefined;
   const activeThinkingText = activeThinking?.text.trim() ?? "";
   const activeThinkingDetails =
     showActiveThinking && activeThinkingText.length > 0
@@ -211,7 +219,23 @@ export function ThreadTimelineSurface({
     showOngoingIndicator,
     SHORT_LIVED_STATUS_DELAY_MS,
   );
+  const working =
+    showOngoingIndicator && !isStopping && ongoingIndicatorLabel === undefined;
+  const activity = useMemo(
+    () =>
+      compact
+        ? compactTimeline({
+            rows: timelineRowsWithPendingStop,
+            threadId,
+            activeThinking,
+            working,
+          })
+        : null,
+    [compact, timelineRowsWithPendingStop, threadId, activeThinking, working],
+  );
+  const displayRows = activity?.rows ?? timelineRowsWithPendingStop;
   const workingLineInRollUp =
+    !compact &&
     activeTurnDisplay === "rollup" &&
     isRunningThreadRuntimeDisplayStatus(threadRuntimeDisplayStatus) &&
     endsInRollUpStep(timelineRowsWithPendingStop);
@@ -238,6 +262,7 @@ export function ThreadTimelineSurface({
   const isOngoingIndicatorVisible =
     showOngoingIndicator &&
     !workingLineInRollUp &&
+    !activity?.showsWorking &&
     (timelineRowsWithPendingStop.length > 0 || isOngoingIndicatorSustained);
   const showLoadOlderRows =
     hasOlderTimelineRows &&
@@ -264,9 +289,11 @@ export function ThreadTimelineSurface({
             label="Failed to load timeline"
             className={timelineErrorClassName}
           />
-        ) : timelineRowsWithPendingStop.length > 0 ? (
+        ) : displayRows.length > 0 ? (
           <ThreadTimelineRows
-            activeTurnDisplay={activeTurnDisplay}
+            activeTurnDisplay={compact ? "rows" : activeTurnDisplay}
+            compactActivity={compact}
+            initialExpanded={activity?.reveal}
             onEditMessage={onEditMessage}
             inlineMessageEditor={inlineMessageEditor}
             instanceMessageActions={instanceMessageActions}
@@ -282,7 +309,7 @@ export function ThreadTimelineSurface({
             rollUpIdleLabel={
               showOngoingIndicator ? ongoingIndicatorText : undefined
             }
-            timelineRows={timelineRowsWithPendingStop}
+            timelineRows={displayRows}
             threadId={threadId}
             threadRuntimeDisplayStatus={threadRuntimeDisplayStatus}
             unreadDividerAutoScroll={unreadDividerAutoScroll}
@@ -301,13 +328,15 @@ export function ThreadTimelineSurface({
               {showCatchUpIndicator ? <DelayedCatchUpIndicator /> : null}
             </HeightTransition>
             <HeightTransition visible={isOngoingIndicatorVisible}>
-              <TimelineWorkingIndicator
-                key={ongoingIndicatorKey}
-                details={activeThinkingDetails}
-                reasoningId={activeThinking?.id}
-                isThinking={showActiveThinking}
-                label={ongoingIndicatorLabel}
-              />
+              {!compact || isOngoingIndicatorVisible ? (
+                <TimelineWorkingIndicator
+                  key={ongoingIndicatorKey}
+                  details={activeThinkingDetails}
+                  reasoningId={activeThinking?.id}
+                  isThinking={showActiveThinking}
+                  label={ongoingIndicatorLabel}
+                />
+              ) : null}
             </HeightTransition>
           </>
         )}

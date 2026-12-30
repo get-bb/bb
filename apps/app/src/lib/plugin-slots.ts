@@ -82,6 +82,10 @@ const coreThreadInfoSections = collectCoreContributionSlots(
   "threadInfoSections",
 );
 
+interface ProviderIconRegistration extends CollectedPluginProviderIconRegistration {
+  activity?: "compact";
+}
+
 export interface PluginRegistrationSet {
   appContext?: object;
   appSlots?: readonly CollectedAppSlot[];
@@ -123,7 +127,7 @@ export interface PluginRegistrationSet {
   messageActions?: readonly CollectedPluginMessageActionRegistration[];
   messageMetadata?: readonly ExperimentalMessageMetadataRegistration[];
   commandPaletteActions?: readonly CollectedPluginCommandRegistration[];
-  providerIcons?: readonly CollectedPluginProviderIconRegistration[];
+  providerIcons?: readonly ProviderIconRegistration[];
   icons?: readonly ExperimentalIconRegistration[];
   timelineRenderers?: readonly PluginTimelineRendererRegistration[];
   environmentProviderInputs?: readonly PluginEnvironmentProviderInputsRegistration[];
@@ -233,7 +237,7 @@ export type PluginCommandPaletteActionSlot =
   CollectedPluginCommandRegistration & PluginSlotBase;
 interface PluginIconSlot extends ExperimentalIconRegistration, PluginSlotBase {}
 interface PluginProviderIconSlot
-  extends CollectedPluginProviderIconRegistration, PluginSlotBase {}
+  extends ProviderIconRegistration, PluginSlotBase {}
 export interface PluginTimelineRendererSlot
   extends PluginTimelineRendererRegistration, PluginSlotBase {}
 export interface PluginEnvironmentProviderInputsSlot

@@ -1835,6 +1835,11 @@ export function collectPluginAppRegistrations(
           providerKind,
           providerId,
           icon: requireComponent(kind, registration.icon),
+          ...(registration.threadHeader === undefined
+            ? {}
+            : {
+                threadHeader: requireComponent(kind, registration.threadHeader),
+              }),
           ...(modelLabel === undefined ? {} : { modelLabel }),
         });
       },

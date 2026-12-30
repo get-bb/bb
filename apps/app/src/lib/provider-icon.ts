@@ -7,6 +7,7 @@ import { ProviderIcon } from "@/components/plugin/ProviderIcon";
 export type ProviderIconComponent = ComponentType<{
   className?: string;
   model?: string | null;
+  threadId?: string;
 }>;
 
 interface ProviderIconInfo {
@@ -38,6 +39,7 @@ export function getProviderIconInfo(
   if (icon === undefined) {
     const ResolvedProviderIcon: ProviderIconComponent = ({
       className,
+      threadId,
       model,
     }) =>
       createElement(ProviderIcon, {
@@ -48,6 +50,7 @@ export function getProviderIconInfo(
           icon: source?.icon,
         },
         className,
+        threadId,
         model,
       });
     icon = ResolvedProviderIcon;

@@ -306,10 +306,15 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
       )}
     >
       {ProviderMark === undefined ? null : provider === null ? (
-        <ProviderMark className="size-4" model={thread.model} />
+        <ProviderMark
+          threadId={thread.id}
+          className="size-4"
+          model={thread.model}
+        />
       ) : (
         <ProviderIconMark
           provider={provider}
+          threadId={thread.id}
           icon={ProviderMark}
           model={thread.model}
           className="size-4"
