@@ -26,6 +26,7 @@ import {
   INSTALL_MACHINE_SCRIPT_PATH,
   INSTALL_MACHINE_WINDOWS_SCRIPT_PATH,
 } from "./install-machine-asset.js";
+import { createSocketReads } from "./ws/socket-reads.js";
 import { createNodeWebSocket } from "@hono/node-ws";
 import {
   declineSameMachineWebSocketCompression,
@@ -38,6 +39,7 @@ import { extname, join, resolve } from "node:path";
 import { Hono, type Context } from "hono";
 import {
   APP_SHELL_ACCESS_ELEMENT_ID,
+  socketReadPath,
   APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
   type AppShellAccessState,
   terminalWebSocketQuerySchema,
@@ -1116,6 +1118,50 @@ export function createApp(
       throw new ApiError(problem.status, problem.code, problem.error, false);
     }
   };
+
+  if (process.env.BB_CONNECT_WS_READ_PILOT === "1") {
+    app.get(
+      socketReadPath,
+      upgradeWebSocket((context) => {
+        assertBrowserWebSocketAllowed(context);
+        const access = getRequestAccess(context);
+        const until = Number(context.req.header("x-bb-gate-read-until"));
+        const origin = context.req.header("origin");
+        if (
+          access.kind !== "owner" ||
+          access.via !== "connect" ||
+          !origin ||
+          !Number.isSafeInteger(until) ||
+          until <= Date.now()
+        ) {
+          throw new ApiError(
+            403,
+            "forbidden",
+            "A fresh Connect owner session is required",
+          );
+        }
+        const reads = createSocketReads(until, async (path, body, signal) =>
+          app.request(new URL(path, context.req.url), {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin,
+              [TUNNEL_MARKER_HEADER_NAME]: deps.access.tunnelMarker,
+              "x-bb-gate-auth": "session",
+            },
+            signal,
+            body,
+          }),
+        );
+        return {
+          onOpen: (_event, socket) => reads.open(socket),
+          onMessage: (event, socket) => reads.message(socket, event.data),
+          onClose: () => reads.dispose(),
+          onError: () => reads.dispose(),
+        };
+      }),
+    );
+  }
 
   app.get(
     "/ws",

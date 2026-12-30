@@ -13,6 +13,67 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
 }
 
 describe("callPluginRpc", () => {
+  it("keeps cold calls on HTTP, reuses a ready socket for reads, and never reroutes a write", async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ ok: true, result: "http" }),
+    );
+    let enabled = false;
+    const socket = {
+      readyState: 1,
+      bufferedAmount: 0,
+      close: vi.fn(),
+      send: vi.fn((text: string) => {
+        const { id } = JSON.parse(text);
+        queueMicrotask(() =>
+          socket.onmessage({
+            data: JSON.stringify({
+              id,
+              status: 200,
+              body: JSON.stringify({ ok: true, result: "socket" }),
+            }),
+          }),
+        );
+      }),
+      onmessage: (_event: { data: string }) => {},
+    };
+    const open = vi.fn();
+    vi.stubGlobal("window", {
+      location: { protocol: "https:", host: "bb.example" },
+      sessionStorage: { getItem: () => (enabled ? "1" : null) },
+      addEventListener: vi.fn(),
+    });
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        constructor() {
+          open();
+          return socket;
+        }
+      },
+    );
+    vi.stubGlobal("fetch", fetchImpl);
+    const read = () =>
+      callPluginRpc(fetch, "bb--git", "svc.bb--git.status", { keys: ["env"] });
+    try {
+      expect(await read()).toBe("http");
+      expect(open).not.toHaveBeenCalled();
+      enabled = true;
+      expect(await read()).toBe("http");
+      socket.onmessage({ data: JSON.stringify({ ready: true }) });
+      for (let i = 0; i < 10; i++) expect(await read()).toBe("socket");
+      expect(
+        await callPluginRpc(fetch, "bb--git", "svc.bb--git.commit", {}),
+      ).toBe("http");
+      expect(open).toHaveBeenCalledOnce();
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+      expect(socket.send).toHaveBeenCalledTimes(10);
+      enabled = false;
+      expect(await read()).toBe("http");
+      expect(socket.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("posts JSON to the plugin's rpc route and returns the result", async () => {
     const fetchImpl = vi.fn<FetchLike>(async () =>
       jsonResponse({ ok: true, result: { count: 3 } }),
