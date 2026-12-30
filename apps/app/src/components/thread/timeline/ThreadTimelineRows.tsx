@@ -11,7 +11,10 @@ import {
 } from "react";
 import type { ComponentProps, CSSProperties } from "react";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
-import { compactActivityTitle } from "./compact-activity.js";
+import {
+  compactActivityBody,
+  compactActivityTitle,
+} from "./compact-activity.js";
 import { TimelineImageGallery } from "./TimelineImageGallery";
 import type {
   ActiveTurnDisplay,
@@ -1845,7 +1848,8 @@ function TimelineExpandableRowView({
   const { onTitleAction, threadId, compactActivity } =
     useTimelineRendererStaticContext();
   const isActivity = compactActivity && row.kind === "turn";
-  const preloadBody = usePreloadTimelineRowBody(row, threadId);
+  const bodyRow = isActivity ? compactActivityBody(row) : row;
+  const preloadBody = usePreloadTimelineRowBody(bodyRow, threadId);
   const {
     initialAutoExpandedRowIds,
     liveAutoExpandedRowIds,
@@ -1856,7 +1860,7 @@ function TimelineExpandableRowView({
     () => (
       <TimelineExpandableBody
         activeLatestBundleId={activeLatestBundleId}
-        row={row}
+        row={bodyRow}
         compactActivityIntents={compactActivityIntents}
         showAssistantMessageActions={showAssistantMessageActions}
       />
@@ -1864,7 +1868,7 @@ function TimelineExpandableRowView({
     [
       activeLatestBundleId,
       compactActivityIntents,
-      row,
+      bodyRow,
       showAssistantMessageActions,
     ],
   );

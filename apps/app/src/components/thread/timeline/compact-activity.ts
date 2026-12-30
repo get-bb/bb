@@ -5,6 +5,7 @@ import {
   type TimelineTurnRow,
 } from "@bb/server-contract";
 import {
+  buildTimelineRowTitle,
   durationToCompactString,
   parseSentThreadMessage,
   type ThreadTimelineViewRow,
@@ -178,8 +179,36 @@ function currentActivity(row: ThreadTimelineViewRow | undefined): string {
   return "Working…";
 }
 
+function isPresentedScript(child: ThreadTimelineViewRow) {
+  return (
+    child.kind === "work" &&
+    (child.workKind === "tool" ||
+      (child.workKind === "delegation" && child.toolArgs !== undefined)) &&
+    child.toolName === "codemode" &&
+    child.presentation !== undefined
+  );
+}
+
+export function compactActivityBody(row: TimelineViewTurnRow) {
+  const only = row.children?.length === 1 ? row.children[0] : undefined;
+  return only && isPresentedScript(only) ? only : row;
+}
+
 export function compactActivityTitle(row: TimelineViewTurnRow): TimelineTitle {
   const active = row.status === "pending";
+  if (row.children && (active || row.status === "completed")) {
+    for (let i = row.children.length - 1; i >= 0; i--) {
+      const child = row.children[i];
+      if (child?.kind !== "work" || child.status !== row.status) continue;
+      if (isPresentedScript(child)) {
+        return buildTimelineRowTitle(child, {
+          summaryStyle: "bundle",
+          workStyle: "default",
+        });
+      }
+      break;
+    }
+  }
   const elapsed = (row.completedAt ?? row.startedAt) - row.startedAt;
   let label =
     elapsed >= 1000

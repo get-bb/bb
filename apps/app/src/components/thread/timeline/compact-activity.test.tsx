@@ -215,6 +215,105 @@ it("does not let an unrelated icon override change the thread's display", () => 
   expect(screen.queryByRole("button", { name: /1 step/ })).toBeNull();
 });
 
+it("shows the harness script description instead of the nested command and step count", () => {
+  const view = transcript();
+  const description = "Checking disk usage on bee";
+  const script = {
+    toolName: "codemode",
+    toolArgs: { code: "return await tools.bash({command:'du -sh'})" },
+    presentation: {
+      icon: { glyph: "Code" },
+      label: { pending: description, completed: description },
+    },
+  };
+  const { container, rerender } = render(
+    view(
+      [thought, toolRow({ ...script, status: "pending", durationMs: null })],
+      true,
+    ),
+  );
+  const disclosure = screen.getByRole("button", {
+    name: /^Checking disk usage on bee/,
+  });
+  const nested = {
+    ...delegationRow({
+      status: "pending",
+      durationMs: null,
+      childRows: [commandRow({ command: "du -sh", status: "pending" })],
+    }),
+    ...script,
+  };
+  rerender(view([thought, nested], true));
+  expect(
+    screen.getByRole("button", { name: /^Checking disk usage on bee/ }),
+  ).toBe(disclosure);
+  expect(container.textContent).not.toMatch(/Running a command|steps|du -sh/);
+  rerender(
+    view([
+      thought,
+      {
+        ...nested,
+        status: "completed",
+        completedAt: nested.startedAt + 16000,
+        childRows: null,
+      },
+      reply,
+    ]),
+  );
+  expect(
+    screen.getByRole("button", { name: /^Checking disk usage on bee/ }),
+  ).toBe(disclosure);
+  expect(container.textContent).not.toContain("steps");
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("opens a single script directly without a duplicate description button", async () => {
+  const view = transcript();
+  const row = {
+    ...delegationRow({
+      toolName: "codemode",
+      childRows: [commandRow({ command: "du -sh" })],
+    }),
+    toolArgs: { code: "return 42;" },
+    presentation: {
+      icon: { glyph: "Code" },
+      label: { pending: "Measuring storage", completed: "Measuring storage" },
+    },
+  };
+  render(view([row]));
+  const name = /^Measuring storage/;
+  fireEvent.click(screen.getByRole("button", { name }));
+  expect(await screen.findByRole("button", { name: /du -sh/ })).toBeTruthy();
+  expect(screen.getAllByRole("button", { name })).toHaveLength(1);
+});
+
+it("updates the compact label to the latest script and keeps the work expandable", () => {
+  const view = transcript();
+  const script = (id: string, description: string) =>
+    toolRow({
+      id,
+      toolName: "codemode",
+      status: "pending",
+      presentation: {
+        icon: { glyph: "Code" },
+        label: { pending: description, completed: description },
+      },
+    });
+  const first = script("one", "Listing machines");
+  const second = script("two", "Checking available storage");
+  const { rerender } = render(view([first], true));
+  const disclosure = screen.getByRole("button", { name: /^Listing machines/ });
+  rerender(view([{ ...first, status: "completed" }, second], true));
+  expect(
+    screen.getByRole("button", { name: /^Checking available storage/ }),
+  ).toBe(disclosure);
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    screen.getByRole("button", { name: /^Listing machines/ }),
+  ).toBeTruthy();
+});
+
 it("uses a high-level label for a nested live call without displaying raw arguments", () => {
   const view = transcript();
   const nested = delegationRow({
