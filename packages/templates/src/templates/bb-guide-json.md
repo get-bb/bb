@@ -62,7 +62,8 @@ the most-parsed commands ends with the same shape.
     {output}
 
   bb thread archive <id> --json
-    {ok, threadId, alreadyArchived, archivedAt, archivedThreadIds}    (archivedThreadIds lists only threads this call archived)
+    {ok, threadId, alreadyArchived, archivedAt, archivedThreadIds, pendingArchive?}    (pendingArchive gives the provider's notice, operationId, and deadline in Unix milliseconds)
+    archivedThreadIds lists only threads this call archived in bb. If pendingArchive is present, use bb thread unarchive <id> before its deadline to cancel the remote archive.
 
   bb thread spawn ... --json
     the created thread: {id, status, title, projectId, environmentId, ...}
