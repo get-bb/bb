@@ -100,6 +100,8 @@ describe("server provider with external sessions", () => {
       },
       async turnStart(input) {
         calls.push("send " + input.providerThreadId);
+        if (input.providerThreadId === "missing-receipt")
+          throw new Error("Lost the delivery receipt");
         h.emit(input.threadId, [
           { kind: "input.accepted", clientRequestId: input.clientRequestId },
           { kind: "turn.open" },
@@ -188,6 +190,36 @@ describe("server provider with external sessions", () => {
     );
     expect(harness.db.select().from(hosts).all()).toEqual([]);
     expect(harness.db.select().from(environments).all()).toEqual([]);
+  });
+  it("does not offer or schedule a resend when a bound session lost the receipt", async () => {
+    const id = remote.bind({
+      ...session,
+      projectId,
+      providerThreadId: "missing-receipt",
+    });
+    await send(harness, id, "Check the result");
+    await waitForStatus(harness, id, "error");
+    const result = await api<{ failedTurn: unknown }>(
+      harness,
+      "GET",
+      "/threads/" + id,
+    );
+    expect(result.failedTurn).toBeNull();
+    for (const sendAt of [null, Date.now() + 60_000]) {
+      const response = await harness.app.request(
+        "/api/v1/threads/" + id + "/retry",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sendAt }),
+        },
+      );
+      expect(response.status).toBe(409);
+      expect(await response.text()).toContain("Verify delivery");
+    }
+    expect(calls.filter((call) => call.startsWith("send "))).toEqual([
+      "send missing-receipt",
+    ]);
   });
   it("exposes unarchived imports on the native sidebar without pending or unread history", async () => {
     const threadIds = new Set<string>();

@@ -245,6 +245,10 @@ without changing defaults or choosing an environment for the server variant.
   IDs in `prepare` before dispatching the first turn. Validate the draft
   and remote identity there. A bound session goes through `threadResume`.
   Reject unavailable or read-only destinations in `checkSend`.
+  Emit `input.accepted` only after confirmation. A remote message can arrive
+  even when its receipt is lost, so bb withholds generic resend and automatic
+  retries for unconfirmed input on bound sessions. Surface the delivery state
+  in the plugin and reconcile it before allowing another send.
 - Send historical entries through `replay` in source order in batches of
   at most 500. Use stable IDs across transports and source times in Unix
   milliseconds. Namespace IDs by item type if the provider reuses them.
