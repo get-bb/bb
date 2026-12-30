@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { expect, onTestFinished, test } from "vitest";
-import { patch } from "./contract.js";
+import { initial, patch } from "./contract.js";
 import { createStore, migrations } from "./store.js";
 
 function setup() {
@@ -11,11 +11,68 @@ function setup() {
   for (const sql of migrations) db.exec(sql);
   return { db, store: createStore(db) };
 }
-const schedule = { minutes: 1, prompt: "Check the news" };
+const followUp = { at: 300000, prompt: "Water tomatoes" };
+const goal = "Keep tomatoes alive";
+
+test("upgrading drops interval settings, preserving only unpaused goal timers", () => {
+  const { db } = setup();
+  const insert = db.prepare(
+    "INSERT INTO bots(thread,owner,settings,due) VALUES(?,?,?,?)",
+  );
+  for (const key of ["recurring", "both", "paused", "one-shot"]) {
+    const paused = key === "paused";
+    const recurring = key !== "one-shot";
+    const planned = key !== "recurring";
+    const settings = {
+      ...initial(key),
+      memory: "tea",
+      capabilities: { ...initial(key).capabilities, shell: false },
+      schedule: recurring ? { minutes: 1, prompt: "News" } : null,
+      nextAt: recurring && !paused ? 60000 : null,
+      paused,
+      goal: planned ? goal : "",
+      followUp: planned ? followUp : null,
+      followUpBudget: planned ? 2 : 0,
+    };
+    insert.run(
+      key,
+      "alice",
+      JSON.stringify(settings),
+      paused ? null : recurring ? 60000 : followUp.at,
+    );
+  }
+  db.exec(migrations[2]);
+  const store = createStore(db);
+  for (const key of ["recurring", "both", "paused", "one-shot"]) {
+    const saved = store.read(key, "alice");
+    expect(saved).not.toHaveProperty("schedule");
+    expect(saved).not.toHaveProperty("nextAt");
+    expect(saved).toMatchObject({
+      memory: "tea",
+      capabilities: { shell: false },
+    });
+  }
+  expect(store.due(60000)).toEqual([]);
+  expect(store.due(900000).map((item) => item.thread)).toEqual([
+    "both",
+    "one-shot",
+  ]);
+  expect(store.read("paused", "alice")).toMatchObject({
+    paused: true,
+    followUp,
+    followUpBudget: 2,
+  });
+  expect(store.claim("both", "alice", followUp.at, 900000)).toEqual(followUp);
+  expect(store.claim("one-shot", "alice", followUp.at, 900000)).toEqual(
+    followUp,
+  );
+  expect(createStore(db).due(9999999)).toEqual([]);
+  expect(() => patch.parse({ schedule: null })).toThrow();
+});
 
 test("owner-scoped edits retain the due time and never overwrite another owner's bot", () => {
   const { store } = setup();
-  const bot = store.update("bot", "alice", { schedule }, 0);
+  const bot = store.update("bot", "alice", { goal, followUp }, 0);
   expect(() => store.update("bot", "bob", { memory: "replace" })).toThrow(
     "Not your bot",
   );
@@ -24,68 +81,39 @@ test("owner-scoped edits retain the due time and never overwrite another owner's
   expect(store.looks("alice")).toEqual({ bot: bot.look });
   expect(
     store.update("bot", "alice", { persona: "friendly" }, 500),
-  ).toMatchObject({ nextAt: 60000, memory: "" });
+  ).toMatchObject({ followUp, memory: "" });
   store.pause("bot");
-  expect(store.due(90000)).toEqual([]);
-  expect(store.update("bot", "alice", { paused: false }, 90000).nextAt).toBe(
-    150000,
-  );
-  expect(
-    store.update("bot", "alice", { schedule: null }, 95000).nextAt,
-  ).toBeNull();
-  expect(store.due(200000)).toEqual([]);
+  expect(store.due(followUp.at)).toEqual([]);
+  store.update("bot", "alice", { paused: false }, 90000);
+  expect(store.due(followUp.at)).toHaveLength(1);
+  store.update("bot", "alice", { followUp: null }, 95000);
+  expect(store.due(followUp.at)).toEqual([]);
 });
 
-test("claim persists before dispatch, skips missed periods, and rejects stale or premature claims", () => {
-  const { store, db } = setup();
-  store.update("bot", "alice", { schedule }, 0);
-  expect(store.claim("bot", "alice", 60000, 59999)).toBeNull();
-  expect(store.claim("bot", "alice", 60000, 185000)).toEqual([
-    { kind: "check-in", at: 60000, prompt: schedule.prompt },
-  ]);
-  const restart = createStore(db);
-  expect(restart.read("bot", "alice")).toMatchObject({
-    lastAt: 185000,
-    nextAt: 240000,
-    lastResult: expect.stringContaining("unknown"),
-  });
-  expect(restart.claim("bot", "alice", 60000, 185000)).toBeNull();
-  expect(restart.claim("bot", "alice", 240000, 240000)).toEqual([
-    { kind: "check-in", at: 240000, prompt: schedule.prompt },
-  ]);
-  store.unconfirmed("bot", "alice", 185000);
-  restart.update("bot", "alice", { memory: "new" }, 240005);
-  restart.finish("bot", "alice", 240000, "Queued");
-  expect(store.read("bot", "alice")).toMatchObject({
-    nextAt: 300000,
-    memory: "new",
-    paused: false,
-    lastResult: "Queued",
-  });
-});
-
-test("a late failure cannot pause a replacement schedule even with an identical next due time", () => {
+test("a late failure cannot pause a replacement follow-up", () => {
   const { store } = setup();
-  store.update("bot", "alice", { schedule }, 0);
-  store.claim("bot", "alice", 60000, 60000);
+  store.update("bot", "alice", { goal, followUp }, 0);
+  expect(store.claim("bot", "alice", followUp.at, followUp.at - 1)).toBeNull();
+  expect(store.claim("bot", "alice", followUp.at, followUp.at)).toEqual(
+    followUp,
+  );
   const replacement = store.update(
     "bot",
     "alice",
-    { schedule: { ...schedule, prompt: "new" } },
-    60000,
+    { followUp: { at: 600000, prompt: "New" } },
+    followUp.at,
   );
-  expect(replacement.nextAt).toBe(120000);
-  store.unconfirmed("bot", "alice", 60000);
+  expect(store.unconfirmed("bot", "alice", followUp.at)).toBe(false);
   expect(store.read("bot", "alice")).toEqual(replacement);
 });
 
 test("stale archive, claim, and completion do not recreate deleted bots", () => {
   const { store } = setup();
-  store.update("bot", "alice", { schedule }, 0);
+  store.update("bot", "alice", { goal, followUp }, 0);
   store.remove("bot");
   store.pause("bot");
-  expect(store.claim("bot", "alice", 60000, 60000)).toBeNull();
-  store.finish("bot", "alice", 60000, "late");
+  expect(store.claim("bot", "alice", followUp.at, followUp.at)).toBeNull();
+  store.finish("bot", "alice", followUp.at, "late");
   expect(store.looks("alice")).toEqual({});
 });
 
@@ -94,7 +122,7 @@ test("existing looks become Plush without disturbing memory or scheduled work", 
   const saved = store.update(
     "bot",
     "alice",
-    { schedule, memory: "tea", look: [1, 3, 1, 3] },
+    { goal, followUp, memory: "tea", look: [1, 3, 1, 3] },
     0,
   );
   db.prepare(
@@ -103,12 +131,12 @@ test("existing looks become Plush without disturbing memory or scheduled work", 
   db.exec(migrations[1]);
   expect(store.looks("alice")).toEqual({ bot: saved.look });
   expect(store.read("bot", "alice")).toEqual(saved);
-  expect(store.due(60000)).toHaveLength(1);
+  expect(store.due(followUp.at)).toHaveLength(1);
 });
 
 test("new and legacy profiles default to all tools and opt-outs survive restart without rescheduling", () => {
   const { db, store } = setup();
-  store.update("bot", "alice", { schedule }, 0);
+  store.update("bot", "alice", { goal, followUp }, 0);
   db.exec("UPDATE bots SET settings=json_remove(settings,'$.capabilities')");
   const defaults = {
     webSearch: true,
@@ -127,7 +155,7 @@ test("new and legacy profiles default to all tools and opt-outs survive restart 
   const restart = createStore(db);
   expect(restart.read("bot", "alice")).toMatchObject({
     capabilities: { ...defaults, webSearch: false, browser: false },
-    nextAt: 60000,
+    followUp,
   });
   expect(restart.read("other", "alice").capabilities).toEqual(defaults);
 });
@@ -177,7 +205,7 @@ test("legacy switches upgrade without reenabling disabled tools or injecting pat
 
 test("automatic learning is owner-scoped, append-only, bounded and separate from explicit memory", () => {
   const { store, db } = setup();
-  store.update("bot", "alice", { memory: "tea", schedule }, 0);
+  store.update("bot", "alice", { memory: "tea", goal, followUp }, 0);
   expect(() => store.learn("bot", "bob", "coffee")).toThrow("Not your bot");
   expect(() => store.learn("bot", "alice", " ")).toThrow();
   expect(() => store.learn("bot", "alice", "x".repeat(1001))).toThrow();
@@ -188,7 +216,7 @@ test("automatic learning is owner-scoped, append-only, bounded and separate from
   expect(restart.read("bot", "alice")).toMatchObject({
     memory: "tea",
     learned: "milk\nhoney",
-    nextAt: 60000,
+    followUp,
   });
   restart.update("bot", "alice", { learned: "x".repeat(8000) });
   expect(() => restart.learn("bot", "alice", "new")).toThrow("full");
@@ -197,12 +225,9 @@ test("automatic learning is owner-scoped, append-only, bounded and separate from
   expect(store.read("bot", "alice")).toMatchObject({
     memory: "tea",
     learned: "",
-    nextAt: 60000,
+    followUp,
   });
 });
-
-const followUp = { at: 300000, prompt: "Water tomatoes" };
-const goal = "Keep tomatoes alive";
 
 test("requires a goal and a bounded future time, including for owner edits", () => {
   const { store } = setup();
@@ -237,9 +262,7 @@ test("automatic plans cannot overwrite a pending task or chain forever across re
     expect(() => store.planFollowUp("bot", "alice", task, now)).toThrow(
       "already",
     );
-    expect(store.claim("bot", "alice", task.at, task.at)).toEqual([
-      { kind: "follow-up", ...task },
-    ]);
+    expect(store.claim("bot", "alice", task.at, task.at)).toEqual(task);
     store.finish("bot", "alice", task.at, "Submitted");
   }
   const restart = createStore(db);
@@ -256,10 +279,9 @@ test("automatic plans cannot overwrite a pending task or chain forever across re
   ).toBe(3);
 });
 
-test("editing, canceling and clearing a goal preserve the independent recurring cadence", () => {
+test("editing, canceling and clearing a goal invalidate stale follow-ups", () => {
   const { store } = setup();
-  const recurring = { ...schedule, minutes: 10 };
-  store.update("bot", "alice", { schedule: recurring, goal, followUp }, 0);
+  store.update("bot", "alice", { goal, followUp }, 0);
   store.update("bot", "alice", { followUp: { ...followUp, at: 500000 } }, 5000);
   expect(store.claim("bot", "alice", 300000, 300000)).toBeNull();
   store.update("bot", "alice", { followUp: null }, 6000);
@@ -269,21 +291,13 @@ test("editing, canceling and clearing a goal preserve the independent recurring 
     goal: "",
     followUp: null,
     followUpBudget: 0,
-    nextAt: 600000,
   });
-  expect(store.due(600000)).toEqual([
-    { thread: "bot", owner: "alice", due: 600000 },
-  ]);
+  expect(store.due(600000)).toEqual([]);
 });
 
-test("a crash after claiming a one-off cannot replay it or drop the later recurring check", () => {
+test("a crash after claiming a one-off cannot replay it", () => {
   const { store, db } = setup();
-  store.update(
-    "bot",
-    "alice",
-    { goal, schedule: { ...schedule, minutes: 10 } },
-    0,
-  );
+  store.update("bot", "alice", { goal }, 0);
   expect(() => store.planFollowUp("bot", "bob", followUp, 0)).toThrow(
     "Not your bot",
   );
@@ -299,16 +313,15 @@ test("a crash after claiming a one-off cannot replay it or drop the later recurr
     { followUp: { ...followUp, prompt: "Updated" } },
     290000,
   );
-  expect(store.claim("bot", "alice", 300000, 301000)).toEqual([
-    { ...followUp, kind: "follow-up", prompt: "Updated" },
-  ]);
+  expect(store.claim("bot", "alice", 300000, 301000)).toEqual({
+    ...followUp,
+    prompt: "Updated",
+  });
   const restart = createStore(db);
   expect(restart.read("bot", "alice")).toMatchObject({
-    nextAt: 600000,
     followUp: null,
     followUpBudget: 2,
     lastResult: expect.stringContaining("unknown"),
   });
-  expect(restart.due(599999)).toEqual([]);
-  expect(restart.due(600000)).toHaveLength(1);
+  expect(restart.due(600000)).toEqual([]);
 });
