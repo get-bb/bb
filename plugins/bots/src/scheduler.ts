@@ -56,26 +56,20 @@ export async function sweep({
           if (bot.status !== "idle" || bot.queuedMessageCount > 0) return;
 
           const started = now();
-          const tasks = store.claim(thread, owner, due, started);
-          if (!tasks) return;
+          const task = store.claim(thread, owner, due, started);
+          if (!task) return;
           let result;
           try {
-            const message = tasks
-              .map(
-                ({ kind, at, prompt }) =>
-                  "Scheduled " +
-                  kind +
-                  " · " +
-                  new Date(at).toISOString() +
-                  "\n" +
-                  prompt,
-              )
-              .join("\n\n");
+            const message =
+              "Scheduled follow-up · " +
+              new Date(task.at).toISOString() +
+              "\n" +
+              task.prompt;
             result = await dispatch(thread, message);
           } catch {
             if (stopped()) return;
             changed = store.unconfirmed(thread, owner, started);
-            ctx.log.warn("Unconfirmed bot check-in for " + thread);
+            ctx.log.warn("Unconfirmed bot follow-up for " + thread);
             return;
           }
           if (!stopped())
@@ -89,7 +83,7 @@ export async function sweep({
       } catch {
         if (stopped()) return;
         changed = store.pauseDue(item) || changed;
-        ctx.log.warn("Could not process bot check-in for " + thread);
+        ctx.log.warn("Could not process bot follow-up for " + thread);
       }
       if (changed && !stopped()) {
         try {

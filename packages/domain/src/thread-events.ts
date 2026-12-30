@@ -151,9 +151,6 @@ export type OwnershipChangeOperationMetadata = z.infer<
 
 export const THREAD_CONTEXT_CLEAR_OPERATION = "context_clear";
 export const WORKSPACE_FOLDERS_MISSING_OPERATION = "workspace_folders_missing";
-/** What people in a thread write to each other. It starts nothing. */
-export const PEOPLE_NOTE_OPERATION = "people_note";
-export const peopleNoteMetadataSchema = z.object({ senderUserId: z.string() });
 export const THREAD_CONTEXT_CLEARED_DETAIL =
   "New prompts won’t include messages above. Thread history and files are unchanged.";
 

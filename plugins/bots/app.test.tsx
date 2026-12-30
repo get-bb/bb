@@ -8,11 +8,12 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Shell } from "@get-bb/plugin";
+import { TaskLine } from "./src/activity.js";
+import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
-import { Preferences, ScheduledWork } from "./app.js";
+import { Preferences, FollowUps } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
 
 afterEach(cleanup);
@@ -29,6 +30,13 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   const app = await loadPluginApp(() => import("./app.js"), {
     pluginId: "bb--bots",
   });
+  expect(addedTo(app, ThreadsView, "contextItem")).toMatchObject([
+    { id: "activity" },
+  ]);
+  expect(addedTo(app, ThreadsView, "infoSection").map((x) => x.id)).toEqual([
+    "activity",
+    "settings",
+  ]);
   const [slot] = addedTo(app, Shell, "agentPresentation");
   expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
   expect(slot.message).toBe(ChatMessage);
@@ -193,19 +201,17 @@ it("lets the owner edit, disable and clear automatic notes independently of memo
   expect(screen.getByLabelText("Memory")).toHaveProperty("value", "tea");
 });
 
-it("creates a follow-up in local time and opts out of quiet delivery without touching the recurring check", () => {
+it("offers one-time follow-ups in local time without any recurring controls", () => {
   const save = vi.fn();
-  const value = {
-    ...initial("bot"),
-    schedule: { minutes: 10, prompt: "News" },
-  };
+  const value = initial("bot");
   render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+  expect(screen.queryByLabelText("Recurring check-in")).toBeNull();
   expect(screen.queryByLabelText("One-time follow-up")).toBeNull();
-  expect(screen.getByLabelText("Quiet check-ins")).toHaveProperty(
+  expect(screen.getByLabelText("Quiet follow-ups")).toHaveProperty(
     "checked",
     true,
   );
-  fireEvent.click(screen.getByLabelText("Quiet check-ins"));
+  fireEvent.click(screen.getByLabelText("Quiet follow-ups"));
   fireEvent.change(screen.getByLabelText("Ongoing goal"), {
     target: { value: " Watch for frost " },
   });
@@ -254,7 +260,7 @@ it("preserves precise times and pause state, edits the prompt and cancels a pend
   expect(save).toHaveBeenLastCalledWith({ goal: "", followUp: null });
 });
 
-it("shows pending work and can cancel only the follow-up or resume both timers", () => {
+it("shows the pending follow-up and lets the owner cancel or resume it", () => {
   const save = vi.fn();
   const value = {
     ...initial("bot"),
@@ -262,15 +268,62 @@ it("shows pending work and can cancel only the follow-up or resume both timers",
     paused: true,
     followUpBudget: 2,
     followUp: { at: 300000, prompt: "Check frost" },
-    schedule: { minutes: 30, prompt: "Review news" },
   };
-  render(<ScheduledWork value={value} onSave={save} />);
+  render(<FollowUps value={value} onSave={save} />);
   expect(screen.getByText(/Check frost/)).toBeTruthy();
-  expect(screen.getByText(/Review news/)).toBeTruthy();
   expect(screen.getByText(/Automatic follow-ups left: 2/)).toBeTruthy();
   expect(screen.getByText(/overdue follow-ups/)).toBeTruthy();
   click("Cancel follow-up");
   expect(save).toHaveBeenLastCalledWith({ followUp: null });
-  click("Resume scheduled work");
+  click("Resume follow-ups");
   expect(save).toHaveBeenLastCalledWith({ paused: false });
+});
+
+it("shows just the task name and next time or status until expanded", () => {
+  const item = {
+    id: "one",
+    revision: 4,
+    title: "Brief",
+    instructions: "Send a launch brief",
+    everyMinutes: 1440,
+    run: null,
+    nextAt: 10000,
+    history: [
+      { at: 300, text: "Paused" },
+      { at: 200, text: "No blockers", result: true as const },
+    ],
+  };
+  const view = render(
+    <TaskLine now={1000} item={{ ...item, status: "active" }} />,
+  );
+  const summary = screen.getByText("Brief").closest("summary")!;
+  expect(summary.textContent).toBe(
+    "Brief" +
+      new Date(item.nextAt).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+  );
+  expect(summary.closest("details")?.open).toBe(false);
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "paused" }} />);
+  expect(summary.textContent).toBe("BriefPaused");
+  fireEvent.click(summary);
+  expect(summary.closest("details")?.open).toBe(true);
+  expect(screen.getByText("Daily")).toBeTruthy();
+  expect(screen.getByText(item.instructions)).toBeTruthy();
+  expect(screen.getByText(/Last check/).parentElement?.textContent).toContain(
+    "No blockers",
+  );
+  fireEvent.click(screen.getByText("History"));
+  expect(screen.getByText("History").closest("details")?.open).toBe(true);
+  expect(
+    view.container.querySelector("button,input,select,textarea,form"),
+  ).toBeNull();
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "active" }} />);
+  expect(screen.getByRole("list").children).toHaveLength(2);
+  expect(
+    view.container.querySelector("button,input,select,textarea,form"),
+  ).toBeNull();
 });

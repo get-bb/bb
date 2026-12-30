@@ -8,6 +8,22 @@ Use one bb with other people.
 
 It works while the **Sharing** experiment is on (Settings → Experiments) and needs **Require sign-in** (Settings → Devices).
 
+## Thread chat
+
+Click **Chat** in the thread header to toggle the Chat tab in the right panel.
+Each thread has a separate room for its members. Viewers can read it; Editors
+and Admins can post. Anyone who gains access to a thread can read its history.
+Enter sends a message, and Shift+Enter adds a line.
+
+Use the paperclip, paste, or drop images into Chat. Remove a preview with ×,
+or send the images with or without a caption. Click a sent image to enlarge it.
+A message can include up to four PNG, JPEG, GIF or WebP images (10 MB combined,
+up to 50 megapixels each). Only people with access to the room can open them.
+
+Chat never runs the agent, adds context to a prompt or changes the agent timeline.
+The Share plugin stores messages separately and deletes them with the thread.
+You can also post as a person with `bb people say "Looks good" --thread thr_123`.
+
 ## The three roles
 
 | Role   | Can do                                                                    |

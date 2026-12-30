@@ -59,12 +59,30 @@
   min-height: 86px;
   resize: vertical;
 }
-.bots-learned {
-  margin-bottom: 9px;
+.bots-info-link,
+.bots-access {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.bots-info-link {
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.bots-info-link:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.bots-access {
+  margin-left: 5px;
 }
 .bots-learned summary {
   cursor: pointer;
-  font-weight: 600;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.bots-learned summary::marker {
+  color: var(--muted-foreground);
 }
 .bots-learned p {
   max-height: 12em;

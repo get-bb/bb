@@ -281,8 +281,6 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
 
 ## experimental_people.writeNote
 
-Writes to the people in a thread. The agent gets it with the next message to it.
-
 `args`:
 
 ```ts

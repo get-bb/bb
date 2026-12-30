@@ -19,7 +19,6 @@ export const INVITE_MAX_USES = 50;
 export const ACCESS_CHANGED_CLOSE_CODE = 4403;
 export const SHARING_OFF_ERROR_CODE = "sharing_off";
 export const SHARING_NEEDS_SIGN_IN_ERROR_CODE = "sharing_needs_sign_in";
-export const NOBODY_ELSE_HERE_ERROR_CODE = "nobody_else_here";
 export const MACHINE_KEY_LIMITED_ERROR_CODE = "machine_key_limited";
 export const INVITE_INVALID_ERROR_CODE = "invite_invalid";
 export const INVITE_ALREADY_OWNER_ERROR_CODE = "invite_already_owner";
@@ -392,18 +391,6 @@ export const shareMachineRequestSchema = z
     "Say what to change: shared or maxPermissionMode",
   );
 export type ShareMachineRequest = z.infer<typeof shareMachineRequestSchema>;
-
-export const PEOPLE_NOTE_MAX_LENGTH = 10_000;
-
-export const writePeopleNoteRequestSchema = z
-  .object({
-    threadId: z.string().min(1),
-    text: z.string().trim().min(1).max(PEOPLE_NOTE_MAX_LENGTH),
-  })
-  .strict();
-export type WritePeopleNoteRequest = z.infer<
-  typeof writePeopleNoteRequestSchema
->;
 
 export const setPluginAudienceRequestSchema = z
   .object({ audience: pluginAudienceSchema })

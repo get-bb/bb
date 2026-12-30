@@ -22,6 +22,15 @@ CREATE INDEX bots_due ON bots(due) WHERE due IS NOT NULL;
 `,
   `UPDATE bots SET settings=json_remove(settings,'$.look[5]','$.look[4]')
    WHERE json_array_length(settings,'$.look')=6;`,
+  `UPDATE bots SET settings=json_remove(settings,'$.schedule','$.nextAt'),
+   due=CASE WHEN json_extract(settings,'$.paused')=0 AND json_extract(settings,'$.goal')<>''
+     THEN json_extract(settings,'$.followUp.at') END
+   WHERE json_valid(settings);`,
+  `CREATE TABLE bot_tasks(id TEXT PRIMARY KEY, thread TEXT NOT NULL, owner TEXT NOT NULL,
+    data TEXT NOT NULL, due INTEGER, running INTEGER NOT NULL);
+   CREATE INDEX bot_tasks_thread ON bot_tasks(thread,owner);
+   CREATE INDEX bot_tasks_due ON bot_tasks(due) WHERE due IS NOT NULL;
+   CREATE UNIQUE INDEX bot_tasks_running ON bot_tasks(thread) WHERE running=1;`,
 ];
 const row = z.object({ owner: z.string(), settings: z.string() });
 const occurrence = z.object({
@@ -33,9 +42,7 @@ export type Occurrence = z.infer<typeof occurrence>;
 const lookRow = z.object({ thread: z.string(), look: z.string() });
 
 function nextDue(p: Profile) {
-  if (p.paused) return null;
-  if (!p.goal || !p.followUp) return p.nextAt;
-  return Math.min(p.nextAt ?? Infinity, p.followUp.at);
+  return !p.paused && p.goal && p.followUp ? p.followUp.at : null;
 }
 
 function checkPlan(goal: string, at: number, now: number) {
@@ -95,16 +102,11 @@ export function createStore(db: Database.Database) {
         (newGoal || change.followUp.at !== old.followUp?.at)
       )
         checkPlan(p.goal, change.followUp.at, now);
-      const rescheduled =
-        change.schedule !== undefined || p.paused !== old.paused;
-      if (rescheduled)
-        p.nextAt =
-          p.paused || !p.schedule ? null : now + p.schedule.minutes * 60000;
       return persist(
         key,
         owner,
         p,
-        rescheduled || newGoal || change.followUp !== undefined,
+        p.paused !== old.paused || newGoal || change.followUp !== undefined,
       );
     },
   ).immediate;
@@ -138,7 +140,7 @@ export function createStore(db: Database.Database) {
   }).immediate;
 
   const pauseSql = `UPDATE bots SET due=NULL,pending=NULL,
-   settings=CASE WHEN json_valid(settings) THEN json_set(settings,'$.paused',json('true'),'$.nextAt',NULL)
+   settings=CASE WHEN json_valid(settings) THEN json_set(settings,'$.paused',json('true'))
    ELSE settings END WHERE thread=?`;
   const pause = db.prepare(pauseSql);
   const pauseDue = db.prepare(pauseSql + " AND owner=? AND due=?");
@@ -149,43 +151,19 @@ export function createStore(db: Database.Database) {
     "SELECT thread,owner,due FROM bots WHERE due<=? AND (due,thread)>(?,?) ORDER BY due,thread LIMIT 32",
   );
 
-  const advance = db.prepare(
-    "UPDATE bots SET settings=?,due=?,pending=? WHERE thread=? AND owner=? AND due=?",
+  const consume = db.prepare(
+    "UPDATE bots SET settings=?,due=NULL,pending=? WHERE thread=? AND owner=? AND due=?",
   );
   const claim = db.transaction(
     (key: string, owner: string, due: number, now: number) => {
       const p = read(key, owner);
-      if (nextDue(p) !== due || due > now) return null;
-      const tasks: {
-        kind: "check-in" | "follow-up";
-        at: number;
-        prompt: string;
-      }[] = [];
-      if (p.goal && p.followUp && p.followUp.at <= now) {
-        tasks.push({ kind: "follow-up", ...p.followUp });
-        p.followUp = null;
-      }
-      if (p.schedule && p.nextAt !== null && p.nextAt <= now) {
-        tasks.push({
-          kind: "check-in",
-          at: p.nextAt,
-          prompt: p.schedule.prompt,
-        });
-        const period = p.schedule.minutes * 60000;
-        p.nextAt += (1 + Math.floor((now - p.nextAt) / period)) * period;
-      }
-      if (!tasks.length) return null;
+      if (!p.followUp || nextDue(p) !== due || due > now) return null;
+      const task = p.followUp;
+      p.followUp = null;
       p.lastAt = now;
       p.lastResult = "Dispatch started · outcome unknown";
-      const claimed = advance.run(
-        JSON.stringify(p),
-        nextDue(p),
-        now,
-        key,
-        owner,
-        due,
-      );
-      return claimed.changes === 1 ? tasks.sort((a, b) => a.at - b.at) : null;
+      const claimed = consume.run(JSON.stringify(p), now, key, owner, due);
+      return claimed.changes === 1 ? task : null;
     },
   ).immediate;
 
@@ -193,7 +171,7 @@ export function createStore(db: Database.Database) {
     db.prepare(`UPDATE bots SET pending=NULL,settings=json_set(settings,'$.lastResult',?)
    WHERE thread=? AND owner=? AND pending=?`);
   const uncertain = db.prepare(`UPDATE bots SET pending=NULL,due=NULL,
-   settings=json_set(settings,'$.lastResult',?,'$.paused',json('true'),'$.nextAt',NULL)
+   settings=json_set(settings,'$.lastResult',?,'$.paused',json('true'))
    WHERE thread=? AND owner=? AND pending=?`);
   const remove = db.prepare("DELETE FROM bots WHERE thread=?");
   const looks = db.prepare(
@@ -233,7 +211,7 @@ export function createStore(db: Database.Database) {
     },
     unconfirmed(key: string, owner: string, started: number) {
       return (
-        uncertain.run("Check-in could not be confirmed", key, owner, started)
+        uncertain.run("Follow-up could not be confirmed", key, owner, started)
           .changes === 1
       );
     },
