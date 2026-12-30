@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   resolveThreadStatus,
-  useArchiveEnvironmentThreads,
   type SidebarProject,
   type SidebarThread,
   type ThreadListProps,
@@ -237,7 +236,7 @@ function WorkspaceRow({
   pullRequest: WorkspacePullRequest | undefined;
   onNavigate(): void;
 }) {
-  const archiveEnvironmentThreads = useArchiveEnvironmentThreads();
+  const threadsView = useService(ThreadsView);
   const [archiving, setArchiving] = useState(false);
   const target = resolveOpenThread(workspace, lastActiveThreadId);
   const chatCount = workspace.chats.length;
@@ -302,7 +301,8 @@ function WorkspaceRow({
                   const environmentId = workspace.environmentId;
                   if (environmentId === null || archiving) return;
                   setArchiving(true);
-                  void archiveEnvironmentThreads(environmentId)
+                  void threadsView
+                    .requestArchiveEnvironment(environmentId)
                     .catch(() => undefined)
                     .finally(() => setArchiving(false));
                 }}

@@ -1,6 +1,5 @@
-import { System } from "@get-bb/plugin";
+import { Device, System } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { copyToClipboard } from "@get-bb/plugin/ui";
 import { Sharing } from "@get-bb/plugin/bb-only";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -49,6 +48,7 @@ export function InviteForm({
   onDraft?(draft: { name: string; role: Role }): void;
   beforeInvite?(role: Role): Promise<unknown>;
 }) {
+  const device = useService(Device);
   const sharing = useService(Sharing);
   const address = useAddress();
   const [note, setNote] = useState("");
@@ -104,9 +104,9 @@ export function InviteForm({
             size="sm"
             className="shrink-0"
             onClick={() =>
-              void copyToClipboard({ text: made.link }).then(() =>
-                setCopied(true),
-              )
+              void device
+                .copyToClipboard({ text: made.link })
+                .then(() => setCopied(true))
             }
           >
             <Icon name={copied ? "Check" : "Copy"} className="size-3.5" />

@@ -7,13 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Ui, Shell, Navigate } from "@get-bb/plugin";
+import { Device, Ui, Shell, Navigate } from "@get-bb/plugin";
 import type {
   SetupFailureDetail,
   SetupGuideSectionProps,
 } from "@get-bb/plugin/bb-only";
 import { CallError, useEvent, useService } from "@get-bb/plugin/app";
-import { copyToClipboard } from "@get-bb/plugin/ui";
 import { mobileAppDownloads } from "@bb/domain";
 import {
   encodeMobilePairingPayload,
@@ -265,6 +264,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
     [],
   );
 
+  const device = useService(Device);
   const selectUrl = useCallback(() => {
     const element = urlRef.current;
     if (element === null) return;
@@ -277,7 +277,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
   }, []);
 
   const copy = useCallback(() => {
-    void copyToClipboard({ text: url }).then((copied) => {
+    void device.copyToClipboard({ text: url }).then((copied) => {
       if (!copied) {
         selectUrl();
         setCopyState("manual");
@@ -287,7 +287,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopyState("idle"), 1500);
     });
-  }, [url, selectUrl]);
+  }, [device, url, selectUrl]);
 
   return (
     <div className="flex max-w-xl items-center gap-1 rounded-lg border border-border bg-surface-recessed py-1 pl-3.5 pr-1">
@@ -328,6 +328,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
 }
 
 function QuietCopyButton({ text, label }: { text: string; label: string }) {
+  const device = useService(Device);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -337,13 +338,13 @@ function QuietCopyButton({ text, label }: { text: string; label: string }) {
     [],
   );
   const copy = useCallback(() => {
-    void copyToClipboard({ text }).then((written) => {
+    void device.copyToClipboard({ text }).then((written) => {
       if (!written) return;
       setCopied(true);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopied(false), 1500);
     });
-  }, [text]);
+  }, [device, text]);
   return (
     <Button
       type="button"

@@ -1,4 +1,5 @@
 import {
+  Device,
   Ui,
   Shell,
   Workspace,
@@ -33,6 +34,7 @@ import {
 
 export default definePlugin({
   inject: [
+    Device,
     Ui,
     Shell,
     Workspace,

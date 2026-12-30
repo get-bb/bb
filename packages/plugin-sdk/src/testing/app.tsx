@@ -4275,7 +4275,12 @@ export function renderSlot<
       () => ({
         navigate,
         composer: composerHandle,
-        threadRequests: recordThreadRequests(threadRequestCalls),
+        threadRequests: {
+          ...recordThreadRequests(threadRequestCalls),
+          requestArchiveEnvironment: async (id: string) => {
+            environmentArchiveCalls.push(id);
+          },
+        },
       }),
     ),
     rpcQueryHost,

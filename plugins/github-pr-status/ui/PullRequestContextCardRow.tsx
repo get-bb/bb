@@ -1,8 +1,6 @@
-import { ThreadsView, Shell } from "@get-bb/plugin";
-import {
-  copyToClipboard,
-  type ThreadContextCardProps,
-} from "@get-bb/plugin/ui";
+import { useService } from "@get-bb/plugin/app";
+import { Device, ThreadsView, Shell } from "@get-bb/plugin";
+import { type ThreadContextCardProps } from "@get-bb/plugin/ui";
 import { useRef, useState } from "react";
 import {
   getThreadContextCardMenuOffsets,
@@ -179,12 +177,13 @@ export function usePullRequestRowHandlers(
   environmentId: string,
   pullRequest: PullRequest,
 ): PullRequestRowHandlers {
+  const device = useService(Device);
   const onOpen = useOpenPullRequest(pullRequest.url);
   const actions = usePullRequestActions(environmentId);
   return {
     isPending: actions.isPending,
     onOpen,
-    onCopyLink: () => void copyToClipboard({ text: pullRequest.url }),
+    onCopyLink: () => void device.copyToClipboard({ text: pullRequest.url }),
     onMarkReady: () => void actions.markReady(),
     onMarkDraft: () => void actions.markDraft(),
     onMerge: (method) => void actions.merge(method),

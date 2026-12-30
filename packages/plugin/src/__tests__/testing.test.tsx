@@ -13,6 +13,8 @@ import {
   Shell,
   Storage,
   ThreadsView,
+  Ui,
+  Workspace,
   defineService,
   method,
   state,
@@ -33,7 +35,6 @@ import {
   makeDispatchContext,
   startPlugin,
 } from "../testing/index.js";
-import { Markdown, useBbContext } from "../ui.js";
 
 const Notes = defineService("notes", {
   count: state({ output: z.number() }),
@@ -122,20 +123,28 @@ it("reads what an app adds to bb as it was written, and renders it", async () =>
   const toThread = vi.fn();
   function Page({ subPath }: { subPath: string }) {
     const notes = useService(Notes);
-    const { projectId } = useBbContext();
+    const { projectId } = Workspace.usePlace();
     const count = useObserve(notes.count());
     return (
       <>
         <button onClick={() => void notes.add("one")}>
           {subPath + " " + String(projectId) + " " + String(count.data ?? "-")}
         </button>
-        <Markdown content="**Hi**" />
+        <Ui.Markdown content="**Hi**" />
       </>
     );
   }
   const app = await loadPluginApp(
     defineApp({
-      inject: [Interactions, Navigate, Notes, Shell, ThreadsView],
+      inject: [
+        Interactions,
+        Navigate,
+        Notes,
+        Shell,
+        ThreadsView,
+        Ui,
+        Workspace,
+      ],
       apply({ effect, interactions, navigate, shell, threadsView }) {
         shell.navPanel.add({
           id: "page",

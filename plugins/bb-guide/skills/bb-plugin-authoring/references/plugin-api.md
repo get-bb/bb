@@ -17,14 +17,14 @@ those the same way they use bb's.
 | `@get-bb/plugin`                 | everywhere    | `defineService`, its members, and bb's stable services |
 | `@get-bb/plugin/server`          | the bb server | state, rules, commands, agent tools                    |
 | `@get-bb/plugin/app`             | the bb app    | `definePlugin` for the page, and the hooks             |
-| `@get-bb/plugin/ui`              | the bb app    | bb's own components and view hooks                     |
+| `@get-bb/plugin/ui`              | the bb app    | types and small functions for your UI                  |
 | `@get-bb/plugin/host`            | each machine  | files and processes on that machine                    |
 | `@get-bb/plugin/process`         | each machine  | start programs that bb finds on the user's PATH        |
 | `@get-bb/plugin/provider-bridge` | each machine  | connect a model provider, also `/acp` and `/testing`   |
 | `@get-bb/plugin/testing`         | your tests    | `startPlugin`, `fakeService`                           |
 
 Declare `@get-bb/plugin` in `dependencies`. Git installs leave out
-`devDependencies`. Set `engines.bbPluginSdk` to `>=0.6.330` or higher.
+`devDependencies`. Set `engines.bbPluginSdk` to `>=0.6.354` or higher.
 
 ## Server entry
 
@@ -322,7 +322,7 @@ export default definePlugin({
 - The input of an action, such as a command's `run`, has what the person clicked and
   the side `panel`. For everything else, use the services on `ctx`.
 - `ctx.composer.active()` is the composer the person is using, or null: the same object
-  as `useComposer()`. Actions of a message or composer get their `composer` as input.
+  as `Composer.useCurrent()`. Actions of a message or composer get their `composer` as input.
 - `ctx.threadsView.requestArchive(ids)` and `requestDelete(ids)` do what bb's own
   menus do, with the confirmation and Undo. `ctx.threads.archive(id)` just archives.
 

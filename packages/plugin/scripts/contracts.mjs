@@ -13,6 +13,8 @@ import ts from "typescript";
 
 const plainFields = "the fields have no experimental_ in their names";
 const serviceMembers = "a service can also have components and hooks";
+/** What `@get-bb/plugin/ui` had before bb's services had components and hooks. */
+const nowInServices = `BranchPicker CollapsibleStackCard ComposerRoot DetailRow Diff FailedVoiceRecordings FileLink FilePreview FollowUpComposer Icon ImageLightbox InfoList InfoListRow InfoSection Markdown NewThreadComposer PanelTabIcon PermissionModePicker PluginIcon PromptMentionIcon ProviderIcon ProviderModelPicker ShortcutHint SidebarNavigationIcon SourceCode ThreadActionsContextMenu ThreadActionsMenu ThreadChat ThreadContextCardRow ThreadInfo ThreadInfoEnvironmentRows ThreadRowMetadata ThreadStatusGlyph ThreadTitle ThreadTitleText UrlLink VoiceInputButton VoiceInputTextarea VoiceRecordingBar WideBlock copyToClipboard getApplicationLinkApprovals hasServers revokeApplicationLinkApproval saveFile showErrorToast useActiveComposer useAppPanel useArchiveEnvironmentThreads useBbContext useBranches useCanOpenFileExternally useCheckoutState useCodeTheme useCommandShortcut useComposer useComposerCommandSearch useComposerContributions useComposerMentionSearch useComposerRenderer useComposers useConversationOutline useEnvironment useEnvironmentProviders useExperiment useFixedTabTarget usePanelTabs usePluginId useProviderIconLabel useQuestionFormHost useRealtimeConnectionState useServers useSettings useSidebarNavigation useSidebarNavigationSplit useSidebarSplitLayout useSidebarThreadDraft useSidebarThreadDraftIds useSidebarThreadRowStatus useSidebarThreadRowStatuses useSidebarThreadShortcut useSidebarThreadSplit useSidebarThreads useTabVisible useThreadActionRegistrations useThreadActions useThreadExtensionState useThreadStorageFiles useThreadTitleDisplayText useTimelineViewport`;
 const accessProblems =
   "problem can also say that sharing is off or that the person was removed";
 const oneSnapshot =
@@ -36,6 +38,14 @@ const api = {
   types: (scope) => `${scope}/plugin/dist/contract`,
   // What changed on purpose after a preview. A released 1.0 gets no exceptions.
   accepted: {
+    ...Object.fromEntries(
+      nowInServices
+        .split(" ")
+        .map((name) => [
+          `@get-bb/plugin/ui: ${name}`,
+          "one of bb's services has it, such as Ui",
+        ]),
+    ),
     "app.Shell":
       "a tab's action gets its own input, and bb's services from ctx",
     "@get-bb/plugin/server: matchFileName": "it is in @get-bb/plugin",

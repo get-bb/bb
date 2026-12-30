@@ -9,7 +9,7 @@ for review; no removal date follows from this document.
 | `@get-bb/plugin` 1.x | Preview, `bb plugin new --preview-api` | From 1.0: source and bundles written for any release of the same major version |
 | `@get-bb/plugin-sdk` | Default for `bb plugin new`            | Source and bundles, unrebuilt; `bb plugin migrate --api` lists what to change  |
 
-A plugin that uses `@get-bb/plugin` needs `engines.bbPluginSdk` of `>=0.6.330`,
+A plugin that uses `@get-bb/plugin` needs `engines.bbPluginSdk` of `>=0.6.354`,
 the first bb that can load it. The rest of this page covers plugins built with
 `@get-bb/plugin-sdk`.
 

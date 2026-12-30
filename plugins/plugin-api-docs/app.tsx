@@ -1,8 +1,8 @@
-import { Navigate, Shell, type Client, Plugins } from "@get-bb/plugin";
+import { Device, Navigate, Shell, type Client, Plugins } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { PluginBrandIcon } from "@/components/ui/plugin-icon";
 import { useCallback, useEffect, useState } from "react";
-import { copyPluginSurfaceAgentReference } from "./src/agent-reference";
+import { pluginSurfaceAgentClipboardContent } from "./src/agent-reference";
 import { firstPartyPluginId } from "./src/plugin-icons";
 import { ProductMap } from "./src/product-map";
 
@@ -64,6 +64,7 @@ function usePluginReferences(): ReadonlyMap<string, PluginReference> {
 function PluginApiMapPage({ subPath }: { subPath: string }) {
   const plugins = usePluginReferences();
   const bbNavigate = useService(Navigate);
+  const device = useService(Device);
   const pluginPageHref = useCallback(
     (displayName: string) => {
       const id = firstPartyPluginId(displayName);
@@ -108,7 +109,9 @@ function PluginApiMapPage({ subPath }: { subPath: string }) {
           renderPluginIcon={renderPluginIcon}
           initialSlideId={subPath.split("/")[0] || undefined}
           onSlideChange={onSlideChange}
-          onCopyForAgent={copyPluginSurfaceAgentReference}
+          onCopyForAgent={(surface) =>
+            device.copyToClipboard(pluginSurfaceAgentClipboardContent(surface))
+          }
         />
       </div>
     </div>
@@ -116,7 +119,7 @@ function PluginApiMapPage({ subPath }: { subPath: string }) {
 }
 
 export default definePlugin({
-  inject: [Navigate, Plugins, Shell],
+  inject: [Device, Navigate, Plugins, Shell],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "plugin-api",

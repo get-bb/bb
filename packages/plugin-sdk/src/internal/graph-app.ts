@@ -12,7 +12,7 @@ import type {
   AppOutletEntries,
   CollectingAppSlots,
 } from "./app-slots.js";
-import { coreParts } from "./core-parts.js";
+import { coreCalls, coreParts } from "./core-parts.js";
 import { plainData } from "./plain-data.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
@@ -235,6 +235,10 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
             key,
           ) as unknown,
       });
+    const own: object = {
+      ...(Reflect.get(coreCalls, service.id) as object | undefined),
+      ...slots,
+    };
     const calls = appCalls(service.id, client.products, signal);
     if (service.id === "threads")
       return Object.freeze({
@@ -244,8 +248,9 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     if (service.id === "interactions")
       return Object.freeze({ render: register });
     const key = coreClients[service.id];
-    const own = key && client.products?.[key];
-    const product = own && service.id !== "workspace" ? observed(own) : own;
+    const found = key && client.products?.[key];
+    const product =
+      found && service.id !== "workspace" ? observed(found) : found;
     if (calls && !key) return calls;
     if (service.id === "workspace" && calls && product)
       return workspaceInApp(product as AppWorkspace, calls as Workspace);
@@ -261,12 +266,12 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     if (key && !product)
       throw new Error(`"${service.id}" is not available in this app`);
     if (!product) {
-      if (!Object.keys(slots).length && !Object.hasOwn(coreParts, service.id))
+      if (!Object.keys(own).length && !Object.hasOwn(coreParts, service.id))
         throw new Error(`"${service.id}" has nothing for an app entry`);
-      return Object.freeze(slots);
+      return Object.freeze(own);
     }
-    return Object.keys(slots).length
-      ? wrapAppAction(product, (inner) => Object.freeze({ ...inner, ...slots }))
+    return Object.keys(own).length
+      ? wrapAppAction(product, (inner) => Object.freeze({ ...inner, ...own }))
       : product;
   }
 

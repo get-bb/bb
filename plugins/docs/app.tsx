@@ -1,4 +1,5 @@
 import {
+  Device,
   Ui,
   Composer,
   Workspace,
@@ -14,7 +15,6 @@ import {
   useService,
 } from "@get-bb/plugin/app";
 import {
-  copyToClipboard,
   type FileLinkProps,
   type ThreadActionTabProps,
   type FileOpenerProps,
@@ -1089,8 +1089,9 @@ function InlineDocument({
     ((proposal.status === "accepted" && proposal.resolvedSha256 === sha256) ||
       (proposal.status === "rejected" && proposal.baseSha256 === sha256));
   const redo = proposal?.status === "undone" && proposal.baseSha256 === sha256;
+  const device = useService(Device);
   const copy = async () => {
-    if (await copyToClipboard({ text: state.draft })) {
+    if (await device.copyToClipboard({ text: state.draft })) {
       toast.success("Document copied");
     } else {
       toast.error("Could not copy the document");
@@ -2672,7 +2673,7 @@ function NotesNavigationPanel(props: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [Ui, Composer, Workspace, Docs, Navigate, Shell, ThreadsView],
+  inject: [Device, Ui, Composer, Workspace, Docs, Navigate, Shell, ThreadsView],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "docs",

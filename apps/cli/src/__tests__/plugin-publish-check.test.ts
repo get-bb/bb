@@ -333,7 +333,7 @@ describe("bb plugin publish --check", () => {
   });
   it("rejects the parts that only bb's own plugins may use", async () => {
     await writePlugin(root, {
-      engines: { bbPluginSdk: ">=0.6.330" },
+      engines: { bbPluginSdk: ">=0.6.354" },
       dependencies: { "@get-bb/plugin": "1.0.0-rc.4" },
     });
     await writeFile(

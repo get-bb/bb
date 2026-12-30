@@ -2317,7 +2317,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Open slots in its own UI that other plugins add to",
         ],
         reference: [
-          "Import definePlugin and the hooks from @get-bb/plugin/app, and components from @get-bb/plugin/ui.",
+          "Import definePlugin, useService and useObserve from @get-bb/plugin/app. bb's components and hooks are in its services: inject Ui, then draw <Ui.Markdown content={text} />.",
           'inject: [Shell], then ctx.shell.navPanel.add({ id: "notes", title: "Notes", icon: "Note", path: "notes", component: NotesPage }).',
           "In a component: const notes = useObserve(useService(Notes).list()). Every value has a status, data and error. useObserveKeys follows many keys of one state.",
           'useMutation(notes.write, { optimistic }) shows the change at once. useRefresh reads again on request. useEvent(Notes, "written", handler) listens.',

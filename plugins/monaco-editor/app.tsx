@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ui, Shell } from "@get-bb/plugin";
+import { Device, Ui, Shell } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { type FileOpenerProps } from "@get-bb/plugin/ui";
 import type * as MonacoNs from "monaco-editor";
@@ -636,7 +636,7 @@ function NoticeAction({
 }
 
 export default definePlugin({
-  inject: [Ui, MonacoEditor, Shell],
+  inject: [Device, Ui, MonacoEditor, Shell],
   apply(ctx) {
     ctx.shell.fileOpener.add({
       id: "monaco",
@@ -651,7 +651,7 @@ export default definePlugin({
         id: command.id,
         title: command.title,
         isAvailable: () => isCommandAvailable(command),
-        run: () => runEditorCommand(command),
+        run: () => runEditorCommand(command, ctx.device),
       });
     }
   },

@@ -1,7 +1,6 @@
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
-  hasServers,
   type Server,
   type SidebarFooterDisclosureProps,
 } from "@get-bb/plugin/ui";
@@ -148,7 +147,7 @@ function ServerAction({
 export default definePlugin({
   inject: [Shell],
   apply(ctx) {
-    if (!hasServers()) return;
+    if (!ctx.shell.hasServers()) return;
     ctx.shell.sidebarFooter.add({
       kind: "disclosure",
       id: "servers",

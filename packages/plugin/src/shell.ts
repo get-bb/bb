@@ -1,3 +1,4 @@
+import type { CoreCalls } from "@get-bb/plugin-sdk/internal/core-parts";
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
 import type { Local, NativeSlot, Service } from "./contract.js";
 import { declare, type PartNames, type PartsOf } from "./core.js";
@@ -6,7 +7,8 @@ type Entry<K extends keyof Core.SlotRegistrations> = NativeSlot<
   (entry: Core.SlotRegistrations[K]) => void
 >;
 
-type ShellMembers = {
+type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
+type ShellMembers = Calls<CoreCalls["shell"]> & {
   /** A page with an entry in the navigation. */
   readonly navPanel: Entry<"@bb/navigation">;
   readonly settingsSection: Entry<"@bb/settingsSection">;
@@ -70,7 +72,6 @@ export const Shell = declare(
   "app",
 ) as unknown as Service<"shell", ShellMembers, "app"> & PartsOf<"shell">;
 
-type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
 type ThreadsViewMembers = Calls<Core.ThreadRequests> & {
   readonly action: NativeSlot<
     <Data = undefined>(entry: Core.ThreadActionRegistration<Data>) => void
@@ -196,7 +197,11 @@ export const Navigate = declare(
   "navigate",
   { useCanOpenFile: "reactHook" } satisfies PartNames<"navigate">,
   "app",
-) as unknown as Service<"navigate", Calls<Core.Navigation>, "app"> &
+) as unknown as Service<
+  "navigate",
+  Calls<Core.Navigation & CoreCalls["navigate"]>,
+  "app"
+> &
   PartsOf<"navigate">;
 
 /** bb's look: what a plugin draws with to fit in. */
@@ -223,3 +228,10 @@ export const Ui = declare(
   } satisfies PartNames<"ui">,
   "app",
 ) as unknown as Service<"ui", {}, "app"> & PartsOf<"ui">;
+
+/** The device that the app runs on: its clipboard, its files and bb's error messages. */
+export const Device = declare("device", {}, "app") as unknown as Service<
+  "device",
+  Calls<CoreCalls["device"]>,
+  "app"
+>;

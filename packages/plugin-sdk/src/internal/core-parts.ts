@@ -1,4 +1,10 @@
 import {
+  experimental_copyToClipboard,
+  experimental_getApplicationLinkApprovals,
+  experimental_hasServers,
+  experimental_revokeApplicationLinkApproval,
+  experimental_saveFile,
+  experimental_showErrorToast,
   ThreadTitle,
   UrlLink,
   experimental_BranchPicker,
@@ -402,3 +408,26 @@ export const coreParts = {
   },
 };
 export type CoreParts = typeof coreParts;
+
+/** Calls of bb's app services that ask the device that the app runs on. */
+export const coreCalls = {
+  device: {
+    /** Copy text, rich text or an image. Resolves to false when the device refused. */
+    copyToClipboard: experimental_copyToClipboard,
+    /** Save a file, as bb's own downloads do. */
+    saveFile: experimental_saveFile,
+    /** Show an error the way bb does, with its message or with `fallbackMessage`. */
+    showErrorToast: experimental_showErrorToast,
+  },
+  navigate: {
+    /** The schemes of apps that a person lets links open on this device. */
+    linkApprovals: experimental_getApplicationLinkApprovals,
+    /** Take one of them back, or all of them with null. */
+    revokeLinkApproval: experimental_revokeApplicationLinkApproval,
+  },
+  shell: {
+    /** Whether a person can switch between servers, so in the desktop and mobile apps. */
+    hasServers: experimental_hasServers,
+  },
+};
+export type CoreCalls = typeof coreCalls;

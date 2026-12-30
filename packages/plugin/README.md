@@ -113,6 +113,9 @@ A service is on `ctx` under its ID in camel case: `notes/search` is
 | `component` | a component to draw: `<TasksView.TaskChip />`          |
 | `reactHook` | a React hook to call: `TasksView.useTask(id)`          |
 
+bb's own components and hooks come from its services in the same way. Add `Ui`
+to `inject` of your app entry, then draw `<Ui.Markdown content={text} />`.
+
 A slot can also be a part of your UI that another plugin draws instead:
 
 ```tsx
