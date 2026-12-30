@@ -86,6 +86,77 @@ async function collectGarbage(): Promise<void> {
 }
 
 describe("createServerClient", () => {
+  it.each([true, false])(
+    "uses the same receipt id after an uncertain delivery only if enabled: %s",
+    async (enabled) => {
+      const fetchFn = vi
+        .fn<FetchFn>()
+        .mockResolvedValueOnce(
+          Response.json(
+            {
+              sessionId: "s",
+              machineEnvironment: { revision: 0, entries: [] },
+              idleProviderSessionTimeoutMinutes: 30,
+              heartbeatIntervalMs: 5000,
+              leaseTimeoutMs: 30000,
+              reconnectGraceMs: 30000,
+              endedInteractiveRequests: [],
+              serverRoutes: { serverId: "srv", routes: [] },
+            },
+            {
+              status: 201,
+              headers: enabled ? { "x-bb-event-socket": "v1" } : {},
+            },
+          ),
+        )
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(
+          Response.json({ acceptedEvents: [], rejectedEvents: [] }),
+        );
+      const sendEventBatch = vi.fn(
+        async (_sessionId: string, _id: string, _groups: string) => undefined,
+      );
+      const client = createServerClient({
+        fetchFn,
+        sendEventBatch,
+        getSessionId: () => "s",
+        hostKey: "test",
+        logger: createLogger(),
+        ...anchorRoutes("https://test.getbb.app", {
+          "x-bb-connect-machine": "test",
+        }),
+      });
+      await client.openSession({
+        hostId: "host-1",
+        hostName: "Host",
+        dataDir: "/tmp/bb",
+        instanceId: "instance-1",
+        localApiPort: null,
+        turnCommandThreadIds: [],
+        activeThreads: [],
+        openThreadWork: [],
+        undeliveredEventThreadIds: [],
+        loadedEnvironments: [],
+        runningTerminalIds: [],
+      });
+      const event = {
+        threadId: "thr",
+        event: {
+          type: "turn/started",
+          threadId: "thr",
+          providerThreadId: "p",
+          scope: { kind: "turn", turnId: "turn" },
+        },
+      } as const;
+      await expect(client.postEvents([event])).rejects.toThrow("offline");
+      await client.postEvents([event]);
+      expect(sendEventBatch).toHaveBeenCalledTimes(enabled ? 1 : 0);
+      const id = enabled ? sendEventBatch.mock.calls[0]?.[1] : null;
+      for (const [, init] of fetchFn.mock.calls.slice(1))
+        expect(new Headers(init?.headers).get("x-bb-event-batch-id")).toBe(id);
+      expect(client.pendingEventBatchId?.(event)).toBeUndefined();
+    },
+  );
   it("narrows a protocol update retry request from error details", async () => {
     const fetchFn = vi.fn<FetchFn>(async () =>
       Response.json(

@@ -51,6 +51,7 @@ export type HostDaemonServerTerminalMessage = Exclude<
   | { type: "interactive-requests.end" }
   | { type: "server.moved" }
   | { type: "session-close" }
+  | { type: "events.result" }
   | { type: "heartbeat-ack" }
   | { type: "machine-environment.replace" }
   | { type: "provider-session-policy.replace" }

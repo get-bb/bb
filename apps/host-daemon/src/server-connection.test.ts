@@ -323,6 +323,34 @@ function sessionFailure(status: number) {
 }
 
 describe("ServerConnection", () => {
+  it("correlates event receipts and releases pending requests on shutdown", async () => {
+    const { connection, webSocket } = createConnectionFixture({
+      serverHeaders: { "x-bb-connect-machine": "test" },
+    });
+    await connection.start();
+    const socket = webSocket.sockets[0]!;
+    const requestId = "00000000-0000-4000-8000-000000000001";
+    expect(connection.postEventBatch("wrong", requestId, "[]")).toBeUndefined();
+    expect(
+      connection.postEventBatch("session-1", requestId, "x".repeat(32769)),
+    ).toBeUndefined();
+    const pending = connection.postEventBatch("session-1", requestId, "[]");
+    expect(webSocket.sentMessages(socket)).toContainEqual({
+      type: "events.submit",
+      requestId,
+      groups: "[]",
+    });
+    webSocket.deliver(socket, {
+      type: "events.result",
+      requestId,
+      status: 200,
+      body: "{}",
+    });
+    expect((await pending)?.status).toBe(200);
+    const abandoned = connection.postEventBatch("session-1", requestId, "[]");
+    await connection.shutdown();
+    expect(await abandoned).toBeUndefined();
+  });
   it.each([-9, 9])(
     "keeps fast retries across a %ih wall clock step",
     async (hours) => {

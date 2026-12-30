@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { threadScope } from "@bb/domain";
+import { seedThreadFixture } from "../helpers/seed.js";
 import { getSessionById } from "@bb/db";
 import {
   buildHostDaemonWebSocketProtocols,
@@ -134,6 +137,64 @@ function listFilesRequest(
 }
 
 describe("daemon session resume", () => {
+  it("acknowledges stored events once across a resumed socket and a lost-reply HTTP retry", async () => {
+    vi.stubEnv("BB_DAEMON_WS_EVENTS", "1");
+    try {
+      server = await startTestServer();
+      const running = server;
+      const { thread, session } = seedThreadFixture(running, {
+        session: { id: HOST_ID },
+      });
+      const first = await connect(server.baseUrl, session.id, null);
+      const requestId = randomUUID();
+      const eventGroups = [
+        {
+          threadId: thread.id,
+          events: [
+            {
+              type: "thread/identity",
+              threadId: thread.id,
+              providerThreadId: "provider-ws",
+              scope: threadScope(),
+            },
+          ],
+        },
+      ];
+      const batch = {
+        type: "events.submit",
+        requestId,
+        groups: JSON.stringify(eventGroups),
+      };
+      sendFrame(first, 1, 0, batch);
+      const receipt = (client: DaemonClient) =>
+        client.frames.find((frame) => frame.message?.type === "events.result")
+          ?.message;
+      await vi.waitFor(() =>
+        expect(receipt(first)).toMatchObject({ requestId, status: 200 }),
+      );
+      const result = receipt(first);
+      expect(JSON.parse(String(result?.body)).acceptedEvents).toHaveLength(1);
+      first.socket.terminate();
+      await first.closed;
+      const resumed = await connect(server.baseUrl, session.id, 0);
+      await vi.waitFor(() => expect(receipt(resumed)).toEqual(result));
+      const retry = async (groups: unknown) =>
+        fetch(running.baseUrl + "/internal/session/events", {
+          method: "POST",
+          headers: {
+            authorization: AUTHORIZATION,
+            "content-type": "application/json",
+            "x-bb-event-batch-id": requestId,
+          },
+          body: JSON.stringify({ sessionId: session.id, eventGroups: groups }),
+        });
+      const response = await retry(eventGroups);
+      expect(await response.text()).toEqual(result?.body);
+      expect((await retry([])).status).toBe(409);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("keeps the session and in-flight host RPCs across a dropped socket and replays what the server sent meanwhile", async () => {
     server = await startTestServer();
     const running = server;

@@ -321,6 +321,36 @@ describe("event sink", () => {
     },
   );
 
+  it("retries a keyed batch intact before newer events on its threads", async () => {
+    const sent = new WeakSet<object>();
+    const postEvents = acceptingPostEvents().mockImplementationOnce(
+      async (events) => {
+        for (const event of events) sent.add(event);
+        throw new Error("Lost receipt");
+      },
+    );
+    const sink = createEventSink({
+      isSessionOpen: () => true,
+      logger: createLogger(),
+      postEvents,
+      pendingBatchId: (event) => (sent.has(event) ? "batch" : undefined),
+    });
+    try {
+      for (const threadId of ["one", "two"])
+        sink.emit({ threadId, event: systemErrorEvent(threadId) });
+      await sink.flush();
+      sink.emit({ threadId: "one", event: systemErrorEvent("one") });
+      await sink.flush();
+      expect(
+        postEvents.mock.calls.map(([events]) =>
+          events.map((event) => event.threadId),
+        ),
+      ).toEqual([["one", "two"], ["one", "two"], ["one"]]);
+      expect(sink.listUndeliveredThreadIds()).toEqual([]);
+    } finally {
+      await sink.dispose();
+    }
+  });
   it("keeps retrying a batch that fails for a retryable reason", async () => {
     const postEvents = vi
       .fn<CreateEventSinkOptions["postEvents"]>()

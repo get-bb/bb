@@ -32,6 +32,7 @@ export interface CreateEventSinkOptions {
   isSessionOpen: () => boolean;
   logger: Pick<HostDaemonLogger, "debug" | "error" | "warn">;
   now?: () => number;
+  pendingBatchId?: (event: HostDaemonEventEnvelope) => string | undefined;
   postEvents: (events: HostDaemonEventEnvelope[]) => Promise<EventPostResult>;
 }
 
@@ -305,11 +306,15 @@ export function createEventSink(options: CreateEventSinkOptions): EventSink {
   function takeEligibleBatch(): QueuedEvent[] {
     const batch: QueuedEvent[] = [];
     let kept = 0;
+    let batchId: string | undefined;
     for (const queued of queue) {
+      const pending = options.pendingBatchId?.(queued.envelope);
       if (
         batch.length < MAX_EVENTS_PER_POST &&
+        (batch.length === 0 || pending === batchId) &&
         !inFlightByThreadId.has(queued.envelope.threadId)
       ) {
+        batchId = pending;
         batch.push(queued);
       } else {
         queue[kept] = queued;

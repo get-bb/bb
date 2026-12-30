@@ -1,3 +1,4 @@
+import { DAEMON_EVENT_BATCH_ID_HEADER } from "@bb/host-daemon-contract";
 import {
   getOrCreateServerId,
   listThreadIdsWithProvisioningQueueWaitsForProvider,
@@ -1208,11 +1209,27 @@ export function createApp(
           context.req.query(HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM) ?? null,
         sessionId: context.req.query("sessionId") ?? null,
       });
+      const auth = context.req.header("authorization");
       const events = createDaemonSocketEvents(
         deps,
         target,
         pluginService,
         serverMove,
+        process.env.BB_DAEMON_WS_EVENTS === "1" && auth
+          ? async (id, groups) =>
+              app.request("/internal/session/events", {
+                method: "POST",
+                headers: {
+                  authorization: auth,
+                  "content-type": "application/json",
+                  [DAEMON_EVENT_BATCH_ID_HEADER]: id,
+                },
+                body: JSON.stringify({
+                  sessionId: target.sessionId,
+                  eventGroups: JSON.parse(groups),
+                }),
+              })
+          : undefined,
       );
       return {
         onOpen: (_event, socket) => events.onOpen(socket),

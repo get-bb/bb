@@ -1,4 +1,6 @@
 import {
+  DAEMON_EVENT_SOCKET_CONCURRENCY,
+  DAEMON_EVENT_SOCKET_LIMIT,
   HOST_DAEMON_PROTOCOL_VERSION,
   HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM,
   HOST_DAEMON_WS_RESUME_REJECTED_CLOSE_CODE,
@@ -246,6 +248,41 @@ export class ServerConnection {
       websocket.onclose = null;
       websocket.close(1000, HOST_DAEMON_WS_SHUTDOWN_CLOSE_REASON);
     }
+  }
+
+  private readonly eventReplies = new Map<
+    string,
+    (response: Response | undefined) => void
+  >();
+
+  postEventBatch(
+    sessionId: string,
+    requestId: string,
+    groups: string,
+  ): Promise<Response | undefined> | undefined {
+    const socket = this.connectedWebSocket();
+    if (
+      !socket ||
+      this.sessionId !== sessionId ||
+      !this.options.routes.activeUsesConnect() ||
+      this.sendQueue.hasControl ||
+      !this.streamWriteAllowed(socket) ||
+      this.eventReplies.size >= DAEMON_EVENT_SOCKET_CONCURRENCY ||
+      this.eventReplies.has(requestId) ||
+      Buffer.byteLength(groups) > DAEMON_EVENT_SOCKET_LIMIT
+    )
+      return;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(undefined), 15_000);
+      const finish = (response: Response | undefined) => {
+        clearTimeout(timer);
+        this.eventReplies.delete(requestId);
+        resolve(response);
+      };
+      this.eventReplies.set(requestId, finish);
+      if (!this.sendMessage({ type: "events.submit", requestId, groups }))
+        finish(undefined);
+    });
   }
 
   sendMessage(message: HostDaemonDaemonWsMessage): boolean {
@@ -863,6 +900,7 @@ export class ServerConnection {
   }
 
   private abandonSession(): void {
+    for (const finish of this.eventReplies.values()) finish(undefined);
     this.clearResumeDeadline();
     this.sendQueue.clear();
     this.streamWindow.reset();
@@ -959,6 +997,17 @@ export class ServerConnection {
         return;
       }
       this.handleInvalidServerMessage({ data, error: message.error });
+      return;
+    }
+
+    if (message.data.type === "events.result") {
+      const { requestId, status, body } = message.data;
+      this.eventReplies.get(requestId)?.(
+        new Response(body, {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+      );
       return;
     }
 
