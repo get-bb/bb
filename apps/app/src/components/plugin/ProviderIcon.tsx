@@ -126,11 +126,15 @@ export function ProviderIcon({
         }}
       />
     );
-  const CustomIcon = slot?.icon;
+  const CustomIcon =
+    slot !== undefined && !ancestors.includes(providerKey)
+      ? slot.icon
+      : undefined;
   return (
     <span
       className={cn(
-        "inline-flex size-6 min-h-max min-w-max shrink-0 items-center justify-center",
+        "inline-flex size-6 shrink-0 items-center justify-center",
+        CustomIcon === undefined && "min-h-max min-w-max",
         className,
       )}
       style={
@@ -144,9 +148,7 @@ export function ProviderIcon({
       aria-label={ariaLabel}
       aria-hidden={ariaHidden ?? (ariaLabel ? undefined : true)}
     >
-      {slot !== undefined &&
-      CustomIcon !== undefined &&
-      !ancestors.includes(providerKey) ? (
+      {slot !== undefined && CustomIcon !== undefined ? (
         <ProviderIconAncestors.Provider value={[...ancestors, providerKey]}>
           <ProviderIconErrorBoundary
             key={`${slot.pluginId}:${slot.generation}:${providerKey}`}
