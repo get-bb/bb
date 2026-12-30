@@ -77,7 +77,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     });
     expect([bots.status, bots.statusDetail]).toEqual(["running", null]);
     const plugin = () =>
-      harness.pluginService.list().find((p) => p.id === "bots");
+      harness.pluginService.list().find((p) => p.id === "bb--bots");
     const off = { providerIds: [], services: [], cliCommand: null };
     const enable = async (changes: { bbHarness?: boolean; bots?: boolean }) => {
       const answer = await harness.app.request("/api/v1/settings/experiments", {
@@ -87,19 +87,19 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       });
       expect(answer.status).toBe(200);
     };
-    expect(harness.deps.providerRegistry.get("bots")).toBeFalsy();
+    expect(harness.deps.providerRegistry.get("bb--bots")).toBeFalsy();
     await enable({ bbHarness: true });
     expect(harness.deps.providerRegistry.get("bb-harness")).toBeTruthy();
     expect(plugin()).toMatchObject(off);
     await enable({ bots: true });
     expect(plugin()).toMatchObject({
-      providerIds: ["bots"],
+      providerIds: ["bb--bots"],
       services: [{ name: "check-ins" }],
       cliCommand: { name: "bots" },
     });
     const thread = await createServerPlacedThread(
       harness,
-      "bots",
+      "bb--bots",
       "hello Moss",
     );
     await waitForTimeline(harness, thread.id, "echo: hello Moss", 10000);
@@ -116,7 +116,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     expect(first.options?.sessionId).toBeTruthy();
     const call = (member: string, input?: object) =>
       api<{ result: unknown }>(harness, "POST", "/plugins/services/call", {
-        service: "bots",
+        service: "bb--bots",
         member,
         id: thread.id,
         input,
@@ -195,7 +195,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     vi.restoreAllMocks();
     await enable({ bots: false });
     expect(plugin()).toMatchObject(off);
-    expect(harness.deps.providerRegistry.get("bots")).toBeFalsy();
+    expect(harness.deps.providerRegistry.get("bb--bots")).toBeFalsy();
     expect(harness.deps.providerRegistry.get("bb-harness")).toBeTruthy();
     await expect(call("profile")).rejects.toThrow();
     await enable({ bbHarness: false });
@@ -259,12 +259,12 @@ it("inherits harness permissions and live tool mode, respects opt-outs and host 
       dataDir: join(dir, "machine"),
     });
     const args = { machine: "orchard", command: "printf ripe" };
-    const { id } = await createServerPlacedThread(harness, "bots", "Hello");
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
     await waitForStatus(harness, id, "idle", 10000);
     expect(machine.methods).not.toContain("commandStart");
     const update = (capabilities: Record<string, boolean>, threadId = id) =>
       api(harness, "POST", "/plugins/services/call", {
-        service: "bots",
+        service: "bb--bots",
         member: "update",
         id: threadId,
         input: { capabilities },
@@ -274,7 +274,7 @@ it("inherits harness permissions and live tool mode, respects opt-outs and host 
       await waitForStatus(harness, threadId, "idle", 12000);
       return lastAnswer(harness, threadId);
     }
-    const second = await createServerPlacedThread(harness, "bots", "Hello");
+    const second = await createServerPlacedThread(harness, "bb--bots", "Hello");
     await waitForStatus(harness, second.id, "idle", 10000);
     await update({ shell: false }, second.id);
     expect(await run(invoke("bash", args), second.id)).not.toContain("ripe");
@@ -388,7 +388,7 @@ it("keeps a script in the background while the Bot answers the owner and reports
     expect(bot.statusDetail ?? bot.status).toBe("running");
     const { id } = await createServerPlacedThread(
       harness,
-      "bots",
+      "bb--bots",
       scriptLine(
         '// @options: {"yield_after_ms":0}\n// Count the seedlings\nawait tools.wait({seconds:4});return "six seedlings";',
       ),
@@ -483,7 +483,7 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     expect(bot.statusDetail ?? bot.status).toBe("running");
     const { id } = await createServerPlacedThread(
       harness,
-      "bots",
+      "bb--bots",
       note + " A garden plan please.",
     );
     await waitForStatus(harness, id, "idle", 12000);
@@ -493,7 +493,12 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
           harness,
           "POST",
           "/plugins/services/call",
-          { service: "bots", member: input ? "update" : "profile", id, input },
+          {
+            service: "bb--bots",
+            member: input ? "update" : "profile",
+            id,
+            input,
+          },
         )
       ).result;
     expect(lastAnswer(harness, id)).toContain("Saved in learned notes.");

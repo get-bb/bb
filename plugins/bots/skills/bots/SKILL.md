@@ -5,7 +5,7 @@ description: "Creates and manages a personal Bot thread, its appearance, notes, 
 
 # Bots
 
-Create one with `bb thread spawn --project proj_personal --provider bots --title Moss --prompt "Help me care for the garden"`. The owner needs a single-user bb, both the `bbHarness` and `bots` experiments enabled, and a signed-in model. Use normal thread commands to talk to or rename it.
+Create one with `bb thread spawn --project proj_personal --provider bb--bots --title Moss --prompt "Help me care for the garden"`. The owner needs a single-user bb, both the `bbHarness` and `bots` experiments enabled, and a signed-in model. Use normal thread commands to talk to or rename it.
 
 Inspect the existing settings before editing: `bb bots show <thread>`. Only change settings at the owner's request. A check-in uses the owner's model account and runs in the same conversation. Confirm the interval and task before replacing the one existing schedule.
 
@@ -20,7 +20,7 @@ bb bots update <thread> '{"persona":"Keep updates short.","memory":"The garden h
 bb bots update <thread> '{"look":[0,0,0,2]}'
 ```
 
-Only the fields supplied change. Memory is replaced, not appended. The four look indices select character, color, expression and motion in the editor's order, starting at zero. The service is `bots`: read `profile(threadId)` and call `update(threadId, changes)`.
+Only the fields supplied change. Memory is replaced, not appended. The four look indices select character, color, expression and motion in the editor's order, starting at zero. The service is `bb--bots`: read `profile(threadId)` and call `update(threadId, changes)`.
 
 ## Memory, goals and follow-ups
 

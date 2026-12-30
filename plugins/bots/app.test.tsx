@@ -26,7 +26,7 @@ const moss: Look = [0, 0, 0, 2];
 
 it("does not offer an appearance editor on a saved thread while Bots is off", async () => {
   const app = await loadPluginApp(() => import("./app.js"), {
-    pluginId: "bots",
+    pluginId: "bb--bots",
   });
   const [slot] = addedTo(app, Shell, "providerIcon");
   renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });

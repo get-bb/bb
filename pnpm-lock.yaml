@@ -1994,6 +1994,9 @@ importers:
       bb-plugin-bb--ai-services:
         specifier: workspace:*
         version: link:../../plugins/ai-services
+      bb-plugin-bb--bots:
+        specifier: workspace:*
+        version: link:../../plugins/bots
       bb-plugin-bb--composer:
         specifier: workspace:*
         version: link:../../plugins/composer
@@ -2060,9 +2063,6 @@ importers:
       bb-plugin-bb-guide:
         specifier: workspace:*
         version: link:../../plugins/bb-guide
-      bb-plugin-bots:
-        specifier: workspace:*
-        version: link:../../plugins/bots
       bb-plugin-browser-automation:
         specifier: workspace:*
         version: link:../../plugins/browser-automation

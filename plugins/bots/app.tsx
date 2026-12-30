@@ -508,10 +508,10 @@ export default definePlugin({
   apply(ctx) {
     function useBotProvider() {
       const { data } = useObserve(ctx.providers.observe());
-      return data?.some((provider) => provider.id === "bots") === true;
+      return data?.some((provider) => provider.id === "bb--bots") === true;
     }
     function useLook(threadId: string) {
-      const { data } = useObserve(ctx.bots.appearances());
+      const { data } = useObserve(ctx.bbBots.appearances());
       return data?.[threadId] ?? generatedLook(threadId);
     }
     function Portrait({ threadId }: { threadId: string }) {
@@ -546,7 +546,7 @@ export default definePlugin({
               title={data?.title || data?.titleFallback || "Bot"}
               look={look}
               onSave={async (next) => {
-                await ctx.bots.update(threadId, { look: next });
+                await ctx.bbBots.update(threadId, { look: next });
               }}
               onClose={() => setOpen(false)}
             />
@@ -555,7 +555,7 @@ export default definePlugin({
       );
     }
     ctx.shell.providerIcon.add({
-      providerId: "bots",
+      providerId: "bb--bots",
       providerKind: "agent",
       activity: "compact",
       icon: function BotIcon({ threadId, className }) {
@@ -576,10 +576,10 @@ export default definePlugin({
       order: 0,
       component: function BotInfo({ threadId }) {
         const { data } = useObserve(ctx.threads.observe(threadId));
-        return useBotProvider() && data?.providerId === "bots" ? (
+        return useBotProvider() && data?.providerId === "bb--bots" ? (
           <ProfileSection
             key={threadId}
-            bots={ctx.bots}
+            bots={ctx.bbBots}
             threadId={threadId}
             archived={data.archivedAt !== null}
           />

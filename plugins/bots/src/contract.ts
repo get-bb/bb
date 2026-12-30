@@ -107,7 +107,7 @@ export function initial(key: string): Profile {
   });
 }
 export const Bots = defineService(
-  "bots",
+  "bb--bots",
   {
     appearances: state({
       output: z.record(z.string(), appearance),

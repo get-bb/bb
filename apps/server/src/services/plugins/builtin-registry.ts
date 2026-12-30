@@ -139,7 +139,7 @@ export const BUILTIN_PLUGINS = [
   },
   {
     name: "bots",
-    pluginId: "bots",
+    pluginId: "bb--bots",
     defaultEnabled: true,
     buildsFromSource: true,
   },

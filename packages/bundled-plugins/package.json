@@ -67,6 +67,6 @@
     "bb-plugin-thread-list": "workspace:*",
     "bb-plugin-workflows": "workspace:*",
     "bb-plugin-bb--storage-retention": "workspace:*",
-    "bb-plugin-bots": "workspace:*"
+    "bb-plugin-bb--bots": "workspace:*"
   }
 }
