@@ -444,7 +444,14 @@ describe("ServerConnection", () => {
         serverHeaders: { "x-bb-connect-machine": "test" },
         retryConnectOnStartup: true,
         realRetryLoop: true,
-        openSessionError: sessionFailure(status),
+      });
+      let previous = performance.now();
+      let longestGap = 0;
+      openSession.mockImplementation(async () => {
+        const now = performance.now();
+        longestGap = Math.max(longestGap, now - previous);
+        previous = now;
+        throw sessionFailure(status);
       });
       const rejected = vi.fn();
       void connection.start().catch(rejected);
@@ -453,8 +460,9 @@ describe("ServerConnection", () => {
       await vi.advanceTimersByTimeAsync(24 * 60 * 60_000 - 60_000);
       expect(rejected).not.toHaveBeenCalled();
       const attempts = openSession.mock.calls.length;
-      expect(attempts).toBeGreaterThan(350);
-      expect(attempts).toBeLessThan(510);
+      expect(longestGap).toBeLessThanOrEqual(120_000);
+      expect(attempts).toBeGreaterThan(720);
+      expect(attempts).toBeLessThan(1_000);
       await connection.shutdown();
       await vi.advanceTimersByTimeAsync(600_000);
       expect(openSession).toHaveBeenCalledTimes(attempts);

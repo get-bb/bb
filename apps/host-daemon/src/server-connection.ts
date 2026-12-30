@@ -135,14 +135,7 @@ function summarizeServerMessagePayload(
 function connectRetryDelayMs(outageMs: number): number {
   const minutes = outageMs / 60_000;
   if (minutes < 1) return 0;
-  const ceiling =
-    minutes < 5
-      ? 30_000
-      : minutes < 30
-        ? 60_000
-        : minutes < 360
-          ? 180_000
-          : 300_000;
+  const ceiling = minutes < 5 ? 30_000 : minutes < 30 ? 60_000 : 120_000;
   return Math.round(ceiling * (0.75 + Math.random() * 0.25));
 }
 
