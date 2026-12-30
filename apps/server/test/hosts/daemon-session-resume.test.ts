@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { threadScope } from "@bb/domain";
+import { seedThreadFixture } from "../helpers/seed.js";
 import { getSessionById } from "@bb/db";
 import {
   buildHostDaemonWebSocketProtocols,
@@ -80,6 +83,7 @@ function connect(
   baseUrl: string,
   sessionId: string,
   resumeFrom: number | null,
+  supportsEvents = false,
 ): Promise<DaemonClient> {
   const url = new URL("/internal/ws", baseUrl);
   url.protocol = "ws:";
@@ -88,7 +92,10 @@ function connect(
     url.searchParams.set("resumeFrom", String(resumeFrom));
   }
   const socket = new WebSocket(url, buildHostDaemonWebSocketProtocols(), {
-    headers: { authorization: AUTHORIZATION },
+    headers: {
+      authorization: AUTHORIZATION,
+      ...(supportsEvents ? { "x-bb-event-socket": "v1" } : {}),
+    },
   });
   sockets.add(socket);
   const frames: Frame[] = [];
@@ -134,6 +141,117 @@ function listFilesRequest(
 }
 
 describe("daemon session resume", () => {
+  it("keeps legacy daemons on HTTP without sending new frames even with the experiment on", async () => {
+    server = await startTestServer();
+    const running = server;
+    const update = await running.app.request("/api/v1/settings/experiments", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ connectWebSockets: true }),
+    });
+    expect(update.status).toBe(200);
+    const sessionId = await openSession(running.baseUrl);
+    const legacy = await connect(running.baseUrl, sessionId, null);
+    running.hub.notifySystem(["config-changed"]);
+    sendFrame(legacy, 1, 0, { type: "heartbeat" });
+    await vi.waitFor(() =>
+      expect(
+        legacy.frames.some((frame) => frame.message?.type === "heartbeat-ack"),
+      ).toBe(true),
+    );
+    expect(
+      legacy.frames.some((frame) => frame.message?.type.startsWith("events.")),
+    ).toBe(false);
+    const response = await fetch(running.baseUrl + "/internal/session/events", {
+      method: "POST",
+      headers: {
+        authorization: AUTHORIZATION,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ sessionId, eventGroups: [] }),
+    });
+    expect(response.status).toBe(200);
+  });
+  it("acknowledges stored events once across a resumed socket and a lost-reply HTTP retry", async () => {
+    server = await startTestServer();
+    const running = server;
+    const { thread, session } = seedThreadFixture(running, {
+      session: { id: HOST_ID },
+    });
+    const first = await connect(server.baseUrl, session.id, null, true);
+    const policy = (client: DaemonClient) =>
+      client.frames
+        .filter((frame) => frame.message?.type === "events.policy")
+        .map((frame) => frame.message?.enabled);
+    await vi.waitFor(() => expect(policy(first)).toEqual([false]));
+    const update = async (connectWebSockets: boolean) => {
+      const result = await running.app.request("/api/v1/settings/experiments", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ connectWebSockets }),
+      });
+      expect(result.status).toBe(200);
+    };
+    await update(true);
+    await vi.waitFor(() => expect(policy(first)).toEqual([false, true]));
+    const requestId = randomUUID();
+    const eventGroups = [
+      {
+        threadId: thread.id,
+        events: [
+          {
+            type: "thread/identity",
+            threadId: thread.id,
+            providerThreadId: "provider-ws",
+            scope: threadScope(),
+          },
+        ],
+      },
+    ];
+    const batch = {
+      type: "events.submit",
+      requestId,
+      groups: JSON.stringify(eventGroups),
+    };
+    sendFrame(first, 1, 0, batch);
+    const receipt = (client: DaemonClient) =>
+      client.frames.find((frame) => frame.message?.type === "events.result")
+        ?.message;
+    await vi.waitFor(() =>
+      expect(receipt(first)).toMatchObject({ requestId, status: 200 }),
+    );
+    const result = receipt(first);
+    expect(JSON.parse(String(result?.body)).acceptedEvents).toHaveLength(1);
+    first.socket.terminate();
+    await first.closed;
+    const resumed = await connect(server.baseUrl, session.id, 0, true);
+    await vi.waitFor(() => expect(receipt(resumed)).toEqual(result));
+    await update(false);
+    await vi.waitFor(() => expect(policy(resumed).at(-1)).toBe(false));
+    const retry = async (groups: unknown) =>
+      fetch(running.baseUrl + "/internal/session/events", {
+        method: "POST",
+        headers: {
+          authorization: AUTHORIZATION,
+          "content-type": "application/json",
+          "x-bb-event-batch-id": requestId,
+        },
+        body: JSON.stringify({ sessionId: session.id, eventGroups: groups }),
+      });
+    const response = await retry(eventGroups);
+    expect(await response.text()).toEqual(result?.body);
+    expect((await retry([])).status).toBe(409);
+    sendFrame(resumed, 2, 0, { ...batch, requestId: randomUUID() });
+    await vi.waitFor(() =>
+      expect(
+        resumed.frames.some(
+          (frame) =>
+            frame.message?.type === "events.result" &&
+            frame.message.status === 503,
+        ),
+      ).toBe(true),
+    );
+  });
   it("keeps the session and in-flight host RPCs across a dropped socket and replays what the server sent meanwhile", async () => {
     server = await startTestServer();
     const running = server;

@@ -361,6 +361,9 @@ export async function createHostDaemonApp(
       }
       return sessionState.value;
     },
+    canSendEventBatch: () => connection.canSendEventBatch(),
+    sendEventBatch: (sessionId, requestId, groups) =>
+      connection.postEventBatch(sessionId, requestId, groups),
     beforeInteractiveRequestRegistrationAttempt: flushThreadEvents,
     fetchFn: options.fetchFn,
   });
@@ -507,6 +510,7 @@ export async function createHostDaemonApp(
   eventSink = createEventSink({
     isSessionOpen: () => sessionState.value !== null,
     logger: options.logger,
+    pendingBatchId: serverClient.pendingEventBatchId,
     postEvents: (events) =>
       runSessionRequest({
         source: "postEvents",
