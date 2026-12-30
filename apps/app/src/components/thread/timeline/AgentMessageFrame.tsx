@@ -1,11 +1,8 @@
-import { createContext, Suspense, useContext, type ReactNode } from "react";
+import { createContext, Suspense, type ReactNode } from "react";
 import type { ThreadTimelineViewRow } from "@bb/thread-view";
 import type { AgentMessageProps, AgentMessageSummary } from "@get-bb/plugin/ui";
 import type { PluginProviderIconSlot } from "@/lib/plugin-slots";
-import type { MessageActions } from "@/lib/plugin-message-actions";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
-import { MessageActionBar } from "./MessageActionBar.js";
-import { InlineTimeContext } from "./MessageMetadata.js";
 
 type Frame = Omit<AgentMessageProps, "content" | "actions"> & {
   slot: PluginProviderIconSlot;
@@ -37,20 +34,18 @@ export function nearbyMessage(
 }
 
 export function AgentMessageFrame({
+  frame: { slot, ...props },
   content,
   actions,
-  metadata,
   children,
 }: {
+  frame: Frame;
   content: ReactNode;
-  actions: MessageActions;
-  metadata: ReactNode;
+  actions: ReactNode;
   children: ReactNode;
 }) {
-  const frame = useContext(AgentMessageContext);
-  if (!frame?.slot.message) return children;
-  const { slot, ...props } = frame;
-  const Message = frame.slot.message;
+  const Message = slot.message;
+  if (!Message) return children;
   const { message, threadId } = props;
   return (
     <PluginSlotMount
@@ -64,24 +59,9 @@ export function AgentMessageFrame({
       <Suspense fallback={children}>
         <div
           className="group/message w-full min-w-0 text-sm leading-relaxed"
-          data-message-column={message.role === "assistant" ? "assistant" : ""}
+          data-message-column="assistant"
         >
-          <Message
-            {...props}
-            content={content}
-            actions={
-              <MessageActionBar
-                timestamp={message.createdAt}
-                alignment={message.role === "assistant" ? "start" : "end"}
-                actions={actions}
-                menuOnly
-                mobileActionDisplay="overflow"
-              />
-            }
-          />
-          <InlineTimeContext.Provider value={false}>
-            {metadata}
-          </InlineTimeContext.Provider>
+          <Message {...props} content={content} actions={actions} />
         </div>
       </Suspense>
     </PluginSlotMount>

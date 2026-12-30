@@ -407,29 +407,8 @@ function UserConversationMessage({
   const mutePrefixLength = computeMutedPrefixLength(initiator, text);
   const messageText = text.trim();
   const requestLabel = turnRequestLabel(turnRequest);
-  const content = (
-    <>
-      {messageText ? (
-        <CollapsibleMessageText
-          mentions={mentions}
-          resolveMentionLink={resolveMentionLink}
-          linkRouting={linkRouting}
-          text={text}
-          mutePrefixLength={mutePrefixLength || undefined}
-        />
-      ) : (
-        <p className="text-muted-foreground">Sent attachments</p>
-      )}
-      <ConversationAttachments
-        align={side}
-        filePaths={attachmentItems.filePaths}
-        fileDetails={attachmentItems.fileDetails}
-        imageItems={attachmentItems.imageItems}
-        projectId={projectId}
-      />
-    </>
-  );
-  const native = (
+
+  return (
     <div className="w-full" data-message-column="">
       <div
         className={cn(
@@ -468,7 +447,24 @@ function UserConversationMessage({
             </div>
           )}
           <div className="max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground">
-            {content}
+            {messageText ? (
+              <CollapsibleMessageText
+                mentions={mentions}
+                resolveMentionLink={resolveMentionLink}
+                linkRouting={linkRouting}
+                text={text}
+                mutePrefixLength={mutePrefixLength || undefined}
+              />
+            ) : (
+              <p className="text-muted-foreground">Sent attachments</p>
+            )}
+            <ConversationAttachments
+              align={side}
+              filePaths={attachmentItems.filePaths}
+              fileDetails={attachmentItems.fileDetails}
+              imageItems={attachmentItems.imageItems}
+              projectId={projectId}
+            />
           </div>
           <MessageActionBar
             timestamp={timestamp}
@@ -481,16 +477,6 @@ function UserConversationMessage({
         </div>
       </div>
     </div>
-  );
-  if (sender !== null || initiator !== "user" || requestLabel) return native;
-  return (
-    <AgentMessageFrame
-      content={content}
-      actions={actions}
-      metadata={actionMetadata}
-    >
-      {native}
-    </AgentMessageFrame>
   );
 }
 
@@ -588,6 +574,15 @@ function AssistantConversationMessage({
       />
     </>
   );
+  const actionBar = showActions ? (
+    <MessageActionBar
+      timestamp={timestamp}
+      alignment="start"
+      mobileActionDisplay={mobileActionDisplay}
+      actions={actions}
+      metadata={actionMetadata}
+    />
+  ) : null;
   const native = (
     <div
       className={cn(
@@ -597,24 +592,12 @@ function AssistantConversationMessage({
       data-message-column="assistant"
     >
       {content}
-      {showActions ? (
-        <MessageActionBar
-          timestamp={timestamp}
-          alignment="start"
-          mobileActionDisplay={mobileActionDisplay}
-          actions={actions}
-          metadata={actionMetadata}
-        />
-      ) : null}
+      {actionBar}
     </div>
   );
-  if (!showActions) return native;
+  if (!frame || !showActions) return native;
   return (
-    <AgentMessageFrame
-      content={content}
-      actions={actions}
-      metadata={actionMetadata}
-    >
+    <AgentMessageFrame frame={frame} content={content} actions={actionBar}>
       {native}
     </AgentMessageFrame>
   );

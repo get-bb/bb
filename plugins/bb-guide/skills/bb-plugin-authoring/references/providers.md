@@ -98,9 +98,10 @@ one of the two for the same agent.
 
 With `@get-bb/plugin` 1.0.0-rc.14 and bb SDK 0.6.357, the agent provider
 can also pass `message: ChatMessage` to `agentPresentation.add`. This is
-independent of `activity`. In a component typed with `AgentMessageProps`
+independent of `activity` and frames assistant replies only. User messages
+keep bb’s standard layout. In a component typed with `AgentMessageProps`
 from `@get-bb/plugin/ui`, render `content` (native Markdown and attachments)
-and `actions` (the accessible message menu with the original timestamp).
+and `actions` (the native action row, metadata and timestamp).
 Use `message`, `previousMessage` and `nextMessage` for layout. Each has an
 `id`, `role` and millisecond `createdAt`; a missing neighbor is null. Neighbors
 follow the loaded conversation across work rows and turn boundaries. Don't

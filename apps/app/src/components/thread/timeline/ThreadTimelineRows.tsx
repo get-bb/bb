@@ -2466,7 +2466,7 @@ function TimelineRowsList({
               );
             }
             const frame =
-              item.row.kind === "conversation"
+              item.row.kind === "conversation" && item.row.role === "assistant"
                 ? messagePresentation
                 : undefined;
             return (

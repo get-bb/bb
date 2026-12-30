@@ -210,7 +210,7 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("frames the owner's conversation across work and turns without taking over other providers", () => {
+it("frames only the owner's replies across work and turns, preserving native prompts and actions", () => {
   const view = transcript(
     ({ message, previousMessage, nextMessage, content, actions }) => (
       <div
@@ -235,21 +235,33 @@ it("frames the owner's conversation across work and turns without taking over ot
     turnId: "another",
     seq: 5,
   });
-  const rows = [prompt, tool, response];
+  const followUp = conversationRow({
+    role: "user",
+    id: "follow-up",
+    text: "Thanks",
+    seq: 6,
+  });
+  const rows = [prompt, tool, response, followUp];
   const { container, rerender } = render(view(rows));
-  expect(screen.getByTestId("frame-user").dataset.after).toBe("answer");
+  expect(screen.queryByTestId("frame-user")).toBeNull();
+  const promptMarkup = () =>
+    screen.getByText("Hello").closest("[data-message-column]")?.outerHTML;
+  const framedPrompt = promptMarkup();
+  expect(framedPrompt).toBeTruthy();
+  expect(screen.getByTestId("frame-assistant").dataset.after).toBe("follow-up");
   expect(screen.getByTestId("frame-assistant").dataset.before).toBe("question");
   expect(
     screen.getByTestId("frame-assistant").querySelector("strong")?.textContent,
   ).toBe("Ready");
-  expect(container.querySelectorAll("time")).toHaveLength(0);
+  expect(container.querySelectorAll("time")).toHaveLength(3);
   expect(screen.getByRole("button", { name: /Worked/ })).toBeTruthy();
   expect(
     screen.getAllByRole("button", { name: "Message actions" }),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
   rerender(view(rows, false, null, "unrelated"));
   expect(screen.queryByTestId("frame-assistant")).toBeNull();
-  expect(container.querySelectorAll("time")).toHaveLength(2);
+  expect(promptMarkup()).toBe(framedPrompt);
+  expect(container.querySelectorAll("time")).toHaveLength(3);
 });
 
 it("keeps the native answer and actions if a provider frame fails", () => {

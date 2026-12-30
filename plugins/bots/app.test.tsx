@@ -38,41 +38,33 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   ).toBeNull();
 });
 
-it("groups nearby messages by speaker and reintroduces time after a pause or midnight", () => {
+it("groups only consecutive Bot replies, keeping native actions below each bubble", () => {
   const start = new Date(2026, 6, 1, 18, 0).getTime();
   const first = { id: "first", createdAt: start, role: "assistant" as const };
-  const message = (
-    createdAt: number,
-    role: "user" | "assistant",
-    previous = first,
-  ) => (
+  const message = (createdAt: number, previous = first) => (
     <ChatMessage
-      message={{ id: "second", createdAt, role }}
+      message={{ id: "second", createdAt, role: "assistant" }}
       threadId="demo"
       previousMessage={previous}
-      nextMessage={null}
+      nextMessage={{ id: "last", createdAt: createdAt + 1000, role: "user" }}
       content="Body"
       actions={<button>Menu</button>}
     />
   );
-  const { container, rerender } = render(message(start + 1000, "assistant"));
-  expect(container.querySelector("[data-continued]")).toBeTruthy();
-  expect(container.querySelector("time")).toBeNull();
-  expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
-  rerender(message(start + 2000, "user"));
-  expect(container.querySelector("[data-continued]")).toBeNull();
-  expect(container.querySelector("time")).toBeNull();
-  rerender(message(start + 1800000, "assistant"));
-  expect(container.querySelector("time")?.dateTime).toBe(
-    new Date(start + 1800000).toISOString(),
-  );
+  const { rerender } = render(message(start + 1000));
+  const bubble = screen.getByText("Body");
+  expect(bubble.hasAttribute("data-continued")).toBe(true);
+  expect(bubble.hasAttribute("data-continues")).toBe(false);
+  expect(
+    bubble.nextElementSibling?.contains(
+      screen.getByRole("button", { name: "Menu" }),
+    ),
+  ).toBe(true);
+  rerender(message(start + 1800000));
+  expect(bubble.hasAttribute("data-continued")).toBe(false);
   const midnight = new Date(2026, 6, 2, 0, 0).getTime();
-  rerender(
-    message(midnight, "assistant", { ...first, createdAt: midnight - 500 }),
-  );
-  expect(container.querySelector("time")?.dateTime).toBe(
-    new Date(midnight).toISOString(),
-  );
+  rerender(message(midnight, { ...first, createdAt: midnight - 500 }));
+  expect(bubble.hasAttribute("data-continued")).toBe(false);
 });
 
 it("previews a new character without mutating the saved look on cancel", () => {
