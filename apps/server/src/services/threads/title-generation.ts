@@ -74,6 +74,22 @@ function cleanPromptText(input: PromptInput[]): string {
     .trim();
 }
 
+function hasOnlyAttachmentMentions(
+  part: Extract<PromptInput, { type: "text" }>,
+): boolean {
+  const mentions = part.mentions.filter(
+    ({ resource }) => resource.kind === "attachment",
+  );
+  if (mentions.length === 0) return false;
+  const rest = mentions
+    .sort((left, right) => right.start - left.start)
+    .reduce(
+      (text, { start, end }) => text.slice(0, start) + text.slice(end),
+      part.text,
+    );
+  return rest.trim().length === 0;
+}
+
 interface ReadTitleInputArgs {
   input: PromptInput[];
   projectId: string;
@@ -85,6 +101,9 @@ export async function readTitleInput(
 ): Promise<PromptInput[]> {
   return Promise.all(
     args.input.map(async (part): Promise<PromptInput> => {
+      if (part.type === "text" && hasOnlyAttachmentMentions(part)) {
+        return { ...part, text: "", mentions: [] };
+      }
       if (part.type !== "localFile" || pathLooksRuntimeReadable(part.path)) {
         return part;
       }

@@ -556,7 +556,24 @@ describe("generated thread titles", () => {
         const thread = await createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
           environment: { type: "reuse", environmentId: environment.id },
-          input: [attachment],
+          input: [
+            {
+              type: "text",
+              text: `@${file.name}`,
+              mentions: [
+                {
+                  start: 0,
+                  end: file.name.length + 1,
+                  resource: {
+                    kind: "attachment",
+                    path: attachment.path,
+                    label: file.name,
+                  },
+                },
+              ],
+            },
+            attachment,
+          ],
           model: "gpt-5",
           origin: "app",
           projectId: project.id,

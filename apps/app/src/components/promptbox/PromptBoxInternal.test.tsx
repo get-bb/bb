@@ -4804,7 +4804,7 @@ describe("ComposerBox prompt actions", () => {
     ]);
   });
 
-  it("adds a pill per image, and none for other files, on drop and from the file picker", async () => {
+  it("adds a pill per file on drop and from the file picker, numbering only images", async () => {
     const { changes, promptBoxRef } = renderPromptBox("", {
       upload: async (files) => uploadedAs(files),
     });
@@ -4816,7 +4816,11 @@ describe("ComposerBox prompt actions", () => {
       },
     });
     await waitFor(() =>
-      expect(pillPaths(changes)).toEqual(["uploads/a.png", "uploads/c.png"]),
+      expect(pillPaths(changes)).toEqual([
+        "uploads/a.png",
+        "uploads/b.log",
+        "uploads/c.png",
+      ]),
     );
     fireEvent.change(document.querySelector('input[type="file"]')!, {
       target: { files: [pngFile("d.png")] },
@@ -4824,11 +4828,12 @@ describe("ComposerBox prompt actions", () => {
     await waitFor(() =>
       expect(pillPaths(changes)).toEqual([
         "uploads/a.png",
+        "uploads/b.log",
         "uploads/c.png",
         "uploads/d.png",
       ]),
     );
-    expect(latestValue(changes)).toBe("@Image 1 @Image 2 @Image 3 ");
+    expect(latestValue(changes)).toBe("@Image 1 @b.log @Image 2 @Image 3 ");
   });
 
   it("keeps the selected text when an image is pasted", async () => {
@@ -5143,6 +5148,34 @@ describe("ComposerBox prompt actions", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
+  it("puts a large paste's pill where it was pasted and keeps typing after it", async () => {
+    const pending = createDeferredPromise<PromptDraftAttachment[]>();
+    const { changes, promptBoxRef } = renderPromptBox("for rows:  only", {
+      upload: () => pending.promise,
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    moveCursor(11);
+    pastePlainText("row\n".repeat(2_000));
+    typeAtCursor("and nothing else, ");
+    expect(latestValue(changes)).toBe(
+      "for rows: @Pasted text.txt and nothing else, only",
+    );
+    await act(async () =>
+      pending.resolve(uploadedAs([new File(["row"], "Pasted text.txt")])),
+    );
+
+    await waitFor(() =>
+      expect(pillPaths(changes)).toEqual(["uploads/Pasted text.txt"]),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Pasted text.txt" }),
+    );
+    await waitFor(() =>
+      expect(latestValue(changes)).toBe("for rows: and nothing else, only"),
+    );
+  });
+
   it("undoes a large paste into its text, then to before the paste", async () => {
     const upload = vi.fn(async (files: File[]) => uploadedAs(files));
     const { attachmentPaths, changes, promptBoxRef } = renderPromptBox(
@@ -5156,7 +5189,7 @@ describe("ComposerBox prompt actions", () => {
     await waitFor(() =>
       expect(attachmentPaths()).toEqual(["uploads/Pasted text.txt"]),
     );
-    expect(latestValue(changes) ?? "Before ").toBe("Before ");
+    expect(latestValue(changes)).toBe("Before @Pasted text.txt ");
 
     pressUndo();
     await waitFor(() => expect(latestValue(changes)).toBe(`Before ${text}`));
@@ -5169,8 +5202,11 @@ describe("ComposerBox prompt actions", () => {
     pressUndo({ redo: true });
     await waitFor(() => expect(latestValue(changes)).toBe(`Before ${text}`));
     pressUndo({ redo: true });
-    await waitFor(() => expect(latestValue(changes)).toBe("Before "));
+    await waitFor(() =>
+      expect(latestValue(changes)).toBe("Before @Pasted text.txt "),
+    );
     expect(attachmentPaths()).toEqual(["uploads/Pasted text.txt"]);
+    expect(pillPaths(changes)).toEqual(["uploads/Pasted text.txt"]);
     expect(upload).toHaveBeenCalledTimes(1);
   });
 

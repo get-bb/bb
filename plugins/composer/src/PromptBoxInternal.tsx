@@ -105,8 +105,9 @@ import {
 } from "./editor/attachment-history";
 import {
   deleteAttachmentPills,
-  insertUploadingImagePills,
+  insertUploadingPills,
   syncAttachmentPills,
+  type UploadingPill,
 } from "./editor/attachment-pills";
 import { dispatchPromptEditorTransaction } from "./editor/prompt-editor-transaction";
 import {
@@ -427,6 +428,7 @@ function recordPastedTextHistory(
   editor: Editor,
   id: string,
   value: PromptEditorValue,
+  pills: readonly UploadingPill[],
 ): void {
   const { view } = editor;
   const insert = closeHistory(view.state.tr);
@@ -437,10 +439,16 @@ function recordPastedTextHistory(
     .run();
   const inserted = view.state.applyTransaction(insert).state;
   const replaced = inserted.applyTransaction(
-    attachmentHistoryTransaction(
-      inserted.tr.delete(insert.mapping.map(from, -1), inserted.selection.from),
-      id,
-      true,
+    insertUploadingPills(
+      attachmentHistoryTransaction(
+        inserted.tr.delete(
+          insert.mapping.map(from, -1),
+          inserted.selection.from,
+        ),
+        id,
+        true,
+      ),
+      pills,
     ),
   ).state;
   view.updateState(replaced.applyTransaction(closeHistory(replaced.tr)).state);
@@ -1170,7 +1178,11 @@ export function PromptBoxInternal({
   const attachFilesWithHistoryRef = useRef<
     (
       files: File[],
-      recordHistory?: (id: string, editor: Editor) => void,
+      recordHistory?: (
+        id: string,
+        editor: Editor,
+        pills: readonly UploadingPill[],
+      ) => void,
     ) => void
   >(() => {});
   const dismissedTriggerRef = useRef<DismissedTriggerRange | null>(null);
@@ -1487,11 +1499,7 @@ export function PromptBoxInternal({
       currentEditor,
       syncAttachmentPills(currentEditor.state, {
         attachments,
-        uploadingImageNames: new Set(
-          uploadingFiles()
-            .filter(isImageFile)
-            .map((file) => file.name),
-        ),
+        uploadingNames: new Set(uploadingFiles().map((file) => file.name)),
         findUploaded: (name) => {
           const hasName = (item: { name: string }) => item.name === name;
           const latestUpload = draftHistoryEntries()
@@ -1507,7 +1515,14 @@ export function PromptBoxInternal({
   }, [draftHistoryEntries, uploadingFiles]);
 
   const attachFilesWithHistory = useCallback(
-    (files: File[], recordHistory?: (id: string, editor: Editor) => void) => {
+    (
+      files: File[],
+      recordHistory?: (
+        id: string,
+        editor: Editor,
+        pills: readonly UploadingPill[],
+      ) => void,
+    ) => {
       const attach = onAttachFilesRef.current;
       if (!attach || files.length === 0) return;
       const id = nanoid();
@@ -1519,15 +1534,16 @@ export function PromptBoxInternal({
           ...earlierUploads.map((file) => file.name),
         ]),
       );
-      const imageNames = namedFiles
-        .filter(isImageFile)
-        .map((file) => file.name);
-      const earlierImageCount = new Set(
+      let imageCount = new Set(
         [
           ...attachmentItemsRef.current.filter(isImageAttachment),
           ...earlierUploads.filter(isImageFile),
         ].map((image) => image.name),
       ).size;
+      const pills = namedFiles.map((file) => ({
+        name: file.name,
+        label: isImageFile(file) ? `Image ${++imageCount}` : file.name,
+      }));
       const entry: AttachmentHistoryEntry = {
         attachments: null,
         draftKey: attachmentDraftKeyRef.current,
@@ -1538,17 +1554,14 @@ export function PromptBoxInternal({
       attachmentHistoryRef.current.set(id, entry);
       const currentEditor = editorRef.current;
       if (currentEditor && !currentEditor.isDestroyed) {
-        if (recordHistory) recordHistory(id, currentEditor);
+        if (recordHistory) recordHistory(id, currentEditor, pills);
         else {
           const { view } = currentEditor;
           dispatchAttachmentHistory(
             view,
-            insertUploadingImagePills(
+            insertUploadingPills(
               attachmentHistoryTransaction(view.state.tr, id, true),
-              imageNames.map((name, index) => ({
-                name,
-                label: `Image ${earlierImageCount + index + 1}`,
-              })),
+              pills,
             ).setMeta("uiEvent", "attach"),
           );
         }
@@ -2034,20 +2047,22 @@ export function PromptBoxInternal({
             const file = new File([plainText], "Pasted text.txt", {
               type: "text/plain",
             });
-            attachFilesWithHistoryRef.current([file], (id, currentEditor) => {
-              const previousDoc = currentEditor.state.doc;
-              recordPastedTextHistory(
-                currentEditor,
-                id,
-                promptEditorValueFromPlainText(plainText, promptActions),
-              );
-              if (currentEditor.state.doc.eq(previousDoc)) return;
-              const nextValue = trimTrailingPromptNewlines(
-                promptEditorValueFromDoc(currentEditor.state.doc),
-              );
-              lastSyncedEditorValueRef.current = nextValue;
-              onChangeRef.current(nextValue.text, nextValue.mentions);
-            });
+            attachFilesWithHistoryRef.current(
+              [file],
+              (id, currentEditor, pills) => {
+                recordPastedTextHistory(
+                  currentEditor,
+                  id,
+                  promptEditorValueFromPlainText(plainText, promptActions),
+                  pills,
+                );
+                const nextValue = trimTrailingPromptNewlines(
+                  promptEditorValueFromDoc(currentEditor.state.doc),
+                );
+                lastSyncedEditorValueRef.current = nextValue;
+                onChangeRef.current(nextValue.text, nextValue.mentions);
+              },
+            );
             view.focus();
             return true;
           }

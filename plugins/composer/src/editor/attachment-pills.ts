@@ -47,16 +47,20 @@ function deletePill(tr: Transaction, position: number): void {
   tr.delete(position, leavesDoubleSpace ? end + 1 : end);
 }
 
-export function insertUploadingImagePills(
+export interface UploadingPill {
+  name: string;
+  label: string;
+}
+
+export function insertUploadingPills(
   tr: Transaction,
-  images: readonly { name: string; label: string }[],
+  pills: readonly UploadingPill[],
 ): Transaction {
-  if (images.length === 0) return tr;
   const { schema } = tr.doc.type;
   const position = Selection.near(tr.doc.resolve(tr.selection.to), -1).to;
   const { nodeAfter } = tr.doc.resolve(position);
   const hasSpaceAfter = /^\s/u.test(nodeAfter?.text ?? "");
-  const nodes = images.flatMap(({ name, label }, index) => [
+  const nodes = pills.flatMap(({ name, label }, index) => [
     ...(index > 0 ? [schema.text(" ")] : []),
     schema.nodes.mention!.create(
       pillAttrs({
@@ -94,11 +98,11 @@ export function syncAttachmentPills(
   state: EditorState,
   {
     attachments,
-    uploadingImageNames,
+    uploadingNames,
     findUploaded,
   }: {
     attachments: readonly ComposerAttachment[];
-    uploadingImageNames: ReadonlySet<string>;
+    uploadingNames: ReadonlySet<string>;
     findUploaded: (name: string) => ComposerAttachment | undefined;
   },
 ): Transaction | null {
@@ -108,7 +112,7 @@ export function syncAttachmentPills(
     let path = mention.path;
     if (path.startsWith(UPLOADING_PATH_PREFIX)) {
       const name = path.slice(UPLOADING_PATH_PREFIX.length);
-      if (uploadingImageNames.has(name)) continue;
+      if (uploadingNames.has(name)) continue;
       const uploaded = findUploaded(name);
       if (!uploaded) {
         deletePill(tr, position);
@@ -117,7 +121,7 @@ export function syncAttachmentPills(
       path = uploaded.path;
     }
     const label =
-      uploadingImageNames.size === 0 && IMAGE_LABEL.test(mention.label)
+      uploadingNames.size === 0 && IMAGE_LABEL.test(mention.label)
         ? (labels.get(path) ?? mention.label)
         : mention.label;
     if (path === mention.path && label === mention.label) continue;
