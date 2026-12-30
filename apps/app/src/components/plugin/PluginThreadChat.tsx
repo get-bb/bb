@@ -195,12 +195,15 @@ function PluginThreadChatBody({
     thread !== undefined &&
     thread.environmentId === timelineNavigation?.environmentId;
   const navigation = useAppNavigationHost();
-  const onOpenLocalFileLink = useThreadFileLinkOpener({
+  const openThreadFileLink = useThreadFileLinkOpener({
     environment,
     isHostless: thread?.environmentId === null,
     openFilePreview: navigation.openFilePreview,
     threadId: thread?.id,
   }).openLink;
+  const onOpenLocalFileLink = canUseHostFileNavigation
+    ? timelineNavigation.onOpenLocalFileLink
+    : openThreadFileLink;
   const handleTimelineTitleAction = useThreadTimelineTitleActions({
     threadId,
     projectId: thread?.projectId ?? "",

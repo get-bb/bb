@@ -4,6 +4,10 @@ import { LazyPluginThreadChat } from "./LazyPluginThreadChat";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  environmentQueryKey,
+  threadStorageLocationQueryKey,
+} from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
@@ -154,7 +158,20 @@ describe("PluginThreadChat", () => {
   });
 
   it("uses the surrounding thread detail navigation for timeline links", async () => {
-    const { wrapper: Wrapper } = createQueryClientTestHarness();
+    const { wrapper: Wrapper, queryClient } = createQueryClientTestHarness();
+    vi.mocked(sdk.threads.get).mockResolvedValue({
+      ...THREAD_FIXTURE,
+      environmentId: "env_demo",
+    } as never);
+    queryClient.setQueryData(environmentQueryKey("env_demo"), {
+      id: "env_demo",
+      hostId: "host_demo",
+      path: "/workspace",
+    });
+    queryClient.setQueryData(threadStorageLocationQueryKey("thr_demo"), {
+      hostId: "host_demo",
+      storageRootPath: "/storage/thr_demo",
+    });
     const onOpenLocalFileLink = vi.fn(() => true);
     const workspaceMentionHandler = vi.fn();
     const resolveMentionLink = vi.fn(() => workspaceMentionHandler);
@@ -163,8 +180,9 @@ describe("PluginThreadChat", () => {
       <Wrapper>
         <MemoryRouter>
           <ThreadTimelineNavigationProvider
-            environmentId={null}
-            hostId={null}
+            environmentId="env_demo"
+            hostId="host_demo"
+            threadId="thr_parent"
             onOpenLocalFileLink={onOpenLocalFileLink}
             resolveMentionLink={resolveMentionLink}
             workspaceRootPath="/workspace"
@@ -182,6 +200,17 @@ describe("PluginThreadChat", () => {
     expect(props.navigation).toEqual(
       expect.objectContaining({ workspaceRootPath: "/workspace" }),
     );
+
+    const link = {
+      path: "/storage/thr_demo/report.md",
+      lineRange: { startLineNumber: 3, endLineNumber: 5 },
+      openTargetId: null,
+    };
+    const navigation = props.navigation as {
+      onOpenLocalFileLink: ThreadTimelineLocalFileLinkHandler;
+    };
+    navigation.onOpenLocalFileLink(link);
+    expect(onOpenLocalFileLink).toHaveBeenCalledWith(link);
 
     const embeddedResolveMentionLink = props.resolveMentionLink as (resource: {
       kind: "path";
