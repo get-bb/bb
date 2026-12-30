@@ -1540,19 +1540,19 @@ describe("gate worker share hosts", () => {
     vi.clearAllMocks();
   });
 
-  it("only grants a short read lease to the same-origin owner, replacing visitor headers", async () => {
+  it("only grants a short RPC lease to the same-origin owner, replacing visitor headers", async () => {
     const { env, ctx, captured } = makeEnv(() => new Response("accepted"));
     const request = () =>
-      visitorRequest("sawyer.getbb.app", "/ws/reads-v1", {
+      visitorRequest("sawyer.getbb.app", "/ws/plugin-rpc-v1", {
         headers: {
           upgrade: "websocket",
           origin: "https://sawyer.getbb.app",
-          "x-bb-gate-read-until": "9999999999999",
+          "x-bb-gate-rpc-until": "9999999999999",
         },
       });
     const before = Date.now();
     await worker.fetch(request(), env as never, ctx);
-    const until = Number(captured[0]?.headers.get("x-bb-gate-read-until"));
+    const until = Number(captured[0]?.headers.get("x-bb-gate-rpc-until"));
     expect(until).toBeGreaterThanOrEqual(before + 30_000);
     expect(until).toBeLessThanOrEqual(Date.now() + 30_000);
     expect(mockVerifySessionDetails.mock.calls.at(-1)?.[3]).toBe(true);

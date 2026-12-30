@@ -3,6 +3,7 @@ import { z } from "zod";
 export const experimentKeys = [
   "compactExpiredCache",
   "serverMove",
+  "connectWebSockets",
   "performanceDiagnostics",
   "pluginUpdates",
   "serverRoutes",
@@ -40,6 +41,7 @@ export type ExperimentUpdates = z.infer<typeof experimentUpdatesSchema>;
 export const defaultExperiments: Experiments = {
   compactExpiredCache: false,
   serverMove: false,
+  connectWebSockets: false,
   performanceDiagnostics: false,
   pluginUpdates: false,
   serverRoutes: false,
@@ -55,6 +57,7 @@ export const defaultExperiments: Experiments = {
 export const earlyAdopterExperiments: Experiments = {
   compactExpiredCache: true,
   serverMove: false,
+  connectWebSockets: false,
   performanceDiagnostics: false,
   pluginUpdates: true,
   serverRoutes: true,

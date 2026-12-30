@@ -25,4 +25,4 @@ export type {
 } from "@bb/domain";
 
 export * from "./api/machine-environment.js";
-export * from "./socket-reads.js";
+export * from "./socket-rpc.js";

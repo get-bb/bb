@@ -1,3 +1,5 @@
+import { appQueryClient } from "./app-query-client";
+import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { experimental_PluginRpcCallError } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { callPluginRpc, fetchPluginSdkSettings } from "./plugin-sdk-hooks";
@@ -13,11 +15,14 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
 }
 
 describe("callPluginRpc", () => {
-  it("keeps cold calls on HTTP, reuses a ready socket for reads, and never reroutes a write", async () => {
+  it("opts plugin reads and writes in together and only falls back before dispatch", async () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({ ok: true, result: "http" }),
     );
-    let enabled = false;
+    const enable = (connectWebSockets: boolean) =>
+      appQueryClient.setQueryData(systemConfigQueryKey(), {
+        experiments: { connectWebSockets },
+      });
     const socket = {
       readyState: 1,
       bufferedAmount: 0,
@@ -35,11 +40,11 @@ describe("callPluginRpc", () => {
         );
       }),
       onmessage: (_event: { data: string }) => {},
+      onclose: () => {},
     };
     const open = vi.fn();
     vi.stubGlobal("window", {
       location: { protocol: "https:", host: "bb.example" },
-      sessionStorage: { getItem: () => (enabled ? "1" : null) },
       addEventListener: vi.fn(),
     });
     vi.stubGlobal(
@@ -57,20 +62,29 @@ describe("callPluginRpc", () => {
     try {
       expect(await read()).toBe("http");
       expect(open).not.toHaveBeenCalled();
-      enabled = true;
-      expect(await read()).toBe("http");
-      socket.onmessage({ data: JSON.stringify({ ready: true }) });
+      enable(true);
+      const first = read();
+      socket.onmessage({
+        data: JSON.stringify({ ready: true, leaseMs: 30000 }),
+      });
+      expect(await first).toBe("socket");
       for (let i = 0; i < 10; i++) expect(await read()).toBe("socket");
-      expect(
-        await callPluginRpc(fetch, "bb--git", "svc.bb--git.commit", {}),
-      ).toBe("http");
+      expect(await callPluginRpc(fetch, "third-party", "saveDraft", {})).toBe(
+        "socket",
+      );
       expect(open).toHaveBeenCalledOnce();
-      expect(fetchImpl).toHaveBeenCalledTimes(3);
-      expect(socket.send).toHaveBeenCalledTimes(10);
-      enabled = false;
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(socket.send).toHaveBeenCalledTimes(12);
+      socket.send.mockImplementationOnce(() => socket.onclose());
+      await expect(
+        callPluginRpc(fetch, "third-party", "saveDraft", {}),
+      ).rejects.toThrow(/Check the result/);
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      enable(false);
       expect(await read()).toBe("http");
       expect(socket.close).toHaveBeenCalledOnce();
     } finally {
+      appQueryClient.removeQueries({ queryKey: systemConfigQueryKey() });
       vi.unstubAllGlobals();
     }
   });

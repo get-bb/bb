@@ -582,15 +582,15 @@ const gate = {
     }
 
     const { db } = openGateDb(env);
-    const readSocket =
+    const rpcSocket =
       target === null &&
-      url.pathname === "/ws/reads-v1" &&
+      url.pathname === "/ws/plugin-rpc-v1" &&
       request.headers.get("upgrade")?.toLowerCase() === "websocket";
     const isTunnelDial = url.pathname === "/__tunnel";
     const resolved = await resolveLabel(
       label,
       db,
-      isTunnelDial || readSocket ? { fresh: true } : undefined,
+      isTunnelDial || rpcSocket ? { fresh: true } : undefined,
     );
     if (!resolved) {
       return text(
@@ -784,7 +784,7 @@ const gate = {
           cookie,
           env.BETTER_AUTH_SECRET,
           db,
-          readSocket,
+          rpcSocket,
         )
       : null;
     const sessionUserId = verifiedSession?.userId ?? null;
@@ -854,7 +854,7 @@ const gate = {
           name: visitorName,
         });
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-      if (readSocket) {
+      if (rpcSocket) {
         if (
           resolved.kind !== "server" ||
           !isOwner ||
@@ -862,10 +862,13 @@ const gate = {
           verifiedSession.needsRefresh ||
           request.headers.get("origin") !== url.origin
         ) {
-          return text("bb connect: reads require a current owner session", 403);
+          return text(
+            "bb connect: plugin calls require a current owner session",
+            403,
+          );
         }
         doRequest.headers.set(
-          "x-bb-gate-read-until",
+          "x-bb-gate-rpc-until",
           String(checkedAt + 30_000),
         );
       }

@@ -79,6 +79,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Load the Custom thread list in pages on desktop and mobile when using default sorting and grouping. Pinned threads are always shown.",
   },
+  connectWebSockets: {
+    label: "Connect WebSockets",
+    description:
+      "Use WebSockets for plugin calls from your browser and machine event batches on this bb through bb connect. Unsupported clients and requests keep using HTTP. Turn off to switch back.",
+  },
   serverMove: {
     label: "Server move",
     description:

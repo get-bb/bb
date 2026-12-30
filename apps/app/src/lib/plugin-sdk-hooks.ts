@@ -3,7 +3,7 @@ import {
   createRpcQueryHooks,
   type RpcQueryHost,
 } from "@get-bb/plugin-sdk/internal/rpc-query-host";
-import { trySocketRead } from "./socket-reads";
+import { trySocketRpc } from "./socket-rpc";
 import { subscribeComposerSubmitted } from "./composer-submissions";
 import {
   useCallback,
@@ -165,7 +165,7 @@ export async function callPluginRpc(
     }
     const candidate =
       fetchImpl === globalThis.fetch
-        ? trySocketRead(pluginId, method, serializedInput, signal)
+        ? trySocketRpc(pluginId, method, serializedInput, signal)
         : undefined;
     const socketResponse = candidate && (await candidate);
     if (candidate) signal?.throwIfAborted();
