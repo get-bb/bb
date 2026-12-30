@@ -1,10 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  resolveThreadStatus,
-  ThreadStatusGlyph,
-  ThreadTitle,
-  type SidebarThread,
-} from "@get-bb/plugin/ui";
+import { resolveThreadStatus, type SidebarThread } from "@get-bb/plugin/ui";
 import {
   ThreadsView,
   Workspace,
@@ -58,7 +53,10 @@ function TabStatus({ thread }: { thread: SidebarThread }) {
   }
   return (
     <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
-      <ThreadStatusGlyph indicator={status.indicator} size="compact" />
+      <ThreadsView.ThreadStatusGlyph
+        indicator={status.indicator}
+        size="compact"
+      />
     </span>
   );
 }
@@ -192,7 +190,7 @@ export function TabStrip({
               />
               <TabStatus thread={chat} />
               <span className="pointer-events-none min-w-0 truncate">
-                <ThreadTitle threadId={chat.id} />
+                <ThreadsView.ThreadTitle threadId={chat.id} />
               </span>
               {closable ? (
                 <CloseTab

@@ -1,7 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  NewThreadComposer,
-  ThreadTitle,
   type NewThreadRequest,
   type NavPanelProps,
   type SidebarThread,
@@ -29,7 +27,7 @@ function TranscriptChip({
     >
       <Icon name="MessageSquare" className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
-        <ThreadTitle threadId={chat.id} />
+        <ThreadsView.ThreadTitle threadId={chat.id} />
       </span>
     </button>
   );
@@ -135,7 +133,7 @@ export function NewChatPage({ subPath }: NavPanelProps) {
           )}
         </div>
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-          <NewThreadComposer
+          <Composer.NewThreadComposer
             key={environmentId}
             layout="document"
             draftKey={draftKeyFor(environmentId)}

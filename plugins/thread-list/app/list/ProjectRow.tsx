@@ -42,11 +42,9 @@ import {
 import { createPortal } from "react-dom";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import { toast } from "sonner";
+import { useArchiveEnvironmentThreads } from "@get-bb/plugin/ui";
 import {
-  ThreadStatusGlyph,
-  useArchiveEnvironmentThreads,
-} from "@get-bb/plugin/ui";
-import {
+  ThreadsView,
   Workspace,
   Composer,
   Environments,
@@ -908,7 +906,7 @@ function EnvironmentThreadGroupHeader({
               "pointer-events-none absolute right-0 flex items-center justify-center text-subtle-foreground [@media(hover:none)]:static [@media(hover:none)]:shrink-0",
             )}
           >
-            <ThreadStatusGlyph indicator={rollup.indicator} />
+            <ThreadsView.ThreadStatusGlyph indicator={rollup.indicator} />
           </span>
         ) : null}
         <div

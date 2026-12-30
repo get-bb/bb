@@ -1,10 +1,6 @@
-import { Workspace, ThreadsView, Shell, type Client } from "@get-bb/plugin";
+import { Ui, Workspace, ThreadsView, Shell, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import {
-  type SidebarFooterDisclosureProps,
-  lazy,
-  ProviderIcon,
-} from "@get-bb/plugin/ui";
+import { type SidebarFooterDisclosureProps, lazy } from "@get-bb/plugin/ui";
 import {
   useCallback,
   useEffect,
@@ -365,7 +361,7 @@ function AccountUsage({
     >
       <div className="col-span-full flex h-5 min-w-0 items-center gap-1.5">
         {showProvider ? (
-          <ProviderIcon
+          <Ui.ProviderIcon
             providerKind="agent"
             provider={{ ...account, id: account.providerId }}
             fallback="Bot"
@@ -796,7 +792,7 @@ export function ProviderUsageStatusContent({
                   onClick={() => selectProvider(provider.id)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
                 >
-                  <ProviderIcon
+                  <Ui.ProviderIcon
                     providerKind="agent"
                     provider={
                       isActive
@@ -947,7 +943,7 @@ function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
 }
 
 export default definePlugin({
-  inject: [Workspace, ThreadsView, Shell, UsageReports],
+  inject: [Ui, Workspace, ThreadsView, Shell, UsageReports],
   apply(ctx) {
     const { signal } = ctx;
     ctx.shell.settingsSection.add({

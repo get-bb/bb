@@ -25,13 +25,20 @@ const sdk = createBrowserBbSdk({
   fetch: (...args) => fetch(...args),
 });
 const navigate = { toCompose: vi.fn(), toPluginPanel: vi.fn() };
-vi.mock("@get-bb/plugin/ui", () => ({
-  Markdown: ({ content }: { content: string }) => <div>{content}</div>,
-  ProviderIcon: ({ provider }: { provider: { id: string } }) => (
-    <svg data-provider-logo={provider.id} />
-  ),
-  useCanOpenFileExternally: () => false,
-}));
+vi.mock("@get-bb/plugin", async (original) => {
+  const actual = await original<typeof import("@get-bb/plugin")>();
+  return {
+    ...actual,
+    Navigate: { ...actual.Navigate, useCanOpenFile: () => false },
+    Ui: {
+      ...actual.Ui,
+      Markdown: ({ content }: { content: string }) => <div>{content}</div>,
+      ProviderIcon: ({ provider }: { provider: { id: string } }) => (
+        <svg data-provider-logo={provider.id} />
+      ),
+    },
+  };
+});
 function focusWithKeyboard(element: HTMLElement) {
   fireEvent.keyDown(document.body, { key: "Tab" });
   element.focus();
@@ -50,7 +57,6 @@ function queryWrapper() {
 function stubServices(services: Readonly<Record<string, object>>) {
   const scope = {
     service: ({ id }: { id: string }) => services[id],
-    usePart: () => false,
   };
   vi.stubGlobal("__bbPluginRuntime", { useAppContext: () => scope });
 }

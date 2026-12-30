@@ -1,4 +1,5 @@
 import {
+  Ui,
   Shell,
   Workspace,
   Navigate,
@@ -31,7 +32,15 @@ import {
 } from "./ui/PullRequestRowMetadata";
 
 export default definePlugin({
-  inject: [Shell, Workspace, Navigate, PullRequestStatus, Threads, ThreadsView],
+  inject: [
+    Ui,
+    Shell,
+    Workspace,
+    Navigate,
+    PullRequestStatus,
+    Threads,
+    ThreadsView,
+  ],
   optional: [GitDiff],
   apply(ctx) {
     registerPullRequests(ctx.threadsView);

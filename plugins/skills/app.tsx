@@ -1,4 +1,5 @@
 import {
+  Ui,
   Composer,
   Hosts,
   Navigate,
@@ -11,7 +12,7 @@ import { definePlugin } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import { PROJECT_LIST_ACTION_BUTTON_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { lazy, UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
+import { lazy, type NavPanelProps } from "@get-bb/plugin/ui";
 import { SkillsScreen, SkillsView } from "./contract";
 import { MY_SKILLS, PANEL_PATH } from "./routes";
 import { useSkillFile } from "./skill-file";
@@ -61,14 +62,14 @@ function SkillsSidebar({ subPath }: NavPanelProps) {
             page.active && "bg-sidebar-accent text-sidebar-foreground",
           )}
         >
-          <UrlLink
+          <Ui.UrlLink
             href={`/plugins/bb--skills/${PANEL_PATH}${page.subPath}`}
             aria-current={page.active ? "page" : undefined}
           >
             <span className="min-w-0 flex-1 truncate text-left">
               {page.label}
             </span>
-          </UrlLink>
+          </Ui.UrlLink>
         </Button>
       ))}
     </div>
@@ -77,6 +78,7 @@ function SkillsSidebar({ subPath }: NavPanelProps) {
 
 export default definePlugin({
   inject: [
+    Ui,
     System,
     Hosts,
     Providers,

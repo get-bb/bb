@@ -1,9 +1,5 @@
-import {
-  copyToClipboard,
-  InfoList,
-  InfoSection,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { copyToClipboard, type ThreadInfoProps } from "@get-bb/plugin/ui";
 import { InfoListRow, InfoRowTime } from "@bb/shared-ui/info-list-row";
 import { InfoListRail, InfoSubheading } from "./info-parts.js";
 import { toast } from "sonner";
@@ -36,9 +32,9 @@ export function CommitsSectionView({
   const committedFiles = selectChangedFilesSection(workspace, "committed");
   if (commits.length === 0 && committedFiles === undefined) return null;
   return (
-    <InfoSection label="Commits" count={commits.length}>
+    <Ui.InfoSection label="Commits" count={commits.length}>
       <InfoListRail count={commits.length}>
-        <InfoList
+        <Ui.InfoList
           items={commits}
           getKey={(commit) => commit.sha}
           renderItem={(commit) => (
@@ -84,7 +80,7 @@ export function CommitsSectionView({
           <ChangedFilesList section={committedFiles} actions={actions} />
         </>
       ) : null}
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 

@@ -1,4 +1,6 @@
 import {
+  Ui,
+  Shell,
   ThreadsView,
   ComposerView,
   Composer as ComposerService,
@@ -13,7 +15,7 @@ function Composer() {
 }
 
 export default definePlugin({
-  inject: [ComposerView, ThreadsView, ComposerService],
+  inject: [Ui, Shell, ComposerView, ThreadsView, ComposerService],
   apply(ctx) {
     ctx.composer.renderer.add({
       id: "composer",

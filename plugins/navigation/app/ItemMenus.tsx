@@ -1,9 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Shell } from "@get-bb/plugin";
-import {
-  SidebarNavigationIcon,
-  type SidebarNavigationItem,
-} from "@get-bb/plugin/ui";
+import { type SidebarNavigationItem } from "@get-bb/plugin/ui";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -197,7 +194,7 @@ export function SidebarNavigationMoreMenu({
             disabled={item.isDisabled}
             onSelect={() => actions.activate(item.id, { target: "current" })}
           >
-            <SidebarNavigationIcon icon={item.icon} />
+            <Shell.SidebarNavigationIcon icon={item.icon} />
             {item.label}
             {item.badge ? (
               <>

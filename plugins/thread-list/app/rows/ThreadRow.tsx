@@ -29,13 +29,7 @@ import { cn } from "@/lib/utils";
 import { LIST_HOVER_TRANSITION } from "@/components/ui/motion";
 import {
   resolveThreadStatus,
-  ThreadActionsContextMenu,
-  ThreadActionsMenu,
-  ThreadStatusGlyph,
-  ThreadRowMetadata,
   THREAD_ACTION_GROUPS,
-  ProviderIcon,
-  ThreadTitle,
   type ThreadActionsContextMenuProps,
   type ThreadActionsInlineItem,
   type ThreadActionsTriggerProps,
@@ -272,7 +266,7 @@ function ThreadTrailingIndicator({
         SIDEBAR_STATUS_GLYPH_BOX_CLASS,
       )}
     >
-      <ThreadStatusGlyph
+      <ThreadsView.ThreadStatusGlyph
         indicator={status.indicator}
         rowStatus={status.rowStatus}
         hideIdleDraftLabel={hideIdleDraftLabel}
@@ -337,7 +331,7 @@ function ThreadRowProviderIcon({
             onSelect();
           }}
         >
-          <ProviderIcon
+          <Ui.ProviderIcon
             providerKind="agent"
             provider={provider}
             model={model}
@@ -666,7 +660,7 @@ function ThreadRowComponent({
                 title={labelTitle}
                 onDoubleClick={startTitleEditing}
               >
-                <ThreadTitle threadId={thread.id} />
+                <ThreadsView.ThreadTitle threadId={thread.id} />
               </span>
             )}
           </span>
@@ -710,7 +704,7 @@ function ThreadRowComponent({
               provider !== undefined && "pl-6",
             )}
           >
-            <ThreadRowMetadata thread={thread} />
+            <ThreadsView.ThreadRowMetadata thread={thread} />
           </span>
         )}
       </span>
@@ -741,7 +735,7 @@ function ThreadRowComponent({
                 "absolute right-full z-10 [@media(hover:none)]:hidden",
               )}
             >
-              <ThreadActionsMenu
+              <ThreadsView.ThreadActionsMenu
                 thread={thread}
                 trigger={renderThreadActionsTrigger}
                 inline={inlineMenuActions}
@@ -831,7 +825,7 @@ function ThreadRowComponent({
                     />
                   }
                 >
-                  <ThreadActionsMenu
+                  <ThreadsView.ThreadActionsMenu
                     thread={thread}
                     trigger={renderThreadActionsTrigger}
                     inline={inlineMenuActions}
@@ -884,7 +878,7 @@ function ThreadRowComponent({
         };
 
   return (
-    <ThreadActionsContextMenu
+    <ThreadsView.ThreadActionsContextMenu
       thread={thread}
       inline={selectionMenu?.inline ?? inlineMenuActions}
       requestRename={requestRenameFromMenu}
@@ -897,7 +891,7 @@ function ThreadRowComponent({
       {...bulkMenuProps}
     >
       {row}
-    </ThreadActionsContextMenu>
+    </ThreadsView.ThreadActionsContextMenu>
   );
 }
 

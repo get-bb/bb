@@ -333,3 +333,20 @@ it("gives a plugin's icon the thread's model and adds its label to the name", ()
   expect(show("other", "maker/one")).toEqual([undefined, "Acme"]);
   logged.mockRestore();
 });
+
+it("draws a provider's icon as the plugin that added it", () => {
+  const Owner = () => (
+    <svg data-owner={pluginSdkAppImplementation.experimental_usePluginId()} />
+  );
+  register((app) =>
+    app.slots.experimental_providerIcon({
+      providerKind: "agent",
+      providerId: "acme",
+      icon: Owner,
+    }),
+  );
+  const view = render(
+    <ProviderIcon providerKind="agent" provider={{ id: "acme" }} />,
+  );
+  expect(view.container.querySelector('[data-owner="acme"]')).not.toBeNull();
+});

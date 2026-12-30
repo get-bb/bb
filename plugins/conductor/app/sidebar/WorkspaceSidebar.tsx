@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   resolveThreadStatus,
-  ThreadActionsContextMenu,
-  ThreadStatusGlyph,
   useArchiveEnvironmentThreads,
-  ThreadTitle,
   type SidebarProject,
   type SidebarThread,
   type ThreadListProps,
@@ -168,7 +165,7 @@ function WorkspaceGlyph({
   if (status.isWorking || status.indicator === "waiting-for-input") {
     return (
       <span className="inline-flex size-4 shrink-0 items-center justify-center">
-        <ThreadStatusGlyph
+        <ThreadsView.ThreadStatusGlyph
           indicator={status.indicator}
           rowStatus={status.rowStatus}
           size="compact"
@@ -245,7 +242,7 @@ function WorkspaceRow({
   const target = resolveOpenThread(workspace, lastActiveThreadId);
   const chatCount = workspace.chats.length;
   return (
-    <ThreadActionsContextMenu thread={workspace.primary}>
+    <ThreadsView.ThreadActionsContextMenu thread={workspace.primary}>
       <div
         data-conductor-workspace={workspace.key}
         data-active={isActive ? "true" : undefined}
@@ -269,7 +266,7 @@ function WorkspaceRow({
         <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
           <WorkspaceGlyph workspace={workspace} pullRequest={pullRequest} />
           <span className="min-w-0 flex-1 truncate">
-            <ThreadTitle threadId={workspace.primary.id} />
+            <ThreadsView.ThreadTitle threadId={workspace.primary.id} />
           </span>
         </span>
         <span
@@ -314,7 +311,7 @@ function WorkspaceRow({
           )}
         </span>
       </div>
-    </ThreadActionsContextMenu>
+    </ThreadsView.ThreadActionsContextMenu>
   );
 }
 

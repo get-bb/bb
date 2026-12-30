@@ -8,7 +8,6 @@ import {
 import { Shell } from "@get-bb/plugin";
 import {
   type SidebarNavigationProps,
-  SidebarNavigationIcon,
   type SidebarNavigationItem,
 } from "@get-bb/plugin/ui";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
@@ -116,7 +115,7 @@ function NavigationListRow({
           })
         }
       >
-        <SidebarNavigationIcon icon={item.icon} />
+        <Shell.SidebarNavigationIcon icon={item.icon} />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
           {split.layout ? (

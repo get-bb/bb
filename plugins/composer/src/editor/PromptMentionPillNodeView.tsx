@@ -1,10 +1,9 @@
 import { useContext, type KeyboardEvent, type MouseEvent } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { ThreadsView } from "@get-bb/plugin";
+import { ComposerView, ThreadsView } from "@get-bb/plugin";
 import {
   describePromptMention,
   promptMentionClipboardAttributes,
-  PromptMentionIcon,
 } from "@get-bb/plugin/ui";
 import { cn } from "@/lib/utils";
 import { PromptMentionLinkContext } from "./prompt-mention-link";
@@ -100,7 +99,7 @@ export function PromptMentionPillNodeView({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
     >
-      <PromptMentionIcon
+      <ComposerView.PromptMentionIcon
         mention={mention}
         className="-ml-px size-4 shrink-0 self-center"
       />

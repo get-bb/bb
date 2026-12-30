@@ -1,4 +1,44 @@
 import {
+  ThreadTitle,
+  UrlLink,
+  experimental_BranchPicker,
+  experimental_CollapsibleStackCard,
+  experimental_ComposerRoot,
+  experimental_DetailRow,
+  experimental_Diff,
+  experimental_FailedVoiceRecordings,
+  experimental_FileLink,
+  experimental_FilePreview,
+  experimental_FollowUpComposer,
+  experimental_Icon,
+  experimental_ImageLightbox,
+  experimental_InfoList,
+  experimental_InfoListRow,
+  experimental_InfoSection,
+  experimental_NewThreadComposer,
+  experimental_PanelTabIcon,
+  experimental_PermissionModePicker,
+  experimental_PluginIcon,
+  experimental_PromptMentionIcon,
+  experimental_ProviderIcon,
+  experimental_ProviderModelPicker,
+  experimental_ShortcutHint,
+  experimental_SidebarNavigationIcon,
+  experimental_SourceCode,
+  experimental_ThreadActionsContextMenu,
+  experimental_ThreadActionsMenu,
+  experimental_ThreadContextCardRow,
+  experimental_ThreadInfo,
+  experimental_ThreadInfoEnvironmentRows,
+  experimental_ThreadRowMetadata,
+  experimental_ThreadStatusGlyph,
+  experimental_ThreadTitleText,
+  experimental_VoiceInputButton,
+  experimental_VoiceInputTextarea,
+  experimental_VoiceRecordingBar,
+  experimental_WideBlock,
+  Markdown as NativeMarkdown,
+  ThreadChat as NativeThreadChat,
   experimental_useActiveComposer,
   experimental_useAppPanel,
   experimental_useBranches,
@@ -47,7 +87,12 @@ import {
   type ExperimentalThreadStorageFilesOptions,
   type JsonValue,
 } from "@get-bb/plugin-sdk/app";
-import { useMemo } from "react";
+import {
+  createElement,
+  useMemo,
+  type ComponentType,
+  type ReactElement,
+} from "react";
 import { composerApi } from "./composer-api.js";
 import type { ComposerApi } from "./graph-types.js";
 import {
@@ -63,6 +108,18 @@ import {
   type SidebarThreadsState,
   type Snapshot,
   type TabTargetReference,
+  nativeChatActions,
+  nativeContextMenu,
+  nativeDiff,
+  nativeFileLink,
+  nativeMarkdown,
+  type DiffProps,
+  type FileLinkProps,
+  type FilePreviewProps,
+  type MarkdownProps,
+  type ThreadActionsContextMenuProps,
+  type ThreadChatProps,
+  type ThreadRowMetadataLineProps,
 } from "./plain-names.js";
 
 export function useComposer(): ComposerApi {
@@ -112,6 +169,54 @@ export function useFixedTabTarget<Target extends JsonValue>(
   return experimental_useFixedTabTarget<Target>(nativeTab(tab));
 }
 
+export function Markdown(props: MarkdownProps): ReactElement {
+  return createElement(NativeMarkdown, nativeMarkdown(props));
+}
+export function Diff(props: DiffProps): ReactElement {
+  return createElement(experimental_Diff, nativeDiff(props));
+}
+export function FileLink(props: FileLinkProps): ReactElement {
+  return createElement(experimental_FileLink, nativeFileLink(props));
+}
+export function FilePreview({
+  target,
+  ...props
+}: FilePreviewProps): ReactElement {
+  return createElement(experimental_FilePreview, {
+    ...props,
+    target: nativeTarget(target),
+  });
+}
+export function ThreadActionsContextMenu(
+  props: ThreadActionsContextMenuProps,
+): ReactElement {
+  return createElement(
+    experimental_ThreadActionsContextMenu,
+    nativeContextMenu(props),
+  );
+}
+export function ThreadChat({
+  messageActions,
+  ...props
+}: ThreadChatProps): ReactElement {
+  const experimental_messageActions = useMemo(
+    () => nativeChatActions(messageActions),
+    [messageActions],
+  );
+  return createElement(NativeThreadChat, {
+    ...props,
+    experimental_messageActions,
+  });
+}
+export function ThreadRowMetadata(
+  props: ThreadRowMetadataLineProps,
+): ReactElement {
+  return createElement(
+    experimental_ThreadRowMetadata as unknown as ComponentType<ThreadRowMetadataLineProps>,
+    props,
+  );
+}
+
 /**
  * bb's own components and hooks, by service. They run as the plugin that uses
  * them. The contracts of `@get-bb/plugin` take their types from here.
@@ -124,6 +229,18 @@ export const coreParts = {
     useActive: useActiveComposer,
     /** Every composer on the page. */
     useAll: useComposers,
+    /** The box for a new thread, with its pickers. */
+    NewThreadComposer: experimental_NewThreadComposer,
+    /** The box for a reply in a thread. */
+    FollowUpComposer: experimental_FollowUpComposer,
+    /** A picker for a provider and its model. */
+    ProviderModelPicker: experimental_ProviderModelPicker,
+    /** A picker for what an agent may do. */
+    PermissionModePicker: experimental_PermissionModePicker,
+    /** A picker for a branch. */
+    BranchPicker: experimental_BranchPicker,
+    /** A text field that also takes voice input. */
+    VoiceInputTextarea: experimental_VoiceInputTextarea,
   },
   "composer/view": {
     /** The draft, sending, voice input and attachments of the composer that you draw. */
@@ -134,6 +251,16 @@ export const coreParts = {
     useMentionSearch: experimental_useComposerMentionSearch,
     /** Suggestions after a slash. */
     useCommandSearch: experimental_useComposerCommandSearch,
+    /** The frame of a composer that you draw. */
+    ComposerRoot: experimental_ComposerRoot,
+    /** The button that starts voice input. */
+    VoiceInputButton: experimental_VoiceInputButton,
+    /** What shows while a person records. */
+    VoiceRecordingBar: experimental_VoiceRecordingBar,
+    /** Recordings that could not be turned into text, to try again. */
+    FailedVoiceRecordings: experimental_FailedVoiceRecordings,
+    /** The icon of a mention. */
+    PromptMentionIcon: experimental_PromptMentionIcon,
   },
   workspace: {
     /** Open, close and switch the tabs of the side panel next to this component. */
@@ -156,6 +283,8 @@ export const coreParts = {
     useEnvironment,
     /** The kinds of environments that a person can pick. */
     useEnvironmentProviders,
+    /** The icon of a tab in the side panel. */
+    PanelTabIcon: experimental_PanelTabIcon,
   },
   navigate: {
     /** Whether this device can open the file in an app outside bb. */
@@ -192,6 +321,28 @@ export const coreParts = {
     useViewport: experimental_useTimelineViewport,
     /** The keys and the density of the question card around this component. */
     useQuestionForm: experimental_useQuestionFormHost,
+    /** A thread's conversation, with or without its message box. */
+    ThreadChat,
+    /** What bb shows in the Info tab of a thread. */
+    ThreadInfo: experimental_ThreadInfo,
+    /** The rows about a thread's environment. */
+    ThreadInfoEnvironmentRows: experimental_ThreadInfoEnvironmentRows,
+    /** A thread's menu, behind a button. */
+    ThreadActionsMenu: experimental_ThreadActionsMenu,
+    /** A thread's menu, on a right click of the children or a long press. */
+    ThreadActionsContextMenu,
+    /** What plugins show on a thread's row in a list. */
+    ThreadRowMetadata,
+    /** A block in a message that is wider than the text. */
+    WideBlock: experimental_WideBlock,
+    /** A thread's title, as bb shows it. */
+    ThreadTitle,
+    /** A title with its mentions drawn. */
+    ThreadTitleText: experimental_ThreadTitleText,
+    /** The dot or icon that shows a thread's status. */
+    ThreadStatusGlyph: experimental_ThreadStatusGlyph,
+    /** A row of the card above the composer. */
+    ThreadContextCardRow: experimental_ThreadContextCardRow,
   },
   shell: {
     /** The entries of the navigation, for a plugin that draws it. */
@@ -208,12 +359,46 @@ export const coreParts = {
     useSettings,
     /** This plugin's ID. */
     usePluginId: experimental_usePluginId,
+    /** The icon of a navigation entry. */
+    SidebarNavigationIcon: experimental_SidebarNavigationIcon,
+    /** The keys of a shortcut, as this device writes them. */
+    ShortcutHint: experimental_ShortcutHint,
   },
   ui: {
     /** The name of a provider and its model, for a screen reader. */
     useProviderLabel: experimental_useProviderIconLabel,
     /** The colors for code. */
     useCodeTheme: experimental_useCodeTheme,
+    /** Text as bb shows it in a message, with its links, code and typography. */
+    Markdown,
+    /** A diff, drawn by the diff viewer that the person picked. */
+    Diff,
+    /** Code, drawn by the code viewer that the person picked. */
+    SourceCode: experimental_SourceCode,
+    /** A file as bb shows it in a panel. */
+    FilePreview,
+    /** A link to a file that opens in bb. */
+    FileLink,
+    /** A link to a web page that opens where the person wants. */
+    UrlLink,
+    /** A large view of images. */
+    ImageLightbox: experimental_ImageLightbox,
+    /** One of bb's icons, by name. */
+    Icon: experimental_Icon,
+    /** The icon of a provider or a model. */
+    ProviderIcon: experimental_ProviderIcon,
+    /** The icon of a plugin. */
+    PluginIcon: experimental_PluginIcon,
+    /** A list in the Info tab, with a button for more. */
+    InfoList: experimental_InfoList,
+    /** One row of that list. */
+    InfoListRow: experimental_InfoListRow,
+    /** A section of the Info tab, with a heading. */
+    InfoSection: experimental_InfoSection,
+    /** A label with a value. */
+    DetailRow: experimental_DetailRow,
+    /** A card above the composer that folds. */
+    CollapsibleStackCard: experimental_CollapsibleStackCard,
   },
 };
 export type CoreParts = typeof coreParts;

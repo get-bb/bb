@@ -34,7 +34,7 @@ import {
   useSectionDropTargetState,
 } from "../dnd/useSectionDropTargetState.js";
 import type { SidebarSortableDragBindings } from "@/components/ui/sortable-motion";
-import { ThreadStatusGlyph } from "@get-bb/plugin/ui";
+import { ThreadsView } from "@get-bb/plugin";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import {
   NO_HIDDEN_THREADS,
@@ -135,7 +135,7 @@ export function TopLevelSidebarSection({
           isWorking={rollup.isWorking}
         />
       ) : (
-        <ThreadStatusGlyph
+        <ThreadsView.ThreadStatusGlyph
           indicator={rollup.indicator}
           rowStatus={rollup.rowStatus}
         />

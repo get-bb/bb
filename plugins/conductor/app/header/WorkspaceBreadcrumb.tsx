@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { ThreadsView } from "@get-bb/plugin";
-import { ThreadTitle } from "@get-bb/plugin/ui";
 import { Icon } from "@/components/ui/icon";
 import { ProjectAvatar } from "../project-avatar.js";
 import { findWorkspace, projectDisplayName } from "../workspace.js";
@@ -54,7 +53,7 @@ export function WorkspaceBreadcrumb({
         {workspace !== null ? (
           workspace.label
         ) : threadId === null ? null : (
-          <ThreadTitle threadId={threadId} />
+          <ThreadsView.ThreadTitle threadId={threadId} />
         )}
       </span>
     </span>

@@ -125,12 +125,11 @@ describe(
     });
 
     it("rejects a component, a hook or a schema that takes less or gives something else", async () => {
-      const ui = "plugin/dist/ui-parts.d.ts";
       const parts =
         "plugin-sdk/bundled-types/bb-plugin-sdk-internal-core-parts.d.ts";
       expect(
         await change(
-          ui,
+          parts,
           "Diff(props: DiffProps)",
           "Diff(props: { id: string })",
         ),
@@ -138,6 +137,7 @@ describe(
         expect.stringMatching(
           /^@get-bb\/plugin\/ui: Diff no longer accepts argument 1/,
         ),
+        expect.stringMatching(/^app\.Ui\.Diff no longer accepts argument 1/),
       ]);
       expect(
         await change(

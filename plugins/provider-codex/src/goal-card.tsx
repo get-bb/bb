@@ -1,5 +1,4 @@
-import { CollapsibleStackCard } from "@get-bb/plugin/ui";
-import { ThreadsView, Composer, Threads } from "@get-bb/plugin";
+import { Ui, ThreadsView, Composer, Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -48,7 +47,7 @@ function GoalCard({ threadId }: { threadId: string }) {
   const isActive = goal.status === "active";
   const objective = goal.objective.trim();
   return (
-    <CollapsibleStackCard
+    <Ui.CollapsibleStackCard
       label="Goal"
       title={title}
       icon="Target"
@@ -80,7 +79,7 @@ function GoalCard({ threadId }: { threadId: string }) {
           </span>
         </div>
       </div>
-    </CollapsibleStackCard>
+    </Ui.CollapsibleStackCard>
   );
 }
 

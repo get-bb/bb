@@ -7,13 +7,11 @@ import {
   type ReactNode,
 } from "react";
 import type { z } from "zod";
-import { Shell, Workspace, Composer } from "@get-bb/plugin";
+import { Ui, Shell, Workspace, Composer } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import {
-  Icon,
   matchesShortcutKey,
-  Markdown,
   type ComposerDraft,
   type ComposerDraftReplacement,
   type ComposerInsertPart,
@@ -245,7 +243,7 @@ function PromptTitleEditor({
           className="flex w-full items-center gap-2 rounded text-left text-sm font-medium text-foreground hover:bg-state-hover"
         >
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          <Icon
+          <Ui.Icon
             name="Edit"
             className="size-3.5 shrink-0 text-muted-foreground"
           />
@@ -562,7 +560,10 @@ function PromptLibraryPopup() {
         >
           {row.kind === "star-draft" ? (
             <span className="flex items-center gap-1.5 text-foreground">
-              <Icon name="Star" className="size-3.5 text-subtle-foreground" />
+              <Ui.Icon
+                name="Star"
+                className="size-3.5 text-subtle-foreground"
+              />
               Star current draft
             </span>
           ) : (
@@ -597,7 +598,7 @@ function PromptLibraryPopup() {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => toggleStar(row)}
           >
-            <Icon
+            <Ui.Icon
               name="Star"
               className={cn("size-3.5", starred && "fill-current")}
             />
@@ -636,7 +637,7 @@ function PromptLibraryPopup() {
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setPreviewKey(null)}
             >
-              <Icon name="ArrowLeft" className="size-3.5" />
+              <Ui.Icon name="ArrowLeft" className="size-3.5" />
               Back
             </button>
           </div>
@@ -654,7 +655,7 @@ function PromptLibraryPopup() {
           />
         ) : null}
         <div key={row.key} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-          <Markdown content={content} className="text-sm" />
+          <Ui.Markdown content={content} className="text-sm" />
         </div>
         <div className="flex items-center gap-2 border-t border-border px-3 py-1.5">
           <span className="min-w-0 flex-1 truncate text-xs text-subtle-foreground">
@@ -687,7 +688,7 @@ function PromptLibraryPopup() {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => toggleStar(row)}
               >
-                <Icon
+                <Ui.Icon
                   name="Star"
                   className={cn("size-3.5", starred && "fill-current")}
                 />
@@ -815,7 +816,7 @@ function PromptLibraryPopup() {
 }
 
 export default definePlugin({
-  inject: [Shell, Workspace, Composer, PromptLibrary],
+  inject: [Ui, Shell, Workspace, Composer, PromptLibrary],
   apply(ctx) {
     ctx.composer.customization.add({
       id: POPUP_ID,
