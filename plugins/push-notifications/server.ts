@@ -719,6 +719,7 @@ export function createPushNotificationsApply(
       );
     });
     ctx.on("threads/idle", (payload) => {
+      if (payload.quiet) return;
       tell(payload.thread.id, ({ sender }) => sender.onThreadIdle(payload));
     });
     ctx.on("threads/failed", (payload) => {

@@ -354,7 +354,11 @@ export interface PluginThreadEventPayloads {
   "thread.active": { thread: ThreadResponse };
   /** Fired when a thread transitions into `idle`. `lastAssistantText` is
    * assembled the same way GET /threads/:id/output is. */
-  "thread.idle": { thread: ThreadResponse; lastAssistantText: string | null };
+  "thread.idle": {
+    thread: ThreadResponse;
+    lastAssistantText: string | null;
+    quiet?: true;
+  };
   /** Fired when a thread transitions into `error`. `error` is the latest
    * system/error event message, when one exists. */
   "thread.failed": { thread: ThreadResponse; error: string | null };

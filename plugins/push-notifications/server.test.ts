@@ -679,6 +679,30 @@ describe("push subscription RPC and CLI", () => {
 });
 
 describe("push sender", () => {
+  it("skips only quiet completions, not the next answer", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread();
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+        quiet: true,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(host.expo.requests).toHaveLength(0);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: "Action needed.",
+      });
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+      expect(host.expo.requests[0]?.[0]).toMatchObject({
+        body: "Action needed.",
+      });
+    } finally {
+      await host.cleanup();
+    }
+  });
   it("sends a root idle preview to each device and reads the relay setting at flush", async () => {
     const host = await setup();
     try {
