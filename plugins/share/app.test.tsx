@@ -9,8 +9,10 @@ import {
 } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makePanelController } from "@get-bb/plugin/testing";
+import { Share, type ChatPage } from "./contract";
 import { closeShare, openQuestions, openShare } from "./dialog";
-import { closeNote, toggleNote } from "./notes";
 import type { Access, Me, Person, SharingClient } from "./people";
 import { describeChange } from "./ui/AccessLog";
 import { describeHere, nameHere } from "./ui/WhoIsHere";
@@ -18,7 +20,7 @@ import { describeHere, nameHere } from "./ui/WhoIsHere";
 const app = await loadPluginApp(() => import("./app"));
 const overlay = app.appOverlays[0]!;
 const page = app.settingsSections[0]!;
-const noteBox = app.composerCustomizations[0]!.banners![0]!;
+const viewerNotice = app.composerCustomizations[0]!.banners![0]!;
 
 const person = (id: string, name: string, isOwner = false): Person => ({
   id,
@@ -85,7 +87,6 @@ function sharing(over: Partial<Record<keyof SharingClient, unknown>> = {}) {
     setMachines: vi.fn(async () => thread),
     shareMachine: vi.fn(async () => ({ ok: true, progress: "complete" })),
     setPluginAudience: vi.fn(async () => ({ ok: true, progress: "complete" })),
-    writeNote: vi.fn(async () => ({ ok: true, progress: "complete" })),
     createInvite: vi.fn(async () => ({
       invite: {
         id: "inv_1",
@@ -147,7 +148,6 @@ const choose = async (button: HTMLElement, item: RegExp) => {
 
 afterEach(() => {
   act(closeShare);
-  act(() => closeNote("thr_1"));
   cleanup();
 });
 
@@ -413,28 +413,6 @@ it("puts everything the owner can share on one page", async () => {
   );
 });
 
-it("writes to the people in a thread from its own box", async () => {
-  const people = sharing();
-  const slot = show(noteBox, people);
-  expect(slot.container.textContent).toBe("");
-  act(() => toggleNote("thr_1"));
-  const input = screen.getByLabelText("Write to the people in this thread");
-  fireEvent.change(input, { target: { value: "Is this ok?" } });
-  fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
-  expect(people.writeNote).not.toHaveBeenCalled();
-  fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() =>
-    expect(people.writeNote).toHaveBeenCalledWith({
-      threadId: "thr_1",
-      text: "Is this ok?",
-    }),
-  );
-  await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(""));
-  fireEvent.keyDown(input, { key: "Escape" });
-  expect(slot.container.textContent).toBe("");
-  expect(people.access).not.toHaveBeenCalled();
-});
-
 it("lists what agents wait for, yours first", async () => {
   const question = (id: string, title: string, who: Person) => ({
     id,
@@ -464,7 +442,7 @@ it("lists what agents wait for, yours first", async () => {
 
 it("tells someone who may only read a thread, and locks the composer", async () => {
   const slot = show(
-    noteBox,
+    viewerNotice,
     sharing({
       me: async () => ({ ...owner, person: sam, role: null }),
       access: async () => ({ ...thread, role: "viewer" }),
@@ -502,4 +480,249 @@ it("says who is here and what changed in plain words", () => {
       detail: null,
     }),
   ).toBe("Olivia Stone made Sam Viewer of Rockets");
+});
+
+function showRoom({
+  viewer = false,
+  room = { messages: [], hasMore: false },
+  send = vi.fn(
+    async (_input: { threadId: string; text: string }) =>
+      ({ ok: true, progress: "complete" }) as const,
+  ),
+}: {
+  viewer?: boolean;
+  room?: ChatPage;
+  send?: (input: {
+    threadId: string;
+    text: string;
+  }) => Promise<{ ok: true; progress: "complete" }>;
+} = {}) {
+  const tab = app.tabs.find(
+    (
+      item,
+    ): item is Extract<
+      typeof item,
+      { context: { kind: "thread" }; availability: "fixed" }
+    > =>
+      item.context.kind === "thread" &&
+      item.availability === "fixed" &&
+      item.id === "chat",
+  )!;
+  const people = sharing({
+    access: async () => ({ ...thread, role: viewer ? "viewer" : "editor" }),
+  });
+  const slot = renderSlot(
+    tab,
+    { threadId: "thr_1", environment: null },
+    {
+      appContext: app,
+      experiments: ["sharing"],
+      services: [
+        fakeService(Share, {
+          room: () => room,
+          image: () => ({ mime: "image/png", content: "YWJj" }) as const,
+          earlier: ({ before }) => ({
+            messages: [
+              {
+                id: before - 1,
+                text: "Yesterday’s message",
+                authorId: sam.id,
+                sentAt: 1,
+              },
+            ],
+            hasMore: false,
+          }),
+          sendMessage: (input) => send(input),
+        }),
+      ],
+      sdk: { experimental_people: people as never },
+    },
+  );
+  return { slot, send };
+}
+
+it("toggles the fixed Chat tab from the header only when sharing with people", async () => {
+  const panel = makePanelController({ toggleTab: vi.fn(() => true) });
+  const action = app.threadActions.find((item) => item.id === "chat")!;
+  const item = (data: boolean, isHidden = false) =>
+    action.item({
+      ...experimental_makeActionContext({ panel }),
+      data,
+      thread: {
+        id: "thr_1",
+        projectId: "proj_1",
+        parentThreadId: null,
+        parentNotifications: "auto",
+        archivedAt: null,
+        pinnedAt: null,
+        sectionId: null,
+        isUnread: false,
+        isHidden,
+        status: "idle",
+        environment: null,
+      },
+    });
+  expect(item(false)).toBeNull();
+  expect(item(true, true)).toBeNull();
+  await item(true)?.run({ requestRename: vi.fn() });
+  expect(panel.toggleTab).toHaveBeenCalledWith({
+    tab: { id: "chat", availability: "fixed", context: { kind: "thread" } },
+  });
+  expect(app.tabs).toContainEqual(
+    expect.objectContaining({
+      id: "chat",
+      availability: "fixed",
+      context: { kind: "thread" },
+    }),
+  );
+  expect(app.threadActions).toContainEqual(
+    expect.objectContaining({ id: "chat", placement: "header", title: "Chat" }),
+  );
+  expect(app.threadActions.some((item) => item.id === "write-to-people")).toBe(
+    false,
+  );
+});
+
+it("sends to the room on Enter, not on Shift+Enter", async () => {
+  const { send } = showRoom();
+  const input = await screen.findByLabelText("Chat message");
+  expect(screen.getByText(/Messages never go to the agent/)).toBeTruthy();
+  fireEvent.change(input, { target: { value: "  Hey everyone!  " } });
+  fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith({
+      threadId: "thr_1",
+      text: "Hey everyone!",
+    }),
+  );
+  await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(""));
+});
+
+it("groups nearby messages, loads older ones and keeps viewers read-only", async () => {
+  const now = Date.now();
+  showRoom({
+    viewer: true,
+    room: {
+      messages: [
+        { id: 3, authorId: sam.id, text: "Hello", sentAt: now - 2000 },
+        {
+          id: 4,
+          authorId: sam.id,
+          text: "What do you think?",
+          sentAt: now - 1000,
+        },
+        { id: 5, authorId: olivia.id, text: "Looks great!", sentAt: now },
+      ],
+      hasMore: true,
+    },
+  });
+  const log = await screen.findByRole("log");
+  await within(log).findByText("Sam");
+  expect(within(log).getAllByText("Sam")).toHaveLength(1);
+  const avatar = within(log).getByText("S");
+  const row = avatar.parentElement!.parentElement!;
+  expect(row.classList.contains("items-end")).toBe(true);
+  expect(within(row).getByText("What do you think?")).toBeTruthy();
+  expect(within(row).queryByText("Hello")).toBeNull();
+  expect(screen.queryByLabelText("Chat message")).toBeNull();
+  expect(screen.getByText(/read-only access/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Earlier messages"));
+  await within(log).findByText("Yesterday’s message");
+  expect(within(log).getByText("Hello")).toBeTruthy();
+});
+
+it("keeps the draft on failure", async () => {
+  showRoom({
+    send: async () => {
+      throw new Error("Offline");
+    },
+  });
+  const input = await screen.findByLabelText("Chat message");
+  fireEvent.change(input, { target: { value: "Please retry" } });
+  fireEvent.click(screen.getByLabelText("Send message"));
+  await screen.findByText(/Offline/);
+  expect((input as HTMLTextAreaElement).value).toBe("Please retry");
+  fireEvent.change(input, { target: { value: "" } });
+});
+
+it("previews selected and pasted images, removes one and sends the other without text", async () => {
+  const createObjectURL = vi.fn(() => "blob:test");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = createObjectURL;
+      static override revokeObjectURL = revokeObjectURL;
+    },
+  );
+  try {
+    const { send } = showRoom();
+    const input = await screen.findByLabelText("Chat message");
+    const image = new File(["abc"], "one.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Choose images"), {
+      target: { files: [image] },
+    });
+    expect(screen.getByAltText("one.png")).toBeTruthy();
+    fireEvent.paste(input, {
+      clipboardData: {
+        files: [new File(["def"], "two.png", { type: "image/png" })],
+      },
+    });
+    fireEvent.click(screen.getByLabelText("Remove one.png"));
+    expect(screen.queryByAltText("one.png")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Send message"));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith({
+        threadId: "thr_1",
+        text: "",
+        images: [{ name: "two.png", content: "ZGVm" }],
+      }),
+    );
+    await waitFor(() => expect(screen.queryByAltText("two.png")).toBeNull());
+    expect(revokeObjectURL).toHaveBeenCalledTimes(
+      createObjectURL.mock.calls.length,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("opens an attached image for a viewer without offering an upload", async () => {
+  showRoom({
+    viewer: true,
+    room: {
+      hasMore: false,
+      messages: [
+        {
+          id: 4,
+          authorId: sam.id,
+          text: "Screenshot",
+          sentAt: 1,
+          images: [{ id: 12, name: "preview.png", width: 500, height: 300 }],
+        },
+      ],
+    },
+  });
+  const image = await screen.findByAltText("preview.png");
+  expect(image.getAttribute("src")).toBe("data:image/png;base64,YWJj");
+  fireEvent.click(screen.getByLabelText("Open preview.png"));
+  expect(screen.getAllByAltText("preview.png")).toHaveLength(2);
+  expect(screen.queryByLabelText("Attach images")).toBeNull();
+});
+
+it("rejects unsupported drops without losing the caption", async () => {
+  const { send } = showRoom();
+  const input = await screen.findByLabelText("Chat message");
+  fireEvent.change(input, { target: { value: "Hello" } });
+  fireEvent.drop(input, {
+    dataTransfer: {
+      files: [new File(["not a photo"], "file.txt", { type: "text/plain" })],
+    },
+  });
+  expect(screen.getByRole("alert").textContent).toContain("PNG");
+  expect((input as HTMLTextAreaElement).value).toBe("Hello");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "" } });
 });

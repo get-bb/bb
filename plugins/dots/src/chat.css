@@ -1,0 +1,112 @@
+.dots-chat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: min(100%, calc(80% + 60px));
+}
+.dots-chat:not([data-continues]) {
+  padding-bottom: 8px;
+}
+.dots-chat-bubble {
+  min-width: 0;
+  border-radius: 12px;
+  background: color-mix(
+    in oklab,
+    var(--timeline-accent) 13%,
+    var(--background)
+  );
+  padding: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.dots-chat-actions {
+  flex: 0 0 48px;
+}
+@media (max-width: 640px) {
+  .dots-chat {
+    max-width: 100%;
+  }
+}
+@media (max-width: 767px) and (pointer: coarse) {
+  .dots-chat-actions {
+    flex-basis: 32px;
+  }
+}
+
+.dots-reactions {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 7%, var(--background));
+  color: var(--foreground);
+  line-height: 1;
+  position: relative;
+  z-index: 1;
+  padding: 5px 6px;
+  border: 2px solid var(--background);
+  margin-bottom: -10px;
+  font-size: 16px;
+  pointer-events: none;
+}
+.dots-typing {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 5px;
+  margin-top: 4px;
+}
+.dots-typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.32;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dots-typing i {
+    animation: dots-pulse 1.25s ease-in-out infinite;
+  }
+  .dots-typing i:nth-of-type(2) {
+    animation-delay: 0.14s;
+  }
+  .dots-typing i:nth-of-type(3) {
+    animation-delay: 0.28s;
+  }
+  @keyframes dots-pulse {
+    0%,
+    60%,
+    100% {
+      opacity: 0.2;
+    }
+    30% {
+      opacity: 0.6;
+      transform: translateY(-4px);
+    }
+  }
+}
+
+.dots-call-history {
+  display: grid;
+  gap: 4px;
+  max-width: 40ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dots-call-outcome {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+}
+.dots-call-outcome svg {
+  flex: none;
+  transform: rotate(135deg);
+}
+.dots-call-duration,
+.dots-call-history [role="status"] {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.dots-call-duration {
+  white-space: nowrap;
+}

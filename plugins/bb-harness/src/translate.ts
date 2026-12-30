@@ -119,6 +119,7 @@ export function withoutHarnessBlock(
     .join("\n");
 }
 
+export const AGENT_PROGRESS_ENTRY_KIND = "bb.agent-progress";
 export const AGENT_ONLY_ENTRY_KIND = "bb.agent-only";
 export const STEER_ENTRY_KIND = "bb.steer";
 export const NOTICE_ENTRY_KIND = "bb.notice";
@@ -374,6 +375,7 @@ export class RunTranslator {
   #opened = false;
   #finished = false;
   #compacting = false;
+  #lastUpdate: string | undefined;
   #lastUsage: TranscriptUsage | null = null;
 
   constructor(args: RunTranslatorArgs) {
@@ -535,6 +537,25 @@ export class RunTranslator {
 
   #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {
     this.#steer(steerRequestIdOf(entry), out);
+    if (entry.kind === STEER_ENTRY_KIND || entry.kind === NOTICE_ENTRY_KIND)
+      this.#lastUpdate = undefined;
+    if (
+      entry.kind === AGENT_PROGRESS_ENTRY_KIND &&
+      this.#args.delivery?.progress
+    ) {
+      const text = entry.data?.text;
+      if (typeof text === "string" && text.trim()) {
+        this.#lastUpdate = text.trim();
+        this.#text(
+          "message:progress:" + entry.id,
+          "agentMessage",
+          text,
+          true,
+          out,
+        );
+      }
+      return;
+    }
     if (entry.kind === NOTICE_ENTRY_KIND) {
       if (
         !this.#args.delivery &&
@@ -594,6 +615,7 @@ export class RunTranslator {
     const message = entry?.model?.[0];
     if (!message || entry?.byTaskId === undefined) return;
     const text = messageText(message);
+    if (text.trim() === this.#lastUpdate) return;
     const quiet = this.#args.delivery?.quietResponse;
     if (
       quiet &&

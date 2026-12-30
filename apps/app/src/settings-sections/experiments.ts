@@ -21,6 +21,10 @@ export const experimentsSection: SettingsSectionData = {
         keywords: ["cpu profile", "logs"],
       },
       {
+        title: "Connect WebSockets",
+        keywords: ["plugin calls", "machines", "events", "transport"],
+      },
+      {
         title: "Server move",
         keywords: ["migrate", "export", "import", "machine"],
       },

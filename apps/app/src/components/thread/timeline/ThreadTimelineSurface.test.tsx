@@ -17,6 +17,7 @@ import {
   systemRow,
   toolRow,
 } from "@/test/fixtures/thread-timeline-rows";
+import * as provider from "@/components/plugin/ProviderIcon";
 import { ThreadTimelineSurface } from "./ThreadTimelineSurface";
 import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";
 
@@ -173,6 +174,29 @@ describe("ThreadTimelineSurface thinking status line", () => {
     };
   }
 
+  it("shows the agent footer after the rows only for a loaded timeline", () => {
+    vi.spyOn(provider, "useAgentPresentation").mockReturnValue({
+      pluginId: "test",
+      providerId: "test",
+      providerKind: "agent",
+      generation: 1,
+      icon: () => null,
+      timelineFooter: ({ threadId }) => <span>Waiting in {threadId}</span>,
+    });
+    const view = renderSurface({
+      showOngoingIndicator: false,
+      timelineRows: [
+        conversationRow({ id: "user", role: "user", text: "Last row", seq: 1 }),
+      ],
+    });
+    const footer = screen.getByText("Waiting in thread-1");
+    expect(
+      screen.getByText("Last row").compareDocumentPosition(footer) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    view.rerenderWith({ timelineError: true });
+    expect(screen.queryByText("Waiting in thread-1")).toBeNull();
+  });
   it("shows the latest thinking heading in rollup mode and holds it across the post-reasoning gap", () => {
     const user = conversationRow({
       id: "user-1",

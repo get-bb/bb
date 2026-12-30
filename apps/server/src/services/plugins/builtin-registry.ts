@@ -144,6 +144,12 @@ export const BUILTIN_PLUGINS = [
     buildsFromSource: true,
   },
   {
+    name: "dots",
+    pluginId: "bb--dots",
+    defaultEnabled: true,
+    buildsFromSource: true,
+  },
+  {
     name: "provider-usage",
     pluginId: "bb--provider-usage",
     defaultEnabled: true,

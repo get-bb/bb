@@ -284,20 +284,8 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
       people.countThreadsAt(db, { level: "project", id: fixture.projectId }),
   },
   {
-    name: `${PEOPLE}#listNotesForAgent`,
-    run: (db, fixture) => people.listNotesForAgent(db, fixture.threadId),
-  },
-  {
     name: `${PEOPLE}#listOpenQuestions`,
     run: (db) => people.listOpenQuestions(db),
-  },
-  {
-    name: `${PEOPLE}#markWrittenBy`,
-    run: (db, fixture, seed) =>
-      people.markWrittenBy(db, {
-        threadId: fixture.threadId,
-        userId: seed.editor,
-      }),
   },
   {
     name: `${PEOPLE}#isMachineOfOthers`,
@@ -314,11 +302,6 @@ const CASES: readonly QueryCostCase<PeopleSeed>[] = [
         threadId: fixture.threadId,
         userId: seed.owner,
       }),
-  },
-  {
-    name: `${PEOPLE}#listNames`,
-    run: (db, _fixture, seed) =>
-      people.listNames(db, [seed.owner, seed.editor, seed.guest]),
   },
   {
     name: `${ROLES}#getThreadPlace`,

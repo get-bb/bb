@@ -281,6 +281,9 @@ export type {
   ExperimentalWideBlockProps as WideBlockProps,
 } from "@get-bb/plugin-sdk/app";
 export type {
+  AgentMessageProps,
+  AgentMessageSummary,
+  ImportedMessageProps,
   BbContext,
   ComposerSubmitOptions,
   DiffProps,

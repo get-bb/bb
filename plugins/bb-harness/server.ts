@@ -307,6 +307,12 @@ function apply(
     return { tools: [], skills: shared ? [SDK_SKILL] : [] };
   });
   ctx.provide(HarnessAgents, (caller) => ({
+    async runProgram(threadId, program) {
+      const agent = await agents.get(caller.plugin)?.ready;
+      caller.signal.throwIfAborted();
+      if (!agent) throw new Error("No mounted agent for this plugin.");
+      return agent.runProgram(threadId, program);
+    },
     createBridge(host, profile) {
       const providerId = caller.plugin;
       const signal = AbortSignal.any([caller.signal, ctx.signal]);

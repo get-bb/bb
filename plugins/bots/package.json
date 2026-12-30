@@ -1,16 +1,16 @@
 {
   "name": "bb-plugin-bb--bots",
   "version": "0.1.0",
-  "description": "Personal bots with memory and recurring work in ordinary bb threads.",
+  "description": "Personal bots with memory and scheduled programs in ordinary bb threads.",
   "private": true,
   "type": "module",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.355"
+    "bbPluginSdk": ">=0.6.357"
   },
   "bb": {
     "name": "Bots",
-    "description": "Personal bots with memory and recurring work in ordinary bb threads.",
+    "description": "Personal bots with memory and scheduled programs in ordinary bb threads.",
     "branding": {
       "icon": "Bot"
     },
@@ -44,6 +44,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "better-sqlite3": "13.0.3",
+    "esbuild": "^0.28.2",
+    "just-bash": "3.6.5",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

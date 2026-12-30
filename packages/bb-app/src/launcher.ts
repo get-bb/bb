@@ -609,6 +609,7 @@ interface WaitForServerHealthArgs {
 }
 
 interface WaitForHostDaemonStatusArgs {
+  waitWhileDisconnected?: boolean;
   childProcess: ChildProcess | null;
   expectedHostId: string;
   expectedServerUrl: string;
@@ -2470,13 +2471,14 @@ export async function waitForHostDaemonStatus(
   args: WaitForHostDaemonStatusArgs,
 ): Promise<void> {
   const timeoutMs = args.timeoutMs ?? HEALTH_CHECK_TIMEOUT_MS;
-  const deadline = Date.now() + timeoutMs;
+  const startedAt = performance.now();
+  let deadline = startedAt + timeoutMs;
   const expectedServerUrl = normalizeServerUrlForComparison(
     args.expectedServerUrl,
   );
   const statusUrl = `http://${BB_LOOPBACK_HOST}:${args.port}/status`;
 
-  while (Date.now() <= deadline) {
+  while (performance.now() <= deadline) {
     args.signal?.throwIfAborted();
     if (args.childProcess && hasProcessExited(args.childProcess)) {
       throw new Error("Host daemon exited before becoming ready");
@@ -2491,16 +2493,22 @@ export async function waitForHostDaemonStatus(
       if (response.ok) {
         const status = hostDaemonStatusSchema.parse(await response.json());
         if (
-          status.connected &&
           status.hostId === args.expectedHostId &&
           normalizeServerUrlForComparison(status.serverUrl) ===
             expectedServerUrl
         ) {
-          return;
+          if (status.connected) return;
+          if (args.waitWhileDisconnected) {
+            deadline = performance.now() + timeoutMs;
+          }
         }
       }
     } catch {}
-    await sleep(HEALTH_CHECK_INTERVAL_MS, undefined, { signal: args.signal });
+    const interval =
+      performance.now() - startedAt > HEALTH_CHECK_TIMEOUT_MS
+        ? 5_000
+        : HEALTH_CHECK_INTERVAL_MS;
+    await sleep(interval, undefined, { signal: args.signal });
   }
   throw new Error(
     `Timed out waiting for host daemon ${args.expectedHostId} to connect to ${expectedServerUrl} at ${statusUrl}`,
@@ -3083,6 +3091,10 @@ async function runHostDaemonOnly(args: RunHostDaemonOnlyArgs): Promise<void> {
         expectedServerUrl: serverUrl,
         port: args.context.daemonPort,
         timeoutMs: supervise ? Infinity : HEALTH_CHECK_TIMEOUT_MS,
+        waitWhileDisconnected:
+          command.kind === "start" &&
+          enrollment.enrolled &&
+          daemonEnv.BB_HOST_DAEMON_AUTO_UPDATE === "1",
         signal: readiness.signal,
       });
       const exited = supervise

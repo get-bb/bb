@@ -1,5 +1,6 @@
 import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
+import { command, task, preview, previewResult } from "./tasks.js";
 
 export const id = z.string().min(1).max(200);
 const choice = (n: number) => z.number().int().nonnegative().lt(n);
@@ -20,19 +21,6 @@ export function generatedLook(thread: string): Look {
     1 + (((h >>> 16) & 255) % 3),
   ];
 }
-export const schedule = z
-  .object({
-    minutes: z.number().int().min(1).max(525600),
-    prompt: z.string().trim().min(1).max(2000),
-  })
-  .strict();
-export const followUp = z.strictObject({
-  at: z.number().int().positive().max(8640000000000000),
-  prompt: schedule.shape.prompt,
-});
-export type FollowUp = z.infer<typeof followUp>;
-export const goal = z.string().trim().max(2000);
-export const followUpLimit = 3;
 export const learnedLimit = 8000;
 export const learning = z.string().trim().min(1).max(1000);
 const capabilities = z.strictObject({
@@ -61,9 +49,6 @@ export const defaultCapabilities: BotCapabilities = {
 const additions = {
   autoMemory: z.boolean(),
   learned: z.string().max(learnedLimit),
-  goal,
-  followUp: followUp.nullable(),
-  quiet: z.boolean(),
 };
 const configuration = z
   .object({
@@ -71,27 +56,22 @@ const configuration = z
     look: appearance,
     persona: z.string().max(2000),
     memory: z.string().max(8000),
-    schedule: schedule.nullable(),
-    paused: z.boolean(),
   })
   .strict();
 export const patch = configuration
-  .extend({ capabilities: capabilities.partial() })
+  .extend({
+    capabilities: capabilities.partial(),
+    expectedLearned: additions.learned,
+  })
   .partial();
 export type Changes = z.infer<typeof patch>;
 export const profile = configuration.extend({
+  legacyLearned: z.boolean().default(false),
   capabilities: capabilities
     .extend({ bbSdk: z.boolean().default(true) })
     .default(defaultCapabilities),
   autoMemory: additions.autoMemory.default(true),
   learned: additions.learned.default(""),
-  goal: additions.goal.default(""),
-  followUp: additions.followUp.default(null),
-  quiet: additions.quiet.default(true),
-  followUpBudget: z.number().int().min(0).max(followUpLimit).default(0),
-  nextAt: z.number().nullable(),
-  lastAt: z.number().nullable(),
-  lastResult: z.string(),
 });
 export type Profile = z.infer<typeof profile>;
 export function initial(key: string): Profile {
@@ -99,13 +79,17 @@ export function initial(key: string): Profile {
     look: generatedLook(key),
     persona: "",
     memory: "",
-    schedule: null,
-    paused: false,
-    nextAt: null,
-    lastAt: null,
-    lastResult: "",
   });
 }
+export const memoryCommand = z.strictObject({
+  command: z.string().min(1).max(16384),
+});
+export const memoryResult = z.strictObject({
+  stdout: z.string().max(32768),
+  stderr: z.string().max(32768),
+  exitCode: z.number().int(),
+});
+
 export const Bots = defineService(
   "bb--bots",
   {
@@ -113,18 +97,42 @@ export const Bots = defineService(
       output: z.record(z.string(), appearance),
       description: "Saved bot appearances by thread.",
     }),
+    memoryBash: method({
+      id,
+      input: memoryCommand,
+      output: memoryResult,
+      description:
+        "Run a command in this Bot’s virtual memory home, not on a host.",
+    }),
+    activity: state({
+      id,
+      output: z.array(task),
+      description: "Responsibilities and recent results for this Bot.",
+    }),
+    testTask: method({
+      id,
+      input: preview,
+      output: previewResult,
+      description:
+        "Test a program against simulated tool responses without saving anything.",
+    }),
+    task: method({
+      id,
+      input: command,
+      output: task,
+      description: "Create or manage one responsibility in this Bot thread.",
+    }),
     profile: state({
       id,
       output: profile,
-      description: "Settings and last scheduled check for a bot.",
+      description: "Settings for a bot.",
     }),
     update: method({
       id,
       input: patch,
       output: profile,
-      description:
-        "Edit this bot’s look, instructions, memory, tools, goal or scheduling.",
+      description: "Edit this bot’s look, instructions, memory or tools.",
     }),
   },
-  { version: "1.2" },
+  { version: "3.1" },
 );

@@ -1,0 +1,34 @@
+.bots-chat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: min(100%, calc(80% + 60px));
+}
+.bots-chat:not([data-continues]) {
+  padding-bottom: 8px;
+}
+.bots-chat-bubble {
+  min-width: 0;
+  border-radius: 12px;
+  background: color-mix(
+    in oklab,
+    var(--timeline-accent) 13%,
+    var(--background)
+  );
+  padding: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.bots-chat-actions {
+  flex: 0 0 48px;
+}
+@media (max-width: 640px) {
+  .bots-chat {
+    max-width: 100%;
+  }
+}
+@media (max-width: 767px) and (pointer: coarse) {
+  .bots-chat-actions {
+    flex-basis: 32px;
+  }
+}

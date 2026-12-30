@@ -3,6 +3,7 @@ import { z } from "zod";
 export const experimentKeys = [
   "compactExpiredCache",
   "serverMove",
+  "connectWebSockets",
   "performanceDiagnostics",
   "pluginUpdates",
   "serverRoutes",
@@ -10,6 +11,7 @@ export const experimentKeys = [
   "replyToThreads",
   "bbHarness",
   "bots",
+  "dots",
   "sidebarPagination",
   "storedTimeline",
   "sharing",
@@ -40,6 +42,7 @@ export type ExperimentUpdates = z.infer<typeof experimentUpdatesSchema>;
 export const defaultExperiments: Experiments = {
   compactExpiredCache: false,
   serverMove: false,
+  connectWebSockets: false,
   performanceDiagnostics: false,
   pluginUpdates: false,
   serverRoutes: false,
@@ -47,6 +50,7 @@ export const defaultExperiments: Experiments = {
   replyToThreads: false,
   bbHarness: false,
   bots: false,
+  dots: false,
   sidebarPagination: false,
   storedTimeline: false,
   sharing: false,
@@ -55,6 +59,7 @@ export const defaultExperiments: Experiments = {
 export const earlyAdopterExperiments: Experiments = {
   compactExpiredCache: true,
   serverMove: false,
+  connectWebSockets: false,
   performanceDiagnostics: false,
   pluginUpdates: true,
   serverRoutes: true,
@@ -62,6 +67,7 @@ export const earlyAdopterExperiments: Experiments = {
   replyToThreads: true,
   bbHarness: true,
   bots: false,
+  dots: false,
   sidebarPagination: true,
   storedTimeline: true,
   sharing: false,

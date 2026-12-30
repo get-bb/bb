@@ -213,8 +213,6 @@ export const timelineGenericOperationSystemRowSchema =
     systemKind: z.literal("operation"),
     operationKind: timelineGenericSystemOperationKindSchema,
     reasoningId: z.string().optional(),
-    /** Set on a message that people wrote to each other, not to the agent. */
-    senderUserId: z.string().optional(),
     mcpSignIn: threadEventMcpSignInSchema.optional(),
     completedAt: z.number().nullable(),
     ...timelineContentDeferredField,

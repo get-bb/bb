@@ -17,11 +17,15 @@ import {
   settingsSchema,
   turnSchema,
   type AgentProfile,
+  type AgentProgram,
+  type AgentProgramResult,
   type AgentTool as ProfileTool,
   type AgentDocuments,
 } from "../contract.js";
+import { progressTool } from "./agent-progress.js";
 import { agentHooks } from "./agent-hooks.js";
 import { createAgentRuntime } from "./agent-runtime.js";
+import { executeProgram, programCall, programPrefix } from "./agent-program.js";
 import { agentFlow } from "./agent-flow.js";
 import { agentDocuments } from "./agent-documents.js";
 import { agentAccess, type Capability } from "./agent-access.js";
@@ -65,6 +69,10 @@ export interface ActiveAgent {
   ready: Promise<MountedAgent | null>;
 }
 interface MountedAgent extends PiBridge {
+  runProgram(
+    thread: string,
+    program: AgentProgram,
+  ): Promise<AgentProgramResult>;
   unarchived(threadId: string): Promise<void>;
 }
 
@@ -148,6 +156,7 @@ export function agentBridge(args: Runtime): ServerBridge {
   const delivery = z
     .strictObject({
       mode: z.literal("final"),
+      progress: z.boolean().optional(),
       quietResponse: z.string().trim().min(1).max(128).optional(),
     })
     .optional()
@@ -255,6 +264,9 @@ export function agentBridge(args: Runtime): ServerBridge {
               documents,
               model: { ...model },
               callId: api.callId,
+              ...(api.callId.startsWith(programPrefix)
+                ? { program: true }
+                : {}),
               signal: lease,
               output(text) {
                 lease.throwIfAborted();
@@ -310,6 +322,7 @@ export function agentBridge(args: Runtime): ServerBridge {
     typedTool(resources.browser, "browser");
     for (const tool of resources.subagents) typedTool(tool, "subagents");
   }
+  if (delivery?.progress) add(progressTool(delivery.quietResponse));
   for (const custom of profile.tools ?? []) typedTool(custom);
 
   const shown = createShownPictures({
@@ -319,6 +332,7 @@ export function agentBridge(args: Runtime): ServerBridge {
   const extension: Extension = {
     name: "bb.restricted-agent",
     tools: customTools,
+    tasks: [programCall],
     hooks: [
       attachments.hook,
       ...shown.hooks,
@@ -435,6 +449,35 @@ export function agentBridge(args: Runtime): ServerBridge {
     server = runtime.server;
     return {
       ...runtime.bridge,
+      async runProgram(threadId: string, program: AgentProgram) {
+        await allowed(threadId);
+        if (
+          !usesHarnessTools ||
+          !scripts ||
+          args.toolMode() === "direct" ||
+          !profile.programTools
+        )
+          throw new Error(
+            "This agent requires Code Mode enabled for programs.",
+          );
+        return executeProgram({
+          server,
+          threadId,
+          program,
+          signal,
+          workers: args.workers,
+          names: profile.programTools,
+          pluginTools: profile.programPluginTools
+            ? runtime.pluginTools
+            : undefined,
+          async check() {
+            await allowed(threadId);
+            if (args.toolMode() === "direct")
+              throw new Error("Code Mode disabled.");
+          },
+          forget: scripts.forgetProgram,
+        });
+      },
       async unarchived(threadId: string) {
         await scripts?.unarchived(threadId);
       },

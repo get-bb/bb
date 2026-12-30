@@ -1,0 +1,121 @@
+# Dots for bb
+
+An experimental, built-in TypeScript provider for talking to OpenAI Dots.
+Not an OpenAI product. No enrolled computer, Codex process, Rust, or bb Harness
+installation is required. Use an owner-only bb thread and a personal ChatGPT
+account with Dots. Workspace accounts aren't supported. This experiment
+uses undocumented ChatGPT messaging and voice endpoints. They can change
+or stop working independently of bb. Access with Codex sign-in does not
+establish third-party support or permission from OpenAI.
+
+## Try it
+
+1. Enable **Settings → Experiments → Dots**. It's off by default, including
+   for early adopters. It doesn't require either the Bots or bb harness experiment.
+2. In **Settings → Plugins → Dots**, choose **Sign in with ChatGPT**. Only
+   enter a code you requested here, on OpenAI's sign-in page. This uses the
+   same pi-ai Codex OAuth library as bb harness, not its credentials. Device
+   sign-in must be permitted. A successful login doesn't guarantee Dots access.
+3. Select **Add to threads** next to a Dot. This can open a private DM for a
+   shared Dot. bb creates a personal thread and imports the conversation.
+   Opening a thread doesn't post anything. There's no Dot in the new-thread
+   picker. Use **Open** here or open the thread from the sidebar.
+4. Archive a thread to pause sync, and choose **Restore** to resume it.
+   Turning off the experiment pauses all sync without deleting threads or
+   credentials. To remove the login, disconnect before turning it off.
+   Deleting the bb thread unlinks the conversation without deleting it in ChatGPT.
+
+Keep linked threads private: sharing makes already-stored history readable.
+The plugin checks for other readers before importing or forwarding messages.
+
+## Voice calls
+
+In a private thread with your own unpaused Dot, choose **Call** on the
+right side of the header (in the thread menu in narrow panes). Allow
+microphone access in a secure browser (HTTPS). A floating call card stays
+open while you chat, change threads or navigate in bb. Drag the grip to
+move it, or click the Dot's name to return to its thread. Changing tabs
+or threads doesn't mute the microphone. Use the mic button to mute or
+unmute and the red phone to hang up. Closing or reloading bb ends the call.
+
+When ChatGPT posts the call, the thread shows its outcome and duration
+(if available). The summary updates in the same bubble when it arrives.
+Existing links recheck older calls once, without reposting the messages.
+The underlying bb events still reflect what was available at import time.
+
+The browser exchanges audio directly with OpenAI over WebRTC. The plugin
+uses your Dots login to negotiate the call and doesn't record audio or save
+the connection descriptions in messages. ChatGPT may retain call data and
+anything it adds to the room is subject to normal sync. No screen sharing
+or bb tool access. Calls require ChatGPT voice eligibility, network access
+to WebRTC, and a sign-in accepted by the Dot voice service. Text access
+alone doesn't guarantee calling works.
+
+## Dot portraits
+
+The directory and linked threads use the Dot's ChatGPT appearance. Move the
+pointer over the thread header portrait to direct its gaze, or click it for a
+wave. Sidebar and Settings portraits are stills. Reduced motion disables
+animation. Refresh the directory after changing a Dot's appearance.
+
+The browser caches up to 24 validated 128×128 stills locally. Once bb has
+the profile, it can show a matching still while the engine loads and skip
+the engine entirely for static icons. The shimmer covers first use and
+cache misses. Each key uses a digest of the appearance and the renderer
+version and size, not a name or chat ID. Disconnecting in Settings clears
+this browser's still cache. If persistent storage is blocked, bb can still
+reuse frames in memory until you reload.
+
+The first portrait loads about 8.5 MB of version-pinned public Orbit assets.
+The bb server fetches only those files, without credentials, checks their sizes
+and SHA-256 hashes, and serves them as private, cacheable binary data. The
+browser runs the engine in a sandbox without same-origin or network access.
+Only character appearance data and local interaction coordinates go into it,
+not chat messages or sign-in data. Missing assets, unsupported profiles and
+browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundled.
+
+## Data and limitations
+
+- Separate OAuth credentials are held in the plugin's server data directory
+  (**not encrypted**, 0600 on POSIX; on Windows, protect the data directory with account permissions). Disconnect cancels the local
+  sign-in, stops requests, and removes this file. It does not revoke a grant at
+  OpenAI, clear backups, or erase messages already saved in bb threads.
+- Text sync: only direct owner messages are forwarded, not instructions,
+  hidden prompts, tool calls or agent messages. Input acceptance means the
+  service acknowledged delivery. Replies arrive as independent turns. Stopping
+  a request cannot recall a delivered message or cancel a Dot's remote work.
+- On first link, bb pages back through all available room messages and
+  imports both participants' text chronologically. Native timestamps reflect
+  import time. Info shows the latest 20 messages with their original times.
+  Linked threads poll for new messages from either side (about once a minute,
+  faster after sending). Message IDs and request tokens prevent local echoes.
+  Other attachments are marked rather than downloaded.
+  Activity reads up to 100 automation entries where permitted; it doesn't edit them.
+- ChatGPT-side owner messages appear as your own user bubbles. Reaction badges
+  show the two room participants' emoji on messages from either side. Existing
+  links load reactions once across history, then recheck the latest 20 messages
+  and newly imported pages. No messages are reposted during backfill.
+- While the thread is open, bb subscribes to ChatGPT messaging notifications
+  for typing progress and refreshes. This announces foreground presence; bb
+  does not mark messages read or send typing events. Only events matching
+  watched rooms are used. Three bouncing dots in a reply bubble indicate a pending reply:
+  after a send, bb can show a waiting pulse for up to 90 seconds without
+  a heartbeat. ChatGPT typing signals replace it; replies and timeouts clear it.
+- No token streaming, attachment uploads, sending reactions, edits, threaded
+  reply views, or guaranteed catch-up after remote deletions, a crash or API changes.
+  Do not use bb's context reset to start a new ChatGPT conversation: the remote
+  Dot room persists.
+- API reference: [Codex TUI Dot transport](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/tui/src/dot/transport.rs).
+  The client targets ChatGPT directly. It never follows HTTP redirects or
+  reads Codex, browser or Harness session files. The settings panel offers
+  the only interactive sign-in; no raw credentials are exposed to the UI.
+- Chat bubble component and styles adapted from get-bb/bb plugins/bots.
+  See [the skill](skills/dots/SKILL.md) for commands and service members.
+
+## Verify locally
+
+`pnpm exec turbo run typecheck test prepare:bundled --filter=bb-plugin-bb--dots`
+
+`pnpm exec turbo run test --filter=@bb/server -- test/providers/dots.test.ts`
+
+Tests run offline with simulated ChatGPT responses, not real account access.

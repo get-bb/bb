@@ -87,8 +87,10 @@ export function compactTimeline({
   const result: TimelineRow[] = [];
   const reveal = new Set<string>();
   let run: (TimelineTurnRow & { children: TimelineRow[] }) | undefined;
+  let pending: TimelineTurnRow | undefined;
   function append(row: TimelineRow) {
     if (!canFoldActivity(row, reveal) || row.kind === "turn") {
+      if (row.kind !== "conversation") pending = undefined;
       run = undefined;
       result.push(row);
       return;
@@ -116,6 +118,7 @@ export function compactTimeline({
       };
       result.push(run);
     }
+    if (row.kind === "work" && row.status === "pending") pending = run;
     run.children.push(row);
     run.summaryCount++;
     run.startedAt = Math.min(run.startedAt, row.startedAt);
@@ -148,11 +151,16 @@ export function compactTimeline({
       });
     }
   }
-  if (working && run) {
-    run.status = "pending";
-    run.completedAt = null;
+  const active = run ?? pending;
+  if (working && active) {
+    active.status = "pending";
+    active.completedAt = null;
   }
-  return { rows: result, reveal, showsWorking: working && run !== undefined };
+  return {
+    rows: result,
+    reveal,
+    showsWorking: working && active !== undefined,
+  };
 }
 
 function currentActivity(row: ThreadTimelineViewRow | undefined): string {

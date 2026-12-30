@@ -6,6 +6,7 @@ import {
   Shell,
   System,
   ThreadsView,
+  Ui,
 } from "@get-bb/plugin";
 import { useObserve, useService, definePlugin } from "@get-bb/plugin/app";
 import { THREAD_ACTION_GROUPS as GROUPS } from "@get-bb/plugin/ui";
@@ -14,14 +15,20 @@ import { useEffect } from "react";
 import { Share } from "./contract";
 import { openQuestions, openShare } from "./dialog";
 import { refreshLive } from "./live";
-import { toggleNote } from "./notes";
+import { Chat } from "./ui/Chat";
 import { useAsks, useMe, useWhoIsHere } from "./people";
-import { PeopleNoteBox } from "./ui/PeopleNoteBox";
+import { ViewerNotice } from "./ui/ViewerNotice";
 import { PeoplePage } from "./ui/PeoplePage";
 import { Asks } from "./ui/Questions";
 import { ShareDialog } from "./ui/ShareDialog";
 import { describeHere, nameHere, WhoIsHere } from "./ui/WhoIsHere";
 
+const chatTab = {
+  id: "chat",
+  context: { kind: "thread" },
+  availability: "fixed",
+} as const;
+const useChatVisible = () => useMe()?.several === true;
 const PERSONAL_PROJECT = "proj_personal";
 
 let sharingIsOn = false;
@@ -54,6 +61,7 @@ export default definePlugin({
     Shell,
     System,
     ThreadsView,
+    Ui,
   ],
   apply(ctx) {
     ctx.on("bb--share/changed", refreshLive);
@@ -72,12 +80,21 @@ export default definePlugin({
         if (threadId !== null) openShare({ threadId });
       },
     });
+    ctx.shell.tab.add({
+      ...chatTab,
+      title: "Chat",
+      icon: "MessageSquare",
+      layout: "flush",
+      tooltip: "Chat with people in this thread",
+      useVisible: useChatVisible,
+      component: Chat,
+    });
     ctx.shell.command.add({
-      id: "write-to-people",
-      title: "Write to the people in this thread",
+      id: "toggle-chat",
+      title: "Toggle thread chat",
       isAvailable: ({ threadId }) => several && threadId !== null,
-      run({ threadId }) {
-        if (threadId !== null) toggleNote(threadId);
+      run({ panel }) {
+        panel.toggleTab({ tab: chatTab });
       },
     });
     ctx.shell.command.add({
@@ -135,23 +152,27 @@ export default definePlugin({
       },
     });
     ctx.composer.customization.add({
-      id: "people-note",
+      id: "thread-access",
       scopes: ["thread"],
-      banners: [{ id: "write", component: PeopleNoteBox }],
+      banners: [{ id: "viewer", component: ViewerNotice }],
     });
     ctx.threadsView.action.add({
-      id: "write-to-people",
-      title: "Write to people here",
-      icon: "SideChat",
+      id: "chat",
+      title: "Chat",
+      icon: "MessageSquare",
       group: GROUPS.open,
+      order: 10,
       placement: "header",
-      useData: () => useMe()?.several === true,
-      item: ({ data: others, thread }) =>
-        others && !thread.isHidden
+      useData: useChatVisible,
+      item: ({ data: visible, thread, panel }) =>
+        visible && !thread.isHidden
           ? {
-              label: "Write to people here",
-              icon: "SideChat",
-              run: () => toggleNote(thread.id),
+              label: "Chat",
+              detail: "Chat with people in this thread",
+              icon: "MessageSquare",
+              run: () => {
+                panel.toggleTab({ tab: chatTab });
+              },
             }
           : null,
     });

@@ -104,6 +104,7 @@ export type AgentSettings = z.infer<typeof settingsSchema>;
 export interface AgentToolContext {
   threadId: string;
   callId: string;
+  program?: true;
   documents: AgentDocuments;
   model: { provider: string; modelId: string };
   signal: AbortSignal;
@@ -206,8 +207,21 @@ export const runtimeSchema = z.union([
   }),
 ]);
 
+export interface AgentProgram {
+  fixtures?: Record<string, unknown>;
+  code: string;
+  store: Record<string, unknown>;
+  signal: AbortSignal;
+}
+export interface AgentProgramResult {
+  value: unknown;
+  store: Record<string, unknown>;
+}
+
 export interface AgentProfile {
-  delivery?: { mode: "final"; quietResponse?: string };
+  programPluginTools?: boolean;
+  programTools?: readonly string[];
+  delivery?: { mode: "final"; progress?: boolean; quietResponse?: string };
   runtime?: z.input<typeof runtimeSchema>;
   instructions: string;
   prepareTurn?(
@@ -224,7 +238,15 @@ export interface AgentProfile {
   hooks?: AgentHooks;
 }
 
-export const HarnessAgents = defineService("bb--harness/agents", {
-  createBridge:
-    local<(host: ServerBridgeHost, profile: AgentProfile) => ServerBridge>(),
-});
+export const HarnessAgents = defineService(
+  "bb--harness/agents",
+  {
+    runProgram:
+      local<
+        (threadId: string, program: AgentProgram) => Promise<AgentProgramResult>
+      >(),
+    createBridge:
+      local<(host: ServerBridgeHost, profile: AgentProfile) => ServerBridge>(),
+  },
+  { version: "1.1" },
+);

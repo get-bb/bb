@@ -9,7 +9,6 @@ import type {
   UserQuestionInteractionLifecycle,
 } from "@bb/domain";
 import {
-  PEOPLE_NOTE_OPERATION,
   THREAD_CONTEXT_CLEAR_OPERATION,
   THREAD_CONTEXT_CLEARED_DETAIL,
   WORKSPACE_FOLDERS_MISSING_OPERATION,
@@ -207,9 +206,6 @@ function threadOperationTitle(
         meta.status === "completed"
       ) {
         return "Context cleared";
-      }
-      if (meta.rawOperation === PEOPLE_NOTE_OPERATION) {
-        return "Message to people here";
       }
       if (meta.rawOperation === WORKSPACE_FOLDERS_MISSING_OPERATION) {
         return "Folders missing on this machine";

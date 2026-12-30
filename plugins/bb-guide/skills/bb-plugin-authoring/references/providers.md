@@ -7,6 +7,11 @@ run on a **provider bridge** the plugin ships. The working reference is
 `examples/plugins/echo-provider` — declaration, bridge, and conformance test
 in one small package.
 
+If the plugin links existing conversations rather than starting new ones from
+the picker, register it with `visibility: "linked"` (`experimental_visibility`
+in the V1 example below). Explicit provider IDs still resolve. Verify the
+binding at thread start: discovery is not access control.
+
 The contract lives in two documents in the bb repository (see
 distribution.md for getting a checkout): `docs/provider-plugin-api.md` (the
 declaration fields and their limits, handshake, vocabulary, presentation,
@@ -87,7 +92,33 @@ served to clients as a `logoUrl` and drawn as a `currentColor` mask, so a
 monochrome mark follows the bb theme (and the declared `strings.iconTint`)
 with no frontend bundle; a full-colour logo renders as a silhouette. A glyph
 name carries no bytes, so there is no `logoUrl` and clients draw the glyph
-from the shared icon set. For custom inline React, register
+from the shared icon set.
+
+With `@get-bb/plugin` and bb SDK 0.6.356 or later, inject `Shell` in the app
+and use `ctx.shell.agentPresentation.add({ providerId, icon, threadHeader, activity: "compact" })`
+for an agent. Both `threadHeader` and `activity` are optional. Compact activity
+folds reasoning and tools, leaving messages alone. For an icon alone, use
+`ctx.shell.providerIcon.add({ providerKind, providerId, icon })`. Register only
+one of the two for the same agent.
+
+With `@get-bb/plugin` 1.0.0-rc.14 and bb SDK 0.6.357, the agent provider
+can also pass `message: ChatMessage` to `agentPresentation.add`. This is
+independent of `activity` and frames assistant replies only. With `@get-bb/plugin`
+1.0.0-rc.15 and SDK 0.6.359, `timelineFooter` can render a component receiving `{ threadId }` after the
+messages, for transient content like typing indicators. User messages
+keep bb’s standard layout. `importedContent` receives `ImportedMessageProps`
+(`threadId`, `messageSeq`, `children`) inside the bubble only for provider
+inputs presented as user messages. Return `children` for the native text.
+Locally authored messages are never passed to this component. In a component typed with `AgentMessageProps`
+from `@get-bb/plugin/ui`, render `content` (native Markdown and attachments)
+and `actions` (native controls and metadata, with time in the menu).
+Use `message`, `previousMessage` and `nextMessage` for layout. Each has an
+`id`, `role` and millisecond `createdAt`; a missing neighbor is null. Neighbors
+follow the loaded conversation across work rows and turn boundaries. Don't
+render the message body from scratch. The host keeps the native layout on a
+render error and for generated messages and controls.
+
+For custom inline React on V1, register
 `app.slots.experimental_providerIcon({ providerKind, providerId, icon })`
 from an `app.tsx`:
 

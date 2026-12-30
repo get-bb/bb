@@ -64,6 +64,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "An agent that runs inside the bb server and reaches your machines through its tools, so a thread needs no project and no machine to start. Adds bb harness to the model picker; sign in to a model provider under Settings → Plugins → bb harness. While this is off, bb harness threads can be read but not continued.",
   },
+  dots: {
+    label: "Dots",
+    description:
+      "Connect your ChatGPT Dots in Settings → Plugins → Dots. Each Dot you add syncs its conversation into a personal thread. Turning this off stops sync and keeps existing threads.",
+  },
   bots: {
     label: "Bots",
     description:
@@ -78,6 +83,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     label: "Sidebar pagination",
     description:
       "Load the Custom thread list in pages on desktop and mobile when using default sorting and grouping. Pinned threads are always shown.",
+  },
+  connectWebSockets: {
+    label: "Connect WebSockets",
+    description:
+      "Use WebSockets for plugin calls from your browser and machine event batches on this bb through bb connect. Unsupported clients and requests keep using HTTP. Turn off to switch back.",
   },
   serverMove: {
     label: "Server move",

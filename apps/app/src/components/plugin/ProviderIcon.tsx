@@ -85,14 +85,12 @@ export function useProviderIconLabel({
   return label ? `${provider.displayName}, ${label}` : provider.displayName;
 }
 
-export function useProviderCompactActivity(
+export function useAgentPresentation(
   providerId: string | null,
   pluginId: string | null,
 ) {
   const slot = useProviderIconSlot("agent", providerId ?? "");
-  return (
-    slot?.activity === "compact" && slot.pluginId === (pluginId ?? providerId)
-  );
+  return slot && slot.pluginId === (pluginId ?? providerId) ? slot : undefined;
 }
 
 export function ProviderThreadHeader({

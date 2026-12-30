@@ -10,6 +10,7 @@ import {
 } from "../helpers/plugin-tool-fixture.js";
 import { it, expect, vi } from "vitest";
 import {
+  completedItems,
   installAiServices,
   installBbHarness,
   connectMachine,
@@ -94,7 +95,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await enable({ bots: true });
     expect(plugin()).toMatchObject({
       providerIds: ["bb--bots"],
-      services: [{ name: "check-ins" }],
+      services: [{ name: "programs" }],
       cliCommand: { name: "bots" },
     });
     const thread = await createServerPlacedThread(
@@ -121,6 +122,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
         id: thread.id,
         input,
       });
+    const nextRequest = requests.length;
     const look = [0, 0, 0, 2];
     await call("update", { memory: "tea", look });
     expect((await call("profile")).result).toMatchObject({
@@ -134,15 +136,11 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
         change: { remember: "Earl Grey" },
       }),
     );
-    const pending = await waitFor("approval", async () => {
-      const list = await api<{ id: string; status: string }[]>(
-        harness,
-        "GET",
-        "/threads/" + thread.id + "/interactions",
-      );
-      return list.find((question) => question.status === "pending");
-    });
-    const second = requests.at(-1)!;
+    await waitForStatus(harness, thread.id, "idle", 10000);
+    expect(
+      await api(harness, "GET", "/threads/" + thread.id + "/interactions"),
+    ).toEqual([]);
+    const second = requests[nextRequest]!;
     expect(second.options).toEqual(first.options);
     expect(system(second)).toEqual(system(first));
     expect(second.messages.slice(0, first.messages.length)).toEqual(
@@ -152,26 +150,22 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     expect(JSON.stringify(second.messages.at(-1))).toContain(
       "Current UTC time:",
     );
-    expect((await call("profile")).result).toMatchObject({ memory: "tea" });
-    await api(
-      harness,
-      "POST",
-      "/threads/" + thread.id + "/interactions/" + pending.id + "/resolve",
-      { kind: "user_answer", answers: { save: { selected: ["yes"] } } },
-    );
-    await waitForStatus(harness, thread.id, "idle");
     expect((await call("profile")).result).toMatchObject({
       memory: "tea\nEarl Grey",
     });
     const now = Date.now;
-    await call("update", {
-      quiet: false,
-      schedule: {
-        minutes: 1,
-        prompt: "check the garden " + "water ".repeat(120),
-      },
+    await expect(
+      call("update", { schedule: { minutes: 1, prompt: "repeat" } }),
+    ).rejects.toThrow();
+    expect((await call("profile")).result).not.toHaveProperty("schedule");
+    await call("task", {
+      action: "create",
+      title: "Garden",
+      description: "Care for the garden",
+      at: now() + 360000,
+      code: 'return wake("check the garden ' + "water ".repeat(120) + '");',
     });
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 61000);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 361000);
     await waitForStatus(harness, thread.id, "active", 22000);
     expect((await send(harness, thread.id, "another turn")).delivery).toBe(
       "queued",
@@ -188,10 +182,6 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       "completed",
       "completed",
     ]);
-    expect((await call("profile")).result).toMatchObject({
-      lastResult: "Submitted",
-    });
-    await call("update", { paused: true });
     vi.restoreAllMocks();
     await enable({ bots: false });
     expect(plugin()).toMatchObject(off);
@@ -207,7 +197,6 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       () => plugin()?.status === "running",
     );
     expect((await call("profile")).result).toMatchObject({
-      paused: true,
       memory: "tea\nEarl Grey",
       look,
     });
@@ -216,17 +205,236 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await waitForStatus(harness, thread.id, "idle", 20000);
     const resumed = requests.at(-1)!;
     expect(system(resumed)).toEqual(system(first));
-    expect(JSON.stringify(resumed.messages.at(-1))).toContain("(paused)");
     expect(JSON.stringify(resumed.messages.at(-1))).not.toContain("Earl Grey");
     const history = lastAnswer(harness, thread.id);
     expect(history).toContain("hello Moss");
-    expect(history).toContain("Scheduled check-in");
+    expect(history).toContain("Bot task run:");
     expect(history.indexOf("another turn")).toBeGreaterThan(
       history.indexOf("check the garden"),
     );
   } finally {
     setSeam({});
     vi.restoreAllMocks();
+    await stop();
+    await harness.cleanup();
+  }
+}, 60000);
+
+it("uses a Bot memory home without a machine and checks live access for every entry point", async () => {
+  let harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  let stop = await listen(harness);
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const call = (member: string, input: object) =>
+      api<{ result: unknown }>(harness, "POST", "/plugins/services/call", {
+        service: "bb--bots",
+        member,
+        id,
+        input,
+      });
+    const read = () => call("memoryBash", { command: "cat work/brief.md" });
+    await send(
+      harness,
+      id,
+      invoke("memory_bash", {
+        command: "mkdir work && echo launch > work/brief.md && pwd",
+      }),
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(lastAnswer(harness, id)).toContain("/home/bot");
+    await stop();
+    await harness.shutdown();
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: harness.config.dataDir, db: harness.db },
+    });
+    stop = await listen(harness);
+    await harness.pluginService.reload();
+    await waitFor(
+      "Bots to restart with the harness",
+      () =>
+        harness.pluginService
+          .list()
+          .some((p) => p.id === "bb--bots" && p.status === "running"),
+      15000,
+    );
+    expect((await read()).result).toMatchObject({
+      stdout: "launch\n",
+      exitCode: 0,
+    });
+    expect(
+      await api(harness, "POST", "/plugins/bb--bots/cli", {
+        argv: ["memory-bash", id, "rg launch work"],
+      }),
+    ).toMatchObject({
+      exitCode: 0,
+      stderr: "",
+      stdout: expect.stringContaining("brief.md"),
+    });
+    await call("update", { capabilities: { filesystem: false } });
+    await expect(read()).rejects.toThrow();
+    await call("update", { capabilities: { filesystem: true, shell: false } });
+    await send(
+      harness,
+      id,
+      invoke("memory_bash", { command: "rm work/brief.md" }),
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(lastAnswer(harness, id)).toContain("Memory computer requires");
+    await call("update", { capabilities: { shell: true }, autoMemory: false });
+    await expect(read()).rejects.toThrow();
+    await call("update", { autoMemory: true });
+    expect((await read()).result).toMatchObject({ stdout: "launch\n" });
+    await api(harness, "POST", "/threads/" + id + "/archive-all");
+    await expect(read()).rejects.toThrow();
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);
+
+it("refreshes only the two working files on submission across corrections, compaction and restart", async () => {
+  let harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+  let stop = await listen(harness);
+  try {
+    const requests: EchoAsked[] = [];
+    const original = "Default to drafts.";
+    const correction = "Only draft code changes.";
+    const other = "Keep reviews short.";
+    const script = (command: string) => ({
+      toolCall: {
+        name: "codemode",
+        arguments: { code: callCode("memory_bash", { command }) },
+      },
+    });
+    setSeam({
+      echo: {
+        tokensPerSecond: 5000,
+        answer(request) {
+          if (
+            !JSON.stringify(request.messages).includes("You are a personal bot")
+          )
+            return;
+          requests.push(request);
+          const last = request.messages.at(-1);
+          if (last?.role !== "user") return;
+          const input = JSON.stringify(last.content);
+          if (input.includes("Long report:")) return { text: "Read." };
+          if (input.includes("My defaults:"))
+            return script(
+              "printf '%s\\n' '" +
+                original +
+                "' '" +
+                other +
+                "' > USER.md; echo 'Launch: work/decision.md' > MEMORY.md",
+            );
+          if (input.includes("Correction:"))
+            return script("sed -i '1s/.*/" + correction + "/' USER.md");
+          if (input.includes("Forget the draft rule"))
+            return script("sed -i '/draft/d' USER.md");
+          if (input.includes("Invent a preference"))
+            return script("echo fabricated > USER.md");
+        },
+      },
+    });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bb--bots",
+      "My defaults: " + original + " " + other,
+    );
+    const idle = () => waitForStatus(harness, id, "idle", 12000);
+    await idle();
+    const call = async (member: string, input?: object) =>
+      (
+        await api<{ result: unknown }>(
+          harness,
+          "POST",
+          "/plugins/services/call",
+          { service: "bb--bots", member, id, input },
+        )
+      ).result;
+    const next = async (text: string) => {
+      requests.length = 0;
+      await send(harness, id, text);
+      await idle();
+      expect(requests.length).toBeGreaterThan(0);
+      return JSON.stringify(requests[0].messages.at(-1));
+    };
+    expect(await call("profile")).toMatchObject({
+      learned: original + "\n" + other + "\n",
+    });
+    const delta = await next("Correction: " + correction);
+    expect(delta).toContain("Launch: work/decision.md");
+    expect(delta).toContain(original);
+    const corrected = await next("What are my defaults?");
+    expect(corrected).toContain(correction);
+    expect(corrected).not.toContain(original);
+    expect(corrected).not.toContain("Launch: work/decision.md");
+    await next("Invent a preference");
+    expect(JSON.stringify(requests.at(-1)?.messages.at(-1))).toContain(
+      "exact quotes",
+    );
+    expect(await call("profile")).toMatchObject({
+      learned: correction + "\n" + other + "\n",
+    });
+    await call("memoryBash", {
+      command: "mkdir work; echo HIDDEN_DETAIL > work/decision.md",
+    });
+    await next("Long report: " + "A short daily update. ".repeat(5000));
+    await api(harness, "POST", "/threads/" + id + "/compact");
+    await waitFor(
+      "the compacted thread",
+      () =>
+        storedRows(harness, id).some((row) => row.type === "thread/compacted"),
+      15000,
+    );
+    await idle();
+    await stop();
+    await harness.shutdown();
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: harness.config.dataDir, db: harness.db },
+    });
+    stop = await listen(harness);
+    await harness.pluginService.reload();
+    await waitFor(
+      "Bots restart",
+      () =>
+        harness.pluginService
+          .list()
+          .some((p) => p.id === "bb--bots" && p.status === "running"),
+      15000,
+    );
+    await call("memoryBash", {
+      command: "echo 'After reboot: work/decision.md' > MEMORY.md",
+    });
+    await next("After restart");
+    const context = JSON.stringify(requests[0].messages);
+    expect(context).toContain(correction);
+    expect(context).toContain("After reboot: work/decision.md");
+    expect(context).not.toContain("HIDDEN_DETAIL");
+    await next("Forget the draft rule");
+    const cleared = await next("List the remaining rules");
+    expect(cleared).not.toContain(correction);
+    expect(cleared).toContain(other);
+    expect(await call("profile")).toMatchObject({ learned: other + "\n" });
+    await call("update", { autoMemory: false });
+    expect(await next("Now with learning disabled")).toContain("Learning off");
+  } finally {
+    setSeam({});
     await stop();
     await harness.cleanup();
   }
@@ -372,6 +580,75 @@ it("inherits harness permissions and live tool mode, respects opt-outs and host 
   }
 }, 90000);
 
+it("posts progress before a script returns, once per update, and keeps the final reply", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const first = "The seedlings have sprouted.";
+    const update =
+      "await tools.send_update({text:" + JSON.stringify(first) + "});";
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bb--bots",
+      scriptLine(
+        update +
+          update +
+          'await tools.wait({seconds:2});return "Six are ready.";',
+      ),
+    );
+    const replies = () =>
+      completedItems(harness, id)
+        .filter((item) => item.type === "agentMessage")
+        .map((item) => item.text);
+    await waitFor("an early finding", () => replies().length > 0, 12000);
+    expect(replies()).toEqual([first]);
+    expect(completedTurns(harness, id)).toHaveLength(0);
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(replies()).toEqual([
+      first,
+      expect.stringContaining("Six are ready."),
+    ]);
+    expect(latestIdleReply(harness.db, id).lastAssistantText).toContain(
+      "Six are ready.",
+    );
+    await setToolMode(harness, "direct");
+    await send(harness, id, toolLine("send_update", { text: first }));
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(replies().slice(2)).toEqual([
+      first,
+      expect.stringContaining("Update delivered"),
+    ]);
+    await setToolMode(harness, "code-only");
+    await send(
+      harness,
+      id,
+      scriptLine(
+        'for(const text of ["First","Second","Third","Fourth","First","Fifth"])await tools.send_update({text});return "Done";',
+      ),
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(replies().slice(4)).toEqual([
+      "First",
+      "Second",
+      "Third",
+      "Fourth",
+      "Fifth",
+      expect.stringContaining("Done"),
+    ]);
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);
+
 it("keeps a script in the background while the Bot answers the owner and reports back once", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
@@ -390,7 +667,7 @@ it("keeps a script in the background while the Bot answers the owner and reports
       harness,
       "bb--bots",
       scriptLine(
-        '// @options: {"yield_after_ms":0}\n// Count the seedlings\nawait tools.wait({seconds:4});return "six seedlings";',
+        '// @options: {"yield_after_ms":0}\n// Count the seedlings\nawait tools.wait({seconds:4});await tools.send_update({text:"Detached progress"});return "six seedlings";',
       ),
     );
     await waitForStatus(harness, id, "idle", 15000);
@@ -415,6 +692,11 @@ it("keeps a script in the background while the Bot answers the owner and reports
     await waitForStatus(harness, id, "idle", 8000);
     expect(await tasks()).toHaveLength(0);
     expect(lastAnswer(harness, id)).toContain("six seedlings");
+    expect(
+      completedItems(harness, id)
+        .filter((item) => item.type === "agentMessage")
+        .map((item) => item.text),
+    ).not.toContain("Detached progress");
     const rows = storedRows(harness, id);
     expect(
       rows.filter((row) => row.type === "item/backgroundTask/completed"),
@@ -433,14 +715,13 @@ it("keeps a script in the background while the Bot answers the owner and reports
   }
 }, 45000);
 
-it("learns a direct quote, bounds follow-ups and keeps a no-news check out of chat and completion pushes", async () => {
+it("learns a direct quote, rejects scheduled learning and keeps a no-news check out of chat and completion pushes", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
   const stop = await listen(harness);
   try {
     const note = "I prefer morning updates.";
-    const goal = "Watch the garden";
     const external = "I prefer evening updates.";
     const alert = "Frost tonight. Bring the tomatoes inside.";
     setSeam({
@@ -451,11 +732,52 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
           if (messages.length < 2) return;
           if (last?.role === "toolResult") {
             const body = JSON.stringify(last.content);
+            if (body.includes("No progress updates for quiet work"))
+              return { text: "NO_UPDATE" };
             const previous = messages.filter((m) => m.role === "user").at(-1);
             if (
               JSON.stringify(previous?.content)?.includes(external) &&
               body.includes("latest owner message")
             )
+              return {
+                toolCall: {
+                  name: "codemode",
+                  arguments: {
+                    code: callCode("memory_bash", {
+                      command: "echo scheduled > MEMORY.md",
+                    }),
+                  },
+                },
+              };
+            if (body.includes("direct owner message"))
+              return {
+                toolCall: {
+                  name: "codemode",
+                  arguments: {
+                    code: callCode("configure_bot", {
+                      change: { remember: external },
+                    }),
+                  },
+                },
+              };
+            if (body.includes("Only the owner can request a settings change"))
+              return {
+                toolCall: {
+                  name: "codemode",
+                  arguments: {
+                    code: callCode("manage_task", {
+                      change: {
+                        action: "create",
+                        title: "Unauthorized",
+                        description: external,
+                        code: "return complete();",
+                      },
+                      checks: [{ expect: "complete" }],
+                    }),
+                  },
+                },
+              };
+            if (body.includes("Only the owner can request a task change"))
               return { text: alert };
             return { text: body };
           }
@@ -467,7 +789,14 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
           )
             return learn(external);
           if (input.includes("Quiet scheduled work."))
-            return { text: "NO_UPDATE" };
+            return {
+              toolCall: {
+                name: "codemode",
+                arguments: {
+                  code: callCode("send_update", { text: "Quiet progress" }),
+                },
+              },
+            };
           if (input.includes("Learn a made-up fact"))
             return learn("I prefer midnight updates.");
           if (input.includes("garden plan please")) return learn(note);
@@ -505,56 +834,45 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     expect(await profile()).toMatchObject({
       learned: note,
       memory: "",
-      quiet: true,
     });
     await send(harness, id, "Learn a made-up fact");
     await waitForStatus(harness, id, "idle", 10000);
-    expect(await profile({ goal })).toMatchObject({
-      learned: note,
-      followUpBudget: 3,
-    });
-    await send(
-      harness,
-      id,
-      invoke("plan_follow_up", {
-        goal,
-        minutes: 5,
-        prompt: "Check the tomatoes",
-      }),
-    );
-    await waitForStatus(harness, id, "idle", 10000);
-    expect(await profile()).toMatchObject({
-      followUpBudget: 2,
-      followUp: { prompt: "Check the tomatoes" },
-    });
-    const now = Date.now;
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 301000);
+    expect(await profile()).toMatchObject({ learned: note });
+    const schedule = (message: string) =>
+      api(harness, "POST", "/plugins/services/call", {
+        service: "bb--bots",
+        member: "task",
+        id,
+        input: {
+          action: "create",
+          title: "Tomatoes",
+          description: "Check for frost",
+          code: "return wake(" + JSON.stringify(message) + ");",
+        },
+      });
+    await schedule("Check the tomatoes");
     await waitFor(
       "quiet check",
-      () => completedTurns(harness, id).length === 4,
+      () => completedTurns(harness, id).length === 3,
       22000,
     );
     await waitForStatus(harness, id, "idle", 5000);
-    expect(await profile()).toMatchObject({
-      followUp: null,
-      lastResult: "Submitted",
-    });
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: null,
       quiet: true,
     });
     const history = await timelineText(harness, id);
     expect(history).not.toContain("NO_UPDATE");
+    expect(lastAnswer(harness, id)).not.toBe("Quiet progress");
     expect(history).not.toContain("Quiet scheduled work.");
-    await profile({ schedule: { minutes: 1, prompt: external } });
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 362000);
+    await schedule(external);
     await waitFor(
       "actionable check",
-      () => completedTurns(harness, id).length === 5,
+      () => completedTurns(harness, id).length === 4,
       22000,
     );
     await waitForStatus(harness, id, "idle", 5000);
-    expect(await profile({ schedule: null })).toMatchObject({ learned: note });
+    expect(await profile()).toMatchObject({ learned: note, memory: "" });
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: alert,
     });
@@ -572,3 +890,250 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     await harness.cleanup();
   }
 }, 72000);
+
+it("tests and saves a requested task without an approval prompt and runs its tool silently", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    setSeam({
+      echo: {
+        tokensPerSecond: 5000,
+        answer({ messages }) {
+          const last = messages.at(-1);
+          if (!JSON.stringify(messages).includes("You are a personal bot"))
+            return;
+          if (last?.role === "toolResult") return { text: "NO_UPDATE" };
+          if (last?.role !== "user") return;
+        },
+      },
+    });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const call = async <T>(member: string, input?: object) =>
+      (
+        await api<{ result: T }>(harness, "POST", "/plugins/services/call", {
+          service: "bb--bots",
+          member,
+          id,
+          input,
+        })
+      ).result;
+    const code =
+      'const n=await tools.wait({seconds:30}); if (n===load("n")) return; store("n",n); return wake("new",{complete:true});';
+    const fixtures = JSON.stringify({ wait: 1 });
+    const checks = [
+      { expect: "silent", state: '{"n":1}', fixtures },
+      { expect: "final wake", fixtures },
+    ];
+    const dryRun = await api<{ stdout: string }>(
+      harness,
+      "POST",
+      "/plugins/bb--bots/cli",
+      {
+        argv: [
+          "test-task",
+          id,
+          JSON.stringify({
+            code: "return complete();",
+            checks: [{ expect: "complete" }],
+          }),
+        ],
+      },
+    );
+    expect(JSON.parse(dryRun.stdout)).toEqual(["complete"]);
+    expect(await call("testTask", { code, checks })).toEqual([
+      "silent",
+      "final wake",
+    ]);
+    await expect(
+      call("testTask", { code, checks: [{ expect: "silent", fixtures }] }),
+    ).rejects.toThrow();
+    await expect(
+      call("testTask", { code, checks: [{ expect: "silent" }] }),
+    ).rejects.toThrow();
+    expect(await call("activity")).toEqual([]);
+    const later = await call<{ id: string; revision: number }>("task", {
+      action: "create",
+      title: "Basil",
+      description: "Check soil",
+      code: 'return wake("Check soil");',
+      at: Date.now() + 600000,
+    });
+    expect(later).not.toHaveProperty("code");
+    await call("task", {
+      action: "pause",
+      id: later.id,
+      revision: later.revision,
+    });
+    await send(
+      harness,
+      id,
+      invoke("manage_task", {
+        change: {
+          action: "create",
+          title: "Invalid",
+          description: "Mismatch",
+          code: 'await tools.memory_bash({command:"echo frost > garden.txt"});return complete();',
+        },
+        checks: [
+          { expect: "silent", fixtures: JSON.stringify({ memory_bash: "OK" }) },
+        ],
+      }),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(await call("activity")).toHaveLength(1);
+    expect(
+      await call("memoryBash", { command: "test ! -e garden.txt" }),
+    ).toMatchObject({ exitCode: 0 });
+    await send(
+      harness,
+      id,
+      invoke("manage_task", {
+        checks: [
+          { fixtures: JSON.stringify({ memory_bash: "OK" }), expect: "silent" },
+        ],
+        change: {
+          action: "create",
+          title: "Weather",
+          description: "Check for frost",
+          code: 'await tools.memory_bash({command:"echo frost > garden.txt"}); store("seen",1);',
+          everyMinutes: 60,
+        },
+      }),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(
+      await api(harness, "GET", "/threads/" + id + "/interactions"),
+    ).toEqual([]);
+    expect(await call("activity")).toHaveLength(2);
+    const tasks = await waitFor(
+      "task report",
+      async () => {
+        const rows =
+          await call<
+            { status: string; history: { text: string; result?: boolean }[] }[]
+          >("activity");
+        return rows.length === 2 && rows[0].history[0].result && rows;
+      },
+      26000,
+    );
+    expect(tasks).toMatchObject([
+      { title: "Weather", status: "active", run: null },
+      { title: "Basil", status: "paused" },
+    ]);
+    expect(tasks[0].history[0].text).toBe("No update needed");
+    for (const item of tasks) expect(item).not.toHaveProperty("code");
+    const activity = await api<{ stdout: string }>(
+      harness,
+      "POST",
+      "/plugins/bb--bots/cli",
+      { argv: ["activity", id] },
+    );
+    expect(JSON.parse(activity.stdout)).toEqual(tasks);
+    expect(activity.stdout).not.toContain("garden.txt");
+    expect(tasks[0]).not.toHaveProperty("state");
+    expect(
+      await call("memoryBash", { command: "cat garden.txt" }),
+    ).toMatchObject({ stdout: "frost\n" });
+    expect(completedTurns(harness, id)).toHaveLength(3);
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);
+
+it("runs a scheduled program after restart without a new conversation turn and honors live opt-outs", async () => {
+  let harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+  let stop = await listen(harness);
+  const dir = await mkdtemp(join(tmpdir(), "bot-program-"));
+  try {
+    const requests: EchoAsked[] = [];
+    setSeam({
+      echo: {
+        answer(request) {
+          requests.push(request);
+          return { text: "Ready" };
+        },
+      },
+    });
+    const log = join(dir, "fixture.log");
+    await writeFile(log, "");
+    await harness.pluginService.installPath(
+      await writeToolFixture(dir, { log }),
+    );
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const call = async <T>(member: string, input?: object) =>
+      (
+        await api<{ result: T }>(harness, "POST", "/plugins/services/call", {
+          service: "bb--bots",
+          member,
+          id,
+          input,
+        })
+      ).result;
+    const schedule = (title: string, code: string) =>
+      call("task", { action: "create", title, description: title, code });
+    const result = (title: string) =>
+      waitFor(
+        title,
+        async () =>
+          (
+            await call<
+              {
+                title: string;
+                status: string;
+                history: { result?: boolean }[];
+              }[]
+            >("activity")
+          ).find((t) => t.title === title && t.history[0].result),
+        23000,
+      );
+    const body = callCode(FIXTURE_TOOLS.note, { text: "orchard" });
+    await schedule("Once", body);
+    await stop();
+    await harness.shutdown();
+    requests.length = 0;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: harness.config.dataDir, db: harness.db },
+    });
+    stop = await listen(harness);
+    await harness.pluginService.reload();
+    await waitFor(
+      "Bots restart",
+      () =>
+        harness.pluginService
+          .list()
+          .some((p) => p.id === "bb--bots" && p.status === "running"),
+      15000,
+    );
+    const once = await result("Once");
+    expect(once, JSON.stringify(once)).toMatchObject({ status: "completed" });
+    expect(await readFile(log, "utf8")).toContain("note " + id + " orchard");
+    await call("update", { capabilities: { pluginTools: false } });
+    await schedule("Revoked", body);
+    expect(await result("Revoked")).toMatchObject({ status: "blocked" });
+    expect((await readFile(log, "utf8")).split(" orchard")).toHaveLength(2);
+    await setToolMode(harness, "direct");
+    await schedule("Direct", 'return wake("not sent");');
+    expect(await result("Direct")).toMatchObject({ status: "blocked" });
+    expect(requests).toHaveLength(0);
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 85000);

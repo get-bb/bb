@@ -26,7 +26,8 @@ import {
   useSustainedFlag,
 } from "@/hooks/useSustainedFlag";
 import { ThreadTimelineLoadingSkeleton } from "./ThreadTimelineLoadingSkeleton.js";
-import { useProviderCompactActivity } from "@/components/plugin/ProviderIcon";
+import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
+import { useAgentPresentation } from "@/components/plugin/ProviderIcon";
 import { useThreadProvider } from "../thread-provider-context.js";
 import { compactTimeline } from "./compact-activity.js";
 import { ThreadTimelineRows } from "./ThreadTimelineRows.js";
@@ -179,10 +180,11 @@ export function ThreadTimelineSurface({
     !timelineError &&
     !showOngoingIndicator;
   const provider = useThreadProvider();
-  const compact = useProviderCompactActivity(
+  const presentation = useAgentPresentation(
     provider.providerId,
     provider.pluginId,
   );
+  const compact = presentation?.activity === "compact";
   const showActiveThinking =
     !compact && activeThinking !== null && ongoingIndicatorLabel === undefined;
   const activeThinkingText = activeThinking?.text.trim() ?? "";
@@ -293,6 +295,11 @@ export function ThreadTimelineSurface({
           <ThreadTimelineRows
             activeTurnDisplay={compact ? "rows" : activeTurnDisplay}
             compactActivity={compact}
+            messagePresentation={
+              presentation?.message || presentation?.importedContent
+                ? presentation
+                : undefined
+            }
             initialExpanded={activity?.reveal}
             onEditMessage={onEditMessage}
             inlineMessageEditor={inlineMessageEditor}
@@ -315,6 +322,20 @@ export function ThreadTimelineSurface({
             unreadDividerAutoScroll={unreadDividerAutoScroll}
             unreadDividerPlacement={unreadDividerPlacement}
           />
+        ) : null}
+        {!isThreadTimelinePending &&
+        !timelineError &&
+        presentation?.timelineFooter ? (
+          <PluginSlotMount
+            pluginId={presentation.pluginId}
+            slotKind="agentPresentation"
+            slotId={presentation.providerId}
+            instanceId={threadId + ":footer"}
+            crashResetKey={String(presentation.generation)}
+            crashFallback={null}
+          >
+            <presentation.timelineFooter threadId={threadId} />
+          </PluginSlotMount>
         ) : null}
         {hostConnectionNotice ? (
           <TimelineStatusIndicator

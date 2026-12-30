@@ -8,16 +8,15 @@ type Entry<K extends keyof Core.SlotRegistrations> = NativeSlot<
 >;
 
 type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
-type ProviderIcon = Core.SlotRegistrations["@bb/providerIcon"] &
-  (
-    | { activity?: never }
-    | {
-        providerKind: "agent";
-        /** Fold runs of reasoning and tools into one disclosure. Use a flat
-         * completed turn display to keep notices between runs visible. */
-        activity?: "compact";
-      }
-  );
+type ProviderIcon = Core.SlotRegistrations["@bb/providerIcon"];
+type AgentPresentation = Omit<ProviderIcon, "providerKind"> & {
+  /** Fold runs of reasoning and tools into one disclosure. Use a flat
+   * completed turn display to keep notices between runs visible. */
+  activity?: "compact";
+  message?: import("react").ComponentType<Core.AgentMessageProps>;
+  importedContent?: import("react").ComponentType<Core.ImportedMessageProps>;
+  timelineFooter?: import("react").ComponentType<{ threadId: string }>;
+};
 
 type ShellMembers = Calls<CoreCalls["shell"]> & {
   /** A page with an entry in the navigation. */
@@ -42,7 +41,10 @@ type ShellMembers = Calls<CoreCalls["shell"]> & {
     (entry: Core.SidebarFooterAction): void;
   }>;
   readonly icon: Entry<"@bb/icon">;
-  readonly providerIcon: NativeSlot<(entry: ProviderIcon) => void>;
+  readonly providerIcon: NativeSlot<
+    (entry: Omit<ProviderIcon, "threadHeader">) => void
+  >;
+  readonly agentPresentation: NativeSlot<(entry: AgentPresentation) => void>;
   readonly environmentProviderInputs: Entry<"@bb/environmentProviderInputs">;
   readonly machineProviderInputs: Entry<"@bb/machineProviderInputs">;
 };
@@ -66,6 +68,7 @@ export const Shell = declare(
     sidebarFooter: "slot",
     icon: "slot",
     providerIcon: "slot",
+    agentPresentation: "slot",
     environmentProviderInputs: "slot",
     machineProviderInputs: "slot",
     ...({

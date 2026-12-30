@@ -24,6 +24,8 @@ allowBuilds:
   "@swc/core": true
   workerd: true
   "@parcel/watcher": false
+  "@mongodb-js/zstd": false
+  node-liblzma: false
   cbor-extract: false
   core-js: false
   dtrace-provider: false

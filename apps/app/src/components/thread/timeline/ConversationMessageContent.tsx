@@ -1,4 +1,5 @@
 import {
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -56,6 +57,11 @@ import {
   closeUnterminatedMarkdownCodeSpan,
   USER_MESSAGE_CHAR_CAP,
 } from "@bb/client-core";
+import {
+  AgentMessageContext,
+  AgentMessageFrame,
+  ImportedMessageContent,
+} from "./AgentMessageFrame.js";
 import { turnRequestLabel } from "@bb/client-core";
 import { resolveStreamingMarkdown } from "./streaming-markdown-split.js";
 import { TurnRequestLabel } from "./TurnRequestLabel.js";
@@ -446,13 +452,15 @@ function UserConversationMessage({
           )}
           <div className="max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground">
             {messageText ? (
-              <CollapsibleMessageText
-                mentions={mentions}
-                resolveMentionLink={resolveMentionLink}
-                linkRouting={linkRouting}
-                text={text}
-                mutePrefixLength={mutePrefixLength || undefined}
-              />
+              <ImportedMessageContent>
+                <CollapsibleMessageText
+                  mentions={mentions}
+                  resolveMentionLink={resolveMentionLink}
+                  linkRouting={linkRouting}
+                  text={text}
+                  mutePrefixLength={mutePrefixLength || undefined}
+                />
+              </ImportedMessageContent>
             ) : (
               <p className="text-muted-foreground">Sent attachments</p>
             )}
@@ -542,8 +550,10 @@ function AssistantConversationMessage({
     slotMessage,
     openDirectiveWorkspaceFile,
   );
+  const frame = useContext(AgentMessageContext);
   const markdown = (
     <MarkdownPreview
+      wideBlockLayout={frame ? "contained" : "breakout"}
       allowHtml
       content={liveMarkdown}
       incrementalBlocks
@@ -553,14 +563,8 @@ function AssistantConversationMessage({
     />
   );
 
-  return (
-    <div
-      className={cn(
-        "group/message w-full text-sm font-normal leading-relaxed",
-        PROSE_COLUMN_INSET_CLASS,
-      )}
-      data-message-column="assistant"
-    >
+  const content = (
+    <>
       <SelectableMessageProse onSelect={onSelectProse}>
         <StreamingMarkdownContext.Provider value={streaming}>
           <MessageCodeFences message={slotMessage} streaming={streaming}>
@@ -574,16 +578,34 @@ function AssistantConversationMessage({
         imageItems={attachmentItems.imageItems}
         projectId={projectId}
       />
-      {showActions ? (
-        <MessageActionBar
-          timestamp={timestamp}
-          alignment="start"
-          mobileActionDisplay={mobileActionDisplay}
-          actions={actions}
-          metadata={actionMetadata}
-        />
-      ) : null}
+    </>
+  );
+  const actionBar = showActions ? (
+    <MessageActionBar
+      timestamp={timestamp}
+      alignment="start"
+      mobileActionDisplay={mobileActionDisplay}
+      actions={actions}
+      metadata={actionMetadata}
+    />
+  ) : null;
+  const native = (
+    <div
+      className={cn(
+        "group/message w-full text-sm font-normal leading-relaxed",
+        PROSE_COLUMN_INSET_CLASS,
+      )}
+      data-message-column="assistant"
+    >
+      {content}
+      {actionBar}
     </div>
+  );
+  if (!frame || !showActions) return native;
+  return (
+    <AgentMessageFrame frame={frame} content={content} actions={actionBar}>
+      {native}
+    </AgentMessageFrame>
   );
 }
 

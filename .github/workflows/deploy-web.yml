@@ -89,6 +89,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm exec turbo run build --filter=@bb/web --cache-dir=.turbo/cache --output-logs=new-only
 
+      - name: Snapshot immutable marketplace icons into Workers Static Assets
+        run: |
+          node --test apps/web/scripts/stage-marketplace-icons.test.mjs
+          cmp apps/web/public/_headers apps/web/dist/client/_headers
+          node apps/web/scripts/stage-marketplace-icons.mjs
+
       - name: Validate web deployment
         env:
           LANDING_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}

@@ -625,7 +625,7 @@ export function registerPeopleCommands(
   group
     .command("say <text>")
     .description(
-      "Write to the people in a thread. The agent isn't started, and reads it with the next message to it",
+      "Post in a thread's human-only chat. The agent does not receive it",
     )
     .requiredOption("--thread <id>", "The thread")
     .option(...json)
@@ -636,7 +636,7 @@ export function registerPeopleCommands(
           text,
         });
         if (outputJson(opts, result)) return;
-        console.log("Written for the people in this thread.");
+        console.log("Posted in chat.");
       }),
     );
 

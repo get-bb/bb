@@ -2,7 +2,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it } from "vitest";
+import type {
+  AgentMessageProps,
+  ImportedMessageProps,
+} from "@get-bb/plugin/ui";
+import { afterEach, expect, it, vi } from "vitest";
 import type { ActiveThinking } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
@@ -127,7 +131,10 @@ it("keeps approvals, background controls, notices, failures and interruptions ou
   ]);
 });
 
-function transcript() {
+function transcript(
+  message?: (props: AgentMessageProps) => React.ReactElement,
+  importedContent?: (props: ImportedMessageProps) => React.ReactElement,
+) {
   setPluginSlotRegistrations(
     "owner",
     makePluginRegistrationSet({
@@ -137,6 +144,8 @@ function transcript() {
           providerId: "demo",
           icon: () => null,
           activity: "compact",
+          message,
+          importedContent,
         },
       ],
     }),
@@ -206,6 +215,84 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
 });
 
+it("frames only the owner's replies across work and turns, preserving native prompts and actions", () => {
+  const view = transcript(
+    ({ message, previousMessage, nextMessage, content, actions }) => (
+      <div
+        data-testid={"frame-" + message.role}
+        data-before={previousMessage?.id}
+        data-after={nextMessage?.id}
+      >
+        {content}
+        {actions}
+      </div>
+    ),
+  );
+  const prompt = conversationRow({
+    role: "user",
+    id: "question",
+    text: "Hello",
+    seq: 1,
+  });
+  const response = conversationRow({
+    id: "answer",
+    text: "**Ready**",
+    turnId: "another",
+    seq: 5,
+  });
+  const followUp = conversationRow({
+    role: "user",
+    id: "follow-up",
+    text: "Thanks",
+    seq: 6,
+  });
+  const rows = [prompt, tool, response, followUp];
+  const { container, rerender } = render(view(rows));
+  expect(screen.queryByTestId("frame-user")).toBeNull();
+  const promptMarkup = () =>
+    screen.getByText("Hello").closest("[data-message-column]")?.outerHTML;
+  const framedPrompt = promptMarkup();
+  expect(framedPrompt).toBeTruthy();
+  expect(screen.getByTestId("frame-assistant").dataset.after).toBe("follow-up");
+  expect(screen.getByTestId("frame-assistant").dataset.before).toBe("question");
+  expect(
+    screen.getByTestId("frame-assistant").querySelector("strong")?.textContent,
+  ).toBe("Ready");
+  expect(container.querySelectorAll("time")).toHaveLength(2);
+  expect(
+    screen.getByTestId("frame-assistant").querySelector("time"),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: /Worked/ })).toBeTruthy();
+  expect(
+    screen.getAllByRole("button", { name: "Message actions" }),
+  ).toHaveLength(3);
+  rerender(view(rows, false, null, "unrelated"));
+  expect(screen.queryByTestId("frame-assistant")).toBeNull();
+  expect(promptMarkup()).toBe(framedPrompt);
+  expect(container.querySelectorAll("time")).toHaveLength(3);
+});
+
+it("keeps the native answer and actions if a provider frame fails", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const view = transcript(() => {
+      throw new Error("Bad message frame");
+    });
+    const { container } = render(
+      view([conversationRow({ id: "fallback", text: "Still here", seq: 9 })]),
+    );
+    expect(screen.getByText("Still here")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Message actions" }),
+    ).toBeTruthy();
+    expect(container.querySelector("time")).toBeTruthy();
+  } finally {
+    warn.mockRestore();
+    error.mockRestore();
+  }
+});
+
 it("does not let an unrelated icon override change the thread's display", () => {
   const view = transcript();
   const { container } = render(view([tool], false, null, "another-owner"));
@@ -250,6 +337,24 @@ it("shows the harness script description instead of the nested command and step 
     screen.getByRole("button", { name: /^Checking disk usage on bee/ }),
   ).toBe(disclosure);
   expect(container.textContent).not.toMatch(/Running a command|steps|du -sh/);
+  const finding = conversationRow({
+    text: "Logs are taking most of the space.",
+    seq: 9,
+  });
+  rerender(view([thought, nested, finding], true));
+  expect(
+    screen.getByRole("button", { name: /^Checking disk usage on bee/ }),
+  ).toBe(disclosure);
+  expect(container.textContent).toContain("Logs are taking most of the space.");
+  expect(container.textContent).not.toMatch(/Worked|Working/);
+  expect(
+    compactTimeline({
+      rows: [thought, nested, finding],
+      threadId: tool.threadId,
+      working: true,
+      activeThinking: null,
+    }).showsWorking,
+  ).toBe(true);
   rerender(
     view([
       thought,
@@ -365,4 +470,38 @@ it("keeps live background jobs visible without automatically opening script outp
     "false",
   );
   expect(job?.textContent).not.toContain("Raw script output");
+});
+
+it("only lets the owning provider present its own imported input inside the native user bubble", () => {
+  const view = transcript(undefined, ({ messageSeq }) => (
+    <b>Updated {messageSeq}</b>
+  ));
+  const rows = [
+    conversationRow({
+      threadId: tool.threadId,
+      seq: 1,
+      id: "local",
+      role: "user",
+      text: "Local",
+    }),
+    conversationRow({
+      threadId: tool.threadId,
+      seq: 2,
+      id: tool.threadId + ":provider-input:remote",
+      role: "user",
+      initiator: "user",
+      text: "Original",
+    }),
+  ];
+  const { rerender } = render(view(rows));
+  expect(
+    screen.getByText("Updated 2").closest("[data-message-column]"),
+  ).toBeTruthy();
+  expect(screen.getByText("Local")).toBeTruthy();
+  expect(
+    screen.getAllByRole("button", { name: "Message actions" }),
+  ).toHaveLength(2);
+  rerender(view(rows, false, null, "other"));
+  expect(screen.getByText("Original")).toBeTruthy();
+  expect(screen.queryByText("Updated 2")).toBeNull();
 });
