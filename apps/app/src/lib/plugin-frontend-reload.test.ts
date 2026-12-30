@@ -336,6 +336,35 @@ function reconcileHarness(
 }
 
 describe("@get-bb/plugin app entries", () => {
+  it("scopes compact activity to the registered agent and removes it on reload", async () => {
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    deps.importModule.mockImplementation(async (url) => ({
+      default: graphApp.definePlugin({
+        inject: [graph.Shell],
+        apply({ shell }) {
+          const icon = () => null;
+          shell.providerIcon.add({
+            providerId: "demo",
+            providerKind: "agent",
+            icon,
+            ...(url.endsWith("?h=first") && { activity: "compact" as const }),
+          });
+          shell.providerIcon.add({
+            providerId: "demo",
+            providerKind: "machine",
+            icon,
+          });
+        },
+      }),
+    }));
+    const activity = () =>
+      getPluginSlotSnapshot().providerIcons.map((slot) => slot.activity);
+    await reconcile([candidate("demo", "first")]);
+    expect(activity()).toEqual(["compact", undefined]);
+    await reconcile([candidate("demo", "second")]);
+    expect(activity()).toEqual([undefined, undefined]);
+  });
+
   it("follows the store of an optional UI service while its plugin loads, reloads and leaves", async () => {
     vi.stubGlobal("__bbPluginRuntime", undefined);
     installPluginRuntime();

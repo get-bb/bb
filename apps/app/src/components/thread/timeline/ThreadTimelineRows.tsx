@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ComponentProps, CSSProperties } from "react";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
+import { compactActivityTitle } from "./compact-activity.js";
 import { TimelineImageGallery } from "./TimelineImageGallery";
 import type {
   ActiveTurnDisplay,
@@ -174,6 +175,7 @@ import {
 
 export interface ThreadTimelineRowsProps {
   activeTurnDisplay?: ActiveTurnDisplay;
+  compactActivity?: boolean;
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
@@ -197,6 +199,7 @@ export interface ThreadTimelineRowsProps {
 }
 
 interface TimelineRendererStaticContextValue {
+  compactActivity: boolean;
   getViewRows: GetTimelineViewRows;
   onEditMessage: ThreadTimelineEditMessageHandler | undefined;
   inlineMessageEditor: ThreadTimelineInlineMessageEditor | undefined;
@@ -312,6 +315,7 @@ interface ActiveSummaryTreatmentArgs {
 }
 
 interface TimelineRowTitleRenderStateArgs extends ActiveSummaryTreatmentArgs {
+  compactActivity: boolean;
   compactActivityIntents: boolean;
   rollUpIdleLabel: string | undefined;
 }
@@ -400,11 +404,15 @@ function useTimelineTurnStateContext(): TimelineTurnStateContextValue {
 
 function buildTimelineRowTitleRenderState({
   activeLatestBundleId,
+  compactActivity,
   compactActivityIntents,
   rollUpIdleLabel,
   row,
   scopeActive,
 }: TimelineRowTitleRenderStateArgs): TimelineRowTitleRenderState {
+  if (compactActivity && row.kind === "turn") {
+    return { kind: "row-title", title: compactActivityTitle(row) };
+  }
   if (compactActivityIntents && shouldRenderCompactActivityIntentRows(row)) {
     const titles = buildTimelineActivityIntentTitles(row);
     if (titles.length > 0) {
@@ -1678,10 +1686,11 @@ function TimelineRowView({
   spacing,
 }: TimelineRowViewProps) {
   const horizontalPadding = timelineRowHorizontalPadding(spacing);
-  const { onTitleAction } = useTimelineRendererStaticContext();
+  const { onTitleAction, compactActivity } = useTimelineRendererStaticContext();
   const rollUpIdleLabel = useContext(TimelineRollUpIdleLabelContext);
   const titleState = buildTimelineRowTitleRenderState({
     activeLatestBundleId,
+    compactActivity,
     compactActivityIntents,
     rollUpIdleLabel,
     row,
@@ -1833,7 +1842,9 @@ function TimelineExpandableRowView({
   horizontalPadding,
   row,
 }: TimelineExpandableRowViewProps) {
-  const { onTitleAction, threadId } = useTimelineRendererStaticContext();
+  const { onTitleAction, threadId, compactActivity } =
+    useTimelineRendererStaticContext();
+  const isActivity = compactActivity && row.kind === "turn";
   const preloadBody = usePreloadTimelineRowBody(row, threadId);
   const {
     initialAutoExpandedRowIds,
@@ -1864,19 +1875,27 @@ function TimelineExpandableRowView({
 
   return (
     <ExpandableTimelineRow
+      showChevron={isActivity}
+      headerClassName={isActivity ? "min-h-7" : undefined}
       reasoningExpansionKey={
-        row.kind === "system" &&
-        row.systemKind === "operation" &&
-        row.operationKind === "reasoning"
-          ? (row.reasoningId ?? row.id)
-          : undefined
+        isActivity
+          ? row.id
+          : row.kind === "system" &&
+              row.systemKind === "operation" &&
+              row.operationKind === "reasoning"
+            ? (row.reasoningId ?? row.id)
+            : undefined
       }
       title={title}
-      summaryClassName={pastRowDimClassName({
-        activeLatestBundleId,
-        row,
-        scopeActive,
-      })}
+      summaryClassName={
+        isActivity || (compactActivity && row.status === "error")
+          ? undefined
+          : pastRowDimClassName({
+              activeLatestBundleId,
+              row,
+              scopeActive,
+            })
+      }
       horizontalPadding={horizontalPadding}
       leadingIcon={leadingIcon}
       leadingIconFallback={
@@ -2450,8 +2469,11 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const getViewRows = useTimelineViewRowsCache(rollUpOpenStep);
   const [windowingMeasurements] = useState(() => new Map<string, number>());
   const rows = useMemo(
-    () => getViewRows(props.timelineRows, { rollUpOpenStep }),
-    [getViewRows, props.timelineRows, rollUpOpenStep],
+    () =>
+      props.compactActivity
+        ? props.timelineRows
+        : getViewRows(props.timelineRows, { rollUpOpenStep }),
+    [getViewRows, props.compactActivity, props.timelineRows, rollUpOpenStep],
   );
   const latestActionableAssistantMessageId = useMemo(
     () => findLastActionableAssistantMessageId(rows),
@@ -2475,8 +2497,12 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     [rows, scopeActive],
   );
   const computedAutoExpansionRowIds = useMemo(
-    () => collectTimelineAutoExpansionRowIds({ rows, scopeActive }),
-    [rows, scopeActive],
+    () =>
+      collectTimelineAutoExpansionRowIds({
+        rows,
+        scopeActive: scopeActive && !props.compactActivity,
+      }),
+    [rows, scopeActive, props.compactActivity],
   );
   const liveAutoExpandedRowIds = useStableReadonlySet(
     computedAutoExpansionRowIds.liveExpandedRowIds,
@@ -2613,6 +2639,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const staticContextValue = useMemo<TimelineRendererStaticContextValue>(
     () => ({
       getViewRows,
+      compactActivity: props.compactActivity ?? false,
       onEditMessage: props.onEditMessage,
       inlineMessageEditor: props.inlineMessageEditor,
       messageActionSlots,
@@ -2628,6 +2655,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     }),
     [
       getViewRows,
+      props.compactActivity,
       props.onEditMessage,
       props.inlineMessageEditor,
       messageActionSlots,

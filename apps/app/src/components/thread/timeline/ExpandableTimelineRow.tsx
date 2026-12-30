@@ -37,6 +37,7 @@ interface ExpandableTimelineRowProps {
   reasoningExpansionKey?: string;
   autoExpanded?: boolean;
   forceExpanded?: boolean;
+  showChevron?: boolean;
   terminalAutoExpanded?: boolean;
   renderBody: () => ReactNode;
   title: TimelineTitle;
@@ -128,6 +129,7 @@ function ExpandableTimelineRowComponent({
   collapsedPreview,
   expandable = true,
   forceExpanded = false,
+  showChevron = false,
   headerClassName,
   horizontalPadding = "default",
   onIntent,
@@ -268,7 +270,7 @@ function ExpandableTimelineRowComponent({
       }
       summaryContentClassName={TIMELINE_ROW_HEADER_CONTENT_CLASS_NAME}
       forceHeaderChevronVisible={
-        expandable && !isExpanded && collapsedPreviewActive
+        expandable && !isExpanded && (showChevron || collapsedPreviewActive)
       }
       className="w-full"
       headerClassName={cn(

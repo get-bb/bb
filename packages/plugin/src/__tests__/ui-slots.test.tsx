@@ -47,6 +47,12 @@ it("puts each entry where bb looks for it", async () => {
       providerKind: "machine",
       icon: component,
     });
+    shell.providerIcon.add({
+      providerId: "demo",
+      providerKind: "agent",
+      activity: "compact",
+      icon: component,
+    });
     threadsView.contextItem.add({
       id: "sample",
       title: "Sample",
@@ -78,7 +84,9 @@ it("puts each entry where bb looks for it", async () => {
   expect(app.messageMetadata[0]?.placement).toBe("actionRow");
   expect(app.providerIcons).toEqual([
     { providerId: "demo", providerKind: "machine", icon: component },
+    { providerId: "demo", providerKind: "agent", icon: component },
   ]);
+  expect(addedTo(app, Shell, "providerIcon")[1]?.activity).toBe("compact");
   expect(app.threadContextItems).toMatchObject([
     { id: "sample", group: "notes", banner: { summary: component } },
   ]);

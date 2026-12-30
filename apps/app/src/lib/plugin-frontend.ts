@@ -1295,6 +1295,7 @@ async function applyLoadedCandidate(
     },
   );
   let appContext: object | undefined;
+  const compactProviders = new Set<string>();
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     const definition = record.module.default;
@@ -1322,6 +1323,24 @@ async function applyLoadedCandidate(
         pluginId,
         capture(context) {
           appContext = context;
+        },
+        added(slot, entry) {
+          if (
+            slot !== "shell.providerIcon" ||
+            !("activity" in entry) ||
+            entry.activity === undefined
+          )
+            return;
+          if (
+            entry.activity !== "compact" ||
+            !("providerKind" in entry) ||
+            entry.providerKind !== "agent" ||
+            !("providerId" in entry) ||
+            typeof entry.providerId !== "string"
+          ) {
+            throw new Error('Only agent providers support activity: "compact"');
+          }
+          compactProviders.add(entry.providerId);
         },
         realtime: (id) =>
           appRealtime(id, controller.signal, (receive) =>
@@ -1425,10 +1444,17 @@ async function applyLoadedCandidate(
   if (entry !== undefined)
     state.uses.set(pluginId, usedUiProviders(facts, entry));
   clients.commit();
-  deps.setRegistrations(
-    pluginId,
-    appContext ? Object.assign(collected, { appContext }) : collected,
-  );
+  const registrations: PluginRegistrationSet = appContext
+    ? Object.assign(collected, { appContext })
+    : collected;
+  if (compactProviders.size > 0) {
+    registrations.providerIcons = collected.providerIcons.map((icon) =>
+      icon.providerKind === "agent" && compactProviders.has(icon.providerId)
+        ? { ...icon, activity: "compact" }
+        : icon,
+    );
+  }
+  deps.setRegistrations(pluginId, registrations);
   if (replacesActiveGeneration) deps.flushSlotBatch();
   state.records.set(pluginId, record);
   state.appliedHashes.set(pluginId, candidate.bundle.hash);
