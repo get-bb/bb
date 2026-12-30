@@ -1,8 +1,6 @@
-import {
-  outputJson,
-  printJsonResult,
-  reportOperation,
-} from "../command-result.js";
+import { outputJson, reportOperation } from "../command-result.js";
+import { printPromptHistory } from "./prompt-history.js";
+import { printRow } from "../inspect-output.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { Command } from "commander";
@@ -446,7 +444,8 @@ export function registerProjectCommands(
           projectId: id,
           ...(opts.limit ? { limit: opts.limit } : {}),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        printPromptHistory(result);
       }),
     );
 
@@ -483,7 +482,24 @@ export function registerProjectCommands(
           ...(opts.query ? { query: opts.query } : {}),
           ...(opts.limit ? { limit: opts.limit } : {}),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        const { checkout, branches, remoteBranches } = result;
+        printRow(
+          "Checkout:",
+          checkout.kind,
+          "branchName" in checkout ? checkout.branchName : null,
+          "headSha" in checkout ? checkout.headSha : null,
+          checkout.kind === "unknown" ? checkout.reason : null,
+          result.hasUncommittedChanges ? "(dirty)" : null,
+        );
+        if (result.defaultBranch) printRow("Default:", result.defaultBranch);
+        for (const branch of branches) printRow("local", branch);
+        if (result.branchesTruncated) console.log("Local branches truncated");
+        for (const branch of remoteBranches) printRow("remote", branch);
+        if (result.remoteBranchesTruncated)
+          console.log("Remote branches truncated");
+        if (!branches.length && !remoteBranches.length)
+          console.log("No branches found");
       }),
     );
 
@@ -503,7 +519,14 @@ export function registerProjectCommands(
           ...(opts.query ? { query: opts.query } : {}),
           ...(opts.limit ? { limit: opts.limit } : {}),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        if (!result.paths.length) console.log("No paths found");
+        for (const entry of result.paths) {
+          const suffix =
+            entry.kind === "directory" && !entry.path.endsWith("/") ? "/" : "";
+          printRow(entry.folderPath, entry.path + suffix);
+        }
+        if (result.truncated) console.log("Paths truncated");
       }),
     );
 
@@ -521,7 +544,18 @@ export function registerProjectCommands(
           ...(opts.thread !== undefined ? { threadId: opts.thread } : {}),
           ...(await resolveMachineEnvironmentRouting(opts, serverUrl)),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        if (!result.commands.length) console.log("No commands found");
+        for (const command of result.commands) {
+          printRow(
+            command.name,
+            command.argumentHint,
+            command.source,
+            command.origin,
+            command.pluginId,
+            command.description?.replace(/\s+/gu, " "),
+          );
+        }
       }),
     );
 
@@ -539,7 +573,10 @@ export function registerProjectCommands(
           ...(opts.query ? { query: opts.query } : {}),
           ...(opts.limit ? { limit: opts.limit } : {}),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        if (!result.files.length) console.log("No files found");
+        for (const file of result.files) printRow(file.path);
+        if (result.truncated) console.log("Files truncated");
       }),
     );
 

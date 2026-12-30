@@ -1,4 +1,6 @@
-import { outputJson, printJsonResult } from "../../command-result.js";
+import { printPromptHistory } from "../prompt-history.js";
+import { printRow, timestamp } from "../../inspect-output.js";
+import { outputJson } from "../../command-result.js";
 import { Command } from "commander";
 import { updateThreadTabsRequestSchema } from "@bb/server-contract";
 import {
@@ -272,7 +274,32 @@ export function registerOrganizationCommands(
             THREAD_SEARCH_LIMIT_PER_GROUP_MAX,
           ),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        for (const [label, group] of [
+          ["Active", result.active],
+          ["Archived", result.archived],
+        ] as const) {
+          if (!group.total) continue;
+          console.log(
+            `${label}: ${group.results.length} of ${group.total}${group.totalCapped ? "+" : ""}`,
+          );
+          for (const { thread, matches } of group.results) {
+            printRow(
+              thread.id,
+              timestamp(thread.updatedAt),
+              thread.title?.trim() || thread.titleFallback?.trim() || "-",
+            );
+            for (const match of matches) {
+              printRow(
+                "  " + match.sourceKind,
+                match.sourceSeq === null ? null : "#" + match.sourceSeq,
+                match.text.replace(/\s+/gu, " "),
+              );
+            }
+          }
+        }
+        if (!result.active.total && !result.archived.total)
+          console.log("No threads found");
       }),
     );
 
@@ -287,7 +314,8 @@ export function registerOrganizationCommands(
           threadId: id,
           limit: parsePositiveInteger(opts.limit, "--limit"),
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        printPromptHistory(result);
       }),
     );
 
@@ -644,7 +672,19 @@ export function registerOrganizationCommands(
         const result = await createCliBbSdk(getUrl()).threads.tabs.get({
           threadId,
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        console.log(`Revision: ${result.revision}`);
+        if (!result.tabs.length) console.log("No tabs found");
+        for (const tab of result.tabs) {
+          let detail: string | undefined;
+          if ("path" in tab) detail = tab.path;
+          else if (tab.kind === "terminal") detail = tab.terminalId;
+          else if (tab.kind === "browser") detail = tab.title || tab.url;
+          else if (tab.kind === "plugin-fixed")
+            detail = tab.pluginId + "/" + tab.tabId;
+          else if ("title" in tab) detail = tab.title;
+          printRow(tab.id, tab.kind, detail);
+        }
       }),
     );
   tabs

@@ -15,11 +15,8 @@ import {
 } from "@bb/server-contract";
 import { action, CliExitError, CliUsageError } from "../action.js";
 import { createCliBbSdk } from "../client.js";
-import {
-  outputJson,
-  printJsonResult,
-  reportCommandResult,
-} from "../command-result.js";
+import { outputJson, reportCommandResult } from "../command-result.js";
+import { printRow, timestamp } from "../inspect-output.js";
 import { terminalScopeHint } from "../context-hints.js";
 import { durationHelp, parseDurationMs } from "../duration.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
@@ -270,7 +267,26 @@ export function registerTerminalCommands(
         const session = await createCliBbSdk(getUrl()).terminals.get({
           terminalId,
         });
-        printJsonResult(session);
+        if (outputJson(opts, session)) return;
+        printRow(
+          session.id,
+          session.title,
+          session.status,
+          `${session.cols}x${session.rows}`,
+        );
+        printRow("Host:", session.hostId);
+        if (session.environmentId)
+          printRow("Environment:", session.environmentId);
+        if (session.threadId) printRow("Thread:", session.threadId);
+        printRow("Directory:", session.initialCwd);
+        printRow(
+          "Created: " + timestamp(session.createdAt),
+          "Updated: " + timestamp(session.updatedAt),
+        );
+        printRow("Last input: " + timestamp(session.lastUserInputAt));
+        if (session.exitCode !== null)
+          printRow("Exit code: " + session.exitCode);
+        if (session.closeReason) printRow("Closed:", session.closeReason);
       }),
     );
 

@@ -25,6 +25,7 @@ import {
   reportCommandResult,
   reportOperation,
 } from "../command-result.js";
+import { printRow, timestamp } from "../inspect-output.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
 import { confirmDestructiveAction } from "./helpers.js";
 
@@ -530,7 +531,51 @@ export function registerMachineCommands(
           target,
         });
         const host = await sdk.hosts.get({ hostId });
-        printJsonResult(host);
+        if (outputJson(opts, host)) return;
+        printRow(
+          host.name,
+          host.id,
+          host.status,
+          host.lifecycle.phase,
+          host.lifecycle.message,
+        );
+        printRow(
+          "Provider:",
+          host.machineProviderId ?? "user-enrolled",
+          host.type,
+          host.route?.displayName,
+        );
+        printRow("OS:", formatMachineOs(host.os) || "unknown", host.model);
+        printRow("Max permission:", host.maxPermissionMode);
+        printRow(formatMachineSettings(host));
+        printRow(
+          "Thread storage:",
+          host.threadStorageRootPath ?? "not reported",
+        );
+        if (host.connectMachineId)
+          printRow("Connect ID:", host.connectMachineId);
+        if (host.lifecycle.suspendedAt != null)
+          printRow("Suspended:", timestamp(host.lifecycle.suspendedAt));
+        if (host.lifecycle.pendingLog)
+          printRow(
+            "Progress:",
+            host.lifecycle.pendingLog.trim().split(/\r?\n/u).at(-1),
+          );
+        if (host.lifecycle.teardown)
+          printRow(
+            "Cleanup:",
+            host.lifecycle.teardown.status,
+            "attempt " + host.lifecycle.teardown.attempt,
+          );
+        printRow(
+          "Created: " + timestamp(host.createdAt),
+          "Updated: " + timestamp(host.updatedAt),
+          "Last seen: " + timestamp(host.lastSeenAt),
+        );
+        if (host.ownerThreadId) printRow("Owner thread:", host.ownerThreadId);
+        if (host.lastRejectedProtocolVersion != null)
+          printRow("Rejected protocol:", host.lastRejectedProtocolVersion);
+        printMachineRecoveryHints([host]);
       }),
     );
 
@@ -801,7 +846,23 @@ export function registerMachineCommands(
           hostId,
           refresh: true,
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        if (!Object.keys(result).length) console.log("No provider CLIs found");
+        for (const [id, cli] of Object.entries(result)) {
+          printRow(
+            id,
+            cli.displayName,
+            cli.installed
+              ? (cli.currentVersion ?? "installed")
+              : "not installed",
+            cli.versionUnsupported ? "unsupported" : null,
+            cli.minimumSupportedVersion &&
+              "minimum " + cli.minimumSupportedVersion,
+            cli.latestVersion && "latest " + cli.latestVersion,
+            cli.needsUpdate ? "update available" : null,
+            cli.executablePath,
+          );
+        }
       }),
     );
   providerCli

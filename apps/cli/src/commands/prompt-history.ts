@@ -1,6 +1,7 @@
 import { outputJson } from "../command-result.js";
 import { Command } from "commander";
-import type { PromptHistoryListEntry } from "@bb/domain";
+import { printRow, timestamp } from "../inspect-output.js";
+import type { PromptHistoryEntry, PromptHistoryListEntry } from "@bb/domain";
 import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
 import { columnWidths, printBorderlessTable, truncateCell } from "../table.js";
@@ -13,7 +14,7 @@ interface PromptHistoryListOptions {
 
 const PROMPT_COLUMN_WIDTH = 80;
 
-function promptText(entry: PromptHistoryListEntry): string {
+function promptText(entry: PromptHistoryEntry): string {
   return entry.input
     .map((part) => {
       switch (part.type) {
@@ -27,6 +28,14 @@ function promptText(entry: PromptHistoryListEntry): string {
       }
     })
     .join(" ");
+}
+
+export function printPromptHistory(entries: PromptHistoryEntry[]): void {
+  if (entries.length === 0) console.log("No prompt history found");
+  for (const entry of entries) {
+    const text = promptText(entry).replace(/\s+/gu, " ").trim();
+    printRow(entry.id, timestamp(entry.createdAt), text || "(no text)");
+  }
 }
 
 function printPromptHistoryTable(entries: PromptHistoryListEntry[]): void {

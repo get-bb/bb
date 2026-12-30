@@ -11,6 +11,12 @@ Every core command accepts --json except the plugin authoring tools (`bb plugin
 new`, `types`, `migrate`, `build`, `dev`, `run`, `logs`, `update`). Success
 prints one JSON value on stdout and exits 0. Nothing else is written to stdout.
 
+Use --json for scripts. The default output of inspection commands is a
+summary. For example, thread history and project history show one row per
+prompt with its ID, UTC timestamp and text. They flatten whitespace and show
+attachment labels. Use --json to keep line breaks, mentions and attachment
+metadata, or to read full settings and tab details.
+
 Errors
 
 A failed command exits non-zero. With --json it prints this envelope on stdout

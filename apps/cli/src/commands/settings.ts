@@ -31,11 +31,8 @@ import type {
 } from "@bb/server-contract";
 import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
-import {
-  outputJson,
-  printJsonResult,
-  reportCommandResult,
-} from "../command-result.js";
+import { outputJson, reportCommandResult } from "../command-result.js";
+import { printRow } from "../inspect-output.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
 import { resolveMachineHostId, resolveMachineTargetOption } from "./machine.js";
 
@@ -199,6 +196,20 @@ function parseBoolean(value: string): boolean {
   if (value === "true" || value === "on") return true;
   if (value === "false" || value === "off") return false;
   throw new Error("value must be true, false, on, or off.");
+}
+
+function shortcutText(shortcut: AppShortcut | null): string {
+  if (!shortcut) return "disabled";
+  return [
+    shortcut.mod && "mod",
+    shortcut.meta && "meta",
+    shortcut.control && "ctrl",
+    shortcut.alt && "alt",
+    shortcut.shift && "shift",
+    shortcut.key,
+  ]
+    .filter(Boolean)
+    .join("+");
 }
 
 function parseShortcut(value: string): AppShortcut {
@@ -399,7 +410,47 @@ export function registerSettingsCommands(
     .action(
       action(async (opts: JsonOptions) => {
         const result = await createCliBbSdk(getUrl()).system.config();
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        printRow("Server:", result.serverId, result.serverUrl);
+        printRow(
+          "Primary machine:",
+          result.primaryHostId ?? "none",
+          result.primaryHostPlatform,
+        );
+        printRow("Theme:", result.appearance.themeId);
+        printRow("Sign-in required:", String(result.requireSignIn));
+        printRow(
+          "Voice transcription:",
+          String(result.voiceTranscriptionEnabled),
+        );
+        const { providerCompletedTurnDisplay, mutedMcpSignIns, ...general } =
+          result.generalSettings;
+        console.log("General:");
+        for (const [key, value] of Object.entries(general)) {
+          printRow(
+            "  " + key,
+            Array.isArray(value)
+              ? value.join(", ") || "none"
+              : value === ""
+                ? '""'
+                : String(value ?? "unset"),
+          );
+        }
+        for (const [provider, mode] of Object.entries(
+          providerCompletedTurnDisplay,
+        ))
+          printRow("  providerCompletedTurnDisplay", provider, mode);
+        for (const item of mutedMcpSignIns)
+          printRow("  mutedMcpSignIns", item.providerId, item.server);
+        console.log("Experiments:");
+        for (const [key, value] of Object.entries(result.experiments))
+          printRow("  " + key, String(value));
+        console.log("Feature flags:");
+        for (const [key, value] of Object.entries(result.featureFlags))
+          printRow("  " + key, String(value));
+        console.log(
+          "See bb settings keyboard list for shortcuts or bb settings show --json for full configuration.",
+        );
       }),
     );
 
@@ -744,7 +795,24 @@ export function registerSettingsCommands(
           bindings: config.keybindings,
           overrides: config.keybindingOverrides,
         };
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        if (!result.bindings.length) console.log("No keybindings found");
+        for (const binding of result.bindings) {
+          printRow(
+            binding.command,
+            shortcutText(binding.shortcut),
+            binding.desktopOnly ? "desktop only" : null,
+            ...binding.when.all,
+            ...binding.when.none.map((key) => "!" + key),
+          );
+        }
+        if (result.overrides.length) console.log("Overrides:");
+        for (const override of result.overrides)
+          printRow(
+            override.command,
+            override.platform ?? "all",
+            shortcutText(override.shortcut),
+          );
       }),
     );
   keyboard
@@ -842,7 +910,33 @@ export function registerSettingsCommands(
           hostId,
           refresh: opts.refresh,
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        if (!Object.keys(result).length) console.log("No usage data found");
+        for (const [provider, usage] of Object.entries(result)) {
+          if (usage.status !== "ok") {
+            printRow(
+              provider,
+              usage.status,
+              usage.status === "error" ? usage.message : null,
+            );
+            continue;
+          }
+          printRow(
+            provider,
+            usage.planLabel,
+            usage.accountEmail,
+            usage.windows.length ? null : "no usage windows",
+          );
+          for (const window of usage.windows) {
+            printRow(
+              "  " + window.label,
+              `${window.usedPercent}% used`,
+              window.resetsAt && "resets " + window.resetsAt,
+              window.cost &&
+                `$${(window.cost.usedUsdCents / 100).toFixed(2)} of $${(window.cost.limitUsdCents / 100).toFixed(2)}`,
+            );
+          }
+        }
       }),
     );
 
@@ -856,7 +950,17 @@ export function registerSettingsCommands(
         const result = await createCliBbSdk(getUrl()).system.version({
           force: opts.force,
         });
-        printJsonResult(result);
+        if (outputJson(opts, result)) return;
+        printRow(
+          "Current:",
+          result.currentVersion,
+          result.installKind,
+          result.currentCommit,
+          result.isDevelopment ? "development" : null,
+        );
+        printRow("Latest:", result.latestVersion ?? "unknown");
+        if (result.updateAvailable)
+          printRow("Update available:", result.upgradeCommand);
       }),
     );
 
