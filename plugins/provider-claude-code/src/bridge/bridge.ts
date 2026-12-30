@@ -1837,6 +1837,9 @@ function createOnSdkMessage(
       }
       if (providerThreadId) {
         void threadSession.contextUsageCollector.capture({
+          ...(message.type === "system" && message.subtype === "init"
+            ? { initModel: message.model }
+            : {}),
           read: (signal) =>
             readIsolatedClaudeContextUsage({
               sessionOptions: threadSession.attachment.sessionOptions,

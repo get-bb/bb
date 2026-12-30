@@ -180,12 +180,15 @@ export class ClaudeContextUsageCollector {
   private activeRead: AbortController | null = null;
   private revision = 0;
   private capacityRevision = 0;
+  private reportedInit: { sessionId: string; model: string } | null = null;
 
   invalidate(): void {
     this.revision += 1;
   }
 
   invalidateCapacity(): void {
+    this.cancel();
+    this.reportedInit = null;
     this.capacityRevision += 1;
     this.invalidate();
   }
@@ -200,7 +203,19 @@ export class ClaudeContextUsageCollector {
     isCurrent: () => boolean;
     publish: (snapshot: ContextSnapshot, snapshotCurrent: boolean) => void;
     providerSessionId: string;
+    initModel?: string;
   }): Promise<void> {
+    if (
+      args.initModel !== undefined &&
+      this.reportedInit?.sessionId === args.providerSessionId &&
+      this.reportedInit.model === args.initModel
+    )
+      return;
+    if (
+      args.initModel !== undefined ||
+      this.reportedInit?.sessionId !== args.providerSessionId
+    )
+      this.reportedInit = null;
     this.cancel();
     const activeRead = new AbortController();
     this.activeRead = activeRead;
@@ -233,6 +248,12 @@ export class ClaudeContextUsageCollector {
         }),
         revision === this.revision,
       );
+      if (args.initModel !== undefined) {
+        this.reportedInit = {
+          sessionId: args.providerSessionId,
+          model: args.initModel,
+        };
+      }
     } catch {
       return;
     } finally {

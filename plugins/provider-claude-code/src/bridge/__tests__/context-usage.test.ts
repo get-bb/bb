@@ -139,6 +139,30 @@ describe("Claude context usage normalization", () => {
 });
 
 describe("Claude context usage capture", () => {
+  it("skips only repeated initialization for a reported session and model", async () => {
+    const collector = new ClaudeContextUsageCollector();
+    const read = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(report);
+    const args = {
+      read,
+      isCurrent: () => true,
+      publish: vi.fn(),
+      providerSessionId: "session-1",
+    };
+    const init = { ...args, initModel: "sonnet" };
+    await collector.capture(init);
+    await collector.capture(init);
+    await collector.capture(init);
+    expect(read).toHaveBeenCalledTimes(2);
+    await collector.capture(args);
+    await collector.capture(init);
+    expect(read).toHaveBeenCalledTimes(3);
+    await collector.capture({ ...init, initModel: "opus" });
+    collector.invalidateCapacity();
+    await collector.capture({ ...init, initModel: "opus" });
+    await collector.capture({ ...init, providerSessionId: "session-2" });
+    expect(read).toHaveBeenCalledTimes(6);
+  });
+
   it("marks delayed usage stale after new input without discarding capacity", async () => {
     const collector = new ClaudeContextUsageCollector();
     const pending = deferred<unknown>();
