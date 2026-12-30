@@ -14,7 +14,7 @@ Bots is off by default, including for early adopters. From the CLI, run `bb sett
 
 ## Activity
 
-Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” Confirm each proposed task in chat. To change one, say “Pause the proof checks but keep the daily brief.” Checks use your model account and enabled tools; a repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **View details** opens Info. Activity is read-only: expand a task for its instructions, last check and recent history. Finished tasks stay in Info.
+Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” Confirm each proposed task in chat. To change one, say “Pause the proof checks but keep the daily brief.” Checks use your model account and enabled tools; a repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **View details** opens Info. Activity is read-only. Each row shows a task and its next check or status. Expand it for the schedule, instructions, last result and history. Finished tasks stay in Info.
 
 Each task can run once or on a fixed interval (5 minutes to 365 days). Specify a start time or let the Bot start when idle. Daily means 24 hours, not a timezone-aware calendar. Asking the Bot to run a task now resets the interval. Overdue checks coalesce. The server must be running. Checks share the Bot's conversation, not its goal follow-up allowance or pause switch. They use quiet delivery regardless of the goal preference. Neither Tasks nor Automations is required.
 

@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { TaskDetails } from "./src/activity.js";
+import { TaskLine } from "./src/activity.js";
 import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
@@ -279,7 +279,7 @@ it("shows the pending follow-up and lets the owner cancel or resume it", () => {
   expect(save).toHaveBeenLastCalledWith({ paused: false });
 });
 
-it("shows the instructions, latest check and history without task controls", () => {
+it("shows just the task name and next time or status until expanded", () => {
   const item = {
     id: "one",
     revision: 4,
@@ -293,17 +293,35 @@ it("shows the instructions, latest check and history without task controls", () 
       { at: 200, text: "No blockers", result: true as const },
     ],
   };
-  const view = render(<TaskDetails item={{ ...item, status: "paused" }} />);
+  const view = render(
+    <TaskLine now={1000} item={{ ...item, status: "active" }} />,
+  );
+  const summary = screen.getByText("Brief").closest("summary")!;
+  expect(summary.textContent).toBe(
+    "Brief" +
+      new Date(item.nextAt).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+  );
+  expect(summary.closest("details")?.open).toBe(false);
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "paused" }} />);
+  expect(summary.textContent).toBe("BriefPaused");
+  fireEvent.click(summary);
+  expect(summary.closest("details")?.open).toBe(true);
+  expect(screen.getByText("Daily")).toBeTruthy();
   expect(screen.getByText(item.instructions)).toBeTruthy();
   expect(screen.getByText(/Last check/).parentElement?.textContent).toContain(
     "No blockers",
   );
   fireEvent.click(screen.getByText("History"));
-  expect(screen.getByText("Paused").closest("details")?.open).toBe(true);
+  expect(screen.getByText("History").closest("details")?.open).toBe(true);
   expect(
     view.container.querySelector("button,input,select,textarea,form"),
   ).toBeNull();
-  view.rerender(<TaskDetails item={{ ...item, status: "active" }} />);
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "active" }} />);
   expect(screen.getByRole("list").children).toHaveLength(2);
   expect(
     view.container.querySelector("button,input,select,textarea,form"),

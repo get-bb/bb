@@ -1,99 +1,79 @@
-.bots-activity-link,
-.bots-task-past > summary {
-  font-size: 12px;
-  color: var(--muted-foreground);
+.bots-task-past > summary,
+.bots-task-history > summary {
   cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 5px;
+  padding: 3px 0;
+  color: var(--muted-foreground);
 }
-.bots-activity-link:hover,
-.bots-task-past > summary:hover {
+.bots-task-past > summary:hover,
+.bots-task-history > summary:hover {
   color: var(--foreground);
-  background: color-mix(in srgb, currentColor 6%, transparent);
 }
 .bots-activity {
   min-width: 0;
-  font-size: 13px;
-  line-height: 1.45;
-}
-.bots-activity > p {
   font-size: 12px;
-  color: var(--muted-foreground);
+  line-height: 1.5;
 }
 .bots-task > summary {
-  display: grid;
+  display: flex;
   align-items: center;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  column-gap: 6px;
+  gap: 6px;
+  min-height: 26px;
   cursor: pointer;
-  padding: 6px 4px;
-  border-radius: 6px;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  border-radius: 5px;
 }
 .bots-task > summary:hover {
-  background: color-mix(in srgb, currentColor 4%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
 }
 .bots-task > summary::-webkit-details-marker {
   display: none;
 }
-.bots-task-glyph,
-.bots-task-glyph svg {
-  width: 12px;
-  height: 12px;
-  color: var(--muted-foreground);
-}
 .bots-task-title {
-  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bots-task[open] .bots-task-title {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.bots-task-sub,
-.bots-task-status,
-.bots-task-content time {
-  font-size: 12px;
+.bots-task > summary svg,
+.bots-task-status {
   color: var(--muted-foreground);
+  flex: none;
 }
-.bots-task-sub {
-  grid-column: 2/-1;
+.bots-task-status {
+  margin-left: auto;
+}
+.bots-task[open] > summary svg {
+  transform: rotate(90deg);
 }
 .bots-task-content {
-  padding: 0 4px 8px 24px;
+  padding: 0 0 6px 18px;
   overflow-wrap: anywhere;
 }
 .bots-task-content p,
 .bots-task-content li {
   white-space: pre-wrap;
+  margin-bottom: 4px;
 }
 .bots-task-content ol {
   list-style: none;
   max-height: 150px;
   overflow: auto;
   padding: 0;
-  margin: 8px 0;
+  margin: 4px 0;
 }
-.bots-task-content li {
-  margin-bottom: 6px;
-  font-size: 12px;
+.bots-task-meta,
+.bots-task-content time {
+  color: var(--muted-foreground);
 }
 .bots-task-content time {
   display: block;
 }
-.bots-task-title svg {
-  display: inline;
-  vertical-align: middle;
-  margin-left: 5px;
-  color: var(--muted-foreground);
-}
-.bots-task[open] .bots-task-title svg {
-  transform: rotate(90deg);
-}
-.bots-task-history summary {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  margin: 6px 0;
-}
-.bots-last-check {
-  font-size: 12px;
-  margin-top: 8px;
-  padding-left: 9px;
-  border-left: 2px solid var(--border);
+@media (pointer: coarse) {
+  .bots-task > summary {
+    min-height: 32px;
+  }
 }
