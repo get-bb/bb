@@ -44,10 +44,12 @@ const threadOwnershipNoticeEntrySchema = z.discriminatedUnion("change", [
     change: z.literal("assigned"),
     childThread: threadOwnershipNoticeChildSchema,
     previousParentThreadId: z.string().nullable(),
+    recordedAt: z.number().int().nonnegative().optional(),
   }),
   z.object({
     change: z.literal("removed"),
     childThread: threadOwnershipNoticeChildSchema,
+    recordedAt: z.number().int().nonnegative().optional(),
   }),
 ]);
 const threadOwnershipNoticeStateSchema = z.array(
@@ -99,7 +101,18 @@ interface ThreadOwnershipTransactionDeps {
 }
 
 const THREAD_OWNERSHIP_NOTICE_WINDOW_MS = 2_000;
-const THREAD_OWNERSHIP_NOTICE_COALESCE_KEY = "thread-ownership";
+export const THREAD_OWNERSHIP_NOTICE_COALESCE_KEY = "thread-ownership";
+let lastThreadOwnershipNoticeRecordedAt = 0;
+
+function nextThreadOwnershipNoticeRecordedAt(minExclusive = 0): number {
+  const next = Math.max(
+    Date.now(),
+    lastThreadOwnershipNoticeRecordedAt + 1,
+    minExclusive + 1,
+  );
+  lastThreadOwnershipNoticeRecordedAt = next;
+  return next;
+}
 const THREAD_OWNERSHIP_MENTION_SLOT = "__BB_THREAD_OWNERSHIP_MENTION__";
 const THREAD_OWNERSHIP_BATCH_UPDATES_SLOT =
   "__BB_THREAD_OWNERSHIP_BATCH_UPDATES__";
@@ -212,6 +225,49 @@ function findChildEntry(
   return entries.find((entry) => entry.childThread.id === childThreadId);
 }
 
+export function mergeReturnedThreadOwnershipNotices(args: {
+  returnedStoredState: string;
+  existingStoredState: string;
+}):
+  | { kind: "merged"; notice: CoalescedNotice<ThreadOwnershipNoticeEntry[]> }
+  | { kind: "withdrawn" }
+  | null {
+  try {
+    const returnedParsed = threadOwnershipNoticeStateSchema.safeParse(
+      JSON.parse(args.returnedStoredState),
+    );
+    const existingParsed = threadOwnershipNoticeStateSchema.safeParse(
+      JSON.parse(args.existingStoredState),
+    );
+    if (!returnedParsed.success || !existingParsed.success) {
+      return null;
+    }
+    const mergedEntries = existingParsed.data.reduce<
+      ThreadOwnershipNoticeEntry[]
+    >((acc, item) => {
+      const previous = findChildEntry(acc, item.childThread.id);
+      if (previous === undefined) {
+        return [...acc, item];
+      }
+      if (previous.change !== item.change) {
+        return withoutChild(acc, item.childThread.id);
+      }
+      const previousIsNewer =
+        previous.recordedAt !== undefined &&
+        item.recordedAt !== undefined &&
+        previous.recordedAt > item.recordedAt;
+      const winner = previousIsNewer ? previous : item;
+      return acc.map((entry) =>
+        entry.childThread.id === item.childThread.id ? winner : entry,
+      );
+    }, returnedParsed.data);
+    const notice = buildThreadOwnershipNotice(mergedEntries);
+    return notice === null ? { kind: "withdrawn" } : { kind: "merged", notice };
+  } catch {
+    return null;
+  }
+}
+
 function postThreadOwnershipNotice(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: PostThreadOwnershipNoticeArgs,
@@ -282,7 +338,13 @@ async function queueThreadOwnershipNotices(
         if (!notifiesRemoval) return [...entries];
         return [
           ...withoutChild(entries, childThreadId),
-          { change: "removed", childThread },
+          {
+            change: "removed",
+            childThread,
+            recordedAt: nextThreadOwnershipNoticeRecordedAt(
+              pending?.recordedAt ?? 0,
+            ),
+          },
         ];
       },
     });
@@ -306,6 +368,9 @@ async function queueThreadOwnershipNotices(
             change: "assigned",
             childThread,
             previousParentThreadId: baselineParentThreadId,
+            recordedAt: nextThreadOwnershipNoticeRecordedAt(
+              pending?.recordedAt ?? 0,
+            ),
           },
         ];
       },

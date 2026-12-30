@@ -5,6 +5,7 @@ import { noopNotifier } from "../../src/notifier.js";
 import { threadRunStates, threads } from "../../src/schema.js";
 import { createThread, getThread } from "../../src/data/threads.js";
 import {
+  hasPendingCoalescedTurnRequest,
   listThreadIdsAwaitingTurnRequestAnswers,
   readThreadRunState,
   writeThreadLifecycleStateInTransaction,
@@ -173,5 +174,87 @@ describe("writeThreadLifecycleStateInTransaction", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("finds pending coalesced steer requests only in sent or unread phase", () => {
+    const { db, host, project } = setup();
+    const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
+      projectId: project.id,
+      providerId: "codex",
+      status: "active",
+    });
+    const baseMessage = {
+      content: [{ type: "text" as const, text: "notice", mentions: [] }],
+      model: "gpt-5",
+      permissionMode: "full" as const,
+      payload: { kind: "inline" as const },
+      reasoningLevel: "medium",
+      senderUserId: null,
+      serviceTier: "default",
+      systemNotice: { kind: "child-completed" as const, subject: null },
+      coalesce: { key: "child-outcomes", state: "[]" },
+    };
+    const writePhase = (phase: "sent" | "unread" | "accepted" | "unconfirmed") =>
+      db.transaction((tx: DbTransaction) =>
+        writeThreadLifecycleStateInTransaction(tx, {
+          failureKind: null,
+          next: {
+            ...EMPTY,
+            status: "active",
+            requests: [
+              {
+                hostId: host.id,
+                kind: "steer",
+                messages: [baseMessage],
+                phase,
+                requestId: `req-${phase}`,
+                sentAt: 1,
+                syncTitle: false,
+              },
+            ],
+          },
+          previous: readThreadRunState(tx, thread.id),
+          thread,
+        }),
+      );
+
+    writePhase("sent");
+    expect(
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey: "child-outcomes",
+        threadId: thread.id,
+      }),
+    ).toBe(true);
+    expect(
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey: "other-key",
+        threadId: thread.id,
+      }),
+    ).toBe(false);
+
+    writePhase("unread");
+    expect(
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey: "child-outcomes",
+        threadId: thread.id,
+      }),
+    ).toBe(true);
+
+    writePhase("accepted");
+    expect(
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey: "child-outcomes",
+        threadId: thread.id,
+      }),
+    ).toBe(false);
+
+    writePhase("unconfirmed");
+    expect(
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey: "child-outcomes",
+        threadId: thread.id,
+      }),
+    ).toBe(false);
   });
 });

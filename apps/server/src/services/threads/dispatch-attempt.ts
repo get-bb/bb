@@ -12,6 +12,8 @@ import {
   getEnvironment,
   getAppSettings,
   hasLiveQueuedRetry,
+  hasOtherClaimedCoalescedQueuedThreadMessage,
+  hasPendingCoalescedTurnRequest,
   isAppUpdateSendHoldSet,
   type EnvironmentRow,
   getThread,
@@ -19,7 +21,9 @@ import {
   isThreadQueueAutoSendPaused,
   listRunningThreads,
   type ClaimedQueuedThreadMessageRow,
+  type DbQueryConnection,
   type RunningThreadRow,
+  type ThreadTurnRequestMessage,
   FORK_HISTORY_COPY_MARK,
 } from "@bb/db";
 import {
@@ -693,6 +697,17 @@ async function runDispatchAttempt(
       return;
     }
 
+    if (
+      !sendNow &&
+      thread.status === "active" &&
+      attempt === "join-turn" &&
+      claimed !== null &&
+      hasWaitingCoalescedSteer(deps.db, { claimed, threadId: thread.id })
+    ) {
+      continued.outcome = waitOn({ kind: "thread-busy" });
+      return;
+    }
+
     if (payload.compactFirst === true) {
       await compactThreadContext(deps, thread, args.senderUserId);
       const { compactFirst: _compacted, ...request } = payload;
@@ -813,10 +828,51 @@ async function runDispatchAttempt(
     ) {
       throw new DispatchThreadChangedError();
     }
+    if (
+      !sendNow &&
+      thread.status === "active" &&
+      attempt === "join-turn" &&
+      claimed !== null &&
+      hasWaitingCoalescedSteer(tx, { claimed, threadId: thread.id })
+    ) {
+      throw new DispatchThreadChangedError();
+    }
     if (claimed !== null) {
       consumeClaimedRows(claimed, thread.id, respectManualStopPause)({ tx });
     }
   };
+
+  const groups = payload.inputGroups ?? [payload.input];
+  const requeueAs: ThreadTurnRequestMessage[] = groups.map((content, index) => {
+    const row =
+      claimed !== null && claimed.length === groups.length
+        ? claimed[index]
+        : undefined;
+    return {
+      content,
+      senderThreadId: queuedMessage.senderThreadId,
+      senderUserId: queuedMessage.senderUserId,
+      origin: queuedMessage.origin,
+      originPluginId: queuedMessage.originPluginId,
+      requestedBy: queuedMessage.requestedBy,
+      model: execution.model,
+      reasoningLevel: execution.reasoningLevel,
+      permissionMode: execution.permissionMode,
+      serviceTier: execution.serviceTier,
+      payload: queuedMessage.payload,
+      systemNotice,
+      deliveryMode: queuedMessage.deliveryMode,
+      executionInputSources,
+      ...(row?.coalesceKey != null && row.coalesceState !== null
+        ? {
+            coalesce: {
+              key: row.coalesceKey,
+              state: row.coalesceState,
+            },
+          }
+        : {}),
+    };
+  });
 
   if (serverPlaced) {
     const mentioned = await appendPluginMentionContext(
@@ -873,6 +929,7 @@ async function runDispatchAttempt(
         execution,
         input,
         originPluginId: args.originPluginId,
+        requeueAs,
         ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
         senderUserId: args.senderUserId,
         steer:
@@ -936,22 +993,7 @@ async function runDispatchAttempt(
       trigger: args.trigger,
       ...(systemNotice !== null ? { systemNotice } : {}),
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
-      requeueAs: (payload.inputGroups ?? [payload.input]).map((content) => ({
-        content,
-        senderThreadId: queuedMessage.senderThreadId,
-        senderUserId: queuedMessage.senderUserId,
-        origin: queuedMessage.origin,
-        originPluginId: queuedMessage.originPluginId,
-        requestedBy: queuedMessage.requestedBy,
-        model: execution.model,
-        reasoningLevel: execution.reasoningLevel,
-        permissionMode: execution.permissionMode,
-        serviceTier: execution.serviceTier,
-        payload: queuedMessage.payload,
-        systemNotice,
-        deliveryMode: queuedMessage.deliveryMode,
-        executionInputSources,
-      })),
+      requeueAs,
       beforeAppendInTransaction,
     });
   } catch (error) {
@@ -973,6 +1015,32 @@ async function runDispatchAttempt(
 }
 
 class DispatchThreadChangedError extends Error {}
+
+function hasWaitingCoalescedSteer(
+  db: DbQueryConnection,
+  args: { claimed: readonly ClaimedQueuedThreadMessageRow[]; threadId: string },
+): boolean {
+  const coalesceKeys = [
+    ...new Set(
+      args.claimed.flatMap((row) =>
+        row.coalesceKey !== null ? [row.coalesceKey] : [],
+      ),
+    ),
+  ];
+  const claimedIds = args.claimed.map((row) => row.id);
+  return coalesceKeys.some(
+    (coalesceKey) =>
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey,
+        threadId: args.threadId,
+      }) ||
+      hasOtherClaimedCoalescedQueuedThreadMessage(db, {
+        coalesceKey,
+        excludeIds: claimedIds,
+        threadId: args.threadId,
+      }),
+  );
+}
 
 function futureSendAt(
   sendAt: number | undefined,

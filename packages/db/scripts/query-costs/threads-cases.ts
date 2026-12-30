@@ -150,6 +150,7 @@ import {
   type ThreadsSeed,
 } from "./threads-cases-seed.js";
 import {
+  hasPendingCoalescedTurnRequest,
   hasThreadStartTurnRequest,
   listThreadIdsAwaitingTurnRequestAnswers,
   listThreadIdsWithOverdueUnreadSteers,
@@ -652,6 +653,103 @@ const RUN_STATE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     name: `${RUN_STATE}#hasThreadStartTurnRequest`,
     run: (db, _fixture, seed) =>
       hasThreadStartTurnRequest(db, seed.idleThreadId),
+  },
+  {
+    name: `${RUN_STATE}#hasPendingCoalescedTurnRequest`,
+    prepare: (db, _fixture, seed) =>
+      db.transaction((tx) => {
+        const thread = getThread(tx, seed.idleThreadId);
+        if (thread === null) throw new Error("Seeded idle thread is missing");
+        const previous = readThreadRunState(tx, seed.idleThreadId);
+        const baseMessage = {
+          content: [{ type: "text" as const, text: "Notice", mentions: [] }],
+          senderUserId: null,
+          model: "model-1",
+          reasoningLevel: "medium",
+          permissionMode: "full" as const,
+          serviceTier: "default",
+          payload: { kind: "inline" as const },
+          systemNotice: { kind: "child-outcome-batch" as const, subject: null },
+          deliveryMode: "steer-if-supported" as const,
+        };
+        writeThreadLifecycleStateInTransaction(tx, {
+          failureKind: null,
+          previous,
+          thread,
+          next: {
+            ...previous,
+            status: thread.status,
+            requests: [
+              ...previous.requests,
+              {
+                hostId: seed.busiestHostId,
+                kind: "steer",
+                messages: [baseMessage],
+                phase: "sent",
+                requestId: "coalesce-cost-1",
+                sentAt: 1,
+                syncTitle: false,
+              },
+              {
+                hostId: seed.busiestHostId,
+                kind: "steer",
+                messages: [
+                  {
+                    ...baseMessage,
+                    coalesce: { key: "other-notice", state: "[]" },
+                  },
+                ],
+                phase: "unread",
+                requestId: "coalesce-cost-2",
+                sentAt: 2,
+                syncTitle: false,
+              },
+              {
+                hostId: seed.busiestHostId,
+                kind: "steer",
+                messages: [baseMessage],
+                phase: "unread",
+                requestId: "coalesce-cost-3",
+                sentAt: 3,
+                syncTitle: false,
+              },
+              {
+                hostId: seed.busiestHostId,
+                kind: "steer",
+                messages: [
+                  {
+                    ...baseMessage,
+                    coalesce: { key: "other-notice", state: "[]" },
+                  },
+                ],
+                phase: "sent",
+                requestId: "coalesce-cost-4",
+                sentAt: 4,
+                syncTitle: false,
+              },
+              {
+                hostId: seed.busiestHostId,
+                kind: "steer",
+                messages: [
+                  {
+                    ...baseMessage,
+                    coalesce: { key: "child-outcomes", state: "[]" },
+                  },
+                ],
+                phase: "unread",
+                requestId: "coalesce-cost-5",
+                sentAt: 5,
+                syncTitle: false,
+              },
+            ],
+          },
+        });
+      }),
+    run: (db, _fixture, seed) =>
+      hasPendingCoalescedTurnRequest(db, {
+        coalesceKey: "child-outcomes",
+        threadId: seed.idleThreadId,
+      }),
   },
   {
     name: `${RUN_STATE}#listThreadIdsAwaitingTurnRequestAnswers`,

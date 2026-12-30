@@ -5,6 +5,7 @@ import {
   hasStoredThreadInterruptedSince,
   listNonDeletedThreadIdsForProviderInStatuses,
   listThreadIdsWithTurnRequestsForHost,
+  type ThreadTurnRequestMessage,
 } from "@bb/db";
 import { threadScope } from "@bb/domain";
 import type {
@@ -59,6 +60,7 @@ interface SendServerPlacedThreadMessageArgs {
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
   replacementProviderThreadId?: string;
+  requeueAs?: ThreadTurnRequestMessage[];
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
   steer: ServerPlacedSteer | null;
@@ -227,6 +229,7 @@ async function submitServerPlacedTurn(
     await args.bridge.whenEventsStored();
     answer = {
       kind: "accepted",
+      durableHandover: true,
       threadStart:
         result !== null && args.kind === "thread-start"
           ? {
@@ -314,6 +317,7 @@ export function sendServerPlacedThreadMessage(
         lifecycle: recordSentTurnRequestInTransaction(lifecycleDeps, {
           hostId: SERVER_PLACEMENT_HOST_ID,
           kind,
+          messages: kind === "steer" ? (args.requeueAs ?? null) : null,
           requestId,
           threadId: thread.id,
         }),

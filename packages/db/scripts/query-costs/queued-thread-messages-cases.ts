@@ -15,8 +15,10 @@ import {
   getPendingCoalescedQueuedThreadMessage,
   getQueuedThreadMessage,
   getQueuedThreadStartMessage,
+  getThreadBusyCoalescedQueuedThreadMessage,
   hasClaimedQueuedThreadMessages,
   hasLiveQueuedRetry,
+  hasOtherClaimedCoalescedQueuedThreadMessage,
   hasQueuedRetryOfTurnRequest,
   holdQueuedThreadMessageForEdit,
   isThreadQueueAutoSendPaused,
@@ -30,6 +32,7 @@ import {
   listQueuedThreadMessagesWaitingOnKind,
   listReadySystemNoticesOnBusyThreads,
   listRetryableFailedQueuedThreadMessages,
+  listWaitingCoalescedSystemNoticesOnActiveThreads,
   listThreadIdsWithAppUpdateQueueWaits,
   listThreadIdsWithHostOfflineQueueWaits,
   listThreadIdsWithProvisioningQueueWaitsForProvider,
@@ -38,6 +41,7 @@ import {
   releaseQueuedThreadMessageEditHold,
   releaseStaleQueuedMessageClaims,
   reorderQueuedThreadMessage,
+  requeueClaimedQueuedThreadMessageWithContentInTransaction,
   requeueClaimedQueuedThreadMessages,
   setQueuedThreadMessageFailureReason,
   setQueuedThreadMessageGroupBoundary,
@@ -258,6 +262,19 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
     run: (db) => listReadySystemNoticesOnBusyThreads(db),
   },
   {
+    name: `${QUEUED}#listWaitingCoalescedSystemNoticesOnActiveThreads`,
+    prepare: (db, fixture) => {
+      fillQueues(db, fixture, {
+        waitingOn: { kind: "thread-busy" },
+        sendAt: null,
+        systemNotice: { kind: "child-outcome-batch", subject: null },
+        coalesce: { key: COALESCE_KEY, state: "[]" },
+      });
+      markThreadsBusy(db, allThreadIds(fixture));
+    },
+    run: (db) => listWaitingCoalescedSystemNoticesOnActiveThreads(db),
+  },
+  {
     name: `${QUEUED}#listQueuedThreadMessages`,
     prepare: (db, fixture) => {
       fillQueues(db, fixture);
@@ -299,6 +316,33 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
     prepare: prepareCoalescedRow,
     run: (db, fixture) =>
       getPendingCoalescedQueuedThreadMessage(db, {
+        coalesceKey: COALESCE_KEY,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${QUEUED}#hasOtherClaimedCoalescedQueuedThreadMessage`,
+    prepare: prepareCoalescedRow,
+    run: (db, fixture) =>
+      hasOtherClaimedCoalescedQueuedThreadMessage(db, {
+        coalesceKey: COALESCE_KEY,
+        excludeIds: [requireCoalescedRow().id],
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${QUEUED}#getThreadBusyCoalescedQueuedThreadMessage`,
+    prepare: (db, fixture) => {
+      fillQueues(db, fixture);
+      coalescedRow = enqueue(db, fixture.threadId, {
+        waitingOn: { kind: "thread-busy" },
+        sendAt: null,
+        systemNotice: { kind: "child-outcome-batch", subject: null },
+        coalesce: { key: COALESCE_KEY, state: "[]" },
+      });
+    },
+    run: (db, fixture) =>
+      getThreadBusyCoalescedQueuedThreadMessage(db, {
         coalesceKey: COALESCE_KEY,
         threadId: fixture.threadId,
       }),
@@ -431,6 +475,29 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
           })),
         }),
       ),
+  },
+  {
+    name: `${QUEUED}#requeueClaimedQueuedThreadMessageWithContentInTransaction`,
+    prepare: (db, fixture) => {
+      claimedGroup = claimLeadGroup(db, fixture);
+    },
+    run: (db, fixture) => {
+      const lead = claimedGroup[0];
+      if (!lead) throw new Error("Expected claimed lead row");
+      return db.transaction((tx) =>
+        requeueClaimedQueuedThreadMessageWithContentInTransaction(tx, {
+          claim: { id: lead.id, claimToken: lead.claimToken },
+          coalesceState: "[1]",
+          compactFirstDone: true,
+          content: [{ type: "text", text: "Merged notice", mentions: [] }],
+          preserveSchedule: true,
+          recheckAt: null,
+          systemNotice: { kind: "child-outcome-batch", subject: null },
+          threadId: fixture.threadId,
+          waitingOn: { kind: "thread-busy" },
+        }),
+      );
+    },
   },
   {
     name: `${QUEUED}#listQueuedThreadMessagesForApi`,

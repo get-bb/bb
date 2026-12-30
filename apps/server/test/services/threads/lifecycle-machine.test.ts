@@ -1059,6 +1059,85 @@ describe("a steer the agent took but has not read", () => {
     expect(read.effects).toEqual([]);
   });
 
+  it("removes a durable-handover coalesced steer on acceptance and releases waiting notices", () => {
+    const coalescedMessages = [
+      {
+        ...messages[0]!,
+        coalesce: { key: "child-outcomes", state: "[]" },
+      },
+    ];
+    const answered = transitionThreadLifecycle(
+      state({
+        ...running,
+        requests: [request({ messages: coalescedMessages })],
+      }),
+      {
+        type: "request.answered",
+        requestId: "req-1",
+        answer: {
+          kind: "accepted",
+          durableHandover: true,
+          threadStart: null,
+        },
+      },
+    );
+    expect(answered.next.requests).toEqual([]);
+    expect(answered.effects).toContainEqual({
+      kind: "release-coalesced-wait",
+      coalesceKey: "child-outcomes",
+    });
+  });
+
+  it("releases waiting notices when a coalesced steer transitions from sent to unconfirmed", () => {
+    const coalescedMessages = [
+      {
+        ...messages[0]!,
+        coalesce: { key: "child-outcomes", state: "[]" },
+      },
+    ];
+    const answered = transitionThreadLifecycle(
+      state({
+        ...running,
+        requests: [request({ messages: coalescedMessages })],
+      }),
+      {
+        type: "request.answered",
+        requestId: "req-1",
+        answer: { kind: "unconfirmed" },
+      },
+    );
+    expect(answered.next.requests).toEqual([
+      request({ messages: coalescedMessages, phase: "unconfirmed" }),
+    ]);
+    expect(answered.effects).toContainEqual({
+      kind: "release-coalesced-wait",
+      coalesceKey: "child-outcomes",
+    });
+  });
+
+  it("releases waiting notices when server.restarted marks a sent coalesced steer unconfirmed", () => {
+    const coalescedMessages = [
+      {
+        ...messages[0]!,
+        coalesce: { key: "child-outcomes", state: "[]" },
+      },
+    ];
+    const restarted = transitionThreadLifecycle(
+      state({
+        ...running,
+        requests: [request({ messages: coalescedMessages, phase: "sent" })],
+      }),
+      { type: "server.restarted" },
+    );
+    expect(restarted.next.requests).toEqual([
+      request({ messages: coalescedMessages, phase: "unconfirmed" }),
+    ]);
+    expect(restarted.effects).toContainEqual({
+      kind: "release-coalesced-wait",
+      coalesceKey: "child-outcomes",
+    });
+  });
+
   it.each([
     { type: "turn.completed", turnId: "turn-1", status: "completed" },
     { type: "turn.completed", turnId: "turn-1", status: "failed" },

@@ -1,8 +1,13 @@
 import {
-  moveQueuedThreadMessageToFrontInTransaction,
   clearQueuedThreadMessageWaitingOn,
   createQueuedThreadMessageInTransaction,
+  deleteClaimedQueuedThreadMessageBatchInTransaction,
+  deleteCoalescedQueuedThreadMessageInTransaction,
+  getPendingCoalescedQueuedThreadMessage,
+  getQueuedThreadMessage,
   getThread,
+  moveQueuedThreadMessageToFrontInTransaction,
+  requeueClaimedQueuedThreadMessageWithContentInTransaction,
   requeueClaimedQueuedThreadMessages,
   type ClaimedQueuedThreadMessageRow,
   type DbConnection,
@@ -24,9 +29,14 @@ import type {
 } from "@bb/domain";
 import { ApiError } from "../../errors.js";
 import {
+  emitPluginMessageCancelled,
   emitPluginMessageDispatched,
   emitPluginMessageQueued,
 } from "../plugins/plugin-thread-events.js";
+import {
+  isMergeableCoalescedNoticeKey,
+  mergeReturnedCoalescedNotice,
+} from "./coalesced-notice-merge.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
 import { ensureThreadQueueIsWritable } from "./thread-send.js";
@@ -173,6 +183,110 @@ export function recordQueuedMessageWait(
     );
     rows = [queued];
   } else {
+    if (
+      claimed.length === 1 &&
+      leadClaim.coalesceKey !== null &&
+      isMergeableCoalescedNoticeKey(leadClaim.coalesceKey) &&
+      leadClaim.coalesceState !== null
+    ) {
+      const mergeResult = deps.db.transaction(
+        (tx) => {
+          const current = getQueuedThreadMessage(tx, leadClaim.id);
+          if (
+            !current ||
+            current.threadId !== args.thread.id ||
+            current.claimToken !== leadClaim.claimToken
+          ) {
+            return { kind: "not-merged" as const };
+          }
+          const existing = getPendingCoalescedQueuedThreadMessage(tx, {
+            coalesceKey: leadClaim.coalesceKey!,
+            threadId: args.thread.id,
+          });
+          if (
+            existing === null ||
+            existing.id === leadClaim.id ||
+            existing.coalesceState === null
+          ) {
+            return { kind: "not-merged" as const };
+          }
+          const merged = mergeReturnedCoalescedNotice({
+            coalesceKey: leadClaim.coalesceKey!,
+            existingStoredState: existing.coalesceState,
+            returnedStoredState: leadClaim.coalesceState!,
+          });
+          if (merged === null) {
+            return { kind: "not-merged" as const };
+          }
+          if (merged.kind === "withdrawn") {
+            const deletedExisting =
+              deleteCoalescedQueuedThreadMessageInTransaction(tx, existing);
+            if (deletedExisting === null) {
+              throw new Error(
+                `Failed to delete coalesced queued message ${existing.id} while withdrawing claimed row ${leadClaim.id}`,
+              );
+            }
+            const consumed = deleteClaimedQueuedThreadMessageBatchInTransaction(
+              tx,
+              { queuedMessages: [leadClaim] },
+            );
+            if (!consumed) {
+              throw new Error(
+                `Failed to delete claimed coalesced message ${leadClaim.id} while withdrawing with ${existing.id}`,
+              );
+            }
+            return {
+              kind: "withdrawn" as const,
+              cancelled: [deletedExisting, current],
+            };
+          }
+          const deletedExisting =
+            deleteCoalescedQueuedThreadMessageInTransaction(tx, existing);
+          if (deletedExisting === null) {
+            return { kind: "not-merged" as const };
+          }
+          const requeued =
+            requeueClaimedQueuedThreadMessageWithContentInTransaction(tx, {
+              claim: { id: leadClaim.id, claimToken: leadClaim.claimToken },
+              coalesceState: merged.notice.coalesceState,
+              compactFirstDone: !args.message.compactFirst,
+              content: merged.notice.content,
+              preserveSchedule: args.preserveSchedule,
+              recheckAt: args.recheckAt,
+              systemNotice: merged.notice.systemNotice,
+              threadId: args.thread.id,
+              waitingOn: args.waitingOn,
+            });
+          if (requeued === null) {
+            throw new Error(
+              `Failed to requeue claimed coalesced message ${leadClaim.id} after deleting ${existing.id}`,
+            );
+          }
+          return {
+            kind: "merged" as const,
+            cancelled: deletedExisting,
+            row: requeued,
+          };
+        },
+        { behavior: "immediate" },
+      );
+      if (mergeResult.kind === "withdrawn") {
+        for (const cancelled of mergeResult.cancelled) {
+          emitPluginMessageCancelled(toThreadQueuedMessage(cancelled));
+        }
+        deps.hub.notifyThread(args.thread.id, ["queue-changed"]);
+        return null;
+      }
+      if (mergeResult.kind === "merged") {
+        emitPluginMessageCancelled(
+          toThreadQueuedMessage(mergeResult.cancelled),
+        );
+        const survivor = toThreadQueuedMessage(mergeResult.row);
+        emitPluginMessageQueued(survivor);
+        deps.hub.notifyThread(args.thread.id, ["queue-changed"]);
+        return survivor;
+      }
+    }
     rows = requeueClaimedQueuedThreadMessages(deps.db, deps.hub, {
       claims: claimed.map((claim) => ({
         id: claim.id,

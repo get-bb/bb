@@ -64,6 +64,7 @@ export interface ThreadLifecycleOutcome {
 const POST_COMMIT_EFFECT_KINDS: ReadonlySet<ThreadLifecycleEffect["kind"]> =
   new Set([
     "abort-plugin-tool-calls",
+    "announce-cancelled",
     "announce-queued",
     "archive-provider-session",
     "clear-provision-schedule",
@@ -72,6 +73,7 @@ const POST_COMMIT_EFFECT_KINDS: ReadonlySet<ThreadLifecycleEffect["kind"]> =
     "notify-parent",
     "prune-idle",
     "redeliver-steer",
+    "release-coalesced-wait",
     "send-stop",
     "sync-title",
     "turn-ended",
@@ -204,13 +206,22 @@ function applyTransactionEffect(
         });
       }
       appended.add("client/turn/rejected");
-      postCommit.push({
-        kind: "announce-queued",
-        messages: returnMessagesToQueueInTransaction(deps, {
-          messages: effect.requests.flatMap((request) => request.messages),
-          threadId: thread.id,
-        }),
+      const returned = returnMessagesToQueueInTransaction(deps, {
+        messages: effect.requests.flatMap((request) => request.messages),
+        threadId: thread.id,
       });
+      if (returned.queued.length > 0) {
+        postCommit.push({
+          kind: "announce-queued",
+          messages: returned.queued,
+        });
+      }
+      if (returned.cancelled.length > 0) {
+        postCommit.push({
+          kind: "announce-cancelled",
+          messages: returned.cancelled,
+        });
+      }
       return;
     case "append-system-error":
       appendSystemErrorEventInTransaction(deps, {

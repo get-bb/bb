@@ -13,6 +13,7 @@ import {
 } from "../../system/event-pruning.js";
 import { abortPluginToolCallsForThreads } from "../../plugins/plugin-tool-calls.js";
 import {
+  emitPluginMessageCancelled,
   emitPluginMessageQueued,
   emitPluginThreadStatusEntered,
   emitPluginTurnFailed,
@@ -52,6 +53,7 @@ export interface FinishThreadLifecycleOptions {
 
 const LIFECYCLE_EFFECT_WAITS: Record<ThreadLifecycleEffect["kind"], boolean> = {
   "abort-plugin-tool-calls": false,
+  "announce-cancelled": false,
   "announce-queued": false,
   "append-interruption": false,
   "append-request-rejected": false,
@@ -65,6 +67,7 @@ const LIFECYCLE_EFFECT_WAITS: Record<ThreadLifecycleEffect["kind"], boolean> = {
   "prune-idle": false,
   "record-empty-fork-session": false,
   "redeliver-steer": true,
+  "release-coalesced-wait": true,
   "return-to-queue": false,
   "send-stop": true,
   "settle-background-tasks": false,
@@ -168,6 +171,11 @@ async function runEffect(
     case "abort-plugin-tool-calls":
       abortPluginToolCallsForThreads([threadId], effect.reason);
       return;
+    case "announce-cancelled":
+      for (const message of effect.messages) {
+        emitPluginMessageCancelled(message);
+      }
+      return;
     case "announce-queued":
       for (const message of effect.messages) emitPluginMessageQueued(message);
       return;
@@ -218,6 +226,13 @@ async function runEffect(
     }
     case "prune-idle":
       pruneThreadEventHistoryBestEffort(deps, { mode: "idle", threadId });
+      return;
+    case "release-coalesced-wait":
+      requestQueuedMessageDispatch(deps, {
+        kind: "coalesced-wait-released",
+        coalesceKey: effect.coalesceKey,
+        threadId,
+      });
       return;
     case "send-stop": {
       const thread = getThread(deps.db, threadId);

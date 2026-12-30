@@ -16,7 +16,10 @@ import { z } from "zod";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { requestQueuedMessageDispatchAt } from "./queued-message-dispatch.js";
 import { resolveExistingThreadExecutionPlanSync } from "./thread-execution-plan.js";
-import { postCoalescedSystemNotice } from "./coalesced-system-notices.js";
+import {
+  postCoalescedSystemNotice,
+  type CoalescedNotice,
+} from "./coalesced-system-notices.js";
 import {
   buildParentSystemInputFromTemplateSlot,
   buildParentSystemThreadMention,
@@ -51,6 +54,7 @@ const childThreadTurnNotificationBatchItemSchema = z.object({
   failureContext: z.string().optional(),
   failureReason: z.string().optional(),
   interruption: childThreadOutcomeSchema.shape.interruption,
+  recordedAt: z.number().int().nonnegative().optional(),
 });
 const childThreadTurnNotificationBatchSchema = z.array(
   childThreadTurnNotificationBatchItemSchema,
@@ -97,7 +101,18 @@ interface QueueChildThreadNeedsAttentionNotificationArgs {
 }
 
 const CHILD_THREAD_TURN_NOTIFICATION_BATCH_DELAY_MS = 2_000;
-const CHILD_THREAD_TURN_NOTIFICATION_COALESCE_KEY = "child-outcomes";
+export const CHILD_THREAD_TURN_NOTIFICATION_COALESCE_KEY = "child-outcomes";
+let lastChildThreadNotificationRecordedAt = 0;
+
+function nextChildThreadNotificationRecordedAt(minExclusive = 0): number {
+  const next = Math.max(
+    Date.now(),
+    lastChildThreadNotificationRecordedAt + 1,
+    minExclusive + 1,
+  );
+  lastChildThreadNotificationRecordedAt = next;
+  return next;
+}
 const CHILD_THREAD_OUTCOME_BATCH_UPDATES_SLOT =
   "__BB_CHILD_THREAD_OUTCOME_BATCH_UPDATES__";
 const CHILD_THREAD_MENTION_SLOT = "__BB_CHILD_THREAD_MENTION__";
@@ -452,6 +467,7 @@ function childThreadTurnNotificationLogMessage(
 function mergeChildThreadTurnNotificationItem(
   items: readonly ChildThreadTurnNotificationBatchItem[],
   item: ChildThreadTurnNotificationBatchItem,
+  options?: { incomingWins?: boolean },
 ): ChildThreadTurnNotificationBatchItem[] {
   const existingIndex = items.findIndex(
     (entry) =>
@@ -461,17 +477,65 @@ function mergeChildThreadTurnNotificationItem(
   if (existingIndex === -1) {
     return [...items, item];
   }
-  const previous = items[existingIndex];
+  const previous = items[existingIndex]!;
+  let winner: ChildThreadTurnNotificationBatchItem;
+  let loser: ChildThreadTurnNotificationBatchItem;
+  if (options?.incomingWins === true) {
+    const recordedAt = nextChildThreadNotificationRecordedAt(
+      previous.recordedAt ?? 0,
+    );
+    winner = { ...item, recordedAt };
+    loser = previous;
+  } else {
+    const previousIsNewer =
+      previous.recordedAt !== undefined &&
+      item.recordedAt !== undefined &&
+      previous.recordedAt > item.recordedAt;
+    winner = previousIsNewer ? previous : item;
+    loser = previousIsNewer ? item : previous;
+  }
   const merged =
-    item.turnStatus === "interrupted" &&
-    !item.interruption &&
-    previous?.turnStatus === "interrupted" &&
-    previous.interruption
-      ? { ...item, interruption: previous.interruption }
-      : item;
+    winner.turnStatus === "interrupted" &&
+    !winner.interruption &&
+    loser.turnStatus === "interrupted" &&
+    loser.interruption
+      ? { ...winner, interruption: loser.interruption }
+      : winner;
   return items.map((entry, index) =>
     index === existingIndex ? merged : entry,
   );
+}
+
+export function mergeReturnedChildThreadTurnNotifications(args: {
+  returnedStoredState: string;
+  existingStoredState: string;
+}): CoalescedNotice<ChildThreadTurnNotificationBatchItem[]> | null {
+  try {
+    const returnedParsed = childThreadTurnNotificationBatchSchema.safeParse(
+      JSON.parse(args.returnedStoredState),
+    );
+    const existingParsed = childThreadTurnNotificationBatchSchema.safeParse(
+      JSON.parse(args.existingStoredState),
+    );
+    if (!returnedParsed.success || !existingParsed.success) {
+      return null;
+    }
+    const items = existingParsed.data.reduce(
+      (acc, item) => mergeChildThreadTurnNotificationItem(acc, item),
+      returnedParsed.data,
+    );
+    const taxonomy = childThreadTurnStatusBatchTaxonomy(items);
+    return {
+      input: buildChildThreadTurnStatusBatchInput({ items }),
+      notice: {
+        kind: taxonomy.systemMessageKind,
+        subject: taxonomy.systemMessageSubject,
+      },
+      state: items,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function queueChildThreadTurnNotificationBatchItem(
@@ -495,6 +559,7 @@ export function queueChildThreadTurnNotificationBatchItem(
     ...(args.failureContext ? { failureContext: args.failureContext } : {}),
     ...(failureReason === null ? {} : { failureReason }),
     ...(args.interruption ? { interruption: args.interruption } : {}),
+    recordedAt: nextChildThreadNotificationRecordedAt(),
   };
   const { resolvedExecution: execution } =
     resolveExistingThreadExecutionPlanSync(deps, {
@@ -511,6 +576,7 @@ export function queueChildThreadTurnNotificationBatchItem(
         const items = mergeChildThreadTurnNotificationItem(
           previous ?? [],
           item,
+          { incomingWins: true },
         );
         const taxonomy = childThreadTurnStatusBatchTaxonomy(items);
         return {

@@ -2,5 +2,5 @@ import type { CreateQueuedThreadMessageInput } from "./data/queued-thread-messag
 
 export type ThreadTurnRequestMessage = Omit<
   CreateQueuedThreadMessageInput,
-  "coalesce" | "recheckAt" | "sendAt" | "threadId" | "waitingOn"
+  "recheckAt" | "sendAt" | "threadId" | "waitingOn"
 >;

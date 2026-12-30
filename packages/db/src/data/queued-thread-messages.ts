@@ -113,6 +113,7 @@ export interface UpdateCoalescedQueuedThreadMessageInput {
   coalesceState: string;
   content: PromptInput[];
   id: string;
+  rescheduleToTimeWindow?: boolean;
   systemNotice: QueuedMessageSystemNotice;
   threadId: string;
   windowEndsAt: number;
@@ -976,11 +977,59 @@ export function getPendingCoalescedQueuedThreadMessage(
   );
 }
 
+export function hasOtherClaimedCoalescedQueuedThreadMessage(
+  db: DbQueryConnection,
+  args: { coalesceKey: string; excludeIds: readonly string[]; threadId: string },
+): boolean {
+  const conditions = [
+    eq(queuedThreadMessages.threadId, args.threadId),
+    eq(queuedThreadMessages.coalesceKey, args.coalesceKey),
+    eq(queuedThreadMessages.state, "claimed"),
+  ];
+  if (args.excludeIds.length > 0) {
+    conditions.push(notInArray(queuedThreadMessages.id, [...args.excludeIds]));
+  }
+  return (
+    db
+      .select({ id: queuedThreadMessages.id })
+      .from(queuedThreadMessages)
+      .where(and(...conditions))
+      .limit(1)
+      .get() !== undefined
+  );
+}
+
+export function getThreadBusyCoalescedQueuedThreadMessage(
+  db: DbQueryConnection,
+  args: { coalesceKey: string; threadId: string },
+): QueuedThreadMessageRow | null {
+  return (
+    db
+      .select()
+      .from(queuedThreadMessages)
+      .where(
+        and(
+          eq(queuedThreadMessages.threadId, args.threadId),
+          eq(queuedThreadMessages.coalesceKey, args.coalesceKey),
+          eq(queuedThreadMessages.state, "waiting"),
+          sql`json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = 'thread-busy'`,
+        ),
+      )
+      .orderBy(asc(queuedThreadMessages.sortKey), asc(queuedThreadMessages.id))
+      .limit(1)
+      .get() ?? null
+  );
+}
+
 export function updateCoalescedQueuedThreadMessageInTransaction(
   tx: DbTransaction,
   input: UpdateCoalescedQueuedThreadMessageInput,
 ): QueuedThreadMessageRow | null {
   const now = Date.now();
+  const shouldReschedule =
+    input.rescheduleToTimeWindow === true
+      ? sql`${queuedThreadMessages.state} = 'waiting' AND json_extract(${queuedThreadMessages.waitingOn}, '$.kind') IN ('turn-starting', 'thread-busy')`
+      : sql`0`;
   acquireProjectAttachmentOwnership(
     tx,
     input.threadId,
@@ -993,7 +1042,17 @@ export function updateCoalescedQueuedThreadMessageInTransaction(
         content: JSON.stringify(input.content),
         systemNotice: JSON.stringify(input.systemNotice),
         coalesceState: input.coalesceState,
-        sendAt: sql`CASE WHEN ${queuedThreadMessages.state} = 'scheduled' AND ${queuedThreadMessages.sendAt} > ${now} AND json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = 'time' THEN ${input.windowEndsAt} ELSE ${queuedThreadMessages.sendAt} END`,
+        state: sql<QueuedMessageState>`CASE WHEN ${shouldReschedule} THEN 'scheduled' ELSE ${queuedThreadMessages.state} END`,
+        waitingOn: sql<
+          string | null
+        >`CASE WHEN ${shouldReschedule} THEN '{"kind":"time"}' ELSE ${queuedThreadMessages.waitingOn} END`,
+        waitHolder: sql<QueuedMessageWaitHolder | null>`CASE WHEN ${shouldReschedule} THEN NULL ELSE ${queuedThreadMessages.waitHolder} END`,
+        recheckAt: sql<
+          number | null
+        >`CASE WHEN ${shouldReschedule} THEN NULL ELSE ${queuedThreadMessages.recheckAt} END`,
+        sendAt: sql<
+          number | null
+        >`CASE WHEN ${shouldReschedule} THEN ${input.windowEndsAt} WHEN ${queuedThreadMessages.state} = 'scheduled' AND ${queuedThreadMessages.sendAt} > ${now} AND json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = 'time' THEN ${input.windowEndsAt} ELSE ${queuedThreadMessages.sendAt} END`,
         updatedAt: now,
       })
       .where(
@@ -1532,6 +1591,27 @@ export function listReadySystemNoticesOnBusyThreads(
     .map(({ row }) => row);
 }
 
+export function listWaitingCoalescedSystemNoticesOnActiveThreads(
+  db: DbQueryConnection,
+): QueuedThreadMessageRow[] {
+  return db
+    .select({ row: queuedThreadMessages })
+    .from(queuedThreadMessages)
+    .innerJoin(threads, eq(threads.id, queuedThreadMessages.threadId))
+    .where(
+      and(
+        eq(queuedThreadMessages.state, "waiting"),
+        isNotNull(queuedThreadMessages.coalesceKey),
+        sql`json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = 'thread-busy'`,
+        eq(threads.status, "active"),
+        liveThread,
+      ),
+    )
+    .orderBy(asc(queuedThreadMessages.createdAt), asc(queuedThreadMessages.id))
+    .all()
+    .map(({ row }) => row);
+}
+
 /**
  * Threads a drain could move right now.
  *
@@ -2010,6 +2090,80 @@ export function requeueClaimedQueuedThreadMessages(
     notifier.notifyThread(args.threadId, ["queue-changed"]);
   }
   return queued;
+}
+
+export interface RequeueClaimedQueuedThreadMessageWithContentArgs {
+  claim: { id: string; claimToken: string };
+  coalesceState: string;
+  compactFirstDone: boolean;
+  content: PromptInput[];
+  preserveSchedule: boolean;
+  recheckAt: number | null;
+  systemNotice: QueuedMessageSystemNotice;
+  threadId: string;
+  waitingOn: QueuedMessageWaitingOn;
+}
+
+export function requeueClaimedQueuedThreadMessageWithContentInTransaction(
+  tx: DbTransaction,
+  args: RequeueClaimedQueuedThreadMessageWithContentArgs,
+): QueuedThreadMessageRow | null {
+  const current = getQueuedThreadMessage(tx, args.claim.id);
+  if (
+    !current ||
+    current.threadId !== args.threadId ||
+    current.claimToken !== args.claim.claimToken
+  ) {
+    return null;
+  }
+  const now = Date.now();
+  acquireProjectAttachmentOwnership(
+    tx,
+    args.threadId,
+    projectAttachmentPaths(args.content),
+  );
+  const updatedContent = tx
+    .update(queuedThreadMessages)
+    .set({
+      content: JSON.stringify(args.content),
+      systemNotice: JSON.stringify(args.systemNotice),
+      coalesceState: args.coalesceState,
+      ...(args.compactFirstDone && current.compactFirst
+        ? { compactFirst: false }
+        : {}),
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(queuedThreadMessages.id, current.id),
+        eq(queuedThreadMessages.claimToken, args.claim.claimToken),
+      ),
+    )
+    .returning()
+    .get();
+  if (!updatedContent) {
+    return null;
+  }
+  const sendAt =
+    args.preserveSchedule &&
+    updatedContent.sendAt !== null &&
+    updatedContent.sendAt > now &&
+    !hasTimeWait(updatedContent)
+      ? updatedContent.sendAt
+      : null;
+  return transitionQueuedMessage(tx, {
+    now,
+    row: updatedContent,
+    transition: {
+      event: "dispatch.requeued",
+      sendAt,
+      recheckAt: args.recheckAt,
+      waitingOn:
+        sendAt === null && args.waitingOn.kind === "time"
+          ? null
+          : args.waitingOn,
+    },
+  });
 }
 
 export function releaseQueuedMessageClaim(

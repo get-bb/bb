@@ -79,6 +79,7 @@ export function postCoalescedSystemNotice<State>(
               coalesceState: JSON.stringify(next.state),
               content: next.input,
               id: pending.id,
+              rescheduleToTimeWindow: thread.status === "error",
               systemNotice: next.notice,
               threadId: args.threadId,
               windowEndsAt: sendAt,

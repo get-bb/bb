@@ -37,7 +37,11 @@ export interface ThreadStartAcceptance {
 }
 
 export type TurnRequestAnswer =
-  | { kind: "accepted"; threadStart: ThreadStartAcceptance | null }
+  | {
+      kind: "accepted";
+      durableHandover?: boolean;
+      threadStart: ThreadStartAcceptance | null;
+    }
   | { kind: "unconfirmed" }
   | { kind: "lost"; joinsRunningTurn: boolean; startsTurn: boolean }
   | { kind: "stale" }
@@ -156,6 +160,7 @@ export type ThreadLifecycleEffect =
       requests: { messages: ThreadTurnRequestMessage[]; requestId: string }[];
     }
   | { kind: "announce-queued"; messages: ThreadQueuedMessage[] }
+  | { kind: "announce-cancelled"; messages: ThreadQueuedMessage[] }
   | {
       kind: "append-system-error";
       code: string;
@@ -184,6 +189,7 @@ export type ThreadLifecycleEffect =
     }
   | { kind: "send-stop" }
   | { kind: "redeliver-steer"; requestId: string }
+  | { kind: "release-coalesced-wait"; coalesceKey: string }
   | { kind: "drain-queue"; wake: "thread-ready" | "turn-started" }
   | {
       kind: "turn-ended";
@@ -301,6 +307,15 @@ class Draft {
     return this.requests.some((request) => request.kind === "thread-start");
   }
 
+  hasPendingCoalescedSteer(coalesceKey: string): boolean {
+    return this.requests.some(
+      (request) =>
+        request.kind === "steer" &&
+        (request.phase === "sent" || request.phase === "unread") &&
+        requestCoalesceKeys(request).includes(coalesceKey),
+    );
+  }
+
   finish(): ThreadLifecycleTransition {
     return {
       effects: this.effects,
@@ -409,8 +424,12 @@ function returnUnread(draft: Draft): void {
 }
 
 function unconfirm(draft: Draft, request: ThreadTurnRequestState): void {
+  const wasPending = request.phase === "sent" || request.phase === "unread";
   if (request.kind === "steer" && draft.state.activeTurnId === null) {
     draft.reject(request);
+    if (wasPending) {
+      releaseCoalescedWaitsIfClear(draft, request);
+    }
     return;
   }
   if (request.kind === "new-turn" && draft.status !== "active") {
@@ -418,6 +437,9 @@ function unconfirm(draft: Draft, request: ThreadTurnRequestState): void {
     return;
   }
   request.phase = "unconfirmed";
+  if (wasPending) {
+    releaseCoalescedWaitsIfClear(draft, request);
+  }
 }
 
 function applyCompletion(
@@ -627,11 +649,13 @@ function answerRequest(
     return;
   }
   switch (answer.kind) {
-    case "accepted":
+    case "accepted": {
+      const wasPending = request.phase === "sent" || request.phase === "unread";
       if (
         request.phase !== "accepted" &&
         request.kind === "steer" &&
-        request.messages !== null
+        request.messages !== null &&
+        !answer.durableHandover
       ) {
         request.phase = "unread";
         releaseHeld(draft);
@@ -641,8 +665,12 @@ function answerRequest(
       if (request.kind === "thread-start") {
         acceptThreadStart(draft, request, answer.threadStart);
       }
+      if (wasPending) {
+        releaseCoalescedWaitsIfClear(draft, request);
+      }
       releaseHeld(draft);
       return;
+    }
     case "unconfirmed":
       unconfirm(draft, request);
       releaseHeld(draft);
@@ -687,11 +715,40 @@ function answerRequest(
   }
 }
 
+function requestCoalesceKeys(request: ThreadTurnRequestState): string[] {
+  if (request.kind !== "steer" || request.messages === null) {
+    return [];
+  }
+  return [
+    ...new Set(
+      request.messages.flatMap((message) => {
+        const key = message.coalesce?.key;
+        return key ? [key] : [];
+      }),
+    ),
+  ];
+}
+
+function releaseCoalescedWaitsIfClear(
+  draft: Draft,
+  request: ThreadTurnRequestState,
+): void {
+  if (draft.status !== "active") {
+    return;
+  }
+  for (const coalesceKey of requestCoalesceKeys(request)) {
+    if (!draft.hasPendingCoalescedSteer(coalesceKey)) {
+      draft.effect({ kind: "release-coalesced-wait", coalesceKey });
+    }
+  }
+}
+
 function refuseRequest(
   draft: Draft,
   request: ThreadTurnRequestState,
   answer: Extract<TurnRequestAnswer, { kind: "refused" }>,
 ): void {
+  const wasPending = request.phase === "sent" || request.phase === "unread";
   draft.remove(request.requestId);
   if (draft.state.deleted) return;
   draft.effect({
@@ -706,9 +763,17 @@ function refuseRequest(
     answer.code === COMPETING_TURN_ERROR_CODE &&
     draft.state.activeTurnId !== null
   ) {
+    if (wasPending) {
+      releaseCoalescedWaitsIfClear(draft, request);
+    }
     return;
   }
-  if (answer.expectedTurnCompleted) return;
+  if (answer.expectedTurnCompleted) {
+    if (wasPending) {
+      releaseCoalescedWaitsIfClear(draft, request);
+    }
+    return;
+  }
   draft.effect({
     kind: "append-system-error",
     code: "thread_command_failed",
@@ -995,10 +1060,14 @@ export function transitionThreadLifecycle(
     case "request.accepted": {
       const request = draft.find(input.requestId);
       if (request === undefined) break;
+      const wasPending = request.phase === "sent" || request.phase === "unread";
       if (request.phase === "unconfirmed" || request.phase === "unread") {
         draft.remove(request.requestId);
       } else {
         request.phase = "accepted";
+      }
+      if (wasPending) {
+        releaseCoalescedWaitsIfClear(draft, request);
       }
       break;
     }
@@ -1210,6 +1279,7 @@ export function transitionThreadLifecycle(
           draft.remove(request.requestId);
         } else if (request.phase === "sent") {
           request.phase = "unconfirmed";
+          releaseCoalescedWaitsIfClear(draft, request);
         }
       }
       if (draft.stop !== null) draft.stop = { ...draft.stop, sentAt: null };

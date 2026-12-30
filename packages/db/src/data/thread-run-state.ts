@@ -8,6 +8,7 @@ import {
   lt,
   or,
   placeholder,
+  sql,
 } from "drizzle-orm";
 import type {
   HeldTurnCompletionStatus,
@@ -273,6 +274,34 @@ export function hasThreadStartTurnRequest(
   return (
     prepareCachedQuery(db, prepareThreadStartTurnRequest).get({ threadId }) !==
     undefined
+  );
+}
+
+const preparePendingCoalescedTurnRequest = (db: DbQueryConnection) =>
+  db
+    .select({ requestId: threadTurnRequests.requestId })
+    .from(threadTurnRequests)
+    .where(
+      and(
+        eq(threadTurnRequests.threadId, placeholder("threadId")),
+        eq(threadTurnRequests.kind, "steer"),
+        inArray(threadTurnRequests.phase, ["sent", "unread"]),
+        isNotNull(threadTurnRequests.messages),
+        sql`EXISTS (SELECT 1 FROM json_each(${threadTurnRequests.messages}) AS msg WHERE json_extract(msg.value, '$.coalesce.key') = ${placeholder("coalesceKey")})`,
+      ),
+    )
+    .limit(1)
+    .prepare();
+
+export function hasPendingCoalescedTurnRequest(
+  db: DbQueryConnection,
+  args: { coalesceKey: string; threadId: string },
+): boolean {
+  return (
+    prepareCachedQuery(db, preparePendingCoalescedTurnRequest).get({
+      coalesceKey: args.coalesceKey,
+      threadId: args.threadId,
+    }) !== undefined
   );
 }
 

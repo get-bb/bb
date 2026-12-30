@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { threadScope, type PromptInput } from "@bb/domain";
+import { threads } from "../../src/schema.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { insertEvents } from "../../src/data/events.js";
 import {
@@ -11,17 +13,22 @@ import {
   deleteClaimedQueuedThreadMessageBatchInTransaction,
   deleteQueuedThreadMessage,
   getQueuedThreadMessage,
+  getThreadBusyCoalescedQueuedThreadMessage,
+  hasOtherClaimedCoalescedQueuedThreadMessage,
   holdQueuedThreadMessageForEdit,
   listDueScheduledQueuedThreadMessages,
   listIdleThreadsWithQueuedMessages,
   listQueuedThreadMessages,
+  listWaitingCoalescedSystemNoticesOnActiveThreads,
   releaseQueuedMessageClaim,
   releaseQueuedThreadMessageEditHold,
   releaseStaleQueuedMessageClaims,
   reorderQueuedThreadMessage,
+  requeueClaimedQueuedThreadMessageWithContentInTransaction,
   requeueClaimedQueuedThreadMessages,
   setQueuedThreadMessageFailureReason,
   setQueuedThreadMessageGroupBoundary,
+  updateCoalescedQueuedThreadMessageInTransaction,
   updateQueuedThreadMessage,
 } from "../../src/data/queued-thread-messages.js";
 import { createProject } from "../../src/data/projects.js";
@@ -2558,6 +2565,297 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
           threadId: thread.id,
         }),
       ).toEqual({ kind: "claimed" });
+    });
+  });
+
+  describe("coalesced steer helpers", () => {
+    it("detects other claimed coalesced rows excluding the caller's ids", () => {
+      const { db, thread } = setup();
+      const first = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: defaultInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: null,
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      const second = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: altInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: null,
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      const claimed = claimQueuedThreadMessageGroup(db, noopNotifier, first.id, {
+        kind: "explicit-send",
+      });
+      expect(claimed).not.toBeNull();
+
+      expect(
+        hasOtherClaimedCoalescedQueuedThreadMessage(db, {
+          coalesceKey: "child-outcomes",
+          excludeIds: [first.id],
+          threadId: thread.id,
+        }),
+      ).toBe(false);
+      expect(
+        hasOtherClaimedCoalescedQueuedThreadMessage(db, {
+          coalesceKey: "child-outcomes",
+          excludeIds: [second.id],
+          threadId: thread.id,
+        }),
+      ).toBe(true);
+      expect(
+        hasOtherClaimedCoalescedQueuedThreadMessage(db, {
+          coalesceKey: "other-key",
+          excludeIds: [],
+          threadId: thread.id,
+        }),
+      ).toBe(false);
+    });
+
+    it("returns only queued coalesced rows waiting on thread-busy", () => {
+      const { db, thread } = setup();
+      createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: defaultInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: { kind: "interaction" },
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      expect(
+        getThreadBusyCoalescedQueuedThreadMessage(db, {
+          coalesceKey: "child-outcomes",
+          threadId: thread.id,
+        }),
+      ).toBeNull();
+
+      const busy = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: altInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: { kind: "thread-busy" },
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      expect(
+        getThreadBusyCoalescedQueuedThreadMessage(db, {
+          coalesceKey: "child-outcomes",
+          threadId: thread.id,
+        })?.id,
+      ).toBe(busy.id);
+      expect(
+        getThreadBusyCoalescedQueuedThreadMessage(db, {
+          coalesceKey: "other-key",
+          threadId: thread.id,
+        }),
+      ).toBeNull();
+    });
+
+    it("reschedules turn-starting and thread-busy coalesced rows when requested, without touching interaction waits", () => {
+      const { db, thread } = setup();
+      const createWaiting = (
+        waitingOn: { kind: "turn-starting" } | { kind: "thread-busy" } | { kind: "interaction" },
+      ) =>
+        createQueuedThreadMessage(db, noopNotifier, {
+          senderUserId: null,
+          threadId: thread.id,
+          content: defaultInput,
+          model: "gpt-5",
+          reasoningLevel: "medium",
+          permissionMode: "full",
+          serviceTier: "default",
+          waitingOn,
+          sendAt: null,
+          payload: { kind: "inline" },
+          systemNotice: { kind: "child-completed", subject: null },
+          deliveryMode: "steer-if-supported",
+          coalesce: { key: "child-outcomes", state: "[]" },
+        });
+      const turnStarting = createWaiting({ kind: "turn-starting" });
+      const threadBusy = createWaiting({ kind: "thread-busy" });
+      const interaction = createWaiting({ kind: "interaction" });
+      const windowEndsAt = Date.now() + 2_000;
+
+      for (const row of [turnStarting, threadBusy, interaction]) {
+        db.transaction((tx) =>
+          updateCoalescedQueuedThreadMessageInTransaction(tx, {
+            coalesceState: "[1]",
+            content: altInput,
+            id: row.id,
+            rescheduleToTimeWindow: true,
+            systemNotice: { kind: "child-outcome-batch", subject: null },
+            threadId: thread.id,
+            windowEndsAt,
+          }),
+        );
+      }
+
+      expect(getQueuedThreadMessage(db, turnStarting.id)).toMatchObject({
+        state: "scheduled",
+        waitingOn: '{"kind":"time"}',
+        sendAt: windowEndsAt,
+        recheckAt: null,
+      });
+      expect(getQueuedThreadMessage(db, threadBusy.id)).toMatchObject({
+        state: "scheduled",
+        waitingOn: '{"kind":"time"}',
+        sendAt: windowEndsAt,
+        recheckAt: null,
+      });
+      expect(getQueuedThreadMessage(db, interaction.id)).toMatchObject({
+        state: "waiting",
+        waitingOn: '{"kind":"interaction"}',
+        sendAt: null,
+      });
+    });
+
+    it("lists only waiting coalesced thread-busy rows on active threads", () => {
+      const { db, thread } = setup();
+      db.update(threads).set({ status: "active" }).where(eq(threads.id, thread.id)).run();
+      const target = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: defaultInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: { kind: "thread-busy" },
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: defaultInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: { kind: "interaction" },
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: defaultInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: { kind: "thread-busy" },
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+      });
+
+      expect(
+        listWaitingCoalescedSystemNoticesOnActiveThreads(db).map((row) => row.id),
+      ).toEqual([target.id]);
+    });
+
+    it("requeues a claimed row with updated content and wait, rejecting mismatched claimToken", () => {
+      const { db, thread } = setup();
+      const row = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
+        threadId: thread.id,
+        content: defaultInput,
+        model: "gpt-5",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+        waitingOn: { kind: "thread-busy" },
+        sendAt: null,
+        payload: { kind: "inline" },
+        systemNotice: { kind: "child-completed", subject: null },
+        deliveryMode: "steer-if-supported",
+        coalesce: { key: "child-outcomes", state: "[]" },
+      });
+      const claimed = claimQueuedThreadMessageGroup(db, noopNotifier, row.id, {
+        kind: "explicit-send",
+      });
+      if (!claimed || !claimed[0]) throw new Error("Expected claimed row");
+      const recheckAt = Date.now() + 5_000;
+
+      const rejected = db.transaction((tx) =>
+        requeueClaimedQueuedThreadMessageWithContentInTransaction(tx, {
+          claim: { id: row.id, claimToken: "wrong-token" },
+          coalesceState: "[1]",
+          compactFirstDone: true,
+          content: altInput,
+          preserveSchedule: true,
+          recheckAt,
+          systemNotice: { kind: "child-outcome-batch", subject: null },
+          threadId: thread.id,
+          waitingOn: { kind: "plugin", pluginId: "limiter", reason: "busy" },
+        }),
+      );
+      expect(rejected).toBeNull();
+
+      const updated = db.transaction((tx) =>
+        requeueClaimedQueuedThreadMessageWithContentInTransaction(tx, {
+          claim: { id: row.id, claimToken: claimed[0]!.claimToken },
+          coalesceState: "[1]",
+          compactFirstDone: true,
+          content: altInput,
+          preserveSchedule: true,
+          recheckAt,
+          systemNotice: { kind: "child-outcome-batch", subject: null },
+          threadId: thread.id,
+          waitingOn: { kind: "plugin", pluginId: "limiter", reason: "busy" },
+        }),
+      );
+      expect(updated).toMatchObject({
+        id: row.id,
+        state: "waiting",
+        coalesceState: "[1]",
+        content: JSON.stringify(altInput),
+        systemNotice: JSON.stringify({
+          kind: "child-outcome-batch",
+          subject: null,
+        }),
+        sendAt: null,
+        recheckAt,
+      });
     });
   });
 });

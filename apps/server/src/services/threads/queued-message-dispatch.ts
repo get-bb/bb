@@ -3,11 +3,17 @@ import { isMachineWaitingForExecution } from "../machines/lifecycle.js";
 import { isServerMoveFrozen } from "../server-move/freeze-state.js";
 import { waitForMachineMaintenance } from "../machines/provider-orchestration.js";
 import {
+  getAppSettings,
   getQueuedThreadMessage,
   getThread,
+  getThreadBusyCoalescedQueuedThreadMessage,
+  hasLiveQueuedRetry,
+  hasOtherClaimedCoalescedQueuedThreadMessage,
+  hasPendingCoalescedTurnRequest,
   listDueScheduledQueuedThreadMessages,
   listIdleThreadsWithQueuedMessages,
   listReadySystemNoticesOnBusyThreads,
+  listWaitingCoalescedSystemNoticesOnActiveThreads,
   listQueuedThreadMessagePluginWaitRefs,
   listQueuedThreadMessagesByWaitHolder,
   listQueuedThreadMessagesWaitingOnKind,
@@ -18,6 +24,7 @@ import {
 import {
   QUEUED_MESSAGE_PLUGIN_WAIT_HOLDER_PREFIX,
   type QueuedMessageWaitingOnKind,
+  type Thread,
 } from "@bb/domain";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { deferAfterResponse } from "../lib/response-deferral.js";
@@ -38,6 +45,11 @@ import {
   sendNextQueuedMessageIfPresent,
   sendQueuedMessage,
 } from "./queued-messages.js";
+import {
+  isServerPlacedProvider,
+  isServerPlacedProviderSteerable,
+} from "./server-placed-thread.js";
+import { isManualCompactionActive } from "./thread-events.js";
 
 export interface QueueWaitPluginDirectory {
   isPluginExpectedToRun(pluginId: string): boolean;
@@ -49,6 +61,11 @@ export type QueuedMessageDispatchWake =
   | { kind: "workspace-ready"; threadId: string }
   | { kind: "provisioning-ended"; threadId: string }
   | { kind: "interaction-settled"; threadId: string }
+  | {
+      kind: "coalesced-wait-released";
+      coalesceKey: string;
+      threadId: string;
+    }
   | { kind: "edit-released"; queuedMessageId: string; threadId: string }
   | { kind: "host-connected"; hostId: string }
   | { kind: "app-update-released" }
@@ -125,6 +142,12 @@ function dispatchWakeContext(
     case "turn-started":
     case "interaction-settled":
       return { threadId: wake.threadId, wake: wake.kind };
+    case "coalesced-wait-released":
+      return {
+        coalesceKey: wake.coalesceKey,
+        threadId: wake.threadId,
+        wake: wake.kind,
+      };
     case "edit-released":
       return {
         queuedMessageId: wake.queuedMessageId,
@@ -293,6 +316,12 @@ async function executePreparedQueuedMessageDispatch(
     case "interaction-settled":
       await runInteractionSettledDispatch(deps, wake.threadId);
       return;
+    case "coalesced-wait-released":
+      await runCoalescedWaitReleasedDispatch(deps, {
+        coalesceKey: wake.coalesceKey,
+        threadId: wake.threadId,
+      });
+      return;
     case "edit-released":
       await runEditReleasedDispatch(deps, {
         id: wake.queuedMessageId,
@@ -413,6 +442,67 @@ async function runTurnStartedDispatch(
       retryingFailure: false,
     });
   }
+}
+
+function isActiveThreadHoldingNotices(
+  deps: QueueDispatchDeps,
+  thread: Pick<Thread, "id" | "providerId" | "status">,
+): boolean {
+  return (
+    (isServerPlacedProvider(deps, thread.providerId) &&
+      !isServerPlacedProviderSteerable(deps, thread.providerId)) ||
+    (getAppSettings(deps.db).resumeThreadsAfterRestart &&
+      hasLiveQueuedRetry(deps.db, thread.id)) ||
+    isManualCompactionActive(deps, thread)
+  );
+}
+
+async function runCoalescedWaitReleasedDispatch(
+  deps: QueueDispatchDeps,
+  args: { coalesceKey: string; threadId: string },
+): Promise<void> {
+  const thread = getThread(deps.db, args.threadId);
+  if (
+    thread === null ||
+    thread.archivedAt !== null ||
+    thread.deletedAt !== null
+  ) {
+    return;
+  }
+  if (thread.status === "idle" || thread.status === "pending") {
+    await runThreadReadyDispatch(deps, args.threadId);
+    return;
+  }
+  if (thread.status !== "active") {
+    return;
+  }
+  if (
+    isActiveThreadHoldingNotices(deps, thread) ||
+    hasPendingCoalescedTurnRequest(deps.db, args)
+  ) {
+    return;
+  }
+  const row = getThreadBusyCoalescedQueuedThreadMessage(deps.db, args);
+  if (row === null) return;
+  if (
+    hasOtherClaimedCoalescedQueuedThreadMessage(deps.db, {
+      coalesceKey: args.coalesceKey,
+      excludeIds: [row.id],
+      threadId: args.threadId,
+    })
+  ) {
+    return;
+  }
+  const cleared = clearQueuedMessageWait(deps, {
+    queuedMessageId: row.id,
+    threadId: args.threadId,
+  });
+  if (cleared === null) return;
+  await attemptAutomaticQueuedMessage(deps, cleared, {
+    now: Date.now(),
+    respectRequeuePacing: false,
+    retryingFailure: false,
+  });
 }
 
 async function runWorkspaceReadyDispatch(
@@ -635,7 +725,13 @@ export function failedQueueRetrySweep(
 type IdleQueueRecoveryItem =
   | { kind: "host-returned-thread"; threadId: string }
   | { kind: "idle-thread"; threadId: string }
-  | { kind: "busy-thread-notice"; row: QueuedMessageDispatchRef };
+  | { kind: "busy-thread-notice"; row: QueuedMessageDispatchRef }
+  | {
+      kind: "released-coalesced-notice";
+      coalesceKey: string;
+      rowId: string;
+      threadId: string;
+    };
 
 export function idleThreadQueueSweep(deps: QueueDispatchDeps): ItemSweep {
   return defineItemSweep<IdleQueueRecoveryItem>({
@@ -657,6 +753,26 @@ export function idleThreadQueueSweep(deps: QueueDispatchDeps): ItemSweep {
       ...listReadySystemNoticesOnBusyThreads(deps.db).map(
         (row): IdleQueueRecoveryItem => ({ kind: "busy-thread-notice", row }),
       ),
+      ...listWaitingCoalescedSystemNoticesOnActiveThreads(deps.db)
+        .filter(
+          (row): row is typeof row & { coalesceKey: string } =>
+            row.coalesceKey !== null &&
+            !hasPendingCoalescedTurnRequest(deps.db, {
+              coalesceKey: row.coalesceKey,
+              threadId: row.threadId,
+            }) &&
+            !hasOtherClaimedCoalescedQueuedThreadMessage(deps.db, {
+              coalesceKey: row.coalesceKey,
+              excludeIds: [row.id],
+              threadId: row.threadId,
+            }),
+        )
+        .map((row): IdleQueueRecoveryItem => ({
+          kind: "released-coalesced-notice",
+          coalesceKey: row.coalesceKey,
+          rowId: row.id,
+          threadId: row.threadId,
+        })),
     ],
     key: (item) => {
       switch (item.kind) {
@@ -666,6 +782,8 @@ export function idleThreadQueueSweep(deps: QueueDispatchDeps): ItemSweep {
           return `thread:${item.threadId}`;
         case "busy-thread-notice":
           return `notice:${item.row.id}`;
+        case "released-coalesced-notice":
+          return `coalesced-notice:${item.rowId}`;
       }
     },
     process: (item) => {
@@ -681,6 +799,11 @@ export function idleThreadQueueSweep(deps: QueueDispatchDeps): ItemSweep {
             now: Date.now(),
             respectRequeuePacing: true,
             retryingFailure: false,
+          });
+        case "released-coalesced-notice":
+          return runCoalescedWaitReleasedDispatch(deps, {
+            coalesceKey: item.coalesceKey,
+            threadId: item.threadId,
           });
       }
     },
