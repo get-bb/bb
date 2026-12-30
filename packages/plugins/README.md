@@ -25,6 +25,7 @@ export default definePlugin({
 
 | Import                             | Services             |
 | ---------------------------------- | -------------------- |
+| `@get-bb/plugins/bb-harness`       | `HarnessAgents`      |
 | `@get-bb/plugins/tasks`            | `Tasks`, `TasksView` |
 | `@get-bb/plugins/git`              | `Git`, `GitDiff`     |
 | `@get-bb/plugins/github-pr-status` | `PullRequestStatus`  |

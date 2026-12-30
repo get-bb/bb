@@ -39,6 +39,10 @@ const EXTENSION_PREFIX = "bb.plugin-tool";
 const NAMESPACE_EXTENSION_PREFIX = "bb.plugin-tool-namespace";
 const DATA_URL = /^data:([^;,]+);base64,(.*)$/su;
 
+export function isPluginToolExtension(name: string) {
+  return name.startsWith(EXTENSION_PREFIX + "/");
+}
+
 export function restartCutText(toolName: string): string {
   return `Tool ${toolName} was interrupted by a restart of bb. It may or may not have taken effect, and it was not called again. Find out what it did before you call it again.`;
 }

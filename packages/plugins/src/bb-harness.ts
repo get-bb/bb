@@ -6,6 +6,8 @@ export {
   type AgentDocuments,
   type AgentCapabilities,
   type AgentFlow,
+  type AgentProgram,
+  type AgentProgramResult,
   type AgentProfile,
   type AgentHooks,
   type AgentSettings,
