@@ -31,7 +31,7 @@ const action = z.union([
 ]);
 
 export default definePlugin({
-  experiment: "bbHarness",
+  experiment: "bots",
   inject: [Background, Cli, People, Providers, Storage, Threads, HarnessAgents],
   provides: [Bots],
   apply(ctx) {

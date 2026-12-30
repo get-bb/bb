@@ -5,7 +5,7 @@ description: "Creates and manages a personal Bot thread, its appearance, notes, 
 
 # Bots
 
-Create one with `bb thread spawn --project proj_personal --provider bots --title Moss --prompt "Help me care for the garden"`. The owner needs bb harness enabled and a signed-in model. Use normal thread commands to talk to or rename it.
+Create one with `bb thread spawn --project proj_personal --provider bots --title Moss --prompt "Help me care for the garden"`. The owner needs a single-user bb, both the `bbHarness` and `bots` experiments enabled, and a signed-in model. Use normal thread commands to talk to or rename it.
 
 Inspect the existing settings before editing: `bb bots show <thread>`. Only change settings at the owner's request. A check-in uses the owner's model account and runs in the same conversation. Confirm the interval and task before replacing the one existing schedule.
 

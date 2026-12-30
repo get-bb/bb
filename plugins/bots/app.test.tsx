@@ -8,6 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { Shell } from "@get-bb/plugin";
+import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { AppearanceEditor } from "./src/appearance.js";
 import { Preferences, ScheduledWork } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
@@ -21,6 +23,17 @@ const enabledTools = () =>
     { checked: true },
   );
 const moss: Look = [0, 0, 0, 2];
+
+it("does not offer an appearance editor on a saved thread while Bots is off", async () => {
+  const app = await loadPluginApp(() => import("./app.js"), {
+    pluginId: "bots",
+  });
+  const [slot] = addedTo(app, Shell, "providerIcon");
+  renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });
+  expect(
+    screen.queryByRole("button", { name: "Edit bot appearance" }),
+  ).toBeNull();
+});
 
 it("previews a new character without mutating the saved look on cancel", () => {
   const close = vi.fn();

@@ -474,6 +474,7 @@ Returns: `UiPreferenceResponse<Key>`
 ```ts
 {
   bbHarness?: boolean;
+  bots?: boolean;
   compactExpiredCache?: boolean;
   inlineVisEmbedAssets?: boolean;
   performanceDiagnostics?: boolean;
@@ -487,7 +488,7 @@ Returns: `UiPreferenceResponse<Key>`
 }
 ```
 
-Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; sidebarPagination: boolean; storedTimeline: boolean; mcpGateway: boolean…`
+Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; bots: boolean; sidebarPagination: boolean; storedTimeline: boolean; mcpG…`
 
 ## system.updateGeneralSettings
 

@@ -4,7 +4,9 @@ A Bot is a normal bb thread backed by an isolated bb harness conversation. This 
 
 ## Try it
 
-From this checkout run `pnpm install`, then `pnpm dev`. Open the app address printed by the dev runner. Use Settings → Experiments → **bb harness**, then sign in under Settings → Plugins → **bb harness**. Bots share its model catalog and sign-ins. For local UI testing without an account, start with `BB_HARNESS_ECHO=1 pnpm dev` and select Echo. Echo repeats messages instead of interpreting instructions.
+From this checkout run `pnpm install`, then `pnpm dev`. Open the app address printed by the dev runner. Under Settings → Experiments, enable both **bb harness** and **Bots**, then sign in under Settings → Plugins → **bb harness**. Bots share its model catalog and sign-ins. For local UI testing without an account, start with `BB_HARNESS_ECHO=1 pnpm dev` and select Echo. Echo repeats messages instead of interpreting instructions.
+
+Bots is off by default, including for early adopters. From the CLI, run `bb settings experiment bbHarness true` and `bb settings experiment bots true`. Turning off Bots removes the provider and stops new check-ins without disabling bb harness. Existing threads and profiles are kept. When both experiments are back on, overdue checks can run again.
 
 1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed profile changes. Normal thread rename and pin work too.
 2. Click the little character next to the title. Choose a Plush character, color, expression and motion, then save. Reopen the thread to see the saved character.

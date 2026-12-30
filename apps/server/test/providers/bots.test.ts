@@ -1,3 +1,4 @@
+import { setExperiments } from "@bb/db";
 import { requestOf } from "../helpers/steer.js";
 import { latestIdleReply } from "../../src/services/threads/thread-data.js";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
@@ -75,16 +76,27 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       kind: "root",
     });
     expect([bots.status, bots.statusDetail]).toEqual(["running", null]);
-    const enable = async (bbHarness: boolean) => {
+    const plugin = () =>
+      harness.pluginService.list().find((p) => p.id === "bots");
+    const off = { providerIds: [], services: [], cliCommand: null };
+    const enable = async (changes: { bbHarness?: boolean; bots?: boolean }) => {
       const answer = await harness.app.request("/api/v1/settings/experiments", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ bbHarness }),
+        body: JSON.stringify(changes),
       });
       expect(answer.status).toBe(200);
     };
     expect(harness.deps.providerRegistry.get("bots")).toBeFalsy();
-    await enable(true);
+    await enable({ bbHarness: true });
+    expect(harness.deps.providerRegistry.get("bb-harness")).toBeTruthy();
+    expect(plugin()).toMatchObject(off);
+    await enable({ bots: true });
+    expect(plugin()).toMatchObject({
+      providerIds: ["bots"],
+      services: [{ name: "check-ins" }],
+      cliCommand: { name: "bots" },
+    });
     const thread = await createServerPlacedThread(
       harness,
       "bots",
@@ -181,9 +193,19 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     });
     await call("update", { paused: true });
     vi.restoreAllMocks();
-    await enable(false);
+    await enable({ bots: false });
+    expect(plugin()).toMatchObject(off);
     expect(harness.deps.providerRegistry.get("bots")).toBeFalsy();
-    await enable(true);
+    expect(harness.deps.providerRegistry.get("bb-harness")).toBeTruthy();
+    await expect(call("profile")).rejects.toThrow();
+    await enable({ bbHarness: false });
+    await enable({ bots: true });
+    expect(plugin()).toMatchObject(off);
+    await enable({ bbHarness: true });
+    await waitFor(
+      "Bots to start with the harness",
+      () => plugin()?.status === "running",
+    );
     expect((await call("profile")).result).toMatchObject({
       paused: true,
       memory: "tea\nEarl Grey",
@@ -226,6 +248,7 @@ it("inherits harness permissions and live tool mode, respects opt-outs and host 
     );
     expect(fixture.statusDetail ?? fixture.status).toBe("running");
     await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
     await installBbHarness(harness);
     const bots = await harness.pluginService.install("builtin:bots", {
       kind: "root",
@@ -357,6 +380,7 @@ it("keeps a script in the background while the Bot answers the owner and reports
   try {
     setSeam({ echo: { tokensPerSecond: 5000 } });
     await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
     await installBbHarness(harness);
     const bot = await harness.pluginService.install("builtin:bots", {
       kind: "root",
@@ -451,6 +475,7 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
       },
     });
     await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
     await installBbHarness(harness);
     const bot = await harness.pluginService.install("builtin:bots", {
       kind: "root",

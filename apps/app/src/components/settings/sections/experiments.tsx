@@ -64,6 +64,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "An agent that runs inside the bb server and reaches your machines through its tools, so a thread needs no project and no machine to start. Adds bb harness to the model picker; sign in to a model provider under Settings → Plugins → bb harness. While this is off, bb harness threads can be read but not continued.",
   },
+  bots: {
+    label: "Bots",
+    description:
+      "Add Bot to the model picker for personal threads with memory, goals, and scheduled check-ins. Requires bb harness and a single-user bb. Turning this off stops new check-ins and keeps existing threads and settings.",
+  },
   storedTimeline: {
     label: "Faster timelines",
     description:

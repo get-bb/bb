@@ -1,7 +1,14 @@
 import { useId, useState } from "react";
-import { Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
+import {
+  Providers,
+  Shell,
+  Threads,
+  ThreadsView,
+  Ui,
+  type Client,
+} from "@get-bb/plugin";
 import { definePlugin, useObserve } from "@get-bb/plugin/app";
-import { InfoSection, THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
+import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
 import {
   Bots,
   defaultCapabilities,
@@ -433,7 +440,7 @@ function ProfileSection({
   }
   const value = snapshot.data;
   return (
-    <InfoSection label="Bot">
+    <Ui.InfoSection label="Bot">
       <fieldset className="bots-profile" disabled={saving || archived}>
         {value ? (
           editing ? (
@@ -492,13 +499,17 @@ function ProfileSection({
         )}
         {error && <p role="alert">{error}</p>}
       </fieldset>
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 
 export default definePlugin({
-  inject: [Bots, Threads, Shell, ThreadsView],
+  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui],
   apply(ctx) {
+    function useBotProvider() {
+      const { data } = useObserve(ctx.providers.observe());
+      return data?.some((provider) => provider.id === "bots") === true;
+    }
     function useLook(threadId: string) {
       const { data } = useObserve(ctx.bots.appearances());
       return data?.[threadId] ?? generatedLook(threadId);
@@ -547,12 +558,17 @@ export default definePlugin({
       providerId: "bots",
       providerKind: "agent",
       activity: "compact",
-      icon: ({ threadId, className }) => (
-        <span className={className}>
-          {threadId ? <Portrait threadId={threadId} /> : <Glyph />}
-        </span>
-      ),
-      threadHeader: Header,
+      icon: function BotIcon({ threadId, className }) {
+        const enabled = useBotProvider();
+        return (
+          <span className={className}>
+            {enabled && threadId ? <Portrait threadId={threadId} /> : <Glyph />}
+          </span>
+        );
+      },
+      threadHeader: function BotHeader({ threadId }) {
+        return useBotProvider() ? <Header threadId={threadId} /> : null;
+      },
     });
     ctx.threadsView.infoSection.add({
       id: "settings",
@@ -560,7 +576,7 @@ export default definePlugin({
       order: 0,
       component: function BotInfo({ threadId }) {
         const { data } = useObserve(ctx.threads.observe(threadId));
-        return data?.providerId === "bots" ? (
+        return useBotProvider() && data?.providerId === "bots" ? (
           <ProfileSection
             key={threadId}
             bots={ctx.bots}
