@@ -64,7 +64,11 @@ test("each task has its own revision, cadence and history, scoped to owner and t
   const activeRun = restarted.current("t", "owner")!;
   expect(activeRun.state).toEqual({ count: 1 });
   expect(activeRun.run?.wake).toEqual(checked);
-  expect(publicTask(activeRun)).not.toHaveProperty("state");
+  const visible = publicTask(activeRun);
+  expect(visible).not.toHaveProperty("state");
+  expect(visible).not.toHaveProperty("code");
+  expect(visible.run).toEqual({ startedAt: start + 3 });
+  expect(activeRun.code).toBe(spec.code);
   expect(restarted.sending("t", "owner", id)).toBeTruthy();
   expect(store.sending("t", "owner", id)).toBeNull();
   expect(store.settle("t", "owner", run.run!.id, ok, start + 920000)).toBe(
@@ -170,4 +174,22 @@ test("a chat message cannot masquerade as a scheduled run", () => {
   expect(matchesRun({ originPluginId: "bb--bots", input: [part] }, "abc")).toBe(
     true,
   );
+});
+
+test("Activity keeps source and raw failures private in past and recent results", () => {
+  const { store, read } = setup();
+  const run = store.claim("t", "owner", 0, start)!;
+  store.settle(
+    "t",
+    "owner",
+    run.run!.id,
+    { failed: true, text: "Program stopped: " + spec.code },
+    start + 1,
+  );
+  const { id, revision } = read();
+  store.change("t", "owner", { action: "resume", id, revision }, start + 2);
+  const visible = publicTask(read());
+  expect(visible.history[1].text).toContain("Check failed");
+  expect(JSON.stringify(visible)).not.toContain("wake");
+  expect(read().code).toBe(spec.code);
 });

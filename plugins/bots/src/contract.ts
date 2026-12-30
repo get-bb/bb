@@ -1,6 +1,6 @@
 import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
-import { command, task } from "./tasks.js";
+import { command, task, preview, previewResult } from "./tasks.js";
 
 export const id = z.string().min(1).max(200);
 const choice = (n: number) => z.number().int().nonnegative().lt(n);
@@ -109,6 +109,13 @@ export const Bots = defineService(
       output: z.array(task),
       description: "Responsibilities and recent results for this Bot.",
     }),
+    testTask: method({
+      id,
+      input: preview,
+      output: previewResult,
+      description:
+        "Test a program against simulated tool responses without saving anything.",
+    }),
     task: method({
       id,
       input: command,
@@ -127,5 +134,5 @@ export const Bots = defineService(
       description: "Edit this bot’s look, instructions, memory or tools.",
     }),
   },
-  { version: "3.0" },
+  { version: "3.1" },
 );
