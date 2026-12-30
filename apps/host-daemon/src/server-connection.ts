@@ -1,6 +1,7 @@
 import {
   DAEMON_EVENT_SOCKET_CONCURRENCY,
   DAEMON_EVENT_SOCKET_LIMIT,
+  DAEMON_EVENT_SOCKET_HEADER,
   HOST_DAEMON_PROTOCOL_VERSION,
   HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM,
   HOST_DAEMON_WS_RESUME_REJECTED_CLOSE_CODE,
@@ -250,6 +251,16 @@ export class ServerConnection {
     }
   }
 
+  private eventSocketEnabled = false;
+  private eventSocketRetryAt = 0;
+  canSendEventBatch(): boolean {
+    return (
+      this.eventSocketEnabled &&
+      performance.now() >= this.eventSocketRetryAt &&
+      this.options.routes.activeUsesConnect()
+    );
+  }
+
   private readonly eventReplies = new Map<
     string,
     (response: Response | undefined) => void
@@ -264,7 +275,7 @@ export class ServerConnection {
     if (
       !socket ||
       this.sessionId !== sessionId ||
-      !this.options.routes.activeUsesConnect() ||
+      !this.canSendEventBatch() ||
       this.sendQueue.hasControl ||
       !this.streamWriteAllowed(socket) ||
       this.eventReplies.size >= DAEMON_EVENT_SOCKET_CONCURRENCY ||
@@ -674,6 +685,9 @@ export class ServerConnection {
             this.options.hostKey,
           ),
           ...this.options.routes.active().headers,
+          ...(this.options.routes.activeUsesConnect()
+            ? { [DAEMON_EVENT_SOCKET_HEADER]: "v1" }
+            : {}),
         }),
         maxRetries: Number.POSITIVE_INFINITY,
         onFrameWritten: () => this.scheduleSocketDrain(),
@@ -763,6 +777,7 @@ export class ServerConnection {
       };
 
       websocket.onclose = (event) => {
+        this.eventSocketEnabled = false;
         this.clearHeartbeat();
         this.socketReady = false;
         if (!hasOpened) {
@@ -900,6 +915,7 @@ export class ServerConnection {
   }
 
   private abandonSession(): void {
+    this.eventSocketEnabled = false;
     for (const finish of this.eventReplies.values()) finish(undefined);
     this.clearResumeDeadline();
     this.sendQueue.clear();
@@ -1000,8 +1016,15 @@ export class ServerConnection {
       return;
     }
 
+    if (message.data.type === "events.policy") {
+      this.eventSocketEnabled = message.data.enabled;
+      this.eventSocketRetryAt = 0;
+      return;
+    }
     if (message.data.type === "events.result") {
       const { requestId, status, body } = message.data;
+      if (status === 503 && this.eventReplies.has(requestId))
+        this.eventSocketRetryAt = performance.now() + 60000;
       this.eventReplies.get(requestId)?.(
         new Response(body, {
           status,

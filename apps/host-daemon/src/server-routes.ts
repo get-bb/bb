@@ -66,7 +66,7 @@ const healthResponseSchema = z
   .object({ ok: z.literal(true), serverId: z.string().min(1).optional() })
   .passthrough();
 
-export function usesConnect(target: ServerRouteTarget): boolean {
+function usesConnect(target: ServerRouteTarget): boolean {
   return Boolean(target.headers[CONNECT_MACHINE_HEADER]?.trim());
 }
 

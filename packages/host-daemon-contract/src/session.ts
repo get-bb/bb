@@ -694,6 +694,7 @@ export const DAEMON_EVENT_SOCKET_LIMIT = 32_768;
 export const DAEMON_EVENT_SOCKET_CONCURRENCY = 4;
 
 export const hostDaemonServerWsMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("events.policy"), enabled: z.boolean() }).strict(),
   z
     .object({
       type: z.literal("events.result"),

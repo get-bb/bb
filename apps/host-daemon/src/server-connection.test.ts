@@ -334,6 +334,10 @@ describe("ServerConnection", () => {
     expect(
       connection.postEventBatch("session-1", requestId, "x".repeat(32769)),
     ).toBeUndefined();
+    expect(
+      connection.postEventBatch("session-1", requestId, "[]"),
+    ).toBeUndefined();
+    webSocket.deliver(socket, { type: "events.policy", enabled: true });
     const pending = connection.postEventBatch("session-1", requestId, "[]");
     expect(webSocket.sentMessages(socket)).toContainEqual({
       type: "events.submit",
@@ -347,7 +351,19 @@ describe("ServerConnection", () => {
       body: "{}",
     });
     expect((await pending)?.status).toBe(200);
+    const throttled = connection.postEventBatch("session-1", requestId, "[]");
+    webSocket.deliver(socket, {
+      type: "events.result",
+      requestId,
+      status: 503,
+      body: "{}",
+    });
+    expect((await throttled)?.status).toBe(503);
+    expect(connection.canSendEventBatch()).toBe(false);
+    webSocket.deliver(socket, { type: "events.policy", enabled: true });
     const abandoned = connection.postEventBatch("session-1", requestId, "[]");
+    webSocket.deliver(socket, { type: "events.policy", enabled: false });
+    expect(connection.canSendEventBatch()).toBe(false);
     await connection.shutdown();
     expect(await abandoned).toBeUndefined();
   });
@@ -654,6 +670,7 @@ describe("ServerConnection", () => {
       expect(new URL(webSocket.urls.at(-1) ?? "").host).toBe("owner.getbb.app");
       expect(webSocket.headers.at(-1)).toEqual({
         authorization: "Bearer host-key-server-connection-test",
+        "x-bb-event-socket": "v1",
         "x-bb-connect-machine": "bbcm_machine",
       });
       expect(routeReports(socket).at(-1)).toEqual({
@@ -1072,6 +1089,7 @@ describe("ServerConnection", () => {
       await plain.connection.start();
       expect(configured.webSocket.headers[0]).toEqual({
         authorization: "Bearer host-key-server-connection-test",
+        "x-bb-event-socket": "v1",
         "x-bb-connect-machine": "bbcm_machine",
         "x-test-access": "opaque",
       });

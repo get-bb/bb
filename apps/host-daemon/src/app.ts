@@ -361,6 +361,7 @@ export async function createHostDaemonApp(
       }
       return sessionState.value;
     },
+    canSendEventBatch: () => connection.canSendEventBatch(),
     sendEventBatch: (sessionId, requestId, groups) =>
       connection.postEventBatch(sessionId, requestId, groups),
     beforeInteractiveRequestRegistrationAttempt: flushThreadEvents,

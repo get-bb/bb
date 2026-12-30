@@ -91,24 +91,6 @@ describe("createServerClient", () => {
     async (enabled) => {
       const fetchFn = vi
         .fn<FetchFn>()
-        .mockResolvedValueOnce(
-          Response.json(
-            {
-              sessionId: "s",
-              machineEnvironment: { revision: 0, entries: [] },
-              idleProviderSessionTimeoutMinutes: 30,
-              heartbeatIntervalMs: 5000,
-              leaseTimeoutMs: 30000,
-              reconnectGraceMs: 30000,
-              endedInteractiveRequests: [],
-              serverRoutes: { serverId: "srv", routes: [] },
-            },
-            {
-              status: 201,
-              headers: enabled ? { "x-bb-event-socket": "v1" } : {},
-            },
-          ),
-        )
         .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce(
           Response.json({ acceptedEvents: [], rejectedEvents: [] }),
@@ -119,25 +101,13 @@ describe("createServerClient", () => {
       const client = createServerClient({
         fetchFn,
         sendEventBatch,
+        canSendEventBatch: () => enabled,
         getSessionId: () => "s",
         hostKey: "test",
         logger: createLogger(),
         ...anchorRoutes("https://test.getbb.app", {
           "x-bb-connect-machine": "test",
         }),
-      });
-      await client.openSession({
-        hostId: "host-1",
-        hostName: "Host",
-        dataDir: "/tmp/bb",
-        instanceId: "instance-1",
-        localApiPort: null,
-        turnCommandThreadIds: [],
-        activeThreads: [],
-        openThreadWork: [],
-        undeliveredEventThreadIds: [],
-        loadedEnvironments: [],
-        runningTerminalIds: [],
       });
       const event = {
         threadId: "thr",
@@ -152,7 +122,7 @@ describe("createServerClient", () => {
       await client.postEvents([event]);
       expect(sendEventBatch).toHaveBeenCalledTimes(enabled ? 1 : 0);
       const id = enabled ? sendEventBatch.mock.calls[0]?.[1] : null;
-      for (const [, init] of fetchFn.mock.calls.slice(1))
+      for (const [, init] of fetchFn.mock.calls)
         expect(new Headers(init?.headers).get("x-bb-event-batch-id")).toBe(id);
       expect(client.pendingEventBatchId?.(event)).toBeUndefined();
     },

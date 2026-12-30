@@ -1,6 +1,6 @@
 import { reportEnvironmentHookProgress } from "../services/environments/environment-hooks.js";
 import { syncDesktopBrowserTabs } from "../services/desktop-browsers.js";
-import { heartbeatSession, recordSessionRoute } from "@bb/db";
+import { getExperiments, heartbeatSession, recordSessionRoute } from "@bb/db";
 import {
   DAEMON_EVENT_SOCKET_CONCURRENCY,
   DAEMON_EVENT_SOCKET_LIMIT,
@@ -167,11 +167,32 @@ export function createDaemonSocketEvents(
   postBatch?: (requestId: string, groups: string) => Promise<Response>,
 ): DaemonSocketEvents {
   let channel: DaemonChannel | null = null;
+  let enabled: boolean | undefined;
+  let unsubscribe: (() => void) | undefined;
+  const watchPolicy = (current: DaemonChannel) => {
+    if (!postBatch) return;
+    const refresh = () => {
+      if (deps.hub.getDaemonSessionSocket(target.sessionId) !== current) return;
+      const next = getExperiments(deps.db).connectWebSockets;
+      if (enabled === next) return;
+      enabled = next;
+      current.send(JSON.stringify({ type: "events.policy", enabled }));
+    };
+    refresh();
+    unsubscribe = deps.hub.onChangedMessage((message) => {
+      if (
+        message.entity === "system" &&
+        message.changes.includes("config-changed")
+      )
+        refresh();
+    });
+  };
   return {
     onOpen: (socket) => {
       if (target.kind === "open") {
         channel = new DaemonChannel(socket);
         onDaemonSocketOpen(deps, { ...target, socket: channel });
+        watchPolicy(channel);
         return;
       }
       if (
@@ -192,6 +213,7 @@ export function createDaemonSocketEvents(
       channel = target.channel;
       channel.resume(socket, target.resumeFrom);
       onDaemonSocketResumed(deps, target);
+      watchPolicy(channel);
     },
     onMessage: (socket, raw) => {
       const received = channel?.receive(socket, raw);
@@ -203,7 +225,7 @@ export function createDaemonSocketEvents(
         {
           hostId: target.hostId,
           message: received.message,
-          postBatch,
+          postBatch: enabled ? postBatch : undefined,
           sessionId: target.sessionId,
           socket: channel,
         },
@@ -212,6 +234,7 @@ export function createDaemonSocketEvents(
       );
     },
     onClose: (socket, reason) => {
+      unsubscribe?.();
       if (channel === null) {
         return;
       }

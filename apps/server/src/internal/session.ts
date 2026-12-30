@@ -1,4 +1,3 @@
-import { DAEMON_EVENT_SOCKET_HEADER } from "@bb/host-daemon-contract";
 import {
   getAppSettings,
   getLatestSessionForHost,
@@ -318,8 +317,6 @@ export function registerInternalSessionRoutes(
     );
     sentRoutes.set(daemon.hostId, JSON.stringify(serverRoutes));
 
-    if (process.env.BB_DAEMON_WS_EVENTS === "1")
-      context.header(DAEMON_EVENT_SOCKET_HEADER, "v1");
     return context.json(
       {
         sessionId: session.id,

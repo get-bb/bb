@@ -1,4 +1,3 @@
-import { DAEMON_EVENT_BATCH_ID_HEADER } from "@bb/host-daemon-contract";
 import {
   getOrCreateServerId,
   listThreadIdsWithProvisioningQueueWaitsForProvider,
@@ -154,6 +153,8 @@ import {
   type BbAppArtifactService,
 } from "./services/install/bb-app-artifact.js";
 import {
+  DAEMON_EVENT_BATCH_ID_HEADER,
+  DAEMON_EVENT_SOCKET_HEADER,
   HOST_DAEMON_PROTOCOL_VERSION,
   HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM,
 } from "@bb/host-daemon-contract";
@@ -1215,7 +1216,7 @@ export function createApp(
         target,
         pluginService,
         serverMove,
-        process.env.BB_DAEMON_WS_EVENTS === "1" && auth
+        context.req.header(DAEMON_EVENT_SOCKET_HEADER) === "v1" && auth
           ? async (id, groups) =>
               app.request("/internal/session/events", {
                 method: "POST",

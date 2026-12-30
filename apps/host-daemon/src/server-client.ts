@@ -3,7 +3,6 @@ import pRetry, { AbortError } from "p-retry";
 import { z } from "zod";
 import {
   DAEMON_EVENT_BATCH_ID_HEADER,
-  DAEMON_EVENT_SOCKET_HEADER,
   DAEMON_EVENT_SOCKET_LIMIT,
   HOST_DAEMON_PROTOCOL_VERSION,
   SERVER_MOVED_ERROR_CODE,
@@ -43,7 +42,7 @@ import type {
   ToolCallRequest,
 } from "@bb/domain";
 import type { HostDaemonLogger } from "./logger.js";
-import { usesConnect, type ServerRouteTarget } from "./server-routes.js";
+import type { ServerRouteTarget } from "./server-routes.js";
 import type { EventPostResult } from "./event-sink.js";
 import { runtimeErrorLogFields } from "./error-utils.js";
 import { resolveHostPlatform } from "./host-platform.js";
@@ -198,6 +197,7 @@ interface CreateServerClientOptions {
   hostKey: string;
   logger: HostDaemonLogger;
   getSessionId: () => string;
+  canSendEventBatch?: () => boolean;
   sendEventBatch?: (
     sessionId: string,
     requestId: string,
@@ -343,7 +343,6 @@ export function createServerClient(
 ): ServerClient {
   const fetchFn = options.fetchFn ?? fetch;
 
-  let eventSocketSession: string | null = null;
   const pendingBatches = new WeakMap<
     HostDaemonEventEnvelope,
     { id: string; groups: string }
@@ -447,14 +446,7 @@ export function createServerClient(
         throw await createResponseError("open session", response);
       }
 
-      const session = hostDaemonSessionOpenResponseSchema.parse(
-        await response.json(),
-      );
-      eventSocketSession =
-        response.headers.get(DAEMON_EVENT_SOCKET_HEADER) === "v1"
-          ? session.sessionId
-          : null;
-      return session;
+      return hostDaemonSessionOpenResponseSchema.parse(await response.json());
     },
 
     async fetchProjectAttachment(
@@ -568,10 +560,7 @@ export function createServerClient(
       const first = events[0];
       let pending = first && pendingBatches.get(first);
       let reply: Response | undefined;
-      const eligible =
-        options.sendEventBatch &&
-        eventSocketSession === payload.sessionId &&
-        usesConnect(options.target());
+      const eligible = options.canSendEventBatch?.();
       if (first && (pending || eligible)) {
         const groups = JSON.stringify(payload.eventGroups);
         if (pending && pending.groups !== groups) pending = undefined;
@@ -586,11 +575,6 @@ export function createServerClient(
             pending = { id, groups };
             for (const event of events) pendingBatches.set(event, pending);
             reply = await sent;
-            if (
-              reply?.status === 503 &&
-              eventSocketSession === payload.sessionId
-            )
-              eventSocketSession = null;
           }
         }
       }

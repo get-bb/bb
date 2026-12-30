@@ -1025,10 +1025,7 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
 
         return JSON.stringify(response);
       };
-      const batchId =
-        process.env.BB_DAEMON_WS_EVENTS === "1"
-          ? context.req.header(DAEMON_EVENT_BATCH_ID_HEADER)
-          : undefined;
+      const batchId = context.req.header(DAEMON_EVENT_BATCH_ID_HEADER);
       const body =
         batchId === undefined
           ? await store()
