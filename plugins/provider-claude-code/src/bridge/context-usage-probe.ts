@@ -2,6 +2,7 @@ import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { setTimeout as delay } from "node:timers/promises";
 import type { DynamicTool } from "@get-bb/plugin/provider-bridge";
 import type { SdkSessionOptions } from "./sdk-session.js";
+import { spawnClaudeProbeProcess } from "./claude-json-temp-cleanup.js";
 import { strictMcpConfigUnlessManaged } from "./managed-mcp-config.js";
 import { buildBridgeMcpServer } from "./tool-proxy-mcp.js";
 import { BB_BRIDGE_MCP_SERVER_NAME } from "../tool-classification.js";
@@ -49,6 +50,11 @@ export async function readIsolatedClaudeContextUsage(args: {
       resume: args.providerSessionId,
       forkSession: true,
       persistSession: false,
+      spawnClaudeCodeProcess: (spawnOptions) =>
+        spawnClaudeProbeProcess({
+          spawnOptions,
+          fallbackCwd: options.cwd,
+        }),
       ...strictMcpConfig,
       canUseTool: async () => ({
         behavior: "deny",

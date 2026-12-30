@@ -79,4 +79,12 @@ describe("Claude metadata probes", () => {
     await readContextUsage();
     expect(probeOptions().strictMcpConfig).toBeUndefined();
   });
+
+  it("wire custom process spawning to clean up leaked .claude.json temp files on exit", async () => {
+    await probeClaudeInitialization({ cwd: "/tmp/probe", env: {} });
+    expect(typeof probeOptions().spawnClaudeCodeProcess).toBe("function");
+
+    await readContextUsage();
+    expect(typeof probeOptions().spawnClaudeCodeProcess).toBe("function");
+  });
 });

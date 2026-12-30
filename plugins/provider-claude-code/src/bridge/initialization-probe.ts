@@ -6,6 +6,7 @@ import {
   type SDKControlInitializeResponse,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { spawnClaudeProbeProcess } from "./claude-json-temp-cleanup.js";
 import { strictMcpConfigUnlessManaged } from "./managed-mcp-config.js";
 import { translateMissingClaudeCliCatalogError } from "./missing-cli-error.js";
 import { resolveClaudeCodeExecutable } from "./session-options.js";
@@ -47,6 +48,11 @@ async function withInitializedClaude<T>(
         env: args.env,
         persistSession: false,
         settingSources: ["user", "project", "local"],
+        spawnClaudeCodeProcess: (spawnOptions) =>
+          spawnClaudeProbeProcess({
+            spawnOptions,
+            fallbackCwd: args.cwd,
+          }),
         ...strictMcpConfig,
         ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}),
       },
