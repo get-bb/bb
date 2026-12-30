@@ -205,7 +205,7 @@
       ]
     },
     "@bb/plugin-build#build": {
-      "dependsOn": ["topo"],
+      "dependsOn": ["topo", "@get-bb/plugin-sdk#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/build-utils.mjs",
@@ -216,7 +216,7 @@
       "outputs": ["dist/**"]
     },
     "prepare:bundled": {
-      "dependsOn": ["topo", "^build", "@get-bb/plugin-sdk#build"],
+      "dependsOn": ["topo", "^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!dist/**",
